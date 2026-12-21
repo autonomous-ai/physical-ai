@@ -13,6 +13,10 @@ use std::{io, path::Path, time::Duration};
 const VOICE: Writer = Writer::new("pai-voice.service", "root");
 const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 const CONTROL: Writer = Writer::new("pai-control.service", "pai");
+/// Brain v3's mind (`pai-mind`, root's as the voice is): it recalls, and
+/// takes what was recalled ahead of the turn (`crate::ahead`); it never
+/// writes.
+const MIND: Writer = Writer::new("pai-mind.service", "root");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
@@ -25,7 +29,7 @@ impl Operation {
     pub(super) fn descriptor(self) -> (&'static str, &'static str, &'static [Writer]) {
         match self {
             Self::Remember => ("memory/remember", "pai_msgs/Remember", &[VOICE]),
-            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[VOICE]),
+            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[VOICE, MIND]),
             Self::Forget => ("memory/forget", "pai_msgs/Forget", &[VOICE, CLOUD, CONTROL]),
         }
     }
@@ -37,7 +41,10 @@ impl Operation {
         let object = body.as_object_mut().ok_or_else(denied)?;
         let op = object.get("op").and_then(Value::as_str);
         match self {
-            Self::Remember | Self::Recall if unit == Some(VOICE.unit) => {
+            Self::Remember | Self::Recall
+                if unit == Some(VOICE.unit)
+                    || (self == Self::Recall && unit == Some(MIND.unit)) =>
+            {
                 let expected = if self == Self::Remember {
                     "remember"
                 } else {
@@ -140,6 +147,33 @@ impl Server {
                 return;
             }
         };
+        // A recall asked `ahead`: what was kept for the line, never the store,
+        // on the watcher's own clock (`crate::ahead::watch`).
+        if op == Operation::Recall
+            && let Some(ahead) = request.body.get("ahead").cloned()
+        {
+            // The person whose turn it is: what was kept goes only to them.
+            let person = request.body["person"].as_str().map(str::to_owned);
+            let unit = request.caller.unit.as_deref();
+            let result = if unit == Some(VOICE.unit) || unit == Some(MIND.unit) {
+                self.ahead
+                    .as_ref()
+                    .ok_or_else(|| "none".to_owned())
+                    .and_then(|(kept, clock)| {
+                        kept.lock().map_err(|_| "none".to_owned())?.answer(
+                            &ahead,
+                            person.as_deref(),
+                            clock.now_us(),
+                        )
+                    })
+            } else {
+                Err("not allowed".to_owned())
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
         let mut forgot = None;
         let result = op
             .line(request.caller.unit.as_deref(), request.body.take())

@@ -93,13 +93,17 @@ mod brain_world;
 pub use brain_world::*;
 mod brain_asks;
 pub use brain_asks::*;
+mod brain_vision;
+pub use brain_vision::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
 /// (`humans/seems`, #1671: a mood is read on the lamp and never sent out),
 /// and what the person at the desk is doing as the lamp's eyes read it
 /// (`humans/doing_now`, #10529), and as Brain v3's world passes it to the
-/// mind (`world/doing`, contract 0.5).
+/// mind (`world/doing`, contract 0.5), and the faces' marks, mouths and
+/// gazes as the vision programs pass them to each other (contract 0.13:
+/// landmarks and where a face looks are for the lamp's own parts).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -108,6 +112,9 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     HumanSeems::TOPIC,
     HumanDoingNow::TOPIC,
     WorldDoing::TOPIC,
+    FacesMarks::TOPIC,
+    FacesSpeaking::TOPIC,
+    FacesGaze::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -1282,6 +1289,12 @@ pub struct SaidLine {
     /// may be told (pai-control's `lamp.said`). Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<LineScope>,
+    /// The Brain v3 ask this line says, when the voice took it as one
+    /// (`voice/say`'s call id, asked with a claim; contract 0.4): the voice
+    /// ends that ask with its own `robot/outcome`, so no reader tells
+    /// another for the line. An id ([`is_id`]); absent for every other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
 }
 
 /// Whose a line is ([`SaidLine::scope`]).
@@ -3280,7 +3293,10 @@ mod tests {
                 super::LampDid::TOPIC,
                 super::HumanSeems::TOPIC,
                 super::HumanDoingNow::TOPIC,
-                super::WorldDoing::TOPIC
+                super::WorldDoing::TOPIC,
+                super::FacesMarks::TOPIC,
+                super::FacesSpeaking::TOPIC,
+                super::FacesGaze::TOPIC
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3914,6 +3930,7 @@ mod tests {
                 request: Some(7),
                 cut: false,
                 scope: None,
+                ask: None,
             },
             "{\"text\":\"Good morning.\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":7}",
         );
@@ -3926,6 +3943,7 @@ mod tests {
                 request: Some(8),
                 cut: true,
                 scope: None,
+                ask: None,
             },
             "{\"text\":\"It is a long\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":8,\"cut\":true}",
         );
@@ -3938,8 +3956,23 @@ mod tests {
                 request: None,
                 cut: false,
                 scope: None,
+                ask: None,
             },
             "{\"text\":\"Build passed.\",\"by\":\"computer\",\"source\":\"exact\",\"app\":\"desk-wave\"}",
+        );
+        // A line that says a Brain v3 ask names it (#11909).
+        round_trip(
+            &SaidLine {
+                text: "Tea's ready.".into(),
+                by: LineBy::Lamp,
+                source: LineSource::Exact,
+                app: None,
+                request: None,
+                cut: false,
+                scope: None,
+                ask: Some("say-b0-1".into()),
+            },
+            "{\"text\":\"Tea's ready.\",\"by\":\"lamp\",\"source\":\"exact\",\"ask\":\"say-b0-1\"}",
         );
         for (source, word) in [
             (LineSource::Reply, "reply"),
@@ -3956,6 +3989,7 @@ mod tests {
                     request: None,
                     cut: false,
                     scope: None,
+                    ask: None,
                 },
                 &format!(
                     "{{\"text\":\"x\",\"by\":\"skill\",\"source\":\"{word}\",\"app\":\"reminder\"}}"

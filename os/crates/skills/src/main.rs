@@ -16,9 +16,9 @@ macro_rules! eprintln {
 
 use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use pai_msgs::{
-    BodyGesture, Decision, GestureState, Hand, LampDid, Light, LightOutranked, LightReached,
-    LightRequest, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation, SkillEvent,
-    SkillStage, Speech, StandAsked, Voice, VoiceState,
+    ActFor, BodyGesture, Decision, GestureState, Hand, LampDid, Light, LightOutranked,
+    LightReached, LightRequest, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation,
+    SkillEvent, SkillStage, Speech, StandAsked, Voice, VoiceState,
 };
 use pai_skills::glow::{GLOW_EVERY, Glow, Glows, REQUESTS_ENVIRONMENT};
 use pai_skills::requested_audio::{self, Authority};
@@ -47,6 +47,7 @@ const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--gaze-sock
                      [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] \
                      [--tools-dir DIR] [--state-dir DIR] [--boot-id ID] [--clock-control PATH] \
                      [--daily-state PATH] (or PAI_SKILLS_DAILY_FILE)\n       \
+                     [--clock-file FILE --clock-boot-id ID] (a scene's clock: the virtual lamp's pai-sim scene-clock)\n       \
                      [--dev-dir DIR] (or PAI_SKILLS_DEV_DIR) [--tasks-socket PATH] (or PAI_SKILLS_TASKS_SOCKET)\n       \
                      [--zone system|NAME | --utc-offset-minutes N|environment] [--trust-clock]\n       \
                      pai-skills test SKILL_DIR...\n       \
@@ -226,6 +227,7 @@ fn main() -> ExitCode {
     let mut state = None;
     let mut boot_id = None;
     let mut clock_control = None;
+    let (mut clock_file, mut clock_boot) = (None, None);
     let mut known_given = false;
     let mut dev_dir = None;
     let mut tasks_socket = None;
@@ -299,6 +301,8 @@ fn main() -> ExitCode {
             "--state-dir" => state = Some(value),
             "--boot-id" => boot_id = value.to_str().map(str::to_owned),
             "--clock-control" => clock_control = Some(value),
+            "--clock-file" => clock_file = Some(value),
+            "--clock-boot-id" => clock_boot = value.to_str().map(str::to_owned),
             "--known-file" if !known_given => {
                 // Units from before the eyes' known ask still pass it
                 // (#10152): skills must start under them. Taken once.
@@ -317,6 +321,17 @@ fn main() -> ExitCode {
             }
         }
     }
+    // A scene's clock (the virtual lamp's `pai-sim scene-clock`): its file
+    // and its boot id go together. Not `--boot-id`, which names the boot a
+    // light's claim is on: a claim stays on the host's clock.
+    let scene_clock = match (clock_file, clock_boot) {
+        (None, None) => None,
+        (Some(file), Some(boot)) if !boot.is_empty() => Some((file, boot)),
+        _ => {
+            eprintln!("--clock-file and --clock-boot-id go together\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
     // One or the other; a zone that can't be read ends the start, never a
     // silent UTC, as in memory, Expression and the Policy.
     let local_time = match (zone, offset) {
@@ -359,9 +374,9 @@ fn main() -> ExitCode {
         ask,
         light_requests: pai_env::var(REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         body_requests: pai_env::var(BODY_REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
-        addons: pai_env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         boot_id,
         clock_control,
+        scene_clock,
         daily_state,
         trust_clock,
         local_time,
@@ -777,29 +792,49 @@ fn say_dropped(engine: &mut Engine) {
     }
 }
 
-/// What `robot/did` is told (#7757): the facts runs fired
-/// on and the runs under way, kept by the one thread that publishes events,
-/// and where the dids go. With the switch off `out` is none and nothing is
-/// kept. A publish is never waited on.
+/// What each run is told as (#7757): the facts runs fired on and the runs
+/// under way, kept by the one thread that publishes events. Each did is this
+/// actor's own `robot/outcome` and a journal line; `robot/did` is no longer
+/// published (Brain v3: no program read it, and `robot/outcome` carries each
+/// act). Off (`on` false, as in a test that never starts the bus) nothing is
+/// kept or told.
 #[derive(Default)]
 struct Told {
-    out: Option<Publisher>,
+    on: bool,
     teller: pai_skills::did::Teller,
 }
 
 thread_local! {
     static DID: RefCell<Told> = RefCell::new(Told::default());
+    /// The run whose dids are being told was told on `robot/outcome` by the
+    /// impulse side already (`run_ended`: a run with an ask, a `skills/run`
+    /// let through or one of the four direct acts): its dids are not told
+    /// again as outcomes, so each act has exactly one.
+    static RUN_TOLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// In a test, every did told, for it to read back.
+    #[cfg(test)]
+    static TOLD_DIDS: RefCell<Vec<LampDid>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Publish `dids`, journalling a failure only.
-fn did_told(told: &mut Told, dids: Vec<LampDid>) {
-    let Some(out) = told.out.as_mut() else {
+/// Tell `dids`, each as this actor's own `robot/outcome` (Brain v3, piece 1;
+/// `did::robot_outcome_of`), unless the impulse side told the run's outcome
+/// already ([`RUN_TOLD`]).
+fn did_told(dids: Vec<LampDid>) {
+    did_told_why(dids, None);
+}
+
+/// [`did_told`], each outcome with `why` and `by` (a run the gate held),
+/// unless the impulse side told the run's outcome already ([`RUN_TOLD`]).
+fn did_told_why(dids: Vec<LampDid>, why_by: Option<(&str, &str)>) {
+    #[cfg(test)]
+    TOLD_DIDS.with(|told| told.borrow_mut().extend(dids.iter().cloned()));
+    if RUN_TOLD.with(std::cell::Cell::get) {
         return;
-    };
-    for did in dids {
-        if let Err(error) = out.publish_json(pai_ipc::monotonic_us(), &did) {
-            eprintln!("pai-skills: robot/did not published: {error}");
-        }
+    }
+    for did in &dids {
+        let (what, went) = pai_skills::did::robot_outcome_of(did);
+        let (why, by) = why_by.unzip();
+        pai_ipc::robot_outcome::begin_at(&what, None, None, did.at_us).end(went, why, by);
     }
 }
 
@@ -819,16 +854,40 @@ fn publish_events(run: &mut pai_skills::Run, out: &mut Publisher) {
     }
 }
 
-/// A run of `skill` with `calls` is refused now.
+/// A run of `skill` with `calls` is refused now. A direct act's pending
+/// ask is ended there, `dropped`, so it isn't left open and is told once;
+/// never an ask already open, which is a run under way's (the mind's, say,
+/// while the skill's own trigger fires) and is told when that run ends.
 fn did_refused(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
+    let ended = impulse_direct_not_made(skill, "refused", None);
     DID.with(|did| {
-        let mut did = did.borrow_mut();
-        if did.out.is_none() {
+        let did = did.borrow_mut();
+        if !did.on {
+            return;
+        }
+        let at = clock::stamp_us();
+        let told = did.teller.refused(skill, made, calls, held, at);
+        RUN_TOLD.with(|flag| flag.set(ended));
+        did_told(told);
+        RUN_TOLD.with(|flag| flag.set(false));
+    });
+}
+
+/// A run of `skill` with `calls` is held by the gate (Brain v3): refused,
+/// and each outcome `dropped` with `by` the gate.
+fn did_held(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
+    // One of the four direct acts: told there, under its own id, once.
+    let ended = impulse_direct_not_made(skill, pai_skills::gate::HELD, Some(pai_skills::gate::BY));
+    DID.with(|did| {
+        let did = did.borrow_mut();
+        if !did.on {
             return;
         }
         let at = pai_ipc::monotonic_us();
         let told = did.teller.refused(skill, made, calls, held, at);
-        did_told(&mut did, told);
+        RUN_TOLD.with(|flag| flag.set(ended));
+        did_told_why(told, Some((pai_skills::gate::HELD, pai_skills::gate::BY)));
+        RUN_TOLD.with(|flag| flag.set(false));
     });
 }
 
@@ -836,7 +895,7 @@ fn did_refused(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
 fn did_begun(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
     DID.with(|did| {
         let mut did = did.borrow_mut();
-        if did.out.is_some() {
+        if did.on {
             did.teller.begin(skill, made, calls, held);
         }
     });
@@ -846,12 +905,12 @@ fn did_begun(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
 fn did_ended(skill: &str, last: &str) {
     DID.with(|did| {
         let mut did = did.borrow_mut();
-        if did.out.is_none() {
+        if !did.on {
             return;
         }
-        let at = pai_ipc::monotonic_us();
+        let at = clock::stamp_us();
         let told = did.teller.ended(skill, last, at);
-        did_told(&mut did, told);
+        did_told(told);
     });
 }
 
@@ -927,9 +986,8 @@ fn said_lately<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str) -> Option
 /// The same, said within `most_ms`.
 fn said_within<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str, most_ms: u64) -> Option<T> {
     let message = bus.latest(topic).ok()??;
-    let now_ms = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64);
+    // The publishers' wall clock: the scene's on a scene's clock.
+    let now_ms = clock::wall_ms();
     (now_ms.saturating_sub(message.header.at_unix_ms) <= most_ms)
         .then(|| message.parse().ok())
         .flatten()
@@ -952,15 +1010,15 @@ struct Options {
     /// `PAI_BODY_REQUESTS=on`: a skill's gestures and moves say who asks,
     /// for a body with `--arbitration on` (#940).
     body_requests: bool,
-    /// `PAI_ADDONS=on`: add-ons are loaded and their proposals written
-    /// (`docs/addons.md`); without it, they are not loaded.
-    addons: bool,
     /// `--boot-id`: the boot a light request's claim is on, in place of the
     /// host's own, which only Linux has.
     boot_id: Option<String>,
     /// `--clock-control`: a test's socket to skip the program's clock
     /// ([`clock_control`]).
     clock_control: Option<PathBuf>,
+    /// `--clock-file FILE --clock-boot-id ID`: a scene's clock, which the
+    /// topics and the program's own clock follow ([`clock::follow`]).
+    scene_clock: Option<(PathBuf, String)>,
     /// Durable consumption of named daily chances. Optional: without it,
     /// daily triggers fail quiet while ordinary skills keep working.
     daily_state: Option<PathBuf>,
@@ -1236,10 +1294,28 @@ fn serve(
             pai_skills::journal::LABELS
         );
     }
-    let bus = match root {
+    let mut bus = match root {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
+    // Asks, as caller and as server, stay on the host's clock, the one every
+    // actor runs on: a server drops unseen a request stamped on another
+    // boot's clock (`docs/brain-v3-contract.md`, "On a scene's clock").
+    let asks = bus.clone();
+    // On a scene's clock the topics take the scene's messages as this boot's
+    // and are stamped on it, and the program's own clock is the scene's.
+    if let Some((file, boot)) = &options.scene_clock {
+        let reading = clock::Reading::attach(file)?;
+        let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+        bus = bus
+            .clocks(move || wall.now().1, move || monotonic.now().0)
+            .boot_id(Some(boot));
+        clock::follow(reading).map_err(io::Error::other)?;
+        eprintln!(
+            "pai-skills: on the clock in {} (boot {boot}); asks stay on the host's",
+            file.display()
+        );
+    }
     if pai_skills::service_read::on() {
         hear_voices(&bus);
     }
@@ -1453,6 +1529,13 @@ fn serve(
             bus.subscribe(Decision::TOPIC, "skills")?,
         ));
     }
+    // Brain v3's impulses: always on, as the choice (pai-choice) is.
+    match ImpulseSide::open(&bus, &asks, &waker) {
+        Ok(side) => IMPULSES.with(|slot| *slot.borrow_mut() = Some(side)),
+        Err(error) => eprintln!(
+            "pai-skills: impulses not raised, Reminders and Welcome back run on their own: {error}"
+        ),
+    }
     // Runs waiting for the Policy's answer, by the ask's number.
     let mut asking = Asking {
         gate,
@@ -1529,26 +1612,7 @@ fn serve(
             signs: None,
             retaken: HashMap::new(),
         }),
-        // Declared only when on: without the switch nothing new is on the bus.
-        proposals: if options.addons {
-            Some(Arc::new(Mutex::new(Proposals {
-                out: bus.publisher_declared(
-                    pai_msgs::AddonProposal::TOPIC,
-                    &pai_msgs::AddonProposal::declaration(),
-                    "skills",
-                )?,
-                limits: pai_skills::addon::Limits::default(),
-                saying: VecDeque::new(),
-            })))
-        } else {
-            None
-        },
     };
-    // An add-on's say, kept by the policy, is asked of the voice quoted
-    // (#2530 part 2): only with the switch, its words never off this part.
-    if let Some(proposals) = &runner.proposals {
-        addon_says(&runner.bus, proposals.clone(), sockets.say.clone())?;
-    }
     let (ask, asks) = waking::<ToolAsk>(&waker);
     if let Some(tools) = tools {
         listen(tools, ask.clone(), audio.clone(), runner.bus.clone())?;
@@ -1560,14 +1624,23 @@ fn serve(
     // One run a skill at a time: what is under way, by skill, and the runs
     // of a list's items waiting their turn.
     let mut runs = Runs::default();
-    // Every run that does something outward is told on robot/did with the
-    // facts it fired on (#7757).
+    // Every run that does something outward is told with the facts it fired
+    // on (#7757), as this actor's own robot/outcome.
     {
-        let out = bus
-            .publisher_declared(LampDid::TOPIC, &LampDid::declaration(), "skills")
-            .inspect_err(|error| eprintln!("pai-skills: robot/did not declared: {error}"))
-            .ok();
-        DID.with(|did| did.borrow_mut().out = out);
+        DID.with(|did| did.borrow_mut().on = true);
+        // Brain v3: a run `gate/hold` holds is not started.
+        pai_skills::gate::start(&bus);
+        // Brain v3: and each is this actor's own robot/outcome. On a scene's
+        // clock its times are the scene's and its headers say so, as the
+        // impulses' own outcome (`one-clock`).
+        let told = if clock::follows() {
+            pai_ipc::robot_outcome::start_on_bus_clock(&bus, pai_msgs::Actor::Skills, "skills")
+        } else {
+            pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Skills, "skills")
+        };
+        if let Err(error) = told {
+            eprintln!("pai-skills: robot/outcome is not said: {error}");
+        }
     }
     let mut subscribers: Vec<Subscriber> = Vec::new();
     let mut seen = None;
@@ -1615,9 +1688,13 @@ fn serve(
         sample_clock(&mut engine, &runner, clock::now_us());
         while let Ok(event) = done.try_recv() {
             let skill = event.skill.clone();
+            let ended = impulse_run_ended(&skill, &event.why);
             let unwritten = pai_skills::service_write::waiting(&event.why);
             let ended_unsaid = pai_skills::ended_unsaid(&event.why);
+            // Told on `robot/outcome` there: its dids aren't told again.
+            RUN_TOLD.with(|flag| flag.set(ended));
             publish_finished(&mut out, event, &runner.hiding);
+            RUN_TOLD.with(|flag| flag.set(false));
             // A write waiting for the owner's yes made nothing: what its
             // start spent is given back (#6066, lamp-9adf 12 Nov).
             if unwritten && engine.unwritten(&skill) {
@@ -1737,13 +1814,15 @@ fn serve(
                 });
                 let (mut skills, errors) = load_all_with(dir, pushed);
                 skills.retain(|skill| !skill.prepares_unplug() || pai_body::unplug::enabled());
+                // A partner's add-on stays installed but never runs: their
+                // judge, pai-addons, is gone (Brain v3, 20 Dec), and no lamp
+                // ever turned add-ons on.
                 skills.retain(|skill| {
-                    let kept = options.addons || skill.kind != pai_skills::SkillKind::Addon;
+                    let kept = skill.kind != pai_skills::SkillKind::Addon;
                     if !kept {
                         eprintln!(
-                            "pai-skills: not loaded: {}: kind = \"addon\" runs only with {}=on",
-                            skill.name,
-                            pai_skills::ADDONS_ENVIRONMENT
+                            "pai-skills: not loaded: {}: kind = \"addon\" doesn't run on this lamp",
+                            skill.name
                         );
                     }
                     kept
@@ -1962,6 +2041,7 @@ fn serve(
         for run in engine.tick(now_us) {
             handle(run, &mut runs, &mut out, &runner);
         }
+        impulse_turn(&mut engine, &mut runs, &mut out, &runner);
         // One wait for any topic's message, the Policy's answer, or a call,
         // a skip or a run's end (the wake), not each topic in its turn: a
         // tool call waited out the turn of whichever topic the loop was on
@@ -2038,6 +2118,805 @@ fn serve(
         engine.keep_holds(clock::now_us());
         watch_look(&mut out, &runner);
     }
+}
+
+thread_local! {
+    /// Brain v3's impulses (`pai_skills::impulses`), set by the program at
+    /// its start. A test's runner without it runs every skill as before.
+    static IMPULSES: RefCell<Option<ImpulseSide>> = const { RefCell::new(None) };
+}
+
+/// `skills/run`: the choice's go (and the mind's), answered at once.
+const SKILLS_RUN: &str = "skills/run";
+const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
+/// `robot/outcome`, in the contract's type.
+const ROBOT_OUTCOME: &str = "robot/outcome";
+const ROBOT_OUTCOME_TYPE: &str = "pai_msgs/RobotOutcome";
+/// How long the main loop has to answer an ask its server thread passed on.
+const RUN_ANSWER_WITHIN: Duration = Duration::from_secs(1);
+
+/// One `skills/brief` ask (contract 0.7: the mind alone asks, and the reply
+/// is words, so the service is private), passed to the main loop, which
+/// answers from the skills as loaded now.
+struct BriefAsk {
+    body: serde_json::Value,
+    answer: mpsc::Sender<Result<serde_json::Value, String>>,
+}
+
+/// One `skills/run` ask, passed from its server's thread to the main loop,
+/// which wakes for it at once, and the answer to send back.
+struct RunAsk {
+    body: serde_json::Value,
+    answer: mpsc::Sender<serde_json::Value>,
+}
+
+/// The program's side of the impulses: what is raised, the `skills/run`
+/// asks, and the runs they let through, each told on `robot/outcome` when it
+/// ends.
+struct ImpulseSide {
+    impulses: pai_skills::impulses::Impulses,
+    topic: Publisher,
+    outcomes: Publisher,
+    asks: mpsc::Receiver<RunAsk>,
+    /// `skills/brief` asks, answered from the skills as loaded now.
+    briefs: mpsc::Receiver<BriefAsk>,
+    /// This process's start, and the direct acts begun, for their ids.
+    tag: String,
+    directs: u64,
+    /// A direct act's id and act from its trigger until its run begins
+    /// (`start()`, [`impulse_run_begun`]), when it is moved to `running`. One
+    /// that never begins (a Policy that said no or never answered, nothing to
+    /// make) holds nothing open: the skill's next trigger takes its place.
+    pending_direct: HashMap<String, (String, &'static str)>,
+    /// Runs raised where the engine isn't at hand ([`dispatch`]), made
+    /// impulses at the loop's next turn ([`impulse_turn`]).
+    pending: Vec<Run>,
+    /// Runs `skills/run` let through, by skill: the ask each answers, told
+    /// on `robot/outcome` when the run ends ([`impulse_run_ended`]). A skill
+    /// here takes no second ask until its run ends.
+    running: HashMap<String, Asked>,
+    /// Who said what (`robot/outcome`): words said for an impulse of these
+    /// skills end it, however they came (the mind's, the voice's own).
+    heard: Subscriber,
+    /// The mind's decisions on a moment (`mind/decision`): the voice's
+    /// outcome of its words names the decision, whose `cause_id` is the
+    /// impulse.
+    minds: Subscriber,
+    decided: HashMap<String, String>,
+}
+
+impl ImpulseSide {
+    /// `bus` for its topics, `asks_bus` (the host's clock) for `skills/run`
+    /// and `skills/brief`.
+    fn open(bus: &Bus, asks_bus: &Bus, waker: &Arc<std::os::fd::OwnedFd>) -> io::Result<Self> {
+        // Private: it checks both ends, and off Linux (the simulator on a
+        // developer's machine) it can take its own user's processes.
+        let mut server = pai_bus::service::Server::bind_private(
+            asks_bus,
+            SKILLS_RUN,
+            SKILLS_RUN_TYPE,
+            "skills",
+            &skills_run_callers(),
+        )?;
+        // Its own thread, so an ask wakes the main loop at once instead of
+        // waiting for its next turn (up to `WAIT_AT_MOST`).
+        let (asks_in, asks) = waking::<RunAsk>(waker);
+        std::thread::Builder::new()
+            .name("skills-run".into())
+            .spawn(move || {
+                loop {
+                    match server.recv(Duration::from_millis(200)) {
+                        Ok(Some(request)) => {
+                            let (answer, answered) = mpsc::channel();
+                            let ask = RunAsk {
+                                body: request.body.clone(),
+                                answer,
+                            };
+                            if asks_in.send(ask).is_err() {
+                                return;
+                            }
+                            let answer = answered
+                                .recv_timeout(RUN_ANSWER_WITHIN)
+                                .unwrap_or_else(|_| json!({"accepted": false, "why": "busy"}));
+                            if let Err(error) = server.reply(request, Ok(answer)) {
+                                eprintln!("pai-skills: skills/run not answered: {error}");
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            eprintln!("pai-skills: skills/run: {error}");
+                            std::thread::sleep(Duration::from_secs(1));
+                        }
+                    }
+                }
+            })?;
+        let briefs = serve_briefs(asks_bus, waker)?;
+        let mut topic = bus.publisher_declared(
+            pai_skills::impulses::TOPIC,
+            &pai_msgs::Impulses::declaration(),
+            "skills",
+        )?;
+        let mut outcomes = bus.publisher_declared(
+            ROBOT_OUTCOME,
+            &Declaration::new(ROBOT_OUTCOME_TYPE, 1, Kind::Event),
+            "skills",
+        )?;
+        if clock::follows() {
+            // Stamped on the scene's clock, so a reader on it judges them by
+            // it, and the scene's checks see one clock (`one-clock`).
+            topic.stamp_monotonic_clock();
+            outcomes.stamp_monotonic_clock();
+        }
+        Ok(Self {
+            impulses: pai_skills::impulses::Impulses::tagged(&start_tag()),
+            topic,
+            outcomes,
+            asks,
+            briefs,
+            tag: start_tag(),
+            directs: 0,
+            pending_direct: HashMap::new(),
+            pending: Vec::new(),
+            running: HashMap::new(),
+            heard: bus.subscribe(ROBOT_OUTCOME, "skills_impulses")?,
+            minds: bus.subscribe("mind/decision", "skills_impulses")?,
+            decided: HashMap::new(),
+        })
+    }
+
+    /// A run of one of the four that ask their actor directly (contract
+    /// 0.7), made by its trigger: given its own id, pending until its run
+    /// begins; it runs as before and its end is told on `robot/outcome` with
+    /// that id as its cause. `gate/hold` is the run's start's to read (the
+    /// gate's one rule, `pai_skills::gate::holds`): a run it holds ends its
+    /// pending ask there ([`Self::direct_not_made`]). Whether it runs.
+    fn direct_begins(&mut self, run: &Run, direct: pai_skills::impulses::Direct) -> bool {
+        self.directs += 1;
+        let id = format!("{}-{}-{}", run.skill, self.tag, self.directs);
+        // One at a time: a second while the last is open would take its
+        // place and leave the first untold. It isn't run, and says so.
+        if self.running.contains_key(&run.skill) {
+            eprintln!(
+                "pai-skills: {} still under way, not run again ({id})",
+                run.skill
+            );
+            self.told_dropped(&id, direct.what, "under_way", None);
+            return false;
+        }
+        eprintln!(
+            "pai-skills: {} asks its actor directly at {} ({id})",
+            run.skill, direct.priority
+        );
+        // Reserved only once its run begins (`direct_begun`): a run the
+        // Policy holds back or never starts leaves no ask open.
+        self.pending_direct
+            .insert(run.skill.clone(), (id, direct.what));
+        true
+    }
+
+    /// `skill`'s run wasn't made at its start (held by the gate, refused
+    /// as its last run is under way, too many waiting): a direct act's
+    /// pending ask ends, `dropped`, `why` (`by` whom), under its own id.
+    /// Only a pending one: an ask already open is a run under way's, told
+    /// when that run ends. Whether it was one.
+    fn direct_not_made(&mut self, skill: &str, why: &str, by: Option<&str>) -> bool {
+        let Some((id, what)) = self.pending_direct.remove(skill) else {
+            return false;
+        };
+        self.told_dropped(&id, what, why, by);
+        true
+    }
+
+    /// `skill`'s run begins: a direct act's pending id is its open ask now.
+    fn direct_begun(&mut self, skill: &str) {
+        if let Some((id, what)) = self.pending_direct.remove(skill) {
+            self.running.insert(
+                skill.to_owned(),
+                Asked {
+                    ask: id.clone(),
+                    cause: Some(id),
+                    impulse: None,
+                    since: Instant::now(),
+                    what: Some(what),
+                },
+            );
+        }
+    }
+
+    /// A direct act that wasn't made, told at once: `dropped`, `why`, its id
+    /// as ask and cause, checked as the contract's `RobotOutcome`.
+    fn told_dropped(&mut self, id: &str, what: &str, why: &str, by: Option<&str>) {
+        let at_us = pai_ipc::monotonic_us().max(1);
+        let told = pai_skills::impulses::dropped_outcome(id, what, why, by, at_us);
+        if let Err(error) = told.check() {
+            eprintln!("pai-skills: robot/outcome not in the contract's shape: {error}");
+            return;
+        }
+        if let Err(error) = self.outcomes.publish_json(at_us, &told) {
+            eprintln!("pai-skills: robot/outcome not written: {error}");
+        }
+    }
+
+    /// One `skills/run` ask: `{id, cause, claim, skill, impulse, args: {plain,
+    /// say}}`.
+    fn run(
+        &mut self,
+        body: &serde_json::Value,
+        engine: &mut Engine,
+        runs: &mut Runs,
+        out: &mut Publisher,
+        runner: &Runner,
+    ) -> serde_json::Value {
+        use pai_skills::impulses::Kind as ImpulseKind;
+        let refuse = |why: &str| json!({"accepted": false, "why": why});
+        // Every ask carries its claim; one that doesn't hold runs nothing.
+        if let Some(why) = pai_skills::impulses::claim_refused(
+            &body["claim"],
+            pai_bus::kernel_boot_id(),
+            pai_ipc::monotonic_us(),
+        ) {
+            return refuse(why);
+        }
+        let Some(skill) = body["skill"].as_str() else {
+            return refuse("no_skill");
+        };
+        // One run a skill: a second ask while one is under way (a restart
+        // of the asker, a renewal gap) starts nothing.
+        if self.running.contains_key(skill) || runs.busy.contains(skill) {
+            return refuse("under_way");
+        }
+        let Some(id) = body["impulse"].as_str() else {
+            // The contract's `impulse: null`: the mind runs a skill a person
+            // asked for, its cause the person's line.
+            return self.run_named(None, body, engine, runs, out, runner);
+        };
+        let Some(raised) = self.impulses.get(id) else {
+            // Another part's impulse (the lamp's needs) for a skill loaded
+            // here: that skill's steps, once.
+            return self.run_named(Some(id), body, engine, runs, out, runner);
+        };
+        if raised.impulse.skill != skill {
+            return refuse("another_skill");
+        }
+        let owed = raised.impulse.kind == ImpulseKind::Owed;
+        if let Some(why) = pai_skills::impulses::plain_refused(
+            raised.impulse.kind,
+            raised.impulse.plain,
+            body["args"]["plain"] == true,
+        ) {
+            return refuse(why);
+        }
+        // The gate is asked before the run is taken: a moment it holds stays
+        // raised, for the choice to let through once it may.
+        let mut would = raised
+            .run
+            .as_ref()
+            .map(|run| run.calls.clone())
+            .unwrap_or_default();
+        leave_out_the_say(body, &mut would);
+        let act = asked_for(body, if owed { ActFor::Owed } else { ActFor::Own });
+        if pai_skills::gate::keeps(act, skill, &would) {
+            return refuse(pai_skills::gate::HELD);
+        }
+        // Something owed stays raised until it is said: its run is made
+        // again from the one held, its steps where the face is now. A
+        // moment's run is let through once.
+        let (run, calls) = if owed {
+            let Some(held) = raised.run.as_ref() else {
+                return refuse("no_run");
+            };
+            let calls = engine
+                .still(held, clock::now_us())
+                .unwrap_or_else(|| held.calls.clone());
+            (Run::made(skill, Vec::new(), calls.clone()), calls)
+        } else {
+            let Some(run) = self.impulses.take_run(id) else {
+                return refuse("under_way");
+            };
+            let Some(calls) = engine.still(&run, clock::now_us()) else {
+                self.impulses.forget_greeting(id);
+                return refuse("no_longer_holds");
+            };
+            (run, calls)
+        };
+        let mut calls = calls;
+        // The mind words it itself: the look and the light, without the say.
+        leave_out_the_say(body, &mut calls);
+        engine.made(skill, clock::now_us());
+        self.running
+            .insert(skill.to_owned(), Asked::of(body, Some(id)));
+        start_or_queue(run, calls, true, runs, out, runner);
+        json!({"accepted": true})
+    }
+
+    /// `skills/run` for an impulse this part didn't raise, or none: the
+    /// named skill's steps made once, as a run now is, its end told on
+    /// `robot/outcome` with the asker's cause.
+    fn run_named(
+        &mut self,
+        id: Option<&str>,
+        body: &serde_json::Value,
+        engine: &mut Engine,
+        runs: &mut Runs,
+        out: &mut Publisher,
+        runner: &Runner,
+    ) -> serde_json::Value {
+        let refuse = |why: &str| json!({"accepted": false, "why": why});
+        let Some(skill) = body["skill"].as_str() else {
+            return refuse("no_skill");
+        };
+        if pai_skills::impulses::raises(skill) {
+            return refuse("gone");
+        }
+        let now_us = clock::now_us();
+        let (mut run, by_function) = match made_for(engine, skill, id, &body["args"], now_us) {
+            Ok(made) => made,
+            Err(why) => {
+                eprintln!("pai-skills: skill:{skill}: not run for skills/run: {why}");
+                return refuse("not_runnable");
+            }
+        };
+        // The choice or the mind asked, not the person's voice.
+        for event in &mut run.events {
+            event.why = "let through on skills/run".into();
+        }
+        // What waits for the person's own yes at its tool (rule R12: work
+        // handed to an agent, a linked service written or read) is never
+        // started on another part's word.
+        if run.calls.iter().any(|call| {
+            matches!(
+                call,
+                Call::Task(_) | Call::ServiceWrite(_) | Call::ServiceRead(_)
+            )
+        }) {
+            return refuse("needs_owner");
+        }
+        // What a function's call is refused before it is a run (`tool_call`) is refused here
+        // too, whichever way the skill is run.
+        if let Some(why) = refused_before_a_run(
+            engine,
+            &runner.sockets_for(skill).may,
+            skill,
+            &run.calls,
+            pai_body::unplug::enabled(),
+        ) {
+            eprintln!("pai-skills: skill:{skill}: refused for skills/run: {why}");
+            return refuse(why);
+        }
+        // Whose it is, by the whole run: what is owed stays owed with its say
+        // left out for the mind.
+        let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
+        let mut calls = run.calls.clone();
+        leave_out_the_say(body, &mut calls);
+        if pai_skills::gate::keeps(act, skill, &calls) {
+            return refuse(pai_skills::gate::HELD);
+        }
+        // Past every refusal: a function's run marked as one (its `[again]` counts from here),
+        // any other as asked by voice.
+        if by_function {
+            engine.tool_ran(skill, now_us);
+        } else {
+            engine.ran_now(skill, now_us);
+        }
+        self.running.insert(skill.to_owned(), Asked::of(body, id));
+        start_or_queue(run, calls, true, runs, out, runner);
+        json!({"accepted": true})
+    }
+
+    /// A run `skills/run` let through ended: its outcome, with the ask's id
+    /// and cause. A say that was spoken is `did` as `say`, and ends the
+    /// owed impulse it said, so it is not raised again.
+    /// Whether an ask was open for it, and so told.
+    fn run_ended(&mut self, skill: &str, why: &str) -> bool {
+        // Only an open ask: a run not made at its start was told there
+        // (`direct_not_made`), and a pending id is never a run's end.
+        let Some(asked) = self.running.remove(skill) else {
+            return false;
+        };
+        let (outcome, code, what, spoke) = pai_skills::impulses::run_ended(why);
+        let at_us = clock::stamp_us();
+        let told = json!({
+            "ask": asked.ask,
+            "cause": asked.cause,
+            "who": "skills",
+            "what": asked.what.unwrap_or(what),
+            "outcome": outcome,
+            "why": code,
+            "by": null,
+            "at_us": at_us,
+            "took_ms": asked.since.elapsed().as_millis() as u64,
+        });
+        if let Err(error) = self.outcomes.publish_json(at_us, &told) {
+            eprintln!("pai-skills: robot/outcome not written: {error}");
+        }
+        if let Some(impulse) = &asked.impulse {
+            if spoke {
+                self.impulses.said(impulse, at_us);
+            } else {
+                self.impulses.forget_greeting(impulse);
+            }
+        }
+        true
+    }
+}
+
+/// The mind words it itself (`args.say` false): `calls` without the say.
+fn leave_out_the_say(body: &serde_json::Value, calls: &mut Vec<Call>) {
+    if body["args"]["say"] == false {
+        calls.retain(|call| {
+            !matches!(
+                call,
+                Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
+            )
+        });
+    }
+}
+
+/// Whose a `skills/run` ask is, as the gate weighs it: a person's when its
+/// claim says so (the mind, for a line said to the lamp), else `lamps`.
+fn asked_for(body: &serde_json::Value, lamps: ActFor) -> ActFor {
+    if body["claim"]["priority"] == "person" {
+        ActFor::Person
+    } else {
+        lamps
+    }
+}
+
+/// One `skills/run` ask, as its outcome names it: the ask's own id and its
+/// cause (the contract's "an ask, a claim, an outcome"), or for an ask that
+/// gave none, ids made from its impulse; and the impulse it is for.
+struct Asked {
+    ask: String,
+    cause: Option<String>,
+    impulse: Option<String>,
+    since: Instant,
+    /// A direct act's name for `robot/outcome`'s `what` (contract 0.7).
+    what: Option<&'static str>,
+}
+
+impl Asked {
+    fn of(body: &serde_json::Value, impulse: Option<&str>) -> Self {
+        let text = |field: &str| body[field].as_str().map(str::to_owned);
+        Asked {
+            ask: text("id").unwrap_or_else(|| {
+                format!(
+                    "run-{}-{}",
+                    impulse.or(body["skill"].as_str()).unwrap_or("skill"),
+                    start_tag()
+                )
+            }),
+            cause: text("cause").or_else(|| impulse.map(str::to_owned)),
+            impulse: impulse.map(str::to_owned),
+            since: Instant::now(),
+            what: None,
+        }
+    }
+}
+
+/// `skill`'s run wasn't made at its start: a direct act's pending ask is
+/// told `dropped` there, `why` (`by` whom) ([`ImpulseSide::direct_not_made`]).
+/// Whether it was one. Never while the side is in use.
+fn impulse_direct_not_made(skill: &str, why: &str, by: Option<&str>) -> bool {
+    IMPULSES.with(|slot| {
+        slot.try_borrow_mut()
+            .ok()
+            .and_then(|mut slot| {
+                slot.as_mut()
+                    .map(|side| side.direct_not_made(skill, why, by))
+            })
+            .unwrap_or(false)
+    })
+}
+
+/// `skill`'s run begins (`start()`): a direct act's pending ask is opened.
+fn impulse_run_begun(skill: &str) {
+    IMPULSES.with(|slot| {
+        if let Ok(mut slot) = slot.try_borrow_mut()
+            && let Some(side) = slot.as_mut()
+        {
+            side.direct_begun(skill);
+        }
+    });
+}
+
+/// A run ended: if `skills/run` let it through, or it is a direct act's,
+/// its outcome is told on `robot/outcome` under its ask. Whether one was
+/// open. Never while the side is in use (a run it is starting now has no
+/// ask open yet).
+fn impulse_run_ended(skill: &str, why: &str) -> bool {
+    IMPULSES.with(|slot| {
+        slot.try_borrow_mut()
+            .ok()
+            .and_then(|mut slot| slot.as_mut().map(|side| side.run_ended(skill, why)))
+            .unwrap_or(false)
+    })
+}
+
+/// `skills/brief` on its own thread (contract 0.7): private, asked by the
+/// mind alone, each ask passed to the main loop, which wakes for it.
+fn serve_briefs(
+    bus: &Bus,
+    waker: &Arc<std::os::fd::OwnedFd>,
+) -> io::Result<mpsc::Receiver<BriefAsk>> {
+    let mut server = pai_bus::service::Server::bind_private(
+        bus,
+        pai_msgs::SkillsBriefRequest::SERVICE,
+        pai_msgs::SkillsBriefRequest::STEM,
+        "skills",
+        &skills_brief_callers(),
+    )?;
+    let (asks_in, asks) = waking::<BriefAsk>(waker);
+    std::thread::Builder::new()
+        .name("skills-brief".into())
+        .spawn(move || {
+            loop {
+                match server.recv(Duration::from_millis(200)) {
+                    Ok(Some(request)) => {
+                        let (answer, answered) = mpsc::channel();
+                        let ask = BriefAsk {
+                            body: request.body.clone(),
+                            answer,
+                        };
+                        if asks_in.send(ask).is_err() {
+                            return;
+                        }
+                        let answer = answered
+                            .recv_timeout(RUN_ANSWER_WITHIN)
+                            .unwrap_or_else(|_| Err("busy".into()));
+                        if let Err(error) = server.reply(request, answer) {
+                            eprintln!("pai-skills: skills/brief not answered: {error}");
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("pai-skills: skills/brief: {error}");
+                        std::thread::sleep(Duration::from_secs(1));
+                    }
+                }
+            }
+        })?;
+    Ok(asks)
+}
+
+/// The answer to one `skills/brief` ask: `{brief}` from the skill's
+/// manifest as loaded now, `{"brief": null}` for a skill with none (or not loaded), a
+/// refusal for an ask not in the contract's shape. Only the skill's name is
+/// journalled, never its brief.
+fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let ask: pai_msgs::SkillsBriefRequest =
+        serde_json::from_value(body.clone()).map_err(|_| "bad_request".to_owned())?;
+    ask.check().map_err(|_| "bad_request".to_owned())?;
+    let reply = pai_msgs::SkillsBriefReply {
+        brief: engine.brief(&ask.skill).map(str::to_owned),
+    };
+    reply.check().map_err(|_| "bad_brief".to_owned())?;
+    serde_json::to_value(reply).map_err(|_| "bad_brief".to_owned())
+}
+
+/// Who may ask `skills/brief`: the mind (its unit runs as root, #11810);
+/// off Linux or in the virtual lamp's container, pai-skills' own user too,
+/// as `skills/run` takes it.
+fn skills_brief_callers() -> Vec<pai_bus::Writer> {
+    let mut callers = vec![pai_bus::Writer::new("pai-mind.service", "root")];
+    if cfg!(not(target_os = "linux"))
+        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
+    {
+        callers.push(pai_bus::Writer::same_user());
+    }
+    callers
+}
+
+/// What `tool_call` refuses before a call is a run, for a run `skills/run` makes: a skill that
+/// hands the model the camera's picture while its owner hasn't said yes to it
+/// (`camera_not_allowed`), and preparing to unplug that the skill may not ask
+/// (`not_permitted`) or that the lamp hasn't enabled (`unplug_not_enabled`). Codes, as
+/// `skills/run` answers.
+fn refused_before_a_run(
+    engine: &Engine,
+    may: &May,
+    skill: &str,
+    calls: &[Call],
+    unplug_enabled: bool,
+) -> Option<&'static str> {
+    let looks = engine
+        .skills()
+        .iter()
+        .any(|loaded| loaded.name == skill && loaded.looks());
+    if looks && engine.picture_refused(skill).is_some() {
+        return Some("camera_not_allowed");
+    }
+    if calls.contains(&Call::PrepareUnplug) {
+        if may.refuses(&Call::PrepareUnplug).is_some() {
+            return Some("not_permitted");
+        }
+        if !unplug_enabled {
+            return Some("unplug_not_enabled");
+        }
+    }
+    None
+}
+
+/// The run `skills/run` makes of `skill` (contract 0.15). A person's ask through the mind
+/// (`impulse: null`) of a skill that has a function runs as that function would, with `args` as
+/// its arguments, checked as it checks them: a person's stand is Pose's `{pose}`. Any other is
+/// the skill's steps, as asked by voice ([`Engine::run_now`]). Whether it ran by its function.
+/// Nothing is marked here: the caller marks the run once it starts, past its own refusals.
+fn made_for(
+    engine: &mut Engine,
+    skill: &str,
+    impulse: Option<&str>,
+    args: &serde_json::Value,
+    now_us: u64,
+) -> Result<(pai_skills::Run, bool), String> {
+    let function = impulse
+        .is_none()
+        .then(|| {
+            engine
+                .skills()
+                .iter()
+                .find(|loaded| loaded.name == skill)
+                .and_then(|loaded| loaded.tool.clone())
+        })
+        .flatten();
+    match function {
+        // Not yet marked as the function's run: only once the run starts, past every refusal
+        // here (`tool_call` marks it so too; #8640: a dance refused is not "just danced").
+        Some(function) => engine
+            .tool_with_requested_audio(&function, args, now_us, false)
+            .map(|run| (run, true)),
+        None => engine.run_now(skill, now_us).map(|run| (run, false)),
+    }
+}
+
+/// Who may ask `skills/run`: the choice and the mind, by their units. Off
+/// Linux no kernel names a caller, and the virtual lamp's container
+/// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
+/// no unit: there this program's own user is taken too, as pai-mind takes
+/// `mind/hear` off Linux and pai-tasks a skill's task in the container.
+fn skills_run_callers() -> Vec<pai_bus::Writer> {
+    let mut callers = vec![
+        // The choice, its own program (pai-choice, split out of pai-policy).
+        pai_bus::Writer::new("pai-choice.service", "pai"),
+        // The mind runs as root, as the voice does (its unit, #11810).
+        pai_bus::Writer::new("pai-mind.service", "root"),
+    ];
+    if cfg!(not(target_os = "linux"))
+        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
+    {
+        callers.push(pai_bus::Writer::same_user());
+    }
+    callers
+}
+
+/// A tag of this process's start for the ids it makes: its wall-clock
+/// milliseconds and pid in hex (contract 0.2: never made twice).
+fn start_tag() -> String {
+    static TAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TAG.get_or_init(|| {
+        let ms = SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis());
+        format!("{ms:x}-{:x}", std::process::id())
+    })
+    .clone()
+}
+
+/// A run of a skill that raises impulses, from [`dispatch`].
+fn raise_impulse(run: Run) {
+    IMPULSES.with(|slot| {
+        if let Some(side) = slot.borrow_mut().as_mut() {
+            side.pending.push(run);
+        }
+    });
+}
+
+/// The impulses' turn of the loop: raise what came, let go what passed,
+/// answer `skills/run`, and say the impulses.
+fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
+    IMPULSES.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some(side) = slot.as_mut() else { return };
+        let now = clock::stamp_us();
+        let schedule = engine.newest("schedule/due").cloned();
+        // A hello is for whom the memory knows at the lamp (a known face's
+        // id, as the eyes last pushed it, never on a topic): once an hour to
+        // each person.
+        let person = runner
+            .watching
+            .borrow()
+            .eyes
+            .now()
+            .person(KNOWN_FRESH, Instant::now());
+        for run in std::mem::take(&mut side.pending) {
+            let skill = run.skill.clone();
+            match side
+                .impulses
+                .raise_for(run, now, schedule.as_ref(), person.clone())
+            {
+                Some(id) => eprintln!("pai-skills: {skill} raised impulse {id}"),
+                None if skill == pai_skills::impulses::WELCOME_BACK => {
+                    eprintln!("pai-skills: {skill} raised nothing: greeted within the hour")
+                }
+                None => {}
+            }
+        }
+        while let Ok(Some(message)) = side.minds.recv(Duration::ZERO) {
+            if let Ok(decision) = serde_json::from_slice::<serde_json::Value>(&message.payload)
+                && decision["cause"] == "moment"
+                && let (Some(id), Some(impulse)) =
+                    (decision["id"].as_str(), decision["cause_id"].as_str())
+            {
+                if side.decided.len() >= 64 {
+                    side.decided.clear();
+                }
+                side.decided.insert(id.to_owned(), impulse.to_owned());
+            }
+        }
+        while let Ok(Some(message)) = side.heard.recv(Duration::ZERO) {
+            let Ok(told) = serde_json::from_slice::<serde_json::Value>(&message.payload) else {
+                continue;
+            };
+            let spoken = told["who"] == "voice"
+                || told["what"]
+                    .as_str()
+                    .is_some_and(|what| what.starts_with("say"));
+            if told["outcome"] != "did" || !spoken {
+                continue;
+            }
+            if let Some(cause) = told["cause"].as_str() {
+                let impulse = side
+                    .decided
+                    .get(cause)
+                    .map_or(cause, String::as_str)
+                    .to_owned();
+                if side.impulses.get(&impulse).is_some() {
+                    eprintln!("pai-skills: impulse {impulse} said: let go");
+                }
+                side.impulses.said(&impulse, now);
+            }
+        }
+        // A reminder Schedule no longer offers was said (the voice owns its
+        // delivery and tells Schedule), or cut by Schedule: let go.
+        side.impulses.expire(now, schedule.as_ref());
+        // A hello whose trigger no longer holds (they left, or the room
+        // talks) is let go.
+        for (skill, id) in side.impulses.moments() {
+            let holds = side
+                .impulses
+                .run_of(&skill)
+                .is_some_and(|run| engine.still(run, clock::now_us()).is_some());
+            if !holds {
+                eprintln!("pai-skills: {skill}'s impulse {id} let go: its trigger no longer holds");
+                side.impulses.withdraw(&skill);
+            }
+        }
+        while let Ok(ask) = side.asks.try_recv() {
+            let answer = side.run(&ask.body, engine, runs, out, runner);
+            if answer["accepted"] != true {
+                eprintln!(
+                    "pai-skills: skills/run refused for {}: {}",
+                    ask.body["impulse"]
+                        .as_str()
+                        .or(ask.body["skill"].as_str())
+                        .unwrap_or("?"),
+                    answer["why"].as_str().unwrap_or("?")
+                );
+            }
+            let _ = ask.answer.send(answer);
+        }
+        while let Ok(ask) = side.briefs.try_recv() {
+            let answer = brief_answer(engine, &ask.body);
+            if let Err(why) = &answer {
+                eprintln!("pai-skills: skills/brief refused: {why}");
+            }
+            let _ = ask.answer.send(answer);
+        }
+        if let Some(message) = side.impulses.due_message(now)
+            && let Err(error) = side.topic.publish_json(now, &message)
+        {
+            eprintln!("pai-skills: skills/impulses not written: {error}");
+        }
+    });
 }
 
 /// The Policy's gate, when it is asked: where the asks go and its answers
@@ -2176,6 +3055,28 @@ fn dispatch(
 ) {
     for mut run in made {
         publish_events(&mut run, out);
+        // Brain v3: a skill that raises impulses (`impulses::raises`:
+        // Reminders, Welcome back, Music sway, the four seen reactions) raises one in place of running
+        // (or asking `skills/ask`): the choice lets it through.
+        if pai_skills::impulses::raises(&run.skill)
+            && run.from.is_some()
+            && IMPULSES.with(|side| side.borrow().is_some())
+        {
+            raise_impulse(run);
+            continue;
+        }
+        // Brain v3 (contract 0.7): the four that ask their actor directly
+        // run as before, with their own id, unless `gate/hold` holds them.
+        if let Some(direct) = pai_skills::impulses::direct(&run.skill)
+            && run.from.is_some()
+            && !IMPULSES.with(|side| {
+                side.borrow_mut()
+                    .as_mut()
+                    .is_none_or(|side| side.direct_begins(&run, direct))
+            })
+        {
+            continue;
+        }
         if let (Some(mut question), Some((asks, _))) = (run.ask.take(), &mut asking.gate) {
             // A hello is asked for whom it is, as the memory knows them, so
             // that the Policy holds one an hour to each person (the first
@@ -2235,7 +3136,7 @@ fn handle(mut run: Run, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
         }
     } else if !run.calls.is_empty() {
         let calls = std::mem::take(&mut run.calls);
-        start_or_queue(run, calls, runs, out, runner);
+        start_or_queue(run, calls, false, runs, out, runner);
     }
 }
 
@@ -2280,7 +3181,7 @@ impl Runs {
                     let begun = start(
                         run.skill,
                         calls,
-                        (run.held, moment),
+                        (run.held, moment, false),
                         hides,
                         &mut self.busy,
                         out,
@@ -2306,10 +3207,12 @@ impl Runs {
 /// Starts a run with `calls`, or, for an item's run (`queue`) while the
 /// skill's last is under way, keeps the run for when that one is done: an
 /// item's news is its own, never let go or put together with the run before
-/// it. Its calls are made again when it starts ([`Runs::done`]).
+/// it. Its calls are made again when it starts ([`Runs::done`]). `let_go`: the
+/// gate was asked already (`skills/run`, before it took the ask).
 fn start_or_queue(
     run: pai_skills::Run,
     calls: Vec<Call>,
+    let_go: bool,
     runs: &mut Runs,
     out: &mut Publisher,
     runner: &Runner,
@@ -2324,7 +3227,7 @@ fn start_or_queue(
         let begun = start(
             run.skill,
             calls,
-            (run.held, moment),
+            (run.held, moment, let_go),
             hides,
             &mut runs.busy,
             out,
@@ -2404,9 +3307,6 @@ struct Runner {
     looks: RefCell<HashMap<String, u32>>,
     /// The watches (guard mode), their marks and their texts.
     watching: RefCell<Watching>,
-    /// With `PAI_ADDONS=on`: where the add-ons' proposals are written, and
-    /// their limits (`docs/addons.md`).
-    proposals: Option<Arc<Mutex<Proposals>>>,
 }
 
 /// The skills with a `do.task` (#6305): by skill, its folder and its
@@ -2422,145 +3322,11 @@ struct Tasks {
     say: PathBuf,
 }
 
-/// `addon/proposal`, written for the add-ons, and what they proposed lately.
-struct Proposals {
-    out: Publisher,
-    limits: pai_skills::addon::Limits,
-    /// The says proposed and not yet decided, at most [`SAYS_WAITING`]: the
-    /// proposal's number, its add-on, its note and when it was proposed.
-    /// The note stays here; only the judge's `kept` by `jev` sends it.
-    saying: VecDeque<(u64, String, String, u64)>,
-}
-
-/// Says waiting for the judge, at most (`docs/addons.md`, "Rate and lease").
-const SAYS_WAITING: usize = 2;
-/// How long a say waits for its decision before it is let go.
-const SAY_DECIDED_WITHIN_US: u64 = 10_000_000;
-
-/// Reads the judge's decisions and asks the voice to say a kept say, quoted
-/// (`{skill, quoted}`, `PAI_ADDON_SAY` in the voice): only one decided
-/// `kept` `by` `jev` for a say this part proposed and still holds, within
-/// [`SAY_DECIDED_WITHIN_US`]. Any other decision about it lets it go. The
-/// journal names the add-on and the proposal, never the words.
-fn addon_says(bus: &Bus, proposals: Arc<Mutex<Proposals>>, say_socket: PathBuf) -> io::Result<()> {
-    let mut decisions = bus.subscribe(pai_msgs::AddonDecision::TOPIC, "skills")?;
-    std::thread::Builder::new()
-        .name("addon-says".into())
-        .spawn(move || {
-            loop {
-                let message = match decisions.recv(Duration::from_secs(1)) {
-                    Ok(message) => message,
-                    Err(error) => {
-                        eprintln!("pai-skills: add-ons' decisions not read: {error}");
-                        return;
-                    }
-                };
-                let now_us = pai_ipc::monotonic_us();
-                let mut held = proposals
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                held.saying
-                    .retain(|(_, _, _, at)| now_us.saturating_sub(*at) < SAY_DECIDED_WITHIN_US);
-                // Only the add-ons' judge writes decisions.
-                let Some(decision) = message
-                    .filter(|message| message.header.source == "addons")
-                    .and_then(|message| message.parse::<pai_msgs::AddonDecision>().ok())
-                else {
-                    continue;
-                };
-                // A say the judge dropped costs the add-ons nothing of their
-                // hour's says; its add-on waits five minutes.
-                if decision.act == "say" && decision.choice == "dropped" {
-                    held.limits.dropped(decision.proposal, now_us);
-                }
-                let Some(at) = held
-                    .saying
-                    .iter()
-                    .position(|(number, ..)| *number == decision.proposal)
-                else {
-                    continue;
-                };
-                let (number, addon, note, _) = held.saying.remove(at).expect("found above");
-                drop(held);
-                if decision.act != "say" || decision.choice != "kept" || decision.by != "jev" {
-                    continue;
-                }
-                let what = format!("{addon} say #{number}, quoted");
-                let said = say(
-                    &say_socket,
-                    &what,
-                    &addon,
-                    json!({ "quoted": note }),
-                    &[],
-                    || {},
-                );
-                // The model may leave a quoted line unsaid: "or not at all"
-                // (the first builder on #2530, 22:07).
-                let said = said.replace("dropped (no_audio_answer)", "said nothing");
-                eprintln!("pai-skills: {said}");
-            }
-        })?;
-    Ok(())
-}
-
-/// An add-on's run: each proposal numbered, held to the limits and written
-/// for the judge. What became of each is said; nothing else is made.
-fn propose(calls: &[Call], proposals: Option<&Arc<Mutex<Proposals>>>, may: &May) -> String {
-    let Some(proposals) = proposals else {
-        return format!("not proposed: {} is not on", pai_skills::ADDONS_ENVIRONMENT);
-    };
-    let mut said = Vec::new();
-    for call in calls {
-        let Call::Propose(proposal) = call else {
-            continue;
-        };
-        if let Some(why) = may.refuses(call) {
-            said.push(why);
-            continue;
-        }
-        let mut proposals = proposals
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let numbered = match proposals.limits.admit(proposal, pai_ipc::monotonic_us()) {
-            Ok(numbered) => numbered,
-            Err(why) => {
-                said.push(why);
-                continue;
-            }
-        };
-        let sent = proposals
-            .out
-            .publish_json(pai_ipc::monotonic_us(), &numbered);
-        // A say's note is kept here for its decision (#2530 part 2).
-        if sent.is_ok()
-            && numbered.act == "say"
-            && let Some(note) = &numbered.note
-        {
-            if proposals.saying.len() == SAYS_WAITING {
-                proposals.saying.pop_front();
-            }
-            let entry = (
-                numbered.proposal,
-                numbered.addon.clone(),
-                note.clone(),
-                pai_ipc::monotonic_us(),
-            );
-            proposals.saying.push_back(entry);
-        }
-        said.push(match sent {
-            Ok(_) => format!(
-                "proposed {} as {} on {}",
-                numbered.act,
-                numbered.proposal,
-                pai_msgs::AddonProposal::TOPIC
-            ),
-            Err(error) => format!(
-                "not proposed: {} was not written ({error})",
-                pai_msgs::AddonProposal::TOPIC
-            ),
-        });
-    }
-    said.join("; ")
+/// An add-on's run proposes, and nothing takes its proposals: their judge,
+/// pai-addons, is gone (Brain v3, 20 Dec 2026). Add-ons aren't loaded, so
+/// this is said only of a run that came some other way.
+fn propose() -> String {
+    "not proposed: add-ons don't run on this lamp".to_owned()
 }
 
 /// A path given by its flag, or else by the environment's `name`, unless
@@ -2604,7 +3370,7 @@ const KNOWN_FRESH: Duration = Duration::from_secs(5);
 /// The lamp's local minute of the day, if its time is known.
 fn local_minute(runner: &Runner) -> Option<u16> {
     let local = runner.local_time.as_ref()?;
-    let now_ms = unix_ms();
+    let now_ms = clock::wall_ms();
     Some(watch::minute_of(now_ms, local.offset_minutes_at(now_ms)))
 }
 
@@ -3033,7 +3799,7 @@ fn sample_clock(engine: &mut Engine, runner: &Runner, now_us: u64) -> Option<u64
             engine,
             local,
             now_us,
-            unix_ms(),
+            clock::wall_ms(),
             runner.trust_clock,
             pai_ipc::clock_synced,
         )
@@ -3071,7 +3837,11 @@ fn unix_ms() -> u64 {
 fn start(
     skill: String,
     calls: Vec<Call>,
-    (held, moment): (Option<String>, bool),
+    // What held its trigger; whether it is a moment; and whether the gate has
+    // no say here: a person asked for it (the owner's spoken ask, a model's
+    // call in a conversation), or `skills/run` asked the gate already. A
+    // trigger's run is the lamp's.
+    (held, moment, let_go): (Option<String>, bool, bool),
     hides: bool,
     busy: &mut HashSet<String>,
     out: &mut Publisher,
@@ -3079,6 +3849,20 @@ fn start(
 ) -> mpsc::Receiver<()> {
     let (made, made_rx) = mpsc::channel();
     let made_here = runner.made.borrow().contains(&skill);
+    // Brain v3: a run of the lamp's that `gate/hold` holds is not started.
+    if !let_go && pai_skills::gate::keeps(pai_skills::gate::lamps(&calls), &skill, &calls) {
+        did_held(&skill, made_here, &calls, held.as_deref());
+        publish(
+            out,
+            SkillEvent {
+                skill,
+                stage: SkillStage::Done,
+                why: "not made: the gate holds it".into(),
+                allowed: None,
+            },
+        );
+        return made_rx;
+    }
     if !busy.insert(skill.clone()) {
         did_refused(&skill, made_here, &calls, held.as_deref());
         publish(
@@ -3104,6 +3888,7 @@ fn start(
         });
         return made_rx;
     }
+    impulse_run_begun(&skill);
     did_begun(&skill, made_here, &calls, held.as_deref());
     // Counted once it is under way, for the opt-in health report's skill
     // runs (`pai_skills::usage`): one atomic add, nothing waited on.
@@ -3189,11 +3974,7 @@ fn start(
     // An add-on's run proposes, and nothing else: written for the judge at
     // once, on this thread, as it holds no output to wait on.
     if !calls.is_empty() && calls.iter().all(|call| matches!(call, Call::Propose(_))) {
-        let why = propose(
-            &calls,
-            runner.proposals.as_ref(),
-            &runner.sockets_for(&skill).may,
-        );
+        let why = propose();
         let _ = made.send(());
         let _ = runner.finished.send(SkillEvent {
             skill,
@@ -3482,7 +4263,7 @@ fn answer_asks(
         if let Some(calls) = calls.filter(|calls| !calls.is_empty()) {
             // A `[rest]` watches from here whether it is noticed (#1685).
             engine.made(&run.skill, clock::now_us());
-            start_or_queue(run, calls, runs, out, runner);
+            start_or_queue(run, calls, false, runs, out, runner);
         }
     }
     give_up_late(waiting, out);
@@ -3724,7 +4505,7 @@ fn run_now_call(
         return refuse(why);
     }
     let asked_aloud = pai_skills::task_call_asked_aloud(true, has_task, named.aloud());
-    let now_ms = unix_ms();
+    let now_ms = clock::wall_ms();
     let read_day = runner.local_time.as_ref().map(|local| local.day(now_ms));
     if let Some(why) = run_now_refused(
         &skill,
@@ -3771,7 +4552,7 @@ fn run_now_call(
     let _ = start(
         run.skill,
         run.calls,
-        (run.held, false),
+        (run.held, false, true),
         hides,
         &mut runs.busy,
         out,
@@ -4162,7 +4943,15 @@ fn tool_call(
         if asked_aloud {
             pai_skills::task::named_ask(&skill);
         }
-        let made = start(run.skill, made, (None, false), hides, busy, out, runner);
+        let made = start(
+            run.skill,
+            made,
+            (None, false, true),
+            hides,
+            busy,
+            out,
+            runner,
+        );
         // Taken by its task's hand-over as it began; one the start never
         // reached goes now, never left for a later run of the skill.
         pai_skills::task::forget_named_ask(&skill);
@@ -6497,7 +7286,7 @@ fn read_service(
     {
         return why;
     }
-    let day = local_time.as_ref().map(|local| local.day(unix_ms()));
+    let day = local_time.as_ref().map(|local| local.day(clock::wall_ms()));
     {
         let mut days = READ_DAYS
             .lock()
@@ -8295,7 +9084,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
@@ -8326,7 +9114,7 @@ mod tests {
         let _ = start(
             "welcome-back".into(),
             calls(),
-            (None, false),
+            (None, false, false),
             false,
             &mut HashSet::new(),
             &mut out,
@@ -8578,7 +9366,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
             lively: RefCell::default(),
             hidden: RefCell::default(),
             hiding: RefCell::default(),
@@ -10218,7 +11005,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let admitted = runner.sockets_for("prepare-unplug");
         runner.permissions.borrow_mut().clear();
@@ -11069,7 +11855,6 @@ mod tests {
                         signs: None,
                         retaken: HashMap::new(),
                     }),
-                    proposals: None,
                 };
                 let told = start(
                     "test".into(),
@@ -11083,7 +11868,7 @@ mod tests {
                         Call::Cue,
                         light("warm"),
                     ],
-                    (None, false),
+                    (None, false, false),
                     false,
                     &mut HashSet::new(),
                     &mut out,
@@ -11245,12 +12030,11 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let told = start(
             "study".into(),
             vec![task()],
-            (None, false),
+            (None, false, false),
             false,
             &mut HashSet::new(),
             &mut out,
@@ -11271,6 +12055,155 @@ mod tests {
         // Nothing was made, so nothing tells it began.
         assert!(told.recv().is_err());
         assert!(!root.path().join(pai_skills::task::RUNS_FILE).exists());
+    }
+
+    /// Brain v3: `gate/hold` obeyed. Asleep (`own`), a run of the lamp's is
+    /// not started and says why; what is owed still starts, and so does what
+    /// a person asked for. A warning starts under any hold, `all` included.
+    #[test]
+    fn a_run_the_gate_holds_is_not_made_and_what_is_owed_or_a_persons_is() {
+        let root = tempfile::Builder::new()
+            .prefix("gate-held-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path().join("bus")).unwrap();
+        let mut events = bus
+            .subscribe_typed(SkillEvent::TOPIC, "t", SkillEvent::TYPE)
+            .unwrap();
+        let mut out = bus
+            .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+            .unwrap();
+        let mut gate = bus
+            .publisher_declared(
+                pai_msgs::GateHold::TOPIC,
+                &pai_msgs::GateHold::declaration(),
+                pai_skills::gate::SOURCE,
+            )
+            .unwrap();
+        gate.publish_json(
+            bus.now().monotonic_us,
+            &pai_msgs::GateHold {
+                scopes: vec!["own".into()],
+                why: Some("asleep".into()),
+            },
+        )
+        .unwrap();
+        pai_skills::gate::start(&bus);
+        let (_woken, waker) = wake_pipe().unwrap();
+        let (finished, _done) = waking(&Arc::new(waker));
+        let runner = Runner {
+            sockets: nowhere(root.path(), Permissions::default()),
+            finished,
+            bus: bus.clone(),
+            glows: None,
+            body_requests: false,
+            ends: RefCell::default(),
+            unplug: RefCell::default(),
+            made: RefCell::default(),
+            lively: RefCell::default(),
+            hidden: RefCell::default(),
+            hiding: RefCell::default(),
+            energy: Cell::new(1),
+            tasks: RefCell::default(),
+            local_time: None,
+            trust_clock: false,
+            clock_waiting: Cell::new(false),
+            rest_client: None,
+            runs: RefCell::default(),
+            permissions: RefCell::default(),
+            looks: RefCell::default(),
+            watching: RefCell::new(Watching {
+                watches: Watches::default(),
+                marks: HashMap::new(),
+                texts: None,
+                eyes: pai_skills::known::Eyes::at(None),
+                signs: None,
+                retaken: HashMap::new(),
+            }),
+        };
+        let nudge = || vec![Call::Say("Time for some water.".into())];
+        // A trigger's nudge: held, never begun, and said so.
+        let mut busy = HashSet::new();
+        let _ = start(
+            "water".into(),
+            nudge(),
+            (
+                Some("room/activity has held for 3000 s".into()),
+                false,
+                false,
+            ),
+            false,
+            &mut busy,
+            &mut out,
+            &runner,
+        );
+        assert!(busy.is_empty());
+        let said = events
+            .recv(Duration::from_secs(2))
+            .unwrap()
+            .expect("the run's end is said")
+            .parse::<SkillEvent>()
+            .unwrap();
+        assert_eq!(
+            (said.skill.as_str(), said.stage, said.why.as_str()),
+            ("water", SkillStage::Done, "not made: the gate holds it")
+        );
+        // A reminder due is owed: it starts.
+        let mut busy = HashSet::new();
+        let _ = start(
+            "reminders".into(),
+            vec![Call::SayFrom(pai_skills::Source::Schedule, None)],
+            (Some("schedule/due".into()), false, false),
+            false,
+            &mut busy,
+            &mut out,
+            &runner,
+        );
+        assert!(busy.contains("reminders"));
+        // The same nudge asked for by a person starts.
+        let mut busy = HashSet::new();
+        let _ = start(
+            "water".into(),
+            nudge(),
+            (None, false, true),
+            false,
+            &mut busy,
+            &mut out,
+            &runner,
+        );
+        assert!(busy.contains("water"));
+        // Smoky air's warning starts asleep, and under `all` too.
+        let smoke = || vec![Call::Say("I smell smoke.".into())];
+        let mut busy = HashSet::new();
+        let _ = start(
+            "smoky-air".into(),
+            smoke(),
+            (Some("room/air".into()), false, false),
+            false,
+            &mut busy,
+            &mut out,
+            &runner,
+        );
+        assert!(busy.contains("smoky-air"), "a warning under own");
+        gate.publish_json(
+            bus.now().monotonic_us,
+            &pai_msgs::GateHold {
+                scopes: vec!["all".into()],
+                why: None,
+            },
+        )
+        .unwrap();
+        let mut busy = HashSet::new();
+        let _ = start(
+            "smoky-air".into(),
+            smoke(),
+            (Some("room/air".into()), false, false),
+            false,
+            &mut busy,
+            &mut out,
+            &runner,
+        );
+        assert!(busy.contains("smoky-air"), "a warning under all");
     }
 
     /// A run's sockets carry its own skill's permissions, as of the last
@@ -11315,7 +12248,6 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let dance = runner.sockets_for("dance");
         assert_eq!(dance.may.skill, "dance");
@@ -11323,11 +12255,251 @@ mod tests {
         let other = runner.sockets_for("other");
         assert_eq!(other.may.permissions, Permissions::default());
     }
-    /// #7757, Heron's P1: a run told on `robot/did` through the program's own
-    /// path (`dispatch`, which publishes and takes the run's events first)
-    /// carries the reason its trigger held on, not the person's asking.
+    /// A direct act the Policy never starts (nobody subscribed to
+    /// `skills/ask`: not asked) leaves no ask open, so the skill's next
+    /// trigger isn't dropped `under_way` (Core Loop's P2 on #11926): its id
+    /// is pending until its run begins, and only an open ask holds the next.
     #[test]
-    fn a_run_told_on_lamp_did_through_dispatch_keeps_what_its_trigger_held_on() {
+    fn a_direct_act_the_policy_never_starts_leaves_no_ask_open() {
+        let dir = tempfile::Builder::new()
+            .prefix("da")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let (_woken, waker) = wake_pipe().unwrap();
+        let waker = Arc::new(waker);
+        let (finished, _done) = waking(&waker);
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let runner = Runner {
+            sockets: nowhere(dir.path(), Permissions::default()),
+            finished,
+            bus: Bus::new(dir.path().join("bus")).unwrap(),
+            glows: None,
+            body_requests: false,
+            ends: RefCell::default(),
+            unplug: RefCell::default(),
+            made: RefCell::default(),
+            lively: RefCell::default(),
+            hidden: RefCell::default(),
+            hiding: RefCell::default(),
+            energy: Cell::new(1),
+            tasks: RefCell::default(),
+            local_time: None,
+            trust_clock: false,
+            clock_waiting: Cell::new(false),
+            rest_client: None,
+            runs: RefCell::default(),
+            permissions: RefCell::default(),
+            looks: RefCell::default(),
+            watching: RefCell::new(Watching {
+                watches: Watches::default(),
+                marks: HashMap::new(),
+                texts: None,
+                eyes: pai_skills::known::Eyes::at(None),
+                signs: None,
+                retaken: HashMap::new(),
+            }),
+        };
+        IMPULSES
+            .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
+        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut out = bus
+            .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+            .unwrap();
+        let mut runs = Runs::default();
+        let mut asking = Asking {
+            gate: Some((
+                bus.publisher_declared(
+                    "skills/ask",
+                    &Declaration::new("pai_msgs/SkillAsk", 1, Kind::Event),
+                    "skills",
+                )
+                .unwrap(),
+                bus.subscribe(Decision::TOPIC, "skills").unwrap(),
+            )),
+            waiting: HashMap::new(),
+            last: 0,
+            holding: Holding::default(),
+        };
+        let fired = || {
+            let mut run = pai_skills::Run::made("light-out", vec![], vec![]);
+            run.from = Some((0, None));
+            run.ask = Some(json!({"act": "light", "skill": "light-out"}));
+            run
+        };
+        for _ in 0..2 {
+            dispatch(vec![fired()], &mut runs, &mut out, &runner, &mut asking);
+        }
+        assert!(asking.waiting.is_empty());
+        IMPULSES.with(|slot| {
+            let slot = slot.borrow();
+            let side = slot.as_ref().unwrap();
+            assert!(!side.running.contains_key("light-out"), "an ask left open");
+        });
+        // The second was not dropped as one under way.
+        while let Some(message) = outcomes.recv(Duration::from_millis(300)).unwrap() {
+            let told: serde_json::Value = serde_json::from_slice(&message.payload).unwrap();
+            assert_ne!(told["why"], "under_way", "{told}");
+        }
+        IMPULSES.with(|slot| *slot.borrow_mut() = None);
+    }
+
+    /// A direct act the gate holds at its start (#11902's one rule, in
+    /// `start()`) is told once, `dropped`, `held`, `by` the gate, under its
+    /// own id as ask and cause, and leaves no ask open.
+    #[test]
+    fn a_direct_act_the_gate_holds_is_told_once_under_its_own_id() {
+        let dir = tempfile::Builder::new()
+            .prefix("dh")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let (_woken, waker) = wake_pipe().unwrap();
+        let waker = Arc::new(waker);
+        let (finished, _done) = waking(&waker);
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let runner = Runner {
+            sockets: nowhere(dir.path(), Permissions::default()),
+            finished,
+            bus: Bus::new(dir.path().join("bus")).unwrap(),
+            glows: None,
+            body_requests: false,
+            ends: RefCell::default(),
+            unplug: RefCell::default(),
+            made: RefCell::default(),
+            lively: RefCell::default(),
+            hidden: RefCell::default(),
+            hiding: RefCell::default(),
+            energy: Cell::new(1),
+            tasks: RefCell::default(),
+            local_time: None,
+            trust_clock: false,
+            clock_waiting: Cell::new(false),
+            rest_client: None,
+            runs: RefCell::default(),
+            permissions: RefCell::default(),
+            looks: RefCell::default(),
+            watching: RefCell::new(Watching {
+                watches: Watches::default(),
+                marks: HashMap::new(),
+                texts: None,
+                eyes: pai_skills::known::Eyes::at(None),
+                signs: None,
+                retaken: HashMap::new(),
+            }),
+        };
+        IMPULSES
+            .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
+        pai_skills::gate::start(&bus);
+        let mut hold = bus
+            .publisher_declared(
+                pai_msgs::GateHold::TOPIC,
+                &pai_msgs::GateHold::declaration(),
+                "gate",
+            )
+            .unwrap();
+        hold.publish_json(
+            pai_ipc::monotonic_us(),
+            &pai_msgs::GateHold {
+                scopes: vec!["own".into()],
+                why: Some("asleep".into()),
+            },
+        )
+        .unwrap();
+        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut out = bus
+            .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+            .unwrap();
+        let mut runs = Runs::default();
+        let mut asking = Asking {
+            gate: None,
+            waiting: HashMap::new(),
+            last: 0,
+            holding: Holding::default(),
+        };
+        // One step, so the run reaches its start, where the gate is read.
+        let mut run = pai_skills::Run::made("light-out", vec![], vec![Call::Gesture("nod".into())]);
+        run.from = Some((0, None));
+        dispatch(vec![run], &mut runs, &mut out, &runner, &mut asking);
+        let mut told = Vec::new();
+        while let Some(message) = outcomes.recv(Duration::from_millis(300)).unwrap() {
+            told.push(serde_json::from_slice::<serde_json::Value>(&message.payload).unwrap());
+        }
+        assert_eq!(told.len(), 1, "{told:?}");
+        let id = told[0]["ask"].as_str().unwrap();
+        assert!(id.starts_with("light-out-"), "{id}");
+        assert_eq!(told[0]["cause"], id);
+        assert_eq!(told[0]["outcome"], "dropped");
+        assert_eq!(told[0]["why"], pai_skills::gate::HELD);
+        assert_eq!(told[0]["by"], pai_skills::gate::BY);
+        assert_eq!(told[0]["what"], "light");
+        IMPULSES.with(|slot| {
+            let slot = slot.borrow();
+            let side = slot.as_ref().unwrap();
+            assert!(!side.running.contains_key("light-out"));
+            assert!(!side.pending_direct.contains_key("light-out"));
+        });
+        IMPULSES.with(|slot| *slot.borrow_mut() = None);
+    }
+
+    /// A run refused at its start ends only a direct act's pending ask:
+    /// an ask already open (the mind's `skills/run`, its run under way while
+    /// the skill's own trigger fires) stays open, to be told once by its own
+    /// run's end (Reviewer 4's P1 on #11926).
+    #[test]
+    fn a_refused_run_ends_a_pending_direct_act_never_a_run_under_way() {
+        let dir = tempfile::Builder::new()
+            .prefix("dr")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let (_woken, waker) = wake_pipe().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        IMPULSES.with(|slot| {
+            let mut side = ImpulseSide::open(&bus, &bus, &Arc::new(waker)).unwrap();
+            side.running.insert(
+                "small-wave".to_owned(),
+                Asked {
+                    ask: "mind-ask-1".into(),
+                    cause: Some("line-1".into()),
+                    impulse: None,
+                    since: Instant::now(),
+                    what: None,
+                },
+            );
+            side.pending_direct.insert(
+                "light-out".to_owned(),
+                ("light-out-t-1".to_owned(), "light"),
+            );
+            *slot.borrow_mut() = Some(side);
+        });
+        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        // The mind's run of small-wave is under way; its trigger fires: refused.
+        did_refused("small-wave", false, &[], None);
+        // Light out's trigger made a run, refused at its start.
+        did_refused("light-out", false, &[], None);
+        let mut told = Vec::new();
+        while let Some(message) = outcomes.recv(Duration::from_millis(300)).unwrap() {
+            told.push(serde_json::from_slice::<serde_json::Value>(&message.payload).unwrap());
+        }
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(told[0]["ask"], "light-out-t-1");
+        assert_eq!(told[0]["outcome"], "dropped");
+        assert_eq!(told[0]["why"], "refused");
+        IMPULSES.with(|slot| {
+            let slot = slot.borrow();
+            let side = slot.as_ref().unwrap();
+            assert!(
+                side.running.contains_key("small-wave"),
+                "the mind's ask left open"
+            );
+            assert!(!side.pending_direct.contains_key("light-out"));
+        });
+        IMPULSES.with(|slot| *slot.borrow_mut() = None);
+    }
+
+    /// #7757, Heron's P1: a run told through the program's own path
+    /// (`dispatch`, which publishes and takes the run's events first) carries
+    /// the reason its trigger held on, not the person's asking.
+    #[test]
+    fn a_run_told_through_dispatch_keeps_what_its_trigger_held_on() {
         let dir = tempfile::tempdir().unwrap();
         let (_woken, waker) = wake_pipe().unwrap();
         let (finished, done) = waking(&Arc::new(waker));
@@ -11361,18 +12533,28 @@ mod tests {
                 signs: None,
                 retaken: HashMap::new(),
             }),
-            proposals: None,
         };
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
             .unwrap();
         let mut runs = Runs::default();
-        DID.with(|did| {
-            did.borrow_mut().out = Some(
-                bus.publisher_declared(LampDid::TOPIC, &LampDid::declaration(), "skills")
-                    .unwrap(),
-            );
-        });
+        DID.with(|did| did.borrow_mut().on = true);
+        TOLD_DIDS.with(|told| told.borrow_mut().clear());
+        // Each did told, in order, as the next is awaited.
+        let next_told = || {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                let first = TOLD_DIDS.with(|told| {
+                    let mut told = told.borrow_mut();
+                    (!told.is_empty()).then(|| told.remove(0))
+                });
+                if let Some(did) = first {
+                    return did;
+                }
+                assert!(Instant::now() < deadline, "a did is told");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
         // A run is told when it ends: wait for its Done and publish it as
         // the program's loop does.
         let ended = |out: &mut Publisher| loop {
@@ -11383,7 +12565,6 @@ mod tests {
                 break;
             }
         };
-        let mut heard = bus.subscribe(LampDid::TOPIC, "test").unwrap();
         let fired = |why: &str| {
             pai_skills::Run::made(
                 "sip-of-water",
@@ -11419,23 +12600,13 @@ mod tests {
             &runner,
             &mut asking,
         );
-        let refused = heard
-            .recv(Duration::from_secs(2))
-            .unwrap()
-            .expect("the refusal is told")
-            .parse::<LampDid>()
-            .unwrap();
+        let refused = next_told();
         assert_eq!(refused.outcome, pai_msgs::DidOutcome::Refused);
         assert_eq!(refused.why, "its trigger held");
         assert!(!refused.why.contains("Walter"));
         // The run under way is told when it ends, with its own reason.
         ended(&mut out);
-        let did = heard
-            .recv(Duration::from_secs(2))
-            .unwrap()
-            .expect("a did is told")
-            .parse::<LampDid>()
-            .unwrap();
+        let did = next_told();
         assert_eq!(did.why, "room/activity has held for 2820 s");
         assert_eq!(did.who, "pai-skills:sip-of-water");
         assert_eq!(did.what, pai_msgs::DidWhat::Spoke);
@@ -12501,7 +13672,6 @@ mod tests {
                     signs: None,
                     retaken: HashMap::new(),
                 }),
-                proposals: None,
             };
             Self {
                 runner,
@@ -12526,7 +13696,7 @@ mod tests {
             let _ = start(
                 skill.into(),
                 calls,
-                (None, false),
+                (None, false, false),
                 hides,
                 &mut HashSet::new(),
                 &mut self.out,
@@ -12713,5 +13883,111 @@ mod tests {
         );
         assert_eq!(told.said, told.whole);
         assert_eq!(told.moves, ["pat-wiggle"]);
+    }
+
+    /// Contract 0.15: a person's stand, asked through the mind (`skills/run`, `impulse: null`),
+    /// runs Pose as its function would, at the stand asked. With no height no stand moves, and a
+    /// height it doesn't have is refused. A skill's own impulse is never taken as a person's
+    /// function call.
+    #[test]
+    fn a_persons_stand_through_the_mind_runs_pose_at_the_height_asked() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let pose = pai_skills::load_with(&root.join("pose"), true).unwrap();
+        let mut engine = Engine::new(vec![pose], true);
+        let stands = |run: &pai_skills::Run| -> Vec<u8> {
+            run.calls
+                .iter()
+                .filter_map(|call| match call {
+                    Call::Stand(share) => Some(*share),
+                    _ => None,
+                })
+                .collect()
+        };
+        for (pose, share) in [("normal", 100), ("lower", 60), ("sit", 30)] {
+            let (run, by_function) =
+                made_for(&mut engine, "pose", None, &json!({"pose": pose}), 1).unwrap();
+            assert!(by_function, "{pose}");
+            assert_eq!(stands(&run), [share], "{pose}");
+        }
+        // No height given: only its line, which the mind words itself, so no stand moves.
+        let (run, _) = made_for(&mut engine, "pose", None, &json!(null), 1).unwrap();
+        assert!(stands(&run).is_empty());
+        // A height it doesn't have is refused as the function refuses it.
+        assert!(made_for(&mut engine, "pose", None, &json!({"pose": "taller"}), 1).is_err());
+        // Another part's impulse goes by the skill's steps (`run_now`), never as a person's call:
+        // Pose's only step is its line, so its args choose no height.
+        let made = made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1);
+        eprintln!(
+            "impulse: {:?}",
+            made.as_ref().map(|(run, by)| (&run.calls, by))
+        );
+        let (run, by_function) = made.expect("Pose's steps, its line");
+        assert!(!by_function);
+        assert!(stands(&run).is_empty());
+    }
+
+    /// A function's run made for `skills/run` isn't marked as run until it starts: one refused
+    /// after it is made (the gate holds it, it needs its owner) is no run, so a dance refused is
+    /// not "just danced" (#8640). Asked again at once, it is made again, not told its `[again]`.
+    #[test]
+    fn a_functions_run_for_skills_run_is_marked_only_once_it_starts() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let dance = pai_skills::load_with(&root.join("dance"), true).unwrap();
+        let mut engine = Engine::new(vec![dance], true);
+        let (_, by_function) = made_for(&mut engine, "dance", None, &json!(null), 1_000).unwrap();
+        assert!(by_function);
+        assert_eq!(engine.tool_ran_at("dance"), None, "made, not run");
+        // Refused after it was made: asked again at once, it is made again.
+        let (_, again) = made_for(&mut engine, "dance", None, &json!(null), 2_000).unwrap();
+        assert!(again);
+        // Once it starts (`run_named` marks it past every refusal), `[again]` holds.
+        engine.tool_ran("dance", 2_000);
+        assert!(made_for(&mut engine, "dance", None, &json!(null), 3_000).is_err());
+    }
+
+    /// A run `skills/run` makes is refused what a function's call is
+    /// refused before it is a run. A skill that looks, with no yes to its camera; preparing to
+    /// unplug that the skill may not ask, or that the lamp hasn't enabled.
+    #[test]
+    fn a_run_for_skills_run_is_refused_what_a_function_call_is() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let (looks, unplug, pose) = (
+            load("look-for-things"),
+            load("prepare-unplug"),
+            load("pose"),
+        );
+        let granted = May {
+            skill: unplug.name.clone(),
+            permissions: unplug.permissions.clone(),
+            ..May::default()
+        };
+        let engine = Engine::new(vec![looks.clone(), unplug.clone(), pose.clone()], true);
+        let nothing = May::default();
+        // An installable skill that looks: the owner hasn't said yes to its camera.
+        assert!(looks.looks());
+        assert_eq!(
+            refused_before_a_run(&engine, &nothing, &looks.name, &[Call::Look], true),
+            Some("camera_not_allowed")
+        );
+        // Preparing to unplug: not granted, then granted and not enabled, then both.
+        let prepare = [Call::PrepareUnplug];
+        assert_eq!(
+            refused_before_a_run(&engine, &nothing, &unplug.name, &prepare, true),
+            Some("not_permitted")
+        );
+        assert_eq!(
+            refused_before_a_run(&engine, &granted, &unplug.name, &prepare, false),
+            Some("unplug_not_enabled")
+        );
+        assert_eq!(
+            refused_before_a_run(&engine, &granted, &unplug.name, &prepare, true),
+            None
+        );
+        // A core skill that neither looks nor unplugs runs.
+        assert_eq!(
+            refused_before_a_run(&engine, &nothing, &pose.name, &[Call::Stand(30)], false),
+            None
+        );
     }
 }

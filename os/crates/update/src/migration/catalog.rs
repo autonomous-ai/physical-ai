@@ -19,7 +19,7 @@ const BAD: &str = "unverified product unit inventory";
 /// target, both withdrawn by a return. 21233's camera socket and template
 /// have no new unit: the move retires them ([`RETIRED`]).
 /// Brain v3's new parts on `first/brain-v3` (`pai-posture`, `pai-gate`,
-/// `pai-attention`, `pai-learn`) are added the same way: no lamp has any of them
+/// `pai-attention`, `pai-learn`, `pai-choice`) are added the same way: no lamp has any of them
 /// (`BRAIN_V3_ADDED`). A new part's unit in `deploy/product` takes a line
 /// here and its pair in `original-units.txt`.
 pub(super) const ADDED: &[&str] = &[
@@ -28,6 +28,7 @@ pub(super) const ADDED: &[&str] = &[
     "lamp-gate.service",
     "lamp-attention.service",
     "lamp-learn.service",
+    "lamp-choice.service",
 ];
 /// Of [`ADDED`], Brain v3's parts: the old names of units no build before
 /// the brain branch has, which the 21233 image's inventory never held.
@@ -37,6 +38,7 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
     "lamp-gate.service",
     "lamp-attention.service",
     "lamp-learn.service",
+    "lamp-choice.service",
 ];
 /// 21233's units no build carries now (#10152: the eyes' camera socket and
 /// its template, whose helper answers the bus). Left as found they would
@@ -47,7 +49,17 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
 /// ([`super::graph::Graph::retiring`]); its old drop-ins are parked as found
 /// with the rest. A return puts them back as found. Never started as a part:
 /// it has no new name.
-pub(super) const RETIRED: &[&str] = &["lamp-eyes-camera.socket", "lamp-eyes-camera@.service"];
+/// The add-ons' judge, `lamp-addons.service`, has no new unit either: it was
+/// removed on `first/brain-v3` (it decided nothing, 20 Dec 2026), so a move
+/// retires it as it retires the old camera's. So is the old decision model,
+/// `lamp-policy.service` (the owner's split, 20 Dec 2026: its choice is
+/// `pai-choice`, a unit no lamp has, which the move adds).
+pub(super) const RETIRED: &[&str] = &[
+    "lamp-eyes-camera.socket",
+    "lamp-eyes-camera@.service",
+    "lamp-addons.service",
+    "lamp-policy.service",
+];
 
 /// Whether an activation link names a [`RETIRED`] unit.
 pub(super) fn retired_link(link: &str) -> bool {

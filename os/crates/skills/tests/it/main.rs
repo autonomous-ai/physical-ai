@@ -15,6 +15,7 @@ mod felt_unsaid;
 mod format;
 mod group_day;
 mod holds;
+mod impulses;
 mod journal_output;
 mod kit;
 mod made;

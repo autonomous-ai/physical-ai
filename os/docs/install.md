@@ -95,7 +95,6 @@ differs. Folders are what the unit makes or names.
 | expression | `pai-expression serve` | orangepi | none | a catalogue; the product's is `/etc/pai/expression/expression.json` (install's, then each build's settings) | the bus |
 | actions | `pai-actions` | orangepi, `audio` (product: pai, `audio`) | `/run/pai-actions/` (0755, kept across restarts); product: `/var/lib/pai-output-caps/` (0700) | none | its folder; the bus |
 | memory | `pai-memory` | orangepi (`@MEMORY_USER@`: its own) | `/var/lib/pai-memory/` (0700); `/run/pai-memory/` | none | `memory.sock` |
-| policy | `pai-policy` | orangepi (template: `DynamicUser=yes`) | `/var/lib/pai-policy/` (0700) | the judge's key, `/etc/pai/policy/jev.key`, as a systemd credential | the bus |
 | health | `pai-health serve` | orangepi | none | none: what it expects is options | the bus |
 | controls | `pai-controls serve` | orangepi | none | `controls.json` and `controls-pins.json`, in `/etc/pai/controls/` in the product (install's, then each build's settings) | the bus |
 | ears | `pai-ears` | orangepi, `audio` | none | none | the bus |
@@ -109,7 +108,7 @@ differs. Folders are what the unit makes or names.
 | gate | `pai-gate --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`gate/senses`, `gate/hold`) |
 | attention | `pai-attention --bus-root /run/pai-bus` (`attention-focus.md`) | pai | none | none | the bus (`attention/focus`) |
 | learn | `pai-learn --bus-root /run/pai-bus` (`learn.md`) | pai | none | none | the bus (`learn/notes`) |
-| addons | `pai-addons serve` (off unless `PAI_ADDONS=on`, `addons.md`) | pai | none | none | the bus (`addon/proposal` and the lamp's state in, `light/request` out) |
+| choice | `pai-choice --zone system --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`policy/decisions`) |
 | services | `pai-services --store /var/lib/pai-services --run /run/pai-services --run-calls` (on in the product unit, `PAI_SERVICES=on`, with writes and Google Calendar's moves and cancels; `services.md`) | root, group pai, no capability | `/var/lib/pai-services/` (0700, its `StateDirectory`; the reset plan wipes it); `/run/pai-services/` (0750) | setup's `backend.json` and the voice's key, through `LoadCredential=`, for a token's refresh | `admin.sock` (`pai-cloud` only), `tools/` with `tools.json` and `call.sock` (the voice only) |
 | control | `pai-control serve` (paired listener on by default after setup, `control.md`) | pai | `/var/lib/pai-control/` (0700, its `StateDirectory`: certificate, key, paired computers); `/run/pai-control/` (0700, the admin socket) | none | TCP 7731 (WebSocket over TLS, paired computers only); `admin.sock`; the body's `mood.sock`, the voice's `say.sock`, the bus |
 | peek | `pai-peek` (the owner's dev monitor, #5883: off unless `PAI_PEEK=monitor`, which the app's `monitor.set` writes as a drop-in; outside `pai.target`, `pai-peek.service` is `WantedBy=multi-user.target` once setup's marker exists, `peek.md`) | pai | `/run/pai-peek/` (0700, the admin socket); `/var/lib/pai-peek/` (0700, its `StateDirectory`: `turns.jsonl`, 0600, the turns kept 7 days and 32 MB at most in monitor mode only, words only of the turns the lamp answered; removed by root's change helper at the owner's Off once pai-peek stopped, and at any other start; the reset plan wipes it, #9211) | none | TCP 80 to the local network only, while on; `admin.sock`; reads the bus |
@@ -170,7 +169,7 @@ eleven parts; the four it does not name are placed by what they serve
 |---|---|---|
 | 1 | memory, actions, health; **schedule, tasks** | The voice calls each of their sockets from its first turn (`PAI_SCHEDULE_SOCKET`, `PAI_TASKS_DIR`), as it does memory's |
 | 2 | voice | |
-| 3 | body, name, controls, policy; **ears, air, mood, world, posture, gate, attention, learn** | Ears, air, mood, world, posture, gate, attention and learn only publish on the bus, as name does |
+| 3 | body, name, controls, policy; **ears, air, mood, world, posture, gate, attention, learn, choice** | Ears, air, mood, world, posture, gate, attention, learn and choice only publish on the bus, as name does |
 | 4 | eyes, expression | |
 
 Outside `pai.target`, each started by `multi-user.target` on its own:

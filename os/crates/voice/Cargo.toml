@@ -111,9 +111,6 @@ pai-ears = { path = "../ears" }
 pai-gemini = { path = "../gemini", features = ["fixture-clock"] }
 # The reader of what `expression_out` says: tested against, never linked.
 pai-expression = { path = "../expression" }
-# What decides progress news (`tests/progress_news.rs`): tested against,
-# never linked.
-pai-policy = { path = "../policy" }
 # The tasks part the news is told back to (`tests/news_told.rs`, #1390):
 # tested against, never linked.
 pai-tasks = { path = "../tasks" }

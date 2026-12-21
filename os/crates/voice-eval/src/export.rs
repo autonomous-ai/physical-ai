@@ -131,7 +131,6 @@ const POLICY_KEYS: &[&str] = &[
 /// no other program's name or tag reaches `left-out.json`.
 const PARTS: &[&str] = &[
     "pai-actions",
-    "pai-addons",
     "pai-air",
     "pai-air-clock",
     "pai-app",
@@ -139,9 +138,11 @@ const PARTS: &[&str] = &[
     "pai-apps-manage",
     "pai-apps-folders",
     "pai-apps-start",
+    "pai-attention",
     "pai-body",
     "pai-body-port",
     "pai-bridge",
+    "pai-choice",
     "pai-cloud",
     "pai-control",
     "pai-controls",
@@ -149,8 +150,10 @@ const PARTS: &[&str] = &[
     "pai-expression",
     "pai-eyes",
     "pai-eyes-camera-helper",
+    "pai-gate",
     "pai-health",
     "pai-keeper-restart",
+    "pai-learn",
     "pai-memory",
     "pai-mood",
     "pai-name",
@@ -158,7 +161,7 @@ const PARTS: &[&str] = &[
     "pai-peek",
     "pai-phonon",
     "pai-play",
-    "pai-policy",
+    "pai-posture",
     "pai-records",
     "pai-region",
     "pai-schedule",
@@ -477,11 +480,16 @@ struct Entry {
     voice_invocation: Option<String>,
 }
 
+/// Parts no product unit has now, whose saved journals are still read: a run
+/// of a build that had them (today's product build runs `pai-policy`, removed
+/// on Brain v3 on 20 Dec 2026) exports as before.
+const RETIRED_PARTS: &[&str] = &["pai-policy"];
+
 /// A saved journal can predate the rename. Return only a shipped tag,
 /// never an arbitrary identifier supplied by the journal.
 fn journal_part(tag: &str) -> Option<&'static str> {
     let legacy = tag.strip_prefix("lamp-");
-    PARTS.iter().copied().find(|part| {
+    PARTS.iter().chain(RETIRED_PARTS).copied().find(|part| {
         *part == tag || legacy.is_some_and(|old| part.strip_prefix("pai-") == Some(old))
     })
 }
@@ -719,6 +727,9 @@ const BUS_TOPICS: &[&str] = &[
     "body/joint_states",
     "body/limits",
     "body/mood_command",
+    "body/move/reply",
+    "body/move/request",
+    "body/posture",
     "body/stand_asked",
     "body/unplug_request",
     "body/unplug_state",
@@ -728,7 +739,10 @@ const BUS_TOPICS: &[&str] = &[
     "brain/events",
     "brain/reply",
     "brain/turn",
+    "camera/decoded",
     "camera/image",
+    "camera/ring/reply",
+    "camera/ring/request",
     "character/energy",
     "chat/in",
     "chat/out",
@@ -755,13 +769,20 @@ const BUS_TOPICS: &[&str] = &[
     "expression/state",
     "expression/unplug_state",
     "eyes/camera_closed",
+    "gate/hold",
+    "gate/senses",
     "goals/set",
     "goals/state",
+    "hearing/line",
+    "hearing/turn",
     "humans/bodies/tracked",
     "humans/doing",
     "humans/doing_more",
     "humans/doing_now",
     "humans/doing_seen",
+    "humans/faces/gaze",
+    "humans/faces/marks",
+    "humans/faces/speaking",
     "humans/faces/tracked",
     "humans/familiar",
     "humans/gestures",
@@ -769,9 +790,17 @@ const BUS_TOPICS: &[&str] = &[
     "humans/hands/wanted",
     "humans/posture",
     "humans/seems",
+    "learn/notes",
+    "memory/ahead",
+    "mind/decision",
+    "mind/hear/reply",
+    "mind/hear/request",
+    "mind/moment/reply",
+    "mind/moment/request",
     "robot/did",
     "robot/health",
     "robot/online",
+    "robot/outcome",
     "robot/pause",
     "robot/selftest",
     "robot/shutdown_request",
@@ -789,6 +818,7 @@ const BUS_TOPICS: &[&str] = &[
     "messages/out",
     "mic2/audio",
     "mic2/sleep_audio",
+    "mood/impulses",
     "mood/nudge",
     "mood/state",
     "name/heard",
@@ -814,8 +844,13 @@ const BUS_TOPICS: &[&str] = &[
     "selftest/speaker",
     "selftest/speaker/request",
     "skills/ask",
+    "skills/brief/reply",
+    "skills/brief/request",
     "skills/events",
     "skills/holds",
+    "skills/impulses",
+    "skills/run/reply",
+    "skills/run/request",
     "skills/tools",
     "skills/tasks",
     "speaker/audio",
@@ -853,6 +888,8 @@ const BUS_TOPICS: &[&str] = &[
     "voice/turn_record",
     "voice/turn_accounting",
     "voice/turn_time",
+    "world/doing",
+    "world/events",
     "world/state",
 ];
 

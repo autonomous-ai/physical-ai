@@ -1030,7 +1030,102 @@ A result reports `succeeded` for spoken, `cancelled` for a confirmed stop by
 the caller, or `failed` with a fixed outcome code. The public events carry
 no sentence or free-form error. Only the originating unit and user can
 cancel. The voice waits for the queue or speaker to finish before confirming
-a stop.
+a stop. A goal whose call has less than 20 ms left when the voice reads it
+is refused, `too_late`, and nothing is said: its answer could otherwise reach
+the caller after it stopped waiting, with no goal id to cancel while the line
+is said. A bus call is answered in about 0.1 ms ([bus.md](bus.md)).
+`pai-body`, `pai-seen` and `pai-cloud` give a goal 5 s; `pai-mind` gives a
+moment's first line the time left to the moment plus 150 ms, and every
+later line 3 s.
+
+**A Brain v3 ask** (`first/brain-v3` only; the contract's
+[an ask, a claim, an outcome](brain-v3-contract.md#an-ask-a-claim-an-outcome)).
+A goal may also carry `cause` (an id, or null) and `claim`
+(`pai_msgs::Claim`: `source`, `priority`, `clock_id`, `until_us`). The ask's
+id is the goal's call id. A goal with neither is today's: it is taken,
+queued and told exactly as before, and nothing goes on `robot/outcome` for
+it. The voice checks a Brain v3 ask at the door, as `pai-body` checks
+`body/move`:
+
+- the call id and the cause are ids, and the claim's source is a code;
+- the claim is within its caller's priority, by the unit the kernel names,
+  as `pai-body` takes one: `pai-mind` up to `conversation`, or `person` with
+  a cause (the line said to the lamp); `pai-skills` up to `skill`;
+  `pai-controls`, which speaks for a person, any. No other unit carries a
+  claim. The contract's third part that may say `person`, the app's bridge,
+  is not named by a unit yet, so none is taken for it;
+- the claim is on this boot's clock and holds from now for at most 30 s.
+
+Otherwise the goal is refused with `invalid_ask_id`, `invalid_cause`,
+`invalid_claim`, `person_not_allowed`, `person_needs_cause`,
+`claim_not_allowed`,
+`claim_other_clock`, `claim_expired` or `claim_too_long`, and nothing
+is told. A claim lets no line jump the queue and cuts no line. Its line
+may start no later than `until_us`, or it ends `expired`. A claimed goal
+below a claim that another say holds now is refused, `outranked`. A goal
+with no claim gives way to none, as before.
+
+**Held by the gate.** The voice obeys `gate/hold`
+([what a hold holds](brain-v3-contract.md#what-a-hold-holds)) at this door: a
+goal the gate holds is not taken. It is refused `held`, and a Brain v3 ask is
+told `dropped`, with `why: "held"` and `by: "pai-gate"`, as `pai-actions` and
+`pai-skills` end a held act. What a hold holds is `GateHold::holds`' to say;
+the voice says only whose the say is, and its output is speech, so `own`,
+`all` and `speak` hold it, and `move` and `light` don't
+(`say/action/gate.rs`):
+
+| Whose say | Who, by the unit the kernel names | Held? |
+|---|---|---|
+| A person's | `pai-cloud` and `pai-control` (the app), the voice's own parts, or a claim at `person` from `pai-mind` (the line said to the lamp) or `pai-controls` | never |
+| Owed | `pai-seen` (the opt-in said back) | never |
+| Weighed already | `pai-skills`, which weighs each run before it begins, and `pai-mind` at `skill`, whose go the choice weighed | not here |
+| The lamp's own | every other: `pai-body`'s seat line, `pai-mind` at any other priority | by `own`, `all` or `speak` |
+
+The hold is read as each goal is read, on the action's own thread: one read
+of a kept topic, never on the speaking path. A hold that has lapsed (the gate
+says it each second, and it lasts 3 s), can't be read, or wasn't said by
+`pai-gate` holds nothing, so a lamp without the gate speaks as today. A reply
+to a person's line goes by the chat door and the turn, never by this door,
+and no hold reaches it. The socket (`say.sock`) is left as it is: its callers
+can't be told apart by unit (`pai-skills` and the add-ons share a user). The
+lamp's own lines on it come from `pai-skills` and the add-ons it runs, which
+it weighs first; the rest are a person's or owed (setup's, the app's, a moved
+lamp's first stand, the opt-in said back).
+The voice's own lines are a person's or owed (a language chosen in the app, a
+made skill's line, a run's name), except the body's plea for a hand, said
+once as the body lets go. It is said as today until the PM rules whether it
+is the lamp's own or a warning.
+
+A Brain v3 ask that is taken ends with exactly one `robot/outcome`
+(`who: voice`, `what: say`, its `ask` and `cause`), published as the
+voice. An outranked one is told once too, as the contract asks:
+
+| How it ended | `outcome` | `why` | `by` |
+|---|---|---|---|
+| Said whole | `did` | | |
+| Stopped once begun | `cut` | the stop's code, such as `user_interrupted` or `ended` | `person` for a cut-in |
+| Cancelled by its asker | `dropped` while it waits, `cut` once begun | `cancelled` | the claim's source |
+| Refused once taken | `dropped` | `muted`, `paused`, `held` (the care hold), `speaking`, `answer_owed` and the like | |
+| Not begun in time, or its claim lapsed first | `dropped` | `expired` | |
+| Let go unsaid | `dropped` | `someone_talking`, `turned_away`, `stayed_quiet` | |
+| Below a claim held now (not taken) | `dropped` | `outranked` | the holder's source |
+| Held by the gate (not taken) | `dropped` | `held` | `pai-gate` |
+| The voice went without an end | `failed` once begun, else `dropped` | `unavailable` | |
+| The say action stopped | `failed` once begun, else `dropped` | `stopped` | |
+
+A line such an ask plays without the model (exact words, a cached phrase)
+names the ask on `voice/line` (`ask`, the goal's call id), so `pai-world`'s
+bridge leaves it to the voice's own outcome and the line is told once. A
+note or text the model words for it goes out as a reply, which names no ask
+yet. Every other line names none.
+
+`why` is always a closed code, never a sentence or the words said. The
+outcome goes through a queue of 64 to a thread of its own, so neither the
+speaking path nor the action's thread waits on the bus. One that does not
+fit is counted and said. A crash or kill of the voice ends no open ask: its
+asker sees the goal gone from `voice/say/status`, and an owed line is asked
+again, as the contract's "What must not be lost" has it. Tests:
+`say::action::tests`.
 
 ## Asking the policy (#752)
 

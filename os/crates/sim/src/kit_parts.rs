@@ -28,7 +28,7 @@ const SCHEDULE_PROGRAM: &str = "pai-schedule";
 /// pai-memory's switches, as its product unit sets them and the container's entrypoint runs it.
 const MEMORY: &[(&str, &str)] = &[("PAI_MEMORY_TIERS", "shadow")];
 
-/// Whether `--full` was given: memory and the policy run beside the lamp (native-sim.sh fetches them).
+/// Whether `--full` was given: memory runs beside the lamp (native-sim.sh fetches it).
 pub fn full(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--full")
 }
@@ -36,73 +36,44 @@ pub fn full(args: &[String]) -> bool {
 /// With `--full` and pai-memory beside pai-sim: its socket and its records' folder, in the lamp's `dir` (the voice is told both).
 pub fn memory_of(bin: &Path, dir: &Path, args: &[String]) -> Option<(PathBuf, PathBuf)> {
     (full(args) && bin.join("pai-memory").is_file())
-        .then(|| (dir.join("memory/memory.sock"), dir.join("memory")))
+        .then(|| (dir.join(crate::MEMORY_SOCKET), dir.join("memory")))
 }
 
-/// `--full`'s parts, as the container's entrypoint starts them: pai-memory, and pai-policy answering Welcome back's hello by its rules.
-/// No judge model is asked: its key file is a placeholder and its address a closed port on this computer, so nothing leaves it.
+/// `--full`'s parts, as the container's entrypoint starts them: pai-memory. The choice, `pai-choice`, isn't one of them: every
+/// virtual lamp starts it (`choice`, #11992), and `pai-policy`, the old decision model, is gone (#11999).
 pub fn full_parts(bin: &Path, bus_root: &Path, dir: &Path) -> io::Result<(Vec<Part>, Vec<String>)> {
-    let bus = bus_root.display().to_string();
+    let name = "pai-memory";
+    let program = bin.join(name);
+    if !program.is_file() {
+        return Ok((
+            Vec::new(),
+            vec![format!("no {name} beside pai-sim: memory is off")],
+        ));
+    }
+    private(&dir.join("memory"))?;
     let at = |name: &str| dir.join(name).display().to_string();
-    let (mut parts, mut missing) = (Vec::new(), Vec::new());
-    for (name, without) in [
-        ("pai-memory", "memory is"),
-        ("pai-policy", "Welcome back's hello is"),
-    ] {
-        let program = bin.join(name);
-        if !program.is_file() {
-            missing.push(format!("no {name} beside pai-sim: {without} off"));
-            continue;
-        }
-        let (args, env) = if name == "pai-memory" {
-            private(&dir.join("memory"))?;
-            let args = words(&[
-                "--dir",
-                &at("memory"),
-                "--socket",
-                &at("memory/memory.sock"),
-                "--keep-days",
-                "30",
-                "--zone",
-                "system",
-                "--memory-days",
-                "--bus-root",
-                &bus,
-            ]);
-            (args, MEMORY)
-        } else {
-            private(&dir.join("policy/log"))?;
-            let key = dir.join("policy/judge-key.placeholder");
-            std::fs::write(&key, "placeholder-no-judge-here\n")?;
-            std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-            let args = words(&[
-                "--zone",
-                "system",
-                "--hello",
-                "--act",
-                "hello",
-                "--gate",
-                "--hello-by-rule",
-                "--rules",
-                "--key-file",
-                &at("policy/judge-key.placeholder"),
-                "--endpoint",
-                "http://127.0.0.1:9/decisions",
-                "--log-dir",
-                &at("policy/log"),
-                "--bus-root",
-                &bus,
-            ]);
-            (args, &[] as &[(&str, &str)])
-        };
-        parts.push(Part {
+    let args = words(&[
+        "--dir",
+        &at("memory"),
+        "--socket",
+        &at(crate::MEMORY_SOCKET),
+        "--keep-days",
+        "30",
+        "--zone",
+        "system",
+        "--memory-days",
+        "--bus-root",
+        &bus_root.display().to_string(),
+    ]);
+    Ok((
+        vec![Part {
             name,
             program,
             args,
-            env,
-        });
-    }
-    Ok((parts, missing))
+            env: MEMORY,
+        }],
+        Vec::new(),
+    ))
 }
 
 /// The real pai-world's program name: the world view every lamp runs (`docs/world.md`).
@@ -198,6 +169,33 @@ pub fn attention(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
+/// The real pai-choice's program name: which impulse goes, when and by which way (`docs/policy.md`).
+pub const CHOICE_PROGRAM: &str = "pai-choice";
+
+/// The real pai-choice on the lamp's bus, as the product unit starts it (`--zone system --bus-root`), when its binary is in
+/// `bin`; otherwise the line that says the lamp runs without it. It reads the impulses the skills and the mood raise and the
+/// world view, says `policy/decisions`, and asks pai-mind or pai-skills for what it lets through. With no impulse raised it
+/// only listens, so it runs on every virtual lamp, as on every lamp.
+pub fn choice(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+    let program = bin.join(CHOICE_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {CHOICE_PROGRAM} beside pai-sim: no impulse is let through, so the lamp starts nothing by itself"
+        ));
+    }
+    Ok(Part {
+        name: CHOICE_PROGRAM,
+        program,
+        args: words(&[
+            "--zone",
+            "system",
+            "--bus-root",
+            &bus_root.display().to_string(),
+        ]),
+        env: &[],
+    })
+}
+
 /// The real pai-learn's program name: what happened next (`docs/learn.md`).
 pub const LEARN_PROGRAM: &str = "pai-learn";
 
@@ -276,7 +274,7 @@ pub fn parts(
         "--dir",
         &at("schedule/store"),
         "--socket",
-        &at("schedule/call.sock"),
+        &at(crate::SCHEDULE_SOCKET),
         "--zone",
         "system",
         "--bus-root",
@@ -326,7 +324,7 @@ pub fn actions_environment(bin: &Path, dir: &Path) -> Vec<(String, String)> {
         .collect();
     env.push((
         "PAI_SCHEDULE_SOCKET".to_owned(),
-        dir.join("schedule/call.sock").display().to_string(),
+        dir.join(crate::SCHEDULE_SOCKET).display().to_string(),
     ));
     env
 }
@@ -524,6 +522,37 @@ mod tests {
         assert!(
             switches(unit).is_empty(),
             "pai-gate's unit has a switch now: give it to the part"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The choice starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
+    #[test]
+    fn the_choice_starts_as_its_unit_does_when_its_binary_is_there() {
+        let dir = folder("choice");
+        let missing = choice(&dir, &dir.join("bus")).unwrap_err();
+        assert!(
+            missing.contains("no pai-choice beside pai-sim"),
+            "{missing}"
+        );
+        std::fs::write(dir.join(CHOICE_PROGRAM), "#!/bin/sh\n").unwrap();
+        let part = choice(&dir, &dir.join("bus")).unwrap();
+        assert_eq!(part.program, dir.join("pai-choice"));
+        let bus = dir.join("bus").display().to_string();
+        assert_eq!(part.args, ["--zone", "system", "--bus-root", bus.as_str()]);
+        assert!(part.env.is_empty());
+        let unit = include_str!("../../../deploy/product/pai-choice.service");
+        let start = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap();
+        assert!(
+            start.ends_with("pai-choice --zone system --bus-root /run/pai-bus"),
+            "the unit starts pai-choice otherwise now: {start}"
+        );
+        assert!(
+            switches(unit).is_empty(),
+            "pai-choice's unit has a switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

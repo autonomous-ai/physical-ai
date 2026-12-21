@@ -25,14 +25,15 @@
 //! The voice microphone's own level is not used: its processing evens out
 //! its level, and the two microphones' streams have clocks of their own.
 //!
-//! What is judged is published once for each request on
-//! `attention/addressed` ([`AddressedOut`]), and in a busy room it lets an
-//! answer out ([`crate::attention::Attention::set_addressed`]). Off unless
+//! What is judged lets an answer out in a busy room
+//! ([`crate::attention::Attention::set_addressed`]). It was published on
+//! `attention/addressed` too, for the old decision model, which nothing reads
+//! since `pai-policy` was removed (the owner's split, 20 Dec 2026). Off unless
 //! the worker received `--addressed`, and only with
 //! `PAI_ATTENTION` set, which follows the requests.
-use pai_bus::{Bus, Message, Publisher};
+use pai_bus::Message;
 use pai_msgs::{Addressed, Faces};
-use std::{collections::VecDeque, io, path::Path};
+use std::collections::VecDeque;
 
 /// The provider worker's flag for it, after the attention flags.
 pub const FLAG: &str = "--addressed";
@@ -228,45 +229,10 @@ pub fn like_asker<P: crate::same_voice::Printer>(
         .map(|like| like.clamp(-1.0, 1.0))
 }
 
-/// `attention/addressed` on the bus: once for each request.
-pub struct AddressedOut {
-    publisher: Publisher,
-    told: Option<(u64, u64)>,
-}
-
-impl AddressedOut {
-    pub fn on(root: &Path) -> io::Result<Self> {
-        let bus = Bus::new(root)?;
-        Ok(Self {
-            publisher: bus.publisher_declared(
-                Addressed::TOPIC,
-                &Addressed::declaration(),
-                crate::bus_out::SOURCE,
-            )?,
-            told: None,
-        })
-    }
-
-    /// Whether `said`'s request was already told.
-    pub fn told(&self, session: u64, request: u64) -> bool {
-        self.told == Some((session, request))
-    }
-
-    /// Publish `said` at `now_us`, unless its request was told already.
-    /// True when it was published now.
-    pub fn tell(&mut self, said: &Addressed, now_us: u64) -> io::Result<bool> {
-        if self.told(said.session, said.request) {
-            return Ok(false);
-        }
-        self.told = Some((said.session, said.request));
-        self.publisher.publish_json(now_us, said)?;
-        Ok(true)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_bus::Bus;
     use pai_msgs::Face;
 
     fn face(height: f32, facing: Option<bool>) -> Face {
@@ -669,9 +635,8 @@ mod tests {
     }
 
     #[test]
-    fn a_look_on_the_bus_goes_in_and_the_judgement_goes_out_once_for_each_request() {
+    fn a_look_on_the_bus_goes_in_and_is_judged() {
         use std::time::Duration;
-        const WAIT: Duration = Duration::from_millis(500);
         // A root short enough for a socket's path on a Mac.
         let root = std::path::PathBuf::from(format!("/tmp/lva-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -681,16 +646,6 @@ mod tests {
             .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
             .unwrap();
         eyes.expires_after(Some(Duration::from_secs(2)));
-        let mut out = AddressedOut::on(&root).unwrap();
-        let mut policy = bus
-            .subscribe_typed(Addressed::TOPIC, "policy", Addressed::TYPE)
-            .unwrap();
-        assert_eq!(
-            bus.declaration(Addressed::TOPIC).unwrap(),
-            Some(Addressed::declaration())
-        );
-        // A subscriber is found within the bus's 200 ms.
-        std::thread::sleep(Duration::from_millis(250));
         let mut looks = Looks::default();
         for at in [1_100_000, 1_350_000] {
             eyes.publish_json(at, &faces(vec![face(0.2, Some(true))]))
@@ -710,25 +665,6 @@ mod tests {
             1_600_000,
         );
         assert!(said.addressed);
-        assert!(!out.told(said.session, said.request));
-        assert!(out.tell(&said, 1_600_000).unwrap());
-        assert!(out.told(said.session, said.request));
-        assert!(!out.tell(&said, 1_700_000).unwrap());
-        let message = policy.recv(WAIT).unwrap().expect("the judgement");
-        assert_eq!(message.header.source, crate::bus_out::SOURCE);
-        assert_eq!(message.header.at_us, 1_600_000);
-        let heard: Addressed = message.parse().unwrap();
-        assert_eq!(heard, said);
-        assert!(heard.check().is_ok());
-        assert!(policy.recv(Duration::from_millis(100)).unwrap().is_none());
-        // The next request is told in its turn.
-        let next = Addressed {
-            request: said.request + 1,
-            ..said
-        };
-        assert!(out.tell(&next, 2_000_000).unwrap());
-        let heard: Addressed = policy.recv(WAIT).unwrap().unwrap().parse().unwrap();
-        assert_eq!(heard.request, said.request + 1);
         // A look that is no longer fresh is not kept.
         eyes.expires_after(Some(Duration::from_millis(1)));
         eyes.publish_json(2_100_000, &faces(vec![face(0.3, Some(true))]))

@@ -18,7 +18,6 @@ mod motion_voice;
 mod next_turn_ready;
 mod one_breath;
 mod physical_loopback;
-mod pinned_copies;
 mod playback_occurrences;
 mod provider_failed;
 mod recording_evidence;

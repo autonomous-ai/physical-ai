@@ -12,8 +12,14 @@ publish.workspace = true
 [dependencies]
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
+# The voice's way of reading `PAI_TASKS_TARGET`.
+pai-env = { path = "../pai-env" }
 # pai-actions' catalog of settings, as a library: no other program's file is read.
 pai-actions = { path = "../actions" }
+# The lamp's zone for the time in the model's call, and the kernel's word on whether the clock is
+# set: both already built for pai-actions and pai-world, so no new package.
+pai-local-time = { path = "../local-time" }
+pai-ipc = { path = "../ipc" }
 # The process's user for the settings' owner check, and O_NOFOLLOW: the version and features
 # pai-bus builds, so no new package.
 rustix = { version = "1.1", features = ["fs", "process"] }
@@ -26,10 +32,19 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 webpki-roots = "1"
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
+[features]
+# `BusTasks::named_for_test` for another crate's test (pai-sim's tasks stand-in, played against the
+# mind's own client): pai-bus's seam, which names a reply's sender in the kernel's place.
+test-seam = ["pai-bus/test-seam"]
+
 [dev-dependencies]
 tempfile = "3"
-# `Server::bind_for_test`: a test names the caller the kernel would (off Linux none does).
+# `Server::bind_for_test`: a test names the caller the kernel would (off Linux none does); and a
+# stand-in pai-tasks' replies named as `pai-tasks.service`'s.
 pai-bus = { path = "../bus", features = ["test-seam"] }
+# The scripted model, for the program test on the scene's clock, the first words' time and the tasks'
+# answers (tests only).
+pai-model-standin = { path = "../model-standin" }
 
 [lints]
 workspace = true
