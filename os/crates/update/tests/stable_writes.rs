@@ -654,6 +654,16 @@ const EDITED: &[(&str, &str, &str)] = &[
          Environment=PAI_LANGUAGE_FILE=/etc/pai/setup/language\n",
         "",
     ),
+    // #10709's A41 (Mobile's P3 on #12150): pai-cloud reads the language from
+    // `setup/language`, so it starts after the one-shot that publishes it at
+    // boot, and a `system.info` as the lamp starts never says `en` before it.
+    (
+        "product/pai-cloud.service",
+        "After=network-online.target pai-actions.service\n",
+        "# After the owner's language is on the bus (setup/language, published at boot by pai-setup-language, #10709's\n\
+         # A41), so the app's first system.info as the lamp starts never says `en` for want of it.\n\
+         After=network-online.target pai-actions.service pai-setup-language.service\n",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.
