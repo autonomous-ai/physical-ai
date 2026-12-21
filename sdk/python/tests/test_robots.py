@@ -170,3 +170,46 @@ def test_selected_robot_does_not_rescope_the_process(monkeypatch):
 
     monkeypatch.setattr(sim_background, "background_address", lookup)
     assert robots.selected() == "127.0.0.1:8765"
+
+
+def test_rc9_selection_migrates_once_and_say_reaches_that_bridge(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    old = tmp_path / "pai" / "robot"
+    old.parent.mkdir()
+    with closing(lamp_bridge()) as bridge:
+        target = f"127.0.0.1:{bridge.port}"
+        old.write_text(target + "\n")
+        assert robots.selected() == target
+        calls = []
+        bridge.add_service("voice/say", lambda data: calls.append(data["text"]) or {"outcome": "spoken"})
+        assert cli.main(["say", "Hello"]) == 0
+        assert calls == ["Hello"]
+        old.write_text("other.local\n")
+        assert robot_cli.resolve().address == target
+        assert robots.selected() == target
+
+
+def test_registry_retries_a_busy_lock(monkeypatch):
+    calls = []
+
+    def busy(fd):
+        calls.append(fd)
+        if len(calls) == 1:
+            raise BlockingIOError
+
+    monkeypatch.setattr(sim_background, "_exclusive", busy)
+    with robots.registry() as db:
+        assert db["current"] == "lamp"
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("old, replacement", [
+    ("deploy", "pai program deploy"), ("mirror", "pai env open live"),
+    ("echo", "pai topic sub"), ("sim", "pai robot start"), ("slow", "pai think --slow"),
+])
+def test_old_names_explain_without_running(old, replacement, capsys):
+    with pytest.raises(SystemExit) as e:
+        cli.main([old])
+    assert e.value.code == 2
+    assert replacement in capsys.readouterr().err
+    assert not robots.read()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from typing import NamedTuple
 
 from . import client, robots, sim_background
@@ -60,8 +61,10 @@ def _resolve(name, item, start=False):
         viewer.mkdir(mode=0o700, parents=True, exist_ok=True)
         if not index.exists():
             index.touch()
-        said, _ = sim_background.start(["--mirror", str(viewer), "--port", "0"])
+        said, started = sim_background.start(["--mirror", str(viewer), "--port", "0"])
         address = said["robot"]
+        if started:
+            print(f"Started virtual robot {name} ({model}).", file=sys.stderr)
     return Robot(name, model, address)
 
 

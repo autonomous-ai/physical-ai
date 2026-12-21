@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import socket
 import tempfile
+import time
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -52,6 +53,21 @@ def add(db, model, name=None, host=None):
     return name
 
 
+def _legacy_target():
+    """rc9 saved one lamp address, independent of the Store and site credentials."""
+    root = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    path = root / "pai" / "robot"
+    try:
+        address = path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return ""
+    except (OSError, UnicodeError) as error:
+        raise ValueError(f"Cannot read the previous robot selection at {path}.") from error
+    if not address or any(c.isspace() for c in address):
+        raise ValueError(f"Check the previous robot selection at {path} before choosing a robot.")
+    return address
+
+
 def read():
     path = _file()
     try:
@@ -86,15 +102,26 @@ def registry():
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with path.with_suffix(".lock").open("a+b") as lock:
-            try:
-                sim_background._exclusive(lock.fileno())
-            except BlockingIOError:
-                raise ValueError("Another robot command is running. Try again shortly.") from None
+            deadline = time.monotonic() + 5
+            while True:
+                try:
+                    sim_background._exclusive(lock.fileno())
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise ValueError("Another robot command is running. Try again shortly.") from None
+                    time.sleep(0.05)
             old = read()
             before = json.dumps(old)
             db = old or {"robots": {}}
             if not old:
                 db["current"] = add(db, "lamp")
+                address = _legacy_target()
+                if address:
+                    label = address.partition(":")[0].removesuffix(".local")
+                    if not _LABEL.fullmatch(label) or label in db["robots"]:
+                        label = "previous-lamp"
+                    db["current"] = add(db, "lamp", label, host=address)
             yield db
             if before != json.dumps(db):
                 with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8") as out:
@@ -116,7 +143,7 @@ def simulator(ident=None):
 def selected():
     db = read()
     if not db:
-        return ""
+        return _legacy_target()
     item = db["robots"][db["current"]]
     if "host" in item:
         return item["host"]

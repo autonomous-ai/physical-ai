@@ -36,8 +36,10 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
   The old spellings were removed. Use `pai think` or `pai think --slow` for model calls.
 - `pai login` signs in to the site. The Store still requires its own emailed code on first
   `pai skill publish`. `pai logout` clears both local sign-ins.
-- After upgrading, register an old selection with `pai robot add NAME HOST` and select it
-  with `pai robot use NAME`. Store tokens saved without a Store address require a fresh sign-in.
+- The first registry setup keeps the lamp address selected in rc9. Run `pai robot ls` to see its name.
+- In rc9, `pai login` signed in to the Store. It now signs in to the site. Store tokens saved
+  without a Store address require a fresh sign-in. `pai skill check` now validates the Store
+  package with app.json. Deploy robot skills with skill.toml using `pai skill deploy`.
 
 ## 0.1.113rc9 · not released
 

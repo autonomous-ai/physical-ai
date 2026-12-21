@@ -126,6 +126,14 @@ def _streams(args: argparse.Namespace) -> bool:
 
 # A command someone guesses that pai has none of, and the line that does it.
 _INSTEAD = {
+    "robots": "pai robot ls", "use": "pai robot use NAME", "hello": "pai robot use NAME",
+    "find": "pai robot ls", "doctor": "pai robot doctor", "forward": "pai robot forward",
+    "sim": "pai robot start NAME", "mirror": "pai env open live --robot NAME",
+    "ls": "pai topic ls or pai service ls", "echo": "pai topic sub", "hz": "pai topic hz",
+    "pub": "pai topic pub", "call": "pai service call", "info": "pai topic info",
+    "fast": "pai think", "slow": "pai think --slow", "apps": "pai program ls",
+    "deploy": "pai program deploy", "logs": "pai program logs", "start": "pai program start",
+    "stop": "pai program stop", "rm": "pai program rm", "app": "pai skill check or pai skill publish",
     "light": """pai topic pub light/command '{"on": true, "colour": "orange", "level": 2}' (pai topic info light/command: its fields)""",
     "mood": """pai service call body/mood '{"gesture": "nod"}' (pai topic info body/mood: its fields)""",
     "gesture": """pai service call body/mood '{"gesture": "nod"}' (pai topic info body/mood: its fields)""",
