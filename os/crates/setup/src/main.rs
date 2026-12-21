@@ -856,6 +856,26 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
             &mut change::Clock::default(),
         ),
     };
+    // A language set (#10709's A41): published on the bus, kept, before the
+    // reply, so a reader asked right after `success` (cloud's `host.language`,
+    // control's next hello) already has it, and before any restart waits for
+    // the lamp's rest or an update's lock. A failure is only said:
+    // the boot's publish (`pai-setup-language.service`) puts it right at the
+    // lamp's next start, and until then a reader keeps the last one.
+    if done.as_ref().is_some_and(|done| done.publish_language) {
+        let published = match &bus_root {
+            Some(root) => Bus::new(root),
+            None => Bus::from_environment(),
+        }
+        .and_then(|bus| pai_setup::language_topic::publish(&bus, &config.language));
+        match published {
+            Ok(language) => eprintln!(
+                "pai-setup: change: the language published on the bus: {}",
+                language.language.as_deref().unwrap_or("none")
+            ),
+            Err(error) => eprintln!("pai-setup: change: the language not published: {error}"),
+        }
+    }
     // A caller gone before the reply (it timed out, or its link dropped)
     // never stops what follows: a change written still gets its restart.
     if !change::reply_sent(&mut io::stdout().lock(), &reply) {
@@ -897,24 +917,6 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
             &mut change::Systemctl,
         );
         eprintln!("pai-setup: change: {said}");
-    }
-    // A language set (#10709's A41): published on the bus at once, kept,
-    // before the voice's restart waits for its rest. A failure is only said:
-    // the boot's publish (`pai-setup-language.service`) puts it right at the
-    // lamp's next start, and until then a reader keeps the last one.
-    if done.as_ref().is_some_and(|done| done.publish_language) {
-        let published = match &bus_root {
-            Some(root) => Bus::new(root),
-            None => Bus::from_environment(),
-        }
-        .and_then(|bus| pai_setup::language_topic::publish(&bus, &config.language));
-        match published {
-            Ok(language) => eprintln!(
-                "pai-setup: change: the language published on the bus: {}",
-                language.language.as_deref().unwrap_or("none")
-            ),
-            Err(error) => eprintln!("pai-setup: change: the language not published: {error}"),
-        }
     }
     let Some(done) = done.filter(|done| done.restart_schedule || done.restart_voice) else {
         return Ok(true);

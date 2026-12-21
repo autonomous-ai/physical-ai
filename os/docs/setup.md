@@ -1034,7 +1034,8 @@ characters)"); a zone is said.
 Setup publishes the owner's language as the kept `setup/language`
 (`pai_msgs::SetupLanguage`, `{"language": "vi"}`, or `null` when there is no
 language file or it names none of the 8 codes). The change helper publishes it
-after each new language, from the app or asked out loud, before the voice's
+after each new language, from the app or asked out loud, before it answers,
+so a reader asked right after `success` already has it, and before any
 restart waits. `pai-setup-language.service`, a one-shot in `pai.target`,
 publishes it again at each start of the lamp, because `/run/pai-bus` starts
 empty at boot (`pai-setup language --config FILE --bus-root /run/pai-bus
