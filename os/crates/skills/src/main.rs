@@ -1486,6 +1486,24 @@ fn serve(
             }
         }
     });
+    // What the state folder keeps, read for pai-cloud on `skills/state`
+    // (#10709), never from the folder (`pai_skills::kept`).
+    if let Some(state) = &options.state {
+        let served = pai_bus::service::Server::bind_private(
+            &asks,
+            pai_skills::kept::SKILLS_STATE,
+            pai_skills::kept::SKILLS_STATE_TYPE,
+            "skills",
+            &pai_skills::kept::callers(),
+        )
+        .and_then(|server| pai_skills::kept::serve(server, state.clone()));
+        if let Err(error) = served {
+            eprintln!(
+                "pai-skills: {} not served: {error}",
+                pai_skills::kept::SKILLS_STATE
+            );
+        }
+    }
     if let Some(path) = &options.daily_state {
         match pai_skills::daily::Journal::open(path) {
             Ok(journal) => engine = engine.with_daily_journal(journal),
@@ -2645,13 +2663,7 @@ fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json:
 /// off Linux or in the virtual lamp's container, pai-skills' own user too,
 /// as `skills/run` takes it.
 fn skills_brief_callers() -> Vec<pai_bus::Writer> {
-    let mut callers = vec![pai_bus::Writer::new("pai-mind.service", "root")];
-    if cfg!(not(target_os = "linux"))
-        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
-    {
-        callers.push(pai_bus::Writer::same_user());
-    }
-    callers
+    pai_skills::with_own_user(vec![pai_bus::Writer::new("pai-mind.service", "root")])
 }
 
 /// What `tool_call` refuses before a call is a run, for a run `skills/run` makes: a skill that
@@ -2722,18 +2734,12 @@ fn made_for(
 /// no unit: there this program's own user is taken too, as pai-mind takes
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
-    let mut callers = vec![
+    pai_skills::with_own_user(vec![
         // The choice, its own program (pai-choice, split out of pai-policy).
         pai_bus::Writer::new("pai-choice.service", "pai"),
         // The mind runs as root, as the voice does (its unit, #11810).
         pai_bus::Writer::new("pai-mind.service", "root"),
-    ];
-    if cfg!(not(target_os = "linux"))
-        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
-    {
-        callers.push(pai_bus::Writer::same_user());
-    }
-    callers
+    ])
 }
 
 /// A tag of this process's start for the ids it makes: its wall-clock

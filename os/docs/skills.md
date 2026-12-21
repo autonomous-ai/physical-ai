@@ -723,6 +723,35 @@ skills".)
   with the reports' gates and the person's yes. Tests: `usage::tests`,
   `package::tests::forget_counts_deletes_both_counts`,
   `package::tests::forget_counts_answers_while_the_daily_journal_is_open`.
+- **What the state folder keeps, read for `pai-cloud`** (#10709,
+  `pai_skills::kept`). pai-cloud no longer reads `--state-dir`; it asks
+  the private `skills/state` (`pai_msgs/SkillsState`), which `pai-skills`
+  serves to `pai-cloud.service` as `pai` alone (off Linux or in the virtual
+  lamp's container, `pai-skills`' own user too, `pai_skills::with_own_user`,
+  as for `skills/run` and `skills/brief`), and pai-cloud's unit can't see
+  the folder (`InaccessiblePaths=-/var/lib/pai-skills-state`). Where the
+  lamp's user `pai` is, pai-cloud takes the answer only from
+  `pai-skills.service` as `pai` (`kept::SKILLS_STATE_SERVER`), as the
+  kernel names it; an answer from any other sender is passed over.
+  `{"op": "read"}` gives `{"off", "camera", "seen_more"}`, each file's
+  names as `read_names` reads them, each `null` when its file can't be read
+  (none there is no names); `{"op": "runs"}` gives `runs.json`'s totals,
+  `null` when they can't be read; any other ask is refused `bad_request`,
+  and an answer too large for one bus message (60,000 bytes) is refused by
+  the bus itself, `reply too large`, told to the asker at once. Answered from the folder on a
+  thread of its own, at every ask, with no lock held and the main loop not
+  woken. The skills page, Share and the reports' skills field ask it
+  (`cloud.md`, "The skills page" and "Skills, counted"); `pai-skills` not
+  answering within a second (`kept::WAIT`) reads as a file that can't be
+  read: the page's `off` is null, Share says it can't check now, and a
+  report's reading counts no skill on or off. Other parts still use the
+  folder as before, by the Lead's ruling of 21 Dec (#10709: a person's
+  action must work with `pai-skills` down): the manage helper writes `off`,
+  `on`, `camera` and `seen_more` and deletes the counts, the voice reads
+  `off` (`voice/src/skill_about.rs`), and lamp-update's install reads and
+  writes `on`. Tests: `kept::tests`, pai-cloud's
+  `skills::tests::what_pai_skills_keeps_is_read_from_its_answer_never_its_folder`
+  and `reports::skills::tests::a_reading_with_pai_skills_not_answering_counts_no_skill_on`.
 - It loads every folder in `--dir` (`/var/lib/pai/skills`), looks at the
   folder every two seconds, and loads them all again when a file other
   than a test changed. Cooldowns are kept across a reload.
