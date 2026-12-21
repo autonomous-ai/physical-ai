@@ -5047,6 +5047,23 @@ fn greeted_name_alone(text: &str) -> bool {
         && crate::attention::begins_with_the_name(text)
 }
 
+/// Whether a line is only a call, so it confirms no pending write (a made
+/// skill's remove, `skill_write_yes`; a clash's replace, `made_clash`):
+/// `called`; no words; the name alone, as this route or the coordinator
+/// reads it; or, with the coordinator's call mark (`marked`), a line with no
+/// words past the lamp's name and no plain no, even one whole as it is, so
+/// not `called` (#10854 on first/rebuild-voice, ported alone: a name heard
+/// as stray words must not answer a read-back). Words past the name ("Lamp,
+/// yes.", "Lamp, no.") and a plain no are judged as before.
+fn name_only_line(text: &str, marked: bool, called: bool) -> bool {
+    let call_only = name_call_rest(text).is_none() && !crate::services::plain_no(text);
+    (marked && call_only)
+        || called
+        || text.trim().is_empty()
+        || name_alone(text)
+        || crate::attention::only_the_name(text)
+}
+
 /// Whether a line the coordinator ended as only the lamp's name (`Called`)
 /// is still only a call by its heard words (`PAI_CALL_WORDS_OVER_WAIT`,
 /// #8073): none came back; they are the name alone ([`name_alone`], "Hey
@@ -12683,12 +12700,7 @@ async fn spoken(
     // it is, not told it was a call and answered with "Yes?" (lamp-4ace,
     // 25 Oct: the name heard in "Nice. And what was my sister's name
     // again?" was told as a call, and the model answered "May.").
-    // A short answer after the name may not count as a whole sentence.
-    // Even a final call mark must not give that answer a call-only note.
-    // A plain refusal also answers the question even without the name
-    // (#10887 on first/rebuild-voice, ported).
-    let call_only = |line: &str| name_call_rest(line).is_none() && !crate::services::plain_no(line);
-    let called = called && !whole_already(&text) && call_only(&text);
+    let called = called && !whole_already(&text);
     // Its words end before a name: answered no sooner than
     // [`OPEN_NAME_WITHIN`] after the line's end, so the name said next goes
     // on from it (#2135). A newer line drops this request,
@@ -14251,16 +14263,9 @@ async fn spoken(
     // Its words too: only a plain yes the code reads confirms a made
     // skill's remove (`skill_write_yes::plain_answer`, #7683), and only a
     // plain replace a clash's replace (`made_clash::line_heard`).
-    // The coordinator's call mark vetoes a write even when the recognizer
-    // gave words the current language doesn't take as a greeting, and
-    // `called` above was dropped as a whole line (#10854). When the name
-    // brings more words, or a plain no, the shared matcher judges the whole
-    // line (`call_only`, #10887; both on first/rebuild-voice, ported).
-    let name_only = (marks.called.load(Ordering::Acquire) && call_only(&text))
-        || called
-        || text.trim().is_empty()
-        || name_alone(&text)
-        || crate::attention::only_the_name(&text);
+    // The coordinator's call mark vetoes a write too ([`name_only_line`],
+    // #10854 on first/rebuild-voice, ported).
+    let name_only = name_only_line(&text, marks.called.load(Ordering::Acquire), called);
     crate::skill_write_yes::line_heard(request, name_only, &text);
     crate::made_clash::line_heard(request, name_only, &text);
     // A remove on the line right after one that found nothing is asked

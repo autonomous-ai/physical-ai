@@ -19067,23 +19067,10 @@ async fn a_name_only_line_between_a_read_back_and_its_yes_keeps_the_write() {
         assert!(asked[0].contains(&called), "{words}: {:?}", asked[0]);
         assert!(sends("Yes?").is_ok(), "{words}: the yes after a call sends");
     }
-    // A refusal after the name answers the read back: it is not told as a
-    // call (no "Yes?" to "Hey Lamp, no.", #10887 on first/rebuild-voice).
-    // One word under the name's carry is still asked as the name, as this
-    // branch keeps the carry (first/rebuild-voice dropped it with #10841).
-    // Either way the write is dropped.
-    for (words, carries, marked, told_a_call) in [
-        ("Hey Lamp, no.", false, true, false),
-        ("No.", true, true, true),
-    ] {
+    for (words, carries, marked) in [("Hey Lamp, no.", false, true), ("No.", true, true)] {
         crate::services::pending_for_test(Some(waiting()));
         let asked = asked(words, carries, marked).await;
-        assert_eq!(
-            asked[0].contains(&called),
-            told_a_call,
-            "{words}: {:?}",
-            asked[0]
-        );
+        assert!(asked[0].contains(&called), "{words}: {:?}", asked[0]);
         let refused = sends("Yes?").unwrap_err();
         assert_eq!(refused["error"], NOTHING_WAITING, "{words}");
     }
@@ -19092,6 +19079,54 @@ async fn a_name_only_line_between_a_read_back_and_its_yes_keeps_the_write() {
     assert!(!asked[0].contains(&called), "{:?}", asked[0]);
     let refused = sends("It's three.").unwrap_err();
     assert_eq!(refused["error"], NOTHING_WAITING);
+}
+
+/// #10854 on first/rebuild-voice, ported alone (Scholes on #12125): the
+/// coordinator's call mark vetoes a write ([`super::name_only_line`]) only
+/// for a call-only line. A read-back's real answers, "Lamp, yes.", "Yes.",
+/// "Lamp, no." and "No.", marked or not, with the call-words switch on (as
+/// the worker always runs it) or off, are name-only exactly as before: the
+/// mark adds nothing to them. A marked line of stray words, whole so not
+/// `called`, is the one change: vetoed.
+#[test]
+fn a_call_mark_vetoes_a_write_only_for_a_call_only_line() {
+    // `called` as `spoken` reads it from the mark, the switch, and the words.
+    let called = |text: &str, marked: bool, words_over_wait: bool| {
+        marked && !(words_over_wait && !super::call_stands(text)) && !super::whole_already(text)
+    };
+    let before = |text: &str, called: bool| {
+        called
+            || text.trim().is_empty()
+            || super::name_alone(text)
+            || crate::attention::only_the_name(text)
+    };
+    for answer in ["Lamp, yes.", "Yes.", "Lamp, no.", "No.", "Hey Lamp, no."] {
+        for marked in [false, true] {
+            for on in [true, false] {
+                let called = called(answer, marked, on);
+                assert_eq!(
+                    super::name_only_line(answer, marked, called),
+                    before(answer, called),
+                    "{answer}: marked {marked}, switch {on}"
+                );
+            }
+        }
+    }
+    let stray = "That sounds very good.";
+    for on in [true, false] {
+        let called = called(stray, true, on);
+        assert!(!called, "switch {on}: a whole line is no call");
+        assert!(!before(stray, called), "switch {on}: not name-only before");
+        assert!(
+            super::name_only_line(stray, true, called),
+            "switch {on}: a marked stray line is vetoed"
+        );
+        assert!(!super::name_only_line(
+            stray,
+            false,
+            called(stray, false, on)
+        ));
+    }
 }
 
 /// A line marked as only the lamp's name (`Called`) whose words came back
