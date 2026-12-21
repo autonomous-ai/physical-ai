@@ -8902,6 +8902,13 @@ impl Engine {
                         *hosted = Some((request, of));
                     }
                     self.chain_heard(request, (of, words, before_began), before_link);
+                    kept_round::answer_goes_on(&self.shared, of, request);
+                }
+                // Going on from the line before's sound or its name: an
+                // agent's answer that line cut, never heard, is said by this
+                // one in its place, as that line would have said it.
+                if let Some(from) = carried.as_ref().or(calls_sound.as_ref()) {
+                    kept_round::answer_goes_on(&self.shared, from.request, request);
                 }
                 let (audio, heard) = mpsc::channel(AUDIO_QUEUE);
                 let sound = Arc::new(AtomicBool::new(false));
