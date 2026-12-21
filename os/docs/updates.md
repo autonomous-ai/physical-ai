@@ -4873,7 +4873,8 @@ migration deferred: …`.
 
 The setup walk holds a try of the automatic migration as it holds an
 ordinary round (#3689): at most `walk::MOST_HELD` tries, counted in the
-same `walk-held` file, then the try goes on. The updater-only loop runs
+same `walk-held` file, then the try goes on. With Auto update off, the
+owner's Update now is counted the same way. The updater-only loop runs
 no ordinary round, so the migration counts its own tries; without that, a
 walk left unfinished would hold it for good (#12192).
 

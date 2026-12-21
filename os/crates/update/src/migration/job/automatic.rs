@@ -142,14 +142,15 @@ pub struct Said {
     pub waits: Option<Build>,
 }
 
-/// [`policy`] for one try, `Ok(true)` with Auto update off. The setup walk
+/// [`policy`] for one try, for `release` if the owner's Update now asked for
+/// it, `Ok(true)` with Auto update off and no such ask. The setup walk
 /// holds a try at most [`crate::walk::MOST_HELD`] times, counted as an
 /// ordinary round counts it (#3689). The updater-only loop runs no ordinary
 /// round, so without this count a walk left unfinished would hold the
 /// migration for good, every try, and say nothing (#12192). Once the count
 /// is spent, or can't be kept, the try goes on, as a round does.
-fn held_policy(config: &Config, records: &Records) -> Result<bool, String> {
-    match policy(config, None) {
+fn held_policy(config: &Config, records: &Records, release: Option<&str>) -> Result<bool, String> {
+    match policy(config, release) {
         Err(why) if why == crate::auto::OFF_WAITS => Ok(true),
         Err(why) if why == crate::walk::UNDER_WAY => match crate::walk::hold(records.folder()) {
             Some(_) => Err(why),
@@ -218,7 +219,7 @@ fn advance_once(
         return Err("check recovery before continuing".into());
     }
     // Auto update off: read on to the build that waits, nothing written.
-    let off = held_policy(config, &records)?;
+    let off = held_policy(config, &records, None)?;
     let state = ready(&config.root, &records)?;
     let product = state.installed.as_ref().ok_or("missing product")?;
     let hop = intermediate(product)?;
@@ -254,8 +255,12 @@ fn advance_once(
     let pin = manifest::sha256_hex(&bytes);
     if now {
         remember_ask(&records, &pin)?;
-        // The rest of the policy (the setup walk) before anything else.
-        policy(config, Some(&pin))?;
+        // The rest of the policy (the setup walk) before anything else,
+        // its holds counted here too: with Auto update off this ask is
+        // the lamp's only way to the migration.
+        if held_policy(config, &records, Some(&pin))? {
+            return Err(crate::auto::OFF_WAITS.into());
+        }
     } else if off {
         said.waits = Some(Build {
             sequence: build.sequence,
@@ -465,16 +470,28 @@ mod tests {
         assert!(crate::walk::under_way(&config));
         for _ in 0..crate::walk::MOST_HELD {
             assert_eq!(
-                held_policy(&config, &records),
+                held_policy(&config, &records, None),
                 Err(crate::walk::UNDER_WAY.into())
             );
         }
-        assert_eq!(held_policy(&config, &records), Ok(false));
+        assert_eq!(held_policy(&config, &records, None), Ok(false));
         assert_eq!(policy(&config, None), Ok(()));
         let off = root.join(crate::auto::OFF.trim_start_matches('/'));
         fs::create_dir_all(off.parent().unwrap()).unwrap();
         fs::write(&off, "off\n").unwrap();
-        assert_eq!(held_policy(&config, &records), Ok(true));
+        assert_eq!(held_policy(&config, &records, None), Ok(true));
+        // With Auto update off, the owner's Update now is counted as well:
+        // a fresh count holds it for the walk's rounds, then lets it go.
+        let release = "a".repeat(64);
+        remember_ask(&records, &release).unwrap();
+        fs::remove_file(records.folder().join("walk-held")).unwrap();
+        for _ in 0..crate::walk::MOST_HELD {
+            assert_eq!(
+                held_policy(&config, &records, Some(&release)),
+                Err(crate::walk::UNDER_WAY.into())
+            );
+        }
+        assert_eq!(held_policy(&config, &records, Some(&release)), Ok(false));
     }
 
     fn config(root: &Path) -> Config {
