@@ -29,7 +29,7 @@ def _registrations():
 
 
 def remember(folder: Path):
-    """Only new registers a directory. A matching name in cwd is never enough."""
+    """Only new and explicit import register a directory. A matching name in cwd is never enough."""
     root = _registrations()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder = folder.resolve()
@@ -162,6 +162,14 @@ def variations(job):
 
 def practice(folder: Path, name: str, variation: int):
     scene = read(folder / "scene.json")
+    # The folder owns these switches. Ignore stale settings copied with the scene.
+    info = read(folder / "environment.json")
+    scene.pop("physics", None)
+    scene.pop("music", None)
+    if info.get("physics") == "mujoco":
+        scene["physics"] = read(folder / "physics.json")
+    if info.get("music") == "club":
+        scene["music"] = "club"
     job = read(folder / "challenge.json")
     if scene["name"] != name or scene["scene"] != 1:
         raise ValueError(f"Expected a complete scene for {name}")
