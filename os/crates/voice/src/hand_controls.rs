@@ -994,6 +994,15 @@ impl HandControls {
         let pump_shared = Arc::clone(&self.shared);
         let head_touch = options.head_touch;
         let say_mute = options.says_mute();
+        // The person's mute asked of the gate, on a thread of its own, where
+        // the voice keeps a mute (`crate::gate_mute`).
+        if say_mute {
+            let asks_shared = Arc::clone(&self.shared);
+            let asks_root = root.clone();
+            thread::Builder::new()
+                .name("voice-gate-mute".into())
+                .spawn(move || ask_gate(&asks_root, &asks_shared))?;
+        }
         let (finished, completion) = mpsc::sync_channel(1);
         let worker = thread::Builder::new()
             .name("voice-hand-controls".into())
@@ -3080,6 +3089,48 @@ impl SaidMute {
         self.latch = latch;
         self.at = Some(std::time::Instant::now());
         Ok(())
+    }
+}
+
+/// How often the live latch is looked at for a change to ask of the gate.
+const GATE_LOOK_EVERY: Duration = Duration::from_millis(10);
+
+/// The person's mute asked of the gate (`crate::gate_mute`, contract 0.19):
+/// each change of the live latch, until the gate answers it kept. A start
+/// never asks a lift. Ends with the controls.
+fn ask_gate(root: &Path, shared: &Shared) {
+    let mut asks = crate::gate_mute::Asks::default();
+    let mut client = None;
+    let mut fault: Option<String> = None;
+    let keep = || !shared.stop.load(Ordering::Acquire);
+    while keep() {
+        if let Some(said) = latch_message(shared.latch.load(Ordering::Acquire)) {
+            asks.seen(crate::gate_mute::ask_for(&said));
+        }
+        let at = std::time::Instant::now();
+        if let Some(asked) = asks.due(at).cloned() {
+            let answer = crate::gate_mute::ask(&mut client, root, &asked, &keep);
+            match &answer {
+                Ok(kept) if kept.kept => {
+                    eprintln!(
+                        "pai-voice: the gate keeps the person's mute: {}",
+                        if kept.muted { "muted" } else { "open" }
+                    );
+                    fault = None;
+                }
+                Ok(_) => {}
+                // Said once for each fault, and asked again each second.
+                Err(why) if fault.as_ref() != Some(why) => {
+                    eprintln!(
+                        "pai-voice: the gate has not kept the person's mute yet ({why}): asked again"
+                    );
+                    fault = Some(why.clone());
+                }
+                Err(_) => {}
+            }
+            asks.answered(&asked, at, &answer);
+        }
+        thread::park_timeout(GATE_LOOK_EVERY);
     }
 }
 
