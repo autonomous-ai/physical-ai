@@ -394,7 +394,10 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 let _ = lines
                     .publish_json(bus.now().monotonic_us, &reply_line(words, request, !spoken));
             }
-            Err(error) => eprintln!("pai-sim: the mind did not answer ({error})"),
+            Err(error) => eprintln!(
+                "pai-sim: the mind did not answer ({error}){}",
+                refused_hint(&error)
+            ),
         }
     }
 }
@@ -419,6 +422,18 @@ pub fn reply_line(words: &str, request: u64, cut: bool) -> SaidLine {
 pub struct Answer {
     pub words: String,
     pub first_ms: Option<u128>,
+}
+
+/// What a refusal of the hand-over most often means: `pai-mind` takes a line only from `pai-voice`, and a build of `pai-bus`
+/// without `sim-paths` can't name this process so from the parts' table (`docs/bus.md`, "On a developer's machine"), so on
+/// Linux it refuses every line as `not allowed` (sim-2 on #12167, 21 Dec). Empty for any other error.
+fn refused_hint(error: &io::Error) -> &'static str {
+    if error.to_string().contains("not allowed") {
+        ": pai-mind takes a line only from pai-voice, and names this process so only when built with \
+         `--features pai-bus/sim-paths,pai-sim/sim-paths` (docs/brain-v3-acceptance.md, \"How a scene is run\")"
+    } else {
+        ""
+    }
 }
 
 /// The program that hands the stand-in voice's lines over, a pai-sim of its own: `pai-sim mind-hand-over BUS SAY [CLOCK]`.
@@ -979,6 +994,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// A mind's `not allowed` tells how to build so the line is taken; any other error says nothing more.
+    #[test]
+    fn a_refused_hand_over_says_how_to_build_for_the_virtual_lamp() {
+        assert!(refused_hint(&io::Error::other("not allowed")).contains("pai-bus/sim-paths"));
+        assert_eq!(refused_hint(&io::Error::other("timed out")), "");
     }
 
     /// A stand-in mind on `bus`, as pai-mind serves the voice: it takes one line, or is busy, then gives `pieces` one an ask, the
