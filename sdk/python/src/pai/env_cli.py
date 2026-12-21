@@ -261,6 +261,7 @@ def _open(args):
         from . import env_render
         env_render.ensure_opening(folder, scene, moment, facts)
     robot = robot_cli.resolve(selected.name, models=[kind], virtual=True, start=True).address
+    robot_id = os.environ["PAI_ROBOT_ID"]
     with _connect(robot) as sim:
         if _stage(sim, name)["playing"]:
             raise ValueError("A practice run is still playing. Finish it before opening another environment.")
@@ -276,7 +277,7 @@ def _open(args):
     digest = env_output.write_guide(folder, marker, info["title"], items, kind=kind)
     guides = env_agent.write_guides(folder, marker, items, sensors, kind=kind)
     marker.write_text(json.dumps(dict(name=name, version=info["version"], robot=robot, robot_name=selected.name, kind=kind,
-                                      guide_sha256=digest, guides=guides)) + "\n", encoding="utf-8")
+                                      robot_id=robot_id, guide_sha256=digest, guides=guides)) + "\n", encoding="utf-8")
     url = f"http://{robot}/?environment={name}&kind={kind}"
     if args.json:
         print(json.dumps(dict(folder=str(dest), viewer=url, robot=robot, robot_name=selected.name, kind=kind, teaser=info["teaser"], problem=problem, thinking=thinking,
@@ -315,7 +316,7 @@ def _test(args):
     info, folder = data.resolve(name)
     data.require_physics(info)
     from . import robot_cli
-    selected = robot_cli.resolve(args.target or project.get("robot_name"), virtual=True)
+    selected = robot_cli.project_robot(project, args.target)
     if selected.address != robot or selected.model != project.get("kind", "lamp"):
         raise ValueError(f"Reopen with pai env open {name} --robot {selected.name} from the parent folder.")
     if {"robot": robot, "where": "background"} not in sim_background.running():

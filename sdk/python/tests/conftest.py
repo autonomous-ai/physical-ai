@@ -172,6 +172,9 @@ def no_default_lamp(monkeypatch, tmp_path):
     # Never discover the developer's running simulator or saved robot during a test.
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("PAI_HOME", str(tmp_path / "pai-config"))
+    monkeypatch.delenv("PAI_ROBOT_ID", raising=False)
+    monkeypatch.delenv("PAI_ROBOT_MODEL", raising=False)
     pai._default = None
     monkeypatch.setattr(pai.client, "_move_names", set())
     # This process's run as a fresh program has it, its nonce known to the tests, its lights

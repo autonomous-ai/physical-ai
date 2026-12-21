@@ -26,12 +26,12 @@ def read(path: Path) -> dict:
 
 
 def _registrations():
-    from .sim_background import folder
-    return folder() / "created-environments"
+    from .sim_background import state_root
+    return state_root() / "created-environments"
 
 
 def remember(folder: Path):
-    """Only new and explicit import register a directory. A matching name in cwd is never enough."""
+    """Only new, fork and explicit trust register a directory. A matching name in cwd is never enough."""
     root = _registrations()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder = folder.resolve()

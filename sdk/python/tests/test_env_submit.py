@@ -55,7 +55,7 @@ def test_submit(folder, monkeypatch, capsys, url):
     monkeypatch.setattr(site.getpass, "getpass", lambda _: "c" * 20)
     opened = []
     monkeypatch.setattr(site.webbrowser, "open", opened.append)
-    assert cli.main(["login", "--site"]) == 0
+    assert cli.main(["login"]) == 0
     assert opened == [target + "/auth/cli"]
     assert (folder / ".config/store.json").stat().st_mode & 0o077 == 0
     assert cli.main(["env", "submit"]) == 0
@@ -65,14 +65,15 @@ def test_submit(folder, monkeypatch, capsys, url):
     assert calls[1:] == [("POST", "/api/submit?environment=photo-booth"), ("GET", "/api/submit/photo-booth/abc")]
     assert cli.main(["env", "submit", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["score"] == 0
-    assert cli.main(["logout", "--site"]) == 0
+    assert cli.main(["logout"]) == 0
     assert not (folder / ".config/store.json").exists()
 
 
 def test_no_upload(folder, monkeypatch):
     monkeypatch.setattr(site, "request", lambda *a: pytest.fail("unexpected request"))
     assert cli.main(["env", "submit"]) != 0
-    assert cli.main(["login", "--site", "--token", "not-a-site-token"]) != 0
+    with pytest.raises(SystemExit, match="2"):
+        cli.main(["login", "--token", "not-a-site-token"])
     (folder / ".pai-env.json").write_text('{"name":"../other"}')
     assert cli.main(["env", "submit"]) != 0
 
@@ -190,7 +191,7 @@ def test_local_logout_even_if_revoke_fails(folder, monkeypatch, capsys, saved):
         raise site.LampError("offline")
 
     monkeypatch.setattr(site, "request", offline)
-    assert cli.main(["logout", "--site"]) == 0
+    assert cli.main(["logout"]) == 0
     assert site.store.saved_token(site.site_account())[0] is None
     assert "Could not confirm revocation" in capsys.readouterr().out
 
@@ -202,7 +203,7 @@ def test_bad_exchange_preserves_existing_login(folder, monkeypatch, capsys, resp
     monkeypatch.setattr(site, "request", lambda *args: response)
     monkeypatch.setattr(site.getpass, "getpass", lambda _: "c" * 20)
     monkeypatch.setattr(site.webbrowser, "open", lambda _: True)
-    assert cli.main(["login", "--site"]) != 0
+    assert cli.main(["login"]) != 0
     assert "Invalid site sign-in response" in capsys.readouterr().err
     assert site.credential() == "x" * 43
 
@@ -223,7 +224,7 @@ def test_site_and_store_do_not_share_credentials(folder, monkeypatch):
     site.store.save_token("c" * 43, site.site_account())
     assert site.credential() == "c" * 43
     monkeypatch.setattr(site, "request", lambda *args: {})
-    assert cli.main(["logout", "--site"]) == 0
+    assert cli.main(["logout"]) == 0
     assert site.store.saved_token(where)[0] == "a" * 43
     assert site.store.kept_token(where)[0] == "b" * 43
 

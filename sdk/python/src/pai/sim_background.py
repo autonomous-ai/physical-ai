@@ -40,10 +40,14 @@ class StartFailed(SimFailed):
         self.reason = reason
 
 
-def folder() -> Path:
-    """Where its lock, address and log are: yours alone."""
+def state_root() -> Path:
     state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    root = Path(state) / "physical-ai"
+    return Path(state) / "physical-ai"
+
+
+def folder() -> Path:
+    """Scope locks, process information and the active viewer to one virtual robot."""
+    root = state_root()
     ident = os.environ.get("PAI_ROBOT_ID")
     if ident:
         if len(ident) != 32 or any(c not in "0123456789abcdef" for c in ident):

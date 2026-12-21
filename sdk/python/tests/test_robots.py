@@ -110,3 +110,35 @@ def test_ambiguous_address_is_rejected_before_connect(monkeypatch):
         (None, None, None, None, (f"192.0.2.{n}", 8765)) for n in (1, 2)])
     with pytest.raises(ValueError, match="multiple addresses"):
         robots.probe("mini")
+
+
+def test_working_folder_follows_rename_but_never_name_reuse(command, monkeypatch, tmp_path):
+    command("ls")
+    key = robots.read()["robots"]["lamp"]["id"]
+    project = dict(name="photo-booth", robot_name="lamp", robot_id=key, kind="lamp")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".pai-env.json").write_text(json.dumps(project), encoding="utf-8")
+    command("rename", "--robot", "lamp", "stage")
+    with robots.registry() as db:
+        robots.add(db, "lamp", "lamp")
+    assert robot_cli.project_robot(project).name == "stage"
+    assert robot_cli.project_robot(project, "stage").name == "stage"
+    with pytest.raises(ValueError, match="uses stage"):
+        robot_cli.project_robot(project, "lamp")
+    assert cli.main(["env", "submit", "--robot", "lamp", "--dry-run"]) == 2
+    assert cli.main(["robot", "rm", "stage"]) == 0
+    with pytest.raises(ValueError, match="removed"):
+        robot_cli.project_robot(project)
+
+
+def test_created_sources_follow_the_user_across_robot_switches(tmp_path, monkeypatch):
+    from pai import environments
+    monkeypatch.chdir(tmp_path)
+    with robots.registry() as db:
+        robots.add(db, "lamp", "desk")
+    assert cli.main(["env", "new", "night-desk", "--robot", "desk"]) == 0
+    monkeypatch.delenv("PAI_ROBOT_ID", raising=False)
+    assert environments.resolve("night-desk")[1] == tmp_path / "environments/night-desk"
+    assert cli.main(["env", "fork", "night-desk", "other-desk", "--robot", "lamp"]) == 0
+    robot_cli.resolve("desk")
+    assert environments.resolve("other-desk")[1] == tmp_path / "environments/other-desk"

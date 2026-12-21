@@ -182,6 +182,11 @@ def run(args):
             raise ValueError
     except (OSError, ValueError, TypeError, KeyError):
         raise ValueError("Run pai env submit in the folder created by pai env open.") from None
+    if getattr(args, "target", None):
+        from . import robot_cli
+        selected = robot_cli.project_robot(project, args.target)
+        if selected.model != project.get("kind", "lamp"):
+            raise ValueError(f"Reopen {environment} with --robot {selected.name} before submitting.")
     if project.get("kind", "lamp") != "lamp":
         raise LampError("This robot is available for local practice only. No program was sent.")
     from . import environments

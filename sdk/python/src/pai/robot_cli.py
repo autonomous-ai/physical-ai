@@ -89,6 +89,21 @@ def resolve(name=None, *, models=None, virtual=False, create=False, start=False)
         return _resolve(name, item, start)
 
 
+def project_robot(project, target=None):
+    """A working folder follows its virtual robot across renames, never name reuse."""
+    key = project.get("robot_id")
+    if key is None:
+        return resolve(target or project.get("robot_name"), virtual=True)
+    with robots.registry() as db:
+        for name, item in db["robots"].items():
+            if key != item.get("id"):
+                continue
+            if target is not None and target != name:
+                raise ValueError(f"This folder uses {name}. Reopen the environment with --robot {target}.")
+            return _resolve(name, item)
+    raise ValueError("This folder's robot was removed. Reopen the environment with pai env open.")
+
+
 def register(parser, common):
     from . import cli
     commands = parser.add_subparsers(dest="robot_action", required=True)
@@ -110,7 +125,7 @@ def register(parser, common):
         if action == "new":
             sub.add_argument("model", choices=robots.MODELS)
         if action != "ls":
-            sub.add_argument("name", nargs=None if action in ("add", "rename") else "?")
+            sub.add_argument("name", nargs=None if action == "add" else "?")
         if action == "add":
             sub.add_argument("host")
         if action == "rename":
@@ -140,7 +155,7 @@ def _run(args):
         if action in ("ls", "add", "new") or (name and args.target != name):
             raise ValueError("Choose one robot. Omit --robot here.")
         name = args.target
-    if action in ("use", "rm") and not name:
+    if action in ("use", "rm", "rename") and not name:
         raise ValueError(f"Name the robot. Run pai robot {action} NAME.")
     if action in ("forward", "doctor"):
         robot = resolve(name)
