@@ -5281,14 +5281,6 @@ pub fn serve(
             engine = engine.noting_the_conversation_alone(Arc::new(move |request| {
                 noting.lock().ok()?.conversation_note_for(request)
             }));
-            // Near the end of the lamp's day, only such a line surely
-            // someone else's is held (#7664).
-            let telling = heeding.clone();
-            engine = engine.telling_someone_elses(Arc::new(move |request| {
-                telling
-                    .lock()
-                    .is_ok_and(|heeding| heeding.surely_someone_elses(request))
-            }));
         }
         // The first line after the lamp's own news may be new work, not a
         // reply to it: told so, where work can be handed over (#8701).
@@ -7245,11 +7237,6 @@ pub(crate) struct Heeding {
     /// With it, the request let out as the caller's own follow-up
     /// ([`FOLLOW_UP_NOTE`]).
     follow_up_line: Option<u64>,
-    /// The line let out only as the conversation going on that is surely
-    /// someone else's ([`Self::someone_else`]): near the end of the lamp's
-    /// day only such a line is held (#7664). Nothing seen or heard to tell
-    /// the speakers apart is the same person, never held.
-    someone_elses_line: Option<u64>,
     /// With it, when the caller's own follow-up was last let out: the call
     /// renewed, for the caller's lines alone ([`Self::call_for`]).
     call_renewed_at: Option<Instant>,
@@ -8425,7 +8412,6 @@ impl Heeding {
             no_look_answer: None,
             look_free_used: false,
             follow_up_line: None,
-            someone_elses_line: None,
             call_renewed_at: None,
             last_speakers: None,
             said_lately: std::collections::VecDeque::new(),
@@ -11675,7 +11661,6 @@ impl Heeding {
         let let_out = matches!(verdict, Some(crate::attention::Verdict::Play(_)));
         self.after_news =
             (let_out && (after_news || attention.let_out_after_news())).then_some(request);
-        self.someone_elses_line = (self.alone.is_some() && someone_else).then_some(request);
         // `PAI_NAME_SIGN_TIED` (#8092): the one answer with no look to the
         // lamp's waiting question renews nothing, and is used up until a
         // line with a look or the name is played.
@@ -11913,12 +11898,6 @@ impl Heeding {
     /// thing said after the lamp's own news and is still played (#8701).
     pub(crate) fn after_news_note_for(&self, request: u64) -> Option<&'static str> {
         (self.after_news == Some(request)).then_some(AFTER_NEWS_NOTE)
-    }
-
-    /// Whether `request` was let out only as the conversation going on and
-    /// is surely someone else's, not the caller's (#7664).
-    pub(crate) fn surely_someone_elses(&self, request: u64) -> bool {
-        self.someone_elses_line == Some(request)
     }
 
     /// Whether `request` was let out with `PAI_SIMPLE_CALL` only as begun

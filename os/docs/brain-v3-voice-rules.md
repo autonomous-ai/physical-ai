@@ -335,7 +335,7 @@ Design section 5 names the agents' work and news as a family that goes from the 
 | `Offer::may_begin` | `reminders.rs:588` | A reminder over an hour late is said only with someone there; a late one waits for a pause | Choice | — | `PAI_SCHEDULE_SPEAK=skill` |
 | `new_work_after_news` | `agent_tasks.rs:1760` | Word lists force a hand-over for new work asked just after news | Dropped: news must not force a hand-over | 100 | `PAI_TASKS_AFTER_NEWS=on` |
 
-Off in the product, and dropped: `policy_goals::on` (`policy_goals.rs:62`), `reminder_waits::on` (removed with its watch, 21 Dec) and the day shed each return false, and the watches, app messages, attachments, marks and progress news (`watches.rs:464`) have no switch set. The memory's night pass (`nightly`, `tiers_night`) is its own model call, outside any turn: `pai-memory`'s, not a hook here.
+Off in the product, and dropped: `policy_goals::on` (`policy_goals.rs:62`), `reminder_waits::on` (removed with its watch, 21 Dec) and the day shed (removed with its reader of the relay's day header, 21 Dec) each return false, and the watches, app messages, attachments, marks and progress news (`watches.rs:464`) have no switch set. The memory's night pass (`nightly`, `tiers_night`) is its own model call, outside any turn: `pai-memory`'s, not a hook here.
 
 ### The first-run walk, the topic readers, and the eyes
 

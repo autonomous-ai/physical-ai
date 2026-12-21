@@ -6279,9 +6279,6 @@ fn conversation_with_gate_inner(
     // The model service refusing every
     // turn is said once and held, not failed turn by turn (#4265).
     let refused_hold = model_refusing::switched_on();
-    // `PAI_VOICE_DAY_SHED` (#7664): the lamp's day as the worker read it
-    // on the relay's answers, looked at once a second at most.
-    let mut day_look = crate::day_shed::Look::from_environment();
     // For English (#7346): a spoken line is not held for
     // 429s alone, so the route can do a plain light or volume ask without
     // the model; its own down line keeps the room's other lines quiet.
@@ -7173,15 +7170,6 @@ fn conversation_with_gate_inner(
         let service_down = service_down_now(offline_voice, link_down_since, clock, verdict);
         let paused = (rig.paused)();
         let unasked_paused = paused;
-        // Near the end of the lamp's day, what nobody asked for is shed: a
-        // say the model must word waits (`Says::take_near_day_end`, #7664).
-        // Reminders the person set, fixed words, sounds, a line of a skill
-        // the owner ran now, the agent's lines and the news of work the
-        // person handed over (it answers them, the first builder's P2 on
-        // #7738) go on.
-        let day_sheds = day_look
-            .level(std::time::Instant::now(), crate::day_shed::wall_ms())
-            .sheds();
         // After words of self-harm (#7689): a skill's say, a computer's turn,
         // news and a run's waiting result wait; the reminders the person set
         // still go.
@@ -12968,8 +12956,6 @@ fn conversation_with_gate_inner(
                 says.take_asked(say_now_us)
             } else if refused_hold && model_refusing.holds(say_now_us) {
                 says.take_while_refused(say_now_us)
-            } else if day_sheds {
-                says.take_near_day_end(say_now_us)
             } else {
                 says.take(say_now_us)
             }
