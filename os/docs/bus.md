@@ -831,10 +831,10 @@ its writer runs only now and then. `setup/language` (#10709's A41) carries
 the owner's language in place of `/etc/pai/setup/language`. `pai-setup`
 publishes it after each new language and again at each start of the lamp
 (`pai-setup-language.service`), because the bus starts empty at boot.
-`pai-skills` reads it. Its readers take the kept value with `latest`, with no
+`pai-skills` and `pai-control` read it. Its readers take the kept value with `latest`, with no
 writer list, since a one-shot writer is never alive to be named
 ([setup.md](setup.md), "The owner's language on the bus"). The voice,
-control, the first stand and cloud still read the file.
+the first stand and cloud still read the file.
 
 A caller may give a call up while it waits (`Client::call_while`, which
 reads whether the call is still wanted every 20 ms, `KEEP_EVERY`): it ends

@@ -330,9 +330,10 @@ pub struct Outcome {
 /// by every connection.
 pub struct Door {
     lamp: Value,
-    /// The file the owner's language is read from at each welcome and hello
-    /// (`language`); none, as in tests, says English.
-    language_file: Option<PathBuf>,
+    /// The bus the owner's language is read from at each welcome and hello
+    /// (setup's kept `setup/language`, #10709's A41); none, as in tests,
+    /// says English.
+    language_bus: Option<pai_bus::Bus>,
     /// The lamp's build, said in the hello's `lamp` when known, never in the
     /// welcome (`crate::build`): the welcome goes to any connection before it
     /// is known, and the hello's answer only after the signature check.
@@ -491,7 +492,7 @@ impl Door {
     ) -> Self {
         Self {
             lamp: json!({"id": id, "name": name, "v": VERSION}),
-            language_file: None,
+            language_bus: None,
             build: None,
             codes: Codes::new(),
             code_grants: BTreeSet::new(),
@@ -584,11 +585,11 @@ impl Door {
         self.journal.line(client, now_us, &line);
     }
 
-    /// The owner's language read from `file` (the product's
-    /// `/etc/pai/setup/language`) for the welcome's and the hello's
-    /// `lamp`, at each: `language` is `en` without it.
-    pub fn with_language_file(mut self, file: PathBuf) -> Self {
-        self.language_file = Some(file);
+    /// The owner's language read from setup's kept `setup/language` on
+    /// `bus` for the welcome's and the hello's `lamp`, at each: `language`
+    /// is `en` without it.
+    pub fn with_language_bus(mut self, bus: pai_bus::Bus) -> Self {
+        self.language_bus = Some(bus);
         self
     }
 
@@ -605,8 +606,8 @@ impl Door {
     fn lamp_info(&self) -> Value {
         let mut lamp = self.lamp.clone();
         let language = self
-            .language_file
-            .as_deref()
+            .language_bus
+            .as_ref()
             .map_or(crate::language::CODES[0], crate::language::read);
         lamp["language"] = json!(language);
         lamp
@@ -3379,8 +3380,8 @@ mod tests {
     }
 
     /// The welcome and the hello both say the owner's language, read at each
-    /// connection: English with no file, the file's code with one, and a
-    /// change shows on the next connection with no restart.
+    /// connection: English with no bus or none kept, setup's kept code with
+    /// one, and a change shows on the next connection with no restart.
     #[test]
     fn welcome_and_hello_say_the_owners_language_read_at_each_connection() {
         let computer = Computer::new(41);
@@ -3399,28 +3400,45 @@ mod tests {
             ("en".into(), "en".into()),
             "no file"
         );
-        let file =
-            std::env::temp_dir().join(format!("lampos-door-language-{}", std::process::id()));
-        std::fs::write(&file, "vi\n").unwrap();
-        let mut door = door.with_language_file(file.clone());
+        // Setup's kept `setup/language` (#10709's A41), read at each.
+        let dir = crate::npu::tests::Dir::new();
+        let bus = pai_bus::Bus::new(&dir.0).unwrap();
+        let mut setup = bus
+            .publisher_declared(
+                pai_msgs::SetupLanguage::TOPIC,
+                &pai_msgs::SetupLanguage::declaration(),
+                "setup",
+            )
+            .unwrap();
+        let mut keep = |language: Value| {
+            setup
+                .publish_json(pai_ipc::monotonic_us(), &json!({ "language": language }))
+                .unwrap();
+        };
+        let mut door = door.with_language_bus(bus.clone());
         assert_eq!(
             said(&mut door, &computer, &mut fake, 2),
+            ("en".into(), "en".into()),
+            "none kept"
+        );
+        keep(json!("vi"));
+        assert_eq!(
+            said(&mut door, &computer, &mut fake, 3),
             ("vi".into(), "vi".into()),
             "vi"
         );
-        std::fs::write(&file, "ko\n").unwrap();
+        keep(json!("ko"));
         assert_eq!(
-            said(&mut door, &computer, &mut fake, 3),
+            said(&mut door, &computer, &mut fake, 4),
             ("ko".into(), "ko".into()),
             "changed"
         );
-        std::fs::write(&file, "klingon\n").unwrap();
+        keep(json!("klingon"));
         assert_eq!(
-            said(&mut door, &computer, &mut fake, 4),
+            said(&mut door, &computer, &mut fake, 5),
             ("en".into(), "en".into()),
             "unknown"
         );
-        let _ = std::fs::remove_file(&file);
     }
 
     /// The build, when the unit handed it in, is said in the hello's `lamp`
