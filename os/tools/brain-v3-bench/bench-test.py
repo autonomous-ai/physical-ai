@@ -602,7 +602,70 @@ class LivePass(unittest.TestCase):
         self.assertEqual((row[bench.LIVE_HEAD.index("room_db")], row[bench.LIVE_HEAD.index("frames_lost")]), ("-21.3", "177"))
         self.assertEqual(len(row), len(bench.LIVE_HEAD))
         row = bench.live_row("t", 10, {}, {"void": "the lamp's lock is held"})
-        self.assertEqual((row[-2:], len(row)), (["", ""], len(bench.LIVE_HEAD)))
+        self.assertEqual((row[-3:-1], len(row)), (["", ""], len(bench.LIVE_HEAD)))
+
+    def test_each_pass_plays_some_lines_as_a_case_and_its_row_says_how_each_went(self):
+        # The PM's c7907629237 on #11876: far on one line every pass, busy on two once an hour, real when a set is named.
+        ids = ["time", "light", "reminder", "look", "task"]
+        self.assertEqual(bench.plan_cases(ids, 1, busy=False, real=False), {"light": "far"})
+        self.assertEqual(bench.plan_cases(ids, 2, busy=False, real=False), {"reminder": "far"})  # it turns each pass
+        got = bench.plan_cases(ids, 1, busy=True, real=True)
+        self.assertEqual(got, {"light": "far", "look": "real", "reminder": "busy", "task": "busy"})
+        self.assertEqual(bench.plan_cases(["time"], 3, busy=True, real=True), {"time": "far"})  # never two on a line
+        self.assertEqual(bench.plan_cases([], 1, busy=True, real=True), {})
+        # each line meets far in time
+        self.assertEqual({bench.plan_cases(ids, n, False, False).popitem()[0] for n in range(5)}, set(ids))
+
+        # The live pass plays a case's line through room_sound and keeps the line's own start and end.
+        class Room:
+            calls = []
+
+            def play(self, case, text, voice, rate, clip=None):
+                self.calls.append((case, voice, rate))
+                return 1.0, 3.5  # a bed of talk began 1 s before the line
+
+        class Lamp:
+            def side(self, *a):
+                return {"can-hear": '{"muted": false, "permitted": true}', "record": "1", "stop": "",
+                        "analyze": '{"lines": []}'}[a[0]]
+
+            def sh(self, cmd, timeout=None):
+                return 0, "+0700", ""
+
+            def now_ms(self):
+                return 0, 0
+
+        args = type("A", (), {"voice": "Samantha", "rate": 180, "call": None, "pai_bus": "/x"})()
+        spec = [{"id": "time", "say": "Hey Lamp, what time is it?"}, {"id": "light", "say": "Hey Lamp, warmer light."}]
+        said, real_sleep = [], bench.time.sleep
+        saved = (bench.say, bench.wait_done, bench.in_nap)
+        bench.say, bench.wait_done, bench.in_nap = (lambda t, v, r: said.append(t)), (lambda lamp: True), (lambda: False)
+        bench.time.sleep = lambda s: None
+        try:
+            out = bench.round_(Lamp(), args, "B", 7, spec, "/tmp/x", cases={"light": "far"}, room=Room())
+        finally:
+            bench.say, bench.wait_done, bench.in_nap = saved
+            bench.time.sleep = real_sleep
+        self.assertEqual(said, ["Hey Lamp, what time is it?"])  # the plain line by say, the case's by room_sound
+        self.assertEqual(Room.calls, [("far", "Samantha", 180)])
+        light = [p for p in out["played"] if p["id"] == "light"][0]
+        self.assertEqual((light["case"], round(light["end_ms"] - light["start_ms"])), ("far", 2500))
+        self.assertNotIn("case", [p for p in out["played"] if p["id"] == "time"][0])
+
+        # The row: case and line, how the voice took it, the cut and the time to the first sound; no words.
+        played = [{"id": "time", "start_ms": 0, "end_ms": 2000},
+                  {"id": "light", "case": "far", "start_ms": 10000, "end_ms": 12000},
+                  {"id": "look", "case": "busy", "start_ms": 20000, "end_ms": 22000},
+                  {"id": "task", "case": "busy", "start_ms": 30000, "end_ms": 32000}]
+        lines = [{"id": "time", "outcome": "played", "act": None},
+                 {"id": "light", "outcome": "played", "first_sound_ms": 13900, "act": None},
+                 {"id": "look", "outcome": "cut", "cut_words": "0/4", "act": None},
+                 {"id": "task", "outcome": "held", "not_called": True, "act": None}]
+        cell = bench.cases_cell({"played": played, "lines": lines})
+        self.assertEqual(cell, "far light: played 1.9 s; busy look: cut 0/4; busy task: NOT CALLED")
+        row = bench.live_row("t", 11, {"arm": "B"}, {"played": played, "lines": lines})
+        self.assertEqual((row[bench.LIVE_HEAD.index("cases")], len(row)), (cell, len(bench.LIVE_HEAD)))
+        self.assertEqual(bench.cases_cell({"void": "the nap hour"}), "")
 
     def test_a_missed_wake_is_counted_apart_from_the_build_s_result(self):
         ok = {"outcome": "played", "said_ok": None, "act": None}

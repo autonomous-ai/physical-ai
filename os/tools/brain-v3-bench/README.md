@@ -89,6 +89,13 @@ Only `did` is done. `live-N.json` keeps the steps as `task_asks` and `task_ended
 
 **The room each pass played in is marked beside its result.** `live.tsv`'s last two columns, `room_db` and `frames_lost`, and the round's JSON `room`, come from `pai-name`'s own minute lines over the pass. They give the median of each minute's median loudness in dB full scale, the loudest minute's 99th percentile, and the frames `pai-name` lost. Under the owner's rule (15 Dec), the quiet-room number decides and a noisy one is reported beside it. So a pass in a loud room is never read as a quiet-room result. On the main test lamp on 21 Dec, the room was about −64 dB in the morning and −12 to −26 dB from 11:00, with the 99th percentile at full scale.
 
+**Some lines in each pass are played as a case** (#11876, the PM's c7907629237), by `room_sound.py` beside the bench (hear-m2's) when it's there:
+- `far`: one line in every pass, played quieter, as a call from across the room.
+- `busy`: two lines over a bed of talk, once an hour by `room_sound.busy_due`, since the office is one room for sound.
+- `real`: a person's own call in place of the synthetic one. It stays off until a set from people who agreed to be played is named.
+
+Each case turns with the pass number, so every line meets each in time, and no line carries two. `played` keeps each case's line with its own start and end, not the bed's, so the wake counts and the exclusion list read it like any played line. `live.tsv`'s last column, `cases`, gives each case's line: how the voice took it (`NOT CALLED`, `played`, `held`, `cut`), the cut, and the seconds from the line's end to the lamp's first sound. It holds no words. Without `room_sound.py`, every line plays plain and `cases` is empty.
+
 **Restarts** are the change in the parts' `NRestarts` since the pass before (`total N` on the first pass), so a restart shows in the pass it happened in.
 
 **A pass takes the lamp's own lock** (`lamp-lock.sh try`), renews it every 4 minutes while it plays, and releases it. A live test stopped with `kill` removes the pass's recording and releases the lock first, as Ctrl-C does; `kill -9` leaves both. A pass whose lock was taken by someone else while it played is VOID, and so is one that failed in any way; the next pass runs as usual. When someone else holds the lock, such as the A/B bench, the pass is VOID: "the lamp's lock is held". The nap hour and a lamp that can't hear also void a pass. `lamp-lock.sh` reaches `<lamp>.local` with `PAI_SSH`. If the lamp's host key is kept under its address, add `-o HostKeyAlias=<address>` there.
