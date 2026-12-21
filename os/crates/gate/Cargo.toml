@@ -15,6 +15,7 @@ libc = "0.2"
 signal-hook = "0.4"
 
 [dev-dependencies]
+pai-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"
 
 [lints]

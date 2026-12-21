@@ -15,6 +15,7 @@ on:
       - 'os/docs/brain-v3-contract.md'
       - 'os/crates/mind/src/outcomes.rs'
       - 'os/crates/body/src/targets.rs'
+      - 'os/crates/msgs/src/brain_world.rs'
       - '.github/workflows/lampos-brain-v3-tools.yml'
 
 permissions:

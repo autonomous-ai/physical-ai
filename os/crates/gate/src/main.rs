@@ -5,7 +5,7 @@
 //! SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_gate::Gate;
-use pai_msgs::{ControlsState, Diagnostic, GateHold, GateSenses, Level, MoodState};
+use pai_msgs::{ControlsState, Diagnostic, GateHold, GateSenses, Level, MoodState, VoiceMute};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -145,16 +145,39 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     }
     let mut gate = Gate::new();
     // A person's mute, read before the gate first says anything (contract
-    // 0.19). With no state folder (a lamp whose voice still keeps the mute),
-    // none: the voice's own mute closes its microphones as today.
+    // 0.19). With no state folder (the virtual lamp), none: its stand-in
+    // voice keeps no mute. With one, the gate follows `voice/mute` until the
+    // controls move out of the voice (0.27): each change, never the second's
+    // republish, shuts the senses at once and is then kept on disk.
+    let mut following = None;
+    let mut follow = pai_gate::mute::Follow::from(None);
     match &state {
         Some(dir) => {
-            let mute = pai_gate::mute::load(dir, Path::new(pai_gate::mute::VOICE_RECORD));
+            // The voice's record as systemd hands it over (`LoadCredential`), else
+            // where it lies (a developer's machine): carried into the gate's
+            // folder once, as the gate's own user, then read with it until then.
+            let voice = std::env::var_os("CREDENTIALS_DIRECTORY")
+                .map(|dir| PathBuf::from(dir).join(pai_gate::mute::VOICE_CREDENTIAL))
+                .unwrap_or_else(|| PathBuf::from(pai_gate::mute::VOICE_RECORD));
+            match pai_gate::mute::carry_over(dir, &voice) {
+                Ok(true) => eprintln!("pai-gate: the voice's mute record carried over"),
+                Ok(false) => {}
+                // Read from the voice's record itself, then: never open.
+                Err(error) => eprintln!("pai-gate: the carry-over failed: {error}"),
+            }
+            let mute = pai_gate::mute::load(dir, &voice);
             eprintln!("pai-gate: a person's mute, as kept: {mute:?}");
             gate.muted(mute);
+            follow = pai_gate::mute::Follow::from(pai_gate::mute::read(dir));
+            following = Some(bus.subscribe_from(
+                VoiceMute::TOPIC,
+                NAME,
+                VoiceMute::TYPE,
+                pai_gate::mute::VOICE,
+            )?);
         }
         None => {
-            eprintln!("pai-gate: no --state-dir: a person's mute is the voice's alone");
+            eprintln!("pai-gate: no --state-dir: no mute is kept here");
             gate.muted(pai_gate::Mute::Open);
         }
     }
@@ -185,6 +208,21 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
+        if let Some(voice) = following.as_mut() {
+            any |= take(voice, &mut counts, |message| {
+                match message.parse::<VoiceMute>() {
+                    Ok(said) if said.check().is_ok() => {
+                        if let Some(mute) = follow.said(&said, wall_ms()) {
+                            eprintln!("pai-gate: voice/mute changed: {mute:?}, kept next");
+                            // Shut (or opened) at once; kept once said.
+                            gate.muted(mute);
+                        }
+                        true
+                    }
+                    _ => false,
+                }
+            });
+        }
         let now = clock_now();
         let senses = gate.senses(now);
         let hold = gate.hold(now);
@@ -231,6 +269,13 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             let _ = diagnostics.publish_json(now, &diagnostic);
             said = Some((senses, hold, now));
         }
+        // The change said, now kept: synced before the gate takes it as kept.
+        // A failed write is tried again next pass, the senses as said.
+        if let Some(dir) = state.as_deref()
+            && let Err(error) = follow.keep_in(dir)
+        {
+            eprintln!("pai-gate: the mute can't be kept yet: {error}");
+        }
         if !any {
             thread::sleep(REST);
         }
@@ -240,6 +285,13 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     let _ = diagnostics.publish_json(clock_now(), &Diagnostic::stopping(HEALTH_NAME));
     eprintln!("pai-gate: stopped on purpose");
     Ok(())
+}
+
+/// Milliseconds since 1970, for a record's `at_ms`.
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as u64)
 }
 
 fn main() -> ExitCode {

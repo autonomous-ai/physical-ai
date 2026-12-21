@@ -128,11 +128,12 @@ pub fn posture(bin: &Path, bus_root: &Path) -> Result<Part, String> {
 /// The real pai-gate's program name: the hard stops (`docs/brain-v3.md`).
 pub const GATE_PROGRAM: &str = "pai-gate";
 
-/// The real pai-gate on the lamp's bus, as the product unit starts it (`--bus-root`), when its binary is in `bin`;
+/// The real pai-gate on the lamp's bus, as the product unit starts it (`--bus-root`, and `--state-dir`: `state`, the
+/// lamp's own folder for a person's mute, as `/var/lib/pai-gate` is on a lamp), when its binary is in `bin`;
 /// otherwise the line that says the lamp runs without it. It reads `controls/state` and `mood/state` and says
-/// `gate/senses` and `gate/hold`. Like the posture it takes no private service and names no caller, so it needs no row
-/// in the parts' table.
-pub fn gate(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+/// `gate/senses` and `gate/hold`. Like the posture it takes no private service and names no caller. A real voice takes
+/// `gate/senses` only from it, by the parts' table's row pai-sim writes as it starts it (`units.rs`).
+pub fn gate(bin: &Path, bus_root: &Path, state: &Path) -> Result<Part, String> {
     let program = bin.join(GATE_PROGRAM);
     if !program.is_file() {
         return Err(format!(
@@ -142,7 +143,12 @@ pub fn gate(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     Ok(Part {
         name: GATE_PROGRAM,
         program,
-        args: words(&["--bus-root", &bus_root.display().to_string()]),
+        args: words(&[
+            "--bus-root",
+            &bus_root.display().to_string(),
+            "--state-dir",
+            &state.display().to_string(),
+        ]),
         env: &[],
     })
 }
@@ -167,6 +173,20 @@ pub fn light(bin: &Path, bus_root: &Path) -> Result<Part, String> {
         args: words(&["--bus-root", &bus_root.display().to_string()]),
         env: &[],
     })
+}
+
+/// A real voice opens its microphones only on the real pai-gate's open (`gate/senses`, pai-voice's `gate_senses`):
+/// without the gate beside it the voice would never hear, so `--real-voice` is refused in these words, as a missing
+/// pai-controls is.
+pub fn gate_for_real_voice(bin: &Path) -> Result<(), String> {
+    if bin.join(GATE_PROGRAM).is_file() {
+        Ok(())
+    } else {
+        Err(format!(
+            "--real-voice needs {GATE_PROGRAM} in {}: the real voice opens its microphones only on its gate/senses (build it: cargo build --release -p pai-gate)",
+            bin.display()
+        ))
+    }
 }
 
 /// The real pai-attention's program name: who the lamp attends to (`docs/attention-focus.md`).
@@ -547,17 +567,36 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A real voice is refused without the gate beside it, in words that say how to build it.
+    #[test]
+    fn a_real_voice_needs_the_gate() {
+        let dir = folder("gate-voice");
+        let refused = gate_for_real_voice(&dir).unwrap_err();
+        assert!(refused.contains("--real-voice needs pai-gate"), "{refused}");
+        assert!(
+            refused.contains("cargo build --release -p pai-gate"),
+            "{refused}"
+        );
+        std::fs::write(dir.join("pai-gate"), "").unwrap();
+        assert!(gate_for_real_voice(&dir).is_ok());
+    }
+
     /// The gate starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
     #[test]
     fn the_gate_starts_as_its_unit_does_when_its_binary_is_there() {
         let dir = folder("gate");
-        let missing = gate(&dir, &dir.join("bus")).unwrap_err();
+        let state = dir.join("gate");
+        let missing = gate(&dir, &dir.join("bus"), &state).unwrap_err();
         assert!(missing.contains("no pai-gate beside pai-sim"), "{missing}");
         std::fs::write(dir.join(GATE_PROGRAM), "#!/bin/sh\n").unwrap();
-        let part = gate(&dir, &dir.join("bus")).unwrap();
+        let part = gate(&dir, &dir.join("bus"), &state).unwrap();
         assert_eq!(part.program, dir.join("pai-gate"));
         let bus = dir.join("bus").display().to_string();
-        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        let state = state.display().to_string();
+        assert_eq!(
+            part.args,
+            ["--bus-root", bus.as_str(), "--state-dir", state.as_str()]
+        );
         assert!(part.env.is_empty());
         let unit = include_str!("../../../deploy/product/pai-gate.service");
         let start = unit
@@ -565,7 +604,7 @@ mod tests {
             .find_map(|line| line.strip_prefix("ExecStart="))
             .unwrap();
         assert!(
-            start.ends_with("pai-gate --bus-root /run/pai-bus"),
+            start.ends_with("pai-gate --bus-root /run/pai-bus --state-dir /var/lib/pai-gate"),
             "the unit starts pai-gate otherwise now: {start}"
         );
         assert!(

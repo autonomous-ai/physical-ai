@@ -38,7 +38,7 @@ See [the client contract and played scenes](memory-days.md#opt-in-voice-client-t
 
 ## Memory services
 
-With `--bus-root`, pai-memory serves three bus names alongside the existing
+With `--bus-root`, pai-memory serves four bus names alongside the existing
 sockets. The same loop owns the store, health counters and `memory/forgot`
 notifications. Callers that still use sockets need no changes.
 
@@ -50,8 +50,9 @@ notifications. Callers that still use sockets need no changes.
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
+| `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
 
-Use the socket request fields inside the service body. All three services
+Use the socket request fields inside the service body. All four services
 are private, forget too (the PM's 14 Dec ruling, a deletion request is
 private): only the server receives these requests
 and replies go directly to the caller, so a caller that names memory's user
@@ -69,13 +70,45 @@ server. Socket requests and bus writes invalidate retained recall replies so
 a retry cannot recover text that was forgotten. A failed call returns an
 error code. The caller's unit and UID come from the kernel.
 
+### The owner's name
+
+A person's name passes between programs only as a private service (the PM's
+ruling on A42, #10709, 21 Dec; the 15 Dec rule for identity), and memory,
+which already holds who people are, serves it: `memory/person`
+(`pai_msgs::memory_person`, contract 0.24). Its one caller is
+`pai-skills.service` as `pai`, for a made skill's read gate (is the owner's
+face the one in view, #5288). The ask is exactly `{"who": "owner"}`; the
+answer is `{"name": "…"}` or `{"name": null}`. Any other caller or ask is
+refused. The name is never logged and never on a topic.
+
+The name comes from `--owner-file`, an absolute path that the product unit
+gives as `%d/owner`: memory's own copy of `/etc/pai/person/name`
+(`LoadCredential=owner:/etc/pai/person/name`, with `SetCredential=owner:\n`
+as its blank fallback, so a lamp with no name answers none and still starts
+the unit). The file is read at each ask and taken as the voice takes it: one
+line, trimmed, 1 to 64 characters, no control character, line separator or
+direction mark; anything else is no name. Without `--owner-file`, or with no
+file there, the answer is no name. systemd copies the credential at the
+unit's start, so a rename or a forget-everything holds from memory's next
+start; meanwhile the old name fails closed, as the eyes no longer name that
+person.
+
+`pai-skills` asks the first time a read's gate is judged (once for that
+read; a task step that judges none asks nothing), with a fresh call id, and
+waits up to 2 s. Memory down, slow, or with no name means no owner is known, and the read
+stops at "no owner's face enrolled". `pai-skills` takes the answer only from
+`pai-memory.service` as `pai-memory` (`new_private_from`). Until this moved,
+`pai-skills` read the same file through its own credential
+(`PAI_SKILLS_OWNER_FILE`), which is gone. The voice moves to this service
+later, in its own pull request.
+
 ## The process
 
 Its own process, so that the lamp talks on, without recalling earlier days,
 when this one has stopped, hung or crashed. Others ask over a Unix stream
 socket and never read its files.
 
-    pai-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR]
+    pai-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR] [--owner-file ABSOLUTE_FILE]
 
 `--dir` is made with mode 0700 if missing, `--socket` with mode 0600, and a
 socket file nobody answers on is replaced. A relative path, an unknown option

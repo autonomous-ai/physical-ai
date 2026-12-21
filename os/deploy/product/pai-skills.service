@@ -66,16 +66,6 @@ Environment=PAI_AGENT_SERVICES=on
 # the file kept whole and followed by Hermes in a fresh home, its grants read from it and said back. The same line
 # in pai-cloud, pai-voice, pai-skills and lamp-skills-manage@.
 Environment=PAI_UPLOAD_TO_AGENT=on
-# The owner's typed setup name, for a made skill's read (#5288). A blank fallback when there is none, so the read
-# is skipped ("no owner's face enrolled"), never the unit refused (SetCredential= is LoadCredential='s default,
-# systemd 252). One newline, never empty: an empty SetCredential= in a unit file fails the start at CREDENTIALS
-# ("Protocol error", status 243) with the name file or its folder missing (lamp-75c9 and lamp-9adf, 5 Nov); the
-# name is read trimmed, so a newline is no name. Read at the unit's start, so a later rename or a forget-everything
-# leaves the old name, which fails closed: the eyes no longer name that person, so the read stops at
-# "not the owner".
-SetCredential=owner:\n
-LoadCredential=owner:/etc/pai/person/name
-Environment=PAI_SKILLS_OWNER_FILE=%d/owner
 # --zone system: the lamp's zone from /etc/localtime, which setup points at the person's (#820), for a skill's
 # [quiet] hours, which without it never start themselves (docs/skills.md); across summer time (#1384).
 # --state-dir: the skills a person turned off with a skill's [stop], one name a line in off, kept

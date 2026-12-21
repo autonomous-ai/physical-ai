@@ -705,6 +705,118 @@ class Inputs(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(d)), ["w-1.wav", "windows.tsv"])
 
 
+gate = load("wake_gate", "wake_gate.py")
+STAND_IN_PAI_NAME = """#!/bin/sh
+# pai-name check MODELS --name-model MODEL --step-ms N FILE...: says what FILE.MODEL.said holds.
+shift 2
+while [ $# -gt 0 ]; do
+  case $1 in
+    --name-model) m=$(basename "$2" .onnx); shift 2;;
+    --step-ms) shift 2;;
+    *) [ -f "$1.$m.said" ] && while IFS= read -r l; do printf '%s\\t%s\\n' "$1" "$l"; done < "$1.$m.said"; shift;;
+  esac
+done
+"""
+
+
+class Gate(unittest.TestCase):
+    def make(self, d, heldout, people, office_hours, office_said, excluded=()):
+        """Three sets in d; heldout, people: {file: {model: said}}; office: one file of office_hours."""
+        def said(path, by_model):
+            for m, lines in by_model.items():
+                with open("%s.%s.said" % (path, m), "w") as f:
+                    f.write("".join("\t".join(map(str, l)) + "\n" for l in lines))
+        h, p, o = (os.path.join(d, x) for x in ("heldout", "people", "office"))
+        for x in (h, p, o):
+            os.mkdir(x)
+        for f, by in heldout.items():
+            open(os.path.join(h, f), "wb").close()
+            said(os.path.join(h, f), by)
+        rows = {"positives.tsv": [], "negatives.tsv": []}
+        for f, (lst, source, by) in people.items():
+            rows[lst].append("%s\t0\theard\t0.95\tcalled\t%s\tx\n" % (f, source))
+            said(os.path.join(p, f), by)
+        for lst, rs in rows.items():
+            with open(os.path.join(p, lst), "w") as f:
+                f.write("file\tbegan_ms\tkind\tscore\tlabel\tsource\twhy\n" + "".join(rs))
+        with open(os.path.join(o, "starts.tsv"), "w") as f:
+            f.write("room.wav\t%d\t%d\n" % (T0, T0 + office_hours * 3_600_000))
+        said(os.path.join(o, "room.wav"), office_said)
+        with open(os.path.join(d, "ex.json"), "w") as f:
+            json.dump({"left_out": [[a, b, {}] for a, b in excluded]}, f)
+        pai = os.path.join(d, "pai-name")
+        with open(pai, "w") as f:
+            f.write(STAND_IN_PAI_NAME)
+        os.chmod(pai, 0o755)
+        return ["--pai-name", pai, "--models", d, "--heldout", h, "--people", p, "--office", o,
+                "--exclusions", os.path.join(d, "ex.json"), "--busy", "room.wav", "--json"]
+
+    def run_gate(self, argv):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            gate.main(argv)
+        return json.loads(out.getvalue())
+
+    def test_one_run_scores_each_model_on_the_three_sets(self):
+        yes, no = [("heard", 1.2, 0.97)], [("highest", 1.0, 0.41)]
+        with tempfile.TemporaryDirectory() as d:
+            heldout = {"c%02d.wav" % i: {"good": yes, "bad": yes if i < 18 else no} for i in range(20)}
+            heldout["w-1.wav"] = {"good": [("highest", 2.0, 0.93)], "bad": no}  # at the bar with no hearing: heard
+            people = {"w-%d.wav" % i: ("positives.tsv", "person", {"good": yes, "bad": yes}) for i in range(1, 21)}
+            people["w-1.wav"] = ("positives.tsv", "person", {"good": yes, "bad": yes})  # the held-out's name too
+            people["w-50.wav"] = ("positives.tsv", "bench", {"good": no, "bad": yes})
+            people["w-60.wav"] = ("negatives.tsv", "person", {"good": no, "bad": yes})
+            wakes = [("heard", 600.0, 0.95), ("heard", 7200.0, 0.99), ("heard", 9000.0, 0.92)]
+            argv = self.make(d, heldout, people, 80, {"good": [], "bad": wakes}, excluded=[(T0 + 7_000_000, T0 + 7_300_000)])
+            got = self.run_gate(argv + ["--candidate", "good=/m/good.onnx", "--candidate", "bad=/m/bad.onnx"])
+        good, bad = got["good"], got["bad"]
+        self.assertEqual((good["heldout"]["heard"], good["heldout"]["of"]), (21, 21))
+        self.assertEqual((bad["heldout"]["heard"], bad["heldout"]["of"]), (18, 21))
+        self.assertEqual((good["people"]["heard"], good["people"]["of"]), (20, 20))
+        self.assertEqual((good["bench"]["heard"], bad["bench"]["heard"], bad["near"]["heard"]), (0, 1, 1))
+        self.assertEqual(bad["office"]["busy"]["false_wakes"], 2)  # the one at 7200 s was left out
+        self.assertEqual(good["office"]["busy"]["kept_hours"], round(80 - 300 / 3600, 2))
+        self.assertEqual(good["verdict"], "go")
+        self.assertEqual(bad["verdict"], "no-go: held-out voices heard 18 of 21, under 95%")
+
+    def test_a_go_needs_people_s_calls_and_enough_office_time(self):
+        yes = [("heard", 1.2, 0.97)]
+        with tempfile.TemporaryDirectory() as d:
+            argv = self.make(d, {"c.wav": {"m": yes}}, {}, 24, {"m": []})
+            got = self.run_gate(argv + ["--candidate", "m=/x/m.onnx"])["m"]
+        self.assertEqual(got["verdict"], "not shown: no people's calls; "
+                                         "24.0 h of office time kept can't show 1 a day (95% high 3.0 a day)")
+
+    def test_a_bar_not_measured_is_not_met(self):
+        # People's calls and enough office time, but no held-out voices: not a go (Reviewer 1 on #12255).
+        yes = [("heard", 1.2, 0.97)]
+        with tempfile.TemporaryDirectory() as d:
+            people = {"w-%d.wav" % i: ("positives.tsv", "person", {"m": yes}) for i in range(20)}
+            argv = self.make(d, {}, people, 80, {"m": []})
+            got = self.run_gate(argv + ["--candidate", "m=/x/m.onnx"])["m"]
+        self.assertEqual(got["verdict"], "not shown: no held-out voices")
+        self.assertEqual(round(gate.wilson_low(19, 20), 2), 0.80)  # one-sided, as the Poisson bounds
+
+    def test_a_scored_model_reproduces_a_posted_table(self):
+        # Candidate 2's way (#11876 c7905422140): its office output and its held-out calls given as numbers.
+        with tempfile.TemporaryDirectory() as d:
+            o = os.path.join(d, "office")
+            os.mkdir(o)
+            with open(os.path.join(o, "starts.tsv"), "w") as f:
+                f.write("p3.wav\t%d\t%d\n" % (T0, T0 + 1_200_000))
+            with open(os.path.join(d, "c.txt"), "w") as f:
+                f.write("".join("p3.wav\theard\t%d.00\t0.95\n" % s for s in range(10, 610, 10)))
+            got = self.run_gate(["--office", o, "--scored", "c2:office=" + os.path.join(d, "c.txt"),
+                                 "--given", "c2:heldout=67/99", "--json"])["c2"]
+        self.assertEqual(got["office"]["quiet"]["false_wakes"], 60)
+        self.assertEqual(got["office"]["a_day"], 4320.0)
+        self.assertTrue(got["verdict"].startswith("no-go: held-out voices heard 67 of 99, under 95%; 60 false wakes"))
+
+    def test_poisson_bounds(self):
+        self.assertAlmostEqual(gate.poisson_high(0), 2.996, places=2)
+        self.assertAlmostEqual(gate.poisson_low(1), 0.0513, places=3)
+        self.assertEqual(gate.poisson_low(0), 0.0)
+
+
 if __name__ == "__main__":
     result = unittest.main(exit=False, verbosity=1).result
     sys.exit(0 if result.wasSuccessful() else 1)
