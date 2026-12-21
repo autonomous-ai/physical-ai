@@ -148,14 +148,22 @@ The summary line counts the carried reminders that were said once. A carried rem
 
 The PM's (c) on #11876 (21 Dec): a retrained name model goes in place of the installed one on the main test lamp, with `pai-name --name-model` and no new option. The live test keeps playing its calls. The go or no-go is two numbers against the targets: **at least 95% of calls heard, at most 1 false wake a day**.
 
-    wake_day.py --lamp lamp-XXXX --live OUT --from 2026-12-21T15:00+07:00 --to 2026-12-22T15:00+07:00
+    while :; do wake_day.py --lamp lamp-XXXX --live OUT --from 2026-12-21T15:00+07:00 --tally candidate.jsonl; sleep 600; done
+
+- **The journal holds less than an hour.** On the main test lamp it began at 09:22 when read at 10:12 (#12142), because it's rotated by size. So a day can't be read at once.
+  - The lamp side counts only from the journal's oldest row, and up to a minute before now. It returns the window it saw (`seen_from_ms`, `seen_to_ms`).
+  - A window ends 20 minutes before now, by which time a live pass has saved its calls.
+  - With `--tally FILE`, each run reads on from the last window in the file, adds its window, and judges all of them. Hours the journal had rotated past are said, never counted as misses.
+  - Read every 10 minutes, with one tally per model.
 
 - **Calls played:** each live pass keeps the lines it played in `live-N.json` (`played`: ids and times on the lamp's clock, no words). A call is heard when `pai-name` said "heard its name" with its hearing beginning from 0.5 s before the line to 1.5 s after its end. A missed call is counted by its best near hearing (0.8–0.9, 0.65–0.8, 0.5–0.65, none).
 - **Wakes outside a played call:** each is matched by its score to the voice's name-words shadow line, which says only how the line's words began.
   - `greeting_lamp`, or a greeting then "Lam" or "Lamb", is a person's call (#9697).
+  - `ok_lamp` ("OK Lamp") is counted apart: the rule refuses it, but the model heard the name where a person said it.
   - Anything else is a false wake, and so is a wake with no shadow line (`no_line`: no line was judged with it at its start).
+  - One known overcount: the voice's rule takes a filler before the greeting ("uh, hey Lamp") as a call, but the shadow has no class for it (`other`), so it counts as false. Such lines were rare in the 7 Dec probe.
   - This needs `PAI_NAME_WORDS_SHADOW=on` for `pai-voice`, an existing switch that only writes counts to the journal. Without it, every such wake counts as false, and the reader says so.
-- **The verdict:** heard under 95% is a no-go. Within a day, a second false wake is a no-go. Over more than a day, the rate decides. Short of a day with neither, it's "not yet". The 95% bounds are printed beside each number (Wilson's for the share heard, Poisson's for false wakes a day).
+- **The verdict, over the hours seen:** heard under 95% is a no-go. Within a day, a second false wake is a no-go. Over more than a day, the rate decides. Short of a day seen with neither, it's "not yet". The 95% bounds are printed beside each number (Wilson's for the share heard, Poisson's for false wakes a day).
 - **The comparison:** run it once for the installed model's hours before the swap and once for the candidate's. If `pai-name` restarted inside the window, the reader says so, and the window should be split at the swap.
 - **On the lamp:** `wake_side.py` runs as `lamp_side.py` does (`sudo -n python3 -I -`). It reads only the journal of `pai-name` and `pai-voice`, keeps nothing, and returns counts, scores, times and the running model's SHA-256.
 
@@ -163,7 +171,8 @@ Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - calls heard and missed by near band;
 - a person's call against each kind of false wake;
 - a shadow line matched by its score and used once;
-- the window;
+- the window, and only what the journal holds;
+- windows summed in a tally, with the gaps and a second model said;
 - the verdict at each boundary and its bounds;
 - that no words come back.
 

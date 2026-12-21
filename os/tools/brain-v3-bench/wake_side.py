@@ -10,13 +10,22 @@ is counts, scores, times and the running model's SHA-256, never words.
         PLAYED_B64: base64 of JSON [{"id", "start_ms", "end_ms"}...], the calls the live test played
         in the window (bench.py keeps them in each pass's live-N.json), on the lamp's clock.
 
+The journal on a test lamp is rotated by size and may hold less than an hour, so only what it still
+holds is read: the window starts no earlier than the journal's oldest row, and ends SHADOW_WITHIN_MS
+before now, so a wake's shadow line has been written. The window read is returned as seen_from_ms and
+seen_to_ms; read it every half hour (wake_day.py --tally) to cover a day.
+
 A wake is pai-name's "heard its name" (its bar). Each wake is one of:
 - a played call's: it began from PLAYED_BEFORE_MS before a played call to PLAYED_AFTER_MS after its end;
 - a person's call: the voice's shadow line for the same hearing (the same score, within
   SHADOW_WITHIN_MS) says the line's words began with the name ("Hey Lamp", or a greeting then
   "Lam" or "Lamb", which #9697 counts as calls);
+- the name said but refused ("OK Lamp", `ok_lamp`): the model heard the name where a person said
+  it, so it is no false wake of the model; it is counted apart;
 - a false wake: the shadow says the words began otherwise (its `began` class is counted), or no
-  shadow line names that hearing (`no_line`: no line was judged with it at its start).
+  shadow line names that hearing (`no_line`: no line was judged with it at its start). A filler
+  before the greeting ("uh, hey Lamp") is a call by the voice's rule, but the shadow has no class
+  for it (`other`), so it counts here: rare (the 7 Dec probe), and named in the README.
 A played call is heard when a wake began in its window, else missed; a missed one's best near
 hearing (pai-name's "near its name", 0.5 up to the bar) in the same window is counted by band.
 """
@@ -27,6 +36,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 NAME, VOICE = "pai-name.service", "pai-voice.service"
 WAKE = re.compile(r"heard its name: score=(\d+(?:\.\d+)?)(?: began_ms_ago=(\d+))?")
@@ -34,6 +44,7 @@ NEAR = re.compile(r"near its name: score=(\d+(?:\.\d+)?)(?: began_ms_ago=(\d+))?
 SHADOW = re.compile(r"request (\d+): name words shadow: band=(near|bar) score=(\d+(?:\.\d+)?) began=(\w+) answered=(yes|no)")
 STARTED = re.compile(r"^Started .*pai-name")
 CALL_BEGAN = ("greeting_lamp", "greeting_lam_or_lamb")
+NAME_REFUSED = ("ok_lamp",)
 # A played call's window: the name is its first words, and pai-name dates a hearing from its start.
 PLAYED_BEFORE_MS, PLAYED_AFTER_MS = 500, 1500
 # The shadow is written when the voice judges the line, after its words are back: a line may run long.
@@ -70,8 +81,15 @@ def hearings(rows, pattern):
     return out
 
 
-def count(rows, from_ms, to_ms, played):
-    """The trial's counts from the journal rows of pai-name and pai-voice."""
+def count(rows, from_ms, to_ms, played, oldest_ms=None, now_ms=None):
+    """The trial's counts from the journal rows of pai-name and pai-voice, over the part of
+    [from_ms, to_ms) the journal holds: from its oldest row, to SHADOW_WITHIN_MS before now."""
+    if oldest_ms is not None:
+        from_ms = max(from_ms, oldest_ms)
+    if now_ms is not None:
+        to_ms = min(to_ms, now_ms - SHADOW_WITHIN_MS)
+    if to_ms <= from_ms:
+        to_ms = from_ms
     wakes = [w for w in hearings(rows, WAKE) if from_ms <= w[0] < to_ms]
     nears = [n for n in hearings(rows, NEAR) if from_ms <= n[0] < to_ms]
     shadows = []
@@ -96,7 +114,7 @@ def count(rows, from_ms, to_ms, played):
         missed_near[label] += 1
 
     used = set()
-    by = {"played": 0, "person": 0, "false": 0}
+    by = {"played": 0, "person": 0, "refused": 0, "false": 0}
     false_began, scores = {}, {"person": [], "false": []}
     for began, score in wakes:
         if any(in_call(began, p) for p in calls):
@@ -116,19 +134,36 @@ def count(rows, from_ms, to_ms, played):
         if kind in CALL_BEGAN:
             by["person"] += 1
             scores["person"].append(score)
+        elif kind in NAME_REFUSED:
+            by["refused"] += 1
         else:
             by["false"] += 1
             false_began[kind] = false_began.get(kind, 0) + 1
             scores["false"].append(score)
     restarts = sum(1 for at, _, msg in rows if from_ms <= at < to_ms and STARTED.search(msg))
     return {
-        "from_ms": from_ms, "to_ms": to_ms,
+        "seen_from_ms": from_ms, "seen_to_ms": to_ms,
         "played_calls": len(calls), "played_heard": heard, "played_missed_near": missed_near,
         "wakes": len(wakes), "wakes_by": by, "false_by_began": false_began,
         "false_scores": sorted(round(s, 3) for s in scores["false"]),
         "shadow_lines": len([s for s in shadows if s["at"] < to_ms]),
         "pai_name_starts": restarts,
     }
+
+
+def oldest_ms():
+    """When the journal's oldest row was written, in Unix ms: before it, nothing can be counted."""
+    p = subprocess.Popen(["journalctl", "-o", "json", "--output-fields=__REALTIME_TIMESTAMP", "--no-pager", "-q"],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    try:
+        first = p.stdout.readline()
+    finally:
+        p.kill()
+        p.wait()
+    try:
+        return int(json.loads(first)["__REALTIME_TIMESTAMP"]) // 1000
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def model_sha():
@@ -161,10 +196,12 @@ def main(argv):
         return 2
     from_ms, to_ms = int(argv[1]), int(argv[2])
     played = json.loads(base64.b64decode(argv[3]).decode())
+    oldest = oldest_ms()
     rows = subprocess.run(["journalctl", "-u", NAME, "-u", VOICE, "--since", "@%d" % (from_ms // 1000),
                            "--until", "@%d" % ((to_ms + SHADOW_WITHIN_MS) // 1000 + 1), "-o", "json", "--no-pager"],
                           capture_output=True, text=True, timeout=600).stdout.splitlines()
-    out = count(read_journal(rows), from_ms, to_ms, played)
+    out = count(read_journal(rows), from_ms, to_ms, played, oldest, int(time.time() * 1000))
+    out["journal_oldest_ms"] = oldest
     out["model_sha256_now"] = model_sha()
     print(json.dumps(out))
     return 0
