@@ -826,6 +826,16 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 A test's servers (`bind_private_for_test`) and the virtual lamp's stand-ins
 (`sim/src`) are not in this table.
 
+A private channel can also move onto a kept topic, with no server, when
+its writer runs only now and then. `setup/language` (#10709's A41) carries
+the owner's language in place of `/etc/pai/setup/language`. `pai-setup`
+publishes it after each new language and again at each start of the lamp
+(`pai-setup-language.service`), because the bus starts empty at boot.
+`pai-skills` reads it. Its readers take the kept value with `latest`, with no
+writer list, since a one-shot writer is never alive to be named
+([setup.md](setup.md), "The owner's language on the bus"). The voice,
+control, the first stand and cloud still read the file.
+
 A caller may give a call up while it waits (`Client::call_while`, which
 reads whether the call is still wanted every 20 ms, `KEEP_EVERY`): it ends
 `Interrupted` and the client is free for its next call at once. The server
