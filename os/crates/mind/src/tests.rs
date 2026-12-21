@@ -3867,6 +3867,98 @@ async fn pai_tasks_unsure_is_asked_again_and_a_lapsed_offer_let_go() {
     assert!(seen.cancels.is_empty(), "no cancel reaches pai-tasks");
 }
 
+/// On a lamp with no computer paired, pai-tasks has no `office` and refuses it `target` (the main
+/// test lamp, 21 Dec): with no target set, the work is prepared once on the lamp's own, under a
+/// call id of its own and a fresh guard, and the note names where it went. A refusal of the lamp
+/// too comes back as it is.
+#[test]
+fn work_refused_for_no_office_is_prepared_on_the_lamps_own_target() {
+    use pai_bus::service::{Server, Writer};
+    use tasks::Tasks;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let callers = [Writer::same_user()];
+    let bind = |op: &str, stem: &str| {
+        Server::bind_private(&bus, &format!("tasks/{op}"), stem, "tasks", &callers).unwrap()
+    };
+    let mut status = bind("status", "pai_msgs/TasksStatus");
+    let mut prepare = bind("prepare", "pai_msgs/TasksPrepare");
+    let seen = Arc::new(Mutex::new(Vec::<(String, Value)>::new()));
+    let lamp_too = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let serving = std::thread::spawn({
+        let (seen, lamp_too, stop) = (seen.clone(), lamp_too.clone(), stop.clone());
+        move || {
+            while !stop.load(Ordering::SeqCst) {
+                let tick = Duration::from_millis(2);
+                if let Some(request) = status.recv(tick).unwrap() {
+                    let answer = json!({"ok": true, "store_id": "s", "revision": 1,
+                        "summary": {"session_id": "sess"}});
+                    status.reply(request, Ok(answer)).unwrap();
+                }
+                if let Some(request) = prepare.recv(tick).unwrap() {
+                    let target = request.body["target"].as_str().unwrap_or("").to_owned();
+                    seen.lock()
+                        .unwrap()
+                        .push((request.call_id.clone(), request.body.clone()));
+                    let answer = if target == tasks::OWN_TARGET && !lamp_too.load(Ordering::SeqCst)
+                    {
+                        Ok(json!({"ok": true, "id": 5, "prepared_digest": "d"}))
+                    } else {
+                        Err("target".to_owned())
+                    };
+                    prepare.reply(request, answer).unwrap();
+                }
+            }
+        }
+    });
+    let ask = |id: &str| TaskAsk {
+        id: id.into(),
+        cause: Some("l-1".into()),
+        claim: pai_msgs::Claim {
+            source: "pai-mind".into(),
+            priority: pai_msgs::Priority::Person,
+            clock_id: "b".into(),
+            until_us: 1,
+        },
+    };
+    let bus_tasks = tasks::BusTasks::named_for_test(bus.clone());
+    assert_eq!(bus_tasks.target(), tasks::DEFAULT_TARGET);
+    let prepared = bus_tasks
+        .prepare(&ask("d-1-a1"), "Build me a weather app")
+        .unwrap();
+    assert_eq!(prepared.id, 5);
+    assert_eq!(
+        bus_tasks.target(),
+        tasks::OWN_TARGET,
+        "the note names the lamp"
+    );
+    {
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert_eq!(seen[0].0, "d-1-a1");
+        assert_eq!(seen[0].1["target"], tasks::DEFAULT_TARGET);
+        assert_eq!(seen[1].0, "d-1-a1-lamp");
+        assert_eq!(seen[1].1["target"], tasks::OWN_TARGET);
+        assert_eq!(seen[1].1["cause"], "l-1");
+        assert_ne!(
+            seen[0].1["guard"]["request_id"], seen[1].1["guard"]["request_id"],
+            "a fresh request id"
+        );
+    }
+    // The lamp is asked first now, and a refusal of it comes back as it is.
+    lamp_too.store(true, Ordering::SeqCst);
+    assert_eq!(
+        bus_tasks.prepare(&ask("d-2-a1"), "Build me a weather app"),
+        Err("target".to_owned())
+    );
+    stop.store(true, Ordering::SeqCst);
+    serving.join().unwrap();
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    assert_eq!(seen[2].1["target"], tasks::OWN_TARGET);
+}
+
 /// A refusal's code reaches the decision and the model only as a short code: free text, or one
 /// past a setting's 32 bytes, is `refused`.
 #[tokio::test]
