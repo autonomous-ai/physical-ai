@@ -21,7 +21,7 @@
 //! chapters".
 use crate::{
     days::{Days, Error, Result, ensure_person, next_id},
-    nightly::{DAY_MS, MAX_ITEMS, bad, known, private},
+    nightly::{DAY_MS, MAX_ITEMS, bad, known, own_task, private, task_columns},
     search,
     store::{Day, Person},
 };
@@ -154,7 +154,9 @@ fn has_chapter(db: &rusqlite::Connection, person: &Person, monday: &str) -> Resu
 /// items of the kinds `from`: its shape (text of at most `most_bytes`, 1 to
 /// `most_cites` distinct cites), cites of the job's items only, every given
 /// item still there, [`grounded`] in what it cites, and no private matter
-/// unless every cited item rests on a kept thing. `Err("none")` when nothing
+/// unless every cited item rests on a kept thing, or is an episode resting
+/// only on kept things and the person's own agent tasks ([`own_task`],
+/// #10672). `Err("none")` when nothing
 /// is proposed.
 pub(crate) fn check(
     tx: &rusqlite::Connection,
@@ -200,17 +202,38 @@ pub(crate) fn check(
     let mut sources = vec![];
     let mut words = String::new();
     let mut explicit = true;
+    let query = format!(
+        "SELECT e.rid,e.at_unix_ms,e.text,n.detail,EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND (p.kind='kept' OR EXISTS (SELECT 1 FROM sources s2 JOIN entries q ON q.rid=s2.parent WHERE s2.child=p.rid AND q.kind='kept'))),n.kind='episode' FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind IN {from}"
+    );
+    // An episode's sources, each a kept thing or the person's own agent
+    // task (#10672, [`own_task`]).
+    let under = format!(
+        "SELECT p.kind='kept',{} FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=?1",
+        task_columns("p")
+    );
     for id in &cites {
-        let found: Option<(i64, u64, String, String, bool)> = tx
-            .query_row(
-                &format!("SELECT e.rid,e.at_unix_ms,e.text,n.detail,EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND (p.kind='kept' OR EXISTS (SELECT 1 FROM sources s2 JOIN entries q ON q.rid=s2.parent WHERE s2.child=p.rid AND q.kind='kept'))) FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind IN {from}"),
-                params![person.as_str(), id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-            )
+        let found: Option<(i64, u64, String, String, bool, bool)> = tx
+            .query_row(&query, params![person.as_str(), id], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            })
             .optional()?;
-        let Some((rid, at, text, detail, kept)) = found else {
+        let Some((rid, at, text, detail, mut kept, episode)) = found else {
             return Ok(Err("forgotten"));
         };
+        if !kept && episode {
+            let under: Vec<bool> = tx
+                .prepare(&under)?
+                .query_map([rid], |r| Ok(r.get::<_, bool>(0)? || own_task(r, 1)?))?
+                .collect::<rusqlite::Result<_>>()?;
+            kept = !under.is_empty() && under.iter().all(|ok| *ok);
+        }
         words.push_str(&text);
         words.push(' ');
         if let Ok(detail) = serde_json::from_str::<Value>(&detail)
@@ -480,7 +503,7 @@ pub(crate) fn empty(tx: &rusqlite::Transaction<'_>, person: Option<&Person>) -> 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{days_protocol::answer, store::Options};
     use std::{fs, path::PathBuf};
@@ -625,6 +648,141 @@ mod tests {
         );
         assert_eq!(got["accepted"], 1, "{got}");
         (got["id"].as_u64().unwrap(), items, lines)
+    }
+
+    /// `who`'s night of `day_ms` (#10672): a task handed to their agent
+    /// whose news they answer "Thanks.", one whose news they answer with
+    /// money words, and a plain line, each made an episode naming no
+    /// health or money: the episodes' ids, in that order.
+    pub(crate) fn task_episodes(days: &mut Days, who: &str, day_ms: u64, now: u64) -> [u64; 3] {
+        let person = Person::new(who).unwrap();
+        let ask = |days: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(days, request.to_string().as_bytes(), now).line).unwrap()
+        };
+        let task = |days: &mut Days, at: u64, aloud: &str, asked: &str, thanks: &str| {
+            let handoff = days
+                .append(&person, at, aloud, "Handing it to Claude Code.", &[])
+                .unwrap();
+            let news = ask(
+                days,
+                json!({"op":"append_linked","person":who,"at_unix_ms":at + 1,"heard":thanks,
+                    "said":"Claude Code finished.","source_ids":[],
+                    "category":pai_msgs::known::AGENT_TASK,
+                    "asks":[{"asked":asked,"handoff_id":handoff,"state":"idle"}]}),
+            )["id"]
+                .as_u64()
+                .unwrap();
+            (handoff, news)
+        };
+        let at = day_ms + 3_600_000;
+        let thanked = task(
+            days,
+            at,
+            "Ask Claude Code to sort my tax receipts.",
+            "Claude Code: sort my tax receipts",
+            "Thanks.",
+        );
+        let owed = task(
+            days,
+            at + 10,
+            "Ask Claude Code to settle my library fine.",
+            "Claude Code: settle my library fine",
+            "Thanks. I owe Lan 200 dollars.",
+        );
+        let plain = days
+            .append(
+                &person,
+                at + 20,
+                "I still have to settle my bills.",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        let day = Day::at(day_ms, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        let input = ask(days, json!({"op":"nightly_prepare","person":who,"day":day}));
+        let got = ask(
+            days,
+            json!({"op":"nightly_apply","person":who,"job":input["input"]["job"],"proposal":{"episodes":[
+                {"first":thanked.0,"last":thanked.1,"topic":"receipts",
+                    "gist":"Asked Claude Code to sort the receipts; it finished.","importance":0.5},
+                {"first":owed.0,"last":owed.1,"topic":"library fine",
+                    "gist":"Asked Claude Code to settle the library fine; it finished.","importance":0.5},
+                {"first":plain,"last":plain,"topic":"bills",
+                    "gist":"Mai still has to settle her bills.","importance":0.5}
+            ]}}),
+        );
+        assert_eq!(got["accepted"]["episode"], 3, "{got}");
+        let ids: Vec<u64> = got["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|id| id.as_u64().unwrap())
+            .collect();
+        [ids[0], ids[1], ids[2]]
+    }
+
+    /// #10672: a chapter may name money only from an episode over the
+    /// person's own agent task ([`own_task`]): one over a task whose news
+    /// they answered with money words, a plain episode, one beside a task
+    /// episode, and a task episode with no sources left are `private_kind`.
+    #[test]
+    fn a_chapter_names_money_only_from_an_agent_task_episode() {
+        for gone in [false, true] {
+            let mut s = Scratch::new(if gone { "task-gone" } else { "task" });
+            let [thanked, owed, plain] = task_episodes(&mut s.1, MAI, NOW - 7 * DAY_MS, NOW);
+            let job = |s: &mut Scratch| {
+                s.1.db.execute("DELETE FROM nightly_weeks", []).unwrap();
+                s.prepare(MAI, WEEK, NOW + 10)["input"]["job"].clone()
+            };
+            const SORTED: &str = "Claude Code sorted the tax receipts.";
+            if gone {
+                s.1.db
+                    .execute(
+                        "DELETE FROM sources WHERE child=(SELECT rid FROM entries WHERE person=?1 AND id=?2)",
+                        params![MAI, thanked],
+                    )
+                    .unwrap();
+                let job = job(&mut s);
+                let got = s.apply(
+                    MAI,
+                    &job,
+                    json!({"chapter":{"text":SORTED,"cites":[thanked]}}),
+                    NOW + 20,
+                );
+                assert_eq!(got["reasons"], json!({"private_kind":1}), "{got}");
+                continue;
+            }
+            for (text, cites) in [
+                (
+                    "Claude Code settled the library fine; Mai owes tax.",
+                    vec![owed],
+                ),
+                ("Mai still has to settle her tax bills.", vec![plain]),
+                (
+                    "Claude Code sorted the tax receipts; Mai still has bills to settle.",
+                    vec![thanked, plain],
+                ),
+            ] {
+                let job = job(&mut s);
+                let got = s.apply(
+                    MAI,
+                    &job,
+                    json!({"chapter":{"text":text,"cites":cites}}),
+                    NOW + 20,
+                );
+                assert_eq!(got["reasons"], json!({"private_kind":1}), "{text}: {got}");
+            }
+            let job = job(&mut s);
+            let got = s.apply(
+                MAI,
+                &job,
+                json!({"chapter":{"text":SORTED,"cites":[thanked]}}),
+                NOW + 20,
+            );
+            assert_eq!(got["accepted"], 1, "{got}");
+        }
     }
 
     #[test]

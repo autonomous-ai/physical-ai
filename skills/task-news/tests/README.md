@@ -27,10 +27,10 @@ pai-skills`, which runs every skill's cases).
 - **A done the Policy declines.** The replay skips the ask. It is covered in
   `crates/skills/tests/it/skills.rs`,
   `task_news_the_policy_declines_does_nothing_and_asks_once_a_task`: the
-  recording of `two-done-in-a-row` through `Engine::new(.., false)`, the
-  program's answer with `PAI_SKILLS_ASK` not set: four asks of `news`, each
-  answered no, nothing done. With the gate asked (`PAI_SKILLS_ASK=policy`,
-  #958), its answer starts an item's run only while that item still holds:
+  recording of `two-done-in-a-row` through `Engine::new(..)`: four asks
+  of `news`, one a task. On Brain v3 there is no gate and no
+  ask switch: each run is raised as an impulse for `pai-choice`, and
+  the engine makes an item's run again only while that item still holds:
   `an_items_run_asked_of_the_policy_goes_ahead_only_while_its_item_holds`.
 - **Two in a row on the lamp.** The replay lists each run's calls; that the
   program makes the second wait for the first, rather than letting it go as
