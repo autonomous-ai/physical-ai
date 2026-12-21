@@ -64,6 +64,11 @@ class Request(unittest.TestCase):
     def test_other_base_builds_immediately_without_a_rerun(self):
         workflow = (Path(__file__).resolve().parents[1] / "workflows/lampos-arm64.yml").read_text()
         self.assertIn("first/voice-cascade-gemini", workflow)
+        # Brain v3's pull requests are linted at once, and not built on ARM64 (PM, 20 Dec 15:39).
+        clippy = (Path(__file__).resolve().parents[1] / "workflows/lampos-clippy.yml").read_text()
+        branches = lambda text: text.split("\n  pull_request:\n", 1)[1].split("\n    paths:", 1)[0]
+        self.assertIn("'first/brain-v3'", branches(clippy))
+        self.assertNotIn("'first/brain-v3'", branches(workflow))
         condition = workflow.split("  ask:\n    if: ", 1)[1].splitlines()[0]
         self.assertEqual(condition, "github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch "
                                     "&& !startsWith(github.head_ref, 'first/train-')")

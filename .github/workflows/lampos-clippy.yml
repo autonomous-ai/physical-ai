@@ -53,7 +53,9 @@ on:
       - '.github/tools/lampos-promote/**'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini']
+    # Brain v3's pull requests (PM, 20 Dec 14:15) are linted too, at once and with no READ ASK.
+    # They are not built on ARM64 (PM, 20 Dec 15:39): brain builders build and test on Mac 3.
+    branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini', 'first/brain-v3']
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
