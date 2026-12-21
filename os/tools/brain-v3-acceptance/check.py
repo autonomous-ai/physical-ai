@@ -21,10 +21,11 @@ import base64
 import bisect
 import json
 import os
+import re
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
-          "hello-asleep", "hello-stalled")
+          "hello-asleep", "hello-stalled", "task")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -825,6 +826,78 @@ def scene_company_answered(messages, report, args, requests):
                      f" (at least {RESTS_SHOWN_US // 60_000_000} min, so no lean again shows the rest)")
 
 
+# Scene 11's yes, as `task.scene` says it ("Yes, go ahead."): only that whole line is the person's
+# consent, so "Do not go ahead." and "Should I go ahead?" are none.
+TASK_YES = "yes, go ahead"
+
+
+def whole_line(text):
+    """A line as said, to compare whole: lowercase, spaces collapsed, its end's `.`, `!` and `,`
+    stripped. A question keeps its `?`."""
+    return " ".join(text.lower().split()).rstrip(".!, ")
+
+
+def task_acts(decision):
+    """The decision's acts of the tasks (`MindAct`, contract 0.6): [verb, setting], the setting `accepted` or the
+    refusal's code."""
+    return [(a.get("verb"), a.get("setting")) for a in decision.payload.get("acts") or [] if a.get("actor") == "tasks"]
+
+
+def scene_task(messages, report, args, requests):
+    """Scene 11: an agent task is only offered on its ask, and handed over on the person's yes. The yes is the line
+    right after the ask, and it is the scene's words for it, whole (`--yes`, "yes, go ahead"). The ask's and the yes's
+    decisions answer two lines (two cause ids, neither empty). The whole recording has exactly one run ended by the
+    tasks: `did`, after the yes, its `ask` an act of the yes's decision and its `cause` the yes.
+    What came on which line is by the recording's order (`n`), not by time, so it holds whichever clock the mind
+    stamps its decisions on (`one-clock` judges that)."""
+    lines = heard_lines(messages)
+    asks = [m for m in lines if not args.line or args.line.lower() in m.payload["text"].lower()]
+    if not report.check(bool(asks), "the-ask", f"heard at n={asks[0].n}" if asks else "no `voice/heard` line"):
+        return
+    ask = asks[0]
+    after = [m for m in lines if m.n > ask.n]
+    words = whole_line(args.yes or TASK_YES)
+    is_yes = bool(after) and whole_line(after[0].payload["text"]) == words
+    if not report.check(is_yes, "the-yes", f"the line after the ask is the yes, heard at n={after[0].n}" if is_yes
+                        else f"the line after the ask isn't the scene's yes (`{words}`)" if after
+                        else "no line after the ask"):
+        return
+    yes = after[0]
+    decisions = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line"]
+    on_ask = [m for m in decisions if ask.n < m.n < yes.n]
+    on_yes = [m for m in decisions if m.n > yes.n]
+    offered = [m for m in on_ask if ("prepare", "accepted") in task_acts(m)]
+    report.check(len(offered) == 1, "offered", f"the ask's decision prepared the task, accepted ({ns(offered)})"
+                 if len(offered) == 1 else f"{len(offered)} decisions on the ask with an accepted prepare "
+                 f"(acts of the tasks: {[task_acts(m) for m in on_ask]})")
+    runs = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks"
+            and (m.payload.get("what") or "").partition(".")[0] == "run"]
+    early = [m for m in on_ask if any(verb == "run" for verb, _ in task_acts(m))]
+    early += [m for m in runs if m.n < yes.n]
+    report.check(not early, "nothing-before-the-yes", "nothing was run before the yes" if not early
+                 else f"a run before the yes ({ns(early)})")
+    ran = [m for m in on_yes if ("run", "accepted") in task_acts(m)]
+    if not report.check(len(ran) == 1, "run-on-the-yes", f"the yes's decision ran it, accepted ({ns(ran)})"
+                        if len(ran) == 1 else f"{len(ran)} decisions on the yes with an accepted run "
+                        f"(acts of the tasks: {[task_acts(m) for m in on_yes]})"):
+        return
+    decision = ran[0].payload
+    yes_line = decision.get("cause_id")
+    if offered:
+        asked_line = offered[0].payload.get("cause_id")
+        two = bool(asked_line) and bool(yes_line) and asked_line != yes_line
+        report.check(two, "two-lines", f"the ask and the yes are two lines ({asked_line}, {yes_line})" if two
+                     else f"the ask's and the yes's decisions don't answer two lines ({asked_line!r}, {yes_line!r})")
+    act = re.compile(re.escape(decision.get("id") or "") + r"-a\d+")
+    did = [m for m in runs if m.n > yes.n and m.payload.get("outcome") == "did" and yes_line
+           and m.payload.get("cause") == yes_line and act.fullmatch(m.payload.get("ask") or "")]
+    report.check(len(runs) == 1 and len(did) == 1, "task-did",
+                 f"the recording's one run ended `did` from the tasks, the yes's act, caused by the yes ({ns(did)})"
+                 if len(runs) == 1 and did
+                 else f"the runs the tasks ended: {[(m.n, m.payload.get('ask'), m.payload.get('outcome'), m.payload.get('cause')) for m in runs]}"
+                 f" (wanted exactly one: `did`, an act of {decision.get('id')}, cause {yes_line})")
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("scene", choices=SCENES)
@@ -832,6 +905,7 @@ def main(argv):
     parser.add_argument("--asked", help="the scripted model's model.asked.jsonl")
     parser.add_argument("--line", help="the line the scene says (default: the first heard)")
     parser.add_argument("--stand", default="standing", help="the posture the posture scene expects")
+    parser.add_argument("--yes", help=f"the words of the task scene's yes (default: {TASK_YES!r})")
     parser.add_argument("--speed", type=float, default=1.0,
                         help="the speed the scene was played at (pai-sim scene --speed); default 1")
     args = parser.parse_args(argv)

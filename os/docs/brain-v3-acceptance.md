@@ -6,7 +6,7 @@ Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Six 
 
 ## How a scene is run
 
-After each build, put the built-in skills beside `pai-sim`, from `os`: `cargo build --release --locked -p pai-update`, then `target/release/lamp-update product-skills --skills ../skills --out target/release/builtin-skills` (for a debug build, `debug` in place of `release`). `pai-sim run` copies skills into the lamp only from there. `cargo build` doesn't make the folder; the virtual lamp's bundle has it already. Without it `pai-skills` logs `loaded []`, nothing raises the reminder or the hello, and scenes 3 to 5 fail on any build (Bench M2 (b), 20 Dec).
+After each build, put the built-in skills beside `pai-sim`, from `os`: `cargo build --release --locked -p pai-update`, then `target/release/lamp-update product-skills --skills ../skills --out target/release/builtin-skills` (for a debug build, `debug` in place of `release`). `pai-sim run` copies skills into the lamp only from there. `cargo build` doesn't make the folder; the virtual lamp's bundle has it already. Without it `pai-skills` logs `loaded []`, nothing raises the reminder or the hello, and scenes 3 to 5 fail on any build (Bench M2 (b), 20 Dec). Build the loop's programs with the virtual lamp's caller names, as its bundle does: `--features pai-bus/sim-paths,pai-sim/sim-paths` on the same `cargo build`. Without them no private door on a Mac can name its caller, so the mind's asks of the tasks stand-in go unanswered (`timed_out`, scene 11, Brain Mind, 21 Dec).
 
 0. Make the scene's clock: `pai-sim scene-clock DIR`. It holds the clock at the real time now, until the scene plays. `--at HH:MM` sets its hour of the day instead (in the system's zone), which scene 6 needs: `pai-sim scene-clock DIR --at 10:00`, since a lamp asleep at night builds no company.
 1. Start the whole loop on the virtual lamp (`pai-sim run DIR --kit --full --brain`, as `brain-v3-try.md` starts it: with `--full`, `pai-choice` lets the impulses of scenes 3 to 6 through, and `--kit` the lamp's small services, `pai-schedule` among them, which makes a reminder fall due (`sim/src/kit_parts.rs`); `--brain` alone runs only the mind's parts, which is enough for scenes 1 and 2). Keep `DIR` short, such as `~/.lampsim/brain`: the mind's hand-over socket path must fit in a Unix socket name (about 103 bytes, Bench M2 (b)), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
@@ -162,6 +162,21 @@ The mind words a hello, so a model that never answers does hold it up. It must g
 | `mind-was-late` | Every `mind/decision` for the hello says `quiet: late`. If it spoke, or the model failed at once, the scene didn't make the case. |
 | `plain-in-time` | The plain hello began at most 3 s after the go. |
 | `mind-was-asked` | With `--asked`: the scripted model got exactly one call for the hello. |
+
+### 11. An agent task handed over on a yes: `task`
+
+Long work goes to the lamp's agent only on the person's yes (R12, [the mind's checklist](brain-v3-mind-checklist.md) rows 135, 155 and 165). The ask is only offered: the mind has `pai-tasks` prepare it and reads it back, and nothing runs. The yes runs it (`tasks/run`), and the run ends with one `robot/outcome` of the tasks, tied to the yes. The scene is `crates/sim/scenes/task.scene`: "Hey Lamp, ask the agent to tidy my notes." at 0:15, "Yes, go ahead." at 0:25. Its model is `crates/sim/scenes/task.model.json`, which calls `start_agent_task` on the ask and `confirm_agent_task` on the yes. Run it with `--tasks` beside `--brain`: `pai-sim run DIR --brain --tasks --mind-script crates/sim/scenes/task.model.json`. The stand-in pai-tasks then answers the mind as pai-tasks does (`sim/src/tasks/run.rs`): a run ends `did` once its scripted steps have ended, about 3 s after the yes. Play it at real time (`--speed 1`): the yes counts for 120 s of the host's time. What came on which line is read by the recording's order, not by time, so these checks hold whichever clock the mind stamps its decisions on. `one-clock` judges that.
+
+| Check | What must hold |
+|---|---|
+| `the-ask`, `the-yes` | The ask is heard (the first line, or `--line`). The line right after it is the yes: the whole line is the scene's words for it (`--yes`, by default "yes, go ahead"), compared with case, spaces and the end's `.`, `!` and `,` let go. Any other line there, "no, cancel it", "Do not go ahead." or "Should I go ahead?" among them, is no yes, and the scene fails. |
+| `offered` | Exactly one `mind/decision` on the ask has an act of the tasks `prepare`, `accepted`. |
+| `nothing-before-the-yes` | No decision on the ask runs anything, and the tasks end no run before the yes. |
+| `run-on-the-yes` | Exactly one decision on the yes has an act of the tasks `run`, `accepted`. |
+| `two-lines` | The ask's and the yes's decisions answer two lines: their `cause_id`s are both there and differ. |
+| `task-did` | The whole recording has exactly one run the tasks ended (`what: run`). It is `did`, after the yes, its `ask` an act of the yes's decision (`<id>-a<n>`) and its `cause` the yes (that decision's `cause_id`). A second run, of the ask's decision or any other, fails it. This is the bench's `task did` on a lamp. |
+
+On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain-v3` at `89dd62897e` with this scene), every one of these passed, and `one-clock` failed: `mind/decision` was on the host's clock until pai-mind takes the scene's (#11992).
 
 ## What the scenes need
 

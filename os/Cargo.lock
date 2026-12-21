@@ -3772,6 +3772,7 @@ dependencies = [
  "pai-eyes",
  "pai-ipc",
  "pai-local-time",
+ "pai-mind",
  "pai-model-standin",
  "pai-msgs",
  "pai-tasks",
