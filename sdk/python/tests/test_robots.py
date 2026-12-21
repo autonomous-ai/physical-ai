@@ -297,3 +297,14 @@ def test_wrong_spellings_offer_a_fix_without_running(argv, hint, capsys):
         cli.main([*argv, "--json"])
     assert done.value.code == 2
     assert hint in json.loads(capsys.readouterr().out)["error"]
+
+
+def test_new_reachy_without_kinematics_suggests_extra_before_start(monkeypatch, capsys):
+    from types import SimpleNamespace
+    from pai import reachy_body
+
+    monkeypatch.setattr(reachy_body, "sys", SimpleNamespace(version_info=(3, 12)))
+    monkeypatch.setattr(reachy_body, "find_spec", lambda name: None)
+    monkeypatch.setattr(sim_background, "start", lambda *a: pytest.fail("started without kinematics"))
+    assert cli.main(["robot", "new", "reachy-mini", "mini", "--json"]) == 2
+    assert "pip install 'physical-ai-sdk[reachy]'" in json.loads(capsys.readouterr().out)["error"]

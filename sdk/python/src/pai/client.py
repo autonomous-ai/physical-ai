@@ -207,13 +207,13 @@ def _this_process_only(cls: _Class) -> _Class:
     return cls
 
 
-def _warn(message: str) -> None:
-    """A LampWarning, said at the program's own line: the first frame outside this library."""
+def _warn(message: str, category: type[Warning] = LampWarning) -> None:
+    """A warning, said at the program's own line: the first frame outside this library."""
     frame, level = sys._getframe(1), 2  # the caller's frame is stacklevel 2 from here
     package = os.path.dirname(os.path.abspath(__file__))
     while frame is not None and os.path.dirname(os.path.abspath(frame.f_code.co_filename)) == package:
         frame, level = frame.f_back, level + 1
-    warnings.warn(message, LampWarning, stacklevel=level)
+    warnings.warn(message, category, stacklevel=level)
 
 
 def _not_here(what: str, pid: int) -> NotConnected:
@@ -275,8 +275,7 @@ def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0, trust:
 def _deprecated(function, replacement):
     @wraps(function)
     def legacy(*args, **kwargs):
-        warnings.warn(f"{function.__name__} is deprecated. Use {replacement} instead.",
-                      DeprecationWarning, stacklevel=2)
+        _warn(f"{function.__name__} is deprecated. Use {replacement} instead.", DeprecationWarning)
         return function(*args, **kwargs)
     return legacy
 

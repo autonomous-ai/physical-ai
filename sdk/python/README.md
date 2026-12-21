@@ -16,7 +16,12 @@ pai env open dj-club --robot pip
 (cd dj-club && pai env test)
 ```
 
-The standard SDK install includes the kinematics extension. First use downloads Pollen
+The standard SDK install includes kinematics on CPython 3.11–3.13 for macOS
+(x86_64, arm64), Linux (x86_64, aarch64, armv7l, i686) and Windows (AMD64, x86).
+On other platforms, try `python -m pip install 'physical-ai-sdk[reachy]'`.
+Building the extension from source may require Rust.
+
+First use downloads Pollen
 Robotics’ verified Reachy Mini 1.16.0 wheel from PyPI (about 22 MB). The SDK
 caches the model files and upstream licence under
 `$XDG_CACHE_HOME/physical-ai/reachy-mini/1.16.0` or

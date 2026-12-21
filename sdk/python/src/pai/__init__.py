@@ -227,7 +227,9 @@ def think(text: str, *, slow: bool = False, **options: Any) -> Any:
 def think_fast(
     prompt: str, system: str | None = None, *, persona: bool = True, say: bool = False, timeout: float | None = 30.0
 ) -> str:
-    return _the_lamp().think_fast(prompt, system, persona=persona, say=say, timeout=timeout)
+    return think(prompt, system=system, persona=persona, say=say, timeout=timeout)
+
+think_fast = client._deprecated(think_fast, "pai.think")
 
 
 def think_slow(
@@ -239,7 +241,9 @@ def think_slow(
     wait: bool = True,
     say: bool = False,
 ) -> Any:
-    return _the_lamp().think_slow(task, on_step, timeout, on_state, wait=wait, say=say)
+    return think(task, slow=True, on_step=on_step, timeout=timeout, on_state=on_state, wait=wait, say=say)
+
+think_slow = client._deprecated(think_slow, "pai.think(text, slow=True)")
 
 
 def features() -> frozenset[str] | None:
@@ -287,27 +291,39 @@ def deploy(
     timeout: float | None = 60.0,
     always: bool = False,
 ) -> dict[str, Any]:
-    return _the_lamp().deploy(path, name, entry, timeout=timeout, always=always)
+    return program.deploy(path, name, entry, timeout=timeout, always=always)
+
+deploy = client._deprecated(deploy, "pai.program.deploy")
 
 
 def apps(*, timeout: float | None = 30.0) -> Any:
-    return _the_lamp().apps(timeout=timeout)
+    return program.ls(timeout=timeout)
+
+apps = client._deprecated(apps, "pai.program.ls")
 
 
 def logs(name: str, *, follow: bool = False, timeout: float | None = None) -> Listener:
-    return _the_lamp().logs(name, follow=follow, timeout=timeout)
+    return program.logs(name, follow=follow, timeout=timeout)
+
+logs = client._deprecated(logs, "pai.program.logs")
 
 
 def start_app(name: str, *, timeout: float | None = 30.0) -> Any:
-    return _the_lamp().start_app(name, timeout=timeout)
+    return program.start(name, timeout=timeout)
+
+start_app = client._deprecated(start_app, "pai.program.start")
 
 
 def stop_app(name: str, *, timeout: float | None = 30.0) -> Any:
-    return _the_lamp().stop_app(name, timeout=timeout)
+    return program.stop(name, timeout=timeout)
+
+stop_app = client._deprecated(stop_app, "pai.program.stop")
 
 
 def remove_app(name: str, *, timeout: float | None = 30.0) -> Any:
-    return _the_lamp().remove_app(name, timeout=timeout)
+    return program.rm(name, timeout=timeout)
+
+remove_app = client._deprecated(remove_app, "pai.program.rm")
 
 
 def close() -> None:

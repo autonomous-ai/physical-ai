@@ -28,7 +28,8 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 
 ## 0.1.113rc11.dev0 · not released
 
-- On Python 3.11 to 3.13 the base install includes Reachy Mini support.
+- On CPython 3.11 to 3.13 the base install includes Reachy Mini kinematics on
+  [supported platforms](python/README.md). Elsewhere, request `physical-ai-sdk[reachy]`.
   Use `pai robot new reachy-mini my-reachy` to start it.
 - `pai env open live` uses the selected real robot. Pass `--robot NAME` to view another.
 - **Known issue on Windows with Python 3.10.** The CLI can rarely exit with

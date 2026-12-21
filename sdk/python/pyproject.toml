@@ -16,14 +16,19 @@ readme = "README.md"
 # bridge. tomli: pai skill check reads a skill's skill.toml, with Python's own tomllib from 3.11.
 dependencies = [
     "mujoco==3.3.7; python_version < '3.14'",
-    "reachy-mini-rust-kinematics==1.0.3; python_version >= '3.11' and python_version < '3.14'",
+    # CPython wheel targets for 1.0.3. Other targets can opt into a source build.
+    """reachy-mini-rust-kinematics==1.0.3; python_version >= '3.11' and python_version < '3.14' and implementation_name == 'cpython' and (\
+        (sys_platform == 'darwin' and (platform_machine == 'x86_64' or platform_machine == 'arm64')) or \
+        (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64' or \
+            platform_machine == 'armv7l' or platform_machine == 'i686')) or \
+        (sys_platform == 'win32' and (platform_machine == 'AMD64' or platform_machine == 'x86')))""",
     "Pillow>=10.1",
     "websockets>=15,<17",
     "tomli>=2; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]
-reachy = []  # Older install commands remain valid.
+reachy = ["reachy-mini-rust-kinematics==1.0.3; python_version >= '3.11' and python_version < '3.14'"]
 # pai skill check holds a skill.toml to the skill format's schema with it, as the SDK's lampos[check];
 # without it the check says so and refuses (a push to the Store needs the whole check).
 check = ["jsonschema>=4.20"]
