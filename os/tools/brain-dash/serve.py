@@ -125,12 +125,47 @@ def now_ms():
     return int(time.time() * 1000)
 
 
+def stays_on_the_lamp(repo=REPO):
+    """pai_msgs' STAYS_ON_THE_LAMP, read from this checkout: each `Type::TOPIC` in the list, by the topic
+    brain_design reads for the type (its impl's `const TOPIC`). The topics are not named in any tool file, as
+    the crates' stay-home tests require; the loop takes them as `--stay` and never listens to one. Raises when
+    any entry can't be read: the loop never runs without the whole list."""
+    with open(os.path.join(repo, "os", "crates", "msgs", "src", "lib.rs"), encoding="utf-8") as f:
+        src = f.read()
+    m = re.search(r"pub const STAYS_ON_THE_LAMP: &\[&str\] = &\[(.*?)\];", src, re.S)
+    if not m:
+        raise ValueError("no STAYS_ON_THE_LAMP in pai_msgs")
+    sys.path.insert(0, os.path.join(repo, "os", "tools", "brain-v3-design"))
+    try:
+        import brain_design
+        by_type = {ty: topic for topic, tys in brain_design.topic_types(repo).items() for ty in tys}
+    finally:
+        sys.path.pop(0)
+    out = []
+    for entry in [e.strip() for e in m.group(1).split(",") if e.strip()]:
+        t = re.fullmatch(r"([A-Z][A-Za-z0-9_]*)::TOPIC", entry)
+        q = re.fullmatch(r'"([a-z0-9_/]+)"', entry)
+        topic = by_type.get(t.group(1)) if t else (q.group(1) if q else None)
+        if not topic:
+            raise ValueError("a STAYS_ON_THE_LAMP entry not read: %s" % entry[:60])
+        out.append(topic)
+    if not out:
+        raise ValueError("STAYS_ON_THE_LAMP read empty")
+    return out
+
+
+STAYS = []              # stays_on_the_lamp(), read in main()
+
+
 def remote_command():
     """The journal filter for the login user, as its own source text, beside the loop for pai (with the topic
-    families its listener leaves alone)."""
+    families its listener leaves alone, and the topics that stay on the lamp)."""
     with open(FILTER_PY) as f:
         filt = f.read()
-    loop = "exec sudo -n -u pai /usr/bin/python3 -u -" + "".join(" --exclude " + shlex.quote(x) for x in EXCLUDE)
+    if not STAYS:
+        raise ValueError("no stays-on-the-lamp list: the loop is not sent without it")
+    loop = ("exec sudo -n -u pai /usr/bin/python3 -u -" + "".join(" --exclude " + shlex.quote(x) for x in EXCLUDE)
+            + "".join(" --stay " + shlex.quote(x) for x in STAYS))
     return "python3 -u -c %s 1>&2 & %s" % (shlex.quote(filt), loop)
 
 
@@ -556,7 +591,7 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def main(argv=None):
-    global STATE, REPLAY, LAMP, SSH, HUB, collect, BESIDE_LOCK, PORT
+    global STATE, REPLAY, LAMP, SSH, HUB, collect, BESIDE_LOCK, PORT, STAYS
     ap = argparse.ArgumentParser(description="Brain v3's live dashboard for one lamp (see the top of this file).")
     ap.add_argument("--lamp", help="the lamp, e.g. lamp-XXXX")
     ap.add_argument("--port", type=int, default=8770)
@@ -576,6 +611,12 @@ def main(argv=None):
         LAMP = args.lamp
         SSH = ssh_argv(LAMP, args.ssh)
     BESIDE_LOCK, PORT = args.beside_the_lock, args.port
+    if not REPLAY:
+        try:
+            STAYS = stays_on_the_lamp()
+        except (OSError, ValueError) as e:
+            sys.exit("serve.py: pai_msgs' STAYS_ON_THE_LAMP can't be read from this checkout (%s): "
+                     "not reading the lamp without it" % e)
     STATE = os.path.abspath(os.path.expanduser(args.state or os.path.join("~/.cache/brain-dash", LAMP)))
     private_folder(STATE)
     os.environ["BRAIN_DASH_STATE"] = STATE

@@ -72,9 +72,11 @@ LIFETIME_S = 6 * 3600
 HZ = os.sysconf("SC_CLK_TCK")
 MARKERS = {"subs", "pubs", "latest", "declaration"}
 # Never listened to, never read: what pai_msgs keeps on the lamp (STAYS_ON_THE_LAMP: a person's body sounds,
-# what the lamp did and why, how a face seems, what the person is doing, as the eyes and the world pass it),
-# and the mind's thread of the talk, the one Brain v3 topic with words.
-STAYS = {"ears/body", "robot/did", "humans/seems", "humans/doing_now", "world/doing", "mind/thread"}
+# what the lamp did and why, how a face seems and its marks, mouth and gaze, what the person is doing), given
+# by serve.py as `--stay TOPIC`, each read from pai_msgs' own list in the checkout it runs from (so no tool
+# names them, and a topic added there is left alone here at once); and the mind's thread of the talk, the one
+# Brain v3 topic with words. Without the list the loop does not run.
+STAYS = {sys.argv[i + 1] for i, a in enumerate(sys.argv[:-1]) if a == "--stay"} | {"mind/thread"}
 SILENT_TYPES = ("/Audio",)   # sound streams: never listened to (the voice's real-time path)
 # a service's or an action's own topics: <name>/request, /reply, /done, and an action's goal, cancel, feedback,
 # result and status
@@ -1172,6 +1174,9 @@ class Status:
 
 
 def main():
+    if len(STAYS) < 2:
+        sys.stderr.write("lamp_loop: no --stay list from serve.py: not listening without it\n")
+        sys.exit(2)
     alive = Alive()
     bus = Bus()
     units = Units()

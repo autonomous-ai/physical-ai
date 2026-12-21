@@ -226,8 +226,28 @@ class Reaching(unittest.TestCase):
         self.assertNotIn("192.0.2.7", serve.redact("ssh: connect to host 192.0.2.7 port 22: timed out"))
 
     def test_the_remote_command_leaves_the_voice_alone(self):
+        serve.STAYS = ["a/b"]
         cmd = serve.remote_command()
-        self.assertIn("sudo -n -u pai /usr/bin/python3 -u - --exclude voice/ --exclude mic2/", cmd)
+        self.assertIn("sudo -n -u pai /usr/bin/python3 -u - --exclude voice/ --exclude mic2/ --stay a/b", cmd)
+
+    def test_no_loop_without_the_stays_list(self):
+        serve.STAYS = []
+        with self.assertRaises(ValueError):
+            serve.remote_command()
+
+    def test_the_stays_list_is_pai_msgs_own_and_whole(self):
+        """Read from this checkout's pai_msgs: every entry resolved to a topic (the crates' stay-home tests keep
+        those names out of tool files, so this test checks shape and count, not names)."""
+        lib = os.path.join(HERE, "..", "..", "crates", "msgs", "src", "lib.rs")
+        if not os.path.exists(lib):
+            self.skipTest("no pai_msgs beside this tool")
+        stays = serve.stays_on_the_lamp()
+        with open(lib) as f:
+            block = re.search(r"pub const STAYS_ON_THE_LAMP: &\[&str\] = &\[(.*?)\];", f.read(), re.S).group(1)
+        self.assertEqual(len(stays), len([e for e in block.split(",") if e.strip()]))
+        for topic in stays:
+            self.assertRegex(topic, r"^[a-z0-9_]+(/[a-z0-9_]+)+$")
+        self.assertEqual(len(set(stays)), len(stays))
 
 
     def test_the_lock_decides(self):
