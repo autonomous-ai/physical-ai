@@ -21,6 +21,8 @@ pai-model-standin = { path = "../model-standin" }
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
+# The lamp's local time (`scene-clock DIR --at HH:MM`): the hour of the day as the parts read it, from the system's zone.
+pai-local-time = { path = "../local-time" }
 serde.workspace = true
 getrandom = "0.4"
 serde_json.workspace = true
