@@ -5041,6 +5041,23 @@ fn greeted_name_alone(text: &str) -> bool {
         && crate::attention::begins_with_the_name(text)
 }
 
+/// Whether a line is only a call, so it confirms no pending write (a made
+/// skill's remove, `skill_write_yes`; a clash's replace, `made_clash`):
+/// `called`; no words; the name alone, as this route or the coordinator
+/// reads it; or, with the coordinator's call mark (`marked`), a line with no
+/// words past the lamp's name and no plain no, even one whole as it is, so
+/// not `called` (#10854 on first/rebuild-voice, ported alone: a name heard
+/// as stray words must not answer a read-back). Words past the name ("Lamp,
+/// yes.", "Lamp, no.") and a plain no are judged as before.
+fn name_only_line(text: &str, marked: bool, called: bool) -> bool {
+    let call_only = name_call_rest(text).is_none() && !crate::services::plain_no(text);
+    (marked && call_only)
+        || called
+        || text.trim().is_empty()
+        || name_alone(text)
+        || crate::attention::only_the_name(text)
+}
+
 /// Whether a line the coordinator ended as only the lamp's name (`Called`)
 /// is still only a call by its heard words (`PAI_CALL_WORDS_OVER_WAIT`,
 /// #8073): none came back; they are the name alone ([`name_alone`], "Hey
@@ -14310,10 +14327,9 @@ async fn spoken(
     // Its words too: only a plain yes the code reads confirms a made
     // skill's remove (`skill_write_yes::plain_answer`, #7683), and only a
     // plain replace a clash's replace (`made_clash::line_heard`).
-    let name_only = called
-        || text.trim().is_empty()
-        || name_alone(&text)
-        || crate::attention::only_the_name(&text);
+    // The coordinator's call mark vetoes a write too ([`name_only_line`],
+    // #10854 on first/rebuild-voice, ported).
+    let name_only = name_only_line(&text, marks.called.load(Ordering::Acquire), called);
     crate::skill_write_yes::line_heard(request, name_only, &text);
     crate::made_clash::line_heard(request, name_only, &text);
     // A remove on the line right after one that found nothing is asked
