@@ -2049,9 +2049,14 @@ mod tests {
         }
         assert!(both.shown_by_light(at));
         // And it settles what comes next: the person's light, and a request.
+        // Both from askers that have looked for their readers since
+        // `pai-light` started: one that has not is read a moment later, and
+        // the person's light read after a request ends it.
+        let mut person = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+            .unwrap();
         person.publish_json(3, &light(true, "green", 4)).unwrap();
         assert_eq!(taken(&mut both, &mut at), Lit::of(true, "green", 4));
-        // An asker that has looked for its readers since `pai-light` started.
         let mut skills = bus
             .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
             .unwrap();
