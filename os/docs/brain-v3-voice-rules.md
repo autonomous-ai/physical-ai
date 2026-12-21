@@ -242,7 +242,7 @@ What feeds the prompt or acts for it: memory and the people at the lamp, the too
 | `follows_face::theirs` | `follows_face.rs:329` | Room lines move to a person's scope only when it's their voice or their one face | Kept: R12 (`pai-memory`) | 132 | `PAI_MEMORY_FOLLOWS_FACE=on` |
 | `journalable` | `remember.rs:8225` | An exchange that kept or forgot something is never journalled | Kept: R12 (`pai-memory`, from `mind/thread`) | 147 | always |
 | `OBSERVE_PROMPT`, `named::kept` | `remember.rs:3774`, `remember/named.rs:202` | After a talk, a model call proposes facts to keep; a name only if the person introduced themself, seen | Kept: `pai-memory`'s side of the talk; the name rule R12 | — | `PAI_MEMORY_OBSERVE=on` |
-| `said_scope::owner_alone` | `said_scope.rs:57` | A reply goes on `voice/line` as the owner's only while the owner is alone in view | Kept: R12 (`pai-voice`) | — | always |
+| `said_scope::owner_alone` | `said_scope.rs:57` | A reply goes on `voice/line` as the owner's only while the owner is alone in view | Kept: R12 (`pai-voice`). Not in R12's list: for the PM | — | always |
 
 Off in the product, and dropped: `owner_link::on` (`owner_link.rs:51`), `sole_owner::on` (`remember/sole_owner.rs:31`), `never_kept::on` (`remember/never_kept.rs:57`) and `unplaced_no_ask::on` (`remember/unplaced_no_ask.rs:27`) each return false outside tests. `scoped_session::refuses` (`scoped_session.rs:35`) is the Live route's, and `history_send`, `history_forget` are always off.
 
