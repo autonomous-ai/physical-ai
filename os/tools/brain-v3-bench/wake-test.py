@@ -237,6 +237,45 @@ class Void(unittest.TestCase):
         self.assertEqual(got, [(int(start.timestamp() * 1000), int((start.timestamp() + 420) * 1000))])
 
 
+ex = load("wake_exclude", "wake_exclude.py")
+
+
+def line(at_ms, request, called):
+    rows = [row(at_ms, "pai-voice.service",
+                "pai-voice second: request %d heard 6 words, the last 300 ms after the line ended" % request)]
+    if called:
+        rows.append(row(at_ms + 800, "pai-voice.service",
+                        "pai-voice second: request %d: its answer is played: a detector wake, direct greeting, "
+                        "tap or computer turn called the lamp" % request))
+    return rows
+
+
+class Exclude(unittest.TestCase):
+    def test_the_stretches_that_may_hold_a_call(self):
+        m = 60_000
+        rows = ([wake(T0 + 5 * m + 300, 0.95, ago=300), near(T0 + 5 * m + 9_000, 0.6, ago=300)]
+                + line(T0 + 20 * m, 7, True) + line(T0 + 25 * m, 8, False))
+        reads = [read_of(rows, T0, T0 + 40 * m, units_from=T0 - H)]
+        self.assertEqual(reads[0]["lines_called"], [[T0 + 20 * m + 800, 7]])
+        with tempfile.TemporaryDirectory() as out:
+            live(out, [("time", T0 + 30 * m, T0 + 30 * m + 2_000)])
+            merged, counts = ex.stretches(reads, [out], T0, T0 + 60 * m, voids=[])
+        self.assertEqual(counts, {"heard": 1, "near": 1, "called": 1, "played": 1, "not_read": 1})
+        self.assertEqual([(a - T0, b - T0) for a, b, _ in merged], [
+            (5 * m - 10_000, 5 * m + 8_700 + 10_000),         # the wake and the near, merged
+            (20 * m - 40_000, 20 * m + 800 + 10_000),         # the called line; the line not called isn't left out
+            (30 * m - 10_000, 30 * m + 2_000 + 10_000),       # the played call
+            (40 * m, 60 * m)])                                # no read covered it
+        s = ex.summary(merged, counts, T0, T0 + 60 * m)
+        self.assertEqual((s["stretches"], s["minutes_left_out"]), (4, round((28_700 + 50_800 + 22_000 + 20 * m) / m, 1)))
+
+    def test_a_call_pairs_with_its_own_line_after_a_restart(self):
+        m = 60_000
+        rows = line(T0, 3, False) + line(T0 + 10 * m, 3, True)  # request 3 again, after a restart
+        ev = side.events(side.read_journal(rows))
+        self.assertEqual(ex.called_lines(ev), [(T0 + 10 * m, T0 + 10 * m + 800)])
+
+
 class Tally(unittest.TestCase):
     def test_each_run_reads_on_from_the_last_read(self):
         asked = []

@@ -170,6 +170,21 @@ The PM's (c) on #11876 (21 Dec): a retrained name model goes in place of the ins
 - **The comparison:** run one loop with the installed model's tally until the swap, then one with the candidate's, `--from` the swap. If `pai-name` restarted inside a span, the reader says so.
 - **On the lamp:** `wake_side.py` runs as `lamp_side.py` does (`sudo -n python3 -I -`). It reads only the journal of `pai-name` and `pai-voice`, keeps nothing, and returns times, scores, classes and the running model's SHA-256.
 
+### The negatives' exclusion list (`wake_exclude.py`)
+
+The PM's (a) on #11876 (21 Dec 11:06): the retrain's negatives are hours of `mic2/audio` recorded on the main test lamp, replayed offline through `pai-name check`. A stretch that may hold a call can't be a negative. The same 5-minute `wake_day.py --tally` loop keeps what's needed: the lamp side also keeps when each of the voice's lines had its words back, and when one was let out as a call (request numbers and times). Then:
+
+    wake_exclude.py --tally negatives.jsonl --live OUT --from 2026-12-21T11:05+07:00 --to 2026-12-21T14:05+07:00
+
+This prints, in Unix ms on the lamp's clock (the recording's own), the merged stretches to leave out, and what each holds:
+- the installed `pai-name`'s hearings, at its bar or near it, 10 s each side;
+- each line the voice let out as a call, from 40 s before its words came back to 10 s after;
+- each line the live test played, 10 s each side;
+- a live pass voided after it began playing, whole;
+- any hour no read covered, whole.
+
+It also prints the counts of each kind, and the minutes left out and kept.
+
 Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - calls heard and missed by near band;
 - a person's call against each kind of false wake;
