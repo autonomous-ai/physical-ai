@@ -337,8 +337,8 @@ pai program deploy heartbeat.py
 It prints:
 
 ```text
-deployed heartbeat: 1 file, 187 bytes, runs heartbeat.py
-started heartbeat; pai program logs heartbeat -f shows what it says
+deployed heartbeat: 1 file, 195 bytes, runs heartbeat.py
+started heartbeat. Follow its output with pai program logs heartbeat -f.
 ```
 
 A program that fails starts again, after 1 second, then 2, 4, up to 30. One that ends with

@@ -142,3 +142,15 @@ def test_created_sources_follow_the_user_across_robot_switches(tmp_path, monkeyp
     assert cli.main(["env", "fork", "night-desk", "other-desk", "--robot", "lamp"]) == 0
     robot_cli.resolve("desk")
     assert environments.resolve("other-desk")[1] == tmp_path / "environments/other-desk"
+
+
+def test_first_reachy_start_fetches_the_model_but_listing_does_not(command, monkeypatch):
+    from pai import reachy_body
+    fetches = []
+    monkeypatch.setattr(reachy_body, "model_path", lambda *, fetch=False: fetches.append(fetch))
+    monkeypatch.setattr(sim_background, "start", lambda options: ({"robot": "127.0.0.1:8765"}, True))
+    command("new", "reachy-mini", "mini")
+    command("ls")
+    assert fetches == [True]
+    command("start", "mini")
+    assert fetches == [True, True]

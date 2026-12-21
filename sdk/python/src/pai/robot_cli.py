@@ -52,7 +52,7 @@ def _resolve(name, item, start=False):
     if start and not address:
         if model == "reachy-mini":
             from . import reachy_body
-            reachy_body.model_path()
+            reachy_body.model_path(fetch=True)
         viewer = sim_background.folder().resolve() / "environment-viewer"
         index = viewer / "index.html"
         if viewer.is_symlink() or index.is_symlink():
