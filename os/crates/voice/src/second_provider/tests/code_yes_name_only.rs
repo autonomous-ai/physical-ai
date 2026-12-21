@@ -47,6 +47,17 @@ fn went(
     called: bool,
     rounds: Vec<Vec<net::Result<ChatEvent>>>,
 ) -> (Vec<Value>, usize) {
+    let (told, on, _) = went_asked(heard, request, called, rounds);
+    (told, on)
+}
+
+/// [`went`], and what the model was asked in each round.
+fn went_asked(
+    heard: &str,
+    request: u64,
+    called: bool,
+    rounds: Vec<Vec<net::Result<ChatEvent>>>,
+) -> (Vec<Value>, usize, Vec<Vec<Message>>) {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(heard.to_owned())].into()),
         chats: Mutex::new(rounds.into()),
@@ -75,7 +86,7 @@ fn went(
         Box::pin(async move { answer })
     });
     let mut engine = Engine::with_clock(
-        script,
+        script.clone(),
         Arc::new(|| "SYSTEM".to_owned().into()),
         tools,
         Arc::new(Instant::now),
@@ -99,7 +110,8 @@ fn went(
         });
     let told = told.lock().unwrap().clone();
     let on = *on.lock().unwrap();
-    (told, on)
+    let asked = script.asked.lock().unwrap().clone();
+    (told, on, asked)
 }
 
 fn said(line: &str) -> Vec<net::Result<ChatEvent>> {
@@ -229,4 +241,89 @@ fn a_line_with_words_still_carries_the_yes() {
         assert_eq!(on, 1, "{heard}: {told:?}");
         assert_eq!(told[0]["approved"], true, "{heard}: {told:?}");
     }
+}
+
+/// Whether any round of `asked` told the model the line was only its name
+/// (`provider_worker::called_note`).
+fn told_a_call(asked: &[Vec<Message>]) -> bool {
+    let called = Message::system(crate::provider_worker::called_note());
+    asked.iter().any(|round| round.contains(&called))
+}
+
+/// The coordinator's call mark (`ProviderInput::Called`) on a line that is
+/// only the name answers no say-back (#10854, ported in #12125): the
+/// model's yes is not taken, the code stays off, and the wait goes on. The
+/// name alone ("Lamp", "Hey Lamp"), and the name with words the current
+/// language takes as no greeting, written as a question ("Lamp ơi?", "Yo
+/// Lamp?"): `whole_already` takes those as whole and drops
+/// `called`, so only the mark itself keeps the veto.
+#[test]
+fn a_call_mark_on_only_the_name_leaves_a_say_back_waiting() {
+    for name in ["Lamp", "Hey Lamp", "Lamp ơi?", "Yo Lamp?"] {
+        let id = said_back();
+        let (told, on) = went(
+            name,
+            1,
+            true,
+            vec![answers(&id, "yes"), said("Yes? I'm here.")],
+        );
+        assert_eq!(on, 0, "{name}: the code went on: {told:?}");
+        assert_eq!(told.len(), 1, "{name}: {told:?}");
+        assert_eq!(told[0]["approved"], false, "{name}: {told:?}");
+        assert_eq!(
+            told[0]["error"],
+            yes::NAME_ONLY_NOT_TAKEN,
+            "{name}: {told:?}"
+        );
+        assert!(yes::waits(&id), "{name}: the wait ended");
+        assert!(!yes::approve_forced_now(Instant::now()), "{name}");
+    }
+}
+
+/// A plain no after the name, the call mark set ("Lamp, no.", "Hey Lamp,
+/// no."), is the say-back's answer, not a call (#10887, ported in #12125):
+/// the model's no is taken and the wait ends with the code off, and the
+/// model is never told the line was only its name.
+#[test]
+fn a_no_after_the_name_declines_a_say_back_and_is_no_call() {
+    for heard in ["Lamp, no.", "Hey Lamp, no."] {
+        let id = said_back();
+        let (told, on, asked) = went_asked(
+            heard,
+            1,
+            true,
+            vec![answers(&id, "no"), said("Okay, it stays off.")],
+        );
+        assert_eq!(on, 0, "{heard}: the code went on: {told:?}");
+        assert_eq!(told.len(), 1, "{heard}: {told:?}");
+        assert_eq!(told[0]["approved"], false, "{heard}: {told:?}");
+        assert_eq!(told[0]["next"], yes::DECLINED_NEXT, "{heard}: {told:?}");
+        assert!(!yes::waits(&id), "{heard}: the wait goes on");
+        assert!(!told_a_call(&asked), "{heard}: told a call: {asked:?}");
+        assert_eq!(asked[0].last(), Some(&Message::user(heard)), "{heard}");
+    }
+}
+
+/// A question after the name, the call mark set ("Lamp, what time is
+/// it?"), is no call, as before #12125: it is asked whole, the model is not
+/// told it was only its name, and the model's answer in it reaches the
+/// waiting say-back (here a new ask, which drops the wait, nothing on).
+#[test]
+fn a_question_after_the_name_is_asked_whole_not_as_a_call() {
+    let heard = "Lamp, what time is it?";
+    let id = said_back();
+    let (told, on, asked) = went_asked(
+        heard,
+        1,
+        true,
+        vec![answers(&id, yes::NEW_ASK), said("It's ten past nine.")],
+    );
+    assert_eq!(on, 0, "{told:?}");
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0]["approved"], false, "{told:?}");
+    assert_ne!(told[0]["error"], yes::NAME_ONLY_NOT_TAKEN, "{told:?}");
+    assert_eq!(told[0]["left"], "morning-mail-nine", "{told:?}");
+    assert!(!yes::waits(&id), "the wait goes on");
+    assert!(!told_a_call(&asked), "told a call: {asked:?}");
+    assert_eq!(asked[0].last(), Some(&Message::user(heard)));
 }
