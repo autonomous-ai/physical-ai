@@ -1418,6 +1418,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         eprintln!("pai-sim: Brain v3: the gate keeps the senses shut: {line}");
         brain_controls = false;
     }
+    // The real voice opens its microphones only on the real pai-gate's open: refused in words without it.
+    if real_voice.is_some() {
+        pai_sim::kit_parts::gate_for_real_voice(&bin).map_err(std::io::Error::other)?;
+    }
     let mut controls: Option<Child> =
         if pai_sim::controls::wanted(args) || real_voice.is_some() || brain_controls {
             let launch = pai_sim::controls::launch(&bin, &bus_root, &boot_id)
@@ -1554,8 +1558,17 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Err(line) => eprintln!("pai-sim: {line}"),
     }
     // The real pai-gate, as every lamp runs it: it reads the slide on `controls/state` and the sleep on `mood/state` and
-    // says `gate/senses` and `gate/hold`, which the choice obeys (kit_parts.rs `gate`).
-    match pai_sim::kit_parts::gate(&bin, &bus_root) {
+    // says `gate/senses` and `gate/hold`, which the choice obeys (kit_parts.rs `gate`). A person's mute is kept in the
+    // lamp's own folder, as `/var/lib/pai-gate` (0700) is on a lamp.
+    let gate_state = dir.join("gate");
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&gate_state)?;
+    }
+    match pai_sim::kit_parts::gate(&bin, &bus_root, &gate_state) {
         Ok(part) => {
             let mut args = part.args;
             pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
