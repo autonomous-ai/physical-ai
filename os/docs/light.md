@@ -115,4 +115,6 @@ nothing changes on the ring. Requests come back as their askers renew them.
 
 In the virtual lamp the real `pai-light` runs beside `pai-sim`, and the
 stand-in ring draws its `light/show` ([brain-v3-try.md](brain-v3-try.md)).
+In a scene (`--clock-file FILE --boot-id ID`) only its `robot/outcome` is on the
+scene's clock, as `pai-body`'s is: every claim on a light stays on the host's.
 Nothing here has been measured on a lamp yet.

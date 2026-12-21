@@ -99,7 +99,19 @@ pub(super) async fn answer(
     });
     let (tx, rx) = mpsc::channel(SENTENCES_AHEAD);
     let (_, waiting) = tokio::sync::watch::channel(false);
-    let writing = stream_reply(&playback, scope.as_ref(), said, tx, spoke.clone());
+    // Every piece of the mind's answer written, for a spoken line: a line
+    // with no words that cuts it from here on has its rest said in that
+    // line's place (#11514, [`Shared::words_whole`]), as the voice's own
+    // route has it (the main test lamp, 22 Dec 00:09: request 538's answer
+    // stopped at word 9 of 22 for a line of no words, and the rest was
+    // never said).
+    let writing = async {
+        let written = stream_reply(&playback, scope.as_ref(), said, tx, spoke.clone()).await;
+        if written.is_ok() && asked == Asker::Spoken {
+            shared.words_whole.store(request, Ordering::Relaxed);
+        }
+        written
+    };
     let ended = tokio::try_join!(writing, playback.say(rx, waiting));
     let ran = AtomicBool::new(false);
     report_reply(&playback, &ended, &ran, &tools).await;

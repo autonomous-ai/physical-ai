@@ -4216,6 +4216,22 @@ async fn say_reminder_fixed(shared: &Shared, request: u64, line: String) {
     }
 }
 
+/// `request`, a line with no words that cut request `cut`'s answer mid-play,
+/// says the rest of it in its place (#11514), told in the journal, and
+/// marked so a line with no words that cuts the rest leaves it cut.
+async fn say_rest_in_place(shared: &Shared, request: u64, cut: u64, rest: Vec<String>) {
+    eprintln!(
+        "pai-voice second: request {request}: a line with no words cut request {cut}'s answer: its {} words not yet played whole are said (#11514)",
+        rest.iter()
+            .map(|piece| piece.split_whitespace().count())
+            .sum::<usize>()
+    );
+    shared.rest_said_by.store(request, Ordering::Relaxed);
+    // An offer in the rest is answered after it, as this line's.
+    crate::seen_yes::answered_in_place(cut, request);
+    say_rest_of_cut(shared, request, rest).await;
+}
+
 /// The rest of an answer a line with no words cut (#11514), said for that
 /// line from the voice, no chat asked, and kept in the thread as the lamp's
 /// words, as a fixed line is: so a later cut keeps what was heard of it.
@@ -8902,6 +8918,13 @@ impl Engine {
                         *hosted = Some((request, of));
                     }
                     self.chain_heard(request, (of, words, before_began), before_link);
+                    kept_round::answer_goes_on(&self.shared, of, request);
+                }
+                // Going on from the line before's sound or its name: an
+                // agent's answer that line cut, never heard, is said by this
+                // one in its place, as that line would have said it.
+                if let Some(from) = carried.as_ref().or(calls_sound.as_ref()) {
+                    kept_round::answer_goes_on(&self.shared, from.request, request);
                 }
                 let (audio, heard) = mpsc::channel(AUDIO_QUEUE);
                 let sound = Arc::new(AtomicBool::new(false));
@@ -13387,6 +13410,20 @@ async fn spoken(
         // A held agent turn neither runs a local tool nor replays a
         // previous request. Replaying could perform the same action twice.
         if agent {
+            // But a line with no words that cut the mind's answer mid-play
+            // has the rest of it said, as on the voice's own route below
+            // (#11514; the main test lamp, 22 Dec 00:09: request 538's
+            // answer stopped at word 9 of 22 for a line of no words). Only
+            // words the mind already wrote, so nothing is done twice.
+            if empty
+                && heeded.is_none()
+                && on_the_way.is_none()
+                && line_words.is_none()
+                && let (Some(cut), Some(rest)) = (marks.cut_of, marks.rest_of_cut.clone())
+            {
+                say_rest_in_place(&shared, request, cut, rest).await;
+                return;
+            }
             if shared.stages(request, &times).await {
                 shared
                     .emit(ProviderOutput::TurnComplete {
@@ -13623,16 +13660,7 @@ async fn spoken(
             && line_words.is_none()
             && let (Some(cut), Some(rest)) = (marks.cut_of, marks.rest_of_cut.clone())
         {
-            eprintln!(
-                "pai-voice second: request {request}: a line with no words cut request {cut}'s answer: its {} words not yet played whole are said (#11514)",
-                rest.iter()
-                    .map(|piece| piece.split_whitespace().count())
-                    .sum::<usize>()
-            );
-            shared.rest_said_by.store(request, Ordering::Relaxed);
-            // An offer in the rest is answered after it, as this line's.
-            crate::seen_yes::answered_in_place(cut, request);
-            say_rest_of_cut(&shared, request, rest).await;
+            say_rest_in_place(&shared, request, cut, rest).await;
             return;
         }
         // A cut-in that ended the lamp's answer and came back with no words

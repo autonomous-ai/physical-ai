@@ -1,0 +1,342 @@
+#!/usr/bin/env python3
+"""Runs one of Brain v3's acceptance scenes start to end and checks it.
+
+    python3 os/tools/brain-v3-acceptance/run-scene.py SCENE [--root DIR] [--no-build] [--speed N]
+
+SCENE is one of check.py's scene names (`docs/brain-v3-acceptance.md`, "How a scene is run", is what this
+does, step by step). A run:
+
+ 1. builds the virtual lamp's programs, always with `--features pai-bus/sim-paths,pai-sim/sim-paths`
+    (without them the stand-ins' doors name no caller: the mind's asks of the tasks stand-in time out, scene 11), and puts the
+    built-in skills beside them. `--no-build` takes the programs already built, and still refuses a build
+    that isn't a sim-paths one;
+ 2. makes one folder for this run under `--root` (default `~/.lampsim`, private) and makes the scene's
+    clock in it, at the scene's own hour of the day;
+ 3. starts the lamp (`pai-sim run`) on two ports it found free, never fixed ones (other runs and other
+    builders' lamps hold 7731 and 8765 on a shared computer), then the recorder on the lamp's own bus;
+ 4. plays the scene at its own speed (never past ten times), stops the recorder and the lamp, and checks
+    the recording with check.py.
+
+It prints the scene's PASS, FAIL and WARN counts and the recording's path, and exits 0 only when the scene
+ran and every check passed (1: a check failed; 2: the run itself did not work). The pids of what it starts
+are written to `pids` in the run's folder, and only those are ever stopped.
+
+Nothing here is the product's: no setting, no program, only the steps of the doc in one place."""
+
+import argparse
+import os
+import socket
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OS = os.path.dirname(os.path.dirname(HERE))
+SCENE_FILES = os.path.join(OS, "crates", "sim", "scenes")
+CHECK = os.path.join(HERE, "check.py")
+FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
+# The programs of the virtual lamp the scenes need: the bundle's own build
+# (`.github/workflows/lampos-sim-bundle.yml:118-121`), less the real voice (pai-phonon, pai-ears, pai-name,
+# pai-voice, pai-same-voice: no scene's stand-in speaks for real) and less pai-tasks (`pai-sim run --tasks`
+# stands in for it itself, `crates/sim/src/tasks.rs`'s own doc; the real binary never runs in a scene).
+# Plus two the bundle does not name here: pai-bus (its own program, the recorder this runs, never built by
+# `-p` of the others) and pai-update (the bundle builds it in a later, separate step, for `lamp-update`;
+# one build is simpler and no less correct).
+PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
+            "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
+            "pai-mind", "pai-mood", "pai-choice", "pai-learn", "pai-memory", "pai-bus", "pai-update")
+MOST_SPEED = 10
+LOOP = ("--kit", "--full", "--brain")
+STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
+TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
+SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
+
+# Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour, the lamp asleep for
+# the one scene that needs it), the speed it plays at (1 where the answer is timed or the host's own
+# time counts), and what `pai-sim run` starts with.
+SCENES = {
+    "line": dict(file="line.scene", at="10:00", speed=1, run=("--brain",)),
+    "posture": dict(file="posture.scene", at="10:00", speed=1, run=("--brain",)),
+    "reminder": dict(file="reminder.scene", at="10:00", speed=1, run=LOOP),
+    "reminder-stalled": dict(file="reminder-stalled.scene", at="10:00", speed=1,
+                             run=LOOP + ("--mind-script", STALLED)),
+    "hello": dict(file="hello.scene", at="10:00", speed=10, run=LOOP),
+    "company-unanswered": dict(file="company-unanswered.scene", at="10:00", speed=10, run=LOOP),
+    "company-answered": dict(file="company-answered.scene", at="10:00", speed=10, run=LOOP),
+    "hello-asleep": dict(file="hello.scene", at="23:30", speed=10, run=LOOP),
+    "hello-stalled": dict(file="hello-stalled.scene", at="10:00", speed=1,
+                          run=LOOP + ("--mind-script", STALLED)),
+    "hello-slide-closed": dict(file="hello-slide-closed.scene", at="10:00", speed=10, run=LOOP),
+    "task": dict(file="task.scene", at="10:00", speed=1,
+                 run=("--brain", "--tasks", "--mind-script", TASK_MODEL)),
+}
+# A Unix socket's name holds 103 bytes, and the lamp adds up to 57 to the folder's (the bus's
+# `/bus/humans/faces/tracked/subs/attention.PID.N.sock`: 104 bytes at a 49-byte folder, 8x5090, 21 Dec).
+LONGEST_FOLDER = 44
+
+
+class Failed(Exception):
+    """The run did not work (exit 2): said in one line."""
+
+
+def say(text):
+    print(f"run-scene: {text}", flush=True)
+
+
+def build_commands(release_dir):
+    """The two builds, as argument lists: the programs, always with the sim-paths features, then the built-in skills."""
+    build = ["cargo", "build", "--release", "--locked"]
+    for package in PACKAGES:
+        build += ["-p", package]
+    build += ["--features", FEATURES]
+    skills = [os.path.join(release_dir, "lamp-update"), "product-skills", "--skills",
+              os.path.join(os.path.dirname(OS), "skills"), "--out", os.path.join(release_dir, "builtin-skills")]
+    return build, skills
+
+
+def free_ports(count, host="127.0.0.1"):
+    """`count` different loopback ports nothing holds now, found by asking the system, never fixed."""
+    held = []
+    try:
+        for _ in range(count):
+            sock = socket.socket()
+            sock.bind((host, 0))
+            held.append(sock)
+        return [sock.getsockname()[1] for sock in held]
+    finally:
+        for sock in held:
+            sock.close()
+
+
+def run_command(scene, folder, kit_port, listen_port):
+    """`pai-sim run`'s arguments for this scene, on the ports found."""
+    args = ["run", folder]
+    for part in SCENES[scene]["run"]:
+        args.append(f"--kit={kit_port}" if part == "--kit" else part)
+    return args + ["--listen", f"127.0.0.1:{listen_port}"]
+
+
+def child_environment(release_dir):
+    """The run's environment: the built programs first, and no XDG_RUNTIME_DIR, or a Linux lamp puts its bus
+    under /run/user and the recorder (which reads DIR/bus) hears nothing."""
+    environment = dict(os.environ)
+    environment.pop("XDG_RUNTIME_DIR", None)
+    environment["PATH"] = release_dir + os.pathsep + environment.get("PATH", "")
+    return environment
+
+
+class Pids:
+    """The pids of what this run started, kept in a file of the run's folder; only these are stopped."""
+
+    def __init__(self, folder):
+        self.path = os.path.join(folder, "pids")
+        self.running = {}
+
+    def add(self, name, process):
+        self.running[name] = process
+        with open(self.path, "a") as out:
+            out.write(f"{name} {process.pid}\n")
+
+    def stop(self, name, wait=10.0):
+        process = self.running.pop(name, None)
+        if process is None:
+            return
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(wait)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+    def stop_all(self):
+        for name in list(self.running):
+            self.stop(name)
+
+
+def start(pids, name, command, log, environment, folder):
+    with open(os.path.join(folder, log), "w") as out:
+        process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, env=environment,
+                                   start_new_session=True)
+    pids.add(name, process)
+    return process
+
+
+def read(folder, name):
+    try:
+        with open(os.path.join(folder, name), errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def wait_alive(process, seconds, what, folder, log):
+    """Waits `seconds`, and fails if the process ends in them, with the last of its log."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if process.poll() is not None:
+            tail = "".join(read(folder, log).splitlines(True)[-3:]).strip()
+            raise Failed(f"{what} ended at once (exit {process.returncode}): {tail}")
+        time.sleep(0.1)
+    if process.poll() is not None:
+        raise Failed(f"{what} ended at once (exit {process.returncode})")
+
+
+def count(report):
+    """(PASS, FAIL, WARN) lines of a checker's report."""
+    lines = report.splitlines()
+    return tuple(sum(1 for line in lines if line.startswith(word + " ")) for word in ("PASS", "FAIL", "WARN"))
+
+
+def load_note(loads, cpus):
+    """Words for a run on a loaded computer, or None: its timing checks (`asleep`, `aim-each-look`) fail for a stall
+    of a few hundred milliseconds, and at ten times a scene's second is a tenth of one (8x5090 at load 29: the gate's
+    hold lapsed and the hello went, 21 Dec)."""
+    worst = max(loads)
+    if worst * 4 <= cpus:
+        return None
+    return (f"the computer was loaded (load average {worst:.1f} on {cpus} cores): a timing check that fails here "
+            "(asleep, aim-each-look, a go for a held hello) may be the load's, so run it again when it is quiet")
+
+
+def make_folder(root, scene):
+    os.makedirs(root, mode=0o700, exist_ok=True)
+    # A short name, since the socket's is limited; the scene is in the folder's `scene` file.
+    base = os.path.join(root, f"rs-{time.strftime('%d%H%M%S')}")
+    folder, number = base, 0
+    while True:
+        try:
+            os.mkdir(folder, 0o700)
+            break
+        except FileExistsError:
+            number += 1
+            folder = f"{base}-{number}"
+    if len(folder) > LONGEST_FOLDER:
+        os.rmdir(folder)
+        raise Failed(f"{folder} is too long for the mind's socket (keep it under {LONGEST_FOLDER} bytes): "
+                     "give a shorter --root")
+    with open(os.path.join(folder, "scene"), "w") as out:
+        out.write(scene + "\n")
+    return folder
+
+
+def build(release_dir):
+    commands = build_commands(release_dir)
+    say("building with --features " + FEATURES)
+    if subprocess.run(commands[0], cwd=OS).returncode != 0:
+        raise Failed("the build failed")
+    if subprocess.run(commands[1], cwd=OS).returncode != 0:
+        raise Failed("the built-in skills could not be made (lamp-update product-skills)")
+
+
+def run(arguments):
+    scene = arguments.scene
+    spec = SCENES[scene]
+    speed = arguments.speed if arguments.speed is not None else spec["speed"]
+    if not 0 < speed <= MOST_SPEED:
+        raise Failed(f"--speed {speed}: a scene plays at ten times real time at most "
+                     "(messages run out before the programs read them)")
+    release_dir = os.path.abspath(arguments.bin or os.path.join(os.environ.get("CARGO_TARGET_DIR") or
+                                                                 os.path.join(OS, "target"), "release"))
+    if not arguments.no_build:
+        build(release_dir)
+    for program in ("pai-sim", "pai-bus"):
+        if not os.path.isfile(os.path.join(release_dir, program)):
+            raise Failed(f"{os.path.join(release_dir, program)} is missing (run without --no-build)")
+    scene_file = os.path.join(SCENE_FILES, spec["file"])
+    if not os.path.isfile(scene_file):
+        raise Failed(f"{scene_file} is missing")
+    folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
+    environment = child_environment(release_dir)
+    recording = os.path.join(folder, "rec.jsonl")
+    pids = Pids(folder)
+    loads = [os.getloadavg()[0]]
+    say(f"{scene}: folder {folder}, at {spec['at']}, speed {speed:g}, load average {loads[0]:.1f}")
+    try:
+        sim = os.path.join(release_dir, "pai-sim")
+        made = subprocess.run([sim, "scene-clock", folder, "--at", spec["at"]], env=environment,
+                              capture_output=True, text=True)
+        if made.returncode != 0:
+            raise Failed("the scene's clock was not made: " + (made.stderr or made.stdout).strip())
+        kit_port, listen_port = free_ports(2)
+        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port), "sim.log",
+                     environment, folder)
+        wait_alive(lamp, arguments.settle, "the lamp (pai-sim run)", folder, "sim.log")
+        recorder = start(pids, "recorder", [
+            os.path.join(release_dir, "pai-bus"), "--root", os.path.join(folder, "bus"), "--clock-file",
+            os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene", "record-all", "--max-mb", "300",
+            recording], "rec.log", environment, folder)
+        wait_alive(recorder, arguments.recorder_wait, "the recorder (pai-bus record-all)", folder, "rec.log")
+        if SIM_PATHS_LINE not in read(folder, "sim.log") + read(folder, "rec.log"):
+            raise Failed("these programs are not a sim-paths build (pai-bus says nothing of it): "
+                         f"build with --features {FEATURES}, as this script does without --no-build")
+        with open(os.path.join(folder, "scene.log"), "w") as scene_log:
+            played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
+                                    stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
+        time.sleep(arguments.settle_after)
+        pids.stop("recorder")
+        pids.stop("lamp")
+        if played.returncode != 0:
+            raise Failed("the scene did not play: " + read(folder, "scene.log").strip().splitlines()[-1])
+    except subprocess.TimeoutExpired:
+        raise Failed(f"the scene did not end in {arguments.timeout:g} s")
+    finally:
+        pids.stop_all()
+    loads.append(os.getloadavg()[0])
+    return check(arguments, scene, folder, recording, speed, load_note(loads, os.cpu_count() or 1))
+
+
+def check(arguments, scene, folder, recording, speed, loaded=None):
+    if not os.path.isfile(recording):
+        raise Failed("the recorder wrote no file")
+    command = (arguments.check_with.split() if arguments.check_with else [sys.executable, "-I", CHECK]) \
+        + [scene, recording, "--speed", f"{speed:g}"]
+    asked = os.path.join(folder, "model.asked.jsonl")
+    if os.path.isfile(asked):
+        command += ["--asked", asked]
+    done = subprocess.run(command, capture_output=True, text=True)
+    report = done.stdout + done.stderr
+    with open(os.path.join(folder, "check.log"), "w") as out:
+        out.write(report)
+    for line in report.splitlines():
+        if line.startswith(("FAIL", "WARN")):
+            print(line)
+    mood = [line for line in read(folder, "sim.log").splitlines() if "rejected" in line and "received" in line]
+    if mood:
+        say("pai-mood: " + mood[-1].strip() + " (when most were rejected the run was too fast: it doesn't count)")
+    passed, failed, warned = count(report)
+    say(f"{scene}: {passed} PASS, {failed} FAIL, {warned} WARN")
+    say(f"recording: {recording}")
+    say(f"checks: {os.path.join(folder, 'check.log')}")
+    if loaded and failed:
+        say("WARN: " + loaded)
+    if done.returncode != 0 or failed:
+        return 1
+    if passed == 0:
+        raise Failed("the checker said nothing: " + report.strip()[-200:])
+    return 0
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("scene", choices=sorted(SCENES))
+    parser.add_argument("--root", default="~/.lampsim", help="where this run's folder is made (private, short)")
+    parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
+    parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
+    parser.add_argument("--speed", type=float, help="times real time (default: the scene's own, ten at most)")
+    # Timings, for the tests' fast stand-ins and a slow machine.
+    parser.add_argument("--settle", type=float, default=20.0, help=argparse.SUPPRESS)
+    parser.add_argument("--recorder-wait", type=float, default=3.0, help=argparse.SUPPRESS)
+    parser.add_argument("--settle-after", type=float, default=5.0, help=argparse.SUPPRESS)
+    parser.add_argument("--timeout", type=float, default=4 * 3600.0, help=argparse.SUPPRESS)
+    parser.add_argument("--check-with", help=argparse.SUPPRESS)
+    arguments = parser.parse_args(argv)
+    try:
+        return run(arguments)
+    except Failed as why:
+        say(f"FAILED: {why}")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
