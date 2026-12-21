@@ -43,7 +43,7 @@ BUSY_LINES = 2  # in the first live pass of each hour, this many lines are playe
 
 def load_room_sound():
     """hear-m2's room_sound.py beside this file (#11876 c7907855451): plays a line as a case, `busy`, `far` or
-    `real`, and returns the line's own start and end in seconds from the call. Missing, every line plays plain."""
+    `heldout`, and returns the line's own start and end in seconds from the call. Missing, every line plays plain."""
     path = os.path.join(HERE, "room_sound.py")
     if not os.path.exists(path):
         return None
@@ -53,15 +53,16 @@ def load_room_sound():
     return module
 
 
-def plan_cases(ids, number, busy, real):
-    """{line id: case} for one live pass (#11876 c7907629237): `far` on one line in every pass, `real` on one when
-    a set of calls from people who agreed to be played is ready, and `busy` on BUSY_LINES lines when this pass
+def plan_cases(ids, number, busy, heldout):
+    """{line id: case} for one live pass (#11876 c7907629237): `far` on one line in every pass, `heldout` on one
+    when its clips are on this Mac (the kept Hey Lamp set's voices that training never saw: no person's own voice
+    is played in the office, the PM's 17:12 on #12233), and `busy` on BUSY_LINES lines when this pass
     carries the hour's bed of talk. Each turns with the pass number, so every line meets each case in time; no
     line has two."""
     out, n = {}, len(ids)
     if not n:
         return out
-    wanted = [("far", 0)] + ([("real", 2)] if real else []) + ([("busy", 1), ("busy", 3)][:BUSY_LINES] if busy else [])
+    wanted = [("far", 0)] + ([("heldout", 2)] if heldout else []) + ([("busy", 1), ("busy", 3)][:BUSY_LINES] if busy else [])
     for case, shift in wanted:
         for k in range(n):
             line = ids[(number + shift + k) % n]
@@ -528,9 +529,9 @@ def cmd_live(args):
             run_dir = "/var/lib/pai-bench/live-%s" % datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
             try:
                 state = json.loads(lamp.side("state"))
-                # `real` needs a set of calls from people who agreed to be played; none is named yet, so it's off.
+                # `heldout` waits for its clips on this Mac (the held-out voices of the kept set), so it's off.
                 now_ms = time.time() * 1000
-                cases = plan_cases([line["id"] for line in spec], n, busy=room.busy_due(last_busy_ms, now_ms), real=False) \
+                cases = plan_cases([line["id"] for line in spec], n, busy=room.busy_due(last_busy_ms, now_ms), heldout=False) \
                     if room else {}
                 result = round_(lamp, args, state["arm"], n, spec, run_dir, design=design, cases=cases, room=room)
                 if busy_played(result):

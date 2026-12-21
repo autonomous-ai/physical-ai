@@ -605,14 +605,14 @@ class LivePass(unittest.TestCase):
         self.assertEqual((row[-3:-1], len(row)), (["", ""], len(bench.LIVE_HEAD)))
 
     def test_each_pass_plays_some_lines_as_a_case_and_its_row_says_how_each_went(self):
-        # The PM's c7907629237 on #11876: far on one line every pass, busy on two once an hour, real when a set is named.
+        # The PM's c7907629237 on #11876: far on one line every pass, busy on two once an hour, heldout when its clips are here.
         ids = ["time", "light", "reminder", "look", "task"]
-        self.assertEqual(bench.plan_cases(ids, 1, busy=False, real=False), {"light": "far"})
-        self.assertEqual(bench.plan_cases(ids, 2, busy=False, real=False), {"reminder": "far"})  # it turns each pass
-        got = bench.plan_cases(ids, 1, busy=True, real=True)
-        self.assertEqual(got, {"light": "far", "look": "real", "reminder": "busy", "task": "busy"})
-        self.assertEqual(bench.plan_cases(["time"], 3, busy=True, real=True), {"time": "far"})  # never two on a line
-        self.assertEqual(bench.plan_cases([], 1, busy=True, real=True), {})
+        self.assertEqual(bench.plan_cases(ids, 1, busy=False, heldout=False), {"light": "far"})
+        self.assertEqual(bench.plan_cases(ids, 2, busy=False, heldout=False), {"reminder": "far"})  # it turns each pass
+        got = bench.plan_cases(ids, 1, busy=True, heldout=True)
+        self.assertEqual(got, {"light": "far", "look": "heldout", "reminder": "busy", "task": "busy"})
+        self.assertEqual(bench.plan_cases(["time"], 3, busy=True, heldout=True), {"time": "far"})  # never two on a line
+        self.assertEqual(bench.plan_cases([], 1, busy=True, heldout=True), {})
         # each line meets far in time
         self.assertEqual({bench.plan_cases(ids, n, False, False).popitem()[0] for n in range(5)}, set(ids))
 

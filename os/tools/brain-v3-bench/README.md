@@ -92,7 +92,7 @@ Only `did` is done. `live-N.json` keeps the steps as `task_asks` and `task_ended
 **Some lines in each pass are played as a case** (#11876, the PM's c7907629237), by `room_sound.py` beside the bench (hear-m2's) when it's there:
 - `far`: one line in every pass, played quieter, as a call from across the room.
 - `busy`: two lines over a bed of talk, once an hour by `room_sound.busy_due`, since the office is one room for sound.
-- `real`: a person's own call in place of the synthetic one. It stays off until a set from people who agreed to be played is named.
+- `heldout`: a call in one of the kept Hey Lamp set's voices that training never saw, in place of the bench's own voice. No person's own voice is played in the office (the PM's 17:12 on #12233). It stays off until its clips are on the Mac that plays the passes.
 
 Each case turns with the pass number, so every line meets each in time, and no line carries two. `played` keeps each case's line with its own start and end, not the bed's, so the wake counts and the exclusion list read it like any played line. `live.tsv`'s last column, `cases`, gives each case's line: how the voice took it (`NOT CALLED`, `played`, `held`, `cut`), the cut, and the seconds from the line's end to the lamp's first sound. It holds no words. Without `room_sound.py`, every line plays plain and `cases` is empty.
 
