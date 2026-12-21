@@ -23,6 +23,11 @@ Wants=network-online.target
 # A publisher not yet up at start is waited for with the microphones closed, never an exit.
 After=pai-controls.service
 Wants=pai-controls.service
+# pai-gate says gate/senses, without which the voice takes nothing in, and keeps the person's mute the voice asks
+# it on gate/mute (docs/brain-v3-contract.md, 0.29): the voice pulls it up and starts after it, so a gate stopped or
+# left out never leaves a lamp that can't hear without a unit to start (Reviewer 4's P3 on #12198).
+After=pai-gate.service
+Wants=pai-gate.service
 # The waking face (#2848, lampOS/docs/ring-choreography.md, "The waking face"): every start of the voice, at
 # power-on, the app's Restart, an update round or a crash restart, starts it again, so the ring opens like an
 # eye until the voice asks for it. A face still up isn't started twice. It's no part of pai.target, so a

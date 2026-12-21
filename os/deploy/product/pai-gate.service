@@ -8,7 +8,9 @@ Description=lampOS gate (pai-gate)
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=local-fs.target pai-controls.service pai-mood.service
+# Not after pai-mood: the voice starts after the gate and pai-mood after the voice, so that would be a cycle. A
+# mood/state not yet heard is a lamp not asleep, which holds nothing.
+After=local-fs.target pai-controls.service
 StartLimitIntervalSec=600
 StartLimitBurst=5
 

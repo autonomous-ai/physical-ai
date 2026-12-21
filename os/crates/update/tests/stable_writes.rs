@@ -266,7 +266,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("2dbde2617113b06dc349bec7fec7d8cd6455d5ac30b49591a2c3357acd06df81")
         }
         "product/pai-gate.service" => {
-            Some("112949f8750faea1eaea2a1979ffeb10d6ffe51757e94b9904bae8ba3c3890e5")
+            Some("4a54545d5ad5e74c7dd6b0a1e4b270078196d51949e4043c990621eb85c5ae1f")
         }
         "product/pai-attention.service" => {
             Some("e37a3808b9d49e197bb06ecfd8f7159a8a0e929b7b8495f912be1e4582b85541")
@@ -304,9 +304,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // service it names, no path, with its comment, product only.
         // #10529 (#11323's redo) drops PAI_MEMORY_HITS_WITHIN_MS and its
         // comment, product only.
+        // Brain v3 (contract 0.29, Reviewer 4's P3 on #12198): the voice
+        // wants pai-gate and starts after it, product only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "52f793bb96d9905f7f63123a8ba3e1aad0bcc7818f836d022d861b779f0e2e99",
+            "82567a93b296b9df23be0a88d101bbcefe1bf81e339c587342de0b9b69530996",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
