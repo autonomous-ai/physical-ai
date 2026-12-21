@@ -72,16 +72,21 @@ fn start(root: &Path) -> (Running, PathBuf, PathBuf) {
     (running, bus, tools)
 }
 
-/// `line` on `call.sock` in `tools`, its answer line as written.
+/// `line` on `call.sock` in `tools`, its answer line as written. A line past
+/// the socket's bound is answered at the bound and the socket closed while
+/// it is still being written, so a failed write still reads the answer
+/// already sent (Reviewer 1's race on #12219: the write failed, and the
+/// answer was taken for none).
 fn on_socket(tools: &Path, line: &Value) -> Option<String> {
     let mut stream = UnixStream::connect(tools.join("call.sock")).ok()?;
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
-    writeln!(stream, "{line}").ok()?;
+    let _ = writeln!(stream, "{line}");
     let mut answer = String::new();
     BufReader::new(&stream).read_line(&mut answer).ok()?;
-    Some(answer.trim_end().to_owned())
+    let answer = answer.trim_end();
+    (!answer.is_empty()).then(|| answer.to_owned())
 }
 
 /// The voice's caller of `skills/call` at `bus` made, as `make_soon` makes
@@ -112,6 +117,8 @@ fn the_voices_calls_are_answered_on_skills_call_as_on_its_socket() {
     // no run, and a call the socket cuts at its bound: each line's answer,
     // byte for byte.
     let long = "x".repeat(8_200);
+    // The socket's answer to the cut line, kept to compare the bus's cut with.
+    let mut cut = None;
     for line in [
         json!({"op": "call", "name": "no_such_tool", "args": {}, "spoken_ask": false}),
         json!({"op": "run", "skill": "no-such-made", "spoken_ask": true}),
@@ -121,14 +128,13 @@ fn the_voices_calls_are_answered_on_skills_call_as_on_its_socket() {
         let socket = on_socket(&tools, &line).expect("the socket's answer");
         let bus = on_bus(&bus, &line, Duration::from_secs(5)).expect("skills/call's answer");
         assert_eq!(bus.to_string(), socket, "{}", line["op"]);
+        if line["args"]["long"].is_string() {
+            cut = Some(socket);
+        }
     }
     // A call past the bus's 60,000-byte message is the socket's cut line
     // too, in the same words (a Mac's socket may refuse so long a write, so
-    // the cut line's answer above is the socket's).
-    let cut = on_socket(
-        &tools,
-        &json!({"op": "call", "name": "wave", "args": {"long": long}}),
-    );
+    // the cut line's answer above is the socket's, asked once).
     let past = json!({"op": "call", "name": "wave", "args": {"long": "x".repeat(70_000)}});
     let bus_cut = on_bus(&bus, &past, Duration::from_secs(5)).expect("skills/call's answer");
     assert_eq!(Some(bus_cut.to_string()), cut);
