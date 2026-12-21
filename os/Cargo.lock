@@ -3556,21 +3556,6 @@ name = "pai-play"
 version = "0.1.0"
 
 [[package]]
-name = "pai-policy"
-version = "0.1.0"
-dependencies = [
- "httparse",
- "pai-bus",
- "pai-ipc",
- "pai-local-time",
- "pai-msgs",
- "rustls",
- "serde",
- "serde_json",
- "webpki-roots 1.0.9",
-]
-
-[[package]]
 name = "pai-posture"
 version = "0.1.0"
 dependencies = [
@@ -4002,7 +3987,6 @@ dependencies = [
  "pai-model-standin",
  "pai-msgs",
  "pai-near-call",
- "pai-policy",
  "pai-ring",
  "pai-robot-file",
  "pai-schedule",
@@ -4045,7 +4029,6 @@ dependencies = [
  "pai-memory",
  "pai-msgs",
  "pai-observer",
- "pai-policy",
  "pai-same-voice",
  "pai-skills",
  "pai-sound-fixtures",
