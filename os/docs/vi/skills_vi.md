@@ -6631,6 +6631,37 @@ có số và SHA-256, không bao giờ có tên, lời hay tệp của một k�
   "made_voice", "made_app", "made_unknown", "pushed", "other", "store_ids"}`,
   bảng của Store theo SHA-256, tối đa 256 mục; không có SHA-256 của kỹ năng
   tự tạo. Tệp không đọc được thì bắt đầu lại. Kiểm thử: `usage::tests`.
+- **Những gì thư mục trạng thái giữ, đọc cho `pai-cloud`** (#10709,
+  `pai_skills::kept`). pai-cloud không còn đọc `--state-dir`; nó hỏi dịch
+  vụ riêng tư `skills/state` (`pai_msgs/SkillsState`), do `pai-skills`
+  phục vụ chỉ cho `pai-cloud.service` chạy dưới `pai` (ngoài Linux hoặc
+  trong container của đèn ảo thì cả người dùng của chính `pai-skills`,
+  `pai_skills::with_own_user`, như với `skills/run` và `skills/brief`), và
+  unit của pai-cloud không thấy thư mục đó
+  (`InaccessiblePaths=-/var/lib/pai-skills-state`). Ở nơi có người dùng
+  `pai` của đèn, pai-cloud chỉ nhận câu trả lời từ `pai-skills.service`
+  chạy dưới `pai` (`kept::SKILLS_STATE_SERVER`), theo tên kernel đặt; câu
+  trả lời từ bên gửi khác bị bỏ qua. `{"op": "read"}` trả
+  `{"off", "camera", "seen_more"}`, các tên trong từng tệp như `read_names`
+  đọc, mỗi mục là `null` khi tệp đó không đọc được (không có tệp là không
+  có tên nào); `{"op": "runs"}` trả tổng của `runs.json`, `null` khi không
+  đọc được; mọi lời hỏi khác bị từ chối `bad_request`, và câu trả lời quá
+  lớn cho một tin của bus (60.000 byte) bị chính bus từ chối,
+  `reply too large`, báo ngay cho bên hỏi. Trả lời từ thư mục trên một luồng riêng, ở
+  mỗi lần hỏi, không giữ khóa và không đánh thức vòng lặp chính. Trang kỹ
+  năng, Share và trường skills của báo cáo hỏi dịch vụ này (`cloud.md`,
+  "The skills page" và "Skills, counted"); `pai-skills` không trả lời trong
+  một giây (`kept::WAIT`) được coi như tệp không đọc được: `off` trên trang
+  là null, Share nói lúc này không kiểm tra được, và lần đọc của báo cáo
+  không đếm kỹ năng nào là bật hay tắt. Các phần khác vẫn dùng thư mục như
+  trước, theo phán quyết của Lead ngày 21/12 (#10709: việc một người làm
+  phải chạy được cả khi `pai-skills` không chạy): trình quản lý ghi `off`,
+  `on`, `camera` và `seen_more` và xóa số đếm, giọng nói đọc `off`
+  (`voice/src/skill_about.rs`), và bước cài đặt của lamp-update đọc và ghi
+  `on`. Kiểm thử: `kept::tests`, và
+  `skills::tests::what_pai_skills_keeps_is_read_from_its_answer_never_its_folder`
+  cùng `reports::skills::tests::a_reading_with_pai_skills_not_answering_counts_no_skill_on`
+  của pai-cloud.
 - **Người tạo nằm trên thẻ** (`made_skill::Maker`). Khi đóng gói, giọng nói
   ghi `made_by: voice` hoặc `made_by: app` (lời nhờ từ ứng dụng có `from` là
   `local:app:…`) cạnh `made: here` trong `SKILL.md`, bên trong gói, nên
