@@ -1,6 +1,8 @@
 use pai_mood::{
     engine::{Event, EventKind},
-    runtime::{Clock, Config, Counters, Report, Sample, SystemClock, Transport, run, serve},
+    runtime::{
+        Clock, Config, Counters, Output, Report, Sample, SystemClock, Transport, run, serve,
+    },
 };
 use pai_msgs::MoodState;
 use std::{
@@ -137,6 +139,52 @@ fn one_owner_reduces_events_and_publishes_ordered_metadata() {
         assert!(pair[0].stamp.at_us < pair[1].stamp.at_us);
         assert_eq!(pair[0].session_id, pair[1].session_id);
     }
+}
+
+/// Records, for each state, whether `mood/impulses` went with it and how
+/// many impulses it held.
+struct SaysImpulses(Arc<Mutex<Vec<(bool, usize)>>>);
+
+impl Transport for SaysImpulses {
+    fn session_id(&self) -> &str {
+        "1234567890abcdef"
+    }
+    fn poll(&mut self, _: &Counters) -> io::Result<Vec<Event>> {
+        Ok(Vec::new())
+    }
+    fn publish(&mut self, _: &MoodState, _: &Counters) -> io::Result<()> {
+        Ok(())
+    }
+    fn publish_needs(&mut self, out: &Output, _: &Counters) -> io::Result<()> {
+        self.0
+            .lock()
+            .unwrap()
+            .push((out.say_impulses, out.impulses.impulses.len()));
+        Ok(())
+    }
+}
+
+/// The PM's 12:11 (all arrows green): `mood/impulses` goes out with every
+/// state, the empty set while no need stands, so the wire to the choice reads
+/// live at every hour, not only in the hours a need stands.
+#[test]
+fn the_impulses_go_out_with_every_state_empty_while_no_need_stands() {
+    let clock = TestClock::new();
+    let said = Arc::new(Mutex::new(Vec::new()));
+    let report = run(
+        &config(150),
+        clock,
+        SaysImpulses(said.clone()),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .unwrap();
+    assert!(report.published >= 1);
+    let said = said.lock().unwrap();
+    assert!(!said.is_empty());
+    assert!(
+        said.iter().all(|&(says, held)| says && held == 0),
+        "{said:?}"
+    );
 }
 
 #[test]

@@ -789,6 +789,7 @@ fn convert(
         | Input::Joints { stamp, .. }
         | Input::Faces { stamp, .. }
         | Input::Room { stamp, .. }
+        | Input::World { stamp, .. }
         | Input::Light { stamp, .. }
         | Input::Heard { stamp, .. }
         | Input::Said { stamp, .. }

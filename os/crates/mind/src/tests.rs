@@ -2766,6 +2766,83 @@ async fn a_moment_words_each_impulse_by_its_skills_brief() {
     );
 }
 
+/// A desk whose memory answers, and the recalls it was asked: by what id, with what words.
+struct Remembering(Desk, Mutex<Vec<(String, String)>>);
+
+impl Senses for Remembering {
+    fn world(&self) -> Option<Value> {
+        self.0.world()
+    }
+    fn recall(&self, line: &str, words: &str) -> Vec<String> {
+        self.1
+            .lock()
+            .unwrap()
+            .push((line.to_owned(), words.to_owned()));
+        vec!["earlier, heard: back from lunch; said: welcome back".to_owned()]
+    }
+    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
+        self.0.impulses()
+    }
+}
+
+/// A moment asks memory once, as a line does, by its decision's id and with its taken skills and
+/// state facts as words, and what memory recalled reaches the model's call.
+#[tokio::test]
+async fn a_moment_asks_memory_and_the_model_hears_what_it_recalled() {
+    use pai_msgs::ImpulseKind::{Moment, Owed};
+    let mut hello = impulse("welcome-1", "welcome-back", Moment, true);
+    hello.facts.insert(
+        "from".to_owned(),
+        pai_msgs::Fact::State("lunch_break".to_owned()),
+    );
+    let senses = Arc::new(Remembering(
+        Desk(
+            vec![hello, impulse("reminder-1", "reminders", Owed, true)],
+            None,
+        ),
+        Mutex::new(Vec::new()),
+    ));
+    let model = Scripted::new(vec![Turn::says(&["Welcome back. "])]);
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let decision = mind
+        .moment(moment_ask(&["welcome-1", "reminder-1"], 2_000), |_| {})
+        .await;
+    assert_eq!(
+        *senses.1.lock().unwrap(),
+        [(decision.id.clone(), "welcome back lunch break".to_owned())],
+        "one recall, the owed impulse's skill not in it"
+    );
+    let asked = model.asked();
+    assert!(
+        asked[0]
+            .system
+            .contains("earlier, heard: back from lunch; said: welcome back"),
+        "{}",
+        asked[0].system
+    );
+    assert!(decision.said);
+}
+
+/// The words a moment recalls by: skills and states, never numbers or flags.
+#[test]
+fn a_moment_recalls_by_its_skills_and_states() {
+    use pai_msgs::ImpulseKind::Own;
+    let mut drink = impulse("seen-1", "seen_drink", Own, true);
+    drink
+        .facts
+        .insert("cup".to_owned(), pai_msgs::Fact::State("empty".to_owned()));
+    drink
+        .facts
+        .insert("late".to_owned(), pai_msgs::Fact::Flag(true));
+    assert_eq!(moment::recall_words(&[drink]), "seen drink empty");
+    assert_eq!(moment::recall_words(&[]), "");
+}
+
 #[test]
 fn a_brief_is_one_short_line_or_none() {
     assert_eq!(
