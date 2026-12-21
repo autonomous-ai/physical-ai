@@ -133,11 +133,13 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
     let mut heard = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
-    let asked = minds_words("d-1", minds_claim("skill", 10_000_000), 3_000_000);
+    // One line at a time across this whole process (`SPEAKING`): in the full suite these lines
+    // can wait behind other tests', so the windows and waits are wide (21 Dec).
+    let asked = minds_words("d-1", minds_claim("skill", 25_000_000), 20_000_000);
     let goal = mind.goal("d-1-s1", &asked, Duration::from_secs(3)).unwrap();
     assert!(goal.is_ok(), "{goal:?}");
     let line: SaidLine = heard
-        .recv(Duration::from_secs(3))
+        .recv(Duration::from_secs(25))
         .unwrap()
         .unwrap()
         .parse()
@@ -147,7 +149,7 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
         (LineBy::Skill, Some("d-1-s1"))
     );
     let outcome: RobotOutcome = outcomes
-        .recv(Duration::from_secs(10))
+        .recv(Duration::from_secs(30))
         .unwrap()
         .unwrap()
         .parse()
@@ -171,7 +173,7 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
             .is_ok()
     );
     let outcome: RobotOutcome = outcomes
-        .recv(Duration::from_secs(3))
+        .recv(Duration::from_secs(25))
         .unwrap()
         .unwrap()
         .parse()
@@ -245,11 +247,15 @@ fn the_minds_say_on_the_hosts_clock_is_taken_while_the_voice_speaks_on_a_scenes(
                 })
         })
         .unwrap();
-    let asked = minds_words("d-9", minds_claim("skill", 10_000_000), 3_000_000);
+    // The stand-in voice says one line at a time across this whole process (`SPEAKING`), so in
+    // the full suite this line can wait behind other tests' lines: its start window and the wait
+    // for it are wide (1 run in 4 on 8x5090, 3 in 12 here at 3 s, 21 Dec). What it tests is the
+    // two clocks, not how soon.
+    let asked = minds_words("d-9", minds_claim("skill", 25_000_000), 20_000_000);
     let goal = mind.goal("d-9-s1", &asked, Duration::from_secs(3)).unwrap();
     assert!(goal.is_ok(), "{goal:?}");
     let line: SaidLine = heard
-        .recv(Duration::from_secs(3))
+        .recv(Duration::from_secs(25))
         .unwrap()
         .expect("said on the scene's clock")
         .parse()
