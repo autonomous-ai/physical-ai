@@ -152,7 +152,7 @@ By these rules, whichever program draws the ring:
 - **A face lapses.** The ring shows one only from a `voice/progress` at most 250 ms old, so a voice that stopped never leaves a listening face lit.
 - **At rest,** the highest `light/request` that holds shows, the newest claim among equals, and the person's `light/command` once none does. The person's own light wins over every request below `person` that began before it.
 - **An outcome for each ask with an `id`.** A `light/request` with one ends with exactly one `robot/outcome` whose `ask` is it, with its `cause`. One without is told as today, on `light/reached` and `light/outranked`.
-- **Renewing a light** differs from "Renewing a claim" below, because this is a topic and not a call: the same source asks again with the same `id` and a later `until_us`, and it is still one ask. Another `id` from that source is a new ask, and the one before it ends.
+- **Renewing a light** differs from "Renewing a claim" below, because this is a topic and not a call: the same source asks again with the same `id` and a later `until_us`, and it is still one ask. Another `id` from that source is a new ask, and the one before it ends `cut`, `by` that same source.
 - **The mute light** comes before all of these, from `gate/senses`' `why` ("A person's mute, and what the senses may take").
 
 ## What the choice decides, and what it does not

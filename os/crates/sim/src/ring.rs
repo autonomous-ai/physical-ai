@@ -870,8 +870,7 @@ mod tests {
     #[test]
     fn what_pai_light_settled_is_drawn_until_it_is_stale() {
         let (mut ring, mut asks, clock, root) = asked("show");
-        let until = pai_ipc::monotonic_us() / 1_000 + 20_000;
-        asks.publish_json(1, &claim_of("skill:a", "red", until, &clock))
+        asks.publish_json(1, &claim_of("skill:a", "red", 20_000, &clock))
             .unwrap();
         let mut show = Bus::new(&root)
             .unwrap()
@@ -882,7 +881,7 @@ mod tests {
             &LightShow {
                 person: None,
                 person_at_ms: None,
-                request: Some(claim_of("skill:b", "blue", until, &clock)),
+                request: Some(claim_of("skill:b", "blue", 20_000, &clock)),
                 taken_at_us: Some(1),
             },
         )
