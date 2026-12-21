@@ -2885,6 +2885,16 @@ pub struct WorkerBoots {
 /// provider worker's flags; this route uses the thread's file and the
 /// tools (the memory among them), and has no use yet for the rest. With
 /// `route.only_voice` (`--only-voice`) it is the lamp's only voice.
+/// When a turn's memory searches end ([`crate::remember::turn_hits_told`],
+/// #10529): `set`, the instant its turn set on its one clock from the words
+/// (`CUE_AFTER`, [`crate::tools::recall_wait_set`]), even one already
+/// passed when the search's work began (a busy blocking pool: let go at
+/// once, told as memory slow, Reviewer 4 on #11323); with none set (a
+/// chat's early words, a look's turn), `first_round` from `started`.
+fn turn_searches_until(set: Option<Instant>, started: Instant, first_round: Duration) -> Instant {
+    set.unwrap_or(started + first_round)
+}
+
 pub fn serve(
     channels: WorkerChannels,
     boots: WorkerBoots,
@@ -4017,9 +4027,25 @@ pub fn serve(
     // The owner's app-paired computers' daily notes counts (C157,
     // `PAI_SERVICE_RECORDS_SDK=on`): a thread of its own; off, nothing.
     crate::service_records::sdk_counts::start();
+    // A lamp the backend places in mainland China waits longer for a first
+    // round (#6414); read once at the worker's start.
+    let in_china =
+        crate::second_provider::in_china(crate::second_provider::region_from_file().as_deref());
+    // A turn's memory searches and a don't-know's end on the memory's answer
+    // or at the instant the turn set on its one clock from the words,
+    // whichever comes first (#10529, the Lead's ruling (b) as corrected,
+    // `tools::recall_wait`): `CUE_AFTER` for the searches, round 1's own end
+    // for a don't-know in it. One let go there is told as memory slow, so the
+    // model calls `recall`. A search with no such instant (a chat's early
+    // words, a look's turn, a don't-know after a tool's round, whose round
+    // has no begin bound) ends by the first-round bound from its start.
+    let first_round = crate::second_provider::begin_limits(in_china).0;
+    let until = move |request: u64, started: Instant| {
+        crate::tools::recall_wait(request).unwrap_or(started + first_round)
+    };
     // What memory holds that may fit a spoken turn's words (#2176 row 5c,
     // `PAI_SECOND_MEMORY_HITS=on`, Days only, on in the product since the
-    // memory owner's call of 4 Nov): searched within `HITS_WITHIN` and told
+    // memory owner's call of 4 Nov): searched by `until`, and told
     // as notes, never as sources. With each turn's own scope, the
     // face seen speaking it first, else the known face in view with no face
     // seen speaking it, else the room's (`hits_whose_by`): never the sticky
@@ -4064,6 +4090,11 @@ pub fn serve(
                     heard,
                     now_unix_ms,
                     crate::local_time::system(),
+                    turn_searches_until(
+                        crate::tools::recall_wait_set(request),
+                        started,
+                        first_round,
+                    ),
                 );
                 // What was told, counted, never said (#2510 take 1 c).
                 eprintln!(
@@ -4096,8 +4127,8 @@ pub fn serve(
     // A reply that opens with a don't-know on a line about the person
     // (`PAI_MEMORY_DONT_KNOW_RECALLS`, task C57, Days only): their own kept
     // things that share the line's words, read as memory's hits read them
-    // and within the same bound (with `PAI_MEMORY_HITS_TOLD`, the reply's
-    // first sentence held up to 120 ms: 60 kept + 60 their own search, no
+    // and by the same instant (`until`, the turn's one clock, #10529;
+    // with `PAI_MEMORY_HITS_TOLD`, the kept list and their own search, no
     // room's, #9390), only when the request's own scope names a
     // person ([`dont_know_whose`]). Never the room's, and never by the face
     // in view alone.
@@ -4123,6 +4154,7 @@ pub fn serve(
                     heard,
                     now_unix_ms,
                     crate::local_time::system(),
+                    until(request, started),
                 );
                 // Counts only, never the words, and not added to the hits'
                 // per-path turn counts (#2510 take 1 c).
@@ -4969,10 +5001,6 @@ pub fn serve(
         );
     }
     engine = engine.waiting_longer_for_looks(look_waits_longer);
-    // A lamp the backend places in mainland China waits longer for a first
-    // round (#6414); read once at the worker's start.
-    let in_china =
-        crate::second_provider::in_china(crate::second_provider::region_from_file().as_deref());
     if in_china {
         let (spoken, after_cue) = crate::second_provider::begin_limits(true);
         eprintln!(
@@ -14387,6 +14415,29 @@ mod route_checks;
 
 #[cfg(test)]
 mod tests {
+    /// Reviewer 4 on #11323: a turn's memory search whose work begins only
+    /// after the turn's instant has passed (the blocking pool busy) ends at
+    /// that instant, so it is let go at once, never given a fresh first
+    /// round from its late start; with no instant set (a chat's early
+    /// words), the first round from its start.
+    #[test]
+    fn a_turns_search_begun_late_keeps_the_turns_end() {
+        use std::time::{Duration, Instant};
+        let first_round = Duration::from_secs(3);
+        let passed = Instant::now()
+            .checked_sub(Duration::from_millis(50))
+            .unwrap();
+        let started = Instant::now();
+        assert_eq!(
+            super::turn_searches_until(Some(passed), started, first_round),
+            passed
+        );
+        assert_eq!(
+            super::turn_searches_until(None, started, first_round),
+            started + first_round
+        );
+    }
+
     /// #8772 (lamp-74ff, 26 Nov, a doubling game): after "Twenty-four. Your
     /// turn." the owner's "Sixty four." was held as stray words. With
     /// `PAI_SHORT_REPLIES_CARRY` it carries; off, as before; a stop over the

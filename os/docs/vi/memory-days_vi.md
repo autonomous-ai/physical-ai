@@ -455,15 +455,20 @@ Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ ké
 trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn vì nó chạy
 trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt về sau
 (`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
-nào. Thời gian kéo tính vào giới hạn của lượt cho lần tìm đó,
-`remember::hits_within()` (60 ms trừ khi có `PAI_MEMORY_HITS_WITHIN_MS`): với
-`PAI_MEMORY_HITS_TOLD` là giới hạn riêng tính từ lúc nó bắt đầu (#9633); lần
-tìm trả lời quá giới hạn đó bị bỏ cả, lượt đó không kể dòng nào của người đó, chỉ những điều
-đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên điều không được kể chưa chắc
-là không có, hãy gọi recall (`remember::HITS_SLOW_NOTE`, #11006); trước đây mô
-hình không được báo gì và có thể hiểu lần bị cắt là "không tìm thấy". Lần cắt
-riêng của phần tìm theo nghĩa (`PAI_MEMORY_HITS_MEANING_MS`, 250 ms) vẫn trả
-các kết quả theo từ, nên không phải câu trả lời rỗng, và giữ nguyên. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
+nào. Từ #10529, các lần tìm của một lượt kết thúc khi ký ức trả lời hoặc
+tại `CUE_AFTER` (1,5 s) trên đồng hồ duy nhất của lượt tính từ lời nói, trong
+3 s của vòng 1 khi không có tiếng chờ, không có giới hạn riêng (trước đó lần
+tìm bị cắt ở `remember::hits_within()`, 60 ms trong mã và 400 ms trong unit
+sản phẩm, `PAI_MEMORY_HITS_WITHIN_MS`, còn phần tìm theo nghĩa ở 250 ms,
+`PAI_MEMORY_HITS_MEANING_MS`). Thời gian kéo cộng vào lúc chờ của lượt trong
+mốc đó. Lần tìm chưa trả lời đến lúc đó bị bỏ: lượt đó không kể dòng nào của
+người đó, chỉ những điều đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên
+điều không được kể chưa chắc là không có, hãy gọi recall
+(`remember::HITS_SLOW_NOTE`, #11006); danh sách đã nhớ bị bỏ một mình cũng
+báo vậy. Vòng 1 giữ phần còn lại của cùng đồng hồ (đến 8,5 s khi có tiếng chờ,
+tiếng chờ phát một lần ở 1,5 s trong lúc tìm; đến 3 s khi không có). Trường
+hợp xấu nhất, ký ức không trả lời, tốn 1,5 s, và mô hình được bảo gọi recall
+trong thời gian còn lại. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
 dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms; p90 trên đèn từ dòng
 nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật hai công tắc đó:
 hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy trong `recall`
@@ -1681,7 +1686,7 @@ hỏi (không bao giờ với một câu được mang vào cuộc trò chuyện
 `PAI_CONVERSATION_CARRIES`, vì một vị khách ngoài khung hình trông cũng như
 vậy; một số cụm như «I can't tell you», «nothing about» chỉ tính khi có từ phù
 hợp theo sau), những điều đã giữ của người đó
-được tìm ngay (tối đa bằng giới hạn tìm nhanh: 400 ms trong sản phẩm, 60 ms khi không đặt); có tìm thấy thì lời không biết không được nói và
+được tìm ngay (tối đa đến hết vòng 1 trên đồng hồ của lượt, #10529; sau một vòng có công cụ thì giới hạn vòng đầu tính từ lúc bắt đầu tìm; lần tìm bị bỏ ở đó được báo là ký ức tìm chậm); có tìm thấy thì lời không biết không được nói và
 mô hình được hỏi lại một lần với chúng. Chỉ người của chính yêu cầu, không bao
 giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../memory.md),
 "A don't-know recalls first".
@@ -1690,7 +1695,7 @@ Với `PAI_MEMORY_DONT_KNOW_RECALL_TOOL=on` (tắt nếu không đặt, #9390): 
 cách tìm nhanh theo từ không thấy gì, đèn chạy một lần chính `recall` mà công
 cụ `recall` dùng, cho cùng người đó, theo cùng quy tắc, trong giới hạn riêng
 300 ms (`DONT_KNOW_RECALL_WITHIN`; `PAI_MEMORY_DONT_KNOW_WITHIN_MS` đặt lại được, 20 đến
-1.000 ms hoặc `hits` để theo giới hạn của cách tìm nhanh; tách khỏi giới hạn của cách tìm nhanh, 400 ms trong sản phẩm, 60 ms khi không đặt, chỉ dùng
+1.000 ms, đọc bởi `dont_know::recall_within_from`; hàm đọc `recall_within` không có nơi gọi và đã bỏ cùng #10529; tách khỏi mốc của cách tìm nhanh, chỉ dùng
 khi cách tìm nhanh không thấy gì). Chỉ những điều của chính người đó được báo, không bao giờ của căn
 phòng; có thì mô hình được hỏi lại một lần với chúng, không có (hoặc hết giờ)
 thì lời giữ lại được nói như cũ. Kiểm tra trên đèn: bộ kit corpus của trí nhớ.
@@ -2987,14 +2992,16 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   recall. Lần `unknown_op` đầu tiên (một trí nhớ cũ hơn) được nói một lần và
   `semantic` không được hỏi nữa. Gợi ý mỗi lượt (`PAI_SECOND_MEMORY_HITS`)
   không bao giờ hỏi nó: một câu hỏi mất p90 ~179 ms trên một đèn (7/12), quá
-  `HITS_WITHIN` 60 ms của chúng (mặc định trong mã; sản phẩm đặt 400 ms, và gợi ý
-  vẫn không bao giờ hỏi nó). Khi tắt, mọi yêu cầu như trước.
-- **Gợi ý một lượt, có giới hạn (`PAI_MEMORY_HITS_MEANING`, #9771; unit
+  giới hạn 60 ms của lượt khi đó. Khi tắt, mọi yêu cầu như trước.
+- **Gợi ý một lượt, gộp (`PAI_MEMORY_HITS_MEANING`, #9771; unit
   pai-voice của sản phẩm có đặt, #9388).**
   Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
-  biết trong gợi ý một lượt gửi thêm `"fused":true` và `"meaning_within_ms":N`
-  (`PAI_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài ra 250); lần tìm của căn
-  phòng thì không. Khi
+  biết trong gợi ý một lượt gửi thêm `"fused":true`; lần tìm của căn phòng
+  thì không. Từ #10529 nó không gửi `"meaning_within_ms"` (trước đó
+  `PAI_MEMORY_HITS_MEANING_MS`, 250 ms): phần tìm theo nghĩa được chờ trọn
+  vẹn, và các lần tìm của lượt kết thúc tại `CUE_AFTER` trên đồng hồ của lượt
+  (ở trên). Trí nhớ vẫn nhận `"meaning_within_ms":N` từ một giọng nói cũ hơn,
+  như sau. Khi
   recall fused cũng chạy ở đây, lần tìm xếp theo từ, theo nghĩa
   và theo tên cùng nhau, nhưng chỉ chờ nhúng câu hỏi tối đa N ms
   (`Semantic::find_within`; backend local nhúng trên một luồng riêng). Quá
@@ -3009,8 +3016,8 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   the sentence meaning question của giọng nói).** Một `search` gộp có
   thể gửi `"meaning_query":"…"`: danh sách theo nghĩa được hỏi bằng chữ đó
   thay cho `query` (`Wider::meaning_query`, `Days::search_wider_more`); danh
-  sách theo từ và theo tên vẫn đọc `query`, và giới hạn (`meaning_within_ms`)
-  giữ nguyên. Không có, để trống hoặc không gộp thì dùng `query` như trước.
+  sách theo từ và theo tên vẫn đọc `query`, và giới hạn (`meaning_within_ms`,
+  từ một giọng nói cũ hơn) giữ nguyên. Không có, để trống hoặc không gộp thì dùng `query` như trước.
   Một trí nhớ cũ hơn từ chối trường này (`bad_request`,
   `deny_unknown_fields`); khi đó giọng nói gửi lại lần tìm một lần nữa không
   có nó.
