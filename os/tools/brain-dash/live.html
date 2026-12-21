@@ -1368,6 +1368,8 @@ function linkState(){
   else if (c.state === "down"){
     const left = c.retry_at ? Math.max(0, Math.round((c.retry_at - Date.now()) / 1000)) : 0;
     dot = "red"; txt = `Lamp unreachable · retry in ${left}s`; pill = "Lamp unreachable · showing the last picture";
+  } else if (c.state === "locked"){
+    dot = "orange"; txt = "Waiting: the lamp is in use"; pill = "The lamp is in use · showing the last picture";
   } else if (fresh){ dot = "green"; txt = `Live · ${new Date(full.lamp.t).toLocaleTimeString()}`; }
   else if (c.state === "live" && full && !full.restored){ dot = "orange"; txt = `No word for ${fmtAge(age)}`; pill = `No word from the lamp for ${fmtAge(age)}`; }
   else { dot = "orange"; txt = "Connecting…"; pill = full ? "Connecting · showing the last picture" : ""; }
@@ -1384,6 +1386,7 @@ function renderConn(){
   if (!model){
     const c = (snap && snap.conn) || {};
     if (!streamUp) showNote("Reconnecting…", "The dashboard's server is restarting or stopped; this page tries again every second.");
+    else if (c.state === "locked") showNote("Someone is using the lamp.", "It is held under lamp-lock.sh (a test may be measuring it), so this view waits and asks again every minute.");
     else if (c.state === "down") showNote("The lamp can't be reached right now.", (c.error || "") + " It tries again by itself.");
     else showNote("Connecting to the lamp…", "One read-only SSH session; the first picture comes in about two seconds.");
   } else hideNote();

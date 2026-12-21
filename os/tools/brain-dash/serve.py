@@ -45,6 +45,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 HOST_ADDR = "127.0.0.1"
 LOOP_PY = os.path.join(HERE, "lamp_loop.py")
+LAMP_LOCK = os.path.join(os.path.dirname(HERE), "lamp-lock.sh")
+LOCK_WAIT_S = 60        # while another holds the lamp, ask again this often
 FILTER_PY = os.path.join(HERE, "journal_filter.py")
 RELOADED = ("collect.py", "turns.py")
 GRACE_S = 60            # the session outlives the last watching page by this long
@@ -59,6 +61,8 @@ STATE = None            # this lamp's folder of kept files (--state)
 REPLAY = None           # --replay FILE: lines recorded from lamp_loop.py, played again (a test, no lamp)
 LAMP = None
 SSH = None              # the ssh command, as a list, the host last
+BESIDE_LOCK = False     # --beside-the-lock: watch even while another holds the lamp
+PORT = 8770
 _redact = []            # strings never written to a log or a page (the lamp's host as ssh is given it)
 
 
@@ -98,6 +102,23 @@ def ssh_argv(lamp, given=None, env=None):
     host = argv[-1]
     _redact.extend([host, host.split("@")[-1]])
     return argv
+
+
+def lock_state(lamp):
+    """lamp-lock.sh's answer for the lamp: "free", "held" or "unknown" (it could not ask). Who holds it is not
+    kept: it is the lock's business, not the page's."""
+    try:
+        rc = subprocess.run(["bash", LAMP_LOCK, lamp, "status"], capture_output=True, timeout=60).returncode
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    return {0: "free", 1: "held"}.get(rc, "unknown")
+
+
+def private_folder(path):
+    """The state folder and its files are this user's only: they say when a person talked to the lamp."""
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    os.chmod(path, 0o700)
+    os.umask(0o077)
 
 
 def now_ms():
@@ -207,6 +228,7 @@ class Hub:
             snap = self.snapshot
         if not snap or not snap.get("topics"):
             return
+        snap = {k: v for k, v in snap.items() if k != "turns"}   # when a person talked to the lamp stays in memory
         self.saved_at = time.time()
         try:
             with open(path + ".tmp", "w") as f:
@@ -335,6 +357,17 @@ class Hub:
                         self.cond.wait(timeout=5)
                 if self.stopping:
                     break
+            # A shared lamp is taken in turns (os/docs/joining.md, "Sharing a lamp"): while another holds it, a
+            # test may be measuring, and this listener beside it would change what it measures. Wait.
+            lock = "free" if BESIDE_LOCK else lock_state(LAMP)
+            if lock == "held":
+                log("the lamp is held under lamp-lock.sh: waiting")
+                self.set_conn("locked", retry_at=now_ms() + LOCK_WAIT_S * 1000)
+                with self.cond:
+                    self.cond.wait(timeout=LOCK_WAIT_S)
+                continue
+            if lock == "unknown":
+                log("lamp-lock.sh could not ask the lamp; connecting anyway (the session says if the lamp is down)")
             self.conn["attempt"] = self.conn.get("attempt", 0) + 1
             self.set_conn("connecting")
             log("connecting (attempt %d)" % self.conn["attempt"])
@@ -454,6 +487,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        # Only this computer's own names: a page on another site can't reach this server by a name of its own
+        # that resolves to 127.0.0.1 (DNS rebinding).
+        if self.headers.get("Host") not in ("127.0.0.1:%d" % PORT, "localhost:%d" % PORT):
+            self.send_body(403, "text/plain", b"only http://127.0.0.1:%d/ or http://localhost:%d/" % (PORT, PORT))
+            return
         path = self.path.split("?", 1)[0]
         if path in ("/", "", "/live.html"):
             with open(os.path.join(HERE, "live.html"), "rb") as f:
@@ -518,13 +556,15 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def main(argv=None):
-    global STATE, REPLAY, LAMP, SSH, HUB, collect
+    global STATE, REPLAY, LAMP, SSH, HUB, collect, BESIDE_LOCK, PORT
     ap = argparse.ArgumentParser(description="Brain v3's live dashboard for one lamp (see the top of this file).")
-    ap.add_argument("--lamp", help="the lamp, e.g. lamp-0c4e")
+    ap.add_argument("--lamp", help="the lamp, e.g. lamp-XXXX")
     ap.add_argument("--port", type=int, default=8770)
     ap.add_argument("--state", help="this lamp's kept files (default ~/.cache/brain-dash/<lamp>)")
     ap.add_argument("--ssh", help="the whole ssh command to the lamp, its last word the host "
                                   "(default: PAI_SSH, PAI_SSH_OPTS, PAI_USER and <lamp>.local, as lamp-lock.sh)")
+    ap.add_argument("--beside-the-lock", action="store_true",
+                    help="watch even while another holds the lamp under lamp-lock.sh (only where the PM said so)")
     ap.add_argument("--replay", help="play recorded lamp lines again (a test of the pages; no lamp, no files)")
     args = ap.parse_args(argv)
     if args.replay:
@@ -535,8 +575,9 @@ def main(argv=None):
             ap.error("--lamp lamp-XXXX is needed (a lamp's name: lamp- and letters or digits)")
         LAMP = args.lamp
         SSH = ssh_argv(LAMP, args.ssh)
+    BESIDE_LOCK, PORT = args.beside_the_lock, args.port
     STATE = os.path.abspath(os.path.expanduser(args.state or os.path.join("~/.cache/brain-dash", LAMP)))
-    os.makedirs(STATE, exist_ok=True)
+    private_folder(STATE)
     os.environ["BRAIN_DASH_STATE"] = STATE
     sys.path.insert(0, HERE)
     collect = importlib.import_module("collect")

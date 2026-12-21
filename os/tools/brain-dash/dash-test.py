@@ -5,9 +5,12 @@ no word can reach the page.
 
     python3 -B -I dash-test.py
 """
+import http.client
 import os
 import re
 import sys
+import tempfile
+import threading
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -208,23 +211,68 @@ class MindJournal(unittest.TestCase):
 
 class Reaching(unittest.TestCase):
     def test_lamp_locks_settings(self):
-        argv = serve.ssh_argv("lamp-0c4e", env={})
+        argv = serve.ssh_argv("lamp-XXXX", env={})
         self.assertEqual(argv[0], "ssh")
         self.assertIn("BatchMode=yes", argv)
-        self.assertEqual(argv[-1], "orangepi@lamp-0c4e.local")
-        argv = serve.ssh_argv("lamp-0c4e", env={"PAI_SSH": "ssh -q", "PAI_SSH_OPTS": "-J gate", "PAI_USER": "pi"})
-        self.assertEqual(argv, ["ssh", "-q", "-J", "gate", "pi@lamp-0c4e.local"])
+        self.assertEqual(argv[-1], "orangepi@lamp-XXXX.local")
+        argv = serve.ssh_argv("lamp-XXXX", env={"PAI_SSH": "ssh -q", "PAI_SSH_OPTS": "-J gate", "PAI_USER": "pi"})
+        self.assertEqual(argv, ["ssh", "-q", "-J", "gate", "pi@lamp-XXXX.local"])
 
     def test_a_whole_command(self):
-        self.assertEqual(serve.ssh_argv("lamp-0c4e", "ssh -i key me@host"), ["ssh", "-i", "key", "me@host"])
+        self.assertEqual(serve.ssh_argv("lamp-XXXX", "ssh -i key me@host"), ["ssh", "-i", "key", "me@host"])
 
     def test_the_host_never_reaches_a_page_or_a_log(self):
-        serve.ssh_argv("lamp-0c4e", "ssh me@10.9.8.7")
-        self.assertNotIn("10.9.8.7", serve.redact("ssh: connect to host 10.9.8.7 port 22: timed out"))
+        serve.ssh_argv("lamp-XXXX", "ssh me@192.0.2.7")
+        self.assertNotIn("192.0.2.7", serve.redact("ssh: connect to host 192.0.2.7 port 22: timed out"))
 
     def test_the_remote_command_leaves_the_voice_alone(self):
         cmd = serve.remote_command()
         self.assertIn("sudo -n -u pai /usr/bin/python3 -u - --exclude voice/ --exclude mic2/", cmd)
+
+
+    def test_the_lock_decides(self):
+        with tempfile.TemporaryDirectory() as d:
+            lock = os.path.join(d, "lamp-lock.sh")
+            old = serve.LAMP_LOCK
+            serve.LAMP_LOCK = lock
+            try:
+                for rc, state in ((0, "free"), (1, "held"), (3, "unknown")):
+                    with open(lock, "w") as f:
+                        f.write("exit %d\n" % rc)
+                    self.assertEqual(serve.lock_state("lamp-XXXX"), state)
+            finally:
+                serve.LAMP_LOCK = old
+
+
+class Serving(unittest.TestCase):
+    def test_only_the_loopback_names(self):
+        server = serve.Server(("127.0.0.1", 0), serve.Handler)
+        serve.PORT = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            for host, code in (("127.0.0.1:%d" % serve.PORT, 404), ("localhost:%d" % serve.PORT, 404),
+                               ("rebound.example:%d" % serve.PORT, 403), ("127.0.0.1:1", 403)):
+                c = http.client.HTTPConnection("127.0.0.1", serve.PORT, timeout=5)
+                c.request("GET", "/nothing", headers={"Host": host})
+                self.assertEqual(c.getresponse().status, code, host)
+                c.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_the_turns_rows_are_never_saved(self):
+        with tempfile.TemporaryDirectory() as d:
+            hub = serve.Hub.__new__(serve.Hub)
+            hub.cond, hub.saved_at = threading.Condition(), 0
+            hub.snapshot = {"topics": [1], "turns": {"lines": [{"at": 1}]}}
+            old = serve.STATE, serve.REPLAY
+            serve.STATE, serve.REPLAY = d, None
+            try:
+                hub.save_last(force=True)
+            finally:
+                serve.STATE, serve.REPLAY = old
+            with open(os.path.join(d, "last.json")) as f:
+                self.assertNotIn("turns", f.read())
 
 
 if __name__ == "__main__":

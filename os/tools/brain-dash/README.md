@@ -14,7 +14,16 @@ host), `PAI_USER` (default `orangepi`) and the host `<lamp>.local`. Or give the 
 Python 3 only, nothing to install, here or on the lamp. Stop it with Ctrl-C.
 
 Its kept files (the design as data, the last picture, and which program was seen sending which topic) go in
-`--state`, by default `~/.cache/brain-dash/<lamp>`, with its log, `serve.log`. `--port` changes the port.
+`--state`, by default `~/.cache/brain-dash/<lamp>`, with its log, `serve.log`: a folder only you can read
+(`0700`, its files `0600`). The Turns rows are never saved there: they say when a person talked to the lamp, so
+they stay in the server's memory, and after a restart the Turns view starts empty. `--port` changes the port.
+The server answers only to `127.0.0.1:<port>` and `localhost:<port>`.
+
+**A shared lamp is taken in turns** (`os/docs/joining.md`, "Sharing a lamp"). Before each session the server asks
+`lamp-lock.sh <lamp> status`, and while another holds the lamp it does not connect: a test may be measuring,
+and this view is a listener on the lamp's bus, not a pure reader (see [What leaves the lamp](#what-leaves-the-lamp)).
+The page says the lamp is in use, and the server asks again every minute. `--beside-the-lock` watches anyway:
+only where the PM said a lamp may be watched during its tests.
 
 **It reads the lamp only while watched**: the SSH session runs while a page is open and visible, and ends 60 s
 after the last one closes or hides. With nobody watching, nothing runs on the lamp.
@@ -92,7 +101,10 @@ start the server again.
 
 ## What leaves the lamp
 
-One SSH session; nothing is installed on the lamp, and nothing is written but the listener's sockets.
+One SSH session; nothing is installed on the lamp, and nothing is written but the listener's sockets. It is a
+**listener, not a pure reader**: it puts one subscriber socket on each topic some program already listens to, as
+`pai-bus tap` does, so a latency measured beside it is measured with it there. It publishes nothing and changes
+no unit.
 
 - **`lamp_loop.py`**, sent on standard input, as the `pai` user (`sudo -n -u pai`):
   - every 2 s, the bus's structure (topic folders, publisher entries and their drop counts, subscriber sockets,
