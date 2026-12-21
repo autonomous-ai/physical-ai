@@ -193,7 +193,6 @@ fn line(body: &Value, unit: &str) -> Result<Request, &'static str> {
     match request.words {
         Words::Note(_)
         | Words::Text(_)
-        | Words::Quoted(_)
         | Words::Agent { .. }
         | Words::Made(_)
         | Words::Exact(_) => Ok(request),
