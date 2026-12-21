@@ -272,7 +272,16 @@ impl Services for Script {
         assert!(self.agent_route);
         let words = vec![Message::user(line.words)];
         self.asked.lock().unwrap().push(words);
-        stream::iter(self.chats.lock().unwrap().pop_front().unwrap()).boxed()
+        let events = self.chats.lock().unwrap().pop_front().unwrap();
+        let delay = self.first_event_after;
+        stream::once(async move {
+            if let Some(delay) = delay {
+                tokio::time::sleep(delay).await;
+            }
+        })
+        .filter_map(|()| async { None })
+        .chain(stream::iter(events))
+        .boxed()
     }
 
     fn agent_route(&self) -> bool {
@@ -19010,6 +19019,166 @@ async fn a_round_cut_by_a_wordless_line_is_answered_from_itself_in_its_place() {
     }
     assert_eq!(script.asked.lock().unwrap().len(), 1, "no round of its own");
     assert_eq!(said.concat(), "It's ten.");
+}
+
+/// The words request 2's turn says, until its turn ends.
+async fn said_by(engine: &mut Engine, request: u64) -> Vec<String> {
+    let mut said = Vec::new();
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(3), engine.next())
+            .await
+            .expect("the line's turn ends");
+        match event {
+            ProviderOutput::Transcript {
+                request: Some(of),
+                text,
+                ..
+            } if of == request && !text.is_empty() => said.push(text),
+            ProviderOutput::TurnComplete { request: of, .. }
+            | ProviderOutput::TurnFailed { request: of, .. }
+                if of == request =>
+            {
+                break;
+            }
+            _ => {}
+        }
+    }
+    said
+}
+
+/// The engine's turns run until the agent was asked `asked` times.
+async fn until_the_agent_asked(engine: &mut Engine, script: &Script, asked: usize) {
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while script.asked.lock().unwrap().len() < asked {
+        assert!(std::time::Instant::now() < until, "the agent is asked");
+        let _ = tokio::time::timeout(Duration::from_millis(10), engine.next()).await;
+    }
+}
+
+/// The main test lamp, 21 Dec 09:50 to 10:40: 11 of 74 answers were dropped
+/// before a sound for a next line of room sound with no words. The agent's
+/// answer, asked and not back yet, is read on past the newer line's start,
+/// and that line, ending with no words, says it in its place: the agent
+/// asked once, never again (it already did what the answer says).
+#[tokio::test]
+async fn an_agents_answer_cut_by_a_wordless_line_before_a_sound_is_said_in_its_place() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            [
+                Ok("Set a timer for five minutes.".to_owned()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new([vec![text("Your timer is set."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(Duration::from_millis(300)),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    // A sound with no words takes the turn before the answer is back.
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    assert_eq!(said_by(&mut engine, 2).await.concat(), "Your timer is set.");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
+/// Scholes's P2-a on #12151 (pass 29's "look": 250 dropping 249): a newer
+/// line with words that is held back, as not said to the lamp, says the
+/// kept answer in its place once it is judged, the agent asked once; a held
+/// line that says stop or never mind lets it go.
+#[tokio::test]
+async fn an_agents_answer_cut_by_a_line_held_back_is_said_in_its_place_unless_it_says_stop() {
+    for (words, kept) in [
+        ("Did you see the game last night?", true),
+        ("Never mind.", false),
+    ] {
+        let script = Arc::new(Script {
+            agent_route: true,
+            heard: Mutex::new(
+                [
+                    Ok("Take a look at my desk.".to_owned()),
+                    Ok(words.to_owned()),
+                ]
+                .into(),
+            ),
+            chats: Mutex::new([vec![text("It looks tidy."), Ok(ChatEvent::Done)]].into()),
+            first_event_after: Some(Duration::from_millis(300)),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        // Request 2 is someone in the room, not talking to the lamp.
+        let mut engine = engine.heeding(Arc::new(|request, _, _, _, _| {
+            (request == 2).then_some("not said to the lamp")
+        }));
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        until_the_agent_asked(&mut engine, &script, 1).await;
+        engine.submit(start(2));
+        engine.retire_through(1);
+        engine.submit(audio(2, 1));
+        engine.submit(end(2));
+        let said = said_by(&mut engine, 2).await.concat();
+        assert_eq!(said, if kept { "It looks tidy." } else { "" }, "{words}");
+        assert_eq!(script.asked.lock().unwrap().len(), 1, "{words}");
+        assert!(
+            engine.shared.kept_answer.lock().unwrap().is_none(),
+            "{words}"
+        );
+    }
+}
+
+/// A newer line with words of its own lets the kept answer go: its own
+/// answer is said, never the older one's (barge-in, as built).
+#[tokio::test]
+async fn an_agents_answer_cut_by_a_line_with_words_is_let_go() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            [
+                Ok("Set a timer for five minutes.".to_owned()),
+                Ok("No, ten.".to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![text("Five minutes, set."), Ok(ChatEvent::Done)],
+                vec![text("Ten minutes, set."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        first_event_after: Some(Duration::from_millis(300)),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    assert_eq!(said_by(&mut engine, 2).await.concat(), "Ten minutes, set.");
+    assert_eq!(script.asked.lock().unwrap().len(), 2);
+    // Request 1's answer is let go: only request 2's own may be kept.
+    assert!(
+        engine
+            .shared
+            .kept_answer
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_none_or(|kept| kept.request() == 2)
+    );
 }
 
 /// #1712, item 4 (follows on): a line begun soon after the lamp's

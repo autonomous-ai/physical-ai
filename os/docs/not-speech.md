@@ -643,6 +643,36 @@ one is chosen) and kept in the thread as the lamp's:
   yet played whole are said"). This is not the retired
   `PAI_CUT_IN_WORDLESS_RESUMES` (#10529): no bridge line, no counted run,
   no model asked to go on, only the words the route already sent.
+  An answer from the agent (the mind) that no sound of had reached the
+  speaker is not lost to such a line either. A newer line's start takes the
+  turn before it is known to have words, and it used to hang up on the
+  agent, which then wrote its answer into a closed line (the main test lamp,
+  21 Dec 09:50 to 10:40: 11 of 74 answers dropped for a next line of room
+  sound). Now the agent's
+  answer is read in a task of its own and kept past that start: when the
+  very next line is not answered, as it ends with no words (none on the way
+  either) or is judged held back with words (someone in the room, not
+  talking to the lamp: pass 29's "look", 250 dropping 249), that line says
+  the answer in its place once it is judged, piece by piece as it comes,
+  within 20 s of its asking, and the agent is never asked again (it already
+  did what its answer says: a timer it set is not set twice). A held line
+  that says stop or never mind lets it go. A line the voice answers lets it
+  go too, and is answered as before; the mind asks none of the old answer's
+  acts meanwhile, as it waits on any newer line still under way and on the
+  voice's verdict on it (`hearing/turn`, `voice/turn`, contract 0.20,
+  [mind.md](mind.md) "A newer line under way holds the acts"), so a person
+  who says it again gets one timer, not two. So does a stop, a forget, or
+  any of the answer having been heard: then the agent hears its answer cut
+  at the newer line's start, as before; nothing saves an answer partly
+  played. A turn that stopped reading its answer before any cut (held back
+  after a camera revoke, or its speech failed) leaves nothing to be said
+  later: the answer is marked stopped and its reading ends. One that sends
+  nothing for 20 s while said in a line's place ends there
+  (`kept_round::KeptAnswer`, `agent_reply::say_kept`; the journal: "a line
+  not answered began before request N's answer from the agent was heard:
+  that answer, read on past it, is said in its place"). It decides nothing
+  about which lines are heard. A line cut before its ask reached the agent
+  at all has nothing kept.
 - **Words on the way** (#4938, lamp-06c1, 3 Nov 02:34): a "Stop Lamp." over
   a story committed on 760 ms of speech, and speech to text's final came
   back with no words, so it was asked the wordless question (then "Did
