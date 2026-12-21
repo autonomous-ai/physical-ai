@@ -219,8 +219,9 @@ pub struct Mind {
     newest: AtomicU64,
     /// The newest moment: an older one still running says nothing more.
     moments: AtomicU64,
-    /// The newest line's turn whose words were a plain no or stop ([`tasks::plain_no`]): an
-    /// older answer it superseded asks none of the acts its words promised.
+    /// The newest line's turn whose words took back the answer before it ([`repair::takes_back`]:
+    /// a no, a stop, "not", "wait", "actually"): an older answer it superseded asks none of the
+    /// acts its words promised.
     said_no: AtomicU64,
     /// The decisions whose words went out lately: the next line is told of one the person cut
     /// in on (`repair`).
@@ -358,7 +359,7 @@ impl Mind {
     /// line, from either door, stops this one at its next piece; a closed `out` stops it too.
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        if tasks::plain_no(&line.words) {
+        if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
         }
         let id = new_id("d");
@@ -652,7 +653,7 @@ impl Mind {
         let mut awaited = Vec::new();
         for (at, call) in calls.iter().enumerate() {
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
-            // line said no or stop.
+            // line took them back.
             let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
             let not_asked = if !promised && answer.out.is_closed() {
                 Some(rules::why::CUT)
@@ -960,8 +961,8 @@ struct Answer {
     /// Visible words reached the door: the person heard what the answer was doing.
     heard: bool,
     /// Superseded once its words were heard: it reads the model's round to its end and asks the
-    /// acts it called, which its words promised ([`PROMISED_WITHIN`]), unless a newer line was a
-    /// plain no; and it says no more.
+    /// acts it called, which its words promised ([`PROMISED_WITHIN`]), unless a newer line took
+    /// it back ([`repair::takes_back`]); and it says no more.
     stopped: Option<&'static str>,
 }
 

@@ -3907,32 +3907,36 @@ async fn a_cut_answer_asks_no_act_after_it() {
     assert!(stage.asked().is_empty());
 }
 
-/// A newer line that says no or stop supersedes the answer: what its words promised is not asked.
+/// A newer line that takes the answer back supersedes it: what its words promised is not asked.
+/// A plain no, and the corrections `tasks::plain_no` doesn't count as one (Reviewer 1's P2).
 #[tokio::test]
-async fn an_answer_superseded_by_a_stop_asks_nothing_it_promised() {
-    let (mind, _, _, stage) = acting(
-        vec![
-            Turn::says(&["Sure, a nod. ", " "])
-                .every(Duration::from_millis(300))
-                .calling("move", json!({"move": "nod"})),
-            Turn::says(&["Okay."]),
-        ],
-        Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))),
-    );
-    let (tx, mut rx) = mpsc::channel(16);
-    let older = tokio::spawn({
-        let mind = mind.clone();
-        async move { mind.hear(line("l-185", "give me a nod"), tx).await }
-    });
-    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
-    hear(&mind, line("l-186", "no, stop")).await;
-    let older = tokio::time::timeout(Duration::from_secs(5), older)
-        .await
-        .expect("the older answer ends")
-        .unwrap();
-    assert_eq!(older.ended, quiet::SUPERSEDED);
-    assert!(older.decision.acts.is_empty());
-    assert!(stage.asked().is_empty());
+async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
+    for correction in ["no, stop", "No, not that.", "Wait, no.", "Not now."] {
+        assert!(!tasks::plain_no(correction) || correction == "no, stop");
+        let (mind, _, _, stage) = acting(
+            vec![
+                Turn::says(&["Sure, a nod. ", " "])
+                    .every(Duration::from_millis(300))
+                    .calling("move", json!({"move": "nod"})),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))),
+        );
+        let (tx, mut rx) = mpsc::channel(16);
+        let older = tokio::spawn({
+            let mind = mind.clone();
+            async move { mind.hear(line("l-185", "give me a nod"), tx).await }
+        });
+        assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+        hear(&mind, line("l-186", correction)).await;
+        let older = tokio::time::timeout(Duration::from_secs(5), older)
+            .await
+            .expect("the older answer ends")
+            .unwrap();
+        assert_eq!(older.ended, quiet::SUPERSEDED, "{correction}");
+        assert!(older.decision.acts.is_empty(), "{correction}");
+        assert!(stage.asked().is_empty(), "{correction}");
+    }
 }
 
 /// Superseded before any words were heard: nothing was promised, and nothing is asked.

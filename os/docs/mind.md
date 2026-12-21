@@ -79,8 +79,9 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 1. The line comes on either door. A newer line from either door stops an older answer at its next
    piece. One whose words were already heard reads the rest of its model's round, at most 3 s
    (`PROMISED_WITHIN`), and asks the acts it called, since its words promised them. It says
-   nothing more and asks no second round. A newer line that is a plain no or stop
-   (`tasks::plain_no`) leaves those acts unasked.
+   nothing more and asks no second round. A newer line that takes it back leaves those acts unasked:
+   any no word, or "not", "wait", "actually", "instead" or "hold" (`repair::takes_back`, looser
+   than a task's plain no, so "No, not that." counts).
 2. The world view, memory's recall and the settings on offer are read together.
 3. The model is asked with the persona, the moment and what memory recalled, and the acts it may
    ask.
@@ -117,7 +118,7 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 
 - **A stop ends the acts too.** Once the answer is cut (the voice hung up: a person talked over the
   lamp, said stop, touched it), no act is asked. Nor is one once a newer line came, unless the
-  answer's words were heard first and the newer line isn't a plain no or stop: then the acts those
+  answer's words were heard first and the newer line doesn't take it back: then the acts those
   words promised are asked (step 1).
 - **The gate's hold.** Each act is asked of the gate as a person's (`GateHold::holds` with
   `person` and its output), read again before each act. Every act in answer to a line is the
