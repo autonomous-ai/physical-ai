@@ -39,6 +39,7 @@
 //! [`gestures`] judges a raised hand from them, said on `humans/gestures`;
 //! never a picture.
 pub mod activity;
+pub mod angles;
 pub mod asd;
 pub mod away;
 pub mod blendshapes;

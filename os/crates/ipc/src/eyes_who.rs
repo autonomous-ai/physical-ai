@@ -245,6 +245,51 @@ pub(crate) fn ask_at(
     keep: Option<&dyn Fn() -> bool>,
     servers: Option<&'static [pai_bus::Writer]>,
 ) -> io::Result<Value> {
+    ask_attached_at(
+        root,
+        (service, type_name),
+        source,
+        body,
+        within,
+        keep,
+        servers,
+        None,
+    )
+    .map(|(answer, _)| answer)
+}
+
+/// One ask of the eyes' who service whose answer may carry an attachment
+/// of at most `most` bytes (a face photo's preview at setup,
+/// `PAI_FACE_ANGLES`): the answer and the attachment's bytes, if one came.
+pub fn ask_attached(
+    root: &Path,
+    source: &str,
+    body: &Value,
+    most: usize,
+    within: Duration,
+) -> io::Result<pai_bus::service::Attached> {
+    ask_attached_at(
+        root,
+        (WHO_SERVICE, WHO_TYPE),
+        source,
+        body,
+        within,
+        None,
+        None,
+        Some(most),
+    )
+}
+
+fn ask_attached_at(
+    root: &Path,
+    (service, type_name): (&'static str, &'static str),
+    source: &str,
+    body: &Value,
+    within: Duration,
+    keep: Option<&dyn Fn() -> bool>,
+    servers: Option<&'static [pai_bus::Writer]>,
+    most: Option<usize>,
+) -> io::Result<pai_bus::service::Attached> {
     let deadline = Instant::now()
         .checked_add(within)
         .ok_or(io::ErrorKind::InvalidInput)?;
@@ -253,9 +298,14 @@ pub(crate) fn ask_at(
     let kept: &mut Kept = &mut held.kept;
     let client = made(kept, root, (service, type_name), source, servers)?;
     let left = deadline.saturating_duration_since(Instant::now());
-    let answer = match keep {
-        Some(keep) => client.call_while(&call_id(), body, left, keep),
-        None => client.call(&call_id(), body, left),
+    let answer = match (keep, most) {
+        (_, Some(most)) => client.call_attached(&call_id(), body, None, most, left),
+        (Some(keep), None) => client
+            .call_while(&call_id(), body, left, keep)
+            .map(|answer| (answer, None)),
+        (None, None) => client
+            .call(&call_id(), body, left)
+            .map(|answer| (answer, None)),
     };
     // A client whose reply socket may be gone is made again next time. No
     // server there (`NotConnected`) says nothing of it: kept, so a service

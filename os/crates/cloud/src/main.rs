@@ -347,7 +347,9 @@ fn main() -> ExitCode {
         photos: pai_cloud::photos::Place::from_environment(who_bus.clone()),
         // The faces it knows, and removing one (#2192): where the eyes can be
         // asked, on the bus.
-        faces: pai_cloud::faces::Eyes::from_environment(who_bus),
+        faces: pai_cloud::faces::Eyes::from_environment(who_bus.clone()),
+        // The face photos at setup, chosen in the app: only with PAI_FACE_ANGLES=on.
+        face_photos: pai_cloud::face_capture::Photos::from_environment(who_bus),
         // The lamp's timers and reminders for the app (#2195), on the bus
         // with one (#10152).
         schedule: pai_cloud::schedule::from_environment_on(schedule_bus.as_ref()),
@@ -446,6 +448,7 @@ fn main() -> ExitCode {
         changes: None,
         photos: None,
         faces: None,
+        face_photos: None,
         schedule: None,
         update_page: false,
         update_checks: Default::default(),
