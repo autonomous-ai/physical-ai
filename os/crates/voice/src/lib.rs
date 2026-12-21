@@ -150,6 +150,7 @@ pub mod mic_holder;
 pub mod misheard_hum;
 pub mod nightly;
 pub mod nightly_prompt;
+pub(crate) mod once;
 pub mod owner_link;
 pub mod owner_place;
 pub mod owner_voice;
@@ -189,10 +190,10 @@ pub(crate) mod peer_stop;
 pub mod physical_privacy;
 #[cfg(unix)]
 mod playback;
-pub mod policy_holds;
 pub mod privacy;
 pub mod privacy_bus;
 pub mod privacy_gap;
+pub mod schedule_holds;
 pub mod slide_wiring;
 // Built everywhere for its worker flags (#8696, `ring_arguments`), which the
 // muted wait names on every target; the writer itself runs on Linux.

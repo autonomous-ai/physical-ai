@@ -95,47 +95,6 @@ async fn a_forget_discards_the_current_round_on_success_or_uncertain_failure() {
 }
 
 #[tokio::test]
-async fn a_policy_hold_after_a_forget_still_ends_the_turn() {
-    let script = Arc::new(Script {
-        heard: Mutex::new([Ok("Forget that, then set a timer.".into())].into()),
-        chats: Mutex::new(
-            [vec![
-                Ok(ChatEvent::ToolCalls(vec![
-                    call("erase", "forget", json!({})),
-                    call("held", "set_timer", json!({"minutes": 2})),
-                ])),
-                Ok(ChatEvent::Done),
-            ]]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    let (engine, calls, _) = scripted(script.clone());
-    let mut engine = engine
-        .announcing(false)
-        .holding_for_the_policy(Arc::new(|_, name| {
-            Box::pin(async move {
-                if name == "set_timer" {
-                    Policed::Held
-                } else {
-                    Policed::Run
-                }
-            })
-        }));
-    engine.submit(start(72));
-    engine.submit(audio(72, 1));
-    engine.submit(end(72));
-    let labels = turn(&mut engine).await;
-    assert!(
-        labels.iter().all(|label| !label.starts_with("said:")),
-        "{labels:?}"
-    );
-    assert_eq!(script.asked.lock().unwrap().len(), 1);
-    assert_eq!(calls.lock().unwrap().len(), 1);
-    assert_eq!(calls.lock().unwrap()[0].0, "forget");
-}
-
-#[tokio::test]
 async fn a_partial_forget_reports_cleanup_steps_to_the_next_model_request() {
     let question = "Forget everything about me.";
     let script = Arc::new(Script {

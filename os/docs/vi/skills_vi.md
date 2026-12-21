@@ -5768,7 +5768,7 @@ chối khi cài.
    (`tools::starts_said`, theo `SAID_TO_YOU` trong thẻ của nó; không bao
    giờ là câu hỏi về một kỹ năng), bị giữ như một lời gọi mà quy tắc giữ
    (`Engine::holding_said_starts`): không chạy, và mô hình được báo là chưa
-   làm (`policy_holds::HELD`); nó vẫn có thể trả lời bằng lời. Một câu được
+   làm (`schedule_holds::HELD`); nó vẫn có thể trả lời bằng lời. Một câu được
    cho qua vì dấu hiệu riêng của nó (tên của đèn, khuôn mặt quay về đèn,
    trả lời tin của đèn) không bị giữ, nên "Lamp, I'm
    busy." từ bên kia phòng vẫn bắt đầu nó. Chỉ dựa trên cấu trúc: không từ
@@ -7158,7 +7158,7 @@ camera, so I can't take photos…" với `calls=none`.
   `use_skill` với `skill` là hàm của nó khi `PAI_USE_SKILL` bật, nếu
   không thì chính hàm đó, không đối số, mang id `skill_named::CALL_ID`.
   Nó đi qua đúng đường gọi của vòng, như lệnh gọi vòng 1 của model: lệnh
-  giữ của quy tắc; lệnh giữ của **Policy** (`PAI_POLICY_HOLDS_ACTIONS`)
+  giữ của quy tắc; lệnh giữ của **Policy** cũ (`PAI_POLICY_HOLDS_ACTIONS`, đã bỏ)
   cho lượt nói, khi giữ thì lượt kết thúc ở trạng thái giữ, không chạy gì
   và không hỏi chat nào; thời gian ân hạn của quãng ngừng
   (`PAI_ENDPOINT_PAUSE_JOIN`); bộ chạy của lượt, bản ghi âm kỹ năng đưa
