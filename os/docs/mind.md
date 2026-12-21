@@ -30,6 +30,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only. A person's stand (`set_pose`: stand up tall, back to normal, lower, sit) is the Pose skill, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15) | `{id, cause, claim, skill, args}` |
 | `memory/remember` (private) | `pai-memory` | something the person asked it to keep | `{op: remember, at_unix_ms, text}` |
 | `memory/recall` (private) | `pai-memory` | above | |
+| `search/ask` (private, `pai-search.service`'s replies only) | `pai-search` (voice-removals-b's, #11876 21 Dec 12:21) | `web_search`, which the model may call on a line for what it can't know itself (the weather, the news, a score): a read, not an act, so no act joins the decision and no outcome is waited for. At most 1.8 s; the model is told at most 3 results, each 500 characters, or a short code (`late`, `unavailable`, `failed`, `nothing_found`, `no_query`) and words that. Never an agent's task. The query is never logged | `{query}` (at most 256 characters); answered `{results: [{title, url, text}]}`. The mind's side of the rows until the contract's own land (`search.rs`) |
 | `voice/say` (private action) | `pai-voice` | a moment's words, each piece an ask the voice ends with one `robot/outcome` naming the decision | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: now + 3 s, cause: the decision's id, claim}` (claim at `skill`, the lamp's own line at an opening; its `clock_id` is the kernel's boot id, or `host` where there is none, as on a Mac: the real voice refuses that one, `claim_other_clock`, and only the virtual lamp's stand-in voice takes it) |
 | the fast model | the relay | one round to answer and act, one more to word what the acts came to | see "The model" |
 
@@ -134,8 +135,8 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
   it (the socket in `/proc/net/tcp`, the process holding it, its cgroup). A caller inside any other
   systemd service gets a 403. So does a caller in no service (a login session) where systemd runs
   the host, as on a lamp. It is taken only where no systemd runs (the simulator's container, a
-  developer's machine) or with `--login-callers`, which the simulator and a test on a systemd
-  host pass and the lamp's unit never does. `mind/hear`, `mind/words` and `mind/moment` take their units by the bus's writer lists.
+  developer's machine) or with `--login-callers`, which a test on a systemd host
+  passes and the lamp's unit never does. `mind/hear`, `mind/words` and `mind/moment` take their units by the bus's writer lists.
 - **No words leave it but the answer.** The decision, the journal and every topic carry ids,
   codes, counts and times only. A model's failure is logged by the client's short code.
 - **Every id is new across restarts** (contract 0.2): `<kind>-<start tag>-<n>`, the start tag the
@@ -185,8 +186,8 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 ## Not yet
 
 - `memory/ahead` in the call (waits for memory to confirm the line's person at hand-over) and `world/doing` (waits for #11858; on the lamp only).
-- The voice's set address is still the chat door. It goes once `bus:mind/hear` is proven on a lamp, and
-  once the virtual lamp's container has a way in: there the bus takes the voice's service alone.
+- The voice's set address is still the chat door. It goes once `bus:mind/hear` is proven on a lamp: both of
+  the virtual lamp's voices, real and stand-in, already ask this way.
 - `mind/thread` (memory's side of the talk), and `repair` decisions: one of the mind's own when a
   cut-in leaves no words in a quiet room (test 120). Where the words were cut isn't told: the
   voice doesn't say it on `robot/outcome`.

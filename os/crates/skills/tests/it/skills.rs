@@ -11762,6 +11762,20 @@ fn faces(engine: &mut Engine, at_ms: u64, faces: &str) {
     );
 }
 
+/// The world view's people in view and, of them, turned to the lamp
+/// (`world/state`), with the rest of its fields as nothing.
+fn world(engine: &mut Engine, at_ms: u64, in_view: u8, facing: u8) {
+    engine.observe(
+        "world/state",
+        at_ms * 1_000,
+        format!(
+            r#"{{"people_in_view":{in_view},"known_in_view":0,"facing_lamp":{facing},"someone_talking":false,"talking_to":"unknown","voices_recent":0,"conversation_open":false,"window_left_ms":0,"tasks_running":0,"privacy":"open","muted":false,"quiet_hours":false,"room":"unknown","at_ms":{at_ms},"seq":1}}"#
+        )
+        .as_bytes(),
+        None,
+    );
+}
+
 fn heard(engine: &mut Engine, at_ms: u64, text: &str) {
     engine.observe(
         "voice/heard",
@@ -11799,6 +11813,7 @@ fn a_skill_rests_until_the_morning_after_runs_nobody_noticed() {
         if let Some(unix_ms) = clock {
             engine.clock(420, 0, unix_ms);
         }
+        assert!(engine.topics().contains(&"world/state".to_owned()));
         assert!(engine.topics().contains(&"humans/faces/tracked".to_owned()));
         assert!(engine.topics().contains(&"voice/heard".to_owned()));
         for (at, ran) in [(0, 1), (21, 1), (42, 0)] {
@@ -11876,33 +11891,46 @@ fn with_the_policy_asked_only_a_run_made_can_be_ignored() {
 /// again, by a face turned to the lamp, the face moved across or down,
 /// nearer or farther, a word, or nobody left in view as its while ends:
 /// each alone keeps a skill resting after one from resting; nothing of it
-/// rests it.
+/// rests it. Turned and gone are read from the one picture (`world/state`);
+/// the eyes' own faces tell only the move, as the world view holds no
+/// face's place.
 #[test]
 fn a_run_noticed_by_a_look_a_move_a_word_or_leaving_is_not_ignored() {
     let dir = tempfile::tempdir().unwrap();
     for how in [
-        "nothing", "turned", "across", "down", "nearer", "farther", "a word", "gone",
+        "nothing",
+        "turned",
+        "across",
+        "down",
+        "nearer",
+        "farther",
+        "a word",
+        "gone",
+        "turned, the eyes only",
+        "gone, the eyes only",
     ] {
         let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)], true);
         faces(&mut engine, 0, &seated(false));
         assert_eq!(stuffy(&mut engine, 0).len(), 1, "{how}");
         faces(&mut engine, 4_000, &seated(false));
         match how {
-            "turned" => faces(&mut engine, 5_000, &seated(true)),
+            "turned" => world(&mut engine, 5_000, 1, 1),
+            "turned, the eyes only" => faces(&mut engine, 5_000, &seated(true)),
+            "gone, the eyes only" => faces(&mut engine, 9_000, NOBODY),
             "across" => faces(&mut engine, 5_000, &desk_face(0.6, 0.3, 0.2, false)),
             "down" => faces(&mut engine, 5_000, &desk_face(0.4, 0.5, 0.2, false)),
             "nearer" => faces(&mut engine, 5_000, &desk_face(0.4, 0.25, 0.3, false)),
             "farther" => faces(&mut engine, 5_000, &desk_face(0.4, 0.35, 0.14, false)),
             "a word" => heard(&mut engine, 5_000, "not now"),
-            "gone" => faces(&mut engine, 9_000, NOBODY),
+            "gone" => world(&mut engine, 9_000, 0, 0),
             _ => {}
         }
         // After its while, nothing counts: someone turning to it then.
         engine.tick(10_001_000);
-        faces(&mut engine, 10_500, &seated(true));
+        world(&mut engine, 10_500, 1, 1);
         assert_eq!(
             engine.resting_until("sip", 11_000_000).is_some(),
-            how == "nothing",
+            how == "nothing" || how.ends_with("the eyes only"),
             "{how}"
         );
     }
@@ -11910,7 +11938,7 @@ fn a_run_noticed_by_a_look_a_move_a_word_or_leaving_is_not_ignored() {
     let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)], true);
     faces(&mut engine, 0, &seated(false));
     stuffy(&mut engine, 0);
-    faces(&mut engine, 10_500, &seated(true));
+    world(&mut engine, 10_500, 1, 1);
     assert!(engine.resting_until("sip", 11_000_000).is_some());
 }
 
