@@ -17,7 +17,6 @@ fn checked(on: bool) -> Options {
         sounds_checked: on,
         ask_unclear: false,
         name_in_passing_ignored: false,
-        cut_in_told: false,
         scoped_session: false,
         misheard_hum: false,
         policy_holds: None,

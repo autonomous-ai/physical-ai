@@ -324,9 +324,6 @@ pub struct Files {
     /// Whether "the lamp" said in passing is no call
     /// (`--name-in-passing-ignored`, #829).
     pub name_in_passing_ignored: bool,
-    /// Whether a spoken cut-in over the lamp's answer is told to the model
-    /// (`--cut-in-told`, `PAI_CUT_IN_TOLD`, [`crate::cut_in_told`], #828).
-    pub cut_in_told: bool,
     /// Whether a stop said over the lamp's answer is answered with one fixed
     /// line, not asked of the model (`--spoken-stop-ends`,
     /// `PAI_SPOKEN_STOP_ENDS`, [`crate::spoken_stop`], #3985).
@@ -507,7 +504,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (follows_run, flags) = crate::policy_holds::take_follows(flags);
     let (staff_note, flags) = crate::staff_note::take(flags);
     let (provider_patience, flags) = crate::config::take_patience(flags);
-    let (cut_in_told, flags) = crate::cut_in_told::take(flags);
     let (spoken_stop_ends, flags) = crate::spoken_stop::take(flags);
     let (misheard_hum, flags) = crate::misheard_hum::take(flags);
     let (holding_answer, flags) = crate::holding_answer::take(flags);
@@ -560,7 +556,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         follows_run,
         staff_note,
         provider_patience,
-        cut_in_told,
         spoken_stop_ends,
         misheard_hum,
         holding_answer,
@@ -1638,8 +1633,6 @@ pub(crate) struct Options {
     /// "The lamp" said in passing is no call for the rule
     /// ([`crate::attention::called_by_name`], #829).
     pub(crate) name_in_passing_ignored: bool,
-    /// A spoken cut-in over the lamp's answer is told ([`crate::cut_in_told`]).
-    pub(crate) cut_in_told: bool,
     /// A line goes only into its admitted person's session ([`crate::scoped_session`]).
     pub(crate) scoped_session: bool,
     /// A misheard cut-in's next request is told so ([`crate::misheard_hum`]).
@@ -1700,7 +1693,6 @@ impl Options {
             sounds_checked: false,
             ask_unclear: false,
             name_in_passing_ignored: false,
-            cut_in_told: false,
             scoped_session: false,
             misheard_hum: false,
             policy_holds: None,
@@ -2032,7 +2024,6 @@ pub async fn run_with_continuation(
         ask_unclear: files.attention && files.ask_unclear,
         name_in_passing_ignored: files.attention && files.name_in_passing_ignored,
         follows_run: files.policy_holds && files.follows_run,
-        cut_in_told: files.cut_in_told,
         scoped_session: files.scoped_session,
         misheard_hum: files.attention && files.ask_unclear && files.misheard_hum,
         policy_holds: match (files.policy_holds, &files.bus_root) {
@@ -2127,7 +2118,6 @@ async fn serve_with_visual<C: Connect>(
     intake.handoff.tolerate_outage = typed;
     intake.handoff.wait_for_room = options.wait_for_room;
     intake.handoff.reminders.enabled = options.tools.schedule_speak;
-    intake.handoff.cut_in_told = options.cut_in_told;
     intake.handoff.scoped_session = options.scoped_session;
     intake.handoff.misheard_hum = options.misheard_hum;
     // The same-voice check (#829), only beside the rule that plays only for
@@ -2642,21 +2632,6 @@ async fn serve_with_visual<C: Connect>(
                         ),
                         Err(error) => eprintln!(
                             "pai-voice provider: request {}: the model could not be told the person stopped it: {error}",
-                            request.get()
-                        ),
-                    }
-                }
-                // A spoken cut-in over the lamp's answer: the model is told
-                // it was cut off, so it answers what was said rather than
-                // go on (#828, the first builder at 03:15 on 19 October).
-                if let Some(request) = intake.handoff.take_cut_in() {
-                    match add_note(&provider, &mut intake.handoff.noted, request, crate::cut_in_told::NOTE) {
-                        Ok(()) => eprintln!(
-                            "pai-voice provider: request {}: the model is told the person cut in over it",
-                            request.get()
-                        ),
-                        Err(error) => eprintln!(
-                            "pai-voice provider: request {}: the model could not be told the person cut in over it: {error}",
                             request.get()
                         ),
                     }
@@ -5622,11 +5597,6 @@ struct InputHandoff {
     /// The first request after a hand or the head stopped the lamp, until
     /// the model has been told so ([`STOPPED_NOTE`]).
     after_stop: Option<RequestId>,
-    /// Whether a spoken cut-in over the lamp's answer is told
-    /// ([`crate::cut_in_told`]), and the request that made one, until the
-    /// model has been told so.
-    cut_in_told: bool,
-    cut_in: Option<RequestId>,
     /// A line goes only into its admitted person's session
     /// ([`crate::scoped_session`]).
     scoped_session: bool,
@@ -5811,15 +5781,6 @@ impl InputHandoff {
         // Local revocation is synchronous and independent of provider queue
         // capacity, even when a refused input has already been retired.
         input.discard(RequestId::new(request).expect("validated reminder request"));
-    }
-
-    /// The open request that cut in over the lamp's answer, once: the
-    /// model is to be told so beside what it hears ([`crate::cut_in_told`]).
-    fn take_cut_in(&mut self) -> Option<RequestId> {
-        let request = self.cut_in.take()?;
-        self.visual_turn()
-            .filter(|turn| turn.request == request)
-            .map(|_| request)
     }
 
     /// The open request that is the first after a misheard cut-in's "hm?",
@@ -6262,10 +6223,6 @@ impl InputHandoff {
                 self.spoken_privacy = Some((request.get(), expected.get(), generation));
                 self.spoken_audio_accepted = false;
                 self.after_stop = after_stop.then_some(request);
-                // Begun over the lamp's audible answer, and not the first
-                // after a stop, which is told that instead (#828).
-                self.cut_in =
-                    (self.cut_in_told && over_the_lamps_voice && !after_stop).then_some(request);
                 // The first request begun after a misheard cut-in was held,
                 // soon enough to be the answer to it (#828).
                 self.misheard = self
@@ -10794,7 +10751,6 @@ pub(crate) mod tests {
             sounds_checked: false,
             ask_unclear: false,
             name_in_passing_ignored: false,
-            cut_in_told: false,
             scoped_session: false,
             misheard_hum: false,
             policy_holds: None,
@@ -10831,7 +10787,6 @@ pub(crate) mod tests {
                 sounds_checked: false,
                 ask_unclear: false,
                 name_in_passing_ignored: false,
-                cut_in_told: false,
                 scoped_session: false,
                 misheard_hum: false,
                 policy_holds: None,
@@ -11529,72 +11484,6 @@ pub(crate) mod tests {
         rig.stop().await;
     }
 
-    /// #828, the first builder at 03:15 on 19 October: with
-    /// `PAI_CUT_IN_TOLD`, a request begun over the lamp's audible answer is
-    /// told beside it that it cut in, so the model answers it rather than go
-    /// on with what it was saying ("Okay, okay, that is enough." was
-    /// answered with the story again). Not without the switch, not over a
-    /// reply in hand that made no sound, and the first request after a stop
-    /// is told the stop instead.
-    #[tokio::test]
-    async fn with_the_switch_a_cut_in_over_the_lamps_answer_is_told_so() {
-        let over_the_voice = StartSays {
-            over_the_lamp: true,
-            over_the_lamps_voice: true,
-            ..StartSays::default()
-        };
-        for (switch, says, expected) in [
-            (true, over_the_voice, vec![crate::cut_in_told::NOTE]),
-            (false, over_the_voice, vec![]),
-            (
-                true,
-                StartSays {
-                    over_the_lamp: true,
-                    ..StartSays::default()
-                },
-                vec![],
-            ),
-            (
-                true,
-                StartSays {
-                    after_stop: true,
-                    ..over_the_voice
-                },
-                vec![STOPPED_NOTE],
-            ),
-        ] {
-            let mut options = Options::reporting(Reporting::Typed);
-            options.cut_in_told = switch;
-            let mut rig = LiveRig::start_with(quick_policy(), options);
-            let mut dial = rig.ready().await;
-            let request = rig.speak_as(&mut dial, false, false, says).await;
-            let owner = rig.snapshot.owner().unwrap();
-            rig.owner.input_ended(real_time(), owner).unwrap();
-            rig.publish();
-            rig.parent
-                .data
-                .send(ProviderInput::End {
-                    request,
-                    privacy_generation: rig.snapshot.microphone_generation(),
-                    sound: false,
-                    cut_in: false,
-                })
-                .unwrap();
-            let mut told = Vec::new();
-            loop {
-                let message = rig.service_message(&mut dial).await;
-                if let Some(text) = message["realtimeInput"]["text"].as_str() {
-                    told.push(text.to_owned());
-                }
-                if message["realtimeInput"].get("activityEnd").is_some() {
-                    break;
-                }
-            }
-            assert_eq!(told, expected, "switch {switch}");
-            rig.stop().await;
-        }
-    }
-
     /// #829, the first builder at 09:01 on 17 October: a request begun
     /// soon after the lamp's words finished, as its Start says
     /// (follows on), is told with its End that it may follow on,
@@ -11863,7 +11752,6 @@ pub(crate) mod tests {
                 sounds_checked: false,
                 ask_unclear: false,
                 name_in_passing_ignored: false,
-                cut_in_told: false,
                 scoped_session: false,
                 misheard_hum: false,
                 policy_holds: None,
@@ -15445,7 +15333,6 @@ pub(crate) mod tests {
                     sounds_checked: false,
                     ask_unclear: false,
                     name_in_passing_ignored: false,
-                    cut_in_told: false,
                     scoped_session: false,
                     misheard_hum: false,
                     policy_holds: None,
@@ -15520,7 +15407,6 @@ pub(crate) mod tests {
                     sounds_checked: false,
                     ask_unclear: false,
                     name_in_passing_ignored: ignored,
-                    cut_in_told: false,
                     scoped_session: false,
                     misheard_hum: false,
                     policy_holds: None,

@@ -37,16 +37,9 @@ fn the_holding_flag_is_opt_in_and_parsed_after_the_cut_in_flag() {
             .1
             .holding_answer
     );
-    let combined = vec![crate::cut_in_told::FLAG.to_owned(), flag.clone()];
+    let combined = vec![crate::misheard_hum::FLAG.to_owned(), flag.clone()];
     let files = parse_flags(dir, &combined).unwrap().1;
-    assert!(files.cut_in_told && files.holding_answer);
-    let combined = vec![
-        crate::cut_in_told::FLAG.to_owned(),
-        crate::misheard_hum::FLAG.to_owned(),
-        flag.clone(),
-    ];
-    let files = parse_flags(dir, &combined).unwrap().1;
-    assert!(files.cut_in_told && files.misheard_hum && files.holding_answer);
+    assert!(files.misheard_hum && files.holding_answer);
     assert!(parse_flags(dir, &[flag.clone(), flag]).is_err());
     assert!(parse_flags(dir, &["--holding-answer=on".into()]).is_err());
 }

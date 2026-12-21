@@ -82,7 +82,6 @@ impl Desk {
             sounds_checked: false,
             ask_unclear: false,
             name_in_passing_ignored: false,
-            cut_in_told: false,
             scoped_session: false,
             misheard_hum: false,
             policy_holds: holds.then(|| self.bus.clone()),
