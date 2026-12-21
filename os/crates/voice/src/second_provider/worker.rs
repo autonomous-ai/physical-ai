@@ -4267,36 +4267,18 @@ pub fn serve(
     } else {
         None
     };
-    // A wordless cut-in no face was seen speaking is not asked who spoke
-    // (`PAI_SAID_TO_ME=on`, #7442): the faces read above, or a
-    // reader of its own.
-    let said_to_me_on = crate::said_to_me::on();
-    let mut wordless_eyes = enrollment_eyes.clone().filter(|_| said_to_me_on);
-    let _wordless_reader = if said_to_me_on && wordless_eyes.is_none() {
-        files.bus_root.as_deref().and_then(|root| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-            let reader = crate::speaking_faces::read_from(eyes.clone(), root)?;
-            wordless_eyes = Some(eyes);
-            Some(reader)
-        })
-    } else {
-        None
-    };
     // A name confirmed this session reused for the same near face's save
     // (`PAI_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov): the faces read
     // above, or a reader of its own.
     let _track_reader = if crate::known_faces::face_question_not_ask_on() {
         let mut reader = None;
-        let eyes = enrollment_eyes
-            .clone()
-            .or_else(|| wordless_eyes.clone())
-            .or_else(|| {
-                files.bus_root.as_deref().and_then(|root| {
-                    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-                    reader = Some(crate::speaking_faces::read_from(eyes.clone(), root)?);
-                    Some(eyes)
-                })
-            });
+        let eyes = enrollment_eyes.clone().or_else(|| {
+            files.bus_root.as_deref().and_then(|root| {
+                let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+                reader = Some(crate::speaking_faces::read_from(eyes.clone(), root)?);
+                Some(eyes)
+            })
+        });
         if eyes.is_none() {
             eprintln!(
                 "pai-voice second: a confirmed name is not reused for a face save: no faces to read (PAI_FACE_QUESTION_NOT_ASK)"
@@ -4307,7 +4289,6 @@ pub fn serve(
     } else {
         None
     };
-    engine = engine.asking_wordless_only_seen_speaking(wordless_eyes);
     engine = engine.remembering_speaker(remember_speaker, enrollment_eyes);
     if let (Some(early), Some(search)) = (early, search) {
         engine = engine.hearing_words(Arc::new(move |request, heard| {
@@ -4921,15 +4902,6 @@ pub fn serve(
         );
     }
     engine = engine.running_on_after(run_on.then_some(crate::long_make::RUN_ON_AFTER));
-    // A cut-in that ended the lamp's answer with no words is asked "Did
-    // someone say something?" (`PAI_CUT_IN_WORDLESS_ASKS=on`).
-    let wordless_asks = crate::cut_in_wordless::on();
-    if wordless_asks {
-        eprintln!(
-            "pai-voice second: a cut-in that ended the lamp's answer with no words, in a quiet room, is answered with one short question, the model not asked (PAI_CUT_IN_WORDLESS_ASKS)"
-        );
-    }
-    engine = engine.asking_after_wordless_cut_ins(wordless_asks);
     // Each chat request of a cut-in's turn journals its prompt, the words
     // people said among it: a debug switch for test lamps, never while
     // private or muted (`PAI_CUT_IN_PROMPT_LOG=on`, #6218).

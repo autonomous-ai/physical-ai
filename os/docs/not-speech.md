@@ -600,33 +600,18 @@ one is chosen) and kept in the thread as the lamp's:
   PM's ruling c7651887640). Stopping something the lamp is doing must never
   need a call, and the stop line confirms an action, it answers no talk
   (`with_simple_call_a_held_stop_still_ends_a_run_under_way_and_says_the_stop_line`).
-- **A wordless cut-in** (`PAI_CUT_IN_WORDLESS_ASKS=on`,
-  `crate::cut_in_wordless`): a cough, a beep or a knock over the lamp's
-  answer that made it yield and then commit, ending the answer
-  (`user_interrupted`), comes back with no words; without the switch the
-  lamp then goes quiet mid-answer. With it, the line is answered "Um,
-  excuse me, did anyone say something?", the polite opener telling the
-  person a noise cut the lamp off (the memory owner, 4 Nov). Only for a line whose Start came over the lamp's
-  audible answer (the yield committed): a yield that resumed sends no
-  Start, so it stays silent; a wordless line begun in the clear (no answer
-  cut), or one in a busy room (where a wordless yield is the
-  room's, `PAI_CUT_IN_OVER_BED`) gets nothing, nor one while a skill
-  asked for by voice is still being made or its line is still to be said,
-  for at most 2 minutes after the make's call (lamp-9adf, 11 Nov: the lamp's own echo cut "I'll make it", and the
-  question came in place of the made line; skills.md, "A cut while it is
-  made"), nor, with `PAI_SAID_TO_ME` (#7442), one no face was seen
-  speaking through: then the lamp stays quiet and the cut is not counted
-  (lamp-74ff, 17 Nov: a lip smack over the answer was asked). Asked at most
-  once a minute
-  (`cut_in_wordless::AGAIN_AFTER`): a second knock that cuts the question
-  itself leaves the lamp quiet, never asking again and again. On in the
-  product by the memory owner's call (4 Nov), with a known gap accepted
-  (#4938): the lamp's own echo commits as a cut-in with 0 words (on
-  lamp-06c1 on 3 Nov, 7 of 15 stories had one over the lamp's answer), so
-  the question can answer the lamp's own voice; a later echo fix from
-  duplex makes those asks fewer.
+- **A wordless cut-in (removed).** A cough, a beep or a knock over the
+  lamp's answer that made it yield and then commit, ending the answer
+  (`user_interrupted`), comes back with no words, and the lamp goes quiet
+  mid-answer. It was once answered "Um, excuse me, did anyone say
+  something?" with `PAI_CUT_IN_WORDLESS_ASKS=on` (#4710, the memory owner,
+  4 Nov), held while a skill asked for by voice was made (lamp-9adf,
+  11 Nov), with `PAI_SAID_TO_ME` only when a face was seen speaking
+  (#7442), and at most once a minute. The simple call held it off, and
+  Brain v3 removed it; `cut_in_wordless::LINE` is kept for threads and
+  intros that hold it.
   A line with no words that cut the answer after some of it played gets
-  neither the question nor silence: the rest of the answer is said, from
+  neither the old question nor silence: the rest of the answer is said, from
   the start of the piece it was cut in, in that line's place, busy room or
   quiet, the model not asked (#11514; Kai, 18 Dec 09:26: a 70 ms sound in a
   pause of the answer cut it after 7 of its 20 words, and the lamp said
@@ -646,7 +631,7 @@ one is chosen) and kept in the thread as the lamp's:
 - **Words on the way** (#4938, lamp-06c1, 3 Nov 02:34): a "Stop Lamp." over
   a story committed on 760 ms of speech, and speech to text's final came
   back with no words, so it was asked the wordless question (then "Did
-  someone say something?"). For a
+  someone say something?", since removed). For a
   line begun over the lamp’s answer, with `PAI_SPOKEN_STOP_ENDS` on,
   the provider checks the latest interim words
   to text had on the way (`listener.said()`, fillers stripped,
@@ -723,8 +708,6 @@ one is chosen) and kept in the thread as the lamp's:
   `a_fixed_line_with_no_sound_is_asked_once_more`,
   `a_stop_over_or_just_after_the_answer_gets_the_one_line`,
   `a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model`,
-  `a_wordless_cut_in_that_ended_the_answer_asks_one_short_question`,
-  `a_wordless_cut_in_asks_at_most_once_a_minute`,
   `spoken_stop::tests`, `cut_in_wordless::tests`, and the worker's
   "Stop Lamp." just after the answer.
 

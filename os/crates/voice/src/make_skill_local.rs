@@ -4907,9 +4907,9 @@ static PENDING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize:
 
 /// One voice make under way, from its call until its line was given to
 /// its turn or, its turn cut, said through the say service: dropped then.
-/// While any is held, and at most [`MAKE_WITHIN`] after the make's call
-/// (the second route's `Shared::quiet_for_a_make`), a wordless cut-in is
-/// not asked "did anyone say something?" ([`pending`]).
+/// Held to keep a wordless cut-in from being asked "did anyone say
+/// something?" while a make was under way ([`pending`]); that question is
+/// removed.
 pub struct Pending(());
 
 impl Pending {

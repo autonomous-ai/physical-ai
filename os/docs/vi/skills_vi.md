@@ -1758,14 +1758,9 @@ sau:
     A clash can still be raised in a later conversation.
     Explicitly queued work and separate remakes still use the say service
     (`worker::run_queued_with`). They have no voice turn waiting for a result.
-    Trong lúc
-    đang tạo, hoặc câu của
-    nó chưa được nói (`make_skill_local::Pending`), và tối đa 2 phút sau
-    lời gọi (`make_skill_local::MAKE_WITHIN`, thời gian dài nhất một lần
-    tạo chạy; câu có thể chờ tới một giờ để được nói, nhưng câu hỏi không bị
-    giữ lâu như vậy: first builder trên #6174), một lần cắt không lời
-    của câu sau không bao giờ được đáp "Um, excuse me, did anyone say
-    something?" (`Shared::quiet_for_a_make`).
+    Một lần cắt không lời của câu sau từng được giữ khỏi câu "Um, excuse
+    me, did anyone say something?" trong lúc đang tạo; câu hỏi đó đã bị bỏ
+    (not-speech.md, "A wordless cut-in (removed)").
 11. **Một lời nhờ chỉ tạo một kỹ năng** (lamp-9adf, 15:13 ngày 12/11:
     "make me a skill: when I come back to my desk, blink the light green
     twice" bị cắt khi đang tạo, chữ của nó được mang sang câu sau, và mô

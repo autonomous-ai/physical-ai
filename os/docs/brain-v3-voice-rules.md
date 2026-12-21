@@ -122,7 +122,7 @@ All of it is the mind's now: it builds its own prompt from the world view, `memo
 | `MadeRunNow`, `say_run_name` | `coordinator.rs:8818`, `:15076` | About 1 s after a voice-run skill, a fixed English line names the run | Mind | — | English only |
 | `tells_air_said` | `coordinator.rs:16956` | Once the stuffy-air line is said, the model is told not to suggest a window again | Mind | — | `PAI_AIR_FACTS=on` |
 | `held_rename::take` (`question_cut`) | `second_provider/held_rename.rs:369` | A rename whose question was cut is kept once, and the model asks again | Mind | 129 | `PAI_NAME_LEARN_FIX=on` |
-| `wordless_asks` | `second_provider.rs:13729`, `cut_in_wordless.rs:36` | A wordless cut-in that ended the answer gets one fixed "say again" | Mind (test 120); off today by `unless_simple` | 120 | `PAI_CUT_IN_WORDLESS_ASKS=on` |
+| `wordless_asks` | `second_provider.rs:13729`, `cut_in_wordless.rs:36` | A wordless cut-in that ended the answer gets one fixed "say again" | Mind (test 120); off by `unless_simple`, and deleted from `pai-voice` (`cut_in_wordless.rs` keeps only `LINE`) | 120 | `PAI_CUT_IN_WORDLESS_ASKS=on` |
 | `ask_again_now` | `coordinator.rs:16882` | A turn found unclear is cut, and the lamp asks again within 5 s unless someone speaks | Mind | 120 | — |
 | `keep_cut` | `second_provider.rs:13901` | A cut ask is answered in this line's place if this answer only declines | Dropped: an old question must not replace a new turn | 103 | `PAI_CUT_ASK_ANSWERED=on` |
 | `said_made_not_on` | `second_provider.rs:24931` | A second model judges the reply and adds a correction | Dropped: a second model must not add a contradiction | 41 | always |

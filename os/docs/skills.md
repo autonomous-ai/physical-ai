@@ -5335,13 +5335,9 @@ gone ([switches.md](switches.md)). What happens:
     A clash can still be raised in a later conversation.
     Explicitly queued work and separate remakes still use the say service
     (`worker::run_queued_with`). They have no voice turn waiting for a result.
-    While the make is under way, or its line is still to be said
-    (`make_skill_local::Pending`), and for at most 2 minutes after its call
-    (`make_skill_local::MAKE_WITHIN`, the longest a make goes on; the line's
-    say may wait up to an hour, and the question is not held that long:
-    the first builder on #6174), a wordless cut of a later line is never
-    answered "Um, excuse me, did anyone say something?"
-    (`Shared::quiet_for_a_make`, second-voice.md).
+    A wordless cut of a later line was once kept from "Um, excuse me, did
+    anyone say something?" while the make went on; that question is
+    removed (not-speech.md, "A wordless cut-in (removed)").
 11. **One ask makes one skill** (lamp-9adf, 12 Nov 15:13: "make me a
     skill: when I come back to my desk, blink the light green twice" was
     cut while it was made, its words were carried into the next line, and
