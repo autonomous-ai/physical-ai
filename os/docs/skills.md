@@ -760,9 +760,12 @@ skills".)
   where that user is (`catalog::SKILLS_CATALOG_SERVER`). `{"op": "list"}`
   gives `{"skills": N}` and the N entries as one JSON array in the reply's
   attachment (`bus.md`, "Attachments"), so a lamp of many skills is never
-  past one message's 60,000 bytes: `--dir`'s folders by name with this
-  program's own loader (`load_each`) under its own unit's switches, then
-  `--dev-dir`'s, each a real folder with its `.pushed.json`. Each entry is a
+  past one message's 60,000 bytes: `--dir`'s folders by name, then
+  `--dev-dir`'s, each a real folder with its `.pushed.json`, loaded together
+  as this program runs them (`load_each_with`, under its own unit's
+  switches: a pushed skill held to its refusals, never a lamp skill's name
+  or group, and off until the owner's yes to the picture). An answer past
+  one attachment's 4 MiB is refused at once, `too_large`. Each entry is a
   folder as it loads or what it says of itself when it does not: its name,
   title, description (cut at 80, 1,024 and 300 bytes as the page shows
   them), group (`core`, `installed`, `made_here`, `pushed`), whether it is
@@ -779,12 +782,19 @@ skills".)
   is: the page and a remove say "the lamp's skills can't be read now", a
   file read and Share the same, and a report's reading counts no skill on
   or off. pai-cloud still reads a skill's own files in its folder for
-  `skills.files` and Share's package, at the folder this answer names, so
+  `skills.files` and Share's package, in the lamp's folder or the pushed
+  one as the entry's group says (pai-cloud joins the name; no path is
+  sent), so
   its unit still sees the skills folder; its switches for loading stay for
   Share's packer (`package::pack` loads the skill it packs). Tests:
   `catalog::tests`, pai-cloud's
   `skills::tests::a_skills_folder_that_cannot_be_read_is_said_plainly` and
-  `tests/it/skills_contract.rs` (lampOS's own skills, past one message).
+  `tests/it/skills_contract.rs` (lampOS's own skills); the answer past one
+  message is `catalog::tests::a_catalog_past_one_message_comes_back_whole`.
+  A newer `pai-skills`' entry is read leniently: a grant this build doesn't
+  know is left out and a group it doesn't know is `unknown` (listed, never
+  removed from the app), so one never sinks the list
+  (`catalog::tests::a_newer_entry_is_read_never_refused`).
 - It loads every folder in `--dir` (`/var/lib/pai/skills`), looks at the
   folder every two seconds, and loads them all again when a file other
   than a test changed. Cooldowns are kept across a reload.
@@ -7183,8 +7193,9 @@ Tests:
 The owner's ask, 12 Nov; on in all five product units since 13 Nov. With
 `PAI_AGENT_SERVICES=on` in `pai-voice`
 (set alike in pai-tasks, pai-skills, pai-skills-manage@ and pai-control,
-and in pai-cloud, whose skills page loads skills with pai-skills' own
-switches so a connector skill isn't listed as not loading, [cloud.md](cloud.md),
+and in pai-cloud, whose Share packs a skill with pai-skills' own
+switches so a connector skill packs as it loads (the page asks pai-skills
+on `skills/catalog`, #10709), [cloud.md](cloud.md),
 "Where it reads"; [services.md](services.md), "The lamp's agent's connectors"; `on` exactly; `made_skill::AGENT_SERVICES_ENVIRONMENT`,
 `made_skill::agent_services_on`), and `PAI_MADE_SCRIPTS=on` beside it (a
 made `task` step is held to that cap and loads only with it), a voice make

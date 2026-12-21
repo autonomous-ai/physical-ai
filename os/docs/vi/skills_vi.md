@@ -3428,9 +3428,10 @@ từ chối; và `the_read_steps_are_the_catalogues_readable_services`),
 Yêu cầu của chủ, 12/11; bật trong cả năm unit sản phẩm từ 13/11. Với
 `PAI_AGENT_SERVICES=on` trong `pai-voice`
 (đặt giống nhau trong pai-tasks, pai-skills, pai-skills-manage@ và
-pai-control, và trong pai-cloud, nơi trang kỹ năng nạp kỹ năng với chính
-các công tắc của pai-skills để một kỹ năng connector không bị liệt kê là
-không nạp được, [cloud.md](../cloud.md), "Where it reads";
+pai-control, và trong pai-cloud, nơi Share đóng gói kỹ năng với chính các
+công tắc của pai-skills để một kỹ năng connector được đóng gói như khi nó
+nạp (trang kỹ năng hỏi pai-skills trên `skills/catalog`, #10709),
+[cloud.md](../cloud.md), "Where it reads";
 [services_vi.md](services_vi.md); đúng `on`; `made_skill::AGENT_SERVICES_ENVIRONMENT`) và
 `PAI_MADE_SCRIPTS=on` bên cạnh (bước `task` của skill tự làm chịu giới hạn
 đó), một skill làm bằng giọng nói mà đọc hoặc ghi một dịch vụ đã liên kết
@@ -6671,10 +6672,13 @@ có số và SHA-256, không bao giờ có tên, lời hay tệp của một k�
   (`catalog::SKILLS_CATALOG_SERVER`). `{"op": "list"}` trả `{"skills": N}`
   và N mục thành một mảng JSON trong tệp đính kèm của câu trả lời
   (`bus.md`, "Attachments"), nên đèn có nhiều kỹ năng cũng không bao giờ
-  vượt 60.000 byte của một tin: các thư mục của `--dir` theo tên, nạp bằng
-  bộ nạp của chính chương trình này (`load_each`) với các công tắc của
-  chính unit nó, rồi các thư mục của `--dev-dir`, mỗi thư mục là thư mục
-  thật có `.pushed.json`. Mỗi mục là một thư mục như khi nó nạp, hoặc như
+  vượt 60.000 byte của một tin: các thư mục của `--dir` theo tên, rồi các
+  thư mục của `--dev-dir`, mỗi thư mục là thư mục thật có `.pushed.json`,
+  nạp cùng nhau như chương trình này chạy chúng (`load_each_with`, với các
+  công tắc của chính unit nó: kỹ năng được đẩy chịu các lời từ chối của
+  nó, không bao giờ mang tên hay nhóm của kỹ năng trên đèn, và tắt cho tới
+  khi chủ đèn nói "có" cho ảnh). Câu trả lời vượt 4 MiB của một tệp đính
+  kèm bị từ chối ngay, `too_large`. Mỗi mục là một thư mục như khi nó nạp, hoặc như
   chính nó tự nói khi không nạp được: tên, tiêu đề, mô tả (cắt ở 80, 1.024
   và 300 byte như trang hiển thị), nhóm (`core`, `installed`, `made_here`,
   `pushed`), có phải add-on không, phiên bản, SHA-256 của gói
@@ -6691,12 +6695,19 @@ có số và SHA-256, không bao giờ có tên, lời hay tệp của một k�
   gỡ nói "the lamp's skills can't be read now", đọc tệp và Share cũng thế,
   và lần đọc của báo cáo không đếm kỹ năng nào là bật hay tắt. pai-cloud vẫn
   đọc các tệp của chính kỹ năng trong thư mục của nó cho `skills.files` và
-  gói của Share, ở thư mục mà câu trả lời này chỉ ra, nên unit của nó vẫn
+  gói của Share, trong thư mục của đèn hoặc thư mục kỹ năng được đẩy tùy
+  theo nhóm của mục (pai-cloud tự ghép tên; không gửi đường dẫn nào), nên
+  unit của nó vẫn
   thấy thư mục kỹ năng; các công tắc nạp của nó vẫn giữ cho bộ đóng gói của
   Share (`package::pack` nạp kỹ năng nó đóng gói). Kiểm thử:
   `catalog::tests`, `skills::tests::a_skills_folder_that_cannot_be_read_is_said_plainly`
   và `tests/it/skills_contract.rs` của pai-cloud (chính các kỹ năng của
-  lampOS, vượt một tin).
+  lampOS); câu trả lời vượt một tin là
+  `catalog::tests::a_catalog_past_one_message_comes_back_whole`. Mục từ một
+  `pai-skills` mới hơn được đọc dễ dãi: quyền mà bản này chưa biết bị bỏ
+  qua, nhóm chưa biết là `unknown` (vẫn liệt kê, không gỡ được từ ứng
+  dụng), nên một mục không bao giờ làm hỏng cả danh sách
+  (`catalog::tests::a_newer_entry_is_read_never_refused`).
 - **Người tạo nằm trên thẻ** (`made_skill::Maker`). Khi đóng gói, giọng nói
   ghi `made_by: voice` hoặc `made_by: app` (lời nhờ từ ứng dụng có `from` là
   `local:app:…`) cạnh `made: here` trong `SKILL.md`, bên trong gói, nên

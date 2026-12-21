@@ -205,10 +205,14 @@ sản phẩm viết lại hai dòng đầu của chú thích phía trên bốn c
 được chép sang: các công tắc vẫn giữ, cho bộ đóng gói của Share, vẫn nạp kỹ
 năng mà nó đóng gói (`stable_writes.rs`, `EDITED`). Thiết lập của unit
 không đổi, nên pai-cloud cũ chạy với unit mới vẫn nạp thư mục như trước.
-pai-cloud mới với pai-skills cũ, không phục vụ `skills/catalog`, chờ 3 giây
-cho mỗi lần hỏi và không nhận được gì: trang, lệnh gỡ, đọc tệp và Share nói
-"the lamp's skills can't be read now", còn báo cáo không đếm kỹ năng nào là
-bật hay tắt ở lần đọc đó. Khi quay về 21233, đèn khôi phục lời cũ của chú
+pai-cloud mới với pai-skills cũ, không phục vụ `skills/catalog`, được báo
+ngay rằng không ai phục vụ dịch vụ đó (không có server nào bind): trang,
+lệnh gỡ, đọc tệp và Share nói "the lamp's skills can't be read now", còn
+báo cáo không đếm kỹ năng nào là bật hay tắt ở lần đọc đó. Các mục của
+pai-skills mới hơn được pai-cloud này đọc dễ dãi: quyền nó chưa biết bị bỏ
+khỏi `may_use` của dòng, trường nó chưa biết bị bỏ qua, và nhóm nó chưa
+biết được liệt kê là `unknown`, không gỡ được từ ứng dụng, nên một kỹ năng
+không bao giờ làm cả trang thành không đọc được. Khi quay về 21233, đèn khôi phục lời cũ của chú
 thích.
 
 `pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt

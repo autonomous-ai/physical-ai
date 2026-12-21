@@ -575,7 +575,9 @@ fn a_pushed_skill_that_is_on_can_be_shared_and_a_held_or_off_one_cannot() {
     assert_eq!(shareable(&places, "watch"), Ok(seen));
     // The page's row and Share agree: Share takes exactly the pushed rows
     // that load, are on, and are not held for the picture.
-    for row in crate::skills::pushed_rows(&places, crate::skills::kept(&places).off.as_ref()) {
+    for row in
+        crate::skills::pushed_rows(&places, crate::skills::kept(&places).off.as_ref()).unwrap()
+    {
         assert_eq!(
             shareable(&places, &row.name).is_ok(),
             row.loads && row.off == Some(false) && row.camera_allowed != Some(false),

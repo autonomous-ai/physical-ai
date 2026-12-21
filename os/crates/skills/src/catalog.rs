@@ -6,10 +6,12 @@
 //!
 //! One ask, `{"op": "list"}`: `{"skills": N}`, and the N [`Entry`]s as one
 //! JSON array in the reply's attachment (`docs/bus.md`, "Attachments"), the
-//! folder's (`--dir`, [`crate::load_each`]) by name, then the skills a
-//! computer pushed (`--dev-dir`, each a real folder with its `.pushed.json`),
+//! folder's (`--dir`) by name, then the skills a computer pushed
+//! (`--dev-dir`, each a real folder with its `.pushed.json`), loaded together
+//! as the running program loads them ([`crate::load_each_with`]),
 //! so no message holds more than the bus's 60,000 bytes however many skills
-//! there are. A folder that can't be read is refused, `unreadable`. Asked by
+//! there are; entries past one attachment's 4 MiB are refused, `too_large`.
+//! A folder that can't be read is refused, `unreadable`. Asked by
 //! `pai-cloud` alone ([`callers`]); where the lamp's user `pai` is, the
 //! asker takes answers from [`SKILLS_CATALOG_SERVER`] alone.
 use crate::package::{self, PushedFrom};
@@ -73,6 +75,10 @@ pub enum Group {
     /// from it only when the kit pushed it; `camera_allowed` is the owner's
     /// yes to its seeing the picture.
     Pushed,
+    /// A group a newer `pai-skills` names that this build does not know:
+    /// the skill is still listed, never taken for one of the others.
+    #[serde(other)]
+    Unknown,
 }
 
 /// The computer that pushed a skill, as its `.pushed.json` says: `computer`
@@ -111,7 +117,10 @@ pub struct Entry {
     /// The parts it needs (`needs`), when it loads.
     pub needs: Vec<String>,
     /// What it may read and use, as loaded, or as its `skill.toml` says
-    /// when it does not load.
+    /// when it does not load. Read leniently ([`known_grants`]): a grant a
+    /// newer `pai-skills` adds is left out here, never a reason to refuse
+    /// the list.
+    #[serde(deserialize_with = "known_grants")]
     pub permissions: Permissions,
     /// Its file says `format = 2` ([`Permissions::format_2`], never in the
     /// table itself).
@@ -132,6 +141,16 @@ pub struct Entry {
     pub source: String,
 }
 
+/// `[permissions]` as a newer `pai-skills` may send it: only the keys this
+/// build's [`Permissions`] has are read, so an added grant never sinks the
+/// whole list (`Permissions` refuses unknown keys, as a `skill.toml` must).
+fn known_grants<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Permissions, D::Error> {
+    let mut sent = serde_json::Map::<String, Value>::deserialize(de)?;
+    let known = serde_json::to_value(Permissions::default()).map_err(serde::de::Error::custom)?;
+    sent.retain(|key, _| known.get(key).is_some());
+    Permissions::deserialize(Value::Object(sent)).map_err(serde::de::Error::custom)
+}
+
 /// Who may ask: `pai-cloud` (the skills page, Share, the reports), and
 /// [`crate::with_own_user`]'s.
 pub fn callers() -> Vec<Writer> {
@@ -142,31 +161,40 @@ pub fn callers() -> Vec<Writer> {
 /// when `folder` can't be read.
 pub fn entries(folder: &Path, dev: Option<&Path>) -> io::Result<Vec<Entry>> {
     fs::read_dir(folder)?;
-    let mut entries: Vec<Entry> = crate::load_each(folder)
-        .into_iter()
-        .map(|(folder, loaded)| entry(&folder, loaded))
-        .collect();
-    let Some(dev) = dev.filter(|dev| fs::symlink_metadata(dev).is_ok_and(|meta| meta.is_dir()))
-    else {
-        return Ok(entries);
-    };
-    let yes = package::picture_yes(dev);
-    for (folder, loaded) in crate::load_each(dev) {
-        // The folder first: a link is no pushed skill, and its
-        // `.pushed.json` is never read through it.
-        if !fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
+    let dev = dev.filter(|dev| fs::symlink_metadata(dev).is_ok_and(|meta| meta.is_dir()));
+    let yes = dev.map(package::picture_yes).unwrap_or_default();
+    // As the running program loads them (`load_all_with`): a pushed skill
+    // held to its refusals, never a lamp skill's name, group or tool, and
+    // held off until the owner's yes to the picture.
+    let pushed = dev.map(|dir| crate::Pushed {
+        dir,
+        picture_yes: &yes,
+    });
+    let mut entries = Vec::new();
+    for (at, loaded) in crate::load_each_with(folder, pushed) {
+        if dev.is_none_or(|dev| at.parent() != Some(dev)) {
+            entries.push(entry(&at, loaded));
             continue;
         }
-        let Some(from) = package::pushed_from(&folder) else {
+        // The folder first: a link is no pushed skill, and its
+        // `.pushed.json` is never read through it.
+        if !fs::symlink_metadata(&at).is_ok_and(|meta| meta.is_dir()) {
+            continue;
+        }
+        let Some(from) = package::pushed_from(&at) else {
             continue;
         };
-        entries.push(pushed(entry(&folder, loaded), from, &yes));
+        entries.push(pushed_entry(entry(&at, loaded), from, &yes));
     }
     Ok(entries)
 }
 
 /// `listed`, a folder in the pushed folder, as a pushed skill.
-fn pushed(mut listed: Entry, from: PushedFrom, yes: &std::collections::BTreeSet<String>) -> Entry {
+fn pushed_entry(
+    mut listed: Entry,
+    from: PushedFrom,
+    yes: &std::collections::BTreeSet<String>,
+) -> Entry {
     listed.pushed_by = Some(PushedBy {
         computer: cut(&from.computer, 64),
         client: cut(&from.client, 64),
@@ -292,6 +320,11 @@ pub fn answer(
     match entries(folder, dev)
         .and_then(|entries| Ok((entries.len(), serde_json::to_vec(&entries)?)))
     {
+        // Past what one attachment holds: refused at once, never a reply
+        // the bus can't send and the asker waits out.
+        Ok((_, bytes)) if bytes.len() > pai_bus::attach::MOST_BYTES => {
+            (Err("too_large".to_owned()), None)
+        }
         Ok((count, bytes)) => (Ok(json!({ "skills": count })), Some(bytes)),
         Err(_) => (Err("unreadable".to_owned()), None),
     }
@@ -538,6 +571,64 @@ mod tests {
             answer(&folder, Some(&dev), &json!({"op": "list"})),
             (Err("unreadable".to_owned()), None)
         );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// A pushed skill as the running program loads it (`load_each_with`):
+    /// one that asks the picture is held off until the owner's yes, and one
+    /// with a lamp skill's name never loads.
+    #[test]
+    fn a_pushed_skill_is_read_as_pai_skills_runs_it() {
+        let dir = place("pushed");
+        let (folder, dev) = (dir.join("skills"), dir.join("skills-dev"));
+        skill(
+            &folder,
+            "dance",
+            "",
+            "Dances.",
+            "[permissions]\nbody = true",
+        );
+        for (name, toml) in [
+            ("watch", "[permissions]\nbody = true\ncamera = true"),
+            ("dance", "[permissions]\nbody = true"),
+        ] {
+            skill(&dev, name, "", "Pushed.", toml);
+            fs::write(
+                dev.join(name).join(crate::PUSHED_FROM),
+                r#"{"computer":"laptop","client":"c_1","sha256":"ab","at_unix_ms":1}"#,
+            )
+            .unwrap();
+        }
+        let entries = entries(&folder, Some(&dev)).unwrap();
+        let pushed: Vec<(&str, bool, bool)> = entries
+            .iter()
+            .filter(|entry| entry.group == Group::Pushed)
+            .map(|entry| (entry.name.as_str(), entry.enabled, entry.why.is_some()))
+            .collect();
+        assert_eq!(pushed, [("dance", false, true), ("watch", false, false)]);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// An entry from a newer pai-skills, with a grant, a field and a group
+    /// this build does not know, is still read: the grant left out, the
+    /// group [`Group::Unknown`]; the list is never refused for it.
+    #[test]
+    fn a_newer_entry_is_read_never_refused() {
+        let dir = place("newer");
+        skill(
+            &dir.join("skills"),
+            "dance",
+            "",
+            "Dances.",
+            "[permissions]\nbody = true",
+        );
+        let mut sent = serde_json::to_value(entries(&dir.join("skills"), None).unwrap()).unwrap();
+        sent[0]["permissions"]["a_new_grant"] = json!(true);
+        sent[0]["a_new_field"] = json!(1);
+        sent[0]["group"] = json!("from_a_friend");
+        let read: Vec<Entry> = serde_json::from_value(sent).unwrap();
+        assert_eq!(read[0].group, Group::Unknown);
+        assert!(read[0].permissions.body);
         let _ = fs::remove_dir_all(dir);
     }
 

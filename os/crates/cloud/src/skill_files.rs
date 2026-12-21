@@ -64,6 +64,8 @@ pub fn source(group: Group) -> &'static str {
         Group::Installed => "store",
         Group::MadeHere => "made",
         Group::Pushed => "pushed",
+        // A group a newer pai-skills names that this build doesn't know.
+        Group::Unknown => "unknown",
     }
 }
 

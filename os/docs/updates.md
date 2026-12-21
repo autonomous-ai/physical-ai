@@ -159,11 +159,15 @@ rewords the first two lines of the comment over its four copied loading
 switches: they stay, for Share's packer, which still loads the skill it
 packs (`stable_writes.rs`, `EDITED`). The unit's settings are unchanged, so
 an older pai-cloud on the newer unit loads the folder as it did. A newer
-pai-cloud with an older pai-skills, which serves no `skills/catalog`, waits
-3 s for each ask and is told nothing: the page, a remove, a file read and
-Share say "the lamp's skills can't be read now", and the report counts no
-skill on or off for that reading. Returning to 21233 restores the comment's
-old words.
+pai-cloud with an older pai-skills, which serves no `skills/catalog`, is
+told at once that nothing serves it (no server bound): the page, a remove,
+a file read and Share say "the lamp's skills can't be read now", and the
+report counts no skill on or off for that reading. A newer pai-skills'
+entries are read leniently by this pai-cloud: a grant it doesn't know is
+left out of a row's `may_use`, a field it doesn't know is passed over, and
+a group it doesn't know is listed as `unknown`, not removable from the app,
+so one skill never makes the whole page unreadable. Returning to 21233
+restores the comment's old words.
 
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits

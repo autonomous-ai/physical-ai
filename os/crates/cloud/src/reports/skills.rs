@@ -791,6 +791,62 @@ mod tests {
         assert!(sent.get("on").is_none() && sent.get("kept_off").is_none());
     }
 
+    /// #10709 E3: pai-skills answering `skills/state` but not saying which
+    /// skills there are (no `skills/catalog` served, or its folder refused
+    /// `unreadable`): the reading counts none on or off, and the day keeps
+    /// what an earlier reading showed.
+    #[test]
+    fn a_reading_without_the_catalog_counts_no_skill_on() {
+        let page = crate::skills::tests::places("catalog-unknown");
+        for name in ["water", "eyes"] {
+            crate::skills::tests::skill(&page, name, name, "", "[permissions]\nbody = true");
+        }
+        let root = page.folder.parent().unwrap().to_path_buf();
+        fs::write(crate::skills::tests::off_file(&page), "eyes\n").unwrap();
+        let answering = Places {
+            state: page.state.clone(),
+            voice: page.folder.with_file_name("none.sock"),
+            manage: page.manage.clone(),
+            addons: false,
+            localtime: page.folder.with_file_name("no-localtime"),
+            timezone: page.folder.with_file_name("no-timezone"),
+        };
+        let known = read(&answering, NOW).unwrap();
+        assert!(!known.off_unknown);
+        assert_eq!(known.on.values().sum::<u32>(), 1);
+        // `skills/state` alone on its bus.
+        let state_only = root.join("state-only-bus");
+        fs::create_dir_all(&state_only).unwrap();
+        crate::skills::tests::served_state(&state_only, &root);
+        // Both, the catalog's folder gone: refused `unreadable`.
+        let gone = root.join("gone");
+        let gone_bus = gone.join("bus");
+        fs::create_dir_all(&gone_bus).unwrap();
+        crate::skills::tests::served_state(&gone_bus, &root);
+        crate::skills::tests::served_catalog(&gone_bus, &gone);
+        for bus in [state_only, gone_bus] {
+            let unknown = read(
+                &Places {
+                    state: Some(bus.clone()),
+                    ..answering.clone()
+                },
+                NOW,
+            )
+            .unwrap();
+            assert!(unknown.off_unknown, "{bus:?}");
+            assert!(unknown.on.is_empty() && unknown.kept_off.is_empty());
+            let mut days = Days::default();
+            days.add(NOW, &known);
+            days.add(NOW + 60, &unknown);
+            let (day, _) = days.oldest(NOW + DAY_S).unwrap();
+            assert_eq!(
+                (day.on, day.kept_off),
+                (Some(known.on.clone()), Some(known.kept_off.clone())),
+                "{bus:?}"
+            );
+        }
+    }
+
     /// Thirteen's HOLD on #5096: six skills made, the first in the app,
     /// read before and after, with the voice answering and not. Each made
     /// skill's maker is on its own card, so `run/made_app` and

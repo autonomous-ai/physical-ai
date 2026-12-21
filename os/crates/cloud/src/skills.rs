@@ -87,9 +87,9 @@ pub fn on_from_environment() -> bool {
 pub struct Places {
     /// `pai-skills`' folder, core and installable skills side by side,
     /// with the pushed folder beside it ([`pushed_dir`]): only a skill's own
-    /// files are read there, for `skills.files` and Share, at the folder
-    /// `skills/catalog` names ([`located`]); which skills there are is
-    /// never read from it.
+    /// files are read there, for `skills.files` and Share, in the one of
+    /// the two its `skills/catalog` group says ([`located`]); which skills
+    /// there are is never read from it.
     pub folder: PathBuf,
     /// The bus `pai-skills` is asked on (#10709): on `skills/catalog` for
     /// every skill folder as it loads them ([`catalog`]), and on
@@ -668,14 +668,17 @@ pub(crate) fn located(places: &Places, name: &str) -> Result<Option<(PathBuf, Gr
 /// The rows of the skills a computer pushed, as the page lists them and as
 /// `skills.share` judges them (one row for both, so the row and Share
 /// cannot disagree): `skills/catalog`'s, each a real folder holding
-/// `.pushed.json`, never a link; none when `pai-skills` can't say.
-pub(crate) fn pushed_rows(places: &Places, off: Option<&BTreeSet<String>>) -> Vec<Listed> {
-    catalog(places.state.as_deref())
-        .unwrap_or_default()
+/// `.pushed.json`, never a link; [`UNREAD`] when `pai-skills` can't say.
+pub(crate) fn pushed_rows(
+    places: &Places,
+    off: Option<&BTreeSet<String>>,
+) -> Result<Vec<Listed>, String> {
+    Ok(catalog(places.state.as_deref())
+        .ok_or(UNREAD)?
         .into_iter()
         .filter(|entry| entry.group == Group::Pushed)
         .map(|entry| row(entry, off, None, places))
-        .collect()
+        .collect())
 }
 
 /// What `skills.remove` says of a `name` that is not a skill's: the name
@@ -709,6 +712,10 @@ pub fn remove(places: &Places, data: &Value) -> Result<Value, String> {
         None => Err(format!("no skill {name} on this lamp")),
         Some((Group::Core, _)) => Err(format!(
             "{name} is a core skill: it comes with the lamp, so it can't be removed"
+        )),
+        // From a newer pai-skills, a group this build doesn't know.
+        Some((Group::Unknown, _)) => Err(format!(
+            "{name} can't be removed from the app on this lamp yet"
         )),
         // A skill in the pushed folder only when the developer kit pushed
         // it, as its row says it may be removed ([`row`]): the helper takes
@@ -1037,12 +1044,13 @@ fn row(
         // A computer's push is removed from that computer; one the
         // developer kit pushed, from the page too (the manage helper's
         // `remove` takes it off the pushed folder).
-        can_remove: if pushed {
-            pushed_by
+        can_remove: match group {
+            Group::Pushed => pushed_by
                 .as_ref()
-                .is_some_and(|from| from.client == pai_skills::package::KIT_CLIENT)
-        } else {
-            group != Group::Core
+                .is_some_and(|from| from.client == pai_skills::package::KIT_CLIENT),
+            // A group this build doesn't know is not removed from the app.
+            Group::Core | Group::Unknown => false,
+            Group::Installed | Group::MadeHere => true,
         },
         // A pushed skill is not turned off from the page, though it is off
         // as any other is (Share reads it).
@@ -1218,13 +1226,18 @@ pub mod tests {
     /// product's, and its `skills/catalog`, from `state`'s `skills` and
     /// `skills-dev` ([`served_catalog`]).
     pub fn served(bus: &Path, state: &Path) {
+        served_state(bus, state);
+        served_catalog(bus, state);
+    }
+
+    /// pai-skills' `skills/state` on `bus` alone, answered from `state`.
+    pub fn served_state(bus: &Path, state: &Path) {
         let server = bound(
             bus,
             pai_skills::kept::SKILLS_STATE,
             pai_skills::kept::SKILLS_STATE_TYPE,
         );
         pai_skills::kept::serve(server, state.to_path_buf()).unwrap();
-        served_catalog(bus, state);
     }
 
     /// pai-skills' `skills/catalog` on `bus` alone, answered from `root`'s

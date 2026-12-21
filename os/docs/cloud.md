@@ -1274,7 +1274,8 @@ skill's lamp-written limits left out), `PAI_UPLOAD_TO_AGENT` and
 `pai-skills` runs was listed `Doesn't load: grants: "gmail-read" is not a
 grant` (16 Nov). `pai-cloud` runs no task, write or make by them; install's
 test holds the two units alike ([switches.md](switches.md)). A skill's own
-files are read in its folder, at the folder the answer names, for
+files are read in its folder (the lamp's or the pushed one, as the
+entry's group says; no path is sent), for
 `skills.files` and Share's package: the folder is 0755 and its files 0644,
 so `pai-cloud` reads them as `pai` under its unit's `ProtectSystem=strict`
 with nothing widened. `pai-skills` not answering within 3 s, or its folder
