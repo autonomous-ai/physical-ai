@@ -278,6 +278,8 @@ LIVE_HEAD = ["start", "pass", "arm", "result", "time", "light", "reminder", "loo
 # The design against the lamp in the pass (lamp_side.judge_links), last so an older live.tsv's rows still fit.
 DESIGN_HEAD = ["flowing", "silent", "no_publisher", "no_reader", "not_yet"]
 LIVE_HEAD += DESIGN_HEAD
+# The lines the voice took as not said to the lamp (a missed wake), counted apart from the build's own result; last again.
+LIVE_HEAD += ["missed_wake"]
 
 
 def task_cell(r):
@@ -331,21 +333,30 @@ def live_ok(r):
 
 
 def live_row(start, n, state, result):
-    """The pass's row: PASS when every line was taken, said right and its act done; VOID when it didn't run,
-    or when the recording ended before its lines did, so they can't be judged."""
+    """The pass's row: PASS when every line the lamp took as called was taken, said right and its act done; VOID
+    when it didn't run, or when the recording ended before its lines did, so they can't be judged.
+
+    A missed wake (a line the voice took as not said to the lamp, `not_called`) is the hearing's, not the build's:
+    it is counted in `missed_wake` and named in `why`, and the result is the called lines' alone. With every line
+    missed there is nothing of the build's to judge: NO CALL."""
     by = {x["id"]: x for x in result.get("lines", [])}
     unseen = [i for i, x in by.items() if x.get("recorded") is False]
+    missed = [i for i, x in by.items() if x.get("not_called")]
+    called = [x for x in by.values() if not x.get("not_called")]
     if result.get("void"):
         verdict, why = "VOID", result["void"]
     elif unseen:
         verdict, why = "VOID", "the recording ended before: " + ", ".join(unseen)
+    elif not called and missed:
+        verdict, why = "NO CALL", "every line a missed wake"
     else:
-        verdict, why = ("PASS" if all(live_ok(x) for x in by.values()) else "CHECK"), ""
+        verdict = "PASS" if all(live_ok(x) for x in called) else "CHECK"
+        why = "missed wake, not the build's: " + ", ".join(missed) if missed else ""
     row = [start, str(n), state.get("arm", "?"), verdict]
     row += [live_cell(by[i]) if i in by else "" for i in ("time", "light", "reminder", "look", "task")]
     row += [str(state.get(k)) for k in ("restarts", "health", "hearing")] + [why]
     counts = (result.get("design") or {}).get("counts") or {}
-    return row + [str(counts.get(k, "")) for k in DESIGN_HEAD]
+    return row + [str(counts.get(k, "")) for k in DESIGN_HEAD] + [str(len(missed)) if by else ""]
 
 
 def live_table(path):

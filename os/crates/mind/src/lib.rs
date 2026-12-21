@@ -219,6 +219,10 @@ pub struct Mind {
     newest: AtomicU64,
     /// The newest moment: an older one still running says nothing more.
     moments: AtomicU64,
+    /// The newest line's turn whose words took back the answer before it ([`repair::takes_back`]:
+    /// a no, a stop, "not", "wait", "actually"): an older answer it superseded asks none of the
+    /// acts its words promised.
+    said_no: AtomicU64,
     /// The decisions whose words went out lately: the next line is told of one the person cut
     /// in on (`repair`).
     spoken: repair::Spoken,
@@ -318,6 +322,7 @@ impl Mind {
             revoked: AtomicU64::new(0),
             newest: AtomicU64::new(0),
             moments: AtomicU64::new(0),
+            said_no: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
         })
     }
@@ -354,6 +359,9 @@ impl Mind {
     /// line, from either door, stops this one at its next piece; a closed `out` stops it too.
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+        if repair::takes_back(&line.words) {
+            self.said_no.fetch_max(turn, Ordering::SeqCst);
+        }
         let id = new_id("d");
         let asked = std::time::Instant::now();
         let mut answer = Answer {
@@ -370,6 +378,8 @@ impl Mind {
             started: asked,
             fresh: None,
             read_back: false,
+            heard: false,
+            stopped: None,
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
@@ -464,11 +474,20 @@ impl Mind {
                 Ok(calls) => calls,
                 Err(code) => return code,
             };
+            // Stopped with nothing called: it ends as it was stopped.
+            if let (true, Some(stopped)) = (calls.is_empty(), answer.stopped) {
+                return stopped;
+            }
             if calls.is_empty() || round == 1 {
                 break;
             }
             let calls: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
             let results = self.act(turn, id, line, &settings, &calls, answer).await;
+            // Stopped once its words were heard: the acts they promised are asked, and nothing
+            // more is said.
+            if let Some(stopped) = answer.stopped {
+                return stopped;
+            }
             answer.after_acts = true;
             if self.newest.load(Ordering::SeqCst) != turn {
                 return quiet::SUPERSEDED;
@@ -509,8 +528,17 @@ impl Mind {
             done: None,
         });
         let mut calls = Vec::new();
+        let mut promised_by = None;
         loop {
-            let piece = pieces.recv().await;
+            let piece = if answer.stopped.is_some() {
+                let by = *promised_by
+                    .get_or_insert_with(|| tokio::time::Instant::now() + PROMISED_WITHIN);
+                tokio::time::timeout_at(by, pieces.recv())
+                    .await
+                    .unwrap_or(None)
+            } else {
+                pieces.recv().await
+            };
             let now = answer.asked_at();
             if let Some(round) = answer.rounds.last_mut() {
                 match piece {
@@ -521,10 +549,18 @@ impl Mind {
                     Some(Piece::Failed(_)) | None => {}
                 }
             }
-            if self.newest.load(Ordering::SeqCst) != turn {
-                return Err(quiet::SUPERSEDED);
+            if answer.stopped.is_none() && self.newest.load(Ordering::SeqCst) != turn {
+                // Words heard promise the acts that follow them: the rest of the round is read
+                // for its calls. None heard: nothing was promised, and it ends here.
+                if !answer.heard {
+                    return Err(quiet::SUPERSEDED);
+                }
+                answer.stopped = Some(quiet::SUPERSEDED);
             }
             match piece {
+                Some(Piece::Text(_)) if answer.stopped.is_some() => {}
+                // Cut: the voice let it go, which a person's stop or touch does too, and it doesn't
+                // say which: a stop ends the acts too.
                 Some(Piece::Text(text)) => {
                     if !self.send(answer, text).await {
                         return Err(quiet::CUT);
@@ -539,9 +575,11 @@ impl Mind {
                         "pai-mind: line {}: the model failed: {why}",
                         answer.cause_id
                     );
-                    return Err(quiet::MODEL_FAILED);
+                    return Err(answer.stopped.unwrap_or(quiet::MODEL_FAILED));
                 }
-                None => return Err(quiet::MODEL_FAILED),
+                // A stopped answer keeps the calls that came before its round's end or its bound.
+                None if answer.stopped.is_some() && !calls.is_empty() => return Ok(calls),
+                None => return Err(answer.stopped.unwrap_or(quiet::MODEL_FAILED)),
             }
         }
     }
@@ -589,7 +627,9 @@ impl Mind {
             answer.first = Some(answer.asked_at());
         }
         answer.spaced = text.ends_with(char::is_whitespace);
-        answer.out.send(text).await.is_ok()
+        let sent = answer.out.send(text).await.is_ok();
+        answer.heard |= sent && visible;
+        sent
     }
 
     /// Each call asked of its actor, in order, off the answer's task: what the model is told of
@@ -612,9 +652,12 @@ impl Mind {
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
         for (at, call) in calls.iter().enumerate() {
-            let not_asked = if answer.out.is_closed() {
+            // A superseded answer's acts were promised by its words heard: asked, unless a newer
+            // line took them back.
+            let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
+            let not_asked = if !promised && answer.out.is_closed() {
                 Some(rules::why::CUT)
-            } else if self.newest.load(Ordering::SeqCst) != turn {
+            } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
                 Some(rules::why::SUPERSEDED)
             } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
                 Some(rules::why::HELD)
@@ -663,6 +706,10 @@ impl Mind {
         }
         // The words after the acts say only what the outcomes say (checklist test 35): waited
         // for together, so a round's acts wait no longer than one of them.
+        // No words follow a stopped answer's acts: nothing waits for their outcomes.
+        if answer.stopped.is_some() {
+            return results;
+        }
         let until = std::time::Instant::now() + outcomes::OUTCOME_WAIT;
         for (at, ask) in awaited {
             let actors = self.actors.clone();
@@ -911,7 +958,17 @@ struct Answer {
     fresh: Option<Offer>,
     /// Visible words went out after `fresh` was prepared: its read-back.
     read_back: bool,
+    /// Visible words reached the door: the person heard what the answer was doing.
+    heard: bool,
+    /// Superseded once its words were heard: it reads the model's round to its end and asks the
+    /// acts it called, which its words promised ([`PROMISED_WITHIN`]), unless a newer line took
+    /// it back ([`repair::takes_back`]); and it says no more.
+    stopped: Option<&'static str>,
 }
+
+/// The most a stopped answer waits for the rest of its model's round: what its words promised
+/// is asked within this, or not at all.
+pub const PROMISED_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// A blocking ask of pai-tasks, off the answer's task.
 async fn blocking<T: Send + 'static>(
