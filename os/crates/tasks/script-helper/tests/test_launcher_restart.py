@@ -57,6 +57,14 @@ EXITING_APP = APP.replace(
 )
 
 
+# The Store's tap-time app: it returns from `wait_closed()` when the connection goes, and calls `sys.exit(1)` at the end of
+# the module, outside any `except`, so that systemd starts it again. Its SystemExit has no SDK error behind it.
+WAIT_THEN_EXIT_APP = APP.replace(
+    "    while True:\n        await lamp.settings()\n        await asyncio.sleep(0.05)\n",
+    "    await lamp.wait_closed()\n",
+).replace("asyncio.run(main())", "asyncio.run(main())\nimport sys\n\nsys.exit(1)")
+
+
 def make_app(root: Path, text: str = APP) -> None:
     src = root / "studying" / "current" / "src"
     src.mkdir(parents=True)
@@ -67,7 +75,7 @@ def make_app(root: Path, text: str = APP) -> None:
     (src / "websockets").symlink_to(Path(websockets.__file__).parent)
 
 
-@pytest.mark.parametrize("text", [APP, EXITING_APP], ids=["raises", "exits-1-itself"])
+@pytest.mark.parametrize("text", [APP, EXITING_APP, WAIT_THEN_EXIT_APP], ids=["raises", "exits-1-itself", "exits-1-after-wait-closed"])
 def test_the_launcher_runs_a_plain_app_again_after_pai_controls_restart_and_lets_a_removal_end_it(tmp_path, text):
     make_app(tmp_path / "apps", text)
 
@@ -99,6 +107,8 @@ def test_the_launcher_runs_a_plain_app_again_after_pai_controls_restart_and_lets
                 said = (await process.stderr.read()).decode()
                 assert code == 1, said
                 assert said.count("the app runs again when it is back") == 1, said
+                # It says why it is not run again (a SystemExit says nothing of its own).
+                assert said.count("not run again") == 1 and "on purpose" in said, said
             finally:
                 if process.returncode is None:
                     process.kill()
@@ -128,6 +138,7 @@ def test_a_restart_under_an_app_with_a_thread_of_its_own_ends_it_for_systemd_to_
                 said = (await process.stderr.read()).decode()
                 assert code == 1, said
                 assert "the app runs again when it is back" not in said, said
+                assert "not run again: the app left 1 thread(s) running" in said, said
                 assert (await process.stdout.read()).decode().count("connected ") == 0
             finally:
                 if process.returncode is None:
