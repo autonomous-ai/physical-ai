@@ -789,14 +789,15 @@ fn folder_now(bus: &Bus, dir: &Path) -> String {
 /// (a developer's by hand) is said only on a bus `PAI_BUS_ROOT` names, a
 /// test's or a desktop lamp's, so it never stands for the lamp's folder.
 fn say_folder(dir: &Path) -> Result<String, String> {
-    // The lamp's bus by either name (`/run/lampos-bus`, the real folder
-    // `/run/pai-bus` links to), compared as paths, a trailing `/` aside.
+    // The lamp's bus by its name or by the real folder its name links to,
+    // compared as paths, a trailing `/` aside.
     let own_bus = pai_env::var_os(pai_bus::ROOT_VARIABLE).is_some_and(|root| {
         let root = Path::new(&root);
+        let lamp = Path::new(pai_bus::DEFAULT_ROOT);
+        let real = |path: &Path| std::fs::canonicalize(path).ok();
         !root.as_os_str().is_empty()
-            && ![pai_bus::DEFAULT_ROOT, "/run/lampos-bus"]
-                .iter()
-                .any(|lamp| root.components().eq(Path::new(lamp).components()))
+            && !root.components().eq(lamp.components())
+            && real(lamp).is_none_or(|lamp| real(root) != Some(lamp))
     });
     if dir != Path::new(SKILLS_DIR) && !own_bus {
         return Ok(format!(
