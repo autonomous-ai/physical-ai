@@ -198,6 +198,19 @@ và không có "có" nào, Share nói lúc này không kiểm tra được, còn
 không đếm lần chạy nào và không đếm kỹ năng nào là bật hay tắt ở lần đọc
 đó. Khi quay về 21233, đèn khôi phục unit không có dòng này.
 
+pai-cloud hỏi pai-skills trên dịch vụ riêng tư `skills/catalog` của bus về
+mọi thư mục kỹ năng như pai-skills nạp chúng (#10709, E3), và tự nó không
+nạp thư mục nào cho trang kỹ năng hay báo cáo, nên `pai-cloud.service` của
+sản phẩm viết lại hai dòng đầu của chú thích phía trên bốn công tắc nạp
+được chép sang: các công tắc vẫn giữ, cho bộ đóng gói của Share, vẫn nạp kỹ
+năng mà nó đóng gói (`stable_writes.rs`, `EDITED`). Thiết lập của unit
+không đổi, nên pai-cloud cũ chạy với unit mới vẫn nạp thư mục như trước.
+pai-cloud mới với pai-skills cũ, không phục vụ `skills/catalog`, chờ 3 giây
+cho mỗi lần hỏi và không nhận được gì: trang, lệnh gỡ, đọc tệp và Share nói
+"the lamp's skills can't be read now", còn báo cáo không đếm kỹ năng nào là
+bật hay tắt ở lần đọc đó. Khi quay về 21233, đèn khôi phục lời cũ của chú
+thích.
+
 `pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt
 (#11536, #10751: robot được cài trên mạng nó đang dùng sẽ chỉ chạy bộ
 chuyển tiếp cho các agent, bằng khóa của giọng nói). Tệp bỏ dòng

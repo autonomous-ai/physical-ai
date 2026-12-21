@@ -34,6 +34,7 @@ macro_rules! eprintln {
 pub mod actions;
 pub mod app_package;
 pub mod app_views;
+pub mod catalog;
 pub mod clock;
 pub mod core_agent;
 pub mod daily;
@@ -783,7 +784,7 @@ pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
 /// Linux, where no kernel names a caller, or in the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets), where its parts run
 /// under no unit: the one rule for who else may ask pai-skills' private
-/// services (`skills/run`, `skills/brief`, `skills/state`).
+/// services (`skills/run`, `skills/brief`, `skills/state`, `skills/catalog`).
 pub fn with_own_user(mut callers: Vec<pai_bus::Writer>) -> Vec<pai_bus::Writer> {
     if cfg!(not(target_os = "linux"))
         || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
@@ -2110,7 +2111,7 @@ const MOST_PERMITTED: usize = 32;
 /// privilege: a skill without the table may do nothing). Checked when it
 /// loads, a skill reading or doing anything undeclared being refused with
 /// why, and again where each call leaves the program ([`Permissions::refuses`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Permissions {
     /// The topics it reads: those its triggers and `[[while]]` conditions

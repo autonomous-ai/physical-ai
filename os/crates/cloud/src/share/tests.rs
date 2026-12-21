@@ -163,7 +163,20 @@ fn only_a_made_skill_that_is_on_can_be_shared() {
         state: None,
         ..places.clone()
     };
-    assert_eq!(made_here_and_on(&unasked, "water"), Err(CANT_CHECK.into()));
+    assert_eq!(
+        made_here_and_on(&unasked, "water"),
+        Err(crate::skills::UNREAD.into())
+    );
+    // Answering `skills/catalog` and not `skills/state`: the skill is there,
+    // and whether it is on is not known.
+    let catalog_only = places.folder.with_file_name("catalog-bus");
+    fs::create_dir_all(&catalog_only).unwrap();
+    crate::skills::tests::served_catalog(&catalog_only, places.folder.parent().unwrap());
+    let unknown = crate::skills::Places {
+        state: Some(catalog_only),
+        ..places.clone()
+    };
+    assert_eq!(made_here_and_on(&unknown, "water"), Err(CANT_CHECK.into()));
 }
 
 #[test]
@@ -542,7 +555,11 @@ fn a_pushed_skill_that_is_on_can_be_shared_and_a_held_or_off_one_cannot() {
         state: None,
         ..places.clone()
     };
-    assert_eq!(shareable(&unasked, "wave"), Err(CANT_CHECK.into()));
+    // pai-skills not answering (#10709): which skills there are not known.
+    assert_eq!(
+        shareable(&unasked, "wave"),
+        Err(crate::skills::UNREAD.into())
+    );
     // A skill that sees the picture is held until the owner says yes to it.
     let seen = pushed(
         &places,

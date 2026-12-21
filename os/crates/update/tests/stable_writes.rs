@@ -464,6 +464,18 @@ const EDITED: &[(&str, &str, &str)] = &[
          # turned off, the owner's camera and seen_more yeses and the runs counted (#10709), never read it here.\n\
          InaccessiblePaths=-/var/lib/pai-skills-state\n",
     ),
+    // #10709, E3: the skills page, its remove and files checks, Share and
+    // the reports ask pai-skills on `skills/catalog` for the skills there
+    // are, and load none in pai-cloud; the four switches stay for Share's
+    // packer, which still loads the skill it packs.
+    (
+        "product/pai-cloud.service",
+        "# So the skills page loads skills as pai-skills does: its list loads each skill in this process\n\
+         # (lamp_skills::load_each), and these four of pai-skills' switches change what loads. A connector's\n",
+        "# So Share packs a skill as pai-skills loads it: its packer loads the skill in this process\n\
+         # (pai_skills::package::pack), and these four of pai-skills' switches change what loads (the skills\n\
+         # page loads none here: it asks pai-skills on `skills/catalog`, #10709). A connector's\n",
+    ),
     // #10152, the eyes' known files retired (#10686): who is known is asked on
     // the who socket. pai-eyes takes an old line's --known-file once and
     // ignores it; pai-cloud asks the eyes, not `tellable`; pai-skills is

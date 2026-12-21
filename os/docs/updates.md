@@ -152,6 +152,19 @@ file. A newer pai-cloud with an older pai-skills, which serves no
 report counts no runs and no skill on or off for that reading. Returning to
 21233 restores the unit without the line.
 
+pai-cloud asks pai-skills on the bus's private `skills/catalog` for every
+skill folder as pai-skills loads it (#10709, E3), and loads none itself for
+the skills page or the report, so the product's `pai-cloud.service`
+rewords the first two lines of the comment over its four copied loading
+switches: they stay, for Share's packer, which still loads the skill it
+packs (`stable_writes.rs`, `EDITED`). The unit's settings are unchanged, so
+an older pai-cloud on the newer unit loads the folder as it did. A newer
+pai-cloud with an older pai-skills, which serves no `skills/catalog`, waits
+3 s for each ask and is told nothing: the page, a remove, a file read and
+Share say "the lamp's skills can't be read now", and the report counts no
+skill on or off for that reading. Returning to 21233 restores the comment's
+old words.
+
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
 to the historical units before comparing them. While the Store lacks the

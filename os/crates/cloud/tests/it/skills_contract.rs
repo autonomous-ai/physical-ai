@@ -18,28 +18,45 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
-/// pai-skills' `skills/state` on a bus of its own under `root`, answered
-/// from `root` as its state folder, its caller named as `pai-cloud.service`
-/// in the kernel's place (root here: `pai` is no user on a test machine).
-/// The bus's root.
-fn state_served(root: &Path) -> PathBuf {
+/// pai-skills' `skills/state` and `skills/catalog` on a bus of its own
+/// under `root`, answered from `root` as its state folder and from `folder`
+/// as its skills folder (the pushed one beside it), its caller named as
+/// `pai-cloud.service` in the kernel's place (root here: `pai` is no user
+/// on a test machine). The bus's root.
+fn state_served(root: &Path, folder: &Path) -> PathBuf {
     use pai_bus::service::{Caller, Server, Writer};
     let at = root.join("bus");
     fs::create_dir_all(&at).unwrap();
-    let server = Server::bind_private_for_test(
-        &pai_bus::Bus::new(&at).unwrap(),
+    let bound = |name: &str, type_name: &str| {
+        Server::bind_private_for_test(
+            &pai_bus::Bus::new(&at).unwrap(),
+            name,
+            type_name,
+            "skills",
+            &[Writer::new("pai-cloud.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-cloud.service".into()),
+            },
+        )
+        .unwrap()
+    };
+    let state = bound(
         pai_skills::kept::SKILLS_STATE,
         pai_skills::kept::SKILLS_STATE_TYPE,
-        "skills",
-        &[Writer::new("pai-cloud.service", "root")],
-        Caller {
-            pid: 1,
-            uid: 0,
-            unit: Some("pai-cloud.service".into()),
-        },
+    );
+    pai_skills::kept::serve(state, root.to_path_buf()).unwrap();
+    let catalog = bound(
+        pai_skills::catalog::SKILLS_CATALOG,
+        pai_skills::catalog::SKILLS_CATALOG_TYPE,
+    );
+    pai_skills::catalog::serve(
+        catalog,
+        folder.to_path_buf(),
+        Some(folder.with_file_name("skills-dev")),
     )
     .unwrap();
-    pai_skills::kept::serve(server, root.to_path_buf()).unwrap();
     at
 }
 
@@ -175,9 +192,10 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     let root = PathBuf::from(format!("/tmp/lcsc-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let mut real = real(Some(skills::Places {
+        // pai-skills answering `skills/state`, so `off` is a bool, and
+        // `skills/catalog`, so the skills are listed (#10709).
+        state: Some(state_served(&root, &folder)),
         folder,
-        // pai-skills answering `skills/state`, so `off` is a bool (#10709).
-        state: Some(state_served(&root)),
         manage: root.join("m.sock"),
         store: false,
         addons: false,
@@ -316,7 +334,7 @@ fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
     });
     let mut real = real(Some(skills::Places {
         folder: folder.clone(),
-        state: Some(state_served(&root)),
+        state: Some(state_served(&root, &folder)),
         manage,
         store: false,
         addons: false,
@@ -435,7 +453,9 @@ fn a_skill_from_a_package_is_listed_with_its_sha256_and_version() {
     copied(&ours, &folder);
     let mut real = real(Some(skills::Places {
         folder: folder.clone(),
-        state: None,
+        // pai-skills answering `skills/catalog` (#10709); its state folder
+        // is `root`, where nothing is kept.
+        state: Some(state_served(&root, &folder)),
         manage: root.join("m.sock"),
         store: false,
         addons: false,
@@ -548,7 +568,7 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
             );
         }
     });
-    let state_bus = state_served(&root);
+    let state_bus = state_served(&root, &folder);
     // The yeses on `consent/state` as a test's voice says them, followed
     // as pai-cloud follows them (`skills::follow_consent`, the voice's
     // service alone there).

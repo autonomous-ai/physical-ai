@@ -752,6 +752,39 @@ skills".)
   writes `on`. Tests: `kept::tests`, pai-cloud's
   `skills::tests::what_pai_skills_keeps_is_read_from_its_answer_never_its_folder`
   and `reports::skills::tests::a_reading_with_pai_skills_not_answering_counts_no_skill_on`.
+- **Every skill folder, read for `pai-cloud`** (#10709, E3,
+  `pai_skills::catalog`). pai-cloud no longer loads a skill folder: it asks
+  the private `skills/catalog` (`pai_msgs/SkillsCatalog`), served to
+  `pai-cloud.service` as `pai` alone (`with_own_user`'s too, as for
+  `skills/state`), its answer taken only from `pai-skills.service` as `pai`
+  where that user is (`catalog::SKILLS_CATALOG_SERVER`). `{"op": "list"}`
+  gives `{"skills": N}` and the N entries as one JSON array in the reply's
+  attachment (`bus.md`, "Attachments"), so a lamp of many skills is never
+  past one message's 60,000 bytes: `--dir`'s folders by name with this
+  program's own loader (`load_each`) under its own unit's switches, then
+  `--dev-dir`'s, each a real folder with its `.pushed.json`. Each entry is a
+  folder as it loads or what it says of itself when it does not: its name,
+  title, description (cut at 80, 1,024 and 300 bytes as the page shows
+  them), group (`core`, `installed`, `made_here`, `pushed`), whether it is
+  an add-on, version, package SHA-256 (`package::installed_from`, none for
+  a pushed one), whether it loads and is not shipped off (`enabled`), why it
+  does not load, the parts it `needs`, its `[permissions]` and format,
+  `uploaded` and `written`, who pushed it and the owner's picture yes for a
+  pushed one, and its source for the health report (`usage::source_of`).
+  A `--dir` that can't be read is refused, `unreadable`; any other ask is
+  refused `bad_request`. Loaded on a thread of its own at every ask. The
+  skills page, its remove and files checks, Share and the reports' skills
+  field ask it (`cloud.md`, "The skills page" and "Skills, counted");
+  `pai-skills` not answering within 3 s (`catalog::WAIT`) is said as it
+  is: the page and a remove say "the lamp's skills can't be read now", a
+  file read and Share the same, and a report's reading counts no skill on
+  or off. pai-cloud still reads a skill's own files in its folder for
+  `skills.files` and Share's package, at the folder this answer names, so
+  its unit still sees the skills folder; its switches for loading stay for
+  Share's packer (`package::pack` loads the skill it packs). Tests:
+  `catalog::tests`, pai-cloud's
+  `skills::tests::a_skills_folder_that_cannot_be_read_is_said_plainly` and
+  `tests/it/skills_contract.rs` (lampOS's own skills, past one message).
 - It loads every folder in `--dir` (`/var/lib/pai/skills`), looks at the
   folder every two seconds, and loads them all again when a file other
   than a test changed. Cooldowns are kept across a reload.
@@ -10372,7 +10405,7 @@ grants, its code, or the lamp's own steps (the light, the head, a say).
 
 Set it alike in `pai-voice` (which passes the exact `on` to its
 `provider` and `second` workers), `pai-skills`, `pai-skills-manage@`,
-`pai-cloud` (its in-process loading, `load_each`) and `pai-control` (its
+`pai-cloud` (Share's packer loads in its process, `package::pack`) and `pai-control` (its
 task yes loads the skill): otherwise a made skill with asks is refused at
 install, not loaded, or listed as not loaded. Off, a made skill's `asks`
 are tidied out or refused (`made_skill::MADE_ASKS`) and the prompt, the
