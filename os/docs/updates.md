@@ -5204,7 +5204,11 @@ guest's rollout identity hashes (`sha256("lampos-rollout/1\0<hostname>")`,
 hours. The grant is `audience: gate` on both stable feeds: only the lamps it
 lists move, and every other lamp waits, `outside gate`. Once the guest's
 switch has passed, the wave is the next run without `gate_ids`, a stable
-grant at the next revision. A gate grant never follows the build's stable
+grant at the next revision. Nothing checks the guest for you, so check it
+first: its `update/status` names the build as installed. A guest still
+between its rounds' checks when the wave opens falls under the wave's share
+like any lamp. The run's summary says so whenever a stable grant follows a
+gate grant. A gate grant never follows the build's stable
 grant, because it would take the wave's admission from every lamp it doesn't
 list, a lamp mid-switch too. A later gate grant keeps every lamp the live one
 lists. The

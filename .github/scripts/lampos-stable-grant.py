@@ -131,6 +131,12 @@ def plan(inputs, start, now, public, work):
             if gate_ids:
                 require(grant["audience"] == "gate", "a gate grant never follows this build's stable grant")
                 require(set(grant["gate_ids"]) <= set(gate_ids), "a later gate grant keeps every lamp")
+            elif grant["audience"] == "gate":
+                # Nothing here can see the guest: a guest still between its rounds' checks
+                # when the wave opens falls under the wave's share like any lamp.
+                print(f"> **Follows build {seq}'s gate grant.** Open the wave only once every "
+                      "gated lamp has switched: its `update/status` names this build as "
+                      "installed.\n")
             revision = grant["revision"] + 1
     revision = max([revision] + [int(n.rsplit("-r", 1)[1][:-5]) + 1 for n in names
                                  if n.startswith(f"lampos-rollout-{seq}-r")])

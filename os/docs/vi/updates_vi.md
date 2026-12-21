@@ -613,7 +613,11 @@ khách hàng), với tỷ lệ `10000` và hạn trong vòng 6 giờ. Quyền l�
 `audience: gate` trên cả hai nguồn stable: chỉ các đèn có tên trong danh sách
 được chuyển, mọi đèn khác chờ với `outside gate`. Khi lần chuyển của đèn khách
 đã đạt, đợt cập nhật là lần chạy tiếp theo không có `gate_ids`, một quyền
-Stable với phiên bản tiếp theo. Quyền gate không bao giờ đi sau quyền Stable
+Stable với phiên bản tiếp theo. Không có gì tự kiểm tra đèn khách, nên hãy
+kiểm tra trước: `update/status` của nó ghi bản dựng đã được cài. Đèn khách
+còn ở giữa các bước kiểm tra khi đợt mở sẽ thuộc tỷ lệ của đợt như mọi đèn
+khác. Bản tóm tắt của lần chạy nhắc điều này mỗi khi quyền Stable đi sau một
+quyền gate. Quyền gate không bao giờ đi sau quyền Stable
 của cùng bản dựng, vì nó sẽ lấy quyền của đợt khỏi mọi đèn không có tên trong
 danh sách, kể cả đèn đang chuyển. Quyền gate sau phải giữ mọi đèn mà quyền
 đang dùng có.

@@ -116,7 +116,7 @@ class Stable(unittest.TestCase):
                     patch.object(P, "gh", self.github), patch.object(P.M, "fetch", self.cdn), \
                     patch.object(P.M, "Store", lambda bucket: Store(self)), \
                     patch.object(P.time, "time", return_value=self.now), \
-                    patch.object(P.time, "sleep"), patch("builtins.print"):
+                    patch.object(P.time, "sleep"), patch("builtins.print") as self.said:
                 P.main(mode)
 
     def served(self):
@@ -152,6 +152,10 @@ class Stable(unittest.TestCase):
         self.assertEqual(P.G["verified_grant"](kept, base64.b64encode(self.public)), first)
         self.assertEqual(sorted(k for k in self.bucket if "rollout-" in k),
                          [f"lampos/stable/lampos-rollout-{self.seq}-r{n}.json" for n in (1, 2)])
+
+    def test_a_first_wave_names_no_gate(self):
+        self.dispatch()
+        self.assertNotIn("gated lamp", " ".join(map(str, self.said.call_args_list)))
 
     def test_a_preview_writes_nothing(self):
         before = (len(self.assets), dict(self.bucket))
@@ -212,6 +216,7 @@ class Stable(unittest.TestCase):
                          ("gate", [ident], 10000, 1))
         self.inputs.update(gate_ids="", share_bps="1000")
         self.dispatch()
+        self.assertIn("gated lamp has switched", " ".join(map(str, self.said.call_args_list)))
         grant = self.served()
         self.assertEqual((grant["audience"], grant["gate_ids"], grant["share_bps"], grant["revision"]),
                          ("stable", [], 1000, 2))
