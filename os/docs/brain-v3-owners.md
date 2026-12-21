@@ -6,7 +6,7 @@ Every team builds on the branch `first/brain-v3`. `main` is the migration and st
 
 | Programs | Team | Where to ask |
 |---|---|---|
-| `pai-voice`, the ring of light (`pai-light`), `pai-name`, `pai-ears`, and the sound path under them | the voice team (the Vision lead) | #10529 |
+| `pai-voice`, the ring of light (`pai-light`, `pai-ring-loop`), `pai-name`, `pai-ears`, and the sound path under them | the voice team (the Vision lead) | #10529 |
 | `pai-eyes`, the camera and the detectors under them | the vision team (the Vision lead) | #10529 |
 | `pai-memory` | the memory team | #11791 |
 | `pai-tasks` and the agents it runs | the agents team (the Lead) | #10528 |

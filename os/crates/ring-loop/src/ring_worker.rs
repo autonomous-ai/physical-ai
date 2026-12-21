@@ -278,7 +278,7 @@ pub struct RingOptions<'a> {
 /// kept on the head dims it, a countdown to sleep ([`crate::ring_head`]).
 /// With a bus, the face at rest breathes the lamp's one breath where Mood
 /// keeps it on that bus ([`crate::ring_mood`]). With `light_requests`, lights asked for that lapse are shown over the
-/// person's (`crate::requests`, #940). With `light_keep`, the
+/// person's (`pai_light::requests`, #940). With `light_keep`, the
 /// person's light is kept there across a restart ([`crate::ring_light`]).
 #[cfg(target_os = "linux")]
 pub fn run_continuous(

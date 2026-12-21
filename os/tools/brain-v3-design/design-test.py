@@ -108,6 +108,18 @@ class NamedInCode(unittest.TestCase):
         "os/crates/skills/src/main.rs": '// reads "world/state" when it can\nfn main() {}\n#[cfg(test)]\nmod t {\n    const X: &str = "gate/hold";\n}\n',
         "os/crates/body/Cargo.toml": '[package]\nname = "pai-body"\n',
         "os/crates/body/src/gate.rs": 'const HOLD: &str = "gate/hold";\n',
+        # Libraries: one only the voice links, one two programs link, and one the voice's tests alone use.
+        "os/crates/ring-loop/Cargo.toml": '[package]\nname = "pai-ring-loop"\n',
+        "os/crates/ring-loop/src/lib.rs": 'const SHOW: &str = "light/show";\n',
+        "os/crates/shared/Cargo.toml": '[package]\nname = "pai-shared"\n',
+        "os/crates/shared/src/lib.rs": 'const HOLD: &str = "gate/hold";\n',
+        "os/crates/rig/Cargo.toml": '[package]\nname = "pai-rig"\n',
+        "os/crates/rig/src/lib.rs": 'const STATE: &str = "world/state";\n',
+        "os/crates/voice/Cargo.toml": '[package]\nname = "pai-voice"\n\n[dependencies]\npai-ring-loop = { path = "../ring-loop" }\n'
+                                      'pai-shared = { path = "../shared" }\n\n[dev-dependencies]\npai-rig = { path = "../rig" }\n',
+        "os/crates/voice/src/lib.rs": 'fn f() {}\n',
+        "os/crates/ears/Cargo.toml": '[package]\nname = "pai-ears"\n\n[dependencies]\npai-shared = { path = "../shared" }\n',
+        "os/crates/ears/src/lib.rs": 'fn f() {}\n',
     }
 
     @classmethod
@@ -121,7 +133,9 @@ class NamedInCode(unittest.TestCase):
                 "world/state": {"kind": "kept", "links": [{"w": "pai-world", "r": r} for r in ("pai-mind", "pai-skills", "pai-light")]},
                 "gate/hold": {"kind": "kept", "links": [{"w": "pai-gate", "r": r} for r in ("pai-mind", "pai-skills", "pai-body")]},
                 "hearing/line": {"kind": "event", "links": [{"w": "pai-voice", "r": "pai-mind"}]},
+                "light/show": {"kind": "kept", "links": [{"w": "pai-light", "r": "pai-voice"}]},
             }
+            cls.of = {k: [os.path.basename(os.path.dirname(f)) for f in v] for k, v in bd.crates(d).items()}
             bd.mark_named(d, cls.topics)
 
     def named(self, topic):
@@ -130,6 +144,11 @@ class NamedInCode(unittest.TestCase):
     def test_by_its_type_or_in_quotes(self):
         self.assertEqual(self.named("world/state"), {"pai-mind": True, "pai-skills": False, "pai-light": None})
         self.assertEqual(self.named("gate/hold"), {"pai-mind": False, "pai-skills": False, "pai-body": True})
+
+    def test_a_library_one_program_links_is_that_program_s_code(self):
+        self.assertEqual(self.named("light/show"), {"pai-voice": True})
+        self.assertEqual(self.of["pai-voice"], ["voice", "ring-loop"])
+        self.assertEqual(self.of["pai-ears"], ["ears"])
 
     def test_an_event_s_links_are_not_marked(self):
         self.assertNotIn("named", self.topics["hearing/line"]["links"][0])

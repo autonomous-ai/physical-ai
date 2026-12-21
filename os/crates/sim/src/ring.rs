@@ -343,7 +343,7 @@ const PULSE_RISE: f32 = 1.35;
 
 /// The 32 pixels of a light moving in `pattern`, `age_us` after it was first
 /// drawn. The shapes, periods and bounds are pai-voice's own:
-/// `crates/light/src/ring_face.rs` `moving` (the sine of a breath from `low`
+/// `crates/voice/src/ring_face.rs` `moving` (the sine of a breath from `low`
 /// to the level, a candle's two waves of two and three lobes up to a fifth
 /// under the level, a pulse's arc a sixth of the ring wide, up to 1.35 times
 /// the level, once around over the period and then the steady light); the

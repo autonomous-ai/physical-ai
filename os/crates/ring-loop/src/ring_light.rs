@@ -298,8 +298,9 @@ struct Moving {
 }
 
 /// At most this many askers' pulses are remembered: more than a minute's
-/// worth of every asker the ring keeps.
-const MOST_PULSES: usize = 2 * crate::requests::MOST_SOURCES;
+/// worth of every asker `pai-light` holds (twice its most, which the tests
+/// check).
+const MOST_PULSES: usize = 32;
 
 /// A request's light the face shows: its asker, the light, since when
 /// resting frames have shown it running, the last such frame, whether it
@@ -824,8 +825,10 @@ impl RingLight {
 #[cfg(test)]
 pub(crate) mod rig {
     use super::*;
-    use crate::Asks;
+    use pai_light::Asks;
     use std::ops::{Deref, DerefMut};
+
+    const _: () = assert!(super::MOST_PULSES == 2 * pai_light::requests::MOST_SOURCES);
 
     /// The clock the claims in these tests are on.
     pub const CLOCK: &str = "boot-test";
@@ -2036,7 +2039,7 @@ mod tests {
         assert_eq!(ring.tick(at), Lit::of(false, "blue", 2));
         assert_eq!(ring.held(), None, "no request without pai-light");
         // It starts: the same light, nothing changed on the ring.
-        let asks = crate::Asks::on(&bus, super::rig::CLOCK).unwrap();
+        let asks = pai_light::Asks::on(&bus, super::rig::CLOCK).unwrap();
         let mut both = Rig {
             ring,
             asks: Some(asks),

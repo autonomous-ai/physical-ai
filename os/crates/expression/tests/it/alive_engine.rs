@@ -55,7 +55,7 @@ fn sleeping_with(catalogue: Catalogue) -> Lamp {
     lamp
 }
 
-/// The ring's resting breath at `now_us` (`crates/light/src/ring_face.rs`).
+/// The ring's resting breath at `now_us` (`crates/ring-loop/src/ring_face.rs`).
 fn ring(now_us: u64) -> f64 {
     let seconds = (now_us % 3_600_000_000) as f64 / 1e6;
     0.5 - 0.5 * (2.0 * PI * seconds / 5.2).cos()

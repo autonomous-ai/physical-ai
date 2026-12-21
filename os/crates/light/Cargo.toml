@@ -7,22 +7,13 @@ publish.workspace = true
 
 [dependencies]
 nix = { version = "=0.29.0", default-features = false, features = ["poll"] }
-pai-body = { path = "../body" }
 pai-bus = { path = "../bus" }
-pai-controls = { path = "../controls" }
 pai-env = { path = "../pai-env" }
-pai-ipc = { path = "../ipc" }
-pai-local-time = { path = "../local-time" }
 pai-msgs = { path = "../msgs" }
-pai-ring = { path = "../ring" }
-pai-turn-owner = { path = "../turn-owner" }
-serde.workspace = true
-serde_json.workspace = true
 signal-hook = "0.4"
 
 [dev-dependencies]
 nix = { version = "=0.29.0", default-features = false, features = ["signal"] }
-pai-expression = { path = "../expression" }
 tempfile = "3"
 
 [lints]

@@ -26,10 +26,11 @@ qualification work.
 
 ### The face
 
-The ring's code is in the crate `crates/light` (`pai-light`): `pai-voice`'s ring
-worker runs its loop for now and tells it the turn (`crates/voice/src/ring_link.rs`).
+The ring's code is a library, `crates/ring-loop` (`pai-ring-loop`): `pai-voice`'s
+ring worker runs its loop for now and tells it the turn
+(`crates/voice/src/ring_link.rs`).
 
-`crates/light/src/ring_face.rs` holds what the ring shows and nothing else: a
+`crates/ring-loop/src/ring_face.rs` holds what the ring shows and nothing else: a
 mood (resting, listening, thinking, speaking), a voice level and a time go in,
 32 colours come out, and no channel exceeds the configured ceiling. It has no
 I/O, no clock and no authority. The ring worker keeps one face and renders
@@ -60,7 +61,7 @@ work with. Nothing is dithered in time.
 
 Off unless set: `PAI_HEAD_TOUCH=on` in the voice's unit, which the voice
 passes to its all-day ring worker as `--head-touch`
-(`crates/light/src/ring_head.rs`); it needs `PAI_BUS=on` and Controls run
+(`crates/ring-loop/src/ring_head.rs`); it needs `PAI_BUS=on` and Controls run
 with `--touch`. The ring worker reads the head's state (`controls/touch_state`,
 the head's `held_us`) every 50 ms. From one second of a hand kept on the
 head (Controls' stroke) to three (its sleep), the whole face dims to 15 % of
@@ -199,7 +200,7 @@ to Expression.
 ### The eye (task 34, #712)
 
 Off unless set: `PAI_RING_EYE=on` (or `strong`, below) in the voice's unit, which the voice
-passes to its all-day ring worker as `--eye` (`crates/light/src/ring_sight.rs`).
+passes to its all-day ring worker as `--eye` (`crates/ring-loop/src/ring_sight.rs`).
 Without it every frame is what it was (a test renders every mood with and
 without the switch, with a face seen, and compares them pixel for pixel). With
 it the face is the lamp's eye in two ways:
@@ -246,7 +247,7 @@ always, and where Mood runs ([mood.md](mood.md)), at the
 phase Mood keeps in `mood/state`'s `breath`. There is no switch of the
 ring's own: without Mood, or with no fresh state, every frame is what it
 was. The ring worker reads `mood/state` four times a second
-(`crates/light/src/ring_mood.rs`), Expression's service its own copy as
+(`crates/ring-loop/src/ring_mood.rs`), Expression's service its own copy as
 often, and both take the phase through the one function
 (`pai_msgs::MoodState::breath_in`): from `mood` only, checked, no older
 than its 2.5 s, moved on from its stamp to now at its pace. So the head and
@@ -839,7 +840,7 @@ that is left shows I am still listening." The privacy switch still makes
 the ring dark, whatever light is set.
 
 The ring worker is the only writer of the ring, so it is also the one
-that takes the light (`crates/light/src/ring_light.rs`). Started with
+that takes the light (`crates/ring-loop/src/ring_light.rs`). Started with
 `--bus-root DIR` (the coordinator adds it when the voice's unit has
 `PAI_BUS=on`), it:
 

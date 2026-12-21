@@ -1,0 +1,30 @@
+[package]
+name = "pai-ring-loop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# The ring of light's faces, the light at rest and the loop that draws them
+# (docs/ring-choreography.md). A library: pai-voice runs the loop as its ring
+# worker, and the pai-light program (docs/light.md) will.
+[dependencies]
+pai-body = { path = "../body" }
+pai-bus = { path = "../bus" }
+pai-controls = { path = "../controls" }
+pai-env = { path = "../pai-env" }
+pai-ipc = { path = "../ipc" }
+pai-local-time = { path = "../local-time" }
+pai-msgs = { path = "../msgs" }
+pai-ring = { path = "../ring" }
+pai-turn-owner = { path = "../turn-owner" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pai-expression = { path = "../expression" }
+# The light at rest as the real program settles it.
+pai-light = { path = "../light" }
+
+[lints]
+workspace = true
