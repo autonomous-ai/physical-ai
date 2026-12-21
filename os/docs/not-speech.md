@@ -391,6 +391,12 @@ back in Latin letters and pass `OTHER_SCRIPT` while the model, which answers
 from the audio, still answers in that language; those cut-ins are replayed
 too before it goes on (the reviewer on #1367).
 
+**Removed in Brain v3.** Under `PAI_SIMPLE_CALL` (the product's)
+`unless_simple` kept `--ask-unclear` off, and the rule, the flag and
+`not_speech::unclear_in_conversation` are gone from both routes' workers.
+Nothing sends `ProviderOutput::Unclear` now; the coordinator's answer to one
+stays for a later pass. What follows is how it worked.
+
 With `PAI_OTHER_LANGUAGE=sorry` in the voice's unit (the provider worker's
 `--ask-unclear`, and only with `PAI_SPOKEN_TO=on`'s attention rule), while a
 conversation is going on (`Thread::going_on`: the lamp said something in the
@@ -781,6 +787,10 @@ and it stays in the model's context as said. A turn the model answers can't
 be trusted to say only "Sorry?" while that story is there (the first builder,
 05:07 on #828).
 
+**Removed in Brain v3,** with asking again above: nothing passed
+`--misheard-hum`. `misheard_hum::NOTE` stays for `pai-voice probe-tools`.
+What follows is how it worked.
+
 With `PAI_MISHEARD_HUM=on` (the provider worker's `--misheard-hum`, right
 after `--cut-in-told`, and only with `PAI_OTHER_LANGUAGE=sorry`), no model
 turn is made for a misheard cut-in.
@@ -820,6 +830,7 @@ turn is made for a misheard cut-in.
   `coordinator::tests::second_route::with_the_switch_a_misheard_cut_in_hums_and_sends_no_model_turn`
   (the hum with the listening face and no written turn; a line held as
   unclear that was no cut-in, and the switch off, asked again as before),
+  and, deleted with it,
   `provider_worker::tests::sounds::with_the_switch_a_misheard_cut_in_is_said_as_one_and_the_next_request_is_told`
   (said as a cut-in, the next request told once and the one after it
   nothing; a line held as unclear that was no cut-in, a cut-in heard right,

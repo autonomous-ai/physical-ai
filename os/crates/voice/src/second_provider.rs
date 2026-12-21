@@ -1703,13 +1703,6 @@ pub type Decisions = Arc<dyn Fn(pai_msgs::VoiceDecision) + Send + Sync>;
 /// #9211): the exchange, its words in it when they were kept, and whether
 /// the lamp answered the turn, the only turn whose words may go anywhere.
 pub type Exchanges = Arc<dyn Fn(pai_msgs::VoiceExchange, bool) + Send + Sync>;
-/// Told that `request` ended as a cut-in over the lamp's answer
-/// (`ProviderInput::End { cut_in: true }`), before the rule judges it.
-pub type CutIn = Arc<dyn Fn(u64) + Send + Sync>;
-/// After the rule held `request`: why it was held as unclear, if it was, and
-/// whether the lamp hums for it (a misheard cut-in, `PAI_MISHEARD_HUM`), as
-/// the Live worker tells the coordinator (`ProviderOutput::Unclear`, #926).
-pub type AskAgain = Arc<dyn Fn(u64) -> Option<(&'static str, bool)> + Send + Sync>;
 /// A spoken line's sound as this route takes it, for the same-voice check
 /// (`PAI_SAME_VOICE_MODEL`, `worker::Heeding::hear`): its start, said over
 /// the lamp's voice or not, its samples, and its end.
@@ -1978,12 +1971,6 @@ struct Shared {
     /// chained after it, and that earlier request: `(request, host)`, for
     /// its decision's `host_request`.
     hosted: Mutex<Option<(u64, u64)>>,
-    /// [`Engine::asking_again`]: told of cut-ins, and asked after a hold.
-    ask_again: Option<(CutIn, AskAgain)>,
-    /// When a cut-in was last held as misheard with the lamp's hum: the
-    /// first request asked within `misheard_hum::NOTE_WITHIN_US` of it is
-    /// told so ([`crate::misheard_hum::NOTE`]), once.
-    misheard_at_us: Mutex<Option<u64>>,
     /// [`Engine::holding_answers`]: a spoken turn answered only with a
     /// holding phrase sends `HoldingAnswer`.
     holding_answer: bool,
@@ -5292,8 +5279,6 @@ impl Engine {
                 decisions: None,
                 exchanges: None,
                 hosted: Mutex::new(None),
-                ask_again: None,
-                misheard_at_us: Mutex::new(None),
                 holding_answer: false,
                 said_once: false,
                 declines_in_words: false,
@@ -7651,13 +7636,6 @@ impl Engine {
         self
     }
 
-    /// A line the rule held as unclear (another script, a number alone, a
-    /// cut-in with no English word) is told to the coordinator as
-    /// `ProviderOutput::Unclear`, before its `TurnComplete`, as the Live
-    /// worker tells it (#926, `PAI_OTHER_LANGUAGE=sorry`): the coordinator
-    /// asks again, or hums for a cut-in (`PAI_MISHEARD_HUM`). A
-    /// misheard cut-in hummed for has the next request told so
-    /// ([`crate::misheard_hum::NOTE`]). Before any turn only.
     /// A stop said over the lamp's answer ([`crate::spoken_stop`]) is
     /// answered with its one line and kept in the thread, the model not
     /// asked (`PAI_SPOKEN_STOP_ENDS`, #3985). Before any turn only.
@@ -7711,13 +7689,6 @@ impl Engine {
     ) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.wordless_eyes = eyes;
-        }
-        self
-    }
-
-    pub fn asking_again(mut self, cut_in: CutIn, ask: AskAgain) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.ask_again = Some((cut_in, ask));
         }
         self
     }
@@ -9396,17 +9367,7 @@ impl Engine {
                     turn.marks.step_call.store(true, Ordering::Release);
                 }
             }
-            ProviderInput::End {
-                request,
-                sound,
-                cut_in,
-                ..
-            } => {
-                // Before the rule judges the line: a cut-in over the lamp's
-                // answer is judged as one (#828).
-                if cut_in && let Some((told, _)) = &self.shared.ask_again {
-                    told(request);
-                }
+            ProviderInput::End { request, sound, .. } => {
                 if let Some(kept) = self.kept.as_mut().filter(|kept| kept.request == request) {
                     kept.ended = Some((self.shared.clock)());
                 }
@@ -13679,33 +13640,6 @@ async fn spoken(
             return;
         }
         though_held.await;
-        // Held as unclear: the coordinator asks again, or hums, as for the
-        // Live route (#926, #828). Told once, before the turn completes.
-        if heeded.is_some()
-            && !echoed
-            && let Some((_, ask)) = &shared.ask_again
-            && let Some((why, cut_in)) = ask(request)
-        {
-            eprintln!(
-                "pai-voice second: request {request} was held as unclear ({why}): {}",
-                if cut_in {
-                    "the lamp hums, and the next request is told it was not caught"
-                } else {
-                    "the coordinator asks again"
-                }
-            );
-            if cut_in && let Ok(mut at) = shared.misheard_at_us.lock() {
-                *at = Some(monotonic_us());
-            }
-            let unclear = ProviderOutput::Unclear {
-                request,
-                why: why.to_owned(),
-                cut_in,
-            };
-            if !shared.emit(unclear).await {
-                return;
-            }
-        }
         // A line with no words that cut the lamp's answer mid-play: no one
         // is shown to have wanted it to stop, so the rest of it is said,
         // from the start of the piece it was cut in, in this line's place
@@ -13986,16 +13920,6 @@ async fn spoken(
             "pai-voice second: request {request}: the chat begun on its early words is dropped: it was told as the person's"
         );
     }
-    // The first request answered after a misheard cut-in was hummed for,
-    // within `NOTE_WITHIN_US`: the model is told it did not catch it, as the
-    // Live worker tells it (`PAI_MISHEARD_HUM`, #828). Once.
-    let misheard = shared
-        .misheard_at_us
-        .lock()
-        .ok()
-        .and_then(|mut at| at.take())
-        .filter(|held| crate::misheard_hum::answers_the_hum(*held, monotonic_us()))
-        .map(|_| crate::misheard_hum::NOTE.to_owned());
     // The first request asked after a hand or the head stopped the lamp: the
     // model is told so, as Gemini is (`STOPPED_NOTE`, #1148), so the story
     // that was stopped is not begun again.
@@ -14368,7 +14292,6 @@ async fn spoken(
         .chain(earlier)
         .chain(split)
         .chain(pushed)
-        .chain(misheard)
         .chain(staff)
         .chain(place)
         .chain(linked)
