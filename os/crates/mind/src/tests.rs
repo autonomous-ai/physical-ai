@@ -4620,3 +4620,96 @@ async fn standing_impulses_are_never_said_without_a_moment() {
         asked[0].system
     );
 }
+
+/// A moment that starts while another is still saying one of its impulses never says it again:
+/// the impulse is reserved before it is said, so the second words only the other and answers both
+/// taken (Reviewer 4's P3 on #12205).
+#[tokio::test]
+async fn a_moment_overlapping_one_still_saying_its_impulse_never_says_it_again() {
+    use pai_msgs::ImpulseKind::Moment;
+    let model = Scripted::new(vec![
+        Turn::says(&["Welcome back. "]),
+        Turn::says(&["Some water? "]),
+    ]);
+    let desk = Desk(
+        vec![
+            impulse("welcome-1", "welcome-back", Moment, true),
+            impulse("water-1", "water", Moment, true),
+        ],
+        None,
+    );
+    // The voice takes 400 ms to take words: the first moment is still saying when the second
+    // reaches its own.
+    let stage = Arc::new(Stage {
+        voice_takes: Duration::from_millis(400),
+        ..Stage::default()
+    });
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(desk),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let first = {
+        let mind = mind.clone();
+        tokio::spawn(async move { mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await })
+    };
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let second = mind
+        .moment(moment_ask(&["welcome-1", "water-1"], 2_000), move |taken| {
+            tx.send(taken).unwrap();
+        })
+        .await;
+    assert_eq!(
+        rx.recv().unwrap(),
+        moment::Taken {
+            taken: vec!["water-1".into(), "welcome-1".into()],
+            said: true
+        }
+    );
+    assert_eq!(second.cause_id, "water-1");
+    assert!(first.await.unwrap().said);
+    let words = &model.asked()[1].words;
+    assert!(
+        words.contains("water") && !words.contains("welcome-back"),
+        "{words}"
+    );
+}
+
+/// The reservation itself: all or none, under one lock. A set with one already reserved reserves
+/// none and gives that one back; let go, they can be reserved again.
+#[test]
+fn impulses_are_reserved_all_or_none() {
+    let (mind, _, _, _) = welcome_desk(vec![], Stage::default());
+    let ids = |list: &[&str]| list.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+    assert_eq!(mind.reserve(&ids(&["a", "b"])), Ok(()));
+    assert_eq!(mind.reserve(&ids(&["b", "c"])), Err(ids(&["b"])));
+    assert_eq!(
+        mind.reserve(&ids(&["c"])),
+        Ok(()),
+        "c was not reserved by the refused set"
+    );
+    mind.let_go(&ids(&["a", "b"]));
+    assert_eq!(mind.reserve(&ids(&["b"])), Ok(()));
+}
+
+/// Words the voice doesn't take leave the impulse free: a later moment asks the voice again, and
+/// is never told it was said already.
+#[tokio::test]
+async fn an_impulse_the_voice_refused_is_not_counted_as_said() {
+    let (mind, _model, _kept, _stage) = welcome_desk(
+        vec![
+            Turn::says(&["Welcome back. "]),
+            Turn::says(&["Welcome back. "]),
+        ],
+        Stage {
+            voice_refuses: Some("busy"),
+            ..Stage::default()
+        },
+    );
+    for _ in 0..2 {
+        let decision = mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+        assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::VOICE));
+    }
+}
