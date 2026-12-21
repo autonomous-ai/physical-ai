@@ -510,66 +510,6 @@ fn the_lamps_own_voice_through_a_whole_reply_neither_yields_nor_becomes_a_turn()
     assert_eq!(h.mask.suppressed_blocks(), 0, "heard, not masked");
 }
 
-/// the lamp's own line over talk (#2602; lamp-52e6 on 22 Oct): talk over the
-/// lamp's own line in a busy room is let go, and the line doesn't pause for
-/// it either. There every candidate of the talk was let go, but each yield
-/// had withheld the line's audio, the speaker played zeros, and the say
-/// ended `dropped` (`audio_written_with_playback_gaps_unscored`). With the
-/// mask's `room_talk`, every block of a long run of talk over the line is
-/// handed to the speaker, in order, with no yield: no gap, so the say is
-/// `spoken`. The talk is still candidates, for the name or a face turned to
-/// the lamp to be judged in: one not let go takes the turn as before, and a
-/// stop heard by its own listener still yields. Without it, as before.
-#[test]
-fn talk_over_the_lamps_own_line_in_a_busy_room_leaves_no_playback_gap() {
-    for room_talk in [false, true] {
-        let mut h = Harness::new(TurnTaking::Duplex, 400);
-        h.let_go = true;
-        h.mask.room_talk(room_talk);
-        let old = h.old();
-        assert_eq!(dispatched(&h.blocks(20, 0.99, Some(evidence(0, OWN)))), 20);
-        let talk = h.blocks(200, 0.9, Some(evidence(0, OVER)));
-        assert!(!h.events("input_candidate").is_empty(), "{room_talk}");
-        assert_eq!(h.old(), old, "{room_talk}");
-        assert!(h.events("turn_finished").is_empty(), "{room_talk}");
-        if room_talk {
-            assert_eq!(dispatched(&talk), 200, "the line paused for the talk");
-            assert!(h.events("duplex_yield").is_empty());
-            let firsts: Vec<i16> = talk
-                .iter()
-                .map(|tick| tick.dispatched.as_ref().unwrap()[0])
-                .collect();
-            // The reply's samples count up from zero, modulo 30 000.
-            assert!(
-                firsts
-                    .windows(2)
-                    .all(|pair| i32::from(pair[1]) == (i32::from(pair[0]) + 240) % 30_000)
-            );
-        } else {
-            // Today's: each yield withholds the line from the speaker.
-            assert!(dispatched(&talk) < 200);
-            assert!(!h.events("duplex_yield").is_empty());
-        }
-    }
-    // A candidate not let go (the lamp's name in it) takes the turn.
-    let mut h = Harness::new(TurnTaking::Duplex, 400);
-    h.mask.room_talk(true);
-    let old = h.old();
-    h.blocks(20, 0.99, Some(evidence(0, OWN)));
-    let talk = h.blocks(40, 0.9, Some(evidence(0, OVER)));
-    assert!(talk.iter().any(|tick| tick.accepted.is_some()));
-    assert_ne!(h.old(), old);
-    assert_eq!(h.events("turn_finished")[0]["outcome"], "user_interrupted");
-    // A stop heard by its own listener still yields.
-    let mut h = Harness::new(TurnTaking::Duplex, 400);
-    h.let_go = true;
-    h.mask.room_talk(true);
-    h.blocks(20, 0.99, Some(evidence(0, OWN)));
-    assert!(h.mask.force_yield());
-    assert!(h.block(0.9, Some(evidence(0, OVER))).dispatched.is_none());
-    assert_eq!(h.events("duplex_yield").len(), 1);
-}
-
 /// #5076 (onset fade): a run heard over the lamp lowers the reply
 /// from its first block, before any yield, and the reply comes back to full
 /// level over `ONSET_FADE_RISE_CHUNKS` once the run comes to nothing. On

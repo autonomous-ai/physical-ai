@@ -340,8 +340,8 @@ with no switch, except under `PAI_SIMPLE_CALL`).**
 - **The busy window:** the 180 s is borrowed from room_told
   (`BUSY_ENDS_AFTER_US`), not measured for this rule; it is to be measured
   on lamp-52e6 in the lamp run.
-- **Tested** (the table, the loop's two and the late-name test went with
-  the rule in Brain v3): `talk_over_the_lamps_own_line_in_a_busy_room_is_let_go` (the
+- **Tested** (all but the room's three-minute test went with the rule in
+  Brain v3, the mask's `room_talk` with them): `talk_over_the_lamps_own_line_in_a_busy_room_is_let_go` (the
   table: name, face, stop word, a room not busy, an answer to a person, not
   yet sounding, audio queued but never handed to the speaker, a line that
   sounded and paused, a block handed over and not yet accepted);
