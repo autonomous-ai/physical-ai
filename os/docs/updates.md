@@ -5184,7 +5184,12 @@ to `lampos-rollout.json`. On the CDN each revision is put once at
 `lampos/stable/lampos-rollout-<seq>-r<N>.json`, never rewritten, then at
 `lampos/stable/lampos-rollout.json` with `no-cache`. The publish job runs in
 the CDN mirror's concurrency group, never beside a mirror. If a later run
-finds the two feeds serving different grants, it signs nothing: inspect both.
+finds the two feeds serving different grants, it signs nothing. That happens
+when the CDN write fails after GitHub's. Finish it by hand: copy the bytes of
+GitHub's live `lampos-rollout.json` to the CDN's
+`lampos/stable/lampos-rollout-<seq>-r<N>.json` and
+`lampos/stable/lampos-rollout.json` (with `no-cache`), then read both back.
+Until then, a pause reaches only the lamps reading GitHub.
 Reruns are refused. This workflow cannot promote a release or mirror it.
 
 ### The development lamps' feed

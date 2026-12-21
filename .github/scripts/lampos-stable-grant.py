@@ -131,6 +131,8 @@ def plan(inputs, start, now, public, work):
 def publish_github(fields, grant, held, names):
     """Beside the live grant, the live one renamed aside (kept), the new one into its name."""
     seq, revision = fields["sequence"], fields["revision"]
+    # The kept name exists only until the rename below. If the run dies in between, it stays,
+    # and the next plan counts it and takes the revision after it: the safe side. Keep it.
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp, kept(seq, revision))
         path.write_bytes(grant)
