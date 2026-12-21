@@ -259,7 +259,6 @@ impl World {
             return;
         }
         self.grown.touch = Some((at_us, touch.gesture));
-        self.hearing.touch(at_us);
         self.grown.event(WorldEventKind::Touch, at_us, None);
     }
 

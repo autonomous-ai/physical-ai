@@ -120,6 +120,16 @@ impl Feeling {
         self.shape()
     }
 
+    /// Whether the head shows what is felt at `now_us`, so the ring may show
+    /// it too (`glow.rs`). Lively has no pose: its idle moves show it.
+    pub fn shows(&self, now_us: u64) -> bool {
+        self.felt
+            .filter(|felt| now_us < felt.until_us)
+            .is_some_and(|felt| {
+                felt.kind == FeltKind::Lively || (self.shown == Some(felt.kind) && self.share > 0.0)
+            })
+    }
+
     /// The offsets and name for what shows now, at its share.
     fn shape(&self) -> (BodyOffsets, Option<&'static str>) {
         let shape = match self.shown {

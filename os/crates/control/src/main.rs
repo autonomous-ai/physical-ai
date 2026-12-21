@@ -214,10 +214,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Some(clients_path),
     )
     .with_quiet_hours(session::Quiet::new(local_time))
-    .with_language_file(
-        pai_env::var_os("PAI_LANGUAGE_FILE")
-            .map_or_else(|| PathBuf::from(pai_control::language::PATH), PathBuf::from),
-    )
     .with_build(lamp_build);
     // Skill push: on with the manage helper's socket, the packages kept in
     // the state folder for it.
@@ -281,6 +277,11 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Some(root) => Some(pai_bus::Bus::new(root).map_err(|e| format!("bus: {e}"))?),
         None => None,
     };
+    // The owner's language for the welcome's and the hello's `lamp`, from
+    // setup's kept `setup/language` (#10709's A41); with no bus, English.
+    if let Some(bus) = &bus {
+        door = door.with_language_bus(bus.clone());
+    }
     let watch = Arc::new(Mutex::new(pai_control::watch::Watch::new()));
     let light: Option<Box<dyn parts::LightOut>> = match &bus {
         Some(bus) => {
