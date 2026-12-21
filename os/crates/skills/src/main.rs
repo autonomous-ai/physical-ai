@@ -13520,13 +13520,34 @@ mod tests {
         pai_skills::replayed_calls(&skills_dir().join("feelings"), case).unwrap()
     }
 
-    /// The feelings skill's three recorded cases: each one's clip, and the
-    /// period of its breath, if it breathes. Their runs last 12, 8 and 20 s.
-    const FEELINGS_RUNS: [(&str, &str, Option<u64>); 3] = [
-        ("glad-lifts-and-breathes-warm", "glad-lift", Some(6000)),
-        ("lively-perks-and-breathes-quicker", "perk", Some(4000)),
-        ("low-droops-and-dims", "low-droop", None),
+    /// The feelings skill's three recorded cases, each with its clip.
+    const FEELINGS_RUNS: [(&str, &str); 3] = [
+        ("glad-lifts", "glad-lift"),
+        ("lively-perks", "perk"),
+        ("low-droops", "low-droop"),
     ];
+
+    /// `case` with a short breathing light after its move. The skill asks for
+    /// none since pai-expression shows the feeling in the ring; a skill that
+    /// reads what stays on the lamp and does ask is hidden all the same.
+    fn with_a_light(case: &str) -> Vec<Call> {
+        let mut calls = feelings_case(case);
+        calls.push(Call::Relative {
+            warmer: 1,
+            dimmer: 1,
+            lasting: Some("1s".into()),
+            breathe_ms: Some(4000),
+            warm_at_dimmest: true,
+        });
+        calls
+    }
+
+    /// The feelings skill as it loads, let use the light too.
+    fn feelings_with_a_light() -> pai_skills::Skill {
+        let mut feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+        feelings.permissions.light = true;
+        feelings
+    }
 
     /// The feelings skill's runs as a trigger held them (#1671), each of its
     /// three recorded cases: the move goes to the body as `unnamed`, so
@@ -13542,13 +13563,12 @@ mod tests {
             hidden_skills(&[feelings, welcome]),
             HashSet::from(["feelings".to_owned()])
         );
-        // Each on its own bus and thread: the runs last 12, 8 and 20 s.
+        // Each on its own bus and thread: each run lasts a second or more.
         std::thread::scope(|scope| {
-            for (case, clip, breath) in FEELINGS_RUNS {
+            for (case, clip) in FEELINGS_RUNS {
                 scope.spawn(move || {
-                    let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
-                    let mut rig = HidingRig::new(&[feelings]);
-                    let calls = feelings_case(case);
+                    let mut rig = HidingRig::new(&[feelings_with_a_light()]);
+                    let calls = with_a_light(case);
                     assert!(
                         calls
                             .iter()
@@ -13562,10 +13582,7 @@ mod tests {
                         "{case}: {whole}"
                     );
                     assert!(!whole.contains(clip), "{case}: {whole}");
-                    if let Some(ms) = breath {
-                        let breathing = format!("breathing every {ms} ms");
-                        assert!(whole.contains(&breathing), "{case}: {whole}");
-                    }
+                    assert!(whole.contains("breathing every 4000 ms"), "{case}: {whole}");
                     assert_eq!(told.said, pai_skills::HIDDEN_DONE, "{case}");
                     assert_eq!(told.moves, ["unnamed"], "{case}");
                     assert_eq!(
@@ -13584,7 +13601,7 @@ mod tests {
     fn a_feelings_move_asked_by_voice_is_named_as_ever() {
         let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
         let mut rig = HidingRig::new(&[feelings]);
-        let perk: Vec<Call> = feelings_case("lively-perks-and-breathes-quicker")
+        let perk: Vec<Call> = feelings_case("lively-perks")
             .into_iter()
             .filter(|call| matches!(call, Call::Move(_)))
             .collect();
@@ -13607,12 +13624,12 @@ mod tests {
     fn a_hidden_run_whose_move_is_refused_names_no_clip() {
         // Each on its own bus and thread, as above.
         std::thread::scope(|scope| {
-            for (case, clip, _) in FEELINGS_RUNS {
+            for (case, clip) in FEELINGS_RUNS {
                 scope.spawn(move || {
-                    let mut feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+                    let mut feelings = feelings_with_a_light();
                     feelings.permissions.body = false;
                     let mut rig = HidingRig::new(&[feelings]);
-                    let told = rig.run("feelings", feelings_case(case), true);
+                    let told = rig.run("feelings", with_a_light(case), true);
                     let whole = &told.whole;
                     assert!(whole.contains("body.move: refused"), "{case}: {whole}");
                     assert!(!whole.contains(clip), "{case}: {whole}");

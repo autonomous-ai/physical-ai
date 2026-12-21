@@ -394,8 +394,7 @@ pub struct Engine {
     life: Option<Life>,
     /// What the lamp feels, in the head (Brain v3, `feeling.rs`).
     feeling: crate::feeling::Feeling,
-    /// Whether the ring may show it beside the head, as of the last tick
-    /// (`glow.rs`).
+    /// Whether the ring may show it beside the head ([`Engine::may_glow`]).
     may_glow: crate::glow::May,
     routine: Option<rest::Rest>,
     routine_paused: bool,
@@ -972,8 +971,9 @@ impl Engine {
         self.set_own_held_by(held, held);
     }
 
-    /// Whether the ring may show the feeling, as the last tick planned the
-    /// head (`glow.rs`).
+    /// Whether the ring may show the feeling, as the last tick that asked the
+    /// body planned the head (`glow.rs`): of a tick that asked it nothing it
+    /// says nothing.
     pub fn may_glow(&self) -> crate::glow::May {
         self.may_glow
     }
@@ -1597,8 +1597,6 @@ impl Engine {
     /// skipping time skips obsolete gestures rather than playing them late.
     pub fn tick(&mut self, now_us: u64) -> Output {
         let _ = self.advance(now_us);
-        // A tick that plans no head plans no glow either.
-        self.may_glow = crate::glow::May::default();
         self.sequence = match self.sequence.checked_add(1) {
             Some(value) => value,
             None => {
