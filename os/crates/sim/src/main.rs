@@ -1577,6 +1577,15 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
+    // The real pai-light, as every lamp runs it: it settles the person's light and the lights asked for on `light/show`, which
+    // the stand-in ring draws (kit_parts.rs `light`). On the host's clock in a scene too, as the claims are.
+    match pai_sim::kit_parts::light(&bin, &bus_root) {
+        Ok(part) => {
+            let child = watched_group(part.program).args(part.args).spawn_part()?;
+            extras.push((part.name, child));
+        }
+        Err(line) => eprintln!("pai-sim: {line}"),
+    }
     // The real pai-attention, as every lamp runs it: it reads the eyes' faces, the name heard and the world view, and says
     // `attention/focus`, which pai-world reads back into the view (kit_parts.rs `attention`).
     match pai_sim::kit_parts::attention(&bin, &bus_root) {
