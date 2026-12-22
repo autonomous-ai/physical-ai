@@ -41,14 +41,11 @@ NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pa
 STOP = ["pai-policy"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
-# as a tool is, whenever that program is swapped. pai-voice starts the same-voice check
+# as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the
+# models, libraries and helpers there; the PM's 05:05), so B's own build of each is the one run. pai-voice starts the same-voice check
 # (voice/src/same_voice.rs, `beside_voice`) and the turn-end worker (coordinator/endpoint.rs, for
 # the product's `--endpoint smart-turn-fast`) from its own folder.
 HELPERS = {"pai-voice": ["pai-same-voice", "pai-turn-end"]}
-# What a swapped program reads beside its own binary that no artifact carries (os/deploy/product/
-# models.json fetches it into A's folder): copied from there into the trial folder. Without it the
-# voice's turn end is judged by the silence alone.
-BESIDE = {"pai-voice": [("/opt/pai/voice/current", "smart-turn-v3.2-gpu.onnx")]}
 # How the voice hands a line to the mind (its PAI_SECOND_AGENT_URL): the bus
 # ask mind/hear (#12011), the only way since the chat door went.
 HEAR = "bus:mind/hear"
@@ -117,17 +114,6 @@ def unit_text(root, name):
     return "\n".join(lines).strip("\n")
 
 
-def beside(swap):
-    """The steps that copy each swapped program's files from A's folder into the trial folder."""
-    lines = []
-    for b in swap:
-        for folder, name in BESIDE.get(b, []):
-            path = "%s/%s" % (folder, name)
-            lines.append('  if [ -f %s ]; then install -m 0644 %s "$BIN/%s"; '
-                         'else echo "no %s: %s runs without it" >&2; fi' % (path, path, name, path, b))
-    return "\n".join(lines) or "  :"
-
-
 def make(artifact, root, swap, new, tools, stop=()):
     stop = list(stop)
     for part, why in (("pai-mind", "the voice on the lamp may not know the bus way"),
@@ -162,7 +148,6 @@ def make(artifact, root, swap, new, tools, stop=()):
         "@HEAR@": HEAR,
         "@SUMS@": "\n".join(sums(artifact, names)),
         "@UNITS@": "\n".join(units),
-        "@BESIDE@": beside(swap),
     }
     for key, value in fill.items():
         if text.count(key) != 1:

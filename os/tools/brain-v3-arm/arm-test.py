@@ -96,13 +96,16 @@ class Made(unittest.TestCase):
         text = self.f.make()
         for name in ("pai-same-voice", "pai-turn-end"):
             self.assertRegex(text, r"[0-9a-f]{64}  %s\n" % name)
-        model = "/opt/pai/voice/current/smart-turn-v3.2-gpu.onnx"
-        self.assertIn('install -m 0644 %s "$BIN/smart-turn-v3.2-gpu.onnx"' % model, text)
+        # Everything in a swapped part's A folder is copied first, from A's start line, and B's own
+        # binaries go on top (the PM's 05:05): the copy comes before the install.
+        copy = text.index('cp -a "$f" "$BIN/"')
+        install = text.index('install -m 0755 "$SRC/$b" "$BIN/$b"')
+        self.assertLess(copy, install)
+        self.assertIn('grep "^ExecStart=$A/[a-z0-9-]*/current/$b', text)
         # A voice left as A's runs beside its own helpers: none is carried, nothing copied.
         unswapped = self.f.make(swap=("pai-world",), new=())
         self.assertIn('TOOLS="pai-bus"', unswapped)
         self.assertNotIn("pai-same-voice", unswapped)
-        self.assertNotIn("smart-turn", unswapped)
 
     def test_a_swapped_voice_whose_helper_the_artifact_lacks(self):
         os.remove(os.path.join(self.f.artifact, "pai-turn-end"))
@@ -261,8 +264,18 @@ class OnTheLamp(unittest.TestCase):
         # The lamp runs today's build: two programs B swaps and one it has no use for.
         for name in ("pai-world", "pai-voice", "pai-policy"):
             with open(os.path.join(self.lamp, "etc", name + ".service"), "w") as f:
-                f.write(UNIT % (name, name[len("pai-"):], name))
+                f.write((UNIT % (name, name[len("pai-"):], name)).replace("/opt/pai/", self.a_root() + "/"))
             self.systemctl("start", name)
+        # A's voice folder: its binary, and what it reads beside it (a model, a library).
+        voice = os.path.join(self.a_root(), "voice", "current")
+        os.makedirs(voice)
+        for name, data in (("pai-voice", "A's own voice"), ("smart-turn-v3.2-gpu.onnx", "a model"),
+                           ("libonnxruntime.so", "a library")):
+            with open(os.path.join(voice, name), "w") as f:
+                f.write(data)
+
+    def a_root(self):
+        return os.path.join(self.lamp, "opt")
 
     def tearDown(self):
         self.f.close()
@@ -280,7 +293,9 @@ class OnTheLamp(unittest.TestCase):
                             ("U=/run/systemd/system", "U=" + os.path.join(self.lamp, "run")),
                             ('MUTE="/var/lib/pai/voice/mute/record.json /var/lib/pai-gate/mute.json"',
                              'MUTE="%s"' % mute),
-                            ("MARK=/run/pai-b-arm", "MARK=" + os.path.join(self.lamp, "mark"))):
+                            ("MARK=/run/pai-b-arm", "MARK=" + os.path.join(self.lamp, "mark")),
+                            ("A=/opt/pai   # A's parts, each in A/<part>/current/",
+                             "A=" + os.path.join(self.lamp, "opt"))):
             self.assertEqual(text.count(line + "\n"), 1)
             text = text.replace(line + "\n", value + "\n")
         text = text.replace("ExecStart=%s/" % arm.BIN, "ExecStart=%s/" % os.path.join(self.lamp, "bin"))
@@ -309,6 +324,20 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.running(), before)
         self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+
+    def test_on_copies_a_swapped_parts_a_folder_and_puts_bs_binary_on_top(self):
+        """What the swapped voice reads beside its binary is copied from A's folder, and its own binary is
+        B's (the PM's 05:05). A part whose A folder isn't there is said, and the switch goes on."""
+        done = self.run_script("on")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        b = os.path.join(self.lamp, "bin")
+        for name, data in (("smart-turn-v3.2-gpu.onnx", "a model"), ("libonnxruntime.so", "a library"),
+                           ("pai-voice", "binary pai-voice"), ("pai-same-voice", "binary pai-same-voice")):
+            with open(os.path.join(b, name)) as f:
+                self.assertEqual(f.read(), data, name)
+        self.assertIn("pai-world: no A folder to copy beside it", done.stderr)
+        self.assertEqual(self.run_script("back").returncode, 0)
+        self.assertFalse(os.path.exists(b))
 
     def test_the_voice_is_given_the_bus_way_and_no_other(self):
         self.assertEqual(self.run_script("on").returncode, 0)
@@ -458,7 +487,7 @@ class OnTheLamp(unittest.TestCase):
             self.assertIn("did not start: %s\n" % name, done.stderr)
             self.assertNotIn("A is back", done.stdout)
             # The rest of A is back all the same, and nothing of B is left.
-            self.assertEqual(self.running()["pai-voice"], "/opt/pai/voice/current/pai-voice")
+            self.assertEqual(self.running()["pai-voice"], os.path.join(self.a_root(), "voice", "current", "pai-voice"))
             self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
             self.assertFalse(os.path.exists(os.path.join(self.lamp, "bin")))
             os.remove(refuse)

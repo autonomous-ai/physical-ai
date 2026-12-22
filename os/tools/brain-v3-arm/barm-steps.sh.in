@@ -10,6 +10,7 @@
 #        barm-steps.sh check
 set -eu
 BIN=/opt/pai-brain-trial/bin
+A=/opt/pai   # A's parts, each in A/<part>/current/
 U=/run/systemd/system
 SWAP="@SWAP@"   # A's, run from B's binaries while B is on
 among() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }   # is $1 a word of $2
@@ -84,16 +85,28 @@ on)
 SUMS
   install -d -m 0755 "$BIN"
   findmnt -no OPTIONS -T "$BIN" | grep -q noexec && { rm -rf "$BIN"; echo "$BIN is on a noexec mount: stop" >&2; exit 1; }
+  # A swapped part runs from $BIN, and reads or starts from its own folder what lies beside its binary
+  # (models, libraries, helpers: the same-voice and turn-end models, libonnxruntime, pai-body-measure).
+  # So everything in its A folder but its own binary is copied first, and B's binaries go on top. The
+  # folder is read from A's start line, never B's drop-in. A part with no folder is said; B goes on.
+  for b in $SWAP; do
+    a=$(systemctl cat "$b" | grep "^ExecStart=$A/[a-z0-9-]*/current/$b\( \|$\)" | tail -1 | sed 's#^ExecStart=##; s# .*##')
+    dir=${a%/*}
+    if [ -z "$a" ] || [ ! -d "$dir" ]; then echo "$b: no A folder to copy beside it (${dir:-none}): it runs with B's binaries alone" >&2; continue; fi
+    for f in "$dir"/* "$dir"/.[!.]*; do
+      [ -e "$f" ] || [ -L "$f" ] || continue
+      [ "${f##*/}" = "$b" ] && continue
+      cp -a "$f" "$BIN/" || echo "$b: ${f##*/} from $dir not copied" >&2
+    done
+  done
   for b in $SWAP $NEW $TOOLS; do install -m 0755 "$SRC/$b" "$BIN/$b"; done
-  # What a swapped program reads beside its binary that no artifact carries, from A's folder.
-@BESIDE@
   # 2. A's programs in SWAP take B's binary, with the same arguments as today's unit. The drop-in's
   # name sorts after the lamp's own (systemd applies them by name across /etc and /run), so a lamp
   # drop-in that sets ExecStart can't win over B's; its own start line is the one read here.
   for b in $SWAP; do
     d=$U/$b.service.d; install -d "$d"
     # From the unit's own text, so its specifiers (%d) stay as written.
-    exec_line=$(systemctl cat "$b" | grep '^ExecStart=/' | tail -1 | sed "s#^ExecStart=/opt/pai/[a-z]*/current/$b #ExecStart=$BIN/$b #")
+    exec_line=$(systemctl cat "$b" | grep '^ExecStart=/' | tail -1 | sed "s#^ExecStart=$A/[a-z]*/current/$b #ExecStart=$BIN/$b #")
     case "$exec_line" in "ExecStart=$BIN/$b "*) ;; *) echo "$b: unexpected ExecStart: stop" >&2; exit 1;; esac
     rm -f "$d/b-arm.conf"   # an earlier script's name
     printf '[Service]\nExecStart=\n%s\n' "$exec_line" > "$d/zz-b-arm.conf"
