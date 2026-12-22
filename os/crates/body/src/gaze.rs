@@ -58,8 +58,18 @@ impl FaceTarget {
             .is_none_or(|old| (0..2).all(|i| (head[i] - old[i]).abs() < 1.));
         let Some(seen) = seen else { return };
         self.last = match (seen.face, looking) {
-            (Some(face), Some(lens)) if still && face.x.is_finite() && face.y.is_finite() => {
-                Some((now, face_target(head, lens.turn, face.x, face.y)))
+            (Some(face), Some(lens)) if face.x.is_finite() && face.y.is_finite() => {
+                if still {
+                    Some((now, face_target(head, lens.turn, face.x, face.y)))
+                } else {
+                    // A sight taken while the head moves is blurred by the
+                    // move and is no new aim, but the face is still there:
+                    // the aim taken still stands (it is where the face is,
+                    // not where the head was), until its sight limit. So a
+                    // look asked during the arrival's turn or a gesture
+                    // turns to the face, not "no face in view".
+                    self.last
+                }
             }
             _ => None,
         };
@@ -158,6 +168,14 @@ const RETURN: f32 = 60.0;
 /// quietly is not stared at. Thinking is not the end of a talk: the lamp
 /// looks at them while it thinks and answers.
 const LET_GO_US: u64 = 2_500_000;
+/// For this long after an arrival ([`Gaze::arrive`]: `room/presence`'s
+/// `someone` from a fresh false to true, the Dec 22 design's first second,
+/// the same rule as Expression's light) the gaze turns to them as it does for
+/// someone talking, once its usual sights agree: with the eyes looking
+/// every 250 ms at a face, the third sight comes about 0.5 s in, after the
+/// light has lifted. Then it lets go as after talk ([`LET_GO_US`]): one
+/// turn toward the person, never a search, and no stare.
+const ARRIVAL_US: u64 = 1_500_000;
 
 #[derive(Clone, Debug)]
 pub struct Gaze {
@@ -174,6 +192,8 @@ pub struct Gaze {
     last_us: Option<u64>,
     /// When the mood last was listening, thinking or speaking.
     attended_at: Option<u64>,
+    /// When someone last arrived ([`Gaze::arrive`]).
+    arrived_at: Option<u64>,
 }
 
 impl Gaze {
@@ -187,6 +207,7 @@ impl Gaze {
             face_x: None,
             last_us: None,
             attended_at: None,
+            arrived_at: None,
         }
     }
 
@@ -226,7 +247,10 @@ impl Gaze {
             Some(Seen { face: None }) => self.forget(),
             None => {}
         }
-        let attending = matches!(mood, Mood::Listening | Mood::Speaking);
+        // Someone arriving at a lamp at rest is turned to as someone
+        // talking is, for a moment.
+        let attending = matches!(mood, Mood::Listening | Mood::Speaking)
+            || (mood == Mood::Resting && self.arriving(now_us));
         if attending || mood == Mood::Thinking {
             self.attended_at = Some(now_us);
         }
@@ -274,6 +298,31 @@ impl Gaze {
 
     fn forget(&mut self) {
         self.sights = 0;
+    }
+
+    /// Someone arrived at `now_us`: for [`ARRIVAL_US`] a lamp at rest turns
+    /// to the face its sights agree on. The body says it only when
+    /// `room/presence`'s `someone` goes from a fresh false to true, and not
+    /// while the lamp is kept quiet or still.
+    pub fn arrive(&mut self, now_us: u64) {
+        self.arrived_at = Some(now_us);
+    }
+
+    /// The arrival's turn is not to be made: kept quiet or still for
+    /// someone. What it turned already goes back as after talk.
+    pub fn end_arrival(&mut self) {
+        self.arrived_at = None;
+    }
+
+    /// Whether someone arrived within [`ARRIVAL_US`] of `now_us`.
+    pub fn arriving(&self, now_us: u64) -> bool {
+        self.arrived_within(now_us, ARRIVAL_US)
+    }
+
+    /// Whether someone arrived within `within_us` of `now_us`.
+    pub fn arrived_within(&self, now_us: u64, within_us: u64) -> bool {
+        self.arrived_at
+            .is_some_and(|at| now_us.saturating_sub(at) <= within_us)
     }
 
     /// The base's turn toward a place `toward` across the picture (-1 its
@@ -362,6 +411,141 @@ mod tests {
             offset = next;
         }
         (offset, moves)
+    }
+
+    /// A lamp at rest for `seconds`, the eyes looking every 240 ms (every
+    /// 600 ms with nobody there, as `docs/eyes.md` says, is slower and
+    /// never turns sooner) and the head half a second over each move.
+    /// `face(t)` is the bearing of a face in view at `t` seconds, if any.
+    /// Returns when the offset first changed, and the offset at the end.
+    /// `arrives` is when the body says someone arrived, if it does.
+    fn at_rest(
+        gaze: &mut Gaze,
+        face: impl Fn(f32) -> Option<[f32; 2]>,
+        arrives: Option<f32>,
+        from: f32,
+        seconds: f32,
+    ) -> (Option<f32>, [f32; 2], u32) {
+        let mut offset = gaze.step(None, Mood::Resting, true, 10_000_000, (from * 1e6) as u64);
+        let (mut moved_at, mut first, mut moves) = (None::<u64>, None, 0);
+        for step in 1..=(seconds * 50.0) as u64 {
+            let now = (from * 1e6) as u64 + step * 20_000;
+            let t = now as f32 / 1e6;
+            if arrives.is_some_and(|at| t >= at && t - 0.02 < at) {
+                gaze.arrive(now);
+            }
+            let moving = moved_at.is_some_and(|at| now < at + 500_000);
+            let still_us = moved_at.map_or(10_000_000, |at| now.saturating_sub(at + 500_000));
+            let seen = (step % 12 == 0).then(|| match face(t) {
+                Some(bearing) if !moving => shown(bearing, offset).unwrap(),
+                _ => Seen { face: None },
+            });
+            let next = gaze.step(seen, Mood::Resting, true, still_us, now);
+            if next != offset {
+                if moved_at.is_none_or(|at| now > at + 500_000) {
+                    moves += 1;
+                }
+                moved_at = Some(now);
+                first.get_or_insert(t);
+            }
+            offset = next;
+        }
+        (first, offset, moves)
+    }
+
+    /// A look asked while the head moves (the arrival's turn, a gesture)
+    /// still finds the face: a sight in motion keeps the aim taken still; an
+    /// empty sight clears it; the aim lapses after its sight limit.
+    #[test]
+    fn a_face_seen_while_the_head_moves_keeps_the_aim_taken_still() {
+        use std::time::Duration;
+        let lens = Looking::new([600, 450], [400, 150]).unwrap();
+        let face = |x| Seen {
+            face: Some(Sight {
+                x,
+                y: 0.0,
+                size: 0.2,
+                turned: 0.0,
+            }),
+        };
+        let mut target = FaceTarget::default();
+        let ms = Duration::from_millis;
+        // Still: two sights at the same head, an aim taken.
+        target.observe(ms(0), Some(face(0.5)), Some(lens), [0.0, 0.0]);
+        target.observe(ms(100), Some(face(0.5)), Some(lens), [0.0, 0.0]);
+        let aim = target.turn(ms(100), lens, [0.0, 0.0]).unwrap();
+        assert_eq!(aim, [300.0, 0.0]);
+        // The head turns toward it: sights in motion keep the aim, which is
+        // where the face is, so less is left to turn.
+        target.observe(ms(200), Some(face(0.3)), Some(lens), [60.0, 0.0]);
+        target.observe(ms(300), Some(face(0.1)), Some(lens), [150.0, 0.0]);
+        assert_eq!(target.turn(ms(300), lens, [150.0, 0.0]), Some([150.0, 0.0]));
+        // An empty sight clears it, moving or not.
+        target.observe(ms(400), Some(Seen { face: None }), Some(lens), [200.0, 0.0]);
+        assert_eq!(target.turn(ms(400), lens, [200.0, 0.0]), None);
+        // Kept only through motion, never past the sight limit.
+        let mut target = FaceTarget::default();
+        target.observe(ms(0), Some(face(0.5)), Some(lens), [0.0, 0.0]);
+        target.observe(ms(100), Some(face(0.5)), Some(lens), [0.0, 0.0]);
+        let mut head = 0.0;
+        let mut at = ms(100);
+        while at < crate::lease::FACE_IN_VIEW + ms(500) {
+            at += ms(100);
+            head += 5.0;
+            target.observe(at, Some(face(0.4)), Some(lens), [head, 0.0]);
+        }
+        assert_eq!(target.turn(at, lens, [head, 0.0]), None);
+    }
+
+    #[test]
+    fn someone_arriving_at_a_lamp_at_rest_is_turned_to_within_a_second() {
+        let mut gaze = Gaze::new(LOOKING);
+        // Nobody for 12 s, then someone comes in to the side at 12.1 s. The
+        // eyes see them at 12.24 s and say `room/presence` at once; the body
+        // reads it within 0.1 s and says the arrival.
+        let (came, arrives) = (12.1, 12.3);
+        let (first, offset, moves) = at_rest(
+            &mut gaze,
+            |t| (t >= came).then_some([200.0, -80.0]),
+            Some(arrives),
+            0.0,
+            13.6,
+        );
+        let started = first.expect("the head never turned") - came;
+        eprintln!("the turn began {started:.2} s after they came into view, {moves} move(s)");
+        // After the light (Expression lifts it on the same arrival), within
+        // the design's 0.3 to 0.8 s.
+        assert!((0.3..=0.8).contains(&started), "{started}");
+        assert!(offset[0] > 100.0, "{offset:?}");
+        assert!(moves <= 2, "{moves}");
+        // Then it lets go, as after talk, the person still there: no stare.
+        let (_, offset, _) = at_rest(&mut gaze, |_| Some([200.0, -80.0]), None, 13.6, 8.0);
+        assert!(offset[0].abs() < 1.0, "{offset:?}");
+    }
+
+    #[test]
+    fn at_rest_nobody_arriving_moves_nothing() {
+        // Nobody at all.
+        let mut gaze = Gaze::new(LOOKING);
+        let (first, offset, _) = at_rest(&mut gaze, |_| None, None, 0.0, 12.0);
+        assert_eq!((first, offset), (None, [0.0; 2]));
+        // A face with no arrival said (someone at the desk all along, whose
+        // face drops for 11 s while they read and comes back): no turn.
+        let mut gaze = Gaze::new(LOOKING);
+        let (first, offset, _) = at_rest(
+            &mut gaze,
+            |t| (!(2.0..13.0).contains(&t)).then_some([200.0, -80.0]),
+            None,
+            0.0,
+            16.0,
+        );
+        assert_eq!((first, offset), (None, [0.0; 2]));
+        // An arrival ended before its turn (kept quiet or still): no turn.
+        let mut gaze = Gaze::new(LOOKING);
+        gaze.arrive(1_000_000);
+        gaze.end_arrival();
+        let (first, offset, _) = at_rest(&mut gaze, |_| Some([200.0, -80.0]), None, 1.0, 3.0);
+        assert_eq!((first, offset), (None, [0.0; 2]));
     }
 
     #[test]

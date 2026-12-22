@@ -473,6 +473,19 @@ pub const LOOK_UP_FOR_US: u64 = 2_000_000;
 pub const LOOK_UP_OUT_US: u64 = 500_000;
 /// A face counts for the look only if the eyes saw it this recently.
 pub const LOOK_UP_FACE_US: u64 = 1_000_000;
+/// Each look up at a touch a little unlike the last (the Dec 22 design: the
+/// first second "never the same twice"; #11876, piece 11): its lift scaled
+/// by the first, the head tipped to one side by the second, in radians. The
+/// first is the authored look itself. A new look takes the next but two, so
+/// no two in a row are the same and all five come round. Nothing random, as
+/// everything here: a replay is the same every time.
+pub const LOOK_UP_VARIANTS: [(f64, f64); 5] = [
+    (1.0, 0.0),
+    (0.85, 0.015),
+    (1.15, -0.012),
+    (0.92, -0.018),
+    (1.08, 0.01),
+];
 
 /// A stir at its name in the night's sleep (`PAI_REST_THROUGH_SOUNDS=on`,
 /// the first builder on #4285: "stir at the name, wake on the answer"): the
@@ -698,6 +711,10 @@ pub(crate) struct Life {
     looking_until_us: Option<u64>,
     look_up: f64,
     face_y: Option<(u64, f64)>,
+    /// How many looks up have begun, and the one shown now
+    /// ([`LOOK_UP_VARIANTS`]).
+    look_ups: usize,
+    look_variant: (f64, f64),
     /// The voice's last word on sleep (`voice/mute`, #711): when, and
     /// whether its mute says the lamp was put to sleep; and the last it said
     /// while that word was fresh.
@@ -799,6 +816,8 @@ impl Life {
             looking_until_us: None,
             look_up: 0.0,
             face_y: None,
+            look_ups: 0,
+            look_variant: LOOK_UP_VARIANTS[0],
             voice_said: None,
             voice_slept: false,
             voice_muted: false,
@@ -1258,11 +1277,11 @@ impl Life {
             // stays becomes the lean at the stroke.
             TouchGesture::Touch if !self.muted() && !self.asleep() => {
                 self.supersede_routine();
-                self.looking_until_us = Some(stamp_us + LOOK_UP_FOR_US);
+                self.look_up_until(stamp_us);
             }
             TouchGesture::Tap => {
                 self.supersede_routine();
-                self.looking_until_us = Some(stamp_us + LOOK_UP_FOR_US);
+                self.look_up_until(stamp_us);
             }
             TouchGesture::Stroke if !self.asleep() => {
                 self.supersede_routine();
@@ -1278,6 +1297,19 @@ impl Life {
             }
             _ => {}
         }
+    }
+
+    /// Looks up from `stamp_us` for [`LOOK_UP_FOR_US`]. A look that begins
+    /// (none under way, the last one all the way down) takes the next of
+    /// [`LOOK_UP_VARIANTS`]; a tap that follows its touch keeps the touch's.
+    fn look_up_until(&mut self, stamp_us: u64) {
+        let under_way =
+            self.look_up > 0.0 || self.looking_until_us.is_some_and(|until| stamp_us < until);
+        if !under_way {
+            self.look_variant = LOOK_UP_VARIANTS[self.look_ups * 3 % LOOK_UP_VARIANTS.len()];
+            self.look_ups = (self.look_ups + 1) % LOOK_UP_VARIANTS.len();
+        }
+        self.looking_until_us = Some(stamp_us + LOOK_UP_FOR_US);
     }
 
     /// The voice's mute (#711). Sleep from the head is the voice's mute with
@@ -1305,7 +1337,7 @@ impl Life {
                 if self.asleep() {
                     self.called();
                 } else {
-                    self.looking_until_us = Some(stamp_us + LOOK_UP_FOR_US);
+                    self.look_up_until(stamp_us);
                 }
             }
         }
@@ -1640,8 +1672,10 @@ impl Life {
                 .face_y
                 .filter(|(at, _)| now_us.saturating_sub(*at) < LOOK_UP_FACE_US)
                 .map_or(0.0, |(_, y)| -y * LOOK_UP_TOWARD);
+            let (lift, tip) = self.look_variant;
             let look = BodyOffsets {
-                head_pitch: LOOK_UP.head_pitch - toward,
+                head_pitch: LOOK_UP.head_pitch * lift - toward,
+                head_roll: tip,
                 ..LOOK_UP
             };
             planned.offsets = add(planned.offsets, look, ease(self.look_up));
@@ -1969,6 +2003,45 @@ mod routine_tests {
         life.step(now + 4 * SECOND, &resting());
         assert_eq!(life.phase, Phase::Awake);
         assert!(!life.routine_owned());
+    }
+
+    /// Each look up at a touch is a little unlike the last (#11876, piece
+    /// 11): the first the authored one, no two in a row the same, all five
+    /// in turn. A tap that follows while it looks keeps the look it has.
+    #[test]
+    fn each_look_up_at_a_touch_is_a_little_unlike_the_last() {
+        let mut life = life();
+        life.step(START, &resting());
+        let mut shown = Vec::new();
+        let mut now = START;
+        for _ in 0..=LOOK_UP_VARIANTS.len() {
+            life.head_touch(now, &head(TouchGesture::Tap, now));
+            let first = life.look_variant;
+            let again = now + 100_000;
+            life.head_touch(again, &head(TouchGesture::Tap, again));
+            assert_eq!(life.look_variant, first);
+            shown.push(first);
+            let mut at = now;
+            while at < now + 4 * SECOND {
+                at += 20_000;
+                life.step(at, &resting());
+            }
+            assert!(!life.looking_up());
+            now = at + SECOND;
+        }
+        assert_eq!(shown[0], LOOK_UP_VARIANTS[0]);
+        assert!(shown.windows(2).all(|pair| pair[0] != pair[1]), "{shown:?}");
+        assert!(
+            LOOK_UP_VARIANTS
+                .iter()
+                .all(|variant| shown[..LOOK_UP_VARIANTS.len()].contains(variant))
+        );
+        assert_eq!(shown[LOOK_UP_VARIANTS.len()], shown[0]);
+        // Each a small change: the lift within a sixth of the authored one,
+        // the tip under two degrees.
+        for (lift, tip) in LOOK_UP_VARIANTS {
+            assert!((lift - 1.0).abs() <= 0.16 && tip.abs() < 0.035);
+        }
     }
 
     #[test]

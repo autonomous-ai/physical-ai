@@ -48,6 +48,10 @@ tên, `MOST_REPLACED_BYTES` cho các động tác đã đổi).
 Với `look_at_face`, Body dùng khuôn mặt đã được chọn trong luồng điều khiển
 hướng nhìn, với cùng hiệu chuẩn camera và giới hạn sáu giây như khi giữ
 quyền điều khiển. Nếu luồng báo không có mặt, Body bỏ ngay vị trí đã lưu.
+Một lần nhìn thấy khi đầu đang chuyển động (lúc quay về phía người vừa đến,
+hay một cử chỉ) không tạo hướng mới, nhưng cũng không xóa hướng đã lấy khi
+đầu đứng yên: hướng đó là chỗ khuôn mặt, nên `look_at_face` lúc đang quay vẫn
+quay về khuôn mặt chứ không báo `no_face`.
 Khi thiếu dữ liệu hợp lệ hoặc hiệu chuẩn, yêu cầu kết thúc một lần với
 `dropped` và lý do `no_face`. Body không quét tìm. Hướng được lấy một lần,
 làm tròn theo bước 20 đơn vị, tối đa 240 đơn vị xoay ngang và 200 đơn vị
@@ -87,6 +91,11 @@ công cụ với mã `pai-sim` và cổng servo trỏ đến PTY có tên số t
 `/dev/pts`, bus mới nhận cùng người dùng và Body đối chiếu tệp thực thi
 của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không cấp quyền.
 Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
+Khi `room/presence` chuyển `someone` từ `false` (còn mới) sang `true`, đèn
+đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
+được giữ yên (`quiet` hoặc `still`); cú liếc khi được gọi mà không thấy ai
+thay đổi nhẹ kích thước và nhịp mỗi lần (`vary::CALLS`), không lặp lại
+đúng lần trước.
 
 Để gia hạn động tác còn hiệu lực, dùng mã mới cho lời gọi và yêu cầu,
 đặt `renews` bằng mã ban đầu. Giữ nguyên bên gọi, nguồn, nguyên nhân, mức

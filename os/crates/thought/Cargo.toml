@@ -1,0 +1,33 @@
+[package]
+name = "pai-thought"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# The stream (the Dec 22 build, piece 2, #11876 c7959402467): one conversation with the model,
+# a step at once on a change and on the clock while awake, each record on `thought/step`. The
+# model is asked by pai-mind's streamed chat client and from the voice's settings file, as a
+# library, so no second client is written.
+[dependencies]
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+pai-mind = { path = "../mind" }
+serde.workspace = true
+serde_json.workspace = true
+signal-hook = "0.4"
+tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "sync"] }
+
+[dev-dependencies]
+# A test names memory/page's server and caller (`day.rs`).
+pai-bus = { path = "../bus", features = ["test-seam"] }
+tempfile = "3"
+# The scripted model on loopback, for the program test (tests only).
+pai-model-standin = { path = "../model-standin" }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "pai-thought"
+path = "src/main.rs"

@@ -113,6 +113,10 @@ impl GateHeld {
     }
 }
 
+/// How often `room/presence` is read for the notice: it is said every
+/// second and at once on a change (`RoomPresence::EVERY`).
+const PRESENCE_READ_US: u64 = 250_000;
+
 /// The name pai-gate publishes under (`gate/src/main.rs`).
 pub const GATE_SOURCE: &str = "gate";
 
@@ -599,6 +603,12 @@ pub struct Service {
     gate: Option<(Bus, Option<u64>)>,
     /// The feeling in the ring, beside the head's (`glow.rs`).
     glow: Option<(Publisher, crate::glow::Glow)>,
+    /// The light's first answer to a person, on the glow's publisher
+    /// (`notice.rs`).
+    notice: crate::notice::Notice,
+    /// `room/presence` for the notice's arrivals: the bus, when it was last
+    /// read, and `someone` as then read (`None` not known).
+    presence: Option<(Bus, Option<u64>, Option<bool>)>,
     /// The local minute of the day last told to the planner, while known.
     minute: Option<u16>,
     held: GateHeld,
@@ -675,6 +685,8 @@ impl Service {
             rest_refusal_said: None,
             gate: None,
             glow: None,
+            notice: crate::notice::Notice::default(),
+            presence: None,
             minute: None,
             held: GateHeld::default(),
             unplug: unplug
@@ -739,7 +751,10 @@ impl Service {
             &pai_msgs::LightRequest::declaration(),
             crate::glow::SOURCE,
         ) {
-            Ok(asks) => self.glow = Some((asks, crate::glow::Glow::default())),
+            Ok(asks) => {
+                self.glow = Some((asks, crate::glow::Glow::default()));
+                self.presence = Some((bus.clone(), None, None));
+            }
             Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
         }
         self
@@ -1051,6 +1066,42 @@ impl Service {
                 may,
                 self.engine.person_light(),
             ) {
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
+            // Someone comes to the lamp, or looks at it: the ring lifts at
+            // once, before the head turns (the Dec 22 design, #11876 piece
+            // 11). Not paused, not while the gate holds the lamp's own light,
+            // not in shadow, not as the lamp is put down to unplug.
+            if let Some((bus, looked, someone)) = self.presence.as_mut()
+                && looked.is_none_or(|at| at_us.saturating_sub(at) >= PRESENCE_READ_US)
+            {
+                *looked = Some(at_us);
+                *someone = bus
+                    .latest(pai_msgs::RoomPresence::TOPIC)
+                    .ok()
+                    .flatten()
+                    .and_then(|message| crate::notice::someone_in(&message, at_us));
+            }
+            let someone = self.presence.as_ref().and_then(|(_, _, someone)| *someone);
+            let may =
+                !paused && !self.held.own_light && self.engine.asks() && unplug_request.is_none();
+            if let Some((why, ask)) = self.notice.step(
+                at_us,
+                &self.clock,
+                someone,
+                self.engine.faces_seen(),
+                self.engine.face_confidence(),
+                may,
+                self.engine.person_light(),
+            ) {
+                eprintln!(
+                    "pai-expression: the light lifts for {} at {at_us} us, level {}",
+                    match why {
+                        crate::notice::Why::Arrival => "an arrival",
+                        crate::notice::Why::Look => "a look",
+                    },
+                    ask.light.level
+                );
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
         }
