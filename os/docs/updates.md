@@ -5489,9 +5489,11 @@ would read privacy ON as open and allow the microphones. Such a lamp is
 refused, "HAT v2 board whose pins read v1's slide; rename held", as is one
 with no pins of its own, since the build's are v1's (#12192). The kit's
 privacy reader, left on after its dev drop-in is taken off, holds the
-slide's line, and nothing in the switch sets it aside, so it keeps the
-lamp too ("HAT v2 reset kit present"). A v1 lamp has none of these and
-moves as before.
+slide's line, and the switch sets it aside only on an early lamp it moves,
+so it keeps any other lamp too ("HAT v2 reset kit present"). An early lamp
+the switch moves (above) is past both checks: its pins on disk are the
+kit's, with v1's slide, but the switch carries them with v2's and sets the
+reader aside. A v1 lamp has none of these and moves as before.
 
 A stable grant cannot substitute. The command neither switches the product nor saves approval.
 

@@ -939,9 +939,12 @@ sẽ đọc chế độ riêng tư BẬT thành mở và cho phép micro. Máy n
 chối, "HAT v2 board whose pins read v1's slide; rename held", và máy không có
 pin riêng cũng vậy, vì pin của bản dựng là của v1 (#12192). Trình đọc riêng
 tư của bộ công cụ, nếu vẫn bật sau khi drop-in dev đã được gỡ, giữ đường của
-công tắc trượt và lần chuyển không có gì để cất nó đi, nên máy cũng được giữ
-lại ("HAT v2 reset kit present"). Máy v1 không có những thứ này và được
-chuyển như trước.
+công tắc trượt, và lần chuyển chỉ cất nó đi trên máy đời đầu mà nó chuyển,
+nên mọi máy khác có nó cũng được giữ lại ("HAT v2 reset kit present"). Máy
+đời đầu mà lần chuyển chuyển đi (ở trên) qua được cả hai kiểm tra này: pin
+trên đĩa là của bộ công cụ, theo kiểu v1, nhưng lần chuyển mang chúng theo
+kiểu v2 và cất trình đọc đi. Máy v1 không có những thứ này và được chuyển
+như trước.
 
 Giấy phép phát hành ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
 

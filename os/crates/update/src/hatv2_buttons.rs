@@ -35,7 +35,7 @@ const KIT_DROP_INS: [&str; 2] = [
 /// The stand-in's command, as the kit's unit runs it.
 const STAND_IN_COMMAND: &str = "ExecStart=/usr/bin/python3 /usr/local/libexec/lamp-hatv2-reset.py";
 
-/// The kit's older dev drop-in on the seven early HAT v2 lamps, at the old
+/// The kit's older dev drop-in on the early HAT v2 lamps, at the old
 /// unit's folder, where `hatv2-setup.sh` wrote it (#11461).
 pub const KIT_DROP_IN: &str = "/etc/systemd/system/lamp-controls.service.d/zz-hatv2-dev.conf";
 /// That drop-in's bytes as the kit wrote them on every early lamp
