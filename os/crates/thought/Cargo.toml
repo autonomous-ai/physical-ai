@@ -20,6 +20,8 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "sync"] }
 
 [dev-dependencies]
 tempfile = "3"
+# The scripted model on loopback, for the program test (tests only).
+pai-model-standin = { path = "../model-standin" }
 
 [lints]
 workspace = true

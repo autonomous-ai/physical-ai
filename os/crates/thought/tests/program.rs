@@ -1,0 +1,217 @@
+//! pai-thought as the lamp runs it: the program started on a bus of its own, its model the
+//! scripted stand-in on loopback, reached through a settings file as the voice's `second.json`
+//! gives it. It steps on the clock once it has a picture, steps at once on a line heard, says
+//! each step in the journal, and stops on SIGTERM.
+use pai_bus::{Bus, monotonic_us};
+use pai_msgs::{Called, CalledWhy, HearingLine, WorldState};
+use pai_thought::step::{self, Cause, ThoughtStep};
+use std::io::Read;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const RECORD: &str = "seeing: a man at the desk\nlistening: nothing\npeople: one\nmood: calm\n\
+awareness: he is busy\nthought: let him work\nhabits: none\naction selection: a glance\n\
+learning: none yet\nactions:\n- body: glance {\"at\": \"face\"}\n";
+
+/// A bus of its own under a short path in `/tmp`: a subscriber's socket path must fit a Unix
+/// socket address.
+fn root(prefix: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in("/tmp")
+        .unwrap()
+}
+
+fn private(path: &Path, text: &str) {
+    std::fs::write(path, text).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
+}
+
+/// The running program, ended if a test fails before it stops it.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Running {
+    fn stderr(&mut self) -> String {
+        let mut text = String::new();
+        if let Some(mut stderr) = self.0.stderr.take() {
+            let _ = stderr.read_to_string(&mut text);
+        }
+        text
+    }
+}
+
+fn next_step(steps: &mut pai_bus::Subscriber, program: &mut Running) -> ThoughtStep {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        if let Some(message) = steps.recv(Duration::from_millis(50)).unwrap() {
+            assert_eq!(message.header.source, "thought");
+            return message.parse().unwrap();
+        }
+        if let Some(status) = program.0.try_wait().unwrap() {
+            panic!("pai-thought ended, {status}: {}", program.stderr());
+        }
+        if Instant::now() >= deadline {
+            let _ = program.0.kill();
+            panic!("no thought/step in 20 s: {}", program.stderr());
+        }
+    }
+}
+
+#[test]
+fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
+    let root = root("thp");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let script = pai_model_standin::Script::parse(
+        &serde_json::json!({
+            "turns": [{"again": true, "first_ms": 10, "every_ms": 1, "say": RECORD}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let key = files.path().join("key");
+    private(&key, standin.token());
+    let settings = files.path().join("second.json");
+    private(
+        &settings,
+        &serde_json::json!({
+            "llm_base_url": standin.base_url(),
+            "llm_model": "the-voices-own",
+            "llm_credential_file": key,
+        })
+        .to_string(),
+    );
+    let mut steps = bus
+        .subscribe_typed(step::TOPIC, "test", step::TYPE)
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .unwrap();
+    let mut lines = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    // pai-world's picture, said again and again as pai-world says it: a kept state that runs out.
+    let picture = serde_json::json!({"people_in_view": 1, "muted": false, "quiet_hours": false});
+    world.publish_json(monotonic_us(), &picture).unwrap();
+    let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saying = {
+        let stop = std::sync::Arc::clone(&stop_world);
+        thread::spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                thread::sleep(Duration::from_millis(200));
+                let _ = world.publish_json(monotonic_us(), &picture);
+            }
+        })
+    };
+    let mut program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+
+    // The first step comes on the clock, once there is a picture.
+    let first = next_step(&mut steps, &mut program);
+    assert_eq!((first.id, first.cause), (1, Cause::Clock));
+    assert_eq!(first.answers.thought, "let him work");
+    assert_eq!(first.actions.len(), 1);
+
+    // A line heard: a step at once, well before the clock's 5 s.
+    let now = monotonic_us();
+    lines
+        .publish_json(
+            now,
+            &HearingLine {
+                line: "line-7".into(),
+                r#final: true,
+                called: Called {
+                    open: true,
+                    why: Some(CalledWhy::Window),
+                },
+                who: None,
+                start_us: now - 1_000_000,
+            },
+        )
+        .unwrap();
+    let heard_at = Instant::now();
+    let second = next_step(&mut steps, &mut program);
+    assert_eq!((second.id, second.cause), (2, Cause::Change));
+    assert!(
+        heard_at.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        heard_at.elapsed()
+    );
+    // The stand-in was asked with the line in the moment, and the first step in the history.
+    let asked = standin.asked();
+    let body = &asked.last().unwrap().body;
+    let messages = body["messages"].as_array().unwrap();
+    assert_eq!(body["model"], "qwen/qwen4-35b-a3b");
+    assert_eq!(messages.len(), 4);
+    assert!(
+        messages[3]["content"]
+            .as_str()
+            .unwrap()
+            .contains("Heard since the last moment:\n  - {")
+    );
+
+    assert!(
+        messages[3]["content"]
+            .as_str()
+            .unwrap()
+            .contains("\"line\":\"line-7\"")
+    );
+    stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
+    saying.join().unwrap();
+
+    let sent = Command::new("kill")
+        .args(["-TERM", &program.0.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success(), "kill -TERM: {sent}");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = program.0.try_wait().unwrap() {
+            break status;
+        }
+        assert!(Instant::now() < deadline, "still running 10 s after TERM");
+        thread::sleep(Duration::from_millis(20));
+    };
+    let stderr = program.stderr();
+    assert!(status.success(), "{status}: {stderr}");
+    assert!(
+        stderr.contains("pai-thought: its model answers (HTTP 200)"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("pai-thought: step 1: clock, 1 actions, "),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("pai-thought: step 2: change, 1 actions, "),
+        "{stderr}"
+    );
+    assert!(stderr.contains("stopped on purpose"), "{stderr}");
+    // No words of the moment or the answer in the journal.
+    assert!(
+        !stderr.contains("line-7") && !stderr.contains("let him work"),
+        "{stderr}"
+    );
+}

@@ -33,7 +33,9 @@ moment, made of:
 - the picture (the newest `world/state`, cut down to who is here, the opening, focus, touch, air,
   mood and doing);
 - the `world/events` since the last whole step;
-- the final `hearing/line` lines since then, with who said them and the call verdict.
+- each final `hearing/line` since then, told with all its fields except its times: the line's id,
+  the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
+  message.
 
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).

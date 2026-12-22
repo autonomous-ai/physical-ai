@@ -20,8 +20,8 @@ const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config
   --model          the stream's model (default qwen/qwen4-35b-a3b)\n\
   --opening        a file of the conversation's opening, in order; none: the built-in one\n\
   --clock-file     with --boot-id: run on another clock, as the virtual lamp's scripted desk does";
-/// The source named on the bus.
-const SOURCE: &str = "pai-thought";
+/// Its name on the bus, as a publisher and a subscriber (the bus takes `[a-z][a-z0-9_]`).
+pub const SOURCE: &str = "thought";
 /// How often the stream looks.
 const TICK: Duration = Duration::from_millis(50);
 /// The most messages taken from one topic in one look.
@@ -120,17 +120,19 @@ fn event_told(event: &WorldEvent) -> String {
     }
 }
 
-fn line_told(line: &HearingLine) -> String {
-    let who = line.who.as_ref().map(named).unwrap_or_default();
-    let called = named(&line.called);
-    let mut said = format!("\"{}\"", line.line.trim());
-    if !who.is_empty() {
-        said.push_str(&format!(" from {who}"));
+/// A heard line as the moment tells it: every field `hearing/line` carries (its id, the call's
+/// verdict, who, and the words and how they sounded once piece 4 adds them), its times left out.
+fn line_told(message: &Message) -> Option<String> {
+    let line: HearingLine = message.parse().ok()?;
+    if line.check().is_err() || !line.r#final {
+        return None;
     }
-    if !called.is_empty() {
-        said.push_str(&format!(" ({called})"));
+    let mut told = message.json().ok()?;
+    let fields = told.as_object_mut()?;
+    for timing in ["start_us", "end_us", "at_us", "final"] {
+        fields.remove(timing);
     }
-    said
+    Some(told.to_string())
 }
 
 /// The view from the newest world state and the online word.
@@ -256,14 +258,9 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.events.push(event_told(&event));
                 }
             }
-            for message in take(&mut lines) {
-                if let Ok(line) = message.parse::<HearingLine>()
-                    && line.check().is_ok()
-                    && line.r#final
-                {
-                    fresh.lines.push(line_told(&line));
-                }
-            }
+            fresh
+                .lines
+                .extend(take(&mut lines).iter().filter_map(line_told));
             let mut view = view(&bus);
             view.awake &= stepping;
             for said in stream.poll(now, &view, fresh) {
