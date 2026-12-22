@@ -28,9 +28,10 @@ BIN = "/opt/pai-brain-trial/bin"
 # The set the main test lamp runs (#11876): today's programs on B's
 # binaries, Brain v3's own parts added, and the recorder carried.
 # Every program that takes pai-mind.service as a caller is swapped or added:
-# today's build refuses the mind's asks (arm-test.py, TheRepo).
+# today's build refuses the mind's asks (arm-test.py, TheRepo). pai-eyes is swapped
+# so the build's own look pace reaches the lamp (#12388; #11876, the PM's 04:16).
 SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
-        "pai-voice", "pai-actions", "pai-body", "pai-memory"]
+        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
 NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn", "pai-light",
@@ -38,7 +39,9 @@ NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pa
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
 # only pai-choice says `policy/decisions`.
 STOP = ["pai-policy"]
-TOOLS = ["pai-bus"]
+# Carried with no unit: the bench's recorder, and pai-same-voice, which the swapped
+# pai-voice starts as a child from beside its own binary (#11876, the PM's 04:35).
+TOOLS = ["pai-bus", "pai-same-voice"]
 # How the voice hands a line to the mind (its PAI_SECOND_AGENT_URL): the bus
 # ask mind/hear (#12011), the only way since the chat door went.
 HEAR = "bus:mind/hear"
