@@ -245,6 +245,23 @@ impl Due {
     }
 }
 
+/// Whether the due reminder `due` was already started, kept in `said`: a reminder the person
+/// set is said once for each delivery Schedule offers, however often its trigger fires again
+/// (the voice back at rest while it is still pending). One Schedule has moved past is
+/// forgotten, and at most 64 are kept. The voice owns a reminder's delivery and re-rings one
+/// late by a new delivery, so a start counts as said.
+pub fn said_again(said: &mut Vec<Due>, due: &Due) -> bool {
+    said.retain(|kept| kept.store_id == due.store_id && kept.id >= due.id);
+    if said.contains(due) {
+        return true;
+    }
+    said.push(due.clone());
+    if said.len() > 64 {
+        said.remove(0);
+    }
+    false
+}
+
 /// One impulse held: what is said of it, the run it lets through, and for
 /// a reminder, which one.
 #[derive(Debug)]
@@ -713,6 +730,19 @@ mod tests {
         json!({"store_id": "0123456789abcdef0123456789abcdef", "revision": 3, "enabled": true,
                "ready": true, "pending": 1, "waiting_for_clock": 0,
                "oldest": {"id": id, "delivery": delivery, "due_unix_ms": 0, "late": false}})
+    }
+
+    /// A due reminder is started once per delivery; a new delivery, or the next reminder, is
+    /// started; one Schedule moved past is forgotten.
+    #[test]
+    fn a_due_reminder_is_started_once_per_delivery() {
+        let mut said = Vec::new();
+        let first = Due::oldest(&due(7, 1)).unwrap();
+        assert!(!said_again(&mut said, &first));
+        assert!(said_again(&mut said, &first));
+        assert!(!said_again(&mut said, &Due::oldest(&due(7, 2)).unwrap()));
+        assert!(!said_again(&mut said, &Due::oldest(&due(8, 1)).unwrap()));
+        assert!(said.iter().all(|kept| kept.id >= 8), "{said:?}");
     }
 
     fn reminder_run() -> Run {

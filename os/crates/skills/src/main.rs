@@ -2209,6 +2209,9 @@ struct ImpulseSide {
     /// started by itself ([`dispatch`]). `skills/run` runs it while its moment still holds,
     /// with the moment's details ([`Engine::still`]), when the ask names its step or none.
     offered: HashMap<String, Run>,
+    /// The due reminders started, by Schedule's id and delivery
+    /// ([`pai_skills::impulses::said_again`]).
+    reminders_said: Vec<pai_skills::impulses::Due>,
 }
 
 impl ImpulseSide {
@@ -2288,6 +2291,7 @@ impl ImpulseSide {
             minds: bus.subscribe("mind/decision", "skills_impulses")?,
             decided: HashMap::new(),
             offered: HashMap::new(),
+            reminders_said: Vec::new(),
         })
     }
 
@@ -3267,7 +3271,32 @@ fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runne
         if run.ask.is_some() && run.from.is_some() {
             if stream_picks {
                 // A due reminder the person set: said in its own words when Schedule says it's
-                // due, as its plain way was, `gate/hold` weighing it at its start.
+                // due, as its plain way was, `gate/hold` weighing it at its start. Once for each
+                // delivery Schedule offers: its trigger firing again starts nothing.
+                let due = runner
+                    .bus
+                    .latest(pai_msgs::ScheduleDue::TOPIC)
+                    .ok()
+                    .flatten()
+                    .and_then(|message| {
+                        serde_json::from_slice::<serde_json::Value>(&message.payload).ok()
+                    })
+                    .as_ref()
+                    .and_then(pai_skills::impulses::Due::oldest);
+                let again = due.as_ref().is_some_and(|due| {
+                    IMPULSES.with(|slot| {
+                        slot.borrow_mut().as_mut().is_some_and(|side| {
+                            pai_skills::impulses::said_again(&mut side.reminders_said, due)
+                        })
+                    })
+                });
+                if again {
+                    eprintln!(
+                        "pai-skills: skill:{}: not said again: this delivery was already started",
+                        run.skill
+                    );
+                    continue;
+                }
                 run.ask = None;
                 handle(run, runs, out, runner);
             } else {
