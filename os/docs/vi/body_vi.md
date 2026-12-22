@@ -36,6 +36,10 @@ hơn bản ghi cùng tên. Khi nhìn theo hướng, đế xoay tối đa 60 đơ
 tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầu trong tổng cộng
 1,2 giây ở tốc độ chuẩn. Động tác `look_up` theo yêu cầu tách biệt với
 động tác lúc nghỉ. Danh sách cử chỉ qua socket không thay đổi.
+Sau khi một động tác được yêu cầu bắt đầu (nhìn, hay cử chỉ được yêu cầu; không
+tính các cử chỉ đệm nhỏ của giọng nói, như gật đầu), đèn không liếc lúc nghỉ trong 15 s
+(`ASKED_MOVE_REST`): đèn giữ nguyên chỗ được bảo nhìn, không đảo mắt đi
+ngay như đang tìm kiếm.
 
 Động tác do skill tự soạn được gửi trọn vẹn trong `drawn` của yêu cầu
 (`step_ms`, `frames` và `hand_over_at_ms` nếu có), còn `move` là tên của nó. Chỉ
