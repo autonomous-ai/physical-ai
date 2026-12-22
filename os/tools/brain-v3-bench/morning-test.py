@@ -74,19 +74,19 @@ class Verdicts(unittest.TestCase):
 
     def test_stop_quiet_in_time_passes_and_late_fails(self):
         self.assertEqual(self.v("stop", line(), {"spoke": True, "quiet_ms": 900})["verdict"], "PASS")
-        late = self.v("stop", line(), {"spoke": True, "quiet_ms": 5000})
+        late = self.v("stop", line(), {"spoke": True, "quiet_ms": 4000})
         self.assertEqual((late["verdict"], late["owner"]), ("FAIL", DOC["owners"]["hearing"]))
         self.assertEqual(self.v("stop", line(), {"spoke": True, "quiet_ms": None})["verdict"], "FAIL")
 
     def test_stop_allows_one_short_line_after(self):
         apart = self.v("stop", line(), {"spoke": True, "quiet_ms": 800, "reply_ms": 1200})
         self.assertEqual((apart["verdict"], apart["reply_ms"]), ("PASS", 1200))
-        joined = self.v("stop", line(), {"spoke": True, "quiet_ms": 3200, "reply_ms": None})
-        self.assertEqual(joined["verdict"], "PASS")
+        ran_on = self.v("stop", line(), {"spoke": True, "quiet_ms": 3200, "reply_ms": None})
+        self.assertEqual(ran_on["verdict"], "FAIL")
         long_line = self.v("stop", line(), {"spoke": True, "quiet_ms": 800, "reply_ms": 6000})
         self.assertEqual(long_line["verdict"], "FAIL")
         self.assertIn("longer than one short line", long_line["why"])
-        too_long = self.v("stop", line(), {"spoke": True, "quiet_ms": 2000, "reply_ms": 2600})
+        too_long = self.v("stop", line(), {"spoke": True, "quiet_ms": 2100, "reply_ms": 800})
         self.assertEqual(too_long["verdict"], "FAIL")
 
     def test_stop_never_spoken_says_so(self):

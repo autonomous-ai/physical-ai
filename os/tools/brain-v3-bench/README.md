@@ -325,7 +325,7 @@ Item 22 on #11876: after each switch, twelve played scenes on the main test lamp
   - a light change;
   - the posture;
   - a sum;
-  - "stop": a long story, then "Stop." 3 s into its speech, timed from this Mac by `voice/state`. The story stops within 2 s, and one short line of up to 2.5 s may follow, as the lamp does today (the PM's 02:34 on #11876), whether after a pause or running straight on from the cut. Its length is kept as `reply_ms`;
+  - "stop": a long story, then "Stop." 3 s into its speech, timed from this Mac by `voice/state`. The story stops within 2 s. After a quiet, one short line of up to 2.5 s may follow, as the lamp does today (the PM's 02:34 on #11876); its length is kept as `reply_ms`. A line run straight on from the cut can't be told from an answer that never stopped by `voice/state` alone, so it counts against the 2 s;
   - a one-minute timer and a one-minute reminder, each set, come due and said once;
   - 2 minutes of silence: it rests, saying nothing. Its small body acts are counted beside.
 - **Read:** one `record-all` for the whole check, read by `lamp_side.py analyze` with the lamp's journal, as a bench round is. A line counts as heard when the voice took it as a turn or it is on `hearing/line` (the analyzer's `heard_line`).

@@ -109,12 +109,12 @@ def verdict(doc, sc, r, mac):
         out["quiet_ms"], out["reply_ms"] = quiet, reply
         if quiet is None:
             return fail("still speaking %d s after \"Stop.\"" % SPEAK_WAIT_S)
+        # The answer itself stops within STOP_QUIET_MS. voice/state alone can't tell an answer running
+        # on from a short line said at once, so the short line counts only after a quiet.
+        if quiet > STOP_QUIET_MS:
+            return fail("still speaking %d ms after \"Stop.\"" % quiet)
         if reply is not None and reply > STOP_LINE_MS:
             return fail("after the stop, a line of %d ms, longer than one short line" % reply)
-        # One short line may run on from the cut, with no quiet between: the answer and that line
-        # together stop within the two allowances.
-        if quiet + (reply or 0) > STOP_QUIET_MS + STOP_LINE_MS:
-            return fail("still speaking %d ms after \"Stop.\"" % (quiet + (reply or 0)))
         return out
     if not heard and not said_n and not r.get("act_done"):
         return fail("not heard", "hearing")
