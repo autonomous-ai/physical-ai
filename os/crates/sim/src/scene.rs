@@ -739,16 +739,19 @@ pub fn play_with(
                         open: called,
                         why: called.then_some(CalledWhy::Name),
                     };
-                    out.hearing.publish_json(
-                        now_us,
-                        &HearingLine {
-                            line: line_id.clone(),
-                            r#final: true,
-                            called,
-                            who: None,
-                            start_us: now_us,
-                        },
-                    )?;
+                    // As the voice: no heard line is said while the privacy slide is closed (piece 4).
+                    if !matches!(clock.slide(), Slide::Closed) {
+                        out.hearing.publish_json(
+                            now_us,
+                            &HearingLine {
+                                line: line_id.clone(),
+                                r#final: true,
+                                called,
+                                who: None,
+                                start_us: now_us,
+                            },
+                        )?;
+                    }
                     if let (Some(client), Some(asks)) = (mind.as_mut(), &options.mind) {
                         let request = MindHearRequest {
                             line: line_id,
