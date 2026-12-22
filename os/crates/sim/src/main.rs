@@ -240,6 +240,8 @@ fn main() {
         (Some("model"), Some(dir)) => model(&dir, &args),
         (Some("forget-faces"), Some(dir)) => forget_faces(&dir),
         (Some("kit-who"), Some(bus_root)) => kit_who(&bus_root),
+        // A reminder the stand-in voice said, completed in the schedule (voice.rs).
+        (Some(voice::REMINDER_SAID), Some(bus_root)) => voice::run_reminder_said(&bus_root),
         // The stand-in voice's hand-over to pai-mind, started by `run --brain` itself (brain.rs).
         (Some(pai_sim::brain::HAND_OVER), Some(bus_root)) if args.len() >= 4 => {
             pai_sim::brain::run_hand_over(
@@ -1702,7 +1704,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // (kit.rs `expression`); the container runs its own.
         if kit_port.is_none() && !pai_sim::real_voice::services_outside(args) {
             match pai_sim::kit::expression(&bin, &bus_root, dir, &boot_id)? {
-                Some((program, given)) => {
+                Some((program, mut given)) => {
+                    // On a scene, its arrival's light reads the scene's clock (piece 11).
+                    pai_sim::brain::on_scene_clock(
+                        "pai-expression",
+                        &mut given,
+                        scene_clock.as_deref(),
+                    );
                     let log = std::fs::File::create(dir.join("expression.log"))?;
                     children.push(
                         watched_group(program)
@@ -1770,7 +1778,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         if !pai_sim::real_voice::services_outside(args) {
             match pai_sim::kit::expression(&bin, &bus_root, dir, &boot_id)? {
-                Some((program, given)) => {
+                Some((program, mut given)) => {
+                    // On a scene, its arrival's light reads the scene's clock (piece 11).
+                    pai_sim::brain::on_scene_clock(
+                        "pai-expression",
+                        &mut given,
+                        scene_clock.as_deref(),
+                    );
                     let log = std::fs::File::create(dir.join("expression.log"))?;
                     children.push(
                         watched_group(program)

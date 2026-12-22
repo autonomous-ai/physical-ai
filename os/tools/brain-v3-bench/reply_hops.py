@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Where a spoken answer's time goes, hop by hop, from the lamp's own journal (item 4 of the PM's
-03:05 on #11876): from the end of the person's line to the lamp's first sound, before and after a
-switch. It runs on the lamp, only reads the journal, and prints counts and times, never words:
+03:05 on #11876): from the moment the voice decides the person's line is over to the lamp's first
+sound, before and after a switch. It runs on the lamp, only reads the journal, and prints counts and times, never words:
 
     ssh LAMP 'sudo -n python3 -I - --split 04:30' < os/tools/brain-v3-bench/reply_hops.py
 
 The hops, each from the end of the one before:
 
-  words    the line's end -> its words are back (pai-voice: "heard W words, the last X ms after ...")
+  words    the voice's decision that the line is over -> its words are back (pai-voice: "heard W words, the last X ms after ...")
   hand     -> the line comes to pai-mind (its line's end, less "the end E ms after it came")
   read     -> pai-mind asks its model (world, time and memory read: "model 1: asked at")
   model    -> the model's first piece, words or an act ("begun at")
@@ -19,6 +19,9 @@ Counted: a line whose answer was asked of the mind's model and heard, with every
 journal. Fixed lines and answers from elsewhere are left out, and their number is told. The voice's request and the mind's line share no id, so they are joined by
 time: the first line that came to the mind from 1 s before the words to the answer's first piece.
 The programs' stamps are the journal's, good to a few ms.
+
+Not counted: the silence the voice waits out before it decides the line is over. The journal
+doesn't hold it. `bench.py` times the whole wait, from the end of a played line.
 """
 import argparse
 import datetime
@@ -123,7 +126,8 @@ def main():
     p.add_argument("--split", metavar="HH:MM", help="the switch: answers before and after it are told apart")
     a = p.parse_args()
     found, left = turns(journal(a.hours))
-    print("Times in ms. %d more answers lack a hop (a fixed line, or not the mind's).\n" % left)
+    print("Times in ms, from the voice's decision that a line is over: the silence before it isn't counted. "
+          "%d more answers lack a hop (a fixed line, or not the mind's).\n" % left)
     if a.split:
         at = split_ms(a.split, datetime.datetime.now())
         print("\n".join(table("Before %s" % a.split, [t for t in found if t["at"] < at])

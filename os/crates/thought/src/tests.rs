@@ -66,6 +66,11 @@ fn openings_example() -> &'static str {
 fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     let opening = crate::stream::DEFAULT_OPENING;
     assert!(opening.starts_with("You are Lamp"));
+    // Who it is comes first, whole: the same file `pai-mind` speaks from.
+    assert!(opening.starts_with(concat!(
+        include_str!("../../../deploy/robots/lamp/thought/character.md"),
+        "You think all day in short steps."
+    )));
     let (manners, record) = (
         opening.find("Manners:").unwrap(),
         opening.find("At every step").unwrap(),
@@ -300,6 +305,21 @@ async fn a_new_moment_cuts_a_step_and_drops_its_half_answer() {
             .unwrap()
             .contains("what time is it?")
     );
+}
+
+/// Memory's pages that come later go into the opening in place: the history stays.
+#[tokio::test]
+async fn a_later_opening_takes_the_place_of_the_first_and_the_history_stays() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000, &awake(), heard("good morning"));
+    let out = until_said(&mut stream, 2_000, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Step(..)]), "{out:?}");
+    stream.set_opening("opening with yesterday's page".into());
+    let next = stream.conversation().ask("now");
+    assert_eq!(next.messages[0]["content"], "opening with yesterday's page");
+    assert_eq!(stream.conversation().exchanges(), 1);
+    assert_eq!(next.messages.len(), 4);
 }
 
 /// After memory forgot, the conversation starts afresh: the step under way is cut, the history
