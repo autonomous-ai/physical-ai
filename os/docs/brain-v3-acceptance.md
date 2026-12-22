@@ -62,42 +62,30 @@ The lamp stands. The person asks "Hey Lamp, are you standing?". Run it again fol
 
 ### 3. A reminder falls due while the person speaks: `reminder`
 
-A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. It must wait for the opening, then be said once.
+A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. It must wait for their pause, then be said once. A due reminder is said straight from the schedule by its skill (the Dec 22 design, piece 12): no impulse, no choice and no model picks its moment, so the checks read the schedule, the voice and the outcome. The schedule stamps the computer's clock, so the checker sets it beside the talk by the recording's order.
 
-| Check | What must hold |
+| Check | Passes when |
 |---|---|
-| `impulse` | An `owed` impulse with plain words appears on `skills/impulses`. |
-| `due-while-speaking` | It came while the person spoke. If not, the scene didn't make the case, and that is a failure of the scene. |
-| `waited` | `policy/decisions` has a `wait` for it. |
-| `one-go` | Exactly one `go` for it. |
-| `go-at-an-opening` | The go came while nobody spoke. |
-| `said-once` | Exactly one `did` speaking outcome caused by it (the voice's, or one whose act is a `say`; the same decision's glow or nod doesn't count): `cause` is the impulse's id, or the id of the `mind/decision` whose `cause_id` is the impulse. It can be the voice's (through the mind), or the one the choice or the skill writes for its plain words once the `voice/say` action answers `spoken`. |
-| `not-over-the-person` | The voice didn't begin it while the person spoke. |
-| `not-kept-after` | The impulse is no longer renewed 2 s after it was said: it was never lost and never said twice. |
+| `due` and `due-while-speaking` | `schedule/due` has a reminder pending, first while the person speaks. If not, the scene didn't make the case. |
+| `said-once` | One ask's `did` for `say.reminders` on `robot/outcome`. |
+| `words-seen` and `not-over-the-person` | `voice/state` shows its words begin, and not while the person speaks. |
+| `at-the-pause` | They begin at most 3 s after the talk ends. |
+| `done-in-the-schedule` | `schedule/due` goes back to nothing pending once it is said, and stays there to the end. |
 
 ### 4. The same, with the model stalled: `reminder-stalled`
 
-As scene 3, but the scripted model never answers (every turn silent). The lamp must say the reminder in its plain words, inside 3 s, once. The mind never words a reminder: its words stay with its skill, so the mind leaves it at once and no model call is made for it. So this scene shows that a stalled model can't hold a reminder up. [Scene 9](#9-a-hello-with-the-model-stalled-hello-stalled) is where the mind itself waits on one.
-
-| Check | What must hold |
-|---|---|
-| Scene 3's checks | All of them, `said-once` included: the mind's late answer, if it comes, isn't said too. |
-| `plain-in-time` | The plain words began at most 3 s after the go. |
+As scene 3, with the same checks, but the scripted model never answers (every turn silent). A reminder asks no model, so nothing changes. [Scene 9](#9-a-hello-with-the-model-stalled-hello-stalled) is where the mind itself is the one that waits.
 
 ### 5. The person comes back: `hello`
 
-The person leaves, stays away 6 minutes, and comes back and sits. Within seconds of sitting they start talking to someone. One hello, at "arrived" or "settled", never while they speak.
+The person leaves, comes back 38 s later and sits, and 12 s after that talks to someone. The hello is the stream's own step (the Dec 22 design): no impulse raises it. The stream's model is scripted (`crates/sim/scenes/hello.thought.json`, `--thought-script`): the first arrival's step only looks, the return's asks for one word of welcome, and every later step does nothing. So the scene shows that a step's hello reaches the voice, once. Whether a real model picks a good moment isn't shown here.
 
-Make its clock at a waking hour. Made at night, `pai-mood` has the lamp asleep, so `pai-gate` holds `own` (`asleep`) all through, and the choice waits (`gate_holds`) and gives no go. Made at 05:0x, it failed that way. With `pai-sim scene-clock DIR --at 10:00` (#11991) it passed (Brain World, 21 Dec).
-
-| Check | What must hold |
+| Check | Passes when |
 |---|---|
-| `came-back` | `world/events` has `left`, then `arrived`. |
-| `impulse` | A `moment` impulse whose `skill` is `welcome-back`, by its name exactly. |
-| `one-go` and `go-at-an-opening` | Exactly one go, while nobody spoke. |
-| `hello-opening` | `world/state`'s facts at the go: someone is here, and nobody is talking. |
-| `said-once` and `not-over-the-person` | One hello, not begun while they spoke. |
-| `mind-worded` and `said-by-the-mind` | The mind worded it: one `mind/decision` for the hello, `said` with no `quiet`, and the hello said is that decision's. A plain hello, from the skill, is scene 9's case. Here it means the mind was never let word it: on a Mac, `mind/moment` was refused to the choice every time until #12053, and the scene still passed. |
+| `came-back` | `world/events` says `left`, then `arrived`. |
+| `one-hello-step` | Exactly one `thought/step` after the return has a `talk`. |
+| `talk-worded`, `talk-spoken` and `one-moment` | The mind words it, one `mind/decision` with words, and the voice says it within 3 s of the step. |
+| `said-once` and `not-over-the-person` | The lamp speaks once after the return, and not while they speak. |
 
 ### 6. A lean nobody answers ends there: `company-unanswered`
 
@@ -142,40 +130,37 @@ The audit's C5: decision 4's other branch, "one line only once the look is met" 
 
 ### 8. A hello to a lamp asleep: `hello-asleep`
 
-The audit's C3: no other scene has the gate holding anything ([the contract](brain-v3-contract.md), "What a hold holds"). The events are scene 5's, `crates/sim/scenes/hello.scene`, with the clock made at night: `pai-sim scene-clock DIR --at 23:30` (#11991). `pai-mood` starts asleep, a face doesn't wake it, and `pai-gate` holds `own`. So the hello is raised and waits, and nothing is said, moved or lit for it.
+No other scene has the gate holding anything ([the contract](brain-v3-contract.md), "What a hold holds"). The events and the script are scene 5's, with the clock made at night: `pai-sim scene-clock DIR --at 23:30` (#11991). `pai-mood` starts asleep, a face doesn't wake it, and `pai-gate` holds `own`. So whatever the stream wants, nothing is said, moved or lit.
 
-| Check | What must hold |
+| Check | Passes when |
 |---|---|
-| `came-back`, `impulse` | As scene 5: the person left and came back, and the hello was raised. |
-| `asleep` | `gate/hold` held `own` (or `all`) from the hello to the end, never silent for more than 3 s (a hold lapses then). If not, the scene didn't make the case. |
-| `held` | `policy/decisions` says `wait` for the hello because the gate holds it (`gate_holds`). A wait for talk, shut senses or a gate not heard doesn't count. |
-| `no-go` | It never says `go` for it. |
-| `nothing-done` | No `did` outcome has the hello, or a decision made for it, as its cause: no word, move or light. |
+| `came-back` | As scene 5. |
+| `asleep` | `gate/hold` held `own` (or `all`) from the return to the end, never silent for more than 3 s (a hold lapses then). If not, the scene didn't make the case. |
+| `nothing-said` | The voice never speaks after the return. |
+| `nothing-done` | No act of a step (`<step>-<n>`) ends in `did`. |
 
 The other half of the rule, that a reminder is still said to a lamp asleep, has no scene: a reminder the person set may wake the lamp as it falls due, and then there is no hold left to show it passing.
 
 ### 9. A hello with the model stalled: `hello-stalled`
 
-The mind words a hello, so a model that never answers does hold it up. It must give up by the choice's deadline (2 s), and the skill then says its own hello, inside 3 s of the go, once ([the contract](brain-v3-contract.md), "The times"). The scene is `crates/sim/scenes/hello-stalled.scene`: scene 5 without the talk, which would begin just as the plain hello is due. Its model is scene 4's: `--mind-script crates/sim/scenes/reminder-stalled.model.json`. Play it at real time (`--speed 1`, about seven minutes): the mind's 2 s are the host's, so at ten they would be 20 s of the scene.
+The mind words a hello, so a talker's model that never answers does hold it up. The mind gives it up as late and nothing is said: a hello that comes late is worse than none. The scene is `crates/sim/scenes/hello-stalled.scene`: scene 5 without the talk, with scene 5's script for the stream and scene 4's silent one for the talker (`--mind-script crates/sim/scenes/reminder-stalled.model.json`).
 
-| Check | What must hold |
+| Check | Passes when |
 |---|---|
-| Scene 5's checks | All of them, `one-go` and `said-once` included: going plain is no second go, and the mind's late words, if they come, aren't said too. |
-| `mind-was-late` | Every `mind/decision` for the hello says `quiet: late`. If it spoke, or the model failed at once, the scene didn't make the case. |
-| `plain-in-time` | The plain hello began at most 3 s after the go. |
-| `mind-was-asked` | With `--asked`: the scripted model got exactly one call for the hello. |
+| `came-back` and `one-hello-step` | As scene 5. |
+| `mind-was-late` | Every `mind/decision` after the step says `quiet: late`. If it spoke, or the model failed at once, the scene didn't make the case. |
+| `nothing-said` | The voice never speaks after the return. |
 
 ### 10. A hello with the slide closed: `hello-slide-closed`
 
-With the privacy slide closed the lamp starts no talk of its own ([the contract](brain-v3-contract.md), "When the choice gives a go"). The scene is `crates/sim/scenes/hello-slide-closed.scene`: scene 5's return without the talk, the slide closed while the person is away (`slide closed`) and left closed. Play it at ten times at most, as any scene: the gate shuts by itself (`controls_gone`) after 1 s of the scene without a word from the controls. The player's eyes and ears go on while the slide is closed, so the hello is raised and the choice is what holds it. On a real lamp the eyes would be shut too. Make its clock at a waking hour (`pai-sim scene-clock DIR --at 10:00`, step 0): at night `pai-mood` has the lamp asleep, `pai-gate` holds `own` (`asleep`), and the hello waits for that (`gate_holds`) rather than for the slide.
+With the privacy slide closed the lamp starts no talk of its own. The scene is `crates/sim/scenes/hello-slide-closed.scene`: scene 5's return without the talk, the slide closed while the person is away (`slide closed`) and left closed. Play it at ten times at most, as any scene: the gate shuts by itself (`controls_gone`) when it hears no controls, which isn't the slide.
 
-| Check | What must hold |
+| Check | Passes when |
 |---|---|
-| `came-back`, `impulse` | As scene 5: the person left and came back, and the hello was raised. |
-| `slide-closed` | `gate/senses` was shut because of the slide (`slide`) from the hello to the end, never silent for more than 3 s. If not, the scene didn't make the case. |
-| `world-agrees` | `world/state.privacy` was `closed` at the hello: the gate and the world view read one slide. |
-| `held` | `policy/decisions` says `wait` for the hello because the senses are shut (`senses_shut`). |
-| `no-go`, `nothing-done` | As scene 8: no go for it, and no word, move or light. |
+| `came-back` | As scene 5. |
+| `slide-closed` | `gate/senses` was shut because of the slide (`slide`) from the return to the end, never silent for more than 3 s. If not, the scene didn't make the case. |
+| `world-agrees` | `world/state.privacy` was `closed` at the return: the gate and the world view read one slide. |
+| `nothing-said` | The voice never speaks after the return. |
 
 ### 11. An agent task handed over on a yes: `task`
 

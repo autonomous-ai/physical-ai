@@ -87,43 +87,51 @@ def line_scene(speech_at=1.5, text="Hey Lamp, what time is it?", decisions=1, le
     return r.outcome(speech_at + 0.8, "a1", "d0", took_ms=800)
 
 
-def reminder_scene(say_at=6.0, took_ms=1000, twice=False, go_while_speaking=False, renewed_after=False, wait=True,
-                   go_open="settled"):
-    r = Recording()
-    r.world(0.0, speaking=False).world(2.0, speaking=True).world(5.0, speaking=False)
-    owed = {"impulses": [{"id": "i1", "skill": "reminders", "kind": "owed", "words": True, "plain": "Time for the call."}]}
-    last = 12 if renewed_after else int(say_at) + 1
-    for t in range(3, last + 1):
-        r.add(t, "skills/impulses", owed)
-    if wait:
-        r.add(3.1, "policy/decisions", {"impulse": "i1", "verdict": "wait", "why": "speaking"})
-    r.add(4.0 if go_while_speaking else 5.2, "policy/decisions", {"impulse": "i1", "verdict": "go", "why": "opening", "to": "mind",
-                                                                 "opening": go_open})
-    r.outcome(say_at + took_ms / 1000, "a1", "i1", took_ms=took_ms)
+def reminder_scene(began=6.0, took_s=1.0, twice=False, talks=True, done=True, comes_back=False, host_ahead_s=0.0):
+    """Scene 3: the reminder falls due at 3 s, while they talk from 2 s to 5 s, and its words begin at `began`. The
+    schedule stamps its state on the computer's clock, `host_ahead_s` off the scene's."""
+    r = Recording().world(0.0).world(2.0, speaking=talks)
+
+    def due(at_s, pending):
+        r.add(at_s + host_ahead_s, "schedule/due", {"ready": True, "pending": pending}, recv_us=int(at_s * S))
+    due(1.0, 0)
+    r.world(3.0, speaking=talks)
+    due(3.0, 1)
+    rows = [(5.0, "world", None), (began, "said", "r1")]
     if twice:
-        r.outcome(say_at + 3, "a2", "i1")
-    return r
+        rows.append((began + 3, "said", "r2"))
+    for at_s, kind, ask in sorted(rows):
+        if kind == "world":
+            r.world(at_s)
+        else:
+            r.outcome(at_s + took_s, ask, None, took_ms=0, who="skills", what="say.reminders", words_s=at_s)
+            if done:
+                due(at_s + took_s, 0)
+    if comes_back:
+        due(began + 5, 1)
+    return r.world(began + 6)
 
 
-def hello_scene(go_open="arrived", speaking_at_go=False, skill="welcome-back", choice_saw=None, mind="worded"):
-    """Scene 5's hello. `mind`: `worded` (the mind's words), `refused` (the mind never asked: no decision, and
-    the skill says it plain), `late` (the mind gave it up, and the skill says it plain), or `both`."""
+def returned(r, at_s=60):
+    return r.add(1, "world/events", {"kind": "left", "at_us": S}).add(at_s, "world/events", {"kind": "arrived", "at_us": at_s * S})
+
+
+def hello_scene(steps_with_talk=1, decisions=1, said=1, speaking=False, quiet=None, back=True, first_time_talk=False):
+    """Scene 5 on the stream: the return at 60 s, the step's talk at 61 s, the mind's words and the voice's."""
     r = Recording()
-    r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
-    r.world(400.5, speaking=speaking_at_go, open_=go_open)
-    hello = {"impulses": [{"id": "h1", "skill": skill, "kind": "moment", "words": True, "plain": None}]}
-    r.add(401, "skills/impulses", hello).add(402, "skills/impulses", hello)
-    r.add(402.5, "policy/decisions", {"impulse": "h1", "verdict": "go", "why": "opening", "to": "mind",
-                                      "opening": go_open if choice_saw is None else choice_saw})
-    if mind in ("worded", "both"):
-        r.add(402.6, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": True, "quiet": None})
-    if mind == "late":
-        r.add(404.4, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": False, "quiet": "late"})
-    if mind == "both":
-        r.add(402.7, "mind/decision", {"id": "m2", "cause": "moment", "cause_id": "h1", "acts": [], "said": True, "quiet": None})
-    if mind in ("refused", "late"):
-        return r.outcome(404.5, "a9", "h1", took_ms=500, who="skills", what="say.welcome-back")
-    return r.outcome(404, "a9", "m1", took_ms=1000)
+    if first_time_talk:
+        step(r, 0.5, "s0", actions=[("talk", "greet him")])
+    if back:
+        returned(r)
+    r.world(60.5, speaking=speaking)
+    for k in range(steps_with_talk):
+        step(r, 61 + k * 0.1, f"s{k + 1}", actions=[("body", "look"), ("talk", "welcome them back, one word")])
+    for k in range(decisions):
+        r.add(61.5 + k * 0.1, "mind/decision", {"id": f"m{k}", "cause": "moment", "cause_id": "s1-1", "acts": [],
+                                                "said": quiet is None, "quiet": quiet})
+    for k in range(said):
+        r.outcome(63 + k * 3, f"a{k}", f"m{k}", took_ms=800)
+    return r.world(70)
 
 
 def aimed_scene(aim_at="f1", every=True, far=False, eyes_too=False, count=8, step=0.25):
@@ -146,57 +154,30 @@ def aimed_scene(aim_at="f1", every=True, far=False, eyes_too=False, count=8, ste
     return r
 
 
-def stalled_hello(quiet="late", asked=True, say_at=405.0, twice=False):
-    """Scene 5's hello, the model silent: the mind gives it up as late, and the skill says it plain."""
-    r = Recording()
-    r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
-    r.world(400.5, open_="arrived")
-    hello = {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment", "words": True, "plain": True}]}
-    r.add(401, "skills/impulses", hello)
-    r.add(402, "policy/decisions", {"impulse": "h1", "verdict": "go", "why": "opening", "to": "mind", "opening": "arrived"})
-    if quiet != "none":
-        r.add(403.9, "mind/decision", {"id": "m1", "cause": "moment", "cause_id": "h1", "acts": [], "said": quiet is None,
-                                       "quiet": quiet})
-    call = {"body": {"messages": [{"role": "user", "content": "What you have to say:\n- welcome-back (a moment that fits)"}]}}
-    r.files = {"asked.jsonl": json.dumps(call) + "\n" if asked else ""}
-    if twice:
-        r.outcome(say_at + 2, "a10", "m1", took_ms=500)
-    return r.outcome(say_at, "a9", "h1", took_ms=500, who="skills", what="say.welcome-back")
-
-
-def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=False, gate=True, why="gate_holds",
-                 gate_until=411):
-    """Scene 5's events on a lamp asleep: the hello is raised and held, and nothing is done."""
-    r = Recording()
-    r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
+def asleep_scene(scopes=("own",), done=None, said=False, wakes=False, gate=True, gate_until=71):
+    """Scene 5's events on a lamp asleep: the stream may want a hello, and nothing of it is done."""
+    r = returned(Recording())
     if gate:
-        for t in range(399, gate_until):
-            held = [] if wakes and t >= 405 else list(scopes)
+        for t in range(59, gate_until):
+            held = [] if wakes and t >= 65 else list(scopes)
             r.add(t, "gate/hold", {"scopes": held, "why": "asleep" if held else None})
-    if raised:
-        r.add(401, "skills/impulses", {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment",
-                                                     "words": True, "plain": None}]})
-        r.add(401.5, "policy/decisions", {"impulse": "h1", "verdict": verdict, "why": why, "to": None, "opening": "arrived"})
-    r.add(410.5, "world/state", facts("settled"))
+    step(r, 61, "s1", actions=[("body", "look"), ("talk", "welcome them back, one word")])
+    r.add(70.5, "world/state", facts("settled"))
     if done:
-        r.outcome(403, "a9", "h1", who="skills", what=done)
+        r.outcome(63, "s1-0", "s1", who=done.split(".")[0], what=done)
+    if said:
+        r.outcome(63, "a1", "m1")
     return r
 
 
-def slide_scene(why="slide", verdict="wait", code="senses_shut", done=None, opens=False, privacy="closed", gate_until=411):
-    """Scene 5's return with the slide closed: the hello is raised and waits, and nothing is said."""
-    r = Recording()
-    r.add(1, "world/events", {"kind": "left", "at_us": S}).add(400, "world/events", {"kind": "arrived", "at_us": 400 * S})
-    for t in range(399, gate_until):
-        now_open = opens and t >= 405
+def slide_scene(why="slide", said=False, opens=False, privacy="closed", gate_until=71):
+    """Scene 5's return with the slide closed: nothing is said."""
+    r = returned(Recording().add(58, "world/state", {**facts("away"), "privacy": privacy}))
+    for t in range(59, gate_until):
+        now_open = opens and t >= 65
         r.add(t, "gate/senses", {"open": now_open, "why": None if now_open else why})
-    r.add(400.5, "world/state", {**facts("arrived"), "privacy": privacy})
-    r.add(401, "skills/impulses", {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment", "words": True, "plain": True}]})
-    r.add(401.5, "policy/decisions", {"impulse": "h1", "verdict": verdict, "why": code, "to": None, "opening": "arrived"})
-    r.add(410.5, "world/state", {**facts("settled"), "privacy": privacy})
-    if done:
-        r.outcome(403, "a9", "h1", who="skills", what=done)
-    return r
+    r.add(70.5, "world/state", {**facts("settled"), "privacy": privacy})
+    return r.outcome(63, "a1", "m1") if said else r
 
 
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
@@ -295,12 +276,6 @@ def expect(name, got, status, needle=None):
     if not ok:
         FAILED.append(name)
         print(printed)
-
-
-def said_plain(**how):
-    """Scene 4 (the go at 5.2 s) with the skill's one outcome as `how` says."""
-    return reminder_scene().without("robot/outcome").without("voice/state").outcome(
-        cause="i1", ask="plain-i1", who="skills", what="say.reminders", **how)
 
 
 def by_time_test():
@@ -770,109 +745,70 @@ def main():
             body = {"someone_talking": body["people"][0]["speaking"], "here": body["here"]}
             row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
     expect("reminder: today's someone_talking passes", r.run("reminder"), 0, "PASS due-while-speaking")
+    expect("reminder: a schedule on the computer's clock is set beside the talk by the recording's order",
+           reminder_scene(host_ahead_s=25).run("reminder"), 0, "PASS due-while-speaking")
+    expect("reminder: nobody talking as it falls due isn't the case", reminder_scene(talks=False).run("reminder"), 1,
+           "FAIL due-while-speaking")
+    expect("reminder: none due fails", reminder_scene().without("schedule/due").run("reminder"), 1, "FAIL due")
+    expect("reminder: never said fails", reminder_scene().without("robot/outcome").run("reminder"), 1, "FAIL said-once")
     expect("reminder: said twice fails", reminder_scene(twice=True).run("reminder"), 1, "FAIL said-once")
-    expect("reminder: a go at paused fits the table", reminder_scene(go_open="paused").run("reminder"), 0,
+    expect("reminder: said over the person fails", reminder_scene(began=4.0, took_s=0.5).run("reminder"), 1, "FAIL not-over-the-person")
+    expect("reminder: 3.5 s after the talk fails", reminder_scene(began=8.5).run("reminder"), 1, "FAIL at-the-pause")
+    expect("reminder: words nobody saw begin fail", reminder_scene().without("voice/state").run("reminder"), 1, "FAIL words-seen")
+    expect("reminder: still pending after it was said fails", reminder_scene(done=False).run("reminder"), 1, "FAIL done-in-the-schedule")
+    expect("reminder: pending again later fails", reminder_scene(comes_back=True).run("reminder"), 1, "FAIL done-in-the-schedule")
+    expect("reminder-stalled: passes the same way", reminder_scene().run("reminder-stalled"), 0)
+
+    def go(kind, opening, since_s=1.0):
+        """A go of the choice's for an impulse of `kind`, beside the plain line scene."""
+        return line_scene().add(2.5, "skills/impulses", {"impulses": [{"id": "i1", "skill": "x", "kind": kind, "since_us": int(since_s * S)}]}) \
+            .add(2.6, "policy/decisions", {"impulse": "i1", "verdict": "go", "why": "open", "opening": opening})
+    expect("a go: something owed at paused fits the table", go("owed", "paused").run("line"), 0, "PASS go-fits-the-opening")
+    expect("a go: something owed while they talk to the lamp doesn't", go("owed", "to_me").run("line"), 1, "FAIL go-fits-the-opening")
+    expect("a go: something owed over others' talk before 120 s doesn't", go("owed", "busy").run("line"), 1, "FAIL go-fits-the-opening")
+    expect("a go: something owed over others' talk once it has waited 120 s does", go("owed", "busy", since_s=-118).run("line"), 0,
            "PASS go-fits-the-opening")
-    expect("reminder: a go while they talk to the lamp fails", reminder_scene(go_open="to_me").run("reminder"), 1,
-           "FAIL go-fits-the-opening")
-    expect("reminder: a go over others' talk before 120 s fails", reminder_scene(go_open="busy").run("reminder"), 1,
-           "FAIL go-fits-the-opening")
-    r = reminder_scene(go_open="busy")
-    for row in r.rows[1:]:
-        if row["header"]["topic"] == "skills/impulses":
-            body = json.loads(base64.b64decode(row["payload_b64"]))
-            body["impulses"][0]["since_us"] = int(5.2 * S) - check.OWED_WAITS_AT_MOST_US
-            row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
-    expect("reminder: a go over others' talk once it has waited 120 s fits", r.run("reminder"), 0,
-           "PASS go-fits-the-opening")
-    expect("reminder: a go with no world view (the choice says away) fits", reminder_scene(go_open="away").run("reminder"), 0,
-           "PASS go-fits-the-opening")
-    expect("reminder: a go with no opening fails", reminder_scene(go_open=None).run("reminder"), 1,
-           "FAIL go-fits-the-opening")
-    r = reminder_scene()
-    r.rows = [row for row in r.rows if row.get("header", {}).get("topic") != "robot/outcome"]
-    r.outcome(7.0, "voice-line-6000000", None, took_ms=1000)
-    r.outcome(7.1, "plain-i1", "i1", took_ms=1100, who="skills")
-    expect("reminder: plain words owned by the skill's outcome pass", r.run("reminder"), 0, "PASS said-once")
-    r = reminder_scene()
-    r.rows = [row for row in r.rows if row.get("header", {}).get("topic") != "robot/outcome"]
-    r.outcome(7.1, "plain-i1", "i1", took_ms=1100, who="skills", what="say.reminders")
-    expect("reminder: the skill's say.<skill> outcome is the saying", r.run("reminder"), 0, "PASS said-once")
-    r = reminder_scene()
-    causes = [json.loads(base64.b64decode(row["payload_b64"]))["cause"] for row in r.rows[1:]
-              if row["header"]["topic"] == "robot/outcome"]
-    r.outcome(6.05, "glow-1", causes[0], took_ms=100, who="light", what="glow")
-    r.outcome(6.1, "nod-1", causes[0], took_ms=300, who="body", what="nod")
-    expect("reminder: a glow and a nod beside the words are no second saying", r.run("reminder"), 0, "PASS said-once")
-    expect("reminder: a go while speaking fails", reminder_scene(go_while_speaking=True).run("reminder"), 1, "FAIL go-at-an-opening")
-    expect("reminder: said over the person fails", reminder_scene(say_at=4.0).run("reminder"), 1, "FAIL not-over-the-person")
-    expect("reminder: kept after it was said fails", reminder_scene(renewed_after=True).run("reminder"), 1, "FAIL not-kept-after")
-    expect("reminder: no wait fails", reminder_scene(wait=False).run("reminder"), 1, "FAIL waited")
-    expect("reminder-stalled: in time passes", reminder_scene(say_at=7.5, took_ms=500).run("reminder-stalled"), 0)
-    expect("reminder-stalled: past 3 s fails", reminder_scene(say_at=8.5, took_ms=500).run("reminder-stalled"), 1, "FAIL plain-in-time")
-    expect("reminder-stalled: asked in time and begun late fails",
-           said_plain(at_s=10, took_ms=4700, words_s=8.5).run("reminder-stalled"), 1, "FAIL plain-in-time: the plain words began 3300 ms")
-    expect("reminder-stalled: an outcome on the host's clock doesn't move the words",
-           said_plain(at_s=7, took_ms=1500, words_s=6, host_ahead_s=7).run("reminder-stalled"), 1,
-           "PASS plain-in-time: the plain words began 800 ms")
-    r = reminder_scene(say_at=7.5, took_ms=500).without("voice/state")
-    expect("reminder-stalled: words nobody saw begin are not in time", r.run("reminder-stalled"), 1, "FAIL plain-in-time")
-    expect("reminder: words nobody saw begin may be over the person", r.run("reminder"), 1, "FAIL not-over-the-person")
+    expect("a go: something owed with nobody there fits", go("owed", "away").run("line"), 0, "PASS go-fits-the-opening")
+    expect("a go: with no opening doesn't", go("owed", None).run("line"), 1, "FAIL go-fits-the-opening")
 
     expect("hello: passes", hello_scene().run("hello"), 0)
-    expect("hello: at the wrong opening fails", hello_scene(go_open="busy").run("hello"), 1, "FAIL hello-opening")
-    expect("hello: while they speak fails", hello_scene(speaking_at_go=True).run("hello"), 1, "FAIL go-at-an-opening")
-    expect("hello: a go with no world view (the choice says away) fails", hello_scene(choice_saw="away").run("hello"), 1,
-           "FAIL go-fits-the-opening")
-    expect("hello: a go the choice made at paused fails", hello_scene(choice_saw="paused").run("hello"), 1,
-           "FAIL go-fits-the-opening")
-    expect("hello: passes, and the words are the mind's", hello_scene().run("hello"), 0, "PASS said-by-the-mind")
-    expect("hello: a plain hello with the mind never asked fails (#12053)", hello_scene(mind="refused").run("hello"), 1,
-           "FAIL mind-worded")
-    expect("hello: a plain hello after the mind gave it up fails here (scene 9's case)", hello_scene(mind="late").run("hello"), 1,
-           "FAIL said-by-the-mind")
-    expect("hello: two decisions of the mind for it fail", hello_scene(mind="both").run("hello"), 1, "FAIL mind-worded")
-    expect("hello: another skill whose name has 'hello' is not the hello",
-           hello_scene(skill="say-hello-to-the-cat").run("hello"), 1, "FAIL impulse")
+    expect("hello: words at the first arrival are not the return's", hello_scene(first_time_talk=True).run("hello"), 0)
+    expect("hello: nobody back fails", hello_scene(back=False).run("hello"), 1, "FAIL came-back")
+    expect("hello: no step that asks for one fails", hello_scene(steps_with_talk=0).run("hello"), 1, "FAIL one-hello-step")
+    expect("hello: two steps that ask for one fail", hello_scene(steps_with_talk=2).run("hello"), 1, "FAIL one-hello-step")
+    expect("hello: never worded fails", hello_scene(decisions=0).run("hello"), 1, "FAIL talk-worded")
+    expect("hello: worded twice fails", hello_scene(decisions=2).run("hello"), 1, "FAIL one-moment")
+    expect("hello: never said fails", hello_scene(said=0).run("hello"), 1, "FAIL said-once")
+    expect("hello: said twice fails", hello_scene(said=2).run("hello"), 1, "FAIL said-once")
+    expect("hello: said over the person fails", hello_scene(speaking=True).run("hello"), 1, "FAIL not-over-the-person")
 
-    asked = ("--asked", "{dir}/asked.jsonl")
-    expect("reminder-stalled: no model call is looked for", reminder_scene(say_at=7.5, took_ms=500).run("reminder-stalled", *asked), 0)
-    expect("hello-stalled: passes", stalled_hello().run("hello-stalled", *asked), 0, "PASS mind-was-asked")
-    expect("hello-stalled: passes without the asked file", stalled_hello().run("hello-stalled"), 0)
-    expect("hello-stalled: past 3 s fails", stalled_hello(say_at=406.0).run("hello-stalled", *asked), 1, "FAIL plain-in-time")
-    expect("hello-stalled: said by the mind too fails", stalled_hello(twice=True).run("hello-stalled", *asked), 1, "FAIL said-once")
-    expect("hello-stalled: a mind that spoke didn't stall", stalled_hello(quiet=None).run("hello-stalled", *asked), 1, "FAIL mind-was-late")
-    expect("hello-stalled: a model that failed at once didn't stall",
-           stalled_hello(quiet="model_failed").run("hello-stalled", *asked), 1, "FAIL mind-was-late")
-    expect("hello-stalled: no word from the mind fails", stalled_hello(quiet="none").run("hello-stalled", *asked), 1, "FAIL mind-was-late")
-    expect("hello-stalled: a model never asked fails", stalled_hello(asked=False).run("hello-stalled", *asked), 1, "FAIL mind-was-asked")
+    expect("hello-stalled: passes", hello_scene(quiet="late", said=0).run("hello-stalled"), 0, "PASS mind-was-late")
+    expect("hello-stalled: something said fails", hello_scene(quiet="late").run("hello-stalled"), 1, "FAIL nothing-said")
+    expect("hello-stalled: a mind that spoke didn't stall", hello_scene(said=0).run("hello-stalled"), 1, "FAIL mind-was-late")
+    expect("hello-stalled: a model that failed at once didn't stall", hello_scene(quiet="model_failed", said=0).run("hello-stalled"), 1,
+           "FAIL mind-was-late")
+    expect("hello-stalled: no word from the mind fails", hello_scene(decisions=0, said=0).run("hello-stalled"), 1, "FAIL mind-was-late")
 
     expect("hello-slide-closed: passes", slide_scene().run("hello-slide-closed"), 0)
     expect("hello-slide-closed: senses shut by a silent controls is not the slide",
            slide_scene(why="controls_gone").run("hello-slide-closed"), 1, "FAIL slide-closed")
     expect("hello-slide-closed: a slide opened again fails the scene", slide_scene(opens=True).run("hello-slide-closed"), 1, "FAIL slide-closed")
-    expect("hello-slide-closed: a gate gone silent fails the scene", slide_scene(gate_until=403).run("hello-slide-closed"), 1, "FAIL slide-closed")
+    expect("hello-slide-closed: a gate gone silent fails the scene", slide_scene(gate_until=63).run("hello-slide-closed"), 1, "FAIL slide-closed")
     expect("hello-slide-closed: a world view that reads open fails", slide_scene(privacy="open").run("hello-slide-closed"), 1, "FAIL world-agrees")
-    expect("hello-slide-closed: a go fails", slide_scene(verdict="go").run("hello-slide-closed"), 1, "FAIL no-go")
-    expect("hello-slide-closed: a wait for talk is not the slide's", slide_scene(code="talking").run("hello-slide-closed"), 1, "FAIL held")
-    expect("hello-slide-closed: a word said fails", slide_scene(done="say.welcome-back").run("hello-slide-closed"), 1, "FAIL nothing-done")
+    expect("hello-slide-closed: a word said fails", slide_scene(said=True).run("hello-slide-closed"), 1, "FAIL nothing-said")
 
     expect("hello-asleep: passes", asleep_scene().run("hello-asleep"), 0)
     # A stand-in's own audio, stamped on the host's clock, can run past the scene's end at one times: it isn't the gate's silence.
     expect("hello-asleep: a host-clock message past the scene's end is no silence of the gate",
-           asleep_scene().add(440, "mic1/audio", {}, clock=None).run("hello-asleep"), 0)
+           asleep_scene().add(100, "mic1/audio", {}, clock=None).run("hello-asleep"), 0)
     expect("hello-asleep: `all` holds it too", asleep_scene(scopes=("all",)).run("hello-asleep"), 0)
     expect("hello-asleep: a hold of speech alone is not a lamp asleep",
            asleep_scene(scopes=("speak",)).run("hello-asleep"), 1, "FAIL asleep")
     expect("hello-asleep: no gate fails the scene", asleep_scene(gate=False).run("hello-asleep"), 1, "FAIL asleep")
     expect("hello-asleep: a lamp that wakes fails the scene", asleep_scene(wakes=True).run("hello-asleep"), 1, "FAIL asleep")
-    expect("hello-asleep: no hello raised fails", asleep_scene(raised=False).run("hello-asleep"), 1, "FAIL impulse")
-    expect("hello-asleep: a go fails", asleep_scene(verdict="go").run("hello-asleep"), 1, "FAIL no-go")
-    expect("hello-asleep: never decided fails", asleep_scene(verdict="dropped").run("hello-asleep"), 1, "FAIL held")
-    for why in ("talking", "senses_shut", "gate_unheard"):
-        expect(f"hello-asleep: a wait for {why} is not the gate's hold", asleep_scene(why=why).run("hello-asleep"), 1, "FAIL held")
-    expect("hello-asleep: a gate gone silent fails the scene", asleep_scene(gate_until=403).run("hello-asleep"), 1, "FAIL asleep")
-    for what in ("say.welcome-back", "move.welcome-back", "light.warm_glow"):
+    expect("hello-asleep: a gate gone silent fails the scene", asleep_scene(gate_until=63).run("hello-asleep"), 1, "FAIL asleep")
+    expect("hello-asleep: a word said fails", asleep_scene(said=True).run("hello-asleep"), 1, "FAIL nothing-said")
+    for what in ("body.look", "light.warm"):
         expect(f"hello-asleep: {what} done fails", asleep_scene(done=what).run("hello-asleep"), 1, "FAIL nothing-done")
 
     expect("company-unanswered: passes", company_scene().run("company-unanswered"), 0)

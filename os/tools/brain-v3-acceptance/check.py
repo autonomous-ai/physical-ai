@@ -572,126 +572,136 @@ def reading(world):
     return "settled"
 
 
-def said_once_at_an_opening(messages, report, kind, pick, need_wait):
-    spans = speaking_spans(messages)
-    got = owed_said(messages, report, kind, pick)
-    if not got:
+def due_reminder(messages, report):
+    """A reminder fell due while someone talked: the first `schedule/due` with one pending."""
+    due = [m for m in on(messages, "schedule/due") if m.payload.get("pending")]
+    if not need(report, due, "due", "`schedule/due` with a reminder pending"):
         return None
-    ident, first, renewals, decisions, caused = got
-    if need_wait:
-        report.check(inside(spans, first.at_us), "due-while-speaking",
-                     f"the impulse came at n={first.n}, " + ("while the person spoke" if inside(spans, first.at_us)
-                                                             else "when nobody spoke: the scene doesn't make the case"))
-        waits = [m for m in decisions if m.payload.get("verdict") == "wait"]
-        report.check(bool(waits), "waited", f"`policy/decisions` wait: {len(waits)} ({ns(waits)})")
-    goes = [m for m in decisions if m.payload.get("verdict") == "go"]
-    report.check(len(goes) == 1, "one-go", f"`policy/decisions` go: {len(goes)} ({ns(goes)})")
-    bad = [m for m in goes if inside(spans, m.at_us)]
-    report.check(not bad, "go-at-an-opening", "every go came while nobody spoke" if not bad else f"a go while the person spoke ({ns(bad)})")
-    report.check(len(sayings(messages, caused)) == 1, "said-once",
-                 f"sayings caused by it: {len(sayings(messages, caused))}, in `did` speaking outcomes {ns(caused)}")
-    began = [(m, words_began(messages, m)) for m in caused]
-    unseen = [m for m, at_us in began if at_us is None]
-    over = [m for m, at_us in began if at_us is not None and inside(spans, at_us)]
-    report.check(not over and not unseen, "not-over-the-person",
-                 f"said while the person spoke ({ns(over)})" if over
-                 else f"`voice/state` never shows when the words began ({ns(unseen)})" if unseen else "not said over the person")
-    if caused:
-        after = [m for m in renewals if m.at_us > caused[0].at_us + RENEW_GRACE_US]
-        report.check(not after, "not-kept-after", "the impulse stopped once it was said" if not after
-                     else f"still renewed after it was said ({ns(after)})")
-    return ident, goes, caused
+    at_us = scene_at(messages, due[0])
+    talking = inside(speaking_spans(messages), at_us)
+    report.check(talking, "due-while-speaking", f"it fell due at n={due[0].n}, " +
+                 ("while the person spoke" if talking else "when nobody spoke: the scene doesn't make the case"))
+    return due[0], at_us
+
+
+def scene_at(messages, message):
+    """When `message` was taken, on the scene's clock: the newest `world/state` recorded before it. The schedule keeps
+    the computer's clock, so its own stamp can't be set beside the scene's talk."""
+    before = [m for m in on(messages, "world/state") if (m.n or 0) <= (message.n or 0)]
+    return before[-1].at_us if before else message.at_us
 
 
 def scene_reminder(messages, report, args, requests):
-    said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
-
-
-def plain_in_time(messages, report, goes, caused):
-    if goes and caused:
-        at_us = words_began(messages, caused[0])
-        if at_us is None or at_us < goes[0].at_us:
-            report.check(False, "plain-in-time", f"`voice/state` shows no words begun after the go ({ns(goes[:1])})")
-            return
-        ms = (at_us - goes[0].at_us) / 1000
-        report.check(ms <= ANSWER_MS, "plain-in-time", f"the plain words began {ms:.0f} ms after the go (at most {ANSWER_MS})")
+    """A due reminder is said straight from the schedule (piece 12): no impulse and no model picks its moment. It waits
+    for the talk's pause (the PM, 23 Dec 04:04), is said once, soon after it, and is then done in the schedule."""
+    found = due_reminder(messages, report)
+    if not found:
+        return
+    due, due_us = found
+    said = [m for m in on(messages, "robot/outcome")
+            if m.payload.get("outcome") == "did" and m.payload.get("what") == "say.reminders"]
+    asks = {m.payload.get("ask") for m in said}
+    report.check(len(asks) == 1, "said-once", f"the reminder was said {len(asks)} time(s) ({ns(said)})")
+    if not said:
+        return
+    began = words_began(messages, said[0])
+    if not report.check(began is not None, "words-seen", "`voice/state` shows when its words began" if began is not None
+                        else "`voice/state` never shows when its words began"):
+        return
+    spans = speaking_spans(messages)
+    over = inside(spans, began)
+    report.check(not over, "not-over-the-person", "said while nobody spoke" if not over else "said while the person spoke")
+    pause = next((end for start, end in spans if start <= due_us < end), due_us)
+    if not over:
+        ms = (began - pause) / 1000
+        report.check(ms <= ANSWER_MS, "at-the-pause", f"its words began {ms:.0f} ms after the talk ended (at most {ANSWER_MS})")
+    after = [m for m in on(messages, "schedule/due") if (m.n or 0) > (due.n or 0)]
+    done_at = next((i for i, m in enumerate(after) if m.payload.get("pending") == 0), None)
+    kept = done_at is not None and all(m.payload.get("pending") == 0 for m in after[done_at:])
+    report.check(kept, "done-in-the-schedule", f"nothing pending from n={after[done_at].n} to the end" if kept
+                 else "the reminder is still pending after it was said")
 
 
 def scene_reminder_stalled(messages, report, args, requests):
-    """The mind never words a reminder (its words stay with its skill), so no model call is looked for."""
-    got = said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
-    if got:
-        plain_in_time(messages, report, got[1], got[2])
+    """The same with a model that never answers: a reminder asks no model, so nothing changes."""
+    scene_reminder(messages, report, args, requests)
 
 
 def came_back(messages, report):
-    """Scene 5's case: the person left and arrived again (`world/events`)."""
+    """Scene 5's case: the person left and arrived again (`world/events`). Gives the return."""
     events = on(messages, "world/events")
     left = [m for m in events if m.payload.get("kind") == "left"]
     back = [m for m in events if m.payload.get("kind") == "arrived" and left and m.at_us > left[0].at_us]
-    return report.check(bool(back), "came-back",
-                        f"`world/events` left at n={left[0].n if left else None}, arrived again at n={back[0].n if back else None}")
+    report.check(bool(back), "came-back",
+                 f"`world/events` left at n={left[0].n if left else None}, arrived again at n={back[0].n if back else None}")
+    return back[0] if back else None
 
 
-def hello_said(messages, report):
-    """Scenes 5 and 9: the person came back, and one hello was said at an opening."""
-    if not came_back(messages, report):
+def talk_steps(messages, after_us):
+    return [m for m in steps(messages) if m.at_us >= after_us
+            and any(a.get("kind") == "talk" for a in m.payload.get("actions") or [])]
+
+
+def hello_step(messages, report):
+    """The stream's own hello (the Dec 22 design: the hello is a step's talk, no impulse): the return, and the one step
+    after it with a talk."""
+    back = came_back(messages, report)
+    if not back:
         return None
-    got = said_once_at_an_opening(messages, report, "moment",
-                                  lambda i: i.get("skill") == HELLO_SKILL, need_wait=False)
-    if not got:
+    talks = talk_steps(messages, back.at_us)
+    if not report.check(len(talks) == 1, "one-hello-step", f"steps with a talk after the return: {len(talks)} ({ns(talks)})"):
         return None
-    _, goes, _ = got
-    for go in goes:
-        world = latest_before(messages, "world/state", go.at_us)
-        opening = reading(world)
-        report.check(opening == "settled", "hello-opening", f"`world/state`'s facts at the go: {opening} (want settled: here, and nobody talking)")
-    return got
+    return back, talks[0]
+
+
+def spoken_after(messages, at_us):
+    """The voice's words begun since `at_us`, with when they began. Any `did` of a say counts, whoever tells it."""
+    found = [(m, words_began(messages, m)) for m in on(messages, "robot/outcome")
+             if m.payload.get("outcome") == "did" and says(m)]
+    return [(m, began) for m, began in found if (m.at_us if began is None else began) >= at_us]
 
 
 def scene_hello(messages, report, args, requests):
-    """Scene 5: the hello is the mind's words. A plain hello is scene 9's way, when the model stalls; here it
-    would mean the mind was never let word it (on a Mac, `mind/moment` refusing the choice, #12053)."""
-    got = hello_said(messages, report)
-    if not got:
+    """Scene 5: back at the desk, the stream's step asks for a hello, the mind words it, and it's said once."""
+    found = hello_step(messages, report)
+    if not found:
         return
-    ident, _, caused = got
-    mind = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == ident]
-    worded = [m for m in mind if m.payload.get("said") and not m.payload.get("quiet")]
-    report.check(len(mind) == 1 and len(worded) == 1, "mind-worded",
-                 f"`mind/decision` for the hello: {[(m.payload.get('said'), m.payload.get('quiet')) for m in mind]} "
-                 f"({ns(mind)}; want one, `said` with no `quiet`)")
-    ids = {m.payload.get("id") for m in worded}
-    plain = [m for m in caused if m.payload.get("cause") not in ids]
-    report.check(bool(caused) and not plain, "said-by-the-mind",
-                 "the hello said is the mind's decision's" if caused and not plain
-                 else f"the hello said is not the mind's: cause {[m.payload.get('cause') for m in plain]} ({ns(plain)})"
-                 if plain else "no hello said")
+    back, step = found
+    talk_worded(messages, report, step, args.speed, requests)
+    decided = [m for m in on(messages, "mind/decision") if m.at_us >= step.at_us and m.payload.get("said")]
+    report.check(len(decided) == 1, "one-moment", f"`mind/decision` with words after the step: {len(decided)} ({ns(decided)})")
+    spoken = spoken_after(messages, back.at_us)
+    begins = {began for _, began in spoken}
+    report.check(len(begins) == 1 and None not in begins, "said-once",
+                 f"times the lamp spoke after the return: {len(begins)} ({ns([m for m, _ in spoken])})")
+    over = [m for m, began in spoken if began is not None and inside(speaking_spans(messages), began)]
+    report.check(not over, "not-over-the-person", "not said over the person" if not over else f"said while they spoke ({ns(over)})")
 
 
 def scene_hello_stalled(messages, report, args, requests):
-    """Scene 5's hello with a model that never answers: the mind gives up in time, and the skill says it plain."""
-    got = hello_said(messages, report)
-    if not got:
+    """Scene 5's hello with a talker's model that never answers: the mind gives it up as late, and nothing is said, since a
+    hello minutes or seconds late is worse than none."""
+    found = hello_step(messages, report)
+    if not found:
         return
-    ident, goes, caused = got
-    mind = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == ident]
-    late = [m for m in mind if m.payload.get("quiet") == MIND_LATE]
-    report.check(bool(late) and len(late) == len(mind), "mind-was-late",
-                 f"`mind/decision` for the hello: {[m.payload.get('quiet') for m in mind]} (want only `{MIND_LATE}`; "
+    back, step = found
+    late = [m for m in on(messages, "mind/decision") if m.at_us >= step.at_us]
+    report.check(bool(late) and all(m.payload.get("quiet") == MIND_LATE for m in late), "mind-was-late",
+                 f"`mind/decision` after the step: {[m.payload.get('quiet') for m in late]} (want only `{MIND_LATE}`; "
                  "anything else, and the scene doesn't make the case)")
-    plain_in_time(messages, report, goes, caused)
-    if requests is not None:
-        sent = [r for r in requests if HELLO_SKILL in request_text(r)]
-        report.check(len(sent) == 1, "mind-was-asked", f"the scripted model was asked for the hello {len(sent)} time(s) (it stalls)")
+    nothing_said(messages, report, back.at_us)
 
 
-# The mind's code for a moment whose first words weren't ready by the choice's deadline (`mind/src/moment.rs`, `quiet`).
+def nothing_said(messages, report, at_us):
+    spoken = [m for m, _ in spoken_after(messages, at_us)]
+    began = [m for m in on(messages, "voice/state") if m.at_us >= at_us and m.payload.get("state") == "speaking"]
+    report.check(not spoken and not began, "nothing-said", "the lamp said nothing after the return" if not (spoken or began)
+                 else f"the lamp spoke after the return ({ns(spoken or began)})")
+
+
+# The mind's code for a moment whose first words weren't ready in time (`mind/src/moment.rs`, `quiet`).
 MIND_LATE = "late"
-# The choice's codes for a wait the gate's hold made, and one its shut senses made (`choice/src/lib.rs`, `decide`),
-# how long what the gate says lasts, and the gate's code for a closed slide (`gate/src/lib.rs`).
-GATE_HOLDS = "gate_holds"
-SENSES_SHUT = "senses_shut"
+# The gate's code for a closed slide, and how long what the gate says lasts (`gate/src/lib.rs`).
 SLIDE_CLOSED = "slide"
 GATE_LASTS_US = 3_000_000
 
@@ -702,52 +712,43 @@ def holds_own(hold):
 
 
 def scene_hello_asleep(messages, report, args, requests):
-    """Scene 5's events on a lamp asleep: the gate holds `own`, so the hello waits and nothing of it is done."""
-    raised = hello_raised(messages, report)
-    if not raised:
+    """Scene 5's events on a lamp asleep: the gate holds `own`, so whatever the stream wants, nothing of it is done."""
+    back = came_back(messages, report)
+    if not back:
         return
-    at_first, holds, awake = gate_kept(messages, "gate/hold", raised, holds_own)
+    at_first, holds, awake = gate_kept(messages, "gate/hold", back.at_us, holds_own)
     report.check(bool(at_first) and not awake, "asleep",
-                 f"`gate/hold` held `own` from the hello to the end ({len(holds)} said)" if at_first and not awake
+                 f"`gate/hold` held `own` from the return to the end ({len(holds)} said)" if at_first and not awake
                  else "the lamp wasn't held asleep, so the scene doesn't make the case: make the clock with --at 23:30 "
-                 + (f"({ns(awake)})" if awake else "(no `gate/hold` before the hello)"))
-    hello_held(messages, report, raised, GATE_HOLDS)
+                 + (f"({ns(awake)})" if awake else "(no `gate/hold` before the return)"))
+    nothing_said(messages, report, back.at_us)
+    ids = tuple(f"{step_id(m)}-" for m in steps(messages) if step_id(m))
+    acts = [m for m in on(messages, "robot/outcome") if m.at_us >= back.at_us and m.payload.get("outcome") == "did"
+            and ids and str(m.payload.get("ask")).startswith(ids)]
+    report.check(not acts, "nothing-done", "no step's act was done while it slept" if not acts
+                 else f"a step's act was done asleep: {sorted({m.payload.get('what') or '' for m in acts})} ({ns(acts)})")
 
 
 def scene_hello_slide_closed(messages, report, args, requests):
-    """Scene 5's return with the privacy slide closed: the gate's senses are shut, so the hello waits, unsaid."""
-    raised = hello_raised(messages, report)
-    if not raised:
+    """Scene 5's return with the privacy slide closed: the gate's senses are shut, so nothing is said."""
+    back = came_back(messages, report)
+    if not back:
         return
-    at_first, said, bad = gate_kept(messages, "gate/senses", raised,
+    at_first, said, bad = gate_kept(messages, "gate/senses", back.at_us,
                                     lambda m: m.payload.get("open") is False and m.payload.get("why") == SLIDE_CLOSED)
     report.check(bool(at_first) and not bad, "slide-closed",
-                 f"`gate/senses` was shut by the slide from the hello to the end ({len(said)} said)" if at_first and not bad
+                 f"`gate/senses` was shut by the slide from the return to the end ({len(said)} said)" if at_first and not bad
                  else "the gate didn't read the slide closed all through, so the scene doesn't make the case "
-                 + (f"(why {sorted({str(m.payload.get('why')) for m in bad})}, {ns(bad)})" if bad else "(no `gate/senses` before the hello)"))
-    world = latest_before(messages, "world/state", min(found[0].at_us for found in raised.values()))
+                 + (f"(why {sorted({str(m.payload.get('why')) for m in bad})}, {ns(bad)})" if bad else "(no `gate/senses` before the return)"))
+    world = latest_before(messages, "world/state", back.at_us)
     seen = world.payload.get("privacy") if world else None
-    report.check(seen == "closed", "world-agrees", f"`world/state.privacy` at the hello: {seen} (want closed)")
-    hello_held(messages, report, raised, SENSES_SHUT)
+    report.check(seen == "closed", "world-agrees", f"`world/state.privacy` at the return: {seen} (want closed)")
+    nothing_said(messages, report, back.at_us)
 
 
-def hello_raised(messages, report):
-    """The hellos raised once the person came back, by id, each with the messages that raised it."""
-    if not came_back(messages, report):
-        return None
-    raised = {}
-    for m in on(messages, "skills/impulses"):
-        for i in m.payload.get("impulses") or []:
-            if i.get("kind") == "moment" and i.get("skill") == HELLO_SKILL:
-                raised.setdefault(i.get("id"), []).append(m)
-    report.check(bool(raised), "impulse", f"a `moment` impulse on `skills/impulses`: {sorted(raised)}")
-    return raised
-
-
-def gate_kept(messages, topic, raised, wanted):
-    """What the gate said on `topic` at the first hello and since, and where it wasn't `wanted`. What it says
+def gate_kept(messages, topic, first, wanted):
+    """What the gate said on `topic` at `first` and since, and where it wasn't `wanted`. What it says
     lapses after 3 s (`GateHold`), so a gate gone silent says nothing."""
-    first = min(found[0].at_us for found in raised.values())
     at_first = latest_before(messages, topic, first)
     said = [m for m in [at_first] + [m for m in on(messages, topic) if m.at_us > first] if m]
     bad = [m for m in said if not wanted(m)]
@@ -758,22 +759,6 @@ def gate_kept(messages, topic, raised, wanted):
     times = [m.at_us for m in said] + [end]
     bad += [m for m, after in zip(said, times[1:]) if after - m.at_us > GATE_LASTS_US and m not in bad]
     return at_first, said, bad
-
-
-def hello_held(messages, report, raised, code):
-    """The hello waited because of `code`, never went, and nothing was done for it."""
-    decisions = [m for m in on(messages, "policy/decisions") if m.payload.get("impulse") in raised]
-    waits = [m for m in decisions if m.payload.get("verdict") == "wait"]
-    held = [m for m in waits if m.payload.get("why") == code]
-    report.check(bool(held), "held", f"`policy/decisions` wait, `{code}`, for the hello: {len(held)} ({ns(held)})" if held
-                 else f"no wait for `{code}`: waits for {sorted({m.payload.get('why') or '' for m in waits})} ({ns(waits)})")
-    goes = [m for m in decisions if m.payload.get("verdict") == "go"]
-    report.check(not goes, "no-go", "the choice let no hello through" if not goes else f"a go for a held hello ({ns(goes)})")
-    # A hello is one run, so a look or a glow for it counts as much as a word.
-    causes = set(raised) | {m.payload.get("id") for m in on(messages, "mind/decision") if m.payload.get("cause_id") in raised}
-    acts = [m for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "did" and m.payload.get("cause") in causes]
-    report.check(not acts, "nothing-done", "nothing was said, moved or lit for it" if not acts
-                 else f"done for a held hello: {sorted({m.payload.get('what') or '' for m in acts})} ({ns(acts)})")
 
 
 def own_impulses(messages, skill):
