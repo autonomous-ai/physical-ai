@@ -917,6 +917,7 @@ mod tests {
                     Taken::Asked(Ask::Skill { .. }) => "skill",
                     Taken::Asked(Ask::Task { .. }) => "task",
                     Taken::Passed { why, .. } => why,
+                    Taken::Follows { .. } => "follows",
                 })
                 .collect::<Vec<_>>()
         };
