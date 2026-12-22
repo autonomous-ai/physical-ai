@@ -37,7 +37,7 @@ class Fixture:
         os.makedirs(os.path.join(self.root, "os", "crates", "thought"))
         sums = []
         for name in ("pai-world", "pai-voice", "pai-mind", "pai-thought", "pai-bus", "pai-other",
-                     "pai-same-voice", "pai-turn-end"):
+                     "pai-same-voice", "pai-turn-end", "pai-body", "pai-body-measure", "pai-body-mood"):
             data = ("binary " + name).encode()
             with open(os.path.join(self.artifact, name), "wb") as f:
                 f.write(data)
@@ -106,6 +106,13 @@ class Made(unittest.TestCase):
         unswapped = self.f.make(swap=("pai-world",), new=())
         self.assertIn('TOOLS="pai-bus"', unswapped)
         self.assertNotIn("pai-same-voice", unswapped)
+
+    def test_a_swapped_body_carries_its_measure_and_mood(self):
+        self.f.unit(os.path.join("os", "deploy", "product"), "pai-body")
+        text = self.f.make(swap=("pai-world", "pai-voice", "pai-body"))
+        for name in ("pai-body-measure", "pai-body-mood"):
+            self.assertRegex(text, r"[0-9a-f]{64}  %s\n" % name)
+        self.assertIn('TOOLS="pai-bus pai-same-voice pai-turn-end"', self.f.make())
 
     def test_a_swapped_voice_whose_helper_the_artifact_lacks(self):
         os.remove(os.path.join(self.f.artifact, "pai-turn-end"))

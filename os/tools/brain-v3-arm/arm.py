@@ -45,7 +45,8 @@ TOOLS = ["pai-bus"]
 # models, libraries and helpers there; the PM's 05:05), so B's own build of each is the one run. pai-voice starts the same-voice check
 # (voice/src/same_voice.rs, `beside_voice`) and the turn-end worker (coordinator/endpoint.rs, for
 # the product's `--endpoint smart-turn-fast`) from its own folder.
-HELPERS = {"pai-voice": ["pai-same-voice", "pai-turn-end"]}
+# pai-body has pai-body-measure and pai-body-mood beside it (Bench M2 (b) on #12446).
+HELPERS = {"pai-voice": ["pai-same-voice", "pai-turn-end"], "pai-body": ["pai-body-measure", "pai-body-mood"]}
 # How the voice hands a line to the mind (its PAI_SECOND_AGENT_URL): the bus
 # ask mind/hear (#12011), the only way since the chat door went.
 HEAR = "bus:mind/hear"
