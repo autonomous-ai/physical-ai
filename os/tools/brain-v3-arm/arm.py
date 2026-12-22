@@ -40,6 +40,13 @@ NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pa
 # only pai-choice says `policy/decisions`.
 STOP = ["pai-policy"]
 TOOLS = ["pai-bus"]
+# What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
+# as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the
+# models, libraries and helpers there; the PM's 05:05), so B's own build of each is the one run. pai-voice starts the same-voice check
+# (voice/src/same_voice.rs, `beside_voice`) and the turn-end worker (coordinator/endpoint.rs, for
+# the product's `--endpoint smart-turn-fast`) from its own folder.
+# pai-body has pai-body-measure and pai-body-mood beside it (Bench M2 (b) on #12446).
+HELPERS = {"pai-voice": ["pai-same-voice", "pai-turn-end"], "pai-body": ["pai-body-measure", "pai-body-mood"]}
 # How the voice hands a line to the mind (its PAI_SECOND_AGENT_URL): the bus
 # ask mind/hear (#12011), the only way since the chat door went.
 HEAR = "bus:mind/hear"
@@ -114,6 +121,8 @@ def make(artifact, root, swap, new, tools, stop=()):
                       ("pai-thought", "the voice on the lamp may not say hearing/line")):
         if part in new and "pai-voice" not in swap:
             raise Refused("%s needs pai-voice swapped: %s" % (part, why))
+    # A swapped program's helpers go with it, as tools do.
+    tools = tools + [h for b in swap for h in HELPERS.get(b, []) if h not in swap + new + tools]
     for name in swap + new + tools + stop:
         if not NAME.fullmatch(name):
             raise Refused("not a program's name: %r" % name)
