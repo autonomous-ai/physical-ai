@@ -13148,18 +13148,11 @@ async fn spoken(
     // bypasses a caller hold here, never an idle follow-up or a new ask.
     let playback_stop =
         marks.over_the_lamps_voice && caller_hold && crate::wait_words::only_a_stop(&text);
-    // Only the lamp's name, cut in over its own answer (#5076, lamp-52e6 on
-    // 5 Nov): with the yield's fade, "Stop, Lamp." was heard as "Lamp." in 3
-    // of 12 faded stops and the model answered it "Yes?". Over its voice a
-    // bare name stops the answer and is answered with nothing, as a hand's
-    // Stop is; said after the answer, it is a call as before.
-    let name_over = marks.over_the_lamps_voice && heeded.is_none() && name_alone(&text);
     if (shared.spoken_stop_ends
         && !echoed
         && !held
         && !went_on
         && (playback_stop
-            || name_over
             || (heeded.is_none()
                 && (marks.over_the_lamps_voice || just_after)
                 && crate::spoken_stop::is_stop_request(&text)))
@@ -13201,32 +13194,23 @@ async fn spoken(
         let line = if !quiet_run_stop
             && crate::make_skill_local::declined_over_speech(request, &text, scope.as_ref(), over)
         {
-            Some(crate::make_skill_local::WONT_MAKE_LINE)
-        } else if name_over && !playback_stop && !crate::spoken_stop::is_stop_request(&text) {
-            None
+            crate::make_skill_local::WONT_MAKE_LINE
         } else {
-            Some(crate::spoken_stop::LINE)
+            crate::spoken_stop::LINE
         };
         // In the owner's language, as its other fixed lines (#4473).
         eprintln!(
-            "pai-voice second: request {request}: a stop said {}: answered {}, the model not asked ({})",
+            "pai-voice second: request {request}: a stop said {}: answered \"{}\", the model not asked ({})",
             if quiet_run_stop {
                 "to the lamp while a run is under way"
-            } else if line.is_none() {
-                "as only the lamp's name over its answer"
             } else if just_after {
                 "just after the lamp's answer"
             } else {
                 "over the lamp's answer"
             },
-            line.map_or_else(
-                || "with nothing".to_owned(),
-                |line| format!("\"{}\"", shared.fixed(line))
-            ),
+            shared.fixed(line),
             if quiet_run_stop {
                 "#8475"
-            } else if line.is_none() {
-                "#5076"
             } else {
                 "PAI_SPOKEN_STOP_ENDS"
             }
@@ -13250,23 +13234,17 @@ async fn spoken(
         // `PAI_SIMPLE_CALL`: the rule hears of the stop as of a hand's, at
         // the stop, and the stop's own line counts from it.
         shared.stop_said();
-        match line {
-            Some(line) => {
-                say_fixed(
-                    &shared,
-                    request,
-                    line,
-                    if quiet_run_stop {
-                        "#8475"
-                    } else {
-                        "PAI_SPOKEN_STOP_ENDS"
-                    },
-                )
-                .await;
-            }
-            // The name alone over the answer (#5076): its turn ends unsaid.
-            None => complete_fixed(&shared, request).await,
-        }
+        say_fixed(
+            &shared,
+            request,
+            line,
+            if quiet_run_stop {
+                "#8475"
+            } else {
+                "PAI_SPOKEN_STOP_ENDS"
+            },
+        )
+        .await;
         return;
     }
     // Only the lamp's name, answered as a call, while the lamp is asleep

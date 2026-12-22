@@ -450,12 +450,9 @@ It was a switch, `PAI_ONSET_FADE`, removed in the 14 Dec cleanup
 ([switch-decisions.md](cleanup-1214/switch-decisions.md)): on lamp-52e6 on
 5 Nov the fade raised how often a "Stop" was heard over the lamp (7 of 8
 against 1 of 4), but "Stop, Lamp." was then heard as a bare "Lamp." in 3 of
-12 faded stops and answered "Yes?", against 0 of 16 unfaded. So it comes
-back with that path closed: only the lamp's name cut in over its own
-answer stops the answer and is answered with nothing, as a hand's Stop is,
-and closes the conversation (`second_provider.rs`, beside the spoken stop,
-`PAI_SPOKEN_STOP_ENDS`). The same name said once the lamp is quiet is a
-call, as before.
+12 faded stops and answered "Yes?", against 0 of 16 unfaded. That risk is
+measured on the main test lamp with the Dec 22 build; a guard for it waits
+for the Lead's ruling, since it would change what gets answered.
 
 **With `PAI_CUT_IN_NEAR_ASKER=on` (#3967, off unless set), talk well
 under the person being answered is the room's.** Once a yield has

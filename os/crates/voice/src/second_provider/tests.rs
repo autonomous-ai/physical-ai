@@ -17410,44 +17410,6 @@ async fn a_stop_said_over_the_lamps_answer_is_answered_without_the_model() {
     assert_eq!(more.len(), 1, "{more:?}");
 }
 
-/// #5076 (lamp-52e6, 5 Nov): with the yield's fade on, "Stop, Lamp." over a
-/// story was heard as "Lamp." in 3 of 12 faded stops, and the model answered
-/// it "Yes?". Only the lamp's name over its answer stops it and asks the
-/// model nothing, and closes the conversation as a stop does; the same name
-/// said while the lamp is quiet is a call, asked as before.
-#[tokio::test]
-async fn only_the_name_said_over_the_lamps_answer_stops_it_unanswered() {
-    let _thread = crate::provider_worker::tests::one_thread();
-    let _closes = crate::thread::closes_for_test();
-    *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-    for name in ["Lamp.", "lamp", "Hey Lamp."] {
-        let asked = asked_with(
-            name,
-            |engine| engine.telling_cut_ins(true).ending_spoken_stops(true),
-            start_marked(1, true, false, false),
-            false,
-            false,
-        )
-        .await;
-        assert!(asked.is_empty(), "{name}: {asked:?}");
-        assert!(
-            crate::thread::THREAD.lock().unwrap().closed_at().is_some(),
-            "{name}: the conversation goes on"
-        );
-        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-    }
-    let quiet = asked_with(
-        "Lamp.",
-        |engine| engine.telling_cut_ins(true).ending_spoken_stops(true),
-        start_marked(1, false, false, false),
-        false,
-        false,
-    )
-    .await;
-    assert_eq!(quiet.len(), 1, "{quiet:?}");
-    *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-}
-
 /// The local leader (4 Nov): a stop said over the lamp's answer, answered
 /// "Okay, I'll stop there.", closes the conversation, as the button's Stop
 /// does: the line stays in the thread but keeps no conversation going. A
