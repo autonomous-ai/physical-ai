@@ -40,8 +40,6 @@ const TICK: Duration = Duration::from_millis(20);
 const SKILL_WAIT: Duration = Duration::from_secs(2);
 /// The stream's steps, one message a step, from `pai-thought` (contract 0.33).
 pub const THOUGHT_STEP: &str = "thought/step";
-/// `pai-call`'s verdict on each line: whether it was for the lamp.
-pub const CALL_VERDICT: &str = "call/verdict";
 /// The newest verdicts kept, by line, for a talk that answers a line.
 const VERDICTS_KEPT: usize = 32;
 /// A step's talk is worded and begun within this or not at all: words for
@@ -177,7 +175,7 @@ pub fn run_on(
     let mut minds = bus.subscribe("mind/decision", "policy_choice")?;
     // The stream's steps, and whether each line was for the lamp.
     let mut thought = bus.subscribe(THOUGHT_STEP, "policy_choice")?;
-    let mut verdicts = bus.subscribe(CALL_VERDICT, "policy_choice")?;
+    let mut verdicts = bus.subscribe(pai_msgs::CallVerdict::TOPIC, "policy_choice")?;
     let mut lines = std::collections::VecDeque::<(String, bool)>::new();
     let mut decisions = bus.publisher_declared(
         ChoiceDecision::TOPIC,
@@ -324,11 +322,9 @@ pub fn run_on(
             }
         }
         while let Ok(Some(message)) = verdicts.recv(Duration::ZERO) {
-            if let Ok(verdict) = serde_json::from_slice::<Value>(&message.payload)
-                && let Some(line) = verdict["line"].as_str()
-            {
-                lines.retain(|(id, _)| id != line);
-                lines.push_back((line.to_owned(), verdict["called"]["open"] == true));
+            if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
+                lines.retain(|(id, _)| *id != verdict.line);
+                lines.push_back((verdict.line, verdict.called.open));
                 while lines.len() > VERDICTS_KEPT {
                     lines.pop_front();
                 }
