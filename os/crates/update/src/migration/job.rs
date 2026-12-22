@@ -562,6 +562,7 @@ mod tests {
         use crate::hatv2_buttons as v2;
         use std::os::unix::fs::PermissionsExt;
         let kit = include_str!("../../tests/fixtures/zz-hatv2-dev.conf");
+        let kit_reader = include_str!("../../tests/fixtures/lamp-dev-privacy.service");
         let pins = r#"{
   "chip": "/dev/gpiochip0",
   "buttons": [],
@@ -579,10 +580,7 @@ mod tests {
             ("the kit's drop-in", vec![(v2::KIT_DROP_IN, kit)], true),
             (
                 "and the kit's reader",
-                vec![
-                    (v2::KIT_DROP_IN, kit),
-                    (v2::DEV_PRIVACY_PATH, v2::TEST_DEV_PRIVACY),
-                ],
+                vec![(v2::KIT_DROP_IN, kit), (v2::DEV_PRIVACY_PATH, kit_reader)],
                 true,
             ),
             (
@@ -597,7 +595,7 @@ mod tests {
                 "both kits: the drop-in, the reader and the stand-in",
                 vec![
                     (v2::KIT_DROP_IN, kit),
-                    (v2::DEV_PRIVACY_PATH, v2::TEST_DEV_PRIVACY),
+                    (v2::DEV_PRIVACY_PATH, kit_reader),
                     (v2::STAND_IN_PATH, stand_in.as_str()),
                 ],
                 true,

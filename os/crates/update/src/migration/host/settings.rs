@@ -1232,6 +1232,7 @@ mod tests {
         use crate::migration::{fence::tests::Manager, host};
         use std::os::unix::fs::PermissionsExt;
         let drop_in = include_str!("../../../tests/fixtures/zz-hatv2-dev.conf");
+        let kit_reader = include_str!("../../../tests/fixtures/lamp-dev-privacy.service");
         // The kit's pins as its drop-in copies them over Controls' at each
         // start: the head pad on Touch 2, no buttons, no reset, and a slide
         // section the old Controls never reads (it reads the kit's reader).
@@ -1255,7 +1256,7 @@ mod tests {
             (
                 "kit and its reader",
                 drop_in.to_owned(),
-                Some(v2::TEST_DEV_PRIVACY),
+                Some(kit_reader),
                 None,
                 None,
                 true,
@@ -1263,7 +1264,7 @@ mod tests {
             (
                 "both kits",
                 drop_in.to_owned(),
-                Some(v2::TEST_DEV_PRIVACY),
+                Some(kit_reader),
                 Some(kit_stand_in.as_str()),
                 None,
                 true,

@@ -5475,9 +5475,12 @@ slide section, so they are never carried as they are. A lamp with no
 HAT v2 lamp set up lampOS's own way has, so the new OS writes ReSpeaker's
 image files; a profile the lamp has is its own. A return puts the drop-in
 and the reader back byte for byte and starts the reader, and takes away a
-profile the switch gave, unchanged; the lamp's old pins were never changed. Until the kit's reader is recorded
-(`hatv2_buttons::DEV_PRIVACY_SHA256`), a lamp with any unit at its path is
-still refused.
+profile the switch gave, unchanged; the lamp's old pins were never changed.
+The reader counts as the kit's only when its unit is the kit's bytes
+exactly (`hatv2_buttons::DEV_PRIVACY_SHA256`, `e27f8290…`: the one version
+of `robots/lamp/hardware/test/tools/hatv2/lamp-dev-privacy.service`, which
+`hatv2-setup.sh` installs as it is). A lamp with any other unit at its
+path is refused.
 
 HAT v2's slide is on v1's line, the other way round, and the switch carries
 the lamp's own pins as they are. So a lamp the kit marked as HAT v2 (its

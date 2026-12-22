@@ -923,10 +923,12 @@ cả hai. Pin của bộ công cụ mang phần công tắc trượt của v1, n
 của lampOS, để OS mới ghi các tệp image của ReSpeaker; profile máy đã có là
 của máy. Khi quay lại, drop-in và trình đọc được trả về đúng từng byte và
 trình đọc được khởi động lại, profile do lần chuyển ghi được gỡ đi nếu chưa
-bị đổi; pin cũ của máy không hề bị đổi. Chừng nào
-trình đọc của bộ công cụ chưa được ghi nhận
-(`hatv2_buttons::DEV_PRIVACY_SHA256`), máy có bất kỳ unit nào ở đường dẫn
-đó vẫn bị từ chối.
+bị đổi; pin cũ của máy không hề bị đổi. Trình đọc chỉ được coi là của bộ
+công cụ khi unit của nó đúng từng byte của bộ công cụ
+(`hatv2_buttons::DEV_PRIVACY_SHA256`, `e27f8290…`: phiên bản duy nhất của
+`robots/lamp/hardware/test/tools/hatv2/lamp-dev-privacy.service`, mà
+`hatv2-setup.sh` cài nguyên trạng). Máy có bất kỳ unit nào khác ở đường dẫn
+đó bị từ chối.
 
 Công tắc trượt của HAT v2 nằm trên cùng đường của v1 nhưng theo chiều ngược
 lại, và lần chuyển mang theo pin riêng của máy đúng như đang có. Vì vậy máy

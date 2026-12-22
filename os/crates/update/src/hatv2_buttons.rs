@@ -45,16 +45,12 @@ pub const KIT_DROP_IN_SHA256: &str =
 /// The kit's privacy reader beside that drop-in: it reads the slide for
 /// the old Controls (`--privacy-from /run/lamp-dev/privacy`).
 pub const DEV_PRIVACY: &str = "lamp-dev-privacy.service";
-/// Its unit's SHA-256 as the kit wrote it. Empty until the kit's own bytes
-/// are recorded here: until then a lamp with any unit at
-/// [`DEV_PRIVACY_PATH`] keeps its product.
-const DEV_PRIVACY_SHA256: [&str; 0] = [];
-
-/// A test's stand-in for the kit's privacy reader's unit, so the switch's
-/// setting aside and giving back is proven before the kit's bytes are here.
-#[cfg(test)]
-pub(crate) const TEST_DEV_PRIVACY: &str = "[Unit]\nDescription=a test's stand-in for the kit's privacy reader\n\
-    [Service]\nExecStart=/bin/true\n";
+/// Its unit's SHA-256 as the kit wrote it: `hatv2-setup.sh` installs
+/// `robots/lamp/hardware/test/tools/hatv2/lamp-dev-privacy.service` byte for
+/// byte, and that file had one version only (`fd156920dc`, 9 Dec, removed
+/// since). hw-first read `e27f8290…` on the lamps (#12192). Any other unit
+/// at [`DEV_PRIVACY_PATH`] keeps the lamp's product.
+const DEV_PRIVACY_SHA256: &str = "e27f829094f4474d9dc0dc99d59ed461701ac4a2c93bf5123df95ed2571893a9";
 
 /// The hardware profile every HAT v2 lamp set up lampOS's own way carries
 /// (`crate::image::PROFILE`), so its image files are ReSpeaker's. The kit's
@@ -64,11 +60,7 @@ pub const PROFILE_TEXT: &str = "pro-respeaker-lite\n";
 
 /// Whether `sha256` is the kit's privacy reader's unit.
 pub fn is_dev_privacy(sha256: &str) -> bool {
-    #[cfg(test)]
-    let test = sha256 == crate::manifest::sha256_hex(TEST_DEV_PRIVACY.as_bytes());
-    #[cfg(not(test))]
-    let test = false;
-    test || DEV_PRIVACY_SHA256.contains(&sha256)
+    sha256 == DEV_PRIVACY_SHA256
 }
 
 /// An early lamp's pins as the renamed Controls reads them, with no kit
@@ -228,6 +220,19 @@ pub fn is_stand_in(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// The fixture is the kit's privacy reader's unit byte for byte, so the
+    /// switch's tests set aside and give back the very unit the lamps have.
+    #[test]
+    fn the_kit_privacy_reader_fixture_is_the_kits_bytes() {
+        let unit = include_str!("../tests/fixtures/lamp-dev-privacy.service");
+        assert!(super::is_dev_privacy(&crate::manifest::sha256_hex(
+            unit.as_bytes()
+        )));
+        assert!(!super::is_dev_privacy(&crate::manifest::sha256_hex(
+            format!("{unit}# mine\n").as_bytes()
+        )));
+    }
+
     use super::*;
 
     fn v2_pins() -> Map<String, Value> {
