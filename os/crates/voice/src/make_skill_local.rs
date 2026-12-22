@@ -6521,7 +6521,8 @@ const JUDGE_SYSTEM: &str = "\
     A trigger on clock/local with field known runs on the lamp's clock: with a cooldown and no \
     during, every cooldown (\"1h\" is hourly); with a one-minute during, once at that time each \
     day, or only on its days when it names them. A light step's colour must be the one the person \
-    named, or a code for it: no other colour stands for a white. A note # written \"...\" beside \
+    named (\"the light\" is the lamp, never part of a colour's name), or a code for it: no other \
+    colour stands for a white. A note # written \"...\" beside \
     a colour is the name the maker wrote, which the lamp keeps as its nearest colour: judge the \
     two together. A colour may be a code. Its level is its brightness from 1 to 5, dim lowers it, \
     out = true turns it off, and for is how long the step holds, never when it runs; light steps \
