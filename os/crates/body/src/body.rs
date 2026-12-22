@@ -10231,14 +10231,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Someone arriving (the Dec 22 design's first second, the same rule
         // as Expression's light): `room/presence`'s `someone` from a fresh
         // false to true. Not known is no arrival. The head turns to them only
-        // at rest (`gaze::ARRIVAL_US`), and never while the voice's care hold
+        // at rest (`gaze::ARRIVAL_US`), a folded lamp once it has risen, and never while the voice's care hold
         // keeps the lamp quiet or Expression keeps it still for someone
         // working, as no shift or rest glance moves it then.
         let arrived = someone_was == Some(false) && asked_now.someone == Some(true);
         someone_was = asked_now.someone;
         if let Some(gaze) = gaze.as_mut() {
             let now_us = now.as_micros().try_into().unwrap_or(u64::MAX);
-            if asked_now.quiet || asked_now.still {
+            // Gone again: a turn owed to a folded lamp is owed no more
+            // (`gaze::OWED_US`).
+            if asked_now.quiet || asked_now.still || asked_now.someone == Some(false) {
                 gaze.end_arrival();
             } else if arrived {
                 gaze.arrive(now_us);

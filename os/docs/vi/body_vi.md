@@ -93,7 +93,12 @@ của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không c
 Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
 Khi `room/presence` chuyển `someone` từ `false` (còn mới) sang `true`, đèn
 đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
-được giữ yên (`quiet` hoặc `still`); cú liếc khi được gọi mà không thấy ai
+được giữ yên (`quiet` hoặc `still`). Đèn đang gập không nhìn ai, nên nợ
+người vừa đến cú quay đầu (`gaze::OWED_US`): đèn vẫn chỉ đứng dậy theo
+những lần thấy mặt như trước, và khi đã đứng yên thì 1,5 s quay đầu mới
+bắt đầu. Người rời đi, `quiet`, `still`, hoặc đèn không đứng dậy trong
+10 s sau khi người đến thì không còn nợ, nên người đi ngang không làm đèn
+đứng dậy. Cú liếc khi được gọi mà không thấy ai
 thay đổi nhẹ kích thước và nhịp mỗi lần (`vary::CALLS`), không lặp lại
 đúng lần trước.
 

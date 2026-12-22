@@ -1977,7 +1977,15 @@ between them:
   one move; `an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still`).
   Not under the voice's care hold (`quiet`), nor while Expression keeps
   the lamp still for someone working (`still`), as no shift or rest glance
-  moves it then: those end the arrival's turn. A change of the gaze's turn wakes a head that a lasting rest had
+  moves it then: those end the arrival's turn. **A folded lamp**, which
+  looks at nobody, owes the arrival its turn (`gaze::OWED_US`, World's (a)
+  on #11876). It rises when it would anyway, on the face's own sights, and
+  once it stands still the arrival's 1.5 s starts then: the light at about
+  0.1 s, the head about a second after the lamp stands (test
+  `a_folded_lamp_owes_an_arrival_its_turn_until_it_stands`: 0.4 to 1.2 s after it stands). The
+  person leaving, `quiet`, `still`, or no rise within 10 s of the arrival
+  ends what is owed. An arrival still raises nothing by itself, so nobody
+  walking past stands the lamp up. A change of the gaze's turn wakes a head that a lasting rest had
   relaxed, as a held look does; and no rest glance starts within 2.5 s of an
   arrival. Then it lets go as after talk. Not yet run on a lamp.
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with

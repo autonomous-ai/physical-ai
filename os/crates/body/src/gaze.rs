@@ -176,6 +176,13 @@ const LET_GO_US: u64 = 2_500_000;
 /// light has lifted. Then it lets go as after talk ([`LET_GO_US`]): one
 /// turn toward the person, never a search, and no stare.
 const ARRIVAL_US: u64 = 1_500_000;
+/// An arrival at a folded lamp, which looks at nobody, is owed its turn for
+/// this long ([`Gaze::step`]): the lamp rises on the face's own sights about
+/// 1.5 s in, takes its rise, and once it stands still the arrival's turn
+/// starts then. Someone leaving, or the lamp kept quiet or still, ends what
+/// is owed ([`Gaze::end_arrival`]), and a lamp that doesn't rise in this time
+/// owes nothing: it never stands up for the turn, nor for a passer-by.
+const OWED_US: u64 = 10_000_000;
 
 #[derive(Clone, Debug)]
 pub struct Gaze {
@@ -194,6 +201,8 @@ pub struct Gaze {
     attended_at: Option<u64>,
     /// When someone last arrived ([`Gaze::arrive`]).
     arrived_at: Option<u64>,
+    /// An arrival met folded, its turn still owed ([`OWED_US`]).
+    owed: bool,
 }
 
 impl Gaze {
@@ -208,6 +217,7 @@ impl Gaze {
             last_us: None,
             attended_at: None,
             arrived_at: None,
+            owed: false,
         }
     }
 
@@ -246,6 +256,22 @@ impl Gaze {
             }
             Some(Seen { face: None }) => self.forget(),
             None => {}
+        }
+        // An arrival met folded is owed its turn: it starts once the lamp
+        // has risen and stands still, as an arrival then would ([`OWED_US`]).
+        if !awake && self.arriving(now_us) {
+            self.owed = true;
+        }
+        if self.owed {
+            if self
+                .arrived_at
+                .is_none_or(|at| now_us.saturating_sub(at) > OWED_US)
+            {
+                self.owed = false;
+            } else if awake && still {
+                self.arrived_at = Some(now_us);
+                self.owed = false;
+            }
         }
         // Someone arriving at a lamp at rest is turned to as someone
         // talking is, for a moment.
@@ -309,9 +335,11 @@ impl Gaze {
     }
 
     /// The arrival's turn is not to be made: kept quiet or still for
-    /// someone. What it turned already goes back as after talk.
+    /// someone, or they left. What it turned already goes back as after
+    /// talk, and a turn owed to a folded lamp is owed no more.
     pub fn end_arrival(&mut self) {
         self.arrived_at = None;
+        self.owed = false;
     }
 
     /// Whether someone arrived within [`ARRIVAL_US`] of `now_us`.
@@ -521,6 +549,76 @@ mod tests {
         // Then it lets go, as after talk, the person still there: no stare.
         let (_, offset, _) = at_rest(&mut gaze, |_| Some([200.0, -80.0]), None, 13.6, 8.0);
         assert!(offset[0].abs() < 1.0, "{offset:?}");
+    }
+
+    /// Folded until `rises`, rising (the joints moving) until `stands`, then
+    /// standing still; the eyes looking every 240 ms. Returns when the head
+    /// first turned, and its offset at the end.
+    fn folded_then_rising(
+        gaze: &mut Gaze,
+        face: impl Fn(f32) -> Option<[f32; 2]>,
+        arrives: f32,
+        rises: f32,
+        stands: f32,
+        seconds: f32,
+    ) -> (Option<f32>, [f32; 2]) {
+        let (mut offset, mut first) = ([0.0; 2], None);
+        for step in 1..=(seconds * 50.0) as u64 {
+            let now = step * 20_000;
+            let t = now as f32 / 1e6;
+            if t >= arrives && t - 0.02 < arrives {
+                gaze.arrive(now);
+            }
+            let awake = t >= rises;
+            let still_us = if t < stands && awake {
+                0
+            } else if awake {
+                ((t - stands) * 1e6) as u64
+            } else {
+                10_000_000
+            };
+            let seen = (step % 12 == 0).then(|| match face(t) {
+                Some(bearing) => shown(bearing, offset).unwrap(),
+                None => Seen { face: None },
+            });
+            let next = gaze.step(seen, Mood::Resting, awake, still_us, now);
+            if next != offset {
+                first.get_or_insert(t);
+            }
+            offset = next;
+        }
+        (first, offset)
+    }
+
+    /// World's (a) on #11876 (c7967270606): a folded lamp met by an arrival
+    /// lifts its light at once and rises on the face's sights; the turn the
+    /// arrival is owed comes once it stands, never while folded or rising,
+    /// and not at all for someone who left or a lamp that didn't rise.
+    #[test]
+    fn a_folded_lamp_owes_an_arrival_its_turn_until_it_stands() {
+        let face = |t: f32| (t >= 12.1).then_some([200.0, -80.0]);
+        // Arrival at 12.3 s, the rise from 13.8 s, standing at 15.3 s.
+        let mut gaze = Gaze::new(LOOKING);
+        let (first, offset) = folded_then_rising(&mut gaze, face, 12.3, 13.8, 15.3, 17.0);
+        let first = first.expect("the head never turned");
+        let after = first - 15.3;
+        eprintln!("the turn began {after:.2} s after the lamp stood");
+        assert!((0.4..=1.2).contains(&after), "{after}");
+        assert!(offset[0] > 100.0, "{offset:?}");
+        // Then it lets go, as after talk: no stare.
+        let (_, offset, _) = at_rest(&mut gaze, |_| Some([200.0, -80.0]), None, 17.0, 8.0);
+        assert!(offset[0].abs() < 1.0, "{offset:?}");
+        // They left before it rose: nothing owed.
+        let mut gaze = Gaze::new(LOOKING);
+        gaze.arrive(12_300_000);
+        gaze.step(None, Mood::Resting, false, 10_000_000, 12_320_000);
+        gaze.end_arrival();
+        let (first, _) = folded_then_rising(&mut gaze, face, 99.0, 13.8, 15.3, 17.0);
+        assert_eq!(first, None);
+        // A lamp that didn't rise within OWED_US of the arrival: nothing.
+        let mut gaze = Gaze::new(LOOKING);
+        let (first, _) = folded_then_rising(&mut gaze, face, 12.3, 23.0, 24.0, 26.0);
+        assert_eq!(first, None);
     }
 
     #[test]
