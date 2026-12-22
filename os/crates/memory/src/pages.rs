@@ -20,7 +20,7 @@
 use pai_bus::{Bus, Subscriber};
 use pai_local_time::{LocalTime, civil};
 use pai_msgs::memory_page::{self, Answer, Page};
-use serde_json::Value;
+use pai_msgs::{ActionKind, ThoughtStep};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -33,9 +33,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// The pages' directory, inside memory's own.
 pub const DIR: &str = "Pages";
 /// The stream's topic (contract 0.33): one message a step.
-pub const STEP: &str = "thought/step";
-/// The action kind that becomes a line on today's page.
-pub const NOTE: &str = "note";
+pub const STEP: &str = ThoughtStep::TOPIC;
 /// A note's line is cut to this many characters.
 pub const MOST_NOTE_CHARS: usize = 280;
 /// The most notes taken from one step: the stream writes a few at most.
@@ -295,21 +293,18 @@ fn turns(c: char) -> bool {
 }
 
 /// The notes in one `thought/step`: each action of kind `note`, as its
-/// `what`, with its `args` text if it has one (`args.text`), at most
+/// `what`, with its `args.text` after a colon if it has one, at most
 /// [`MOST_NOTES_A_STEP`]. Every other field of the step is passed over.
-pub fn notes(step: &Value) -> Vec<String> {
-    let Some(actions) = step.get("actions").and_then(Value::as_array) else {
-        return Vec::new();
-    };
-    actions
+pub fn notes(step: &ThoughtStep) -> Vec<String> {
+    step.actions
         .iter()
-        .filter(|action| action.get("kind").and_then(Value::as_str) == Some(NOTE))
+        .filter(|action| action.kind == ActionKind::Note)
         .filter_map(|action| {
-            let what = action.get("what").and_then(Value::as_str).unwrap_or("");
+            let what = action.what.as_str();
             let more = action
-                .get("args")
-                .and_then(|args| args.get("text"))
-                .and_then(Value::as_str)
+                .args
+                .get("text")
+                .and_then(serde_json::Value::as_str)
                 .unwrap_or("");
             let text = match (what.trim().is_empty(), more.trim().is_empty()) {
                 (false, false) => format!("{what}: {more}"),
@@ -343,7 +338,7 @@ pub fn watch(
     log: fn(&str),
 ) -> io::Result<thread::JoinHandle<()>> {
     let bus = Bus::new(root)?;
-    let steps = bus.subscribe(STEP, NAME)?;
+    let steps = bus.subscribe_typed(ThoughtStep::TOPIC, NAME, ThoughtStep::TYPE)?;
     thread::Builder::new()
         .name("memory-pages".to_owned())
         .spawn(move || run(steps, &pages, &stop, log))
@@ -355,7 +350,13 @@ fn run(mut steps: Subscriber, pages: &Pages, stop: &AtomicBool, log: fn(&str)) {
         let mut any = false;
         while let Ok(Some(message)) = steps.recv(Duration::ZERO) {
             any = true;
-            let Ok(step) = message.json() else { continue };
+            // A step the contract refuses is passed over whole.
+            let Ok(step) = message.parse::<ThoughtStep>() else {
+                continue;
+            };
+            if step.check().is_err() {
+                continue;
+            }
             let at = now_unix_ms();
             for note in notes(&step) {
                 match pages.note(at, &note) {

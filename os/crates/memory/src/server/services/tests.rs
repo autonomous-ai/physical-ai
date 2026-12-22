@@ -648,10 +648,18 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
         let today = json!({"page": "today"});
         if answered {
             let mut steps = bus
-                .publisher(crate::pages::STEP, pai_bus::Kind::Event, "thought")
+                .publisher_declared(
+                    crate::pages::STEP,
+                    &pai_msgs::ThoughtStep::declaration(),
+                    "thought",
+                )
                 .unwrap();
-            let step =
-                json!({"id": "s-1", "actions": [{"kind": "note", "what": "the window is open"}]});
+            let step = json!({
+                "id": "s-1", "at_us": 1, "cause": "clock",
+                "answers": {"seeing": "", "listening": "", "people": "", "mood": "",
+                    "awareness": "", "thought": "", "habits": "", "selection": "", "learning": ""},
+                "actions": [{"kind": "note", "what": "the window is open"}]
+            });
             let mut text = String::new();
             for n in 0..200 {
                 steps.publish_json(1, &step).unwrap();

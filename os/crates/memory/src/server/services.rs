@@ -20,8 +20,9 @@ const MIND: Writer = Writer::new("pai-mind.service", "root");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
 /// for a skill's read gate.
 const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
-/// `memory/page`'s one caller (the Dec 22 build's piece 13): the stream,
-/// `pai-thought`, root's as `pai-mind` is, for its opening.
+/// The stream (the Dec 22 build, contract 0.33), root's as `pai-mind` is:
+/// `memory/page`'s one caller (piece 13), and, for its opening, a caller of
+/// `memory/recall` too. It reads and never writes.
 const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -39,7 +40,7 @@ impl Operation {
     pub(super) fn descriptor(self) -> (&'static str, &'static str, &'static [Writer]) {
         match self {
             Self::Remember => ("memory/remember", "pai_msgs/Remember", &[VOICE]),
-            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[VOICE, MIND]),
+            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[VOICE, MIND, THOUGHT]),
             Self::Forget => ("memory/forget", "pai_msgs/Forget", &[VOICE, CLOUD, CONTROL]),
             Self::Person => (
                 pai_msgs::memory_person::SERVICE,
@@ -63,7 +64,8 @@ impl Operation {
         match self {
             Self::Remember | Self::Recall
                 if unit == Some(VOICE.unit)
-                    || (self == Self::Recall && unit == Some(MIND.unit)) =>
+                    || (self == Self::Recall
+                        && (unit == Some(MIND.unit) || unit == Some(THOUGHT.unit))) =>
             {
                 let expected = if self == Self::Remember {
                     "remember"
@@ -241,7 +243,10 @@ impl Server {
             // The person whose turn it is: what was kept goes only to them.
             let person = request.body["person"].as_str().map(str::to_owned);
             let unit = request.caller.unit.as_deref();
-            let result = if unit == Some(VOICE.unit) || unit == Some(MIND.unit) {
+            let result = if unit == Some(VOICE.unit)
+                || unit == Some(MIND.unit)
+                || unit == Some(THOUGHT.unit)
+            {
                 self.ahead
                     .as_ref()
                     .ok_or_else(|| "none".to_owned())
