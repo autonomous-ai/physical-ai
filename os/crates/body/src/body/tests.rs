@@ -5577,6 +5577,84 @@ fn rest_glances_watched(
     (report, seen)
 }
 
+/// With eyes that look and nobody in view, a rest glance begins at most
+/// every two minutes (`ALONE_GLANCE_EVERY`): of three asked at 10, 40 and
+/// 135 s, the one at 40 s is let go. A lamp with no eyes can't know nobody
+/// is there, and glances each time, as before.
+#[test]
+fn alone_a_rest_glance_comes_at_most_every_two_minutes() {
+    let windows = [
+        (Duration::from_secs(10), Duration::from_secs(11)),
+        (Duration::from_secs(40), Duration::from_secs(41)),
+        (Duration::from_secs(135), Duration::from_secs(136)),
+    ];
+    let run = |eyes: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(140));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        for (servo, at) in lamp
+            .servos
+            .iter_mut()
+            .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+        {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
+        let limits = Limits::folded_with(Tuning {
+            reach: [150, 15, 1, 250],
+            speed: 120,
+            servo_speed: 1_000,
+            servo_acceleration: 60,
+        })
+        .map(|limits| Limits {
+            rest_glance: true,
+            ..limits
+        })
+        .unwrap();
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        let mut seen = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 3_600)),
+            eyes.then(|| Looking::new([342, 200], [250, 120]).unwrap()),
+            || Some((Mood::Resting, 0)),
+            move || {
+                let now = time.get();
+                Asked {
+                    seen: eyes.then_some(Seen { face: None }),
+                    expression: windows
+                        .iter()
+                        .any(|(from, until)| (*from..*until).contains(&now))
+                        .then_some([40.0, 0.0, 0.0]),
+                    ..Default::default()
+                }
+            },
+            |glimpse| seen.push((seen_at.get(), glimpse.goals[0])),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        windows.map(|(from, until)| {
+            let before = i32::from(seen.iter().rfind(|step| step.0 < from).unwrap().1);
+            seen.iter()
+                .filter(|step| step.0 >= from && step.0 < until)
+                .map(|step| (i32::from(step.1) - before).abs())
+                .max()
+                .unwrap()
+        })
+    };
+    let [first, second, third] = run(true);
+    eprintln!("alone: {first}, {second}, {third}");
+    assert!(
+        first >= 30 && second <= 2 && third >= 30,
+        "{first}, {second}, {third}"
+    );
+    let blind = run(false);
+    assert!(blind.iter().all(|lift| *lift >= 30), "{blind:?}");
+}
+
 /// After a look it was asked for (here `look_right` at 3 s), Expression's
 /// rest glance at 10 s is held (`ASKED_MOVE_REST`): the lamp stays where
 /// it was asked to look. One asked at 19 s, 16 s after the look, plays.
