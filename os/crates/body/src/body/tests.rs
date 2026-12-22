@@ -15233,6 +15233,119 @@ fn told_run(asks: Vec<NamedAsk>, seconds: u64) -> (Vec<ToldFate>, Vec<Step>) {
     (fates, seen)
 }
 
+/// `pai-choice`'s "lean, then look" (the PM's 05:58 item 1 on #12464): its
+/// look, asked by the lean's own asker once the lean is in, is taken over
+/// the lean's way back, so the head turns about a second after the lean
+/// begins and not after its 2.9 s. Another asker's look then is busy, as
+/// before, and so is one asked before the lean's hand-over point.
+#[test]
+fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
+    let ms = Duration::from_millis;
+    let run = |after: Duration, looker: &'static str| {
+        let claimed = |text: &str, ticket: u64| {
+            Source::new(text).map(|mut source| {
+                source.claim = Some(crate::moves::MoveTag {
+                    ticket,
+                    until_us: u64::MAX,
+                });
+                source
+            })
+        };
+        let (mut lamp, mut clock) = folded(Duration::from_secs(18));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        // When the lean began playing, as the body's glimpses show it.
+        let began = std::rc::Rc::new(std::cell::Cell::new(None::<Duration>));
+        let lean_began = began.clone();
+        let mut asked = 0;
+        let (mut fates, mut seen) = (Vec::new(), Vec::new());
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Resting, 0)),
+            move || {
+                let now = time.get();
+                let due = match asked {
+                    0 => now >= ms(8_000),
+                    1 => lean_began.get().is_some_and(|at| now >= at + after),
+                    _ => false,
+                };
+                if !due {
+                    return (Asked::default(), Priority::Conversation, None);
+                }
+                asked += 1;
+                let (clip, by) = if asked == 1 {
+                    (&crate::clips::LEAN, "pai-choice")
+                } else {
+                    (&crate::clips::LOOKS[1], looker)
+                };
+                (
+                    Asked {
+                        gesture: Some(clip),
+                        ..Asked::default()
+                    },
+                    Priority::Skill,
+                    claimed(by, asked),
+                )
+            },
+            |glimpse| {
+                if glimpse.gesture == Some("lean") && began.get().is_none() {
+                    began.set(Some(seen_at.get()));
+                }
+                fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate));
+                seen.push((seen_at.get(), glimpse.gesture));
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        let began = began.get().expect("the lean played");
+        let look = seen
+            .iter()
+            .find(|(_, gesture)| *gesture == Some("look_right"))
+            .map(|(at, _)| at.saturating_sub(began));
+        (fates, look)
+    };
+    // Its own asker, 0.9 s after the lean began: taken, turning before 2 s.
+    let (fates, look) = run(ms(900), "pai-choice");
+    assert!(
+        fates
+            .iter()
+            .any(|(name, why)| *name == "look_right" && why.starts_with("taken")),
+        "{fates:?}"
+    );
+    assert!(
+        !fates.iter().any(|(_, why)| why.starts_with("dropped")),
+        "{fates:?}"
+    );
+    let look = look.expect("the look played");
+    assert!(look < ms(2_000), "the look began {look:?} after the lean");
+    // Another asker at the same moment: busy, as before.
+    let (fates, _) = run(ms(900), "skill:dance");
+    assert!(
+        fates
+            .iter()
+            .any(|(name, why)| *name == "look_right" && why.starts_with("dropped")),
+        "{fates:?}"
+    );
+    // Its own asker before the hand-over point: busy too.
+    let (fates, _) = run(ms(200), "pai-choice");
+    assert!(
+        fates
+            .iter()
+            .any(|(name, why)| *name == "look_right" && why.starts_with("dropped")),
+        "{fates:?}"
+    );
+}
+
 /// #940, the fifth's conditions: a gesture dropped or ended says whose it
 /// was and who holds the body, as their datagrams named them; a holder
 /// that named nobody is not named. Who wins, and every goal written, is

@@ -9161,12 +9161,21 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             ))
                 }) && (repeat_now
                     || (asked_by == Priority::Skill && by.0 <= Priority::Skill));
+                // An asker's next claim takes over its own claimed move on
+                // its way home (its hand-over point), as `blend` says a newer
+                // gesture of the same rank may: `pai-choice`'s look over the
+                // way back of its own lean. Another asker's stays busy.
+                let own_next = handing_on
+                    && asked_by >= by.0
+                    && asked_source
+                        .zip(by.1)
+                        .is_some_and(|(new, old)| new.as_str() == old.as_str());
                 if let Some(wins) = crate::claims::wins(
                     (asked_by, asked_source),
                     by,
                     playing.is_some_and(|(old, _)| from_outside(old)),
                 ) {
-                    (!wins).then(|| (crate::moves::busy(by.0), by.1))
+                    (!wins && !own_next).then(|| (crate::moves::busy(by.0), by.1))
                 } else if handing_on
                     || (asked_now.replace && by.0 <= Priority::Skill && asked_by >= by.0)
                 {
