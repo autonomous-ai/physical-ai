@@ -324,6 +324,66 @@ fn a_note_about_a_person_goes_on_their_page_and_the_rest_on_todays() {
 }
 
 #[test]
+fn the_owners_name_is_never_written_on_a_page() {
+    assert_eq!(
+        without("Mai likes tea; Mai's mug is blue", "Mai"),
+        "the person likes tea; the person's mug is blue"
+    );
+    // Only as a whole word, and only as typed or with a capital first letter.
+    assert_eq!(
+        without("an apple, An said, Anna came, AN", "An"),
+        "an apple, the person said, Anna came, AN"
+    );
+    assert_eq!(
+        without("Thảo Nguyen called", "Thảo Nguyen"),
+        "the person called"
+    );
+    let scratch = Scratch::new("name");
+    let file = scratch.0.join("owner");
+    fs::write(&file, "Mai\n").unwrap();
+    let pages = scratch.pages().owner_file(Some(file.clone()));
+    pages
+        .note(MORNING, "Mai said the interview is Friday")
+        .unwrap();
+    pages
+        .note_about("owner", MORNING, "Mai drinks tea")
+        .unwrap();
+    let day = pages.answer(&Page::Today, MORNING).unwrap().text;
+    let owner = pages
+        .answer(&Page::Person("owner".into()), MORNING)
+        .unwrap()
+        .text;
+    assert!(
+        day.ends_with("- 09:05 the person said the interview is Friday\n"),
+        "{day}"
+    );
+    assert!(
+        owner.ends_with("- 2026-12-22 the person drinks tea\n"),
+        "{owner}"
+    );
+    assert!(!day.contains("Mai") && !owner.contains("Mai"));
+    // The name is read at each note: a name set later is kept off too, and none takes nothing out.
+    fs::write(&file, "Lan").unwrap();
+    pages.note(MORNING, "Lan and Mai met").unwrap();
+    assert!(
+        pages
+            .answer(&Page::Today, MORNING)
+            .unwrap()
+            .text
+            .ends_with("- 09:05 the person and Mai met\n")
+    );
+    fs::remove_file(&file).unwrap();
+    pages.note(MORNING, "Lan left").unwrap();
+    assert!(
+        pages
+            .answer(&Page::Today, MORNING)
+            .unwrap()
+            .text
+            .ends_with("- 09:05 Lan left\n")
+    );
+}
+
+#[test]
 fn a_line_loses_its_breaks_controls_and_direction_marks() {
     assert_eq!(
         one_line("a\u{202e}b\r\nc\u{7}d\u{2028}e").as_deref(),

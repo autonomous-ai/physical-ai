@@ -122,6 +122,18 @@ They start with `--bus-root`.
   taken out. A step gives at most 8 notes. Nothing else in the step is kept.
   A day's page stops taking notes at 256 KiB. No note is written before the
   lamp's clock is set (before 2025).
+- **A note about a person** (`args.about`, a memory person id: `owner` for
+  the owner, as the opening's `about them:` line and the stream's parser give
+  it, the PM's 02:04 ruling 2) goes on that person's page instead, as
+  `- YYYY-MM-DD what`. A person's page stops taking notes at 64 KiB. An
+  `about` that is no fit id leaves the note on today's page.
+- **Never the owner's name.** A person's name passes between programs only by
+  `memory/person`, to `pai-skills` alone, and the pages go into the stream's
+  opening. So every page line has the owner's name, where it stands as a
+  whole word, as "the person". The name is read from `--owner-file` at each
+  note, as `memory/person` reads it, and matched as typed and with its first
+  letter capital, never in another case, so a name that is also a word
+  ("An") is not taken out of the word "an".
 - **Kept as long as the journal's days** (`--keep-days`): an older day's page
   is removed, once a day, at the first note of a new day.
 - **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service` as root alone:

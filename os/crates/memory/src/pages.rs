@@ -66,6 +66,10 @@ pub struct Pages {
     keep_days: u32,
     /// The day the pages were last pruned on, so they are pruned once a day.
     pruned: AtomicI64,
+    /// The owner's name file, memory's own credential (`--owner-file`), read
+    /// at each note so that the name is never written on a page
+    /// ([`Self::without_name`]).
+    owner_file: Option<PathBuf>,
 }
 
 impl Pages {
@@ -92,7 +96,40 @@ impl Pages {
             local,
             keep_days: keep_days.max(1),
             pruned: AtomicI64::new(i64::MIN),
+            owner_file: None,
         })
+    }
+
+    /// Keep the owner's name, read from `file` at each note, off every page.
+    pub fn owner_file(mut self, file: Option<PathBuf>) -> Self {
+        self.owner_file = file;
+        self
+    }
+
+    /// The owner's name now, as `memory/person` takes it; none without one.
+    fn owner_name(&self) -> Option<String> {
+        use std::io::Read as _;
+        let file = self.owner_file.as_ref()?;
+        let mut bytes = Vec::new();
+        fs::File::open(file)
+            .ok()?
+            .take(pai_msgs::memory_person::MOST_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        pai_msgs::memory_person::Person::of_file(&bytes).name
+    }
+
+    /// `text` with the owner's name, where it stands as a whole word, as
+    /// "the person": a person's name passes between programs only by
+    /// `memory/person`, to `pai-skills` alone, and the pages go into the
+    /// stream's opening. The name is matched as typed and with its first
+    /// letter capital, never in another case, so a name that is also a word
+    /// ("An") is not taken out of the word.
+    pub fn without_name(&self, text: &str) -> String {
+        match self.owner_name() {
+            Some(name) => without(text, &name),
+            None => text.to_owned(),
+        }
     }
 
     /// Where the pages are.
@@ -113,7 +150,7 @@ impl Pages {
     /// `at_unix_ms` where the lamp stands. The page starts with its day as a
     /// heading. Empty text adds nothing. True if a line was added.
     pub fn note(&self, at_unix_ms: u64, text: &str) -> io::Result<bool> {
-        let Some(text) = one_line(text) else {
+        let Some(text) = one_line(&self.without_name(text)) else {
             return Ok(false);
         };
         // A lamp whose clock isn't set yet has no day to write on.
@@ -158,7 +195,7 @@ impl Pages {
     /// its own. A person's page stops taking notes at [`MOST_PERSON_BYTES`],
     /// until the night's tidy makes room. True if a line was added.
     pub fn note_about(&self, who: &str, at_unix_ms: u64, text: &str) -> io::Result<bool> {
-        let Some(text) = one_line(text) else {
+        let Some(text) = one_line(&self.without_name(text)) else {
             return Ok(false);
         };
         if !memory_page::person_id(who) || at_unix_ms < CLOCK_SET_UNIX_MS {
@@ -307,6 +344,39 @@ impl Pages {
         }
         Ok(())
     }
+}
+
+/// `text` with each whole-word `name` (as typed, or with its first letter
+/// capital) as "the person".
+pub fn without(text: &str, name: &str) -> String {
+    let mut forms = vec![name.to_owned()];
+    let mut chars = name.chars();
+    if let Some(first) = chars.next() {
+        let capital: String = first.to_uppercase().chain(chars).collect();
+        if capital != name {
+            forms.push(capital);
+        }
+    }
+    let mut out = text.to_owned();
+    for form in forms.iter().filter(|form| !form.is_empty()) {
+        let mut done = String::new();
+        let mut rest = out.as_str();
+        while let Some(at) = rest.find(form.as_str()) {
+            let before = rest[..at].chars().next_back();
+            let after = rest[at + form.len()..].chars().next();
+            let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+            done.push_str(&rest[..at]);
+            if word(before) || word(after) {
+                done.push_str(form);
+            } else {
+                done.push_str("the person");
+            }
+            rest = &rest[at + form.len()..];
+        }
+        done.push_str(rest);
+        out = done;
+    }
+    out
 }
 
 /// Every regular file in `dir`.
