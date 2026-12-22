@@ -537,7 +537,7 @@ def first_minute_test():
     expect("first-look: the light within 1 s of a look passes", r.run("first-look"), 0, "PASS light-on-a-look")
     expect("first-look: no light fails", r.without("robot/outcome").run("first-look"), 1, "FAIL light-on-a-look")
 
-    def stop(stopped_s=20.6, again_s=None):
+    def stop(stopped_s=20.6, again_s=None, fixed=False):
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
         r.add(16.0, "voice/state", {"state": "speaking"})
@@ -545,10 +545,18 @@ def first_minute_test():
         r.add(stopped_s, "voice/state", {"state": "resting"})
         if again_s:
             r.add(again_s, "voice/state", {"state": "speaking"})
+        if fixed:
+            # The voice's own line for a stop, its state said again a second on, as the voice does.
+            r.add(20.7, "voice/state", {"state": "speaking"})
+            r.add(20.7, "voice/said", {"text": "Okay, I'll stop there.", "finished": True, "request": 2})
+            r.add(21.7, "voice/state", {"state": "speaking"})
+            r.add(23.0, "voice/state", {"state": "resting"})
         return r
     expect("first-stop: stopped in 0.6 s passes", stop().run("first-stop"), 0, "PASS stopped-within-1s")
     expect("first-stop: stopped in 2 s fails", stop(stopped_s=22.0).run("first-stop"), 1, "FAIL stopped-within-1s")
     expect("first-stop: speaking again fails", stop(again_s=24.0).run("first-stop"), 1, "FAIL stays-stopped")
+    expect("first-stop: the voice's fixed line passes", stop(fixed=True).run("first-stop"), 0, "PASS stays-stopped")
+    expect("first-stop: more than the fixed line fails", stop(again_s=24.0, fixed=True).run("first-stop"), 1, "FAIL stays-stopped")
 
     def unnamed(answered=False):
         r = Recording().world(4.0)
