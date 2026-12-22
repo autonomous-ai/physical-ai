@@ -1819,7 +1819,7 @@ fn step() -> Value {
     "actions": [
         {"kind": "body", "what": "look_up"},
         {"kind": "light", "what": "warm", "args": {"colour": "warm", "level": 3}},
-        {"kind": "talk", "what": "Greet them back."},
+        {"kind": "talk", "what": "Greet them back.", "answers": "line-9"},
         {"kind": "intention", "what": "Ask about the trip once they sit."}
     ]})
 }
@@ -1903,6 +1903,17 @@ fn a_thought_steps_text_and_actions_are_bounded() {
     let mut two_lines = read.clone();
     two_lines.answers.seeing = "one\ntwo".into();
     assert!(two_lines.check().is_err());
+    // Only a talk names the line it answers, by its id.
+    assert_eq!(read.actions[2].answers.as_deref(), Some("line-9"));
+    let mut own_talk = read.clone();
+    own_talk.actions[2].answers = None;
+    assert_eq!(own_talk.check(), Ok(()));
+    let mut not_a_line = read.clone();
+    not_a_line.actions[2].answers = Some("the last line".into());
+    assert!(not_a_line.check().is_err());
+    let mut a_light_answering = read.clone();
+    a_light_answering.actions[1].answers = Some("line-9".into());
+    assert!(a_light_answering.check().is_err());
     let mut empty_what = read.clone();
     empty_what.actions[0].what = String::new();
     assert!(empty_what.check().is_err());
