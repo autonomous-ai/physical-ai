@@ -232,13 +232,7 @@ fn run(args: Args) -> Result<(), String> {
     let opening = opening_with_day(&bus, &base_opening);
     // A forget in memory (`memory/forgot`, from `pai-memory` alone): the pages are asked again,
     // which now finds none of what was forgotten, and the conversation starts afresh.
-    let mut forgets = bus
-        .subscribe_from(
-            pai_msgs::MemoryForgot::TOPIC,
-            SOURCE,
-            pai_msgs::MemoryForgot::TYPE,
-            pai_thought::day::FORGOT_WRITERS,
-        )
+    let mut forgets = pai_thought::day::forgets(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgot::TOPIC))?;
     let subscribe = |topic: &str, kind: &str| {
         bus.subscribe_typed(topic, SOURCE, kind)
@@ -306,6 +300,10 @@ fn run(args: Args) -> Result<(), String> {
                 if let Some(Out::Cut(id)) = stream.afresh(opening_with_day(&bus, &base_opening)) {
                     eprintln!("pai-thought: step {id}: cut by a forget");
                 }
+                // What was said before the forget goes too: this look's, and what is still queued.
+                fresh = Fresh::default();
+                while !take(&mut events).is_empty() {}
+                while !take(&mut lines).is_empty() {}
             }
             let mut view = view(&bus);
             view.awake &= stepping;
