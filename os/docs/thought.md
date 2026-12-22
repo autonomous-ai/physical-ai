@@ -38,6 +38,13 @@ through its private `memory/page` (contract 0.40): the owner's page (`{"page": "
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
+**Asked again.** `pai-thought` may start before `pai-memory` answers (its unit starts after
+`pai-world` only, and memory opens its store first). So memory is asked again in the background:
+every 30 s until it has answered, then every hour. When the pages it gives differ from the
+opening's, they take the opening's place, and the conversation, its history and the day so far
+stay (`Stream::set_opening`). An hour's ask also brings the new yesterday after midnight. No
+answer changes nothing, so a memory down for a moment never takes the pages out (`day::Refresh`).
+
 **A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
 asks the pages again, which now finds none of what was forgotten, and starts the conversation
 afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
