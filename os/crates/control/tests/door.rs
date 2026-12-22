@@ -3649,10 +3649,7 @@ async fn speaking_lamp_switched(
                     Ok(())
                 }),
             )
-            .marking(
-                Arc::new(|_, _| {}),
-                Arc::new(|_| Some(std::time::Instant::now())),
-            )
+            .marking(Arc::new(|_, _| {}))
             .switched(switched),
     );
     let for_parts = speaker.clone();

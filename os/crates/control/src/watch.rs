@@ -247,6 +247,9 @@ pub struct Watch {
     suspending: bool,
     paused: bool,
     private: bool,
+    /// Whether the voice's software mute is on (`voice/mute`), for any
+    /// reason: then no computer sees or hears through the lamp, or plays.
+    voice_muted: bool,
     /// When the privacy lease was last heard; none before the first.
     privacy_us: Option<u64>,
     asleep: bool,
@@ -378,11 +381,12 @@ impl Watch {
                 payload["permitted"] == false || payload["physical_muted"] == true
             )),
             "robot/pause" => Some(json!(payload["paused"] == true)),
-            // Two readings of one message, `[asleep, muted after a fault]`:
-            // a change in either is news.
+            // Three readings of one message, `[asleep, muted after a fault,
+            // muted]`: a change in any is news.
             "voice/mute" => Some(json!([
                 payload["muted"] == true && payload["reason"] == "sleep",
-                payload["muted"] == true && payload["muted_by"] == "restart_guard"
+                payload["muted"] == true && payload["muted_by"] == "restart_guard",
+                payload["muted"] == true
             ])),
             // `[talking, suspends]`: a listening and a thinking are different keys, so a thinking right after a
             // listening is never passed over for being "the same" (REPEAT_EVERY_US) and the leases are suspended on time.
@@ -585,6 +589,7 @@ impl Watch {
                 let kept = Self::kept_of(topic, payload).unwrap_or_default();
                 let asleep = kept[0] == json!(true);
                 let fault = kept[1] == json!(true);
+                self.voice_muted = kept[2] == json!(true);
                 let mut out = self.flag(asleep, |watch| &mut watch.asleep, LeaseWhy::Asleep);
                 // Told as a change of `lamp_state`, with no lease lost: the
                 // body's leases are the person's and the lamp's own to end.
@@ -759,6 +764,12 @@ impl Watch {
         }
         light.level = light.level.min(pai_msgs::Light::BRIGHTEST);
         Some(light)
+    }
+
+    /// Whether the lamp is muted (`voice/mute`): false until the voice says
+    /// so.
+    pub fn voice_muted(&self) -> bool {
+        self.voice_muted
     }
 
     /// Whether the person's volume mute is on (`speaker/volume`): false until
@@ -1199,8 +1210,8 @@ mod tests {
             (
                 "voice/mute",
                 json!({"muted": true, "reason": "button"}),
+                json!({"muted": true, "reason": "software"}),
                 json!({"muted": false, "reason": "sleep"}),
-                json!({"muted": true, "reason": "sleep"}),
             ),
             (
                 "voice/state",
@@ -1240,6 +1251,7 @@ mod tests {
                     watch.private,
                     watch.paused,
                     watch.asleep,
+                    watch.voice_muted,
                     watch.talking,
                     watch.light.clone(),
                     watch.mood.clone(),

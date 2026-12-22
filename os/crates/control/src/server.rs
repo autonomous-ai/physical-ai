@@ -3074,6 +3074,15 @@ pub fn watch_bus(
             loop {
                 match subscriber.recv(Duration::from_secs(1)) {
                     Ok(Some(message)) => {
+                        // The mute and the privacy lease are the camera's,
+                        // the microphone's and the speaker's gate: the
+                        // voice's word only, whoever else publishes there
+                        // (a network client can).
+                        if matches!(topic, "voice/mute" | "voice/privacy")
+                            && message.header.source != "voice"
+                        {
+                            continue;
+                        }
                         let payload = match message.json() {
                             Ok(payload) => payload,
                             Err(error) => {
