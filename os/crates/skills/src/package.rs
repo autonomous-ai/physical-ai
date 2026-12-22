@@ -3,8 +3,9 @@
 //! `lamp-update install` writes it and nothing here removes or replaces it.
 //! An installable one is its owner's to put on and take off a running lamp,
 //! from a folder or from a package, the `.tar` the Skills Store will carry.
-//! Nothing else is restarted: the running `pai-skills` looks at its folder
-//! every two seconds and loads what changed.
+//! Nothing else is restarted: the folder is said on the bus's
+//! `skills/folder` once it changed (#10709), and the running `pai-skills`,
+//! which looks at what that says every two seconds, loads what changed.
 //!
 //! A package is a tar of one skill's folder and a manifest, `lamp-skill.json`,
 //! naming the format, the skill, its version and every file with its size
@@ -3166,7 +3167,9 @@ fn moved_in(
         None => fs::rename(folder, &target).map_err(failed)?,
         Some(_) => {
             // The old out of the way, the new in its place, at once: the
-            // program looks every 2 s, and between the two it may see none.
+            // program reads the folder again when it is said changed (or
+            // every 2 s while nothing is said), and between the two it may
+            // see none.
             let old = hidden_place(skills, "removed", name);
             if old.exists() {
                 fs::remove_dir_all(&old).map_err(failed)?;

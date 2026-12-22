@@ -10254,8 +10254,8 @@ pub struct Keeping {
     pub directory: PathBuf,
     pub program: PathBuf,
     pub manage: PathBuf,
-    /// The lamp's installed skills (`crate::skill_words::INSTALLED`): a
-    /// made skill's name is never one of theirs ([`free_name`]).
+    /// The lamp's installed skills (`crate::skill_words::installed_folder`):
+    /// a made skill's name is never one of theirs ([`free_name`]).
     pub installed: PathBuf,
 }
 
@@ -10279,7 +10279,7 @@ impl Keeping {
             directory: PathBuf::from(DIRECTORY),
             program: PathBuf::from(PROGRAM),
             manage: PathBuf::from(MANAGE_SOCKET),
-            installed: PathBuf::from(crate::skill_words::INSTALLED),
+            installed: crate::skill_words::installed_folder(),
         })
     }
 }

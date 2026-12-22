@@ -698,6 +698,20 @@ impl VoicePlan {
     }
 }
 
+/// Why a run that starts the mind (`--brain`) or the tasks stand-in (`--tasks`) cannot work when the build is not the virtual
+/// lamp's (no `sim-paths`): the parts' table names no caller, so each private door refuses the mind's asks with no line of its
+/// own (`timed_out`, `unavailable`, `not allowed`; Bench M2, sim-2 and scene 11, 21 Dec). `None` when the run can work.
+fn without_sim_paths(args: &[String], built_with: bool) -> Option<String> {
+    if built_with || !(pai_sim::brain::wanted(args) || pai_sim::tasks::wanted(args)) {
+        return None;
+    }
+    Some(
+        "--brain and --tasks need a build with the virtual lamp's caller names, or the mind's asks go unanswered: \
+         rebuild every program with `--features pai-bus/sim-paths` (docs/brain-v3-acceptance.md, \"How a scene is run\")"
+            .to_owned(),
+    )
+}
+
 fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     private_dir(dir)?;
     if let Some(log) = option(args, "--log") {
@@ -711,6 +725,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             std::io::ErrorKind::InvalidInput,
             problem,
         ));
+    }
+    // Before anything starts: without `sim-paths` no private door names its caller, so the mind's asks go unanswered.
+    if let Some(line) = without_sim_paths(args, pai_bus::sim_units::SIM_PATHS) {
+        return Err(std::io::Error::other(line));
     }
     // Say it here, not as five silent body restarts: the real pai-body refuses
     // a lock folder under a folder others can write to.
@@ -1578,10 +1596,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Err(line) => eprintln!("pai-sim: {line}"),
     }
     // The real pai-light, as every lamp runs it: it settles the person's light and the lights asked for on `light/show`, which
-    // the stand-in ring draws (kit_parts.rs `light`). On the host's clock in a scene too, as the claims are.
+    // the stand-in ring draws (kit_parts.rs `light`). In a scene only its `robot/outcome` is on the scene's clock.
     match pai_sim::kit_parts::light(&bin, &bus_root) {
         Ok(part) => {
-            let child = watched_group(part.program).args(part.args).spawn_part()?;
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1762,11 +1782,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     children.push(
                         watched_group(program)
                             .args(given)
-                            .envs(
-                                pai_sim::kit_skills::SWITCHES
-                                    .iter()
-                                    .filter_map(|s| s.split_once('=')),
-                            )
+                            // The container's switches, and the virtual lamp's marker (kit_skills.rs `VIRTUAL_LAMP`).
+                            .envs(pai_sim::kit_skills::environment())
                             .stdout(log.try_clone()?)
                             .stderr(log)
                             .spawn_part()?,
@@ -2323,6 +2340,35 @@ fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// `--brain` or `--tasks` on a build without `sim-paths` is refused with one line; with it, or with neither flag, it is not.
+    #[test]
+    fn brain_or_tasks_without_sim_paths_is_refused_in_one_line() {
+        let args = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        for flag in ["--brain", "--tasks"] {
+            let line = super::without_sim_paths(&args(&["run", "d", flag]), false).unwrap();
+            assert!(line.contains("sim-paths") && !line.contains('\n'), "{line}");
+            assert_eq!(
+                super::without_sim_paths(&args(&["run", "d", flag]), true),
+                None
+            );
+        }
+        assert_eq!(
+            super::without_sim_paths(&args(&["run", "d", "--kit"]), false),
+            None
+        );
+    }
+
+    /// The refusal reads pai-bus's own flag, which is what the bundle turns on (`--features pai-bus/sim-paths`, never `pai-sim/sim-paths`):
+    /// a build with that flag is not refused, one without it is. Run it both ways (`cargo test -p pai-sim`, and with `--features pai-bus/sim-paths`).
+    #[test]
+    fn the_refusal_follows_the_buss_flag_as_the_bundle_builds_it() {
+        let args = ["run", "d", "--brain"].map(String::from);
+        assert_eq!(
+            super::without_sim_paths(&args, pai_bus::sim_units::SIM_PATHS).is_none(),
+            pai_bus::sim_units::SIM_PATHS
+        );
+    }
+
     /// A part that takes a moment to close down is gone when `end_parts` returns, not a moment after.
     #[test]
     fn the_end_of_a_run_waits_for_a_part_still_closing_down() {

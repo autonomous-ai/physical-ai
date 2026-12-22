@@ -668,9 +668,77 @@ pub fn writable(root: &Path, folder: &str) -> io::Result<()> {
     fs::remove_file(&probe)
 }
 
+/// The skills folder `folder`, its files read at `at`, said on `bus`'s
+/// `skills/folder` (#10709) when the bus does not keep it so already:
+/// whether it was said. Its two writers say it, the manage helper after
+/// each request and lamp-update after each round; `pai-skills` and the
+/// voice read it. Install, which writes onto a root with the services
+/// stopped, says nothing: `pai-skills` reads the whole folder as it starts.
+///
+/// The folder is read again after each say: a writer that read it before
+/// another's write, and said it after, would otherwise leave the older
+/// value kept. Said at most three times a call; a folder still changing
+/// then is said at its next writer's say.
+pub fn say_folder(bus: &pai_bus::Bus, folder: &str, at: &Path, source: &str) -> io::Result<bool> {
+    use pai_msgs::SkillFolder;
+    let mut out = None;
+    for _ in 0..3 {
+        let now = SkillFolder::now(folder, at);
+        let kept = bus
+            .latest(SkillFolder::TOPIC)?
+            .and_then(|message| message.parse::<SkillFolder>().ok());
+        if kept.as_ref() == Some(&now) {
+            break;
+        }
+        if out.is_none() {
+            out = Some(bus.publisher_declared(
+                SkillFolder::TOPIC,
+                &SkillFolder::declaration(),
+                source,
+            )?);
+        }
+        if let Some(publisher) = &mut out {
+            publisher.publish_json(pai_bus::monotonic_us(), &now)?;
+        }
+    }
+    Ok(out.is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #10709: the folder is said once as it is, not again while it stays
+    /// so, and again once a file in it is written; the path said is the
+    /// lamp's, whatever root its files are read under.
+    #[test]
+    fn the_folder_is_said_when_it_changed_and_only_then() {
+        let root = tempfile::tempdir().unwrap();
+        let bus = pai_bus::Bus::new(root.path().join("bus")).unwrap();
+        let at = on_root(root.path(), FOLDER);
+        fs::create_dir_all(at.join("dance")).unwrap();
+        fs::write(at.join("dance/skill.toml"), "name = \"dance\"\n").unwrap();
+        let kept = || {
+            bus.latest(pai_msgs::SkillFolder::TOPIC)
+                .unwrap()
+                .unwrap()
+                .parse::<pai_msgs::SkillFolder>()
+                .unwrap()
+        };
+        assert!(say_folder(&bus, FOLDER, &at, "test").unwrap());
+        let first = kept();
+        assert_eq!(first.folder, FOLDER);
+        assert_eq!(first.fingerprint, pai_msgs::folder_fingerprint(&at));
+        assert!(!say_folder(&bus, FOLDER, &at, "test").unwrap());
+        // A test's file and a hidden one are not the skill's: no change.
+        fs::create_dir_all(at.join("dance/tests")).unwrap();
+        fs::write(at.join("dance/tests/case.json"), "{}").unwrap();
+        fs::write(at.join("dance/._skill.toml"), "mac").unwrap();
+        assert!(!say_folder(&bus, FOLDER, &at, "test").unwrap());
+        fs::write(at.join("dance/SKILL.md"), "# Dance\n").unwrap();
+        assert!(say_folder(&bus, FOLDER, &at, "test").unwrap());
+        assert_ne!(kept().fingerprint, first.fingerprint);
+    }
 
     fn bundle(files: &[(&str, &str)]) -> Bundle {
         let mut skills: Vec<String> = files

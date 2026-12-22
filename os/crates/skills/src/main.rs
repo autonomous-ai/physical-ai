@@ -55,6 +55,7 @@ const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--gaze-sock
                      pai-skills environment [--units DIR]\n       \
                      pai-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar\n       \
                      pai-skills remove [--dir DIR] [--state-dir DIR] NAME\n       \
+                     pai-skills say-folder [--dir DIR] (skills/folder said, #10709)\n       \
                      pai-skills list [--refusals] [--dir DIR]\n       \
                      pai-skills pack [--out DIR] [--key-file PRIVATE [--author]] SKILL_DIR\n       \
                      pai-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
@@ -153,6 +154,9 @@ struct Sockets {
     /// Whose run these are for, and what that skill may use: checked where
     /// each call is sent. The program's own, before a run, may use nothing.
     may: May,
+    /// Whether a mood, a gesture or a move goes on `body/request`
+    /// ([`named_on_bus`], #10709), else on the mood socket ([`ask_body`]).
+    body_on_bus: bool,
 }
 
 /// A run's skill and its `[permissions]`, checked where each call leaves
@@ -206,7 +210,7 @@ fn main() -> ExitCode {
         Some("test") => return test(&given[1..]),
         Some("check") => return check(&given[1..]),
         Some("environment") => return environment(&given[1..]),
-        Some(command @ ("install" | "remove" | "list" | "pack" | "asked")) => {
+        Some(command @ ("install" | "remove" | "list" | "pack" | "asked" | "say-folder")) => {
             return manage(command, &given[1..]);
         }
         _ => {}
@@ -231,6 +235,7 @@ fn main() -> ExitCode {
         actions: pai_skills::actions::Actions::socket("/run/pai-actions/call.sock".into()),
         say: "/run/pai-say/say.sock".into(),
         may: May::default(),
+        body_on_bus: named_on_bus(),
     };
     let mut arguments = given.iter();
     while let Some(flag) = arguments.next() {
@@ -593,8 +598,19 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
         *flag = value.into();
     }
     let done = match (command, named.as_slice()) {
-        ("install", [from]) => package::install(&dir, Some(&state), Path::new(from)),
-        ("remove", [name]) => package::remove(&dir, Some(&state), name),
+        ("install", [from]) => {
+            let done = package::install(&dir, Some(&state), Path::new(from));
+            say_folder_or_journal(&dir);
+            done
+        }
+        ("remove", [name]) => {
+            let done = package::remove(&dir, Some(&state), name);
+            say_folder_or_journal(&dir);
+            done
+        }
+        // A folder written by neither writer (sync-skills.sh, a trial's
+        // copy by hand) said, so the running program loads it now.
+        ("say-folder", []) => say_folder(&dir),
         ("list", []) if refusals => package::refusals(&dir),
         ("list", []) => package::list(&dir).map(|listed| listed.trim_end().to_owned()),
         // The manage helper (#1722): one request on the standard input, its
@@ -680,7 +696,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 key_file,
                 channel: web,
             });
-            return match package::asked(
+            let answered = package::asked(
                 &dir,
                 Path::new(pai_voice::made_skill::DIRECTORY),
                 &state,
@@ -695,7 +711,11 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 }),
                 std::io::stdin(),
                 std::io::stdout(),
-            ) {
+            );
+            // Whatever was asked: after a request that changed nothing the
+            // folder is what the bus keeps, and nothing is said.
+            say_folder_or_journal(&dir);
+            return match answered {
                 Ok(true) => ExitCode::SUCCESS,
                 Ok(false) => ExitCode::FAILURE,
                 Err(error) => {
@@ -747,30 +767,73 @@ fn asked_folders(push: Option<PathBuf>, dev: Option<PathBuf>) -> (PathBuf, PathB
     )
 }
 
-/// What the folder holds, to see that it changed: every file but the tests,
-/// with its size and when it was written.
-fn fingerprint(dir: &Path) -> Vec<(PathBuf, u64, Option<SystemTime>)> {
-    let mut found = Vec::new();
-    let mut folders = vec![dir.to_path_buf()];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
-            let path = entry.path();
-            // A Mac's `._NAME` files are not the skill's: no reload for them.
-            if pai_skills::hidden(&path) {
-                continue;
-            }
-            let Ok(meta) = entry.metadata() else { continue };
-            if meta.is_dir() {
-                if entry.file_name() != "tests" {
-                    folders.push(path);
-                }
-            } else {
-                found.push((path, meta.len(), meta.modified().ok()));
-            }
-        }
+/// What the skills folder `dir` holds, to see that it changed: as the
+/// manage helper and lamp-update say it on `skills/folder` (#10709) when
+/// they name `dir`, so the folder is read again when a writer says it
+/// changed. With nothing said (no writer since the lamp started), or another
+/// folder said, the folder looked at here, as before the topic: the
+/// fallback, not counted on the bus.
+fn folder_now(bus: &Bus, dir: &Path) -> String {
+    bus.latest(pai_msgs::SkillFolder::TOPIC)
+        .ok()
+        .flatten()
+        .and_then(|message| message.parse::<pai_msgs::SkillFolder>().ok())
+        .filter(|said| Path::new(&said.folder) == dir)
+        .map_or_else(
+            || pai_msgs::folder_fingerprint(dir),
+            |said| said.fingerprint,
+        )
+}
+
+/// The manage helper's `skills/folder` (#10709), and `say-folder`'s: `dir`
+/// as it is after an install, a remove or a request, said on the bus
+/// (`PAI_BUS_ROOT`, the lamp's by default) when it changed, so the running
+/// program reads it again ([`pai_update::product_skills::say_folder`]).
+/// Only the product's folder is said on the lamp's bus: another `--dir`
+/// (a developer's by hand) is said only on a bus `PAI_BUS_ROOT` names, a
+/// test's or a desktop lamp's, so it never stands for the lamp's folder.
+fn say_folder(dir: &Path) -> Result<String, String> {
+    // The lamp's bus by its name or by the real folder its name links to,
+    // compared as paths, a trailing `/` aside.
+    let own_bus = pai_env::var_os(pai_bus::ROOT_VARIABLE).is_some_and(|root| {
+        let root = Path::new(&root);
+        let lamp = Path::new(pai_bus::DEFAULT_ROOT);
+        let real = |path: &Path| std::fs::canonicalize(path).ok();
+        !root.as_os_str().is_empty()
+            && !root.components().eq(lamp.components())
+            && real(lamp).is_none_or(|lamp| real(root) != Some(lamp))
+    });
+    if dir != Path::new(SKILLS_DIR) && !own_bus {
+        return Ok(format!(
+            "skills/folder not said: {} is not the product's skills folder",
+            dir.display()
+        ));
     }
-    found.sort();
-    found
+    Bus::from_environment()
+        .and_then(|bus| {
+            pai_update::product_skills::say_folder(
+                &bus,
+                &dir.to_string_lossy(),
+                dir,
+                "skills_manage",
+            )
+        })
+        .map(|said| {
+            format!(
+                "skills/folder {} for {}",
+                if said { "said" } else { "already said so" },
+                dir.display()
+            )
+        })
+        .map_err(|error| format!("skills/folder not said: {error}"))
+}
+
+/// [`say_folder`] after an install, a remove or a request: a failure is a
+/// journal line; the request's own answer stands.
+fn say_folder_or_journal(dir: &Path) {
+    if let Err(why) = say_folder(dir) {
+        eprintln!("pai-skills: {why}");
+    }
 }
 
 /// Each due chance a gate dropped, one line in the journal (#2602).
@@ -1248,6 +1311,7 @@ fn serve(
     options: &Options,
 ) -> io::Result<()> {
     eprintln!("{}", look_route(&sockets.gaze));
+    eprintln!("{}", request_route(sockets));
     let tools = options.tools.as_deref();
     // The tools' folder is kept through a restart for its holds
     // (`RuntimeDirectoryPreserve=restart`, `pai_skills::holds`), and with it
@@ -1766,9 +1830,9 @@ fn serve(
                 .lock()
                 .unwrap()
                 .scanned(&scan, unchanged, pai_ipc::monotonic_us());
-            let mut print = fingerprint(dir);
+            let mut print = vec![folder_now(&runner.bus, dir)];
             if let Some(dev) = &options.dev_dir {
-                print.extend(fingerprint(dev));
+                print.push(pai_msgs::folder_fingerprint(dev));
             }
             // The owner's yes to a pushed skill seeing the picture: the app's
             // on, kept for that computer and SHA-256 in the developer folder.
@@ -1777,13 +1841,11 @@ fn serve(
                 .as_deref()
                 .map(package::picture_yes)
                 .unwrap_or_default();
-            print.extend(picture_yes.iter().map(|name| {
-                (
-                    PathBuf::from(format!("{}:{name}", pai_skills::ON_FILE)),
-                    0,
-                    None,
-                )
-            }));
+            print.extend(
+                picture_yes
+                    .iter()
+                    .map(|name| format!("{}:{name}", pai_skills::ON_FILE)),
+            );
             // Reload on marker changes even when robot/health is absent or unchanged.
             let parts =
                 pai_skills::Parts::on_bus(Path::new(pai_skills::PARTS_DIR), Some(&runner.bus));
@@ -6337,7 +6399,7 @@ fn act(
                 (Call::Gesture(name), Some(skill)) => {
                     let ask = json!({ "gesture": name, "source": format!("skill:{skill}") });
                     let text = lively(ask, &sockets.may).to_string();
-                    told_body(&format!("gesture {name}"), &text, &sockets.mood)
+                    told_body(bus, &format!("gesture {name}"), &text, sockets)
                 }
                 _ => make(call, sockets, bus, asker),
             },
@@ -8455,19 +8517,73 @@ fn lively(mut ask: serde_json::Value, may: &May) -> serde_json::Value {
     ask
 }
 
-/// One datagram to the body, and how that went.
-fn told_body(what: &str, text: &str, path: &Path) -> String {
-    let sent = UnixDatagram::unbound().and_then(|body| body.send_to(text.as_bytes(), path));
-    match sent {
-        Ok(_) => format!("{what}: told the body"),
+/// One request to the body ([`ask_body`]), and how that went.
+fn told_body(bus: &Bus, what: &str, text: &str, sockets: &Sockets) -> String {
+    match ask_body(bus, text, &sockets.mood, sockets.body_on_bus) {
+        Ok(()) => format!("{what}: told the body"),
         Err(error) => format!("{what}: the body was not reached ({error})"),
+    }
+}
+
+/// A mood, a gesture or a move sent whole, as the mood socket's JSON
+/// `text`: with `on_bus` ([`Sockets::body_on_bus`], #10709) an event on
+/// `body/request`, else, and where pai-body is not on the topic, a datagram
+/// on its mood socket `mood`, as before.
+fn ask_body(bus: &Bus, text: &str, mood: &Path, on_bus: bool) -> io::Result<()> {
+    if on_bus && ask_body_on_bus(bus, text)? {
+        return Ok(());
+    }
+    UnixDatagram::unbound()
+        .and_then(|body| body.send_to(text.as_bytes(), mood))
+        .map(drop)
+}
+
+/// [`ask_body`] on `body/request`: whether pai-body's own subscriber is on
+/// the topic (`pai_msgs::body_command::REQUESTS_READER`; a tap, a recording
+/// or the bridge is no body), and an error when it is and did not take it.
+fn ask_body_on_bus(bus: &Bus, text: &str) -> io::Result<bool> {
+    use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TOPIC, request};
+    let mut out = bus.publisher_declared(REQUESTS_TOPIC, &request(), "skills")?;
+    out.publish_bytes(pai_ipc::monotonic_us(), pai_bus::JSON, text.as_bytes())?;
+    let Some(body) = out
+        .subscribers()
+        .into_iter()
+        .find(|subscriber| subscriber.socket.split('.').next() == Some(REQUESTS_READER))
+    else {
+        return Ok(false);
+    };
+    if body.delivered == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::WouldBlock,
+            format!(
+                "the body did not take {REQUESTS_TOPIC} (dropped {})",
+                body.dropped
+            ),
+        ));
+    }
+    Ok(true)
+}
+
+/// The journal's line for where a skill's moods, gestures and moves go
+/// ([`Sockets::body_on_bus`]), said at the start beside [`look_route`].
+fn request_route(sockets: &Sockets) -> String {
+    if sockets.body_on_bus {
+        format!(
+            "pai-skills: a skill's moods, gestures and moves go on {} (the mood socket while pai-body is not on it)",
+            pai_msgs::body_command::REQUESTS_TOPIC
+        )
+    } else {
+        format!(
+            "pai-skills: a skill's moods, gestures and moves go on {}",
+            sockets.mood.display()
+        )
     }
 }
 
 /// Makes one call and says how it went. A gesture or a move says it is
 /// `asker`'s, a skill's name, with `PAI_BODY_REQUESTS=on` (#940).
 fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> String {
-    let tell = |what: &str, text: String, path: &Path| told_body(what, &text, path);
+    let tell = |what: &str, text: String| told_body(bus, what, &text, sockets);
     let actions =
         |what: &str, name: &str, args: serde_json::Value| match action(sockets, name, args) {
             Ok(answer) => format!("{what}: {answer}"),
@@ -8487,12 +8603,10 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
         Call::Gesture(name) => tell(
             &format!("gesture {name}"),
             body_ask(lively(json!({ "gesture": name }), &sockets.may), asker),
-            &sockets.mood,
         ),
         Call::Move(clip) => tell(
             &format!("move {}", clip.name),
             body_ask(lively(json!({ "move": clip }), &sockets.may), asker),
-            &sockets.mood,
         ),
         Call::Light {
             colour,
@@ -8552,13 +8666,14 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
                 ask["toward"] = json!(toward);
             }
             let (path, text) = (sockets.mood.clone(), ask.to_string());
+            let on_bus = sockets.body_on_bus;
             let skill = sockets.may.skill.clone();
             let number = new_hold(&skill);
             let what = match toward {
                 Some(toward) => format!("mood {mood} toward {toward}"),
                 None => format!("mood {mood}"),
             };
-            let first = tell(&what, text.clone(), &path);
+            let first = tell(&what, text.clone());
             let until = clock::now() + Duration::from_micros(*lasting_us);
             // A search's pose looks every fifth of a second and is let go
             // once someone speaks, the lamp is paused or the body pushed
@@ -8578,8 +8693,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
                         break;
                     }
                     if clock::now() >= next {
-                        let _ = UnixDatagram::unbound()
-                            .and_then(|body| body.send_to(text.as_bytes(), &path));
+                        let _ = ask_body(&bus, &text, &path, on_bus);
                         next += MOOD_EVERY;
                     }
                 }
@@ -10110,6 +10224,114 @@ mod tests {
         assert!(refused.is_none(), "one sent as another unit is not");
     }
 
+    /// #10709, C8: on `body/request` only pai-body's own subscriber counts
+    /// as the body (a tap is none), and it gets the mood socket's JSON byte
+    /// for byte, as an event.
+    #[test]
+    fn a_body_request_reaches_only_the_bodys_own_subscriber() {
+        use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TOPIC};
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let text = r#"{"gesture":"nod","source":"skill:music-sway","priority":"skill"}"#;
+        assert!(
+            !ask_body_on_bus(&bus, text).unwrap(),
+            "no body on the topic"
+        );
+        let _tap = bus.subscribe(REQUESTS_TOPIC, "tap").unwrap();
+        assert!(!ask_body_on_bus(&bus, text).unwrap(), "a tap is no body");
+        let mut body = bus
+            .subscribe_passing_callers(REQUESTS_TOPIC, REQUESTS_READER)
+            .unwrap();
+        assert!(ask_body_on_bus(&bus, text).unwrap());
+        let (message, _sender) = body.recv_from(Duration::from_secs(2)).unwrap().unwrap();
+        assert_eq!(
+            message.header.kind,
+            Kind::Event,
+            "never kept: a kept value names no sender"
+        );
+        assert_eq!(message.header.enc, pai_bus::JSON);
+        assert_eq!(message.payload, text.as_bytes());
+    }
+
+    /// #10709, C8: with the route on the bus, a gesture and a mood held (its
+    /// first send and its say-again a second later) go on `body/request`,
+    /// and nothing on the mood socket; with pai-body not on the topic, the
+    /// same gesture goes on the mood socket.
+    #[test]
+    fn a_gesture_and_a_mood_hold_take_the_bus_route_and_fall_back_to_the_socket() {
+        use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TOPIC};
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                ..Permissions::default()
+            },
+        );
+        sockets.may.skill = "c8-route".into();
+        sockets.body_on_bus = true;
+        let socket = UnixDatagram::bind(&sockets.mood).unwrap();
+        socket.set_nonblocking(true).unwrap();
+        let mut datagram = [0u8; 256];
+        let nod = Call::Gesture("nod".into());
+        assert_eq!(
+            make(&nod, &sockets, &bus, None),
+            "gesture nod: told the body"
+        );
+        let length = socket.recv(&mut datagram).unwrap();
+        assert_eq!(
+            &datagram[..length],
+            br#"{"gesture":"nod"}"#,
+            "no body on the topic"
+        );
+        let mut body = bus
+            .subscribe_passing_callers(REQUESTS_TOPIC, REQUESTS_READER)
+            .unwrap();
+        let mut next = || {
+            let (message, _) = body.recv_from(Duration::from_secs(3)).unwrap().unwrap();
+            String::from_utf8(message.payload).unwrap()
+        };
+        assert_eq!(
+            make(&nod, &sockets, &bus, None),
+            "gesture nod: told the body"
+        );
+        assert_eq!(next(), r#"{"gesture":"nod"}"#);
+        let hold = Call::Mood {
+            mood: "reading".into(),
+            lasting_us: 1_500_000,
+            toward: None,
+            until_spoken: false,
+        };
+        assert_eq!(
+            make(&hold, &sockets, &bus, None),
+            "mood reading: told the body, held 1 s"
+        );
+        let reading = r#"{"level":0,"mood":"reading"}"#;
+        assert_eq!(next(), reading, "the first send");
+        assert_eq!(next(), reading, "said again a second later");
+        assert_eq!(
+            socket.recv(&mut datagram).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock,
+            "nothing on the mood socket"
+        );
+    }
+
+    /// #10709: the journal says where a skill's moods, gestures and moves go.
+    #[test]
+    fn the_requests_route_is_said() {
+        let mut sockets = nowhere(Path::new("/run/pai-body"), Permissions::default());
+        assert_eq!(
+            request_route(&sockets),
+            "pai-skills: a skill's moods, gestures and moves go on /run/pai-body/mood.sock"
+        );
+        sockets.body_on_bus = true;
+        assert_eq!(
+            request_route(&sockets),
+            "pai-skills: a skill's moods, gestures and moves go on body/request (the mood socket while pai-body is not on it)"
+        );
+    }
+
     /// #10709: the journal says which way a skill's look goes; a test is
     /// never pai-skills.service, so here the gaze socket.
     #[test]
@@ -10172,6 +10394,7 @@ mod tests {
                 lively: false,
                 moment: false,
             },
+            body_on_bus: false,
         }
     }
 

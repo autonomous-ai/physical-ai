@@ -1044,6 +1044,8 @@ fn ask_helper_as(
         Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .args(["asked", "--dir"])
             .env(package::ANY_ASKER, if any_asker { "on" } else { "" })
+            // Its skills/folder on a bus of its own (#10709).
+            .env("PAI_BUS_ROOT", skills.with_file_name("bus"))
             .arg(skills)
             .stdin(Stdio::from(std::os::fd::OwnedFd::from(
                 theirs.try_clone().unwrap(),
@@ -1791,9 +1793,13 @@ fn the_daily_journal_opens_beside_the_apps_off_in_a_0700_state_folder() {
     // `.counts.lock` and delete `counts.json` under `ProtectSystem=strict`
     // (#7907, the Reviewer-lead's P2 on #7980): read-only, the no failed
     // with EROFS and pai-cloud asked again every 10 s.
+    // In the bus's group, so a topic folder it makes keeps the bus's
+    // set-group-ID bit and pai-skills can read skills/folder (#10709).
+    assert!(helper.contains("\nSupplementaryGroups=pai\n"));
+    // And the bus, to say skills/folder after each request (#10709).
     assert!(
         helper.contains(
-            "\nReadWritePaths=/var/lib/pai/skills -/var/lib/pai/skills-dev -/var/lib/pai-skills-state -/var/lib/pai/voice/made-skills\n"
+            "\nReadWritePaths=/var/lib/pai/skills -/var/lib/pai/skills-dev -/var/lib/pai-skills-state -/var/lib/pai/voice/made-skills -/run/pai-bus\n"
         )
     );
 }
