@@ -1,12 +1,14 @@
 //! pai-learn: reads `robot/outcome`, `hearing/line` and `world/events`, and
 //! says what the person did after each act on `learn/notes`; reads the
 //! stream's `thought/step` and keeps its learning answers on
-//! `learn/lessons` (`docs/learn.md`, `docs/brain-v3.md`). It runs until
+//! `learn/lessons`, letting them go on `memory/forgot` (`docs/learn.md`,
+//! `docs/brain-v3.md`). It runs until
 //! SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_learn::{Learn, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
-    Diagnostic, HearingLine, LearnLessons, LearnNote, Level, RobotOutcome, ThoughtStep, WorldEvent,
+    Diagnostic, HearingLine, LearnLessons, LearnNote, Level, MemoryForgot, RobotOutcome,
+    ThoughtStep, WorldEvent,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -155,15 +157,12 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     let mut events = bus.subscribe_typed(WorldEvent::TOPIC, SUBSCRIBER, WorldEvent::TYPE)?;
-    // Taken from `pai-thought.service` alone, checked by the kernel: a
-    // lesson goes back into the model's context, so nobody else may write
-    // one (contract 0.33; bus.md, "Writers checked").
-    let mut steps = bus.subscribe_from(
-        ThoughtStep::TOPIC,
-        SUBSCRIBER,
-        ThoughtStep::TYPE,
-        ThoughtStep::WRITERS,
-    )?;
+    // Taken from `pai-thought.service` alone, checked by the kernel on
+    // Linux: a lesson goes back into the model's context, so nobody else may
+    // write one (contract 0.33; bus.md, "Writers checked").
+    let mut steps = pai_learn::steps(&bus)?;
+    // A forget from `pai-memory` alone: every lesson goes at once.
+    let mut forgets = pai_learn::forgets(&bus)?;
     let mut out = bus.publisher_declared(LearnNote::TOPIC, &LearnNote::declaration(), PUBLISHER)?;
     let mut lessons_out =
         bus.publisher_declared(LearnLessons::TOPIC, &LearnLessons::declaration(), PUBLISHER)?;
@@ -220,6 +219,16 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                     let now = clock_now();
                     let outcome = dated(outcome, on_this_clock(message, only), now);
                     learn.outcome(&outcome, now);
+                    true
+                }
+                _ => false,
+            }
+        });
+        // A forget before the steps: a step said after it is kept again.
+        any |= take(&mut forgets, &mut counts, |message| {
+            match message.parse::<MemoryForgot>() {
+                Ok(forgot) if forgot.check().is_ok() => {
+                    learn.forget();
                     true
                 }
                 _ => false,

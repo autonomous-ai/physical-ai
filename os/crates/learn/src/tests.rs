@@ -304,15 +304,13 @@ fn a_note_made_before_the_step_is_in_its_lesson() {
 }
 
 #[test]
-fn a_learning_that_says_nothing_or_says_it_again_is_not_kept() {
+fn an_empty_learning_or_one_said_again_is_not_kept() {
     let mut learn = Learn::new();
-    for nothing in [
-        "", "  ", "nothing", "Nothing.", "none", "-", "…", "...", "N/A",
-    ] {
-        learn.step(&step("step-0", nothing), S);
+    for empty in ["", "  ", "\n\t"] {
+        learn.step(&step("step-0", empty), S);
     }
     assert!(!learn.lessons_changed());
-    assert_eq!(learn.steps, 9);
+    assert_eq!(learn.steps, 3);
     learn.step(&step("step-1", "Mornings are quiet here."), 2 * S);
     learn.step(&step("step-2", "mornings are quiet here."), 3 * S);
     learn.step(&step("step-1", "Another for the same step."), 4 * S);
@@ -338,4 +336,23 @@ fn only_the_newest_lessons_are_kept_and_a_long_one_is_cut() {
         LearnLessons::LEARNED_MOST
     );
     assert_eq!(said.check(), Ok(()));
+}
+
+#[test]
+fn a_forget_lets_every_lesson_go_at_once() {
+    let mut learn = Learn::new();
+    learn.forget();
+    assert!(!learn.lessons_changed(), "nothing kept, nothing changes");
+    learn.step(&step("step-1", "She likes the light low."), S);
+    learn.step(&step("step-2", "Short answers land better."), 2 * S);
+    assert!(learn.lessons_changed());
+    learn.forget();
+    assert!(learn.lessons_changed(), "said at once, with none");
+    let said = learn.lessons(3 * S);
+    assert!(said.lessons.is_empty());
+    assert_eq!(said.seq, 2);
+    assert_eq!(said.check(), Ok(()));
+    // A step after the forget is kept again, the same words too.
+    learn.step(&step("step-3", "She likes the light low."), 4 * S);
+    assert_eq!(learn.lessons(4 * S).lessons.len(), 1);
 }

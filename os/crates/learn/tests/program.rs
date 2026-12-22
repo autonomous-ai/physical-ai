@@ -4,8 +4,8 @@
 //! stops it.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Actor, Called, CalledWhy, Diagnostic, HearingLine, LearnLessons, LearnNote, NoteWhat,
-    RobotOutcome, StepAnswers, StepCause, ThoughtStep, Went, WorldEvent,
+    Actor, Called, CalledWhy, Diagnostic, HearingLine, LearnLessons, LearnNote, MemoryForgot,
+    NoteWhat, RobotOutcome, StepAnswers, StepCause, ThoughtStep, Went, WorldEvent,
 };
 use std::io::Read;
 use std::path::Path;
@@ -53,6 +53,9 @@ fn every_name_pai_learn_takes_on_the_bus_is_one_the_bus_takes() {
         if let Err(error) = bus.subscribe_typed(ThoughtStep::TOPIC, name, ThoughtStep::TYPE) {
             panic!("the bus refuses subscriber {name:?} on thought/step: {error}");
         }
+        if let Err(error) = bus.subscribe_typed(MemoryForgot::TOPIC, name, MemoryForgot::TYPE) {
+            panic!("the bus refuses subscriber {name:?} on memory/forgot: {error}");
+        }
     }
 }
 
@@ -78,8 +81,10 @@ impl Running {
 
 /// The program's own entry, against a bus of its own: a person speaks to
 /// the lamp while its answer plays, the answer is cut, and pai-learn says
-/// `cut_in` for it on `learn/notes` under its name; a step said by anyone
-/// but `pai-thought.service` (this test) is no lesson on `learn/lessons`;
+/// `cut_in` for it on `learn/notes` under its name; on Linux a step said by
+/// anyone but `pai-thought.service` (this test) is no lesson on
+/// `learn/lessons`, and off Linux, where no sender is named, it is one until
+/// a forget;
 /// it reports on `diagnostics`, and on SIGTERM says that it stops on purpose and exits
 /// with success.
 #[test]
@@ -183,10 +188,10 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
         }
     );
 
-    // A step as pai-thought says one, but from this test: the kernel names
-    // no `pai-thought.service`, so it is no lesson (on a Mac no sender is
-    // named, and nothing is taken either). The lessons are said all the
-    // same, from its start, with nothing learned.
+    // A step as pai-thought says one, but from this test. On Linux the
+    // kernel names no `pai-thought.service`, so it is no lesson; off Linux
+    // no sender is named and steps are read typed, so it is one. The
+    // lessons are said all the same, from its start.
     steps
         .publish_json(
             monotonic_us(),
@@ -203,20 +208,43 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
             },
         )
         .unwrap();
-    let until = Instant::now() + Duration::from_secs(2);
-    let mut kept = Vec::new();
-    while Instant::now() < until {
-        if let Some(message) = lessons.recv(Duration::from_millis(50)).unwrap() {
-            assert_eq!(message.header.source, pai_learn::PUBLISHER);
-            kept.push(message.parse::<LearnLessons>().unwrap());
-        }
-    }
+    let kept = lessons_for(&mut lessons, Duration::from_secs(2), |_| false);
     assert!(!kept.is_empty(), "no learn/lessons from its start");
+    #[cfg(target_os = "linux")]
     assert!(
         kept.iter()
             .all(|said| said.seq == 0 && said.lessons.is_empty()),
         "a step from another writer made a lesson: {kept:?}"
     );
+    #[cfg(not(target_os = "linux"))]
+    {
+        let learned = kept.last().unwrap();
+        assert_eq!(learned.seq, 1, "{kept:?}");
+        assert_eq!(learned.lessons.len(), 1, "{kept:?}");
+        assert_eq!(learned.lessons[0].learned, "Cut in on: keep answers short.");
+        // The act before the step was the cut answer.
+        assert_eq!(learned.lessons[0].after.as_deref(), Some("ask-1"));
+        // A forget: every lesson goes, said at once.
+        let mut forgot = bus
+            .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
+            .unwrap();
+        let asked = Instant::now();
+        forgot
+            .publish_json(monotonic_us(), &MemoryForgot { person: None })
+            .unwrap();
+        let after = lessons_for(&mut lessons, Duration::from_secs(5), |said| said.seq == 2);
+        assert!(
+            after
+                .last()
+                .is_some_and(|said| said.seq == 2 && said.lessons.is_empty()),
+            "a forget left the lessons: {after:?}"
+        );
+        assert!(
+            asked.elapsed() < Duration::from_secs(1),
+            "said with none only after {:?}, not at once",
+            asked.elapsed()
+        );
+    }
 
     let sent = Command::new("kill")
         .args(["-TERM", &learn.0.id().to_string()])
@@ -245,6 +273,29 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
         reported.last().is_some_and(Diagnostic::is_stopping),
         "{reported:?}"
     );
+}
+
+/// What pai-learn says on `learn/lessons` for `long`, or until one is
+/// `enough`, each under its name.
+fn lessons_for(
+    lessons: &mut pai_bus::Subscriber,
+    long: Duration,
+    enough: impl Fn(&LearnLessons) -> bool,
+) -> Vec<LearnLessons> {
+    let until = Instant::now() + long;
+    let mut kept = Vec::new();
+    while Instant::now() < until {
+        if let Some(message) = lessons.recv(Duration::from_millis(50)).unwrap() {
+            assert_eq!(message.header.source, pai_learn::PUBLISHER);
+            let said = message.parse::<LearnLessons>().unwrap();
+            let done = enough(&said);
+            kept.push(said);
+            if done {
+                break;
+            }
+        }
+    }
+    kept
 }
 
 /// Starts pai-learn on the bus at `bus_root`, on the clock in `clock` under

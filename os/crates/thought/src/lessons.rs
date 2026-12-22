@@ -6,6 +6,26 @@
 use pai_msgs::{LearnLessons, Lesson, NoteWhat, Went};
 use std::collections::VecDeque;
 
+/// `learn/lessons`' reader. On Linux, from `pai-learn.service` alone
+/// (`LearnLessons::WRITERS`, the kernel's name for the sender; on the virtual lamp, pai-sim's
+/// table): a lesson goes into the model's context, so nobody else may write one.
+#[cfg(target_os = "linux")]
+pub fn reader(bus: &pai_bus::Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_from(
+        LearnLessons::TOPIC,
+        name,
+        LearnLessons::TYPE,
+        LearnLessons::WRITERS,
+    )
+}
+
+/// Off Linux the kernel names no sender, so a writer list would take nothing on a developer's
+/// machine: the lessons are read typed, as `memory/forgot` is (`day::forgets`). A lamp is Linux.
+#[cfg(not(target_os = "linux"))]
+pub fn reader(bus: &pai_bus::Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(LearnLessons::TOPIC, name, LearnLessons::TYPE)
+}
+
 /// The most lessons remembered as told: twice what `learn/lessons` keeps.
 const TOLD_MOST: usize = LearnLessons::MOST * 2;
 

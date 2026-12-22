@@ -346,14 +346,8 @@ fn run(args: Args) -> Result<(), String> {
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
     // What the stream learned, from pai-learn alone (`LearnLessons::WRITERS`, checked by the
-    // kernel): its words go into the model's context.
-    let mut learned = bus
-        .subscribe_from(
-            LearnLessons::TOPIC,
-            SOURCE,
-            LearnLessons::TYPE,
-            LearnLessons::WRITERS,
-        )
+    // kernel on Linux): its words go into the model's context.
+    let mut learned = pai_thought::lessons::reader(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", LearnLessons::TOPIC))?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
@@ -436,6 +430,9 @@ fn run(args: Args) -> Result<(), String> {
                 fresh = Fresh::default();
                 while !take(&mut events).is_empty() {}
                 while !take(&mut lines).is_empty() {}
+                // pai-learn lets its lessons go on the same forget: none told is remembered.
+                while !take(&mut learned).is_empty() {}
+                lessons = Lessons::new();
             }
             let at = std::time::Instant::now();
             if asking.is_none() && refresh.due(at) {

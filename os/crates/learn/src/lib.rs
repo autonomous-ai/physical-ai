@@ -26,8 +26,8 @@
 //! for that act, and says them on `learn/lessons` for the stream to read
 //! at its next step (the Dec 22 build, piece 15).
 use pai_msgs::{
-    Actor, HearingLine, LearnLessons, LearnNote, Lesson, NoteWhat, RobotOutcome, ThoughtStep, Went,
-    WorldEvent, WorldEventKind,
+    Actor, HearingLine, LearnLessons, LearnNote, Lesson, MemoryForgot, NoteWhat, RobotOutcome,
+    ThoughtStep, Went, WorldEvent, WorldEventKind,
 };
 use std::collections::VecDeque;
 
@@ -35,6 +35,51 @@ use std::collections::VecDeque;
 pub const PUBLISHER: &str = "learn";
 /// pai-learn's name as a subscriber.
 pub const SUBSCRIBER: &str = "learn";
+/// `memory/forgot`'s one writer: a forget is taken from memory alone, as
+/// `pai-thought` takes it.
+pub const MEMORY: pai_bus::Writer = pai_bus::Writer::new("pai-memory.service", "pai-memory");
+/// The units `memory/forgot` is taken from.
+pub const FORGOT_WRITERS: &[pai_bus::Writer] = &[MEMORY];
+
+/// The stream's steps. On Linux, from its one writer alone
+/// (`ThoughtStep::WRITERS`, the kernel's name for the sender; on the virtual
+/// lamp, pai-sim's table): a lesson goes back into the model's context, so a
+/// step any other unit writes is never read.
+#[cfg(target_os = "linux")]
+pub fn steps(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_from(
+        ThoughtStep::TOPIC,
+        SUBSCRIBER,
+        ThoughtStep::TYPE,
+        ThoughtStep::WRITERS,
+    )
+}
+
+/// Off Linux the kernel names no sender, so a writer list would take nothing
+/// on a developer's machine: the steps are read typed, as `pai-memory`'s
+/// pages read them there. A lamp is Linux.
+#[cfg(not(target_os = "linux"))]
+pub fn steps(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(ThoughtStep::TOPIC, SUBSCRIBER, ThoughtStep::TYPE)
+}
+
+/// A forget in memory (`memory/forgot`). On Linux, from `pai-memory` alone.
+#[cfg(target_os = "linux")]
+pub fn forgets(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_from(
+        MemoryForgot::TOPIC,
+        SUBSCRIBER,
+        MemoryForgot::TYPE,
+        FORGOT_WRITERS,
+    )
+}
+
+/// Off Linux no sender is named: a forget is read typed, as for the steps.
+#[cfg(not(target_os = "linux"))]
+pub fn forgets(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(MemoryForgot::TOPIC, SUBSCRIBER, MemoryForgot::TYPE)
+}
+
 /// Every name pai-learn takes on the bus, for the test that the bus takes
 /// each.
 pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
@@ -98,23 +143,17 @@ pub struct Learn {
     pub steps: u64,
 }
 
-/// A learning answer that says nothing was learned.
-const SAYS_NOTHING: [&str; 7] = ["", "nothing", "none", "no", "-", "n/a", "…"];
-
 /// A step's learning answer as a lesson keeps it: one line, its spaces
 /// made single, cut to [`LearnLessons::LEARNED_MOST`] characters. None
-/// when it says nothing.
+/// when it is empty: what the words mean is the model's to judge, never a
+/// word list's.
 pub fn learned(answer: &str) -> Option<String> {
     let line = answer
         .split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
-    let bare = line
-        .trim_end_matches(['.', '!'])
-        .trim_matches(['"', '\''])
-        .to_lowercase();
-    if SAYS_NOTHING.contains(&bare.as_str()) || bare == "..." {
+    if line.is_empty() {
         return None;
     }
     Some(line.chars().take(LearnLessons::LEARNED_MOST).collect())
@@ -272,7 +311,7 @@ impl Learn {
     }
 
     /// A step of the stream, taken at `at_us`: its learning answer is kept
-    /// as a lesson beside the newest act before it, unless it says nothing,
+    /// as a lesson beside the newest act before it, unless it is empty,
     /// says what the newest lesson says, or the step is already kept.
     pub fn step(&mut self, step: &ThoughtStep, at_us: u64) {
         self.steps += 1;
@@ -302,6 +341,16 @@ impl Learn {
             learned,
         });
         self.lessons_changed = true;
+    }
+
+    /// A forget in memory (`memory/forgot`): every lesson goes, whoever
+    /// was forgotten, since a lesson is the model's words and may say
+    /// anything about the person. `learn/lessons` says none at once.
+    pub fn forget(&mut self) {
+        if !self.lessons.is_empty() {
+            self.lessons.clear();
+            self.lessons_changed = true;
+        }
     }
 
     /// The lessons as `learn/lessons` says them, at `at_us`.

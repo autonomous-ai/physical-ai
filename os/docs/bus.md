@@ -651,7 +651,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `voice/level` | latest | 20 ms while a face shows, good for 250 ms | `pai-voice` (not yet: with `pai-light`, contract 0.23) | `pai-light` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `memory/ahead` | latest | 1 s | `pai-memory` (draft #11841) | `pai-mind` |
 | `learn/notes` | event | none | `pai-learn` (merged on the branch) | `pai-choice`, `pai-mood` |
-| `learn/lessons` | latest | 10 s, good for 30 s | `pai-learn` (contract 0.33, [learn.md](learn.md)) | `pai-thought` alone. Carries the model's words: it stays on the lamp and no skill reads it |
+| `learn/lessons` | latest | 10 s, good for 30 s | `pai-learn` (contract 0.37, [learn.md](learn.md)) | `pai-thought` alone. Carries the model's words: it stays on the lamp and no skill reads it |
 | `gate/senses`, `gate/hold` | latest | 1 s, each good for 3 s | `pai-gate` (merged on the branch, with its unit). The gate starts shut and opens only on a reading that says open | every sense; every actor and the choice |
 
 **Its asks**, each a service as `pai_bus::service` makes one: `<name>/request` carries `<stem>Request` and `<name>/reply` carries `<stem>Reply`, both version 1 events.

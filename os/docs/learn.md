@@ -46,7 +46,7 @@ it thought beside what the person did.
 
 | Kept | Not kept |
 |---|---|
-| The answer on one line, its spaces made single, cut to 200 characters | An empty answer, `nothing`, `none`, `no`, `-`, `n/a`, `…` or `...` (any case, a final `.` or `!` aside) |
+| The answer on one line, its spaces made single, cut to 200 characters | An empty answer (what an answer means is the model's to judge, never a word list's) |
 | The newest 8 lessons, oldest first | The same text as the newest lesson (any case), or a step already kept |
 
 `learn/lessons` is kept: it is said at once on a change (a new lesson, or a
@@ -59,7 +59,16 @@ before.
 
 A step is taken only from `pai-thought.service`, which the kernel checks
 (`ThoughtStep::WRITERS`): a lesson goes back into the model's context, so nobody
-else may write one. A step that doesn't check is counted as unreadable.
+else may write one. A step that doesn't check is counted as unreadable. Off
+Linux the kernel names no sender, so a writer list would take nothing on a
+developer's machine: there steps are read typed, as `pai-memory`'s pages read
+them. A lamp is Linux.
+
+A forget in memory (`memory/forgot`, taken from `pai-memory` alone, typed off
+Linux) lets every lesson go, whoever was forgotten: a lesson is the model's
+words and may say anything about the person. `learn/lessons` is said at once
+with none, so the stream is told nothing kept from before the forget, and
+`pai-thought` forgets which lessons it told.
 
 ## Running it
 

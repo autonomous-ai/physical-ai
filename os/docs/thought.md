@@ -49,7 +49,8 @@ answer changes nothing, so a memory down for a moment never takes the pages out 
 **A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
 asks the pages again, which now finds none of what was forgotten, and starts the conversation
 afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
-and the history, the day so far and what waited for the next moment all go.
+and the history, the day so far and what waited for the next moment all go. Which lessons it
+told goes too, as `pai-learn` lets its lessons go on the same forget ([learn.md](learn.md#the-lessons)).
 
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
@@ -58,7 +59,8 @@ moment, made of:
 - the `world/events` since the last whole step. The lamp's own `outcome` events (how its act went)
   are told too, but they never start or cut a step, so a step's own nod doesn't start the next one;
 - what it learned: each new lesson on `learn/lessons`, from `pai-learn` alone
-  (`LearnLessons::WRITERS`, `pai-learn.service` as `pai`), told once as the lamp's own news, such as
+  (`LearnLessons::WRITERS`, `pai-learn.service` as `pai`; typed off Linux, where no sender is
+  named), told once as the lamp's own news, such as
   `learned (after say, cut; the person cut in): keep answers short`. When the person's answer to
   that act comes after the lesson, it is told once more (`after say: the person cut in`). Like the
   outcomes, a lesson never starts or cuts a step ([learn.md](learn.md#the-lessons));

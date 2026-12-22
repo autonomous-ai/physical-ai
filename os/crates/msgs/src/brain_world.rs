@@ -704,7 +704,7 @@ pub struct Lesson {
     pub learned: String,
 }
 
-/// What the stream learned lately (`learn/lessons`, contract 0.33):
+/// What the stream learned lately (`learn/lessons`, contract 0.37):
 /// kept, from `pai-learn`, for `pai-thought`. It carries the model's words,
 /// so nothing else reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
