@@ -984,6 +984,19 @@ pub fn wall_at(now_ms: u64, minute: u16, zone: &pai_local_time::LocalTime) -> u6
     at.max(0) as u64
 }
 
+/// Whether the scene sets a reminder (`remind`): it asks the schedule as the voice does.
+fn sets_a_reminder(events: &[Event]) -> bool {
+    events
+        .iter()
+        .any(|event| matches!(event.act, Act::Remind(..)))
+}
+
+/// Whether the scene player is the voice for this scene: it hands lines to the mind as the voice does (`--mind`), or sets a
+/// reminder in the schedule as the voice does. Each of those doors takes only `pai-voice`.
+fn stands_for_the_voice(events: &[Event], mind: bool) -> bool {
+    mind || sets_a_reminder(events)
+}
+
 /// `pai-sim scene FILE DIR`: plays the scene in `file` on the bus of the lamp
 /// in `dir`, on its scene clock (`DIR/scene-clock`): the one `scene-clock`
 /// made, which it goes on from, or else a new one at the real time now. The
@@ -999,17 +1012,17 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
         Err(_) => make_clock(dir)?,
     };
     let bus = clock.bus(&root)?;
-    // The mind takes a line only from pai-voice: with `--mind` this process
-    // goes in the parts' table as that part (units.rs).
-    if mind {
+    // The mind takes a line only from pai-voice, and the schedule takes a
+    // reminder only from it: with `--mind`, or a scene that sets a reminder,
+    // this process goes in the parts' table as that part (units.rs), as it must
+    // on Linux, where a process pai-sim did not start is in no row and is refused.
+    if stands_for_the_voice(&events, mind) {
         crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-voice")?;
     }
     let began = std::time::Instant::now() + WARMUP;
     // The schedule keeps the host's time: a scene that sets a reminder plays
     // at real time, never faster.
-    let reminds = events
-        .iter()
-        .any(|event| matches!(event.act, Act::Remind(..)));
+    let reminds = sets_a_reminder(&events);
     let speed = match speed {
         Some(speed) if reminds && speed > 1.0 => {
             return Err(io::Error::other(
@@ -1228,6 +1241,19 @@ mod tests {
         }
         assert_eq!(lines, 2, "voice/heard said all the same");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_scene_that_sets_a_reminder_or_hands_lines_to_the_mind_is_the_voice() {
+        let reminder = parse("0:00 remind 0:30 Time for the call.\n1:00 end\n").unwrap();
+        let plain = parse("0:05 arrive\n0:10 end\n").unwrap();
+        // The schedule's door takes only pai-voice, so a reminder scene is it, whatever `--mind` says.
+        assert!(stands_for_the_voice(&reminder, false));
+        assert!(stands_for_the_voice(&reminder, true));
+        // The mind's door too.
+        assert!(stands_for_the_voice(&plain, true));
+        // A scene that asks neither door is no part of the lamp: no row.
+        assert!(!stands_for_the_voice(&plain, false));
     }
 
     /// `remind AT TEXT`: the real schedule is asked on real time, its status

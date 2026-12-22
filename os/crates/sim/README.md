@@ -271,7 +271,9 @@ pai-sim scene scenes/desk-10min.scene DIR
   is how a played line reaches the mind. `voice/heard` is said as well.
   `mind/hear` takes only `pai-voice`, so the scene player goes in the parts'
   table as that part while it plays (on Linux too, where it was refused
-  before). The ask goes on the host's clock, as `pai-mind` takes every ask there,
+  before). A scene with `remind` does the same with no `--mind`: the schedule's
+  `schedule/call` takes only `pai-voice` too, and on Linux the scene stopped at
+  that step with `pai-sim: scene: not allowed`. The ask goes on the host's clock, as `pai-mind` takes every ask there,
   on a scene too (the contract's "On a scene's clock"); only the line's own
   start is the scene's. Don't use it with `--brain` and no voice key: that
   lamp's stand-in voice already hands `voice/heard` to the mind, and each
