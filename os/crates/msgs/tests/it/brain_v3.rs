@@ -1809,3 +1809,115 @@ fn the_choice_gives_a_go_by_kind_and_opening_as_the_contract_tables_it() {
         Duration::from_secs(120)
     );
 }
+
+fn step() -> Value {
+    json!({"id": "t-7f3a.12", "at_us": 41_000_000, "cause": "change", "cause_id": "line-9",
+    "answers": {"seeing": "Someone at the desk, turned to me.", "listening": "They said good morning.",
+        "people": "One person, near, awake.", "mood": "Glad.", "awareness": "Morning, standing.",
+        "thought": "They greeted me.", "habits": "", "selection": "Look up and greet them back.",
+        "learning": ""},
+    "actions": [
+        {"kind": "body", "what": "look_up"},
+        {"kind": "light", "what": "warm", "args": {"colour": "warm", "level": 3}},
+        {"kind": "talk", "what": "Greet them back."},
+        {"kind": "intention", "what": "Ask about the trip once they sit."}
+    ]})
+}
+
+#[test]
+fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
+    let read: ThoughtStep = contract(step(), &["id", "at_us", "cause", "answers"]);
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(read.cause, StepCause::Change);
+    assert_eq!(read.actions[2].kind, ActionKind::Talk);
+    assert_eq!(read.actions[1].args["level"], json!(3));
+    let answers = step()["answers"].as_object().unwrap().clone();
+    assert_eq!(answers.len(), 9);
+    for field in answers.keys() {
+        let mut less = step();
+        less["answers"].as_object_mut().unwrap().remove(field);
+        assert!(
+            serde_json::from_value::<ThoughtStep>(less).is_err(),
+            "read without {field}"
+        );
+    }
+    for kind in [
+        "body",
+        "light",
+        "skill",
+        "talk",
+        "task",
+        "note",
+        "intention",
+    ] {
+        let mut value = step();
+        value["actions"] = json!([{"kind": kind, "what": "x"}]);
+        let read: ThoughtStep = serde_json::from_value(value).unwrap();
+        assert_eq!(read.check(), Ok(()), "{kind}");
+    }
+    // The stream never words a line: there is no `voice` kind.
+    for kind in ["dance", "voice"] {
+        let mut unknown = step();
+        unknown["actions"] = json!([{"kind": kind, "what": "x"}]);
+        assert!(
+            serde_json::from_value::<ThoughtStep>(unknown).is_err(),
+            "{kind}"
+        );
+    }
+    // A step that only thought, started by the clock.
+    let mut clock = step();
+    clock["cause"] = json!("clock");
+    clock.as_object_mut().unwrap().remove("cause_id");
+    clock["actions"] = json!([]);
+    let read: ThoughtStep = contract(clock, &["id", "at_us", "cause", "answers"]);
+    assert_eq!(read.check(), Ok(()));
+}
+
+#[test]
+fn a_thought_step_is_an_event_from_one_writer_that_stays_on_the_lamp() {
+    let declaration = ThoughtStep::declaration();
+    assert_eq!(declaration.kind, Kind::Event);
+    declared("thought/step", declaration);
+    assert!(STAYS_ON_THE_LAMP.contains(&ThoughtStep::TOPIC));
+    assert_eq!(ThoughtStep::WRITERS.len(), 1);
+}
+
+#[test]
+fn a_thought_steps_text_and_actions_are_bounded() {
+    let read: ThoughtStep = serde_json::from_value(step()).unwrap();
+    let mut clock_with_cause = read.clone();
+    clock_with_cause.cause = StepCause::Clock;
+    assert!(clock_with_cause.check().is_err());
+    let mut no_id = read.clone();
+    no_id.id = "a step".into();
+    assert!(no_id.check().is_err());
+    let mut no_time = read.clone();
+    no_time.at_us = 0;
+    assert!(no_time.check().is_err());
+    let mut long = read.clone();
+    long.answers.thought = "x".repeat(ThoughtStep::TEXT_MOST + 1);
+    assert!(long.check().is_err());
+    let mut at_most = read.clone();
+    at_most.answers.thought = "x".repeat(ThoughtStep::TEXT_MOST);
+    assert_eq!(at_most.check(), Ok(()));
+    let mut two_lines = read.clone();
+    two_lines.answers.seeing = "one\ntwo".into();
+    assert!(two_lines.check().is_err());
+    let mut empty_what = read.clone();
+    empty_what.actions[0].what = String::new();
+    assert!(empty_what.check().is_err());
+    let mut many = read.clone();
+    many.actions = vec![read.actions[0].clone(); ThoughtStep::ACTIONS_MOST + 1];
+    assert!(many.check().is_err());
+    let mut bad_arg = read.clone();
+    bad_arg.actions[1]
+        .args
+        .insert("Not A Code".into(), json!(1));
+    assert!(bad_arg.check().is_err());
+    let mut big_args = read.clone();
+    big_args.actions[1].args.insert(
+        "blob".into(),
+        json!("x".repeat(ThoughtStep::ARGS_BYTES_MOST)),
+    );
+    assert!(big_args.check().is_err());
+}
