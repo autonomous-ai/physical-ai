@@ -151,4 +151,6 @@ jobs:
             /home/runner/.lampsim/**/sim.log
             /home/runner/.lampsim/**/brain/*.asked.jsonl
           if-no-files-found: warn
+          # The scenes' folders are under ~/.lampsim, a hidden folder upload-artifact skips unless told.
+          include-hidden-files: true
           retention-days: 7
