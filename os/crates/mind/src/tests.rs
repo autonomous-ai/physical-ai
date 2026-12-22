@@ -846,24 +846,22 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
     assert_eq!(senses.aware(), None, "before the stream has stepped");
-    let step = pai_bus::Declaration::new("pai_msgs/ThoughtStep", 1, pai_bus::Kind::Event);
+    let step = pai_msgs::ThoughtStep::declaration();
     let mut out = bus
         .publisher_declared(THOUGHT_TOPIC, &step, "thought")
         .unwrap();
     for aware in ["Nobody is here.", "Dee is back at the desk."] {
-        out.publish_json(
-            pai_bus::monotonic_us(),
-            &json!({"id": "s", "answers": {"awareness": aware}, "actions": []}),
-        )
-        .unwrap();
+        out.publish_json(pai_bus::monotonic_us(), &step_aware(aware))
+            .unwrap();
     }
     assert_eq!(senses.aware().as_deref(), Some("Dee is back at the desk."));
-    // A step with nothing in its awareness leaves the newest that said something.
-    out.publish_json(
-        pai_bus::monotonic_us(),
-        &json!({"answers": {"awareness": ""}}),
-    )
-    .unwrap();
+    // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
+    // said something.
+    out.publish_json(pai_bus::monotonic_us(), &step_aware(""))
+        .unwrap();
+    let mut refused = step_aware("Someone else entirely.");
+    refused["at_us"] = json!(0);
+    out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
     assert_eq!(senses.aware().as_deref(), Some("Dee is back at the desk."));
 }
 
@@ -1490,14 +1488,25 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
     }
 }
 
+/// A step as the contract has it (0.33), with this awareness.
+fn step_aware(aware: &str) -> Value {
+    json!({"id": "t-7f3a.12", "at_us": 41_000_000, "cause": "clock",
+        "answers": {"seeing": "A cup on the desk.", "listening": "", "people": "One person, near.",
+            "mood": "Calm.", "awareness": aware, "thought": "", "habits": "", "selection": "",
+            "learning": ""},
+        "actions": []})
+}
+
 #[test]
 fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
-    let step = json!({"id": "s-1", "answers": {"seeing": "a cup", "awareness": "  Dee is back.  "},
-        "actions": []});
-    assert_eq!(awareness(&step).as_deref(), Some("Dee is back."));
-    assert_eq!(awareness(&json!({"answers": {"awareness": "  "}})), None);
-    assert_eq!(awareness(&json!({"answers": {}})), None);
-    assert_eq!(awareness(&json!({"awareness": 3})), None);
+    let step = |aware: &str| -> pai_msgs::ThoughtStep {
+        serde_json::from_value(step_aware(aware)).unwrap()
+    };
+    assert_eq!(
+        awareness(&step("  Dee is back.  ")).as_deref(),
+        Some("Dee is back.")
+    );
+    assert_eq!(awareness(&step("  ")), None);
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
     let note = aware_note(&long);
     assert!(note.ends_with(&format!("{} (cut)", "é".repeat(MOST_AWARE_CHARS))));
@@ -5377,4 +5386,28 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
         (decision.cause.as_str(), decision.cause_id.as_str()),
         ("line", "h-18d2a.1f3-7")
     );
+}
+
+/// A `talk` names the line it answers by id only: its words are read from the lines the mind heard
+/// lately, and a line it never heard is answered by the instruction alone.
+#[tokio::test]
+async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
+    let (mind, _, _) = lamp(vec![Turn::says(&["Hello."])]);
+    hear(&mind, line("h-1.2-3", "where are my keys?")).await;
+    let talk = |answers: &str| pai_msgs::MindTalk {
+        id: "t-1.2-0".into(),
+        what: "tell her they're on the shelf".into(),
+        answers: Some(answers.into()),
+    };
+    let taken = mind.talk_of(&talk("h-1.2-3"));
+    assert_eq!(
+        taken.answers,
+        Some(moment::Answers {
+            line: "h-1.2-3".into(),
+            words: "where are my keys?".into()
+        })
+    );
+    let unheard = mind.talk_of(&talk("h-9.9-9"));
+    assert_eq!(unheard.answers.as_ref().unwrap().words, "");
+    assert!(moment::talk_ask(&unheard).ends_with("It answers what the person just said to you."));
 }

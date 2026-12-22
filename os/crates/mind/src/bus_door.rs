@@ -86,6 +86,25 @@ pub struct BusSenses {
 /// The stream's newest awareness, with when it came.
 type Aware = (std::time::Instant, String);
 
+/// `thought/step`, from its one writer (`pai-thought.service`), checked by the kernel on a lamp.
+#[cfg(target_os = "linux")]
+fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ThoughtStep;
+    bus.subscribe_from(
+        ThoughtStep::TOPIC,
+        "mind",
+        ThoughtStep::TYPE,
+        ThoughtStep::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a writer: typed only, as the mind's other topics there.
+#[cfg(not(target_os = "linux"))]
+fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ThoughtStep;
+    bus.subscribe_typed(ThoughtStep::TOPIC, "mind", ThoughtStep::TYPE)
+}
+
 /// How long the stream's newest awareness stays current: steps come every 5 to 15 s while the
 /// lamp is awake, and none while it sleeps, so an older one is no longer the moment.
 pub const AWARE_FRESH: Duration = Duration::from_secs(60);
@@ -114,9 +133,8 @@ impl BusSenses {
                 pai_msgs::VoiceTurn::TYPE,
             )
             .ok();
-        // Subscribed from the start too: a step may be an event, which keeps no value to read
-        // later. Untyped until the contract's type is in `pai_msgs`.
-        let steps = bus.subscribe(crate::THOUGHT_TOPIC, "mind").ok();
+        // Subscribed from the start too: a step is an event, which keeps no value to read later.
+        let steps = subscribe_steps(&bus).ok();
         Self {
             bus,
             asks,
@@ -287,18 +305,17 @@ impl Senses for BusSenses {
         let (subscriber, newest) = &mut *held;
         if let Some(subscriber) = subscriber {
             while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
-                if let Some(aware) = message.json().ok().as_ref().and_then(crate::awareness) {
+                // Held to the contract's checks, as every step a reader takes.
+                if let Some(aware) = message
+                    .parse::<pai_msgs::ThoughtStep>()
+                    .ok()
+                    .filter(|step| step.check().is_ok())
+                    .as_ref()
+                    .and_then(crate::awareness)
+                {
                     *newest = Some((std::time::Instant::now(), aware));
                 }
             }
-        }
-        // None read yet: a step kept as the topic's value, if it is kept.
-        if newest.is_none()
-            && let Some(message) = self.bus.latest(crate::THOUGHT_TOPIC).ok().flatten()
-            && !message.expired
-            && let Some(aware) = message.json().ok().as_ref().and_then(crate::awareness)
-        {
-            *newest = Some((std::time::Instant::now(), aware));
         }
         newest
             .as_ref()

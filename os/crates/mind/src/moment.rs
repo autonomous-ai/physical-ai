@@ -143,7 +143,8 @@ chose to say. Word it yourself, in your own voice: one or two short sentences, w
 and don't ask more than one question. Never give advice, and never say anything about the \
 person's health, body or looks. What to say:";
 
-/// The person's line a `talk` answers: its id, and its words as heard (for the model only).
+/// The person's line a `talk` answers: its id, and its words as heard (for the model only), if
+/// the mind heard that line lately; empty if not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answers {
     pub line: String,
@@ -162,12 +163,31 @@ pub struct Talk {
 /// The model's ask for a `talk`: what to say, and the person's words when it answers them.
 pub fn talk_ask(talk: &Talk) -> String {
     let mut text = format!("{TALK_ASK} {}", talk.what.trim());
-    if let Some(answers) = &talk.answers {
-        text.push_str("\nIt answers what the person just said to you: \"");
-        text.push_str(answers.words.trim());
-        text.push('"');
+    match &talk.answers {
+        Some(answers) if !answers.words.trim().is_empty() => {
+            text.push_str("\nIt answers what the person just said to you: \"");
+            text.push_str(answers.words.trim());
+            text.push('"');
+        }
+        Some(_) => text.push_str("\nIt answers what the person just said to you."),
+        None => {}
     }
     text
+}
+
+impl Mind {
+    /// A `mind/moment` ask's `talk` as the mind takes it: the line it answers read by its id from
+    /// the lines heard lately.
+    pub fn talk_of(&self, talk: &pai_msgs::MindTalk) -> Talk {
+        Talk {
+            id: talk.id.clone(),
+            what: talk.what.clone(),
+            answers: talk.answers.as_ref().map(|line| Answers {
+                words: self.line_words(line).unwrap_or_default(),
+                line: line.clone(),
+            }),
+        }
+    }
 }
 
 /// What one moment or talk has to word and say, and by when.
@@ -692,13 +712,17 @@ pub fn serve_on(
         let (mind, done) = (mind.clone(), done_tx.clone());
         runtime.spawn(async move {
             let mut request = Some(request);
-            mind.moment_by(asked, by, move |taken| {
+            let answer = move |taken: Taken| {
                 if let Some(request) = request.take() {
                     let body = json!({"taken": taken.taken, "said": taken.said});
                     let _ = done.send((request, Ok(body)));
                 }
-            })
-            .await;
+            };
+            // The stream's talk (contract 0.33): worded by the talker, as every line.
+            match asked.talk.as_ref().map(|talk| mind.talk_of(talk)) {
+                Some(talk) => mind.talk_by(talk, by, answer).await,
+                None => mind.moment_by(asked, by, answer).await,
+            };
         });
     }
     Ok(())

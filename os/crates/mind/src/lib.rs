@@ -56,7 +56,7 @@ pub const RECALL_WITHIN: Duration = Duration::from_millis(400);
 pub const MOST_WORLD_BYTES: usize = 3_000;
 /// The stream's steps (`pai-thought`, the Dec 22 build): the newest one's awareness is what the
 /// talker knows of the moment beyond the world view.
-pub const THOUGHT_TOPIC: &str = "thought/step";
+pub const THOUGHT_TOPIC: &str = pai_msgs::ThoughtStep::TOPIC;
 /// The most of the stream's awareness, in characters, the model is told.
 pub const MOST_AWARE_CHARS: usize = 600;
 
@@ -303,7 +303,13 @@ pub struct Mind {
     spoken: repair::Spoken,
     /// The impulses a moment said, newest last ([`moment::SAID_KEPT`]): one impulse is said once.
     said_impulses: std::sync::Mutex<std::collections::VecDeque<String>>,
+    /// The lines heard lately, by id with their words, newest last ([`LINES_KEPT`]): a stream's
+    /// `talk` that answers one names it by id only, and its words are read here.
+    lines: std::sync::Mutex<std::collections::VecDeque<(String, String)>>,
 }
+
+/// How many lines heard are kept for a `talk` that answers one: far more than a step names.
+pub const LINES_KEPT: usize = 16;
 
 /// How the lamp is asked to speak. Short and plain: the voice says every word of it.
 pub const PERSONA: &str = "You are the lamp: a small robot desk lamp on someone's desk, with a \
@@ -348,10 +354,9 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
     text
 }
 
-/// The awareness answer of a `thought/step` message (`answers.awareness`), if it says anything.
-/// Read from the step's JSON until the contract's type is in `pai_msgs`.
-pub fn awareness(step: &Value) -> Option<String> {
-    let aware = step["answers"]["awareness"].as_str()?.trim();
+/// A step's awareness answer, if it says anything.
+pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
+    let aware = step.answers.awareness.trim();
     (!aware.is_empty()).then(|| aware.to_owned())
 }
 
@@ -426,6 +431,7 @@ impl Mind {
             said_no: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
             said_impulses: std::sync::Mutex::default(),
+            lines: std::sync::Mutex::default(),
         })
     }
 
@@ -461,6 +467,12 @@ impl Mind {
     /// line, from either door, stops this one at its next piece; a closed `out` stops it too.
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+        if let Ok(mut lines) = self.lines.lock() {
+            lines.push_back((line.line.clone(), line.words.clone()));
+            while lines.len() > LINES_KEPT {
+                lines.pop_front();
+            }
+        }
         if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
         }
@@ -1089,6 +1101,15 @@ impl Mind {
             .await
             .ok()
             .flatten()
+    }
+    /// The words of a line heard lately, by its id: none once it is older than [`LINES_KEPT`].
+    pub(crate) fn line_words(&self, line: &str) -> Option<String> {
+        let lines = self.lines.lock().ok()?;
+        lines
+            .iter()
+            .rev()
+            .find(|(id, _)| id == line)
+            .map(|(_, words)| words.clone())
     }
     async fn aware(&self) -> Option<String> {
         let senses = self.senses.clone();
