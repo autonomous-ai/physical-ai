@@ -395,15 +395,16 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     // Not the contract's shape: refused.
     assert!(ask(&mut client, "b3", json!({"skill": "Not A Skill"})).is_err());
     assert!(ask(&mut client, "b4", json!({"name": "seen-drink"})).is_err());
-    // The stream's list for its opening (contract 0.36): every skill, what it does in one
-    // line, and its steps by name when it has several; a list that names a skill is refused.
+    // The stream's list for its opening (contract 0.36): every skill but Reminders (said when
+    // due, never asked), what it does in one line, and its steps by name when it has several;
+    // a list that names a skill is refused.
     let listed = ask(&mut client, "b5", json!({"skill": "", "all": true})).unwrap();
     let list: pai_msgs::SkillsBriefReply = serde_json::from_value(listed.clone()).unwrap();
     assert_eq!(list.check(), Ok(()));
     assert_eq!(list.brief, None);
     let mut names: Vec<&str> = list.skills.iter().map(|one| one.skill.as_str()).collect();
     names.sort_unstable();
-    assert_eq!(names, ["reminders", "seen-drink"], "{listed}");
+    assert_eq!(names, ["seen-drink"], "{listed}");
     for one in &list.skills {
         assert!(!one.does.is_empty() && !one.does.contains('\n'), "{listed}");
     }
