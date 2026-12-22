@@ -136,6 +136,73 @@ pub fn wordable(asked: &[String], standing: &[Impulse]) -> Vec<Impulse> {
         .collect()
 }
 
+/// How the lamp words what its own stream of thought chose to say (the Dec 22 build): the stream
+/// says what to say, and the talker words it, so the lamp has one voice.
+pub const TALK_ASK: &str = "Say now, in one short spoken turn, what your own stream of thought \
+chose to say. Word it yourself, in your own voice: one or two short sentences, warm and natural, \
+and don't ask more than one question. Never give advice, and never say anything about the \
+person's health, body or looks. What to say:";
+
+/// The person's line a `talk` answers: its id, and its words as heard (for the model only), if
+/// the mind heard that line lately; empty if not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answers {
+    pub line: String,
+    pub words: String,
+}
+
+/// The stream's `talk`, as the mind takes it from `mind/moment`: the action's id, what to say
+/// (an instruction, never the words), and the person's line it answers, if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Talk {
+    pub id: String,
+    pub what: String,
+    pub answers: Option<Answers>,
+}
+
+/// The model's ask for a `talk`: what to say, and the person's words when it answers them.
+pub fn talk_ask(talk: &Talk) -> String {
+    let mut text = format!("{TALK_ASK} {}", talk.what.trim());
+    match &talk.answers {
+        Some(answers) if !answers.words.trim().is_empty() => {
+            text.push_str("\nIt answers what the person just said to you: \"");
+            text.push_str(answers.words.trim());
+            text.push('"');
+        }
+        Some(_) => text.push_str("\nIt answers what the person just said to you."),
+        None => {}
+    }
+    text
+}
+
+impl Mind {
+    /// A `mind/moment` ask's `talk` as the mind takes it: the line it answers read by its id from
+    /// the lines heard lately.
+    pub fn talk_of(&self, talk: &pai_msgs::MindTalk) -> Talk {
+        Talk {
+            id: talk.id.clone(),
+            what: talk.what.clone(),
+            answers: talk.answers.as_ref().map(|line| Answers {
+                words: self.line_words(line).unwrap_or_default(),
+                line: line.clone(),
+            }),
+        }
+    }
+}
+
+/// What one moment or talk has to word and say, and by when.
+struct Wording<'a> {
+    /// The decision's id.
+    id: &'a str,
+    system: String,
+    ask: String,
+    /// What it takes when said: the impulses, or the talk's id.
+    ids: Vec<String>,
+    /// Impulses said before, answered taken with them.
+    before: Vec<String>,
+    by: Instant,
+}
+
 /// What a moment came to: the impulses taken, and whether anything was said.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Taken {
@@ -165,7 +232,6 @@ impl Mind {
         by: Instant,
         answer: impl FnOnce(Taken) + Send,
     ) -> Decision {
-        let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let line_turn = self.newest.load(Ordering::SeqCst);
         // One moment at a time: a newer one wins, and this one says nothing more.
         let mine = self.moments.fetch_add(1, Ordering::SeqCst) + 1;
@@ -241,9 +307,121 @@ impl Mind {
             self.recall(&id, &words)
         );
         let system = prompt(world.as_ref(), time.as_deref(), &recalled);
-        let mut pieces = self
-            .model
-            .ask(Ask::line(&system, &ask_of(&briefed), Vec::new()));
+        let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
+        let wording = Wording {
+            id: &id,
+            system,
+            ask: ask_of(&briefed),
+            ids,
+            before,
+            by,
+        };
+        self.say_moment(wording, current, decide, &mut reply).await
+    }
+
+    /// The stream's `talk` (the Dec 22 build: the talker words every line, so the lamp has one
+    /// voice), by the choice's deadline `by`. Worded in one call with no tools, in the lamp's
+    /// character, knowing what the stream is aware of, and said as a moment's words are: begun
+    /// inside the deadline or never, a `talk` said at most once by its id, and answered taken by
+    /// that id. With `answers` it is the answer to that person's line, and its decision names the
+    /// line; without, the lamp's own line, a moment's decision named by the step's action.
+    pub async fn talk_by(
+        &self,
+        talk: Talk,
+        by: Instant,
+        answer: impl FnOnce(Taken) + Send,
+    ) -> Decision {
+        let line_turn = self.newest.load(Ordering::SeqCst);
+        let mine = self.moments.fetch_add(1, Ordering::SeqCst) + 1;
+        let current = || {
+            self.newest.load(Ordering::SeqCst) == line_turn
+                && self.moments.load(Ordering::SeqCst) == mine
+        };
+        let id = new_id("d");
+        // A `mind/moment` ask: the lamp's own line is a moment's decision, named by the talk's id
+        // (the contract's causes are `line`, `moment` and `repair`; another is never published).
+        let (cause, cause_id) = match &talk.answers {
+            Some(answers) => ("line", answers.line.clone()),
+            None => ("moment", talk.id.clone()),
+        };
+        let decide = |said: bool, quiet: Option<&str>| Decision {
+            id: id.clone(),
+            cause: cause.to_owned(),
+            cause_id: cause_id.clone(),
+            acts: Vec::new(),
+            said,
+            quiet: quiet.map(str::to_owned),
+        };
+        let mut answer = Some(answer);
+        let mut reply = |taken: Taken| {
+            if let Some(answer) = answer.take() {
+                answer(taken);
+            }
+        };
+        let nothing = Taken {
+            taken: Vec::new(),
+            said: false,
+        };
+        if self.said_before(&talk.id) {
+            let again = Taken {
+                taken: vec![talk.id.clone()],
+                said: false,
+            };
+            return self
+                .quiet(&mut reply, again, decide(false, Some(quiet::ALREADY_SAID)))
+                .await;
+        }
+        if let Some(why) = self.busy().await {
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(why)))
+                .await;
+        }
+        let (world, time, aware, recalled) = tokio::join!(
+            self.world(),
+            self.time(),
+            self.aware(),
+            self.recall(&id, &talk.what)
+        );
+        let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        if let Some(aware) = aware {
+            system.push_str(&crate::aware_note(&aware));
+        }
+        let wording = Wording {
+            id: &id,
+            system,
+            ask: talk_ask(&talk),
+            ids: vec![talk.id.clone()],
+            before: Vec::new(),
+            by,
+        };
+        self.say_moment(wording, current, decide, &mut reply).await
+    }
+
+    /// What a moment or a talk has to say, worded in one call and said: the first words by the
+    /// deadline or nothing, its ids reserved as said just before, the rest once written, unless a
+    /// person's line or a newer moment came meanwhile. Answers taken (`ids` and `before`) once the
+    /// voice took the first words.
+    async fn say_moment(
+        &self,
+        wording: Wording<'_>,
+        current: impl Fn() -> bool + Send,
+        decide: impl Fn(bool, Option<&str>) -> Decision + Send,
+        reply: &mut (impl FnMut(Taken) + Send),
+    ) -> Decision {
+        let Wording {
+            id,
+            system,
+            ask,
+            ids,
+            before,
+            by,
+        } = wording;
+        let deadline = by.checked_sub(MARGIN).unwrap_or(by);
+        let nothing = Taken {
+            taken: Vec::new(),
+            said: false,
+        };
+        let mut pieces = self.model.ask(Ask::line(&system, &ask, Vec::new()));
         let mut clauses = Clauses::default();
         // The first words: one clause, before the deadline. Any more the same piece completed are
         // kept for after it.
@@ -273,20 +451,18 @@ impl Mind {
         let (first, mut rest) = match first {
             Ok(Ok(first)) => first,
             Ok(Err(why)) => {
-                return self
-                    .quiet(&mut reply, nothing, decide(false, Some(why)))
-                    .await;
+                return self.quiet(reply, nothing, decide(false, Some(why))).await;
             }
             Err(_) => {
                 return self
-                    .quiet(&mut reply, nothing, decide(false, Some(quiet::LATE)))
+                    .quiet(reply, nothing, decide(false, Some(quiet::LATE)))
                     .await;
             }
         };
         // A person's line, or a newer moment, came while the words were written: nothing said.
         if !current() {
             return self
-                .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
+                .quiet(reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
                 .await;
         }
         // Said through the voice, and taken once the voice has taken it inside the deadline. The
@@ -298,24 +474,23 @@ impl Mind {
         // meanwhile, or is saying it now, these words (which name it) are not said, and only what
         // was said is answered taken, so the choice still has the rest (Reviewer 4's P3 on
         // #12205). The reservation is let go if the voice doesn't take the words.
-        let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
         if let Err(said) = self.reserve(&ids) {
             let again = Taken {
                 taken: before.iter().cloned().chain(said).collect(),
                 said: false,
             };
             return self
-                .quiet(&mut reply, again, decide(false, Some(quiet::ALREADY_SAID)))
+                .quiet(reply, again, decide(false, Some(quiet::ALREADY_SAID)))
                 .await;
         }
         let within = by.saturating_duration_since(Instant::now());
-        let said = self.say(&id, 1, first, within).await;
+        let said = self.say(id, 1, first, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
         // (Reviewer 4's P3 on #12215). Refused, or taken late and stopped: let go.
         let (why, unknown) = match said {
             Ok(goal) if Instant::now() > by => {
-                self.unsay(&id, 1, goal).await;
+                self.unsay(id, 1, goal).await;
                 (Some(quiet::LATE), false)
             }
             Ok(_) => (None, false),
@@ -326,19 +501,13 @@ impl Mind {
             if !unknown {
                 self.let_go(&ids);
             }
-            return self
-                .quiet(&mut reply, nothing, decide(false, Some(why)))
-                .await;
+            return self.quiet(reply, nothing, decide(false, Some(why))).await;
         }
         reply(Taken {
-            taken: taken
-                .iter()
-                .map(|impulse| impulse.id.clone())
-                .chain(before)
-                .collect(),
+            taken: ids.iter().cloned().chain(before).collect(),
             said: true,
         });
-        self.spoken.said(&id);
+        self.spoken.said(id);
         // The rest, said once the model has written it, unless a person has begun a line.
         loop {
             match pieces.recv().await {
@@ -353,7 +522,7 @@ impl Mind {
         }
         if !rest.is_empty() && current() {
             let _ = self
-                .say(&id, 2, rest.join(" "), Duration::from_secs(3))
+                .say(id, 2, rest.join(" "), Duration::from_secs(3))
                 .await;
         }
         let decision = decide(true, None);
@@ -545,13 +714,17 @@ pub fn serve_on(
         let (mind, done) = (mind.clone(), done_tx.clone());
         runtime.spawn(async move {
             let mut request = Some(request);
-            mind.moment_by(asked, by, move |taken| {
+            let answer = move |taken: Taken| {
                 if let Some(request) = request.take() {
                     let body = json!({"taken": taken.taken, "said": taken.said});
                     let _ = done.send((request, Ok(body)));
                 }
-            })
-            .await;
+            };
+            // The stream's talk (contract 0.33): worded by the talker, as every line.
+            match asked.talk.as_ref().map(|talk| mind.talk_of(talk)) {
+                Some(talk) => mind.talk_by(talk, by, answer).await,
+                None => mind.moment_by(asked, by, answer).await,
+            };
         });
     }
     Ok(())
