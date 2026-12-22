@@ -153,9 +153,9 @@ def test_a_lamp_with_no_clock_says_so(bridge, conn):
 
 
 class Ring:
-    """The ring's light requests as lamp-voice keeps them (crates/voice/src/ring_requests.rs,
+    """The ring's light requests as pai-light keeps them (crates/light/src/requests.rs,
     Requests::take and shown_at, the person's own light aside): one request a source, its newest;
-    one that no longer holds (lamp_msgs Claim::holds_at) gives its source's back; the highest
+    one that no longer holds (pai_msgs Claim::holds_at) gives its source's back; the highest
     priority held shows, the newest claim of equal priority, a renewal keeping its claim's place;
     16 sources at most."""
 
