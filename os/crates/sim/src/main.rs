@@ -1724,7 +1724,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // (kit.rs `expression`); the container runs its own.
         if kit_port.is_none() && !pai_sim::real_voice::services_outside(args) {
             match pai_sim::kit::expression(&bin, &bus_root, dir, &boot_id)? {
-                Some((program, given)) => {
+                Some((program, mut given)) => {
+                    // On a scene, its arrival's light reads the scene's clock (piece 11).
+                    pai_sim::brain::on_scene_clock(
+                        "pai-expression",
+                        &mut given,
+                        scene_clock.as_deref(),
+                    );
                     let log = std::fs::File::create(dir.join("expression.log"))?;
                     children.push(
                         watched_group(program)
@@ -1792,7 +1798,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         if !pai_sim::real_voice::services_outside(args) {
             match pai_sim::kit::expression(&bin, &bus_root, dir, &boot_id)? {
-                Some((program, given)) => {
+                Some((program, mut given)) => {
+                    // On a scene, its arrival's light reads the scene's clock (piece 11).
+                    pai_sim::brain::on_scene_clock(
+                        "pai-expression",
+                        &mut given,
+                        scene_clock.as_deref(),
+                    );
                     let log = std::fs::File::create(dir.join("expression.log"))?;
                     children.push(
                         watched_group(program)
