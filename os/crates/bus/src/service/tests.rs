@@ -906,6 +906,11 @@ fn on_the_virtual_lamp_a_checked_private_call_is_answered_through_pai_sims_table
         .unwrap();
     let answered = ask("named", WAIT);
     let request = server.recv(WAIT).unwrap().expect("the named caller's call");
+    // The server reads the part's unit, as on a lamp.
+    assert_eq!(
+        request.caller.unit.as_deref(),
+        Some("pai-sim-table-test.service")
+    );
     server.reply(request, Ok(json!(42))).unwrap();
     assert_eq!(answered.join().unwrap().unwrap(), json!(42));
     // Its row ended: refused again.
