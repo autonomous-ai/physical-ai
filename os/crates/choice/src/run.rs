@@ -38,8 +38,6 @@ const STALE_US: u64 = 3_000_000;
 const TICK: Duration = Duration::from_millis(20);
 /// How long the skills may take to answer.
 const SKILL_WAIT: Duration = Duration::from_secs(2);
-/// The stream's steps, one message a step, from `pai-thought` (contract 0.33).
-pub const THOUGHT_STEP: &str = "thought/step";
 /// The newest verdicts kept, by line, for a talk that answers a line.
 const VERDICTS_KEPT: usize = 32;
 /// A step's talk is worded and begun within this or not at all: words for
@@ -174,8 +172,15 @@ pub fn run_on(
     // voice's outcome of those words (caused by the decision) is matched.
     let mut minds = bus.subscribe("mind/decision", "policy_choice")?;
     // The stream's steps, and whether each line was for the lamp.
-    let mut thought = bus.subscribe(THOUGHT_STEP, "policy_choice")?;
-    let mut verdicts = bus.subscribe(pai_msgs::CallVerdict::TOPIC, "policy_choice")?;
+    // Each from its one writer, as the kernel names it: a step or a verdict
+    // from any other unit is never carried out.
+    let mut thought = steps_reader(bus)?;
+    let mut verdicts = bus.subscribe_from(
+        pai_msgs::CallVerdict::TOPIC,
+        "policy_choice",
+        pai_msgs::CallVerdict::TYPE,
+        pai_msgs::CallVerdict::WRITERS,
+    )?;
     let mut lines = std::collections::VecDeque::<(String, bool)>::new();
     let mut decisions = bus.publisher_declared(
         ChoiceDecision::TOPIC,
@@ -331,10 +336,14 @@ pub fn run_on(
             }
         }
         while let Ok(Some(message)) = thought.recv(Duration::ZERO) {
-            let step = match serde_json::from_slice::<crate::steps::Step>(&message.payload) {
-                Ok(step) => step,
+            let step = match message.parse::<pai_msgs::ThoughtStep>() {
+                Ok(step) if step.check().is_ok() => step,
+                Ok(_) => {
+                    note("thought/step: a step out of its bounds, passed over".into());
+                    continue;
+                }
                 Err(error) => {
-                    note(format!("{THOUGHT_STEP} not read: {error}"));
+                    note(format!("thought/step not read: {error}"));
                     continue;
                 }
             };
@@ -451,6 +460,17 @@ fn newest<T: serde::de::DeserializeOwned>(
         }
     }
     newest
+}
+
+/// The stream's steps, from `pai-thought` alone (`ThoughtStep::WRITERS`).
+fn steps_reader(bus: &Bus) -> io::Result<Subscriber> {
+    use pai_msgs::ThoughtStep;
+    bus.subscribe_from(
+        ThoughtStep::TOPIC,
+        "policy_choice",
+        ThoughtStep::TYPE,
+        ThoughtStep::WRITERS,
+    )
 }
 
 /// A step's claim: the lamp's own act, at `skill`, on the host's clock as
@@ -796,6 +816,98 @@ pub fn call_id() -> String {
     static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     format!("choice-{}-{n}", start_tag())
+}
+
+#[cfg(test)]
+mod step_writers {
+    use super::*;
+    use pai_msgs::ThoughtStep;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    /// The choice takes a step from `pai-thought` alone and a verdict from
+    /// `pai-call` alone, by the kernel's names: a step another unit writes on
+    /// `thought/step` is never read, so none of its actions is carried out.
+    #[test]
+    fn a_step_from_another_unit_is_never_carried_out() {
+        assert_eq!(
+            ThoughtStep::WRITERS,
+            &[pai_bus::Writer::new("pai-thought.service", "root")]
+        );
+        assert_eq!(
+            pai_msgs::CallVerdict::WRITERS,
+            &[pai_bus::Writer::new("pai-call.service", "pai")]
+        );
+        let root = std::path::PathBuf::from(format!("/tmp/lpw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root)
+            .unwrap()
+            .rescan_every(Duration::from_millis(5));
+        let as_thought = Arc::new(AtomicBool::new(false));
+        let naming = Arc::clone(&as_thought);
+        // The reader `run_on` opens, its senders named as a test may name them.
+        let mut reader = bus
+            .subscribe_from_naming(
+                ThoughtStep::TOPIC,
+                "policy_choice",
+                ThoughtStep::TYPE,
+                ThoughtStep::WRITERS,
+                Box::new(move |_| {
+                    let unit = if naming.load(Ordering::Acquire) {
+                        "pai-thought.service"
+                    } else {
+                        "pai-skills.service"
+                    };
+                    Some(pai_bus::caller::Caller {
+                        pid: std::process::id(),
+                        uid: 0,
+                        unit: Some(unit.to_owned()),
+                    })
+                }),
+            )
+            .unwrap();
+        let mut writer = bus
+            .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), "thought")
+            .unwrap();
+        let step = |id: &str| ThoughtStep {
+            id: id.into(),
+            at_us: 1,
+            cause: pai_msgs::StepCause::Change,
+            cause_id: None,
+            answers: pai_msgs::StepAnswers::default(),
+            actions: serde_json::from_value(json!([{"kind": "body", "what": "nod"}])).unwrap(),
+        };
+        writer
+            .publish_json(pai_ipc::monotonic_us(), &step("forged"))
+            .unwrap();
+        assert!(
+            reader.recv(Duration::from_millis(500)).unwrap().is_none(),
+            "a step from pai-skills was read"
+        );
+        as_thought.store(true, Ordering::Release);
+        writer
+            .publish_json(pai_ipc::monotonic_us(), &step("real"))
+            .unwrap();
+        let read = reader
+            .recv(Duration::from_millis(500))
+            .unwrap()
+            .expect("pai-thought's step");
+        let read = read.parse::<ThoughtStep>().unwrap();
+        assert_eq!(read.id, "real");
+        let mut steps = crate::steps::Steps::new();
+        let gate = crate::steps::Gate {
+            senses_open: Some(true),
+            hold: Some(pai_msgs::GateHold {
+                scopes: vec![],
+                why: None,
+            }),
+        };
+        assert_eq!(steps.step(&read, &gate, &|_| false, 0).len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
 
 #[cfg(test)]

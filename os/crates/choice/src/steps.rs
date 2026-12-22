@@ -20,8 +20,7 @@
 //! (`ActFor::Own`), so a `gate/hold` of its output holds it, and words wait
 //! while `gate/senses` is shut, unheard or stale. This module only decides:
 //! the bus is [`crate::run`]'s.
-use pai_msgs::{ActFor, GateHold, Output};
-use serde::Deserialize;
+use pai_msgs::{ActFor, ActionKind, GateHold, Output, StepAction, ThoughtStep};
 use serde_json::{Map, Value};
 
 /// How long an act holds its output with no outcome: its claim's length. An
@@ -31,22 +30,22 @@ pub const HOLDS_US: u64 = 10_000_000;
 /// running on, and the rest are passed over.
 pub const MOST_ACTS: usize = 6;
 
-/// One action of a step, as the stream writes it.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Action {
-    pub kind: String,
-    #[serde(default)]
-    pub what: String,
-    #[serde(default)]
-    pub args: Value,
+/// A kind's name, as the step writes it and the journal says it.
+fn kind_name(kind: ActionKind) -> &'static str {
+    match kind {
+        ActionKind::Body => "body",
+        ActionKind::Light => "light",
+        ActionKind::Skill => "skill",
+        ActionKind::Talk => "talk",
+        ActionKind::Task => "task",
+        ActionKind::Note => "note",
+        ActionKind::Intention => "intention",
+    }
 }
 
-/// One step of the stream: its id and its actions, the parts the choice uses.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Step {
-    pub id: String,
-    #[serde(default)]
-    pub actions: Vec<Action>,
+/// An action's settings as one object, as its actor's ask takes them.
+fn args_of(action: &StepAction) -> Value {
+    Value::Object(action.args.clone().into_iter().collect())
 }
 
 /// An ask for one actor, with its id (`<step>-<n>`) and its cause (the step).
@@ -75,7 +74,7 @@ pub enum Ask {
         id: String,
         cause: String,
         what: String,
-        /// The person's line it answers (`args.answers`), if any.
+        /// The person's line it answers (the action's `answers`), if any.
         answers: Option<String>,
     },
     Task {
@@ -105,7 +104,7 @@ pub enum Taken {
     /// Asked of its actor.
     Asked(Ask),
     /// Passed over, with a short code: `busy`, `held`, `shut`, `not_for_lamp`,
-    /// `not_ours`, `unknown`, `empty` or `too_many`.
+    /// `not_ours`, `empty`, `too_long` or `too_many`.
     Passed { kind: String, why: &'static str },
 }
 
@@ -155,11 +154,11 @@ impl Steps {
 
     /// One step at `now_us`, under `gate`. `for_lamp` says whether a line was
     /// for the lamp (`pai-call`'s verdict, by the line's id): a `talk` that
-    /// answers a person's line (`args.answers`) goes only then. A step
+    /// answers a person's line (its `answers`) goes only then. A step
     /// already taken (the stream says it again) asks nothing.
     pub fn step(
         &mut self,
-        step: &Step,
+        step: &ThoughtStep,
         gate: &Gate,
         for_lamp: &dyn Fn(&str) -> bool,
         now_us: u64,
@@ -170,7 +169,7 @@ impl Steps {
         self.last_step = Some(step.id.clone());
         let mut taken = Vec::new();
         for (n, action) in step.actions.iter().enumerate() {
-            let kind = action.kind.as_str();
+            let kind = kind_name(action.kind);
             let passed = |why| Taken::Passed {
                 kind: kind.to_owned(),
                 why,
@@ -200,8 +199,8 @@ impl Steps {
                 }
             }
             if kind == "talk"
-                && let Some(line) = action.args.get("answers").filter(|line| !line.is_null())
-                && !line.as_str().is_some_and(for_lamp)
+                && let Some(line) = &action.answers
+                && !for_lamp(line)
             {
                 taken.push(passed("not_for_lamp"));
                 continue;
@@ -231,7 +230,7 @@ impl Steps {
                     id,
                     cause,
                     skill: what.to_owned(),
-                    args: action.args.clone(),
+                    args: args_of(action),
                 }),
                 "talk" if !what.is_empty() => {
                     if what.chars().count() > pai_msgs::MindTalk::WHAT_MOST {
@@ -242,21 +241,17 @@ impl Steps {
                         id,
                         cause,
                         what: what.to_owned(),
-                        answers: action.args["answers"].as_str().map(str::to_owned),
+                        answers: action.answers.clone(),
                     })
                 }
                 "task" if !what.is_empty() => Some(Ask::Task {
                     id,
                     cause,
                     what: what.to_owned(),
-                    args: action.args.clone(),
+                    args: args_of(action),
                 }),
-                "body" | "talk" | "skill" | "task" => {
-                    taken.push(passed("empty"));
-                    continue;
-                }
                 _ => {
-                    taken.push(passed("unknown"));
+                    taken.push(passed("empty"));
                     continue;
                 }
             };
@@ -306,7 +301,7 @@ impl Steps {
     /// [`pai_msgs::Light::COLOURS`], at `args.level` (1 to
     /// [`pai_msgs::Light::BRIGHTEST`]) or [`LEVEL`]. None for anything else:
     /// the ring would refuse it.
-    fn light_of(&mut self, action: &Action) -> Option<(Map<String, Value>, bool)> {
+    fn light_of(&mut self, action: &StepAction) -> Option<(Map<String, Value>, bool)> {
         let what = action.what.trim().to_ascii_lowercase();
         let (colour, level) = self.shown.clone().unwrap_or(("warm".into(), LEVEL));
         let brightest = pai_msgs::Light::BRIGHTEST;
@@ -361,8 +356,15 @@ mod tests {
         line == "line-7"
     }
 
-    fn step(id: &str, actions: Value) -> Step {
-        serde_json::from_value(json!({"id": id, "actions": actions})).unwrap()
+    fn step(id: &str, actions: Value) -> ThoughtStep {
+        ThoughtStep {
+            id: id.into(),
+            at_us: 0,
+            cause: pai_msgs::StepCause::Clock,
+            cause_id: None,
+            answers: pai_msgs::StepAnswers::default(),
+            actions: serde_json::from_value(actions).unwrap(),
+        }
     }
 
     fn asked(taken: &[Taken]) -> Vec<&Ask> {
@@ -508,8 +510,7 @@ mod tests {
     /// the lamp; the stream's own talk goes on its own.
     #[test]
     fn a_talk_answering_a_line_needs_it_for_the_lamp() {
-        let answering =
-            json!([{"kind": "talk", "what": "answer her", "args": {"answers": "line-7"}}]);
+        let answering = json!([{"kind": "talk", "what": "answer her", "answers": "line-7"}]);
         let taken = Steps::new().step(&step("t1", answering.clone()), &open(), &no, 0);
         assert_eq!(passed(&taken), vec![("talk", "not_for_lamp")]);
         let taken = Steps::new().step(&step("t2", answering), &open(), &yes, 0);
@@ -533,8 +534,7 @@ mod tests {
             "r2",
             json!([
                 {"kind": "talk", "what": "  "},
-                {"kind": "dance", "what": "x"},
-                {"kind": "light"},
+                {"kind": "light", "what": ""},
                 {"kind": "light", "what": "mauve"},
                 {"kind": "light", "what": "blue", "args": {"level": 9}},
             ]),
@@ -543,7 +543,6 @@ mod tests {
             passed(&steps.step(&odd, &open(), &no, 20)),
             vec![
                 ("talk", "empty"),
-                ("dance", "unknown"),
                 ("light", "empty"),
                 ("light", "empty"),
                 ("light", "empty"),
