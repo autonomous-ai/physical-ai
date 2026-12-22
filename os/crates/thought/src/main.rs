@@ -225,6 +225,19 @@ fn run(args: Args) -> Result<(), String> {
             file.display()
         );
     }
+    // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
+    // manners and the record. None is an opening without them.
+    let day = pai_thought::day::ask(&bus, SOURCE, &mut |line| eprintln!("pai-thought: {line}"));
+    let opening = pai_thought::day::with_day(&opening, day.told().as_deref());
+    eprintln!(
+        "pai-thought: the opening holds the person's page: {}; yesterday's page: {}",
+        if day.person.trim().is_empty() {
+            "no"
+        } else {
+            "yes"
+        },
+        day.yesterday.as_ref().map_or("no", |(day, _)| day.as_str()),
+    );
     let subscribe = |topic: &str, kind: &str| {
         bus.subscribe_typed(topic, SOURCE, kind)
             .map_err(|error| format!("{topic}: {error}"))
