@@ -41,6 +41,8 @@
 //!   (`body/joint_states`, `body/limits`), at the virtual body's measured
 //!   counts (`servo::FC4B`), for a scene played without the real body: from
 //!   then on, its pose with each look. No pose is said before the first.
+//!   A scene with neither word passes on the real `pai-body`'s pose and
+//!   limits, stamped with the scene's clock.
 //! - `slide open`, `slide closed`: the lamp's privacy slide, moved. The
 //!   player only leaves the word beside the clock ([`Clock::slide`]); the
 //!   virtual lamp's stand-in voice (`voice/privacy`) and `controls/state`
@@ -68,7 +70,7 @@
 //! [`LOOK_EVERY`] (faces and, while someone is in view, `eyes/near`),
 //! `room/presence` and `room/activity` once a second and at once when they
 //! change. Played as fast as it can go, ten minutes take a few seconds.
-use pai_bus::{Bus, Publisher};
+use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
     Activity, BodyLimits, Called, CalledWhy, EyesNear, Face, Faces, JointLimits, JointState,
     MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, NameHeard, OwnVoiceEvidence,
@@ -468,6 +470,77 @@ fn body_publishers(bus: &Bus) -> io::Result<(Publisher, Publisher)> {
     ))
 }
 
+/// The real `pai-body` beside the scene: its pose and limits passed on, stamped with the scene's clock. It says them on the
+/// host's clock, which `pai-posture` leaves on a scene (a scene's own `lamp stands` must not mix with the real servos'), so
+/// a scene that says nothing of the body has no posture without this. Never made for a scene with a `lamp` word.
+struct RealBody {
+    joints: Subscriber,
+    limits: Subscriber,
+    newest_limits: Option<BodyLimits>,
+    limits_said: Option<u64>,
+}
+
+impl RealBody {
+    /// Reads `host`, the lamp's bus on the host's clock.
+    fn on(host: &Bus) -> io::Result<Self> {
+        let limits = host.subscribe_typed(BodyLimits::TOPIC, "scene", BodyLimits::TYPE)?;
+        Ok(Self {
+            joints: host.subscribe_typed(JointState::TOPIC, "scene", JointState::TYPE)?,
+            limits,
+            // Said every ten seconds: the kept one, so the first look has it.
+            newest_limits: host
+                .latest(BodyLimits::TOPIC)?
+                .filter(Self::its_own)
+                .and_then(|message| message.parse().ok()),
+            limits_said: None,
+        })
+    }
+
+    /// Whether the real body said it, not a scene.
+    fn its_own(message: &pai_bus::Message) -> bool {
+        message.header.clock.as_deref() != Some(BOOT_ID)
+    }
+
+    /// The newest of what waits on `from`, passing over what a scene said.
+    fn newest<T: serde::de::DeserializeOwned>(from: &mut Subscriber) -> Option<T> {
+        let mut newest = None;
+        // The body says 50 a second: far more than wait between two looks.
+        for _ in 0..1_000 {
+            match from.recv(Duration::ZERO) {
+                Ok(Some(message)) if Self::its_own(&message) => newest = message.parse().ok(),
+                Ok(Some(_)) => {}
+                Ok(None) | Err(_) => break,
+            }
+        }
+        newest
+    }
+
+    /// Passes on what the body said since the last look. A body that says nothing is passed on as silence.
+    fn pass_on(
+        &mut self,
+        now_us: u64,
+        (joints, limits): &mut (Publisher, Publisher),
+    ) -> io::Result<()> {
+        if let Some(newest) = Self::newest(&mut self.limits) {
+            self.newest_limits = Some(newest);
+            self.limits_said = None;
+        }
+        let Some(pose) = Self::newest::<JointState>(&mut self.joints) else {
+            return Ok(());
+        };
+        if let Some(said) = &self.newest_limits
+            && self
+                .limits_said
+                .is_none_or(|at| now_us.saturating_sub(at) >= LIMITS_EVERY.as_micros() as u64)
+        {
+            limits.publish_json(now_us, said)?;
+            self.limits_said = Some(now_us);
+        }
+        joints.publish_json(now_us, &pose)?;
+        Ok(())
+    }
+}
+
 /// How long the CLI waits, in real time, between declaring every topic and
 /// the first look: what a recorder that finds topics as they come needs.
 pub const WARMUP: Duration = Duration::from_secs(2);
@@ -612,6 +685,9 @@ pub struct Options {
     /// The bus root `pai-schedule` serves on, asked on real time for a
     /// `remind`; none, and a `remind` fails the scene.
     pub schedule_root: Option<PathBuf>,
+    /// The lamp's bus on the host's clock, for a scene with no `lamp` word: the real body's pose is passed on in the
+    /// scene's time ([`RealBody`]). None, and nothing says the body.
+    pub real_body: Option<Bus>,
 }
 
 /// How long the mind has to take or refuse a line, in real time: the
@@ -733,6 +809,13 @@ pub fn play_with(
     {
         out.body = Some(body_publishers(bus)?);
     }
+    let mut real_body = match &options.real_body {
+        Some(host) if out.body.is_none() => {
+            out.body = Some(body_publishers(bus)?);
+            Some(RealBody::on(host)?)
+        }
+        _ => None,
+    };
     std::thread::sleep(warmup);
     let start_us = clock.read()?.monotonic_us;
     let length = events
@@ -944,6 +1027,9 @@ pub fn play_with(
                 limits_said = Some(now_us);
             }
         }
+        if let (Some(real), Some(body)) = (real_body.as_mut(), out.body.as_mut()) {
+            real.pass_on(now_us, body)?;
+        }
         // Presence, once a second and at once when it changes, as `people.rs` says it.
         let last = person.last_us.map(|at| (at, SeenBy::Face));
         let presence = crate::people::presence_at(now_us, start_us, last);
@@ -1134,6 +1220,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
         warmup: WARMUP,
         mind: mind.then(|| Bus::new(&root)).transpose()?,
         schedule_root: Some(root.clone()),
+        real_body: Some(Bus::new(&root)?),
     };
     play_with(&events, &clock, &bus, &options, |at| {
         // At most `speed` times real time: a recorder reading every topic
@@ -1619,6 +1706,56 @@ mod tests {
         );
         assert!(arm.min <= arm.folded.unwrap() && arm.stand.unwrap() <= arm.max);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The real body's pose and limits, said on the host's clock, are said again on the scene's: only by a scene with no
+    /// `lamp` word of its own, and never a scene's own word taken for the body's.
+    #[test]
+    fn the_real_bodys_pose_is_passed_on_in_the_scenes_time_unless_the_scene_says_the_body() {
+        for (scene, passed_on) in [
+            ("0 arrive\n0:02 end\n", true),
+            ("0 lamp folds\n0:02 end\n", false),
+        ] {
+            let dir = folder(if passed_on { "real-body" } else { "said-body" });
+            let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+            let bus = clock.bus(&dir.join("bus")).unwrap();
+            let host = Bus::new(dir.join("bus")).unwrap();
+            let (mut joints, mut said_limits) = body_publishers(&host).unwrap();
+            said_limits
+                .publish_json(pai_ipc::monotonic_us(), &limits())
+                .unwrap();
+            let mut poses = bus
+                .subscribe_typed(JointState::TOPIC, "test", JointState::TYPE)
+                .unwrap();
+            let mut heard_limits = bus
+                .subscribe_typed(BodyLimits::TOPIC, "test", BodyLimits::TYPE)
+                .unwrap();
+            let options = Options {
+                real_body: Some(host),
+                ..Options::default()
+            };
+            play_with(&parse(scene).unwrap(), &clock, &bus, &options, |_| {
+                joints
+                    .publish_json(pai_ipc::monotonic_us(), &pose(true))
+                    .unwrap();
+                true
+            })
+            .unwrap();
+            let on_the_scene = |from: &mut Subscriber| {
+                std::iter::from_fn(|| from.recv(Duration::ZERO).unwrap())
+                    .filter(|message| message.header.clock.as_deref() == Some(BOOT_ID))
+                    .collect::<Vec<_>>()
+            };
+            let poses = on_the_scene(&mut poses);
+            let stands = |message: &pai_bus::Message| {
+                message.parse::<JointState>().unwrap().position == pose(true).position
+            };
+            assert!(poses.len() >= 8, "{} poses", poses.len());
+            assert!(poses.iter().all(|pose| stands(pose) == passed_on));
+            assert!(poses.iter().all(|pose| pose.header.at_us <= 3_000_000));
+            assert_eq!(on_the_scene(&mut heard_limits).len(), 1);
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]

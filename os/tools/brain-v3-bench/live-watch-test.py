@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import tempfile
+import time
 import unittest
 import unittest.mock
 
@@ -121,6 +122,20 @@ class Flags(unittest.TestCase):
         self.assertTrue(any(f.startswith("a stuck rhythm: clock steps every 10.0 s") for f in found), found)
         alive = [(t, step("clock")) for t in (0, 7, 19, 26, 40, 48, 61, 75)]
         self.assertEqual(side.count(alive, [], [], [], 1800)["flags"], [])
+
+
+class Follow(unittest.TestCase):
+    def test_a_followed_command_is_read_as_it_writes_until_stopped(self):
+        lines = []
+        proc, reader = side.follow(["sh", "-c", "echo 'pai-thought: step a: clock, 0 actions, 900 ms'; echo two; exec sleep 30"], lines)
+        deadline = time.time() + 5
+        while len(lines) < 2 and time.time() < deadline:
+            time.sleep(0.05)
+        proc.terminate()
+        proc.wait()
+        reader.join(timeout=5)
+        self.assertEqual(lines, ["pai-thought: step a: clock, 0 actions, 900 ms", "two"])
+        self.assertEqual(side.count([], [], [], lines, 60)["step_ms"]["n"], 1)
 
 
 class Runs(unittest.TestCase):
