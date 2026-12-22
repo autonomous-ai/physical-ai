@@ -78,13 +78,19 @@ pub struct BusSenses {
     briefs: Mutex<(Option<Client>, Briefs)>,
     /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
     verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
-    /// `thought/step`, read as a line is answered, and the newest step's awareness with when it
-    /// came.
+    /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
+    /// step began.
     steps: Mutex<(Option<pai_bus::Subscriber>, Option<Aware>)>,
 }
 
-/// The stream's newest awareness, with when it came.
-type Aware = (std::time::Instant, String);
+/// The stream's newest awareness, with its step's `at_us` (the host's monotonic clock).
+type Aware = (u64, String);
+
+/// Whether a step that began at `at_us` is still current at `now_us`, both on the host's monotonic
+/// clock: younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
+pub fn fresh(at_us: u64, now_us: u64) -> bool {
+    u128::from(now_us.saturating_sub(at_us)) < AWARE_FRESH.as_micros()
+}
 
 /// `thought/step`, from its one writer (`pai-thought.service`), checked by the kernel on a lamp.
 #[cfg(target_os = "linux")]
@@ -306,20 +312,21 @@ impl Senses for BusSenses {
         if let Some(subscriber) = subscriber {
             while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
                 // Held to the contract's checks, as every step a reader takes.
-                if let Some(aware) = message
+                if let Some(step) = message
                     .parse::<pai_msgs::ThoughtStep>()
                     .ok()
                     .filter(|step| step.check().is_ok())
-                    .as_ref()
-                    .and_then(crate::awareness)
+                    && let Some(aware) = crate::awareness(&step)
                 {
-                    *newest = Some((std::time::Instant::now(), aware));
+                    *newest = Some((step.at_us, aware));
                 }
             }
         }
+        // Aged by the step's own time, not by when it was read: steps are read only as a line is
+        // answered, so one from before a quiet spell is read late (Reviewer 4 on #12365).
         newest
             .as_ref()
-            .filter(|(came, _)| came.elapsed() < AWARE_FRESH)
+            .filter(|(at_us, _)| fresh(*at_us, pai_bus::monotonic_us()))
             .map(|(_, aware)| aware.clone())
     }
 

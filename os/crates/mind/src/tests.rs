@@ -837,7 +837,6 @@ fn the_settings_name_the_voices_fast_model() {
     }
 }
 
-/// A bus of its own under a short path: a socket's path must fit a Unix socket address.
 /// A step published as an event (kept nowhere) still reaches the talker: the mind subscribes
 /// from the start and keeps the newest step's awareness.
 #[test]
@@ -863,8 +862,17 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     refused["at_us"] = json!(0);
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
     assert_eq!(senses.aware().as_deref(), Some("Dee is back at the desk."));
+    // A step from before a quiet spell, read only now, is aged by its own time: not current.
+    let long_ago = pai_bus::monotonic_us().saturating_sub(20 * 60 * 1_000_000);
+    out.publish_json(
+        pai_bus::monotonic_us(),
+        &step_at("Morning light.", long_ago),
+    )
+    .unwrap();
+    assert_eq!(senses.aware(), None);
 }
 
+/// A bus of its own under a short path: a socket's path must fit a Unix socket address.
 fn bus_root() -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix("pmd")
@@ -1490,7 +1498,12 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
 
 /// A step as the contract has it (0.33), with this awareness.
 fn step_aware(aware: &str) -> Value {
-    json!({"id": "t-7f3a.12", "at_us": 41_000_000, "cause": "clock",
+    step_at(aware, pai_bus::monotonic_us())
+}
+
+/// [`step_aware`], begun at `at_us` on the host's monotonic clock.
+fn step_at(aware: &str, at_us: u64) -> Value {
+    json!({"id": "t-7f3a.12", "at_us": at_us, "cause": "clock",
         "answers": {"seeing": "A cup on the desk.", "listening": "", "people": "One person, near.",
             "mood": "Calm.", "awareness": aware, "thought": "", "habits": "", "selection": "",
             "learning": ""},
@@ -5334,8 +5347,11 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
             decision.cause_id.as_str(),
             decision.said
         ),
-        ("step", "s-7-1", true)
+        ("moment", "s-7-1", true)
     );
+    // Published as the contract has it, as every decision is.
+    let published = bus_door::contract(&decision).unwrap();
+    assert_eq!(published.cause, pai_msgs::MindCause::Moment);
     assert_eq!(kept.all(), [decision]);
     // Said once: asked again by the same id, nothing is said and it is answered taken.
     let (tx, rx) = std::sync::mpsc::channel();
@@ -5386,6 +5402,10 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
         (decision.cause.as_str(), decision.cause_id.as_str()),
         ("line", "h-18d2a.1f3-7")
     );
+    assert_eq!(
+        bus_door::contract(&decision).unwrap().cause,
+        pai_msgs::MindCause::Line
+    );
 }
 
 /// A `talk` names the line it answers by id only: its words are read from the lines the mind heard
@@ -5410,4 +5430,14 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     let unheard = mind.talk_of(&talk("h-9.9-9"));
     assert_eq!(unheard.answers.as_ref().unwrap().words, "");
     assert!(moment::talk_ask(&unheard).ends_with("It answers what the person just said to you."));
+}
+
+#[test]
+fn a_steps_awareness_is_current_by_its_own_time() {
+    let minute = 60 * 1_000_000;
+    let now = 100 * minute;
+    assert!(bus_door::fresh(now - minute + 1, now));
+    assert!(!bus_door::fresh(now - minute, now));
+    assert!(!bus_door::fresh(now - 20 * minute, now));
+    assert!(bus_door::fresh(now + 5, now), "stamped ahead: current");
 }

@@ -324,7 +324,7 @@ impl Mind {
     /// character, knowing what the stream is aware of, and said as a moment's words are: begun
     /// inside the deadline or never, a `talk` said at most once by its id, and answered taken by
     /// that id. With `answers` it is the answer to that person's line, and its decision names the
-    /// line; without, the lamp's own line, and its decision names the step's action.
+    /// line; without, the lamp's own line, a moment's decision named by the step's action.
     pub async fn talk_by(
         &self,
         talk: Talk,
@@ -338,9 +338,11 @@ impl Mind {
                 && self.moments.load(Ordering::SeqCst) == mine
         };
         let id = new_id("d");
+        // A `mind/moment` ask: the lamp's own line is a moment's decision, named by the talk's id
+        // (the contract's causes are `line`, `moment` and `repair`; another is never published).
         let (cause, cause_id) = match &talk.answers {
             Some(answers) => ("line", answers.line.clone()),
-            None => ("step", talk.id.clone()),
+            None => ("moment", talk.id.clone()),
         };
         let decide = |said: bool, quiet: Option<&str>| Decision {
             id: id.clone(),
