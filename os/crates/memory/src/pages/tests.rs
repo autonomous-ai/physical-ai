@@ -1,5 +1,21 @@
 use super::*;
-use serde_json::json;
+use serde_json::{Value, json};
+
+/// A step of the stream with these actions, as `pai-thought` writes one.
+fn step(actions: Value) -> ThoughtStep {
+    serde_json::from_value(json!({
+        "id": "s-1",
+        "at_us": 1,
+        "cause": "clock",
+        "answers": {
+            "seeing": "", "listening": "Mai: the interview is Friday", "people": "",
+            "mood": "", "awareness": "", "thought": "she seems tired", "habits": "",
+            "selection": "", "learning": ""
+        },
+        "actions": actions,
+    }))
+    .unwrap()
+}
 use std::os::unix::fs::PermissionsExt;
 
 /// A directory of this test's own, removed when the test ends.
@@ -185,20 +201,16 @@ fn a_forget_of_everything_takes_every_page() {
 
 #[test]
 fn only_a_steps_note_actions_are_taken_and_each_becomes_one_short_line() {
-    let step = json!({
-        "id": "s-1",
-        "answers": {"thought": "she seems tired", "listening": "Mai: the interview is Friday"},
-        "actions": [
-            {"kind": "body", "what": "lean", "args": {}},
-            {"kind": "note", "what": "Mai's interview is on Friday"},
-            {"kind": "note", "what": "tea", "args": {"text": "she drinks it without sugar"}},
-            {"kind": "note", "what": "", "args": {"text": "the window was open"}},
-            {"kind": "note", "what": "  "},
-            {"kind": "voice", "what": "Morning!"},
-            {"kind": "note", "what": "x".repeat(MOST_NOTE_CHARS + 50)},
-        ]
-    });
-    let notes = notes(&step);
+    let one = step(json!([
+        {"kind": "body", "what": "lean", "args": {}},
+        {"kind": "note", "what": "Mai's interview is on Friday"},
+        {"kind": "note", "what": "tea", "args": {"text": "she drinks it without sugar"}},
+        {"kind": "note", "what": "", "args": {"text": "the window was open"}},
+        {"kind": "note", "what": "  "},
+        {"kind": "talk", "what": "greet her"},
+        {"kind": "note", "what": "x".repeat(MOST_NOTE_CHARS + 50)},
+    ]));
+    let notes = notes(&one);
     assert_eq!(
         notes[..3],
         [
@@ -209,11 +221,14 @@ fn only_a_steps_note_actions_are_taken_and_each_becomes_one_short_line() {
     );
     assert_eq!(notes.len(), 4);
     assert_eq!(notes[3].chars().count(), MOST_NOTE_CHARS);
-    let many = json!({"actions": (0..20).map(|i| json!({"kind": "note", "what": format!("n{i}")})).collect::<Vec<_>>()});
+    // The contract holds a step to 8 actions; the cap holds without it.
+    let many = step(json!(
+        (0..20)
+            .map(|i| json!({"kind": "note", "what": format!("n{i}")}))
+            .collect::<Vec<_>>()
+    ));
     assert_eq!(super::notes(&many).len(), MOST_NOTES_A_STEP);
-    for nothing in [json!({}), json!({"actions": "note"}), json!([1, 2])] {
-        assert!(super::notes(&nothing).is_empty(), "{nothing}");
-    }
+    assert!(super::notes(&step(json!([]))).is_empty());
 }
 
 #[test]
@@ -239,13 +254,13 @@ fn a_published_steps_note_reaches_todays_page() {
     let handle = watch(&bus_root, Arc::clone(&pages), Arc::clone(&stop), |_| {}).unwrap();
     let bus = Bus::new(&bus_root).unwrap();
     let mut out = bus
-        .publisher(STEP, pai_bus::Kind::Event, "thought")
+        .publisher_declared(STEP, &ThoughtStep::declaration(), "thought")
         .unwrap();
     let today = scratch
         .0
         .join("Pages/days")
         .join(format!("{}.md", pages.day_name(now_unix_ms())));
-    let step = json!({"id": "s-9", "actions": [{"kind": "note", "what": "a step's note"}]});
+    let step = step(json!([{"kind": "note", "what": "a step's note"}]));
     let mut found = String::new();
     for _ in 0..200 {
         let _ = out.publish_json(1, &step);
