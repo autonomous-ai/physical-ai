@@ -306,6 +306,7 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
         let pages = local(arguments)
             .and_then(|local| {
                 pai_memory::pages::Pages::open(&arguments.dir, local, arguments.keep_days)
+                    .map(|pages| pages.owner_file(arguments.owner_file.clone()))
             })
             .and_then(|pages| server.keeping_pages(root, pages, log));
         if pages.is_err() {
