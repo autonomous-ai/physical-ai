@@ -440,6 +440,7 @@ topic, F2 of #10152's plan) that this one does not provide.
 | `consent/state` | `pai-voice.service` as root | pai-eyes (`eyes_consent`), pai-ears (`ears_consent`), pai-seen (`seen_consent`), pai-skills (`skills_consent`) and pai-cloud (`cloud_consent`, with `PAI_SEEN_MORE_DOINGS=on`, #10709), each through `pai_msgs::ConsentFollow` |
 | `body/gaze_command` | pai-attention (the head's aim, after each look), pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
 | `body/mood_command` | pai-voice as `root`, pai-skills or pai-bridge as `pai` | pai-body (`crates/body/src/targets.rs`) |
+| `body/request` | declared `pai_msgs/BodyRequest`, an event (`pai_msgs::body_command::request`, listed by `declaration_of`), the mood socket's JSON; not checked at the bus: pai-body judges each sender itself ([below](#who-sent-a-message-bussubscribe_passing_callers)) by unit and user, as on its mood socket ([body.md](body.md), "Who may ask"). pai-skills as `pai` is its one publisher: a skill's gestures, moves and held moods, on a lamp (#10709, C8), on the mood socket while pai-body's own subscriber (`pai_body`) is not on the topic; pai-voice, pai-control and pai-bridge may send and send none on it yet | pai-body (`crates/body/src/bin/pai-body/intake.rs`, `senders.rs`) |
 | `humans/hands/wanted` | `pai-control.service` as `pai` | pai-eyes (`eyes_hands`, `crates/eyes/src/hands_look.rs`): no other process can make the eyes look for hands with nobody near; a standing "wanted" is said again every 10 s, so eyes that start later learn it within that |
 
 
@@ -450,7 +451,9 @@ its subscriber with `Bus::subscribe_passing_callers(topic, name)`. Its socket
 passes credentials as a writer-checked one does (from before its bind), and
 `Subscriber::recv_from` gives each message with its `Caller` (pid, uid and
 unit, as above): the same one way of naming a sender, with no writer list and
-no refusing. A subscriber made with `subscribe` or `subscribe_typed` gets
+no refusing. `Bus::subscribe_typed_passing_callers(topic, name, type_name)`
+is the same, expecting `type_name` as `subscribe_typed` does (pai-body's on
+`body/request`). A subscriber made with `subscribe` or `subscribe_typed` gets
 `None`. One made with a writer list (`subscribe_from`) passes credentials too,
 so its `recv_from` gives the `Caller` of each message it took (only listed
 writers' messages come through, and `None` only off Linux or for a kept value).

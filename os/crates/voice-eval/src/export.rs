@@ -732,6 +732,7 @@ const BUS_TOPICS: &[&str] = &[
     "body/move/reply",
     "body/move/request",
     "body/posture",
+    "body/request",
     "body/stand_asked",
     "body/unplug_request",
     "body/unplug_state",
