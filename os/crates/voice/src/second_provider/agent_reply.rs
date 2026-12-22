@@ -129,6 +129,17 @@ pub(super) async fn answer(
 pub(super) async fn say_kept(
     shared: &Shared,
     (request, of): (u64, u64),
+    answer: futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,
+) -> bool {
+    let said = say_kept_pieces(shared, (request, of), answer).await;
+    kept_round::said_done(shared, request);
+    said
+}
+
+/// [`say_kept`]'s pieces, as they come.
+async fn say_kept_pieces(
+    shared: &Shared,
+    (request, of): (u64, u64),
     mut answer: futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,
 ) -> bool {
     let most = crate::say::tts_cache::MOST_FRAMES as usize;

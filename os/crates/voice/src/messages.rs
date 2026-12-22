@@ -666,7 +666,6 @@ mod tests {
             key: key.into(),
             note: note.into(),
             until: None,
-            progress: None,
             finished: None,
             also: Vec::new(),
             short: None,

@@ -616,7 +616,7 @@ fn installed_directory() -> std::path::PathBuf {
     if let Some(here) = INSTALLED_HERE.with(|here| here.borrow().clone()) {
         return here;
     }
-    std::path::PathBuf::from(crate::skill_words::INSTALLED)
+    crate::skill_words::installed_folder()
 }
 
 #[cfg(test)]

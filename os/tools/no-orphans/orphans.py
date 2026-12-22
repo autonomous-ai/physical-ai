@@ -78,6 +78,7 @@ TOPIC_CALLS = {
     "subscribe_from_typed": ("read", 0),
     "subscribe_from_naming": ("read", 0),
     "subscribe_passing_callers": ("read", 0),
+    "subscribe_typed_passing_callers": ("read", 0),
     "latest": ("read", 0),
 }
 SERVICE_CALLS = {

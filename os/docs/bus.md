@@ -440,6 +440,7 @@ topic, F2 of #10152's plan) that this one does not provide.
 | `consent/state` | `pai-voice.service` as root | pai-eyes (`eyes_consent`), pai-ears (`ears_consent`), pai-seen (`seen_consent`), pai-skills (`skills_consent`) and pai-cloud (`cloud_consent`, with `PAI_SEEN_MORE_DOINGS=on`, #10709), each through `pai_msgs::ConsentFollow` |
 | `body/gaze_command` | pai-attention (the head's aim, after each look), pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
 | `body/mood_command` | pai-voice as `root`, pai-skills or pai-bridge as `pai` | pai-body (`crates/body/src/targets.rs`) |
+| `body/request` | declared `pai_msgs/BodyRequest`, an event (`pai_msgs::body_command::request`, listed by `declaration_of`), the mood socket's JSON; not checked at the bus: pai-body judges each sender itself ([below](#who-sent-a-message-bussubscribe_passing_callers)) by unit and user, as on its mood socket ([body.md](body.md), "Who may ask"). pai-skills as `pai` is its one publisher: a skill's gestures, moves and held moods, on a lamp (#10709, C8), on the mood socket while pai-body's own subscriber (`pai_body`) is not on the topic; pai-voice, pai-control and pai-bridge may send and send none on it yet | pai-body (`crates/body/src/bin/pai-body/intake.rs`, `senders.rs`) |
 | `humans/hands/wanted` | `pai-control.service` as `pai` | pai-eyes (`eyes_hands`, `crates/eyes/src/hands_look.rs`): no other process can make the eyes look for hands with nobody near; a standing "wanted" is said again every 10 s, so eyes that start later learn it within that |
 
 
@@ -450,7 +451,9 @@ its subscriber with `Bus::subscribe_passing_callers(topic, name)`. Its socket
 passes credentials as a writer-checked one does (from before its bind), and
 `Subscriber::recv_from` gives each message with its `Caller` (pid, uid and
 unit, as above): the same one way of naming a sender, with no writer list and
-no refusing. A subscriber made with `subscribe` or `subscribe_typed` gets
+no refusing. `Bus::subscribe_typed_passing_callers(topic, name, type_name)`
+is the same, expecting `type_name` as `subscribe_typed` does (pai-body's on
+`body/request`). A subscriber made with `subscribe` or `subscribe_typed` gets
 `None`. One made with a writer list (`subscribe_from`) passes credentials too,
 so its `recv_from` gives the `Caller` of each message it took (only listed
 writers' messages come through, and `None` only off Linux or for a kept value).
@@ -1305,6 +1308,7 @@ publisher is switched and off unless set. The task's number is the same one
 | `skills/tasks` | event, no period, no lifespan | `pai-tasks` (with `--progress`), `pai-skills` | `pai-peek`'s Tasks and Timeline (#7873): each skill's `do.task` run, its engine and end, and its answer held for its gate, then told or dropped ([msgs.md](msgs.md) `SkillTask`, [peek.md](peek.md)) |
 | `skills/holds` | latest, no period, no lifespan | `pai-skills`, at a change and every 30 s while a hold is kept (#10709; `holds.json` in its runtime folder before) | `pai-skills` itself at its start, to take back a long held trigger and the nudges' limits on the same boot; the voice, for a skill's snooze, rest and last run (`skill_about`). Said `"unknown": true` when the holds can't be kept ([msgs.md](msgs.md) `SkillHolds`, [skills.md](skills.md), "A hold kept across a restart") |
 | `skills/tools` | latest, no period, no lifespan | `pai-skills` with `--tools-dir`, once at its start (#10709) | The voice: the path of the skills' `tools.json`, read at each session and look (`tools::skills_catalog`); the file itself may be over the bus's cap ([msgs.md](msgs.md) `SkillTools`, [skills.md](skills.md), "Tools for the model") |
+| `skills/folder` | latest, no period, no lifespan | The manage helper (`pai-skills-manage@`, root) after each install, remove and request, for the product's folder alone, and lamp-update after each round, each only when the folder is not what the bus keeps (#10709; `pai_update::product_skills::say_folder`); `pai-skills say-folder` after a write by anything else (`deploy/sync-skills.sh`, a trial's copy). lamp-update's install says nothing: services stopped. Not writer-checked: the helper's template units can't be named (skills.md, "Not writer-checked") | `pai-skills`, which reads its folder again when the fingerprint said for its `--dir` changes, and looks at the folder itself while nothing is said or another folder is; the voice, for the skills folder it reads (`skill_words::installed_folder`): the product's whatever is said, a said path never read. The path and a fingerprint, never the files ([msgs.md](msgs.md) `SkillFolder`, [skills.md](skills.md), "The skills folder on the bus") |
 
 The [`SkillEvent` message](msgs.md#the-skills-contract) says one stage of a
 run: triggered, asked, answered (with whether it was allowed) and done,

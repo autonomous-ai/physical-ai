@@ -13,6 +13,7 @@ mod choice_standin;
 mod daily_engine;
 mod faq;
 mod felt_unsaid;
+mod folder_topic;
 mod format;
 mod group_day;
 mod holds;

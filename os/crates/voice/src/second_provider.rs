@@ -155,15 +155,6 @@ pub(crate) const WORDS_AFTER_CAP_NOTE: &str = "(For you to know: this request ma
 /// What the lamp says when that round has no words either: never silence
 /// after the person waited through every round.
 pub(crate) const UNFINISHED_LINE: &str = "Sorry, I couldn't finish that. Could you ask me again?";
-/// What the lamp says when a request ends at a set that was held, the
-/// hearing rule's or the Policy's, after a cancel of the same request took
-/// its old one away and nothing replaced it (the first builder's words on
-/// #9003): the person would otherwise be left with neither, and told
-/// nothing. A request ending at a held schedule call with nothing changed,
-/// or after a move, which set its one again, says nothing at all.
-pub(crate) const CANCELLED_NOT_SET_LINE: &str =
-    "I cancelled the old one, but didn't set the new one.";
-
 /// What a call is answered that can't run once an app the model started in
 /// the same round holds the turn (`start_app`, #7415): another app start, a
 /// skill made by voice, a sleep or a recording would speak over the app.
@@ -2470,6 +2461,9 @@ struct Shared {
     /// start, so a line with no words that cut it before it was heard says
     /// it in its place ([`kept_round::KeptAnswer`]).
     kept_answer: Mutex<Option<kept_round::KeptAnswer>>,
+    /// The kept answer being said in a later line's place
+    /// ([`kept_round::SaidInPlace`]).
+    kept_said: Mutex<Option<kept_round::SaidInPlace>>,
     /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
     send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
@@ -5444,6 +5438,7 @@ impl Engine {
                 in_flight: Mutex::new(None),
                 kept_round: Mutex::new(None),
                 kept_answer: Mutex::new(None),
+                kept_said: Mutex::new(None),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),
@@ -8226,8 +8221,7 @@ impl Engine {
     /// the Policy's gate, and a cancel or a move it lets run is held once a
     /// set of the request was held. A schedule call held so ends the request
     /// once its round's calls are answered: the model is asked nothing more,
-    /// and the lamp says nothing, or [`CANCELLED_NOT_SET_LINE`] when a cancel
-    /// of the request took its one away and nothing replaced it (#9003).
+    /// and the lamp says nothing (#9003).
     /// Before any turn only.
     pub fn holding_calls(mut self, hold: CallHold) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
@@ -13385,10 +13379,14 @@ async fn spoken(
         // of room sound; pass 29's "look", 250 dropping 249, held with
         // words: Scholes's P2-a on #12151). Only a line the voice answers
         // replaces it, and a stop or a never mind lets it go. A line with no
-        // words that has words on the way, or words heard before its final,
-        // is answered from them, and lets it go too.
+        // words that has words on the way (begun over the lamp's voice: a
+        // person may be trying to cut in) lets it go too. Words heard before
+        // a final that came back empty, and thrown away there (#6840), are
+        // no answer: the line is not answered, and says it (the main test
+        // lamp, 22 Dec 02:06: request 611's answer dropped by request 612,
+        // its words on the way thrown away, and the journal said nothing).
         let says_kept = if empty {
-            heeded.is_none() && on_the_way.is_none() && line_words.is_none()
+            heeded.is_none() && on_the_way.is_none()
         } else {
             !says_stop(&text)
         };
@@ -13404,8 +13402,13 @@ async fn spoken(
                 ),
                 Err(_) => {}
             }
-        } else if let Ok(mut kept) = shared.kept_answer.lock() {
-            kept.take_if(|kept| kept.request() < request);
+        } else if let Ok(mut kept) = shared.kept_answer.lock()
+            && let Some(kept) = kept.take_if(|kept| kept.request() < request)
+        {
+            eprintln!(
+                "pai-voice second: request {request}: request {}'s kept answer from the agent is let go: this line said stop, or had words on the way",
+                kept.request()
+            );
         }
         // A held agent turn neither runs a local tool nor replays a
         // previous request. Replaying could perform the same action twice.
@@ -21868,10 +21871,10 @@ async fn answer(
                 // Under the function the call named and under its skill's
                 // own name, which pai-services looks a run's send up by
                 // (#8475, the first builder's P2 on #8550).
-                let folders = crate::told_when_asked::SKILLS_FOLDERS.map(std::path::Path::new);
+                let folders = crate::told_when_asked::skills_folders();
                 if let Err(error) = crate::told_when_asked::keep_asked(
                     std::path::Path::new(crate::told_when_asked::SPOKEN_ASKS_FILE),
-                    &folders,
+                    &folders.each_ref().map(std::path::PathBuf::as_path),
                     &skill,
                     now_ms,
                 ) {
@@ -25222,10 +25225,8 @@ async fn answer(
                 })
                 .collect();
             // A schedule call the hearing rule held in this round, which ends
-            // the request after the round, and a set held in it by the rule
-            // (#9003).
+            // the request after the round (#9003).
             let mut hearing_held = false;
-            let mut set_held = false;
             // An app the model started in this round took the line
             // (`start_app`, #7415): the round's other calls still run, as
             // they were asked ("turn the volume down and start the coach",
@@ -25280,8 +25281,6 @@ async fn answer(
                         call.name
                     );
                 }
-                let schedule_set =
-                    crate::schedule_holds::SETS_TO_COME.contains(&call.name.as_str());
                 if judged.held() {
                     eprintln!(
                         "pai-voice second: request {request} asked for {}: held, {}",
@@ -25294,7 +25293,6 @@ async fn answer(
                     );
                     hearing_held |=
                         crate::schedule_holds::SCHEDULE_HELD.contains(&call.name.as_str());
-                    set_held |= schedule_set;
                     messages.push(Message::tool(
                         call.id.clone(),
                         crate::schedule_holds::held().to_string(),
@@ -26341,23 +26339,11 @@ async fn answer(
             // so no reply of its own can say the change was made, and with
             // nothing changed the lamp says nothing, as its held answer's
             // "Say nothing at all" always meant; the line may not have been
-            // the lamp's. A set held, by either, after a cancel of the
-            // request took its one away and nothing replaced it is said as
-            // it stands; after a move, which set its one again, nothing is
-            // missing (the first builder's rulings and Reviewer-three's P2
-            // on #9003).
+            // the lamp's (the first builder's rulings on #9003).
             // The model chose to leave the moment unsaid (#10683): no round
             // after this one.
             if stayed_quiet {
                 return moment::stayed_quiet(shared, request, round, queue.started).await;
-            }
-            if set_held && change.cancelled_unreplaced() {
-                eprintln!(
-                    "pai-voice second: request {request}: a set was held after a cancel of the same request took its one away, with nothing replacing it; the turn ends here with the line that says so"
-                );
-                return queue
-                    .push(shared.fixed(CANCELLED_NOT_SET_LINE).to_owned())
-                    .await;
             }
             if hearing_held {
                 eprintln!(
