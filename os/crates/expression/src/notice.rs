@@ -58,6 +58,19 @@ pub fn someone_in(message: &Message, now_us: u64) -> Option<bool> {
         .map(|said| said.someone)
 }
 
+/// A lift's own id, so the ring tells its one `robot/outcome` (`who: light`,
+/// `did` with how long it took, contract 0.23 and 0.28): the measure of the
+/// first second, on a lamp and on the virtual lamp alike. Unique across
+/// restarts: the boot's clock id, then the monotonic time it was asked at.
+fn ask_id(clock_id: &str, now_us: u64) -> String {
+    let boot: String = clock_id
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
+        .collect();
+    format!("notice-{boot}-{now_us}")
+}
+
 /// What the ring is asked, if anything, over the person's light.
 pub fn lifted(person: &Light) -> Option<Light> {
     if !person.on {
@@ -172,7 +185,7 @@ impl Notice {
                 pattern: None,
                 fade_ms: None,
                 pixels: None,
-                id: None,
+                id: Some(ask_id(clock_id, now_us)),
                 cause: None,
             },
         ))
@@ -259,6 +272,12 @@ mod tests {
         assert_eq!(ask.claim.until_us, 5 * S + ARRIVAL_US);
         assert_eq!(ask.claim.priority, Priority::Idle);
         assert_eq!(ask.claim.source, SOURCE);
+        // With an id, so the ring tells its outcome; a new one each lift.
+        assert_eq!(ask.id.as_deref(), Some("notice-boot-5000000"));
+        assert_eq!(
+            ask_id("3f2a9c1e-77b0-4d1a-9e2f-0c1d2e3f4a5b", 7),
+            "notice-3f2a9c1e-7"
+        );
         // Its own asker, never the glow's: the ring keeps one request per
         // asker, so the two would cut each other.
         assert_ne!(SOURCE, crate::glow::SOURCE);

@@ -241,8 +241,11 @@ the light answers first (`crates/expression/src/notice.rs`).
   couldn't be shown is passed over, never shown late. It runs while the
   feeling's light can be asked for (`with_feeling_light`), on the same
   publisher.
-- **Measured from the journal:** each lift says `pai-expression: the light
-  lifts for an arrival` (or `a look`) with its time.
+- **Measured:** each lift carries its own `id` (`notice-<boot>-<time>`), so
+  `pai-light` ends it with one `robot/outcome` (`who: light`, `did`, how long
+  it took): the virtual lamp's `first-arrival` and `first-look` read that.
+  The journal also says `pai-expression: the light lifts for an arrival` (or
+  `a look`) with its time.
 
 Tests: `crates/expression/src/notice.rs`.
 
