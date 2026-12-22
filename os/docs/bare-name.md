@@ -476,10 +476,31 @@ judges a model only on voices it never heard:
   So the installed model gates, and the trained one only rescues a call the
   installed one half heard. The table is what `pai-name` would say running
   both models on each step with `said.rs`'s rule on that score.
-- The model is `train.py`'s "flat" shape on `[1, 16, 96]`, fitted with
-  scikit-learn's MLP, the scaling folded in: `pai-name check` runs it as
-  it runs the installed file (shown on a stand-in, 18 Oct), and its ONNX
-  matches the fit to 2e-7.
+- `--windows WAKE_DATA_DIR…` (candidate 3): the recording day's windows as
+  `wake_inputs.py` sorted them (1.5 s before a name event to 3 s after, from
+  `wake_windows.py`). `positives.tsv`'s are calls, labelled as a played call
+  is, from their first hearing 1.5 s into the window; `negatives.tsv`'s (lines
+  the lamp held, near hearings, a cough, the room) are negatives at every
+  step; `unsure.tsv`'s are left out. People's calls are held out in the same
+  folds as voices, as `people 0` to `people 2`.
+- `--office STARTS.tsv…` (`wake_windows.py`'s room sound kept whole): every
+  step a negative, except 10 s around each positive or unsure window's
+  hearing, which is cut out; pieces under 30 s are dropped.
+  `--office-most-min M` takes at most M minutes, in the parts' order. Give it
+  only the parts the wake gate won't score (`wake_gate.py --office`), since
+  what a model trained on is no measure of its false wakes.
+- `--hidden 64,64`: the hidden layers, as before by default; a larger one
+  (`128,128`, `256,128,64`) for the room's sound, which hear-m2's NO-GO on
+  candidate 2 asked for (21 Dec). The lamp's cost is the front end's: a
+  `128,64,32` model ran in `pai-name check` at 11.1 ms a step, the installed
+  one at 11.2 ms (Mac 3, 22 Dec).
+- The model is `train.py`'s "flat" shape on `[1, 16, 96]` (a Gemm and Relu
+  for each hidden layer), fitted with scikit-learn's MLP, the scaling folded
+  in: `pai-name check` runs it as it runs the installed file (shown on a
+  stand-in, 18 Oct; three hidden layers on 22 Dec), and its ONNX matches the
+  fit to 2e-6.
+- The room's sound (`--windows`, `--office`) stays on the training machine
+  and is never posted; only counts leave it (the PM's rules on #12233).
 - `python lamp.py dry-run --front DIR WAV…` runs it all on speech files and
   made-up plays; its numbers mean nothing.
 

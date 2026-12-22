@@ -13,7 +13,8 @@ Three commands, run on a laptop or the office Mac, never on the lamp:
         from each English locale; calls and negatives spread over them, about 15 minutes in all.
 
     python lamp.py train --front DIR --plays PLAYED.tsv RECORD.jsonl... [--negatives RECORD.jsonl...]
-                         [--compare NAME.onnx...] [--rescue NAME.onnx [--gates 0.1,0.3,0.5]]
+                         [--windows WAKE_DATA_DIR...] [--office STARTS.tsv...] [--office-most-min M]
+                         [--hidden 64,64] [--compare NAME.onnx...] [--rescue NAME.onnx [--gates 0.1,0.3,0.5]]
                          [--folds 3] [--out name.onnx]
         DIR holds the two fixed models (the installed melspectrogram.onnx and embedding_model.onnx).
         PLAYED.tsv: one line a played line, `UNIX_MS<TAB>VOICE<TAB>KIND<TAB>TEXT`, KIND one of
@@ -22,6 +23,19 @@ Three commands, run on a laptop or the office Mac, never on the lamp:
         messages carry their own times, so no anchor is needed; at the default 64 MiB a recording
         stops after about 19 minutes). --negatives: recordings with no call at all
         (an empty office, the lamp telling stories), every step a negative.
+        --windows (candidate 3, #11876): wake data folders `wake_inputs.py` wrote from the recording
+        day's windows (`wake_windows.py`: 1.5 s before a name event to 3 s after, 16 kHz mono).
+        positives.tsv's windows are calls (a person's, or the bench's "Hey Lamp"), labelled as a played
+        call is, from their first hearing 1.5 s into the window; negatives.tsv's are not calls (lines the
+        lamp held, a cough, the room), every step a negative; unsure.tsv's are left out. People's
+        windows are held out in --folds groups, as voices are.
+        --office: `wake_windows.py`'s starts.tsv (the room's sound kept whole, the office hours), every
+        step a negative but within 10 s of a positive or unsure window's hearing, which is cut out.
+        Give only the parts the wake gate (`wake_gate.py --office`) won't score: what is trained on is
+        no measure of false wakes. --office-most-min: at most this many minutes of it, the parts in
+        their order.
+        --hidden: the MLP's hidden layers, `64,64` as before; a larger one (`128,128`, `256,128,64`)
+        for the room's sound (hear-m2's NO-GO on candidate 2, 21 Dec).
         It trains `--folds` models, each on the voices of the other folds and without one stretch
         of the voiceless negatives (the gaps, --negatives), and scores each call and each stretch
         only by the model that never heard it. False hearings are counted in all and by source:
@@ -40,9 +54,11 @@ Three commands, run on a laptop or the office Mac, never on the lamp:
         The same pipeline on speech files and made-up plays, to show it runs end to end; its
         numbers mean nothing.
 
-The model is `train.py`'s "flat" shape (Flatten, Gemm, Relu, Gemm, Relu, Gemm, Sigmoid) on
-`[1, 16, 96]`, the scaling folded into the first layer, so `hear.rs` runs it as `name.onnx`.
-It is fitted with scikit-learn's MLP (no torch). Nothing of a person: played voices only.
+The model is `train.py`'s "flat" shape (Flatten, Gemm, Relu, Gemm, Relu, Gemm, Sigmoid, a Gemm
+and Relu more for each further hidden layer) on `[1, 16, 96]`, the scaling folded into the first
+layer, so `hear.rs` runs it as `name.onnx`. It is fitted with scikit-learn's MLP (no torch).
+Played voices, and with --windows or --office the room's own sound: kept on the training machine
+only, never posted (the PM's rules on #12233); only counts leave it.
 """
 
 from __future__ import annotations
@@ -70,6 +86,11 @@ CALL_FROM, CALL_TO, CALL_AFTER = 0.35, 1.6, 4.0
 LEASTS = (0.5, 0.9, 0.98)
 # --rescue: the gate looks back this many steps, this one included (1 s at 80 ms a step).
 RESCUE_STEPS = 13
+# --windows: a window's sound begins this long before its first hearing (wake_windows.py PRE_S).
+WINDOW_PRE_S = 1.5
+# --office: the room's sound this near a positive or unsure window's hearing is cut out, and a piece
+# left shorter than this is dropped.
+OFFICE_EXCLUDE_S, OFFICE_PIECE_S = 10.0, 30.0
 
 FOLLOW_ONS = [
     "what time is it?", "are you there?", "make the light a little warmer.", "tell me a joke.",
@@ -188,13 +209,78 @@ def steps_of(front: FrontEnd, samples: np.ndarray, start: float) -> tuple[np.nda
     return x, start + np.array([score_time(j) for j in range(len(x))])
 
 
+def wav(path: Path) -> np.ndarray:
+    """A 16 kHz mono 16-bit WAV's samples, as wake_windows.py writes them."""
+    import wave
+
+    with wave.open(str(path), "rb") as source:
+        if (source.getframerate(), source.getnchannels(), source.getsampwidth()) != (RATE, 1, 2):
+            raise SystemExit(f"{path}: not 16 kHz mono 16-bit")
+        return np.frombuffer(source.readframes(source.getnframes()), "<i2")
+
+
+def rows(path: Path) -> list[dict[str, str]]:
+    """A TSV with a head row, as dicts; none when it isn't there."""
+    if not path.exists():
+        return []
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if not lines:
+        return []
+    head = lines[0].split("\t")
+    return [dict(zip(head, line.split("\t"))) for line in lines[1:] if len(line.split("\t")) == len(head)]
+
+
+def windows(folders: list[str]) -> tuple[list[tuple[Path, bool]], list[float]]:
+    """--windows: each listed window's WAV and whether it is a call (positives.tsv) or not
+    (negatives.tsv); and the hearing times (the lamp's clock, seconds) of every positive and unsure
+    one, which --office cuts out."""
+    out, near = [], []
+    for folder in map(Path, folders):
+        for name, positive in (("positives", True), ("negatives", False), ("unsure", None)):
+            for row in rows(folder / f"{name}.tsv"):
+                if positive is not False and row.get("began_ms", "").isdigit():
+                    near.append(int(row["began_ms"]) / 1000.0)
+                if positive is not None:
+                    out.append((folder / row["file"], positive))
+    return out, near
+
+
+def office(starts: list[str], near: list[float], most_min: float | None) -> list[np.ndarray]:
+    """--office: the room's sound kept whole (starts.tsv: FILE, first_ms, last_ms, lost_ms), as
+    pieces of at least OFFICE_PIECE_S with OFFICE_EXCLUDE_S around each of `near` cut out, in the
+    parts' order, up to `most_min` minutes."""
+    pieces, left = [], (most_min * 60.0 if most_min is not None else float("inf"))
+    near = np.array(sorted(near))
+    for path in map(Path, starts):
+        # wake_windows.py writes a `#` head, then FILE, first_ms, last_ms, lost_ms by position.
+        listed = [line.split("\t") for line in path.read_text(encoding="utf-8").splitlines()
+                  if line.strip() and not line.startswith("#")]
+        for row in listed:
+            if left <= 0:
+                return pieces
+            samples = wav(path.parent / row[0])
+            first = float(row[1]) / 1000.0
+            cut = np.zeros(len(samples), bool)
+            for at in near[(near > first - OFFICE_EXCLUDE_S) & (near < first + len(samples) / RATE + OFFICE_EXCLUDE_S)]:
+                a = max(0, int((at - first - OFFICE_EXCLUDE_S) * RATE))
+                b = min(len(samples), int((at - first + OFFICE_EXCLUDE_S) * RATE))
+                cut[a:b] = True
+            edges = np.flatnonzero(np.diff(np.concatenate([[True], cut, [True]]).astype(np.int8)))
+            for a, b in zip(edges[::2], edges[1::2]):
+                if b - a >= OFFICE_PIECE_S * RATE and left > 0:
+                    b = min(b, a + int(min(left, (b - a) / RATE) * RATE))
+                    pieces.append(samples[a:b])
+                    left -= (b - a) / RATE
+    return pieces
+
+
 class Flat:
     """train.py's "flat" listener, fitted with scikit-learn's MLP."""
 
-    def __init__(self, seed: int = 0):
+    def __init__(self, seed: int = 0, hidden: tuple[int, ...] = (64, 64)):
         from sklearn.neural_network import MLPClassifier
 
-        self.mlp = MLPClassifier(hidden_layer_sizes=(64, 64), alpha=1e-3, max_iter=60,
+        self.mlp = MLPClassifier(hidden_layer_sizes=tuple(hidden), alpha=1e-3, max_iter=60,
                                  early_stopping=False, random_state=seed)
 
     def fit(self, x: np.ndarray, y: np.ndarray, against: float = 3.0) -> "Flat":
@@ -217,20 +303,20 @@ class Flat:
         import onnx
         from onnx import TensorProto, helper, numpy_helper
 
-        (w1, w2, w3), (b1, b2, b3) = self.mlp.coefs_, self.mlp.intercepts_
-        w1 = w1 / self.scale[:, None]
-        b1 = b1 - self.mean @ w1
-        weights = {"w1": w1.T, "b1": b1, "w2": w2.T, "b2": b2, "w3": w3.T, "b3": b3}
+        coefs, intercepts = list(self.mlp.coefs_), list(self.mlp.intercepts_)
+        coefs[0] = coefs[0] / self.scale[:, None]
+        intercepts[0] = intercepts[0] - self.mean @ coefs[0]
+        weights = {}
+        nodes = [helper.make_node("Flatten", ["input"], ["flat"], axis=1)]
+        last = "flat"
+        for n, (w, b) in enumerate(zip(coefs, intercepts), start=1):
+            weights[f"w{n}"], weights[f"b{n}"] = w.T, b
+            nodes.append(helper.make_node("Gemm", [last, f"w{n}", f"b{n}"], [f"h{n}"], transB=1))
+            if n < len(coefs):
+                nodes.append(helper.make_node("Relu", [f"h{n}"], [f"r{n}"]))
+                last = f"r{n}"
+        nodes.append(helper.make_node("Sigmoid", [f"h{len(coefs)}"], ["output"]))
         inits = [numpy_helper.from_array(np.asarray(v, np.float32), k) for k, v in weights.items()]
-        nodes = [
-            helper.make_node("Flatten", ["input"], ["flat"], axis=1),
-            helper.make_node("Gemm", ["flat", "w1", "b1"], ["h1"], transB=1),
-            helper.make_node("Relu", ["h1"], ["r1"]),
-            helper.make_node("Gemm", ["r1", "w2", "b2"], ["h2"], transB=1),
-            helper.make_node("Relu", ["h2"], ["r2"]),
-            helper.make_node("Gemm", ["r2", "w3", "b3"], ["h3"], transB=1),
-            helper.make_node("Sigmoid", ["h3"], ["output"]),
-        ]
         graph = helper.make_graph(
             nodes, "name",
             [helper.make_tensor_value_info("input", TensorProto.FLOAT, [1, 16, 96])],
@@ -300,21 +386,51 @@ def report(title: str, scores: np.ndarray, y: np.ndarray, which: np.ndarray, pla
 def train(args) -> None:
     front = FrontEnd(Path(args.front))
     plays = played(args.plays)
-    xs, ys, whichs, segments = [], [], [], []
+    xs, ys, whichs, segments, sources = [], [], [], [], []
     for n, path in enumerate(args.records):
         samples, start = recording(path)
         x, times = steps_of(front, samples, start)
         y, which = label(times, plays)
         xs.append(x), ys.append(y), whichs.append(np.where(which >= 0, which, -1))
         segments.append(np.full(len(x), n))
+        sources.append(np.array([plays[i][2] + " lines" if i >= 0 else "gaps (the lamp, the room)" for i in which], object))
+    # --windows: each a recording of its own, a call's anchored at its first hearing; people's calls
+    # held out in --folds groups, as voices are.
+    listed, near = windows(args.windows)
+    for n, (path, positive) in enumerate(listed):
+        x, times = steps_of(front, wav(path), 0.0)
+        if positive:
+            plays.append((WINDOW_PRE_S, f"people {n % args.folds}", "hey"))
+            y, which = label(times, plays[-1:])
+            which = np.where(which >= 0, len(plays) - 1, -1)
+            source = "people's calls, before the call"
+        else:
+            y, which = np.zeros(len(x), np.int8), np.full(len(x), -1)
+            source = "people's other windows (held, near, no words)"
+        xs.append(x), ys.append(y), whichs.append(which)
+        segments.append(np.full(len(x), len(args.records) + n))
+        sources.append(np.full(len(x), source, object))
+    if listed:
+        print(f"--windows: {sum(p for _, p in listed)} calls and {sum(not p for _, p in listed)} other windows")
     x, y, which, segment = np.concatenate(xs), np.concatenate(ys), np.concatenate(whichs), np.concatenate(segments)
-    neg_x, neg_segments = [x[(y == 0)]], []
+    source = np.concatenate(sources)
+    neg_x, neg_segments, neg_from = [x[(y == 0)]], [], []
     for n, path in enumerate(args.negatives):
         samples, start = recording(path)
         neg_x.append(steps_of(front, samples, start)[0])
         neg_segments.append(np.full(len(neg_x[-1]), n))
+        neg_from.append(np.full(len(neg_x[-1]), "the quiet recording", object))
+    pieces = office(args.office, near, args.office_most_min)
+    for n, piece in enumerate(pieces):
+        neg_x.append(steps_of(front, piece, 0.0)[0])
+        neg_segments.append(np.full(len(neg_x[-1]), len(args.negatives) + n))
+        neg_from.append(np.full(len(neg_x[-1]), "office hours", object))
+    if args.office:
+        print(f"--office: {len(pieces)} pieces, {sum(len(p) for p in pieces) / RATE / 60:.1f} min, "
+              f"{OFFICE_EXCLUDE_S:.0f} s cut around each of {len(near)} positive or unsure windows' hearings")
     extra = np.concatenate(neg_x[1:]) if len(neg_x) > 1 else np.zeros((0, 16, 96), np.float32)
     extra_segment = np.concatenate(neg_segments) if neg_segments else np.zeros(0, int)
+    extra_from = np.concatenate(neg_from) if neg_from else np.zeros(0, object)
     voice_of = np.array([plays[i][1] if i >= 0 else "" for i in which])
     voices = sorted({voice for _, voice, kind in plays if kind in CALLS})
     folds = [voices[k :: args.folds] for k in range(args.folds)]
@@ -332,15 +448,14 @@ def train(args) -> None:
     for k, fold in enumerate(folds):
         out = np.isin(voice_of, fold)
         kept = ~out & (y >= 0) & (stretch != k)
-        model = Flat(args.seed).fit(np.concatenate([x[kept], extra[extra_stretch != k]]),
+        model = Flat(args.seed, args.hidden).fit(np.concatenate([x[kept], extra[extra_stretch != k]]),
                                     np.concatenate([y[kept], np.zeros(int((extra_stretch != k).sum()), np.int8)]))
         held[out] = model.scores(x[out])
         if (stretch == k).any():
             held[stretch == k] = model.scores(x[stretch == k])
         if (extra_stretch == k).any():
             held_extra[extra_stretch == k] = model.scores(extra[extra_stretch == k])
-    sources = np.array([plays[i][2] + " lines" if i >= 0 else "gaps (the lamp, the room)" for i in which])
-    neg_sources = np.concatenate([sources[y == 0], np.array(["the quiet recording"] * len(extra))])
+    neg_sources = np.concatenate([source[y == 0], extra_from])
     neg_scores = np.concatenate([held[y == 0], held_extra])
     hours = len(neg_scores) * 0.08 / 3600
     report("Trained on the lamp's recordings, each voice and each stretch of negatives scored by a model that never heard it:",
@@ -358,7 +473,7 @@ def train(args) -> None:
             report(f"Rescue at G={least}: {args.rescue}, or where it reached {least} within the 1 s before, "
                    "the higher of it and the trained folds' held-out score:",
                    both, y, which, plays, hours, np.concatenate([both[y == 0], both_extra]), neg_sources)
-    final = Flat(args.seed).fit(np.concatenate([x[y >= 0], extra]), np.concatenate([y[y >= 0], np.zeros(len(extra), np.int8)]))
+    final = Flat(args.seed, args.hidden).fit(np.concatenate([x[y >= 0], extra]), np.concatenate([y[y >= 0], np.zeros(len(extra), np.int8)]))
     final.export(Path(args.out))
     check = onnx_scores(args.out, x[:200])
     print(f"\nwrote {args.out}: one model on every voice; ONNX against the fit, largest difference "
@@ -390,9 +505,18 @@ def dry_run(args) -> None:
                 out.write(json.dumps({"header": {"at_unix_ms": at_ms}, "payload_b64": block}) + "\n")
                 sequence += 1
     train(argparse.Namespace(front=args.front, plays=str(played_tsv), records=[str(record)], negatives=[],
+                             windows=args.windows, office=args.office, office_most_min=None, hidden=args.hidden,
                              compare=args.compare, rescue=args.rescue, gates=args.gates, folds=3, out=str(folder / "name.onnx"),
                              seed=0))
     print(f"(dry run in {folder})")
+
+
+def hidden_sizes(text: str) -> tuple[int, ...]:
+    """--hidden: the hidden layers' sizes, `64,64`; at least one, each 1 to 1024."""
+    sizes = tuple(int(n) for n in text.split(","))
+    if not sizes or not all(1 <= n <= 1024 for n in sizes):
+        raise argparse.ArgumentTypeError(f"{text!r}: sizes from 1 to 1024, comma-separated")
+    return sizes
 
 
 def main() -> None:
@@ -405,6 +529,10 @@ def main() -> None:
     s.add_argument("--plays", required=True)
     s.add_argument("records", nargs="+")
     s.add_argument("--negatives", nargs="*", default=[])
+    s.add_argument("--windows", nargs="*", default=[])
+    s.add_argument("--office", nargs="*", default=[])
+    s.add_argument("--office-most-min", type=float, default=None)
+    s.add_argument("--hidden", type=hidden_sizes, default=(64, 64))
     s.add_argument("--compare", nargs="*", default=[])
     s.add_argument("--rescue", default=None)
     s.add_argument("--gates", type=lambda text: [float(g) for g in text.split(",")], default=[0.1, 0.3, 0.5])
@@ -413,6 +541,9 @@ def main() -> None:
     s.add_argument("--seed", type=int, default=0)
     s = sub.add_parser("dry-run")
     s.add_argument("--front", required=True)
+    s.add_argument("--windows", nargs="*", default=[])
+    s.add_argument("--office", nargs="*", default=[])
+    s.add_argument("--hidden", type=hidden_sizes, default=(64, 64))
     s.add_argument("--compare", nargs="*", default=[])
     s.add_argument("--rescue", default=None)
     s.add_argument("--gates", type=lambda text: [float(g) for g in text.split(",")], default=[0.1, 0.3, 0.5])
