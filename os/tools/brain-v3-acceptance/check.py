@@ -1190,9 +1190,11 @@ def first_did(messages, who, after_us, until_us=float("inf")):
 
 
 # A head turn begun, from `body/joint_states` (Builder 4, c7963899744): the arrival's turn is the body's own, asked by
-# nobody, so it has no `robot/outcome`. It began at the first sample where yaw or pitch is 5 or more servo counts from where
-# it was at the arrival.
+# nobody, so it has no `robot/outcome`. It began at the first sample where yaw is 5 or more servo counts from where it was
+# at the arrival, or pitch is beyond the idle layer's band (Reviewer 1): the breath dips pitch 0.03 rad and the drift up to
+# 0.035 rad (`alive.md`), and neither moves yaw, so a breathing lamp that never turns doesn't pass.
 TURN_BEGUN_COUNTS = 5
+IDLE_PITCH_RAD = 0.06
 COUNTS_A_RADIAN = 4096 / (2 * math.pi)
 
 
@@ -1206,8 +1208,9 @@ def head_joints(state):
 
 
 def head_turn_began(messages, after_us, until_us):
-    """When the head began to turn after `after_us`: the first `body/joint_states` sample by `until_us` whose yaw or pitch
-    is `TURN_BEGUN_COUNTS` or more from the last sample at or before `after_us`. None if it didn't."""
+    """When the head began to turn after `after_us`: the first `body/joint_states` sample by `until_us` whose yaw is
+    `TURN_BEGUN_COUNTS` or more from the last sample at or before `after_us`, or whose pitch is more than `IDLE_PITCH_RAD`
+    from it. None if it didn't."""
     states = on(messages, "body/joint_states")
     before = [m for m in states if m.at_us <= after_us]
     if not before:
@@ -1220,8 +1223,10 @@ def head_turn_began(messages, after_us, until_us):
         if not after_us < m.at_us <= until_us:
             continue
         now = m.payload.get("position") or []
-        if len(now) > max(yaw, pitch) and max(abs(now[j] - start[j]) for j in (yaw, pitch)) * COUNTS_A_RADIAN \
-                >= TURN_BEGUN_COUNTS - 1e-6:
+        if len(now) <= max(yaw, pitch):
+            continue
+        if abs(now[yaw] - start[yaw]) * COUNTS_A_RADIAN >= TURN_BEGUN_COUNTS - 1e-6 \
+                or abs(now[pitch] - start[pitch]) > IDLE_PITCH_RAD:
             return m
     return None
 
@@ -1238,8 +1243,8 @@ def scene_first_arrival(messages, report, args, requests):
     report.check(light is not None, "light-within-1s", f"the light's `did` begun {(began(light) - at) / 1000:.0f} ms after "
                  "the arrival" if light else "no light begun within 1 s of the arrival")
     report.check(head is not None, "head-within-1s", f"the head began to turn {(head.at_us - at) / 1000:.0f} ms after the "
-                 f"arrival (n={head.n}, yaw or pitch {TURN_BEGUN_COUNTS}+ counts)" if head
-                 else f"the head didn't turn {TURN_BEGUN_COUNTS}+ counts within 1 s of the arrival")
+                 f"arrival (n={head.n})" if head
+                 else f"the head didn't turn (yaw {TURN_BEGUN_COUNTS}+ counts, or pitch past the idle band) within 1 s of the arrival")
     if light and head:
         report.check(began(light) <= head.at_us, "light-then-head", f"light at {(began(light) - at) / 1000:.0f} ms, "
                      f"head at {(head.at_us - at) / 1000:.0f} ms")
