@@ -556,6 +556,8 @@ def first_minute_test():
     expect("first-stop: stopped in 2 s fails", stop(stopped_s=22.0).run("first-stop"), 1, "FAIL stopped-within-1s")
     expect("first-stop: speaking again fails", stop(again_s=24.0).run("first-stop"), 1, "FAIL stays-stopped")
     expect("first-stop: the voice's fixed line passes", stop(fixed=True).run("first-stop"), 0, "PASS stays-stopped")
+    expect("first-stop: stopped in the stop's own clock step passes", stop(stopped_s=20.0, fixed=True).run("first-stop"), 0,
+           "0 ms after the stop")
     expect("first-stop: more than the fixed line fails", stop(again_s=24.0, fixed=True).run("first-stop"), 1, "FAIL stays-stopped")
 
     def unnamed(answered=False):

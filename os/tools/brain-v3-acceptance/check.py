@@ -1216,11 +1216,12 @@ def scene_first_stop(messages, report, args, requests):
         return
     at = stops[0].at_us
     states = on(messages, "voice/state")
-    speaking_then = [m for m in states if m.at_us <= at]
+    # The scene's clock moves in steps, so a voice that stops at once says so at the stop's own time.
+    speaking_then = [m for m in states if m.at_us < at]
     was = bool(speaking_then) and speaking_then[-1].payload.get("state") == "speaking"
     report.check(was, "speaking-at-the-stop", "the voice was speaking when stop was heard" if was
                  else "the voice wasn't speaking at the stop, so the scene shows nothing")
-    after = [m for m in states if m.at_us > at]
+    after = [m for m in states if m.at_us >= at]
     quiet = next((m for m in after if m.payload.get("state") != "speaking"), None)
     report.check(quiet is not None and quiet.at_us - at <= STOP_WITHIN_US * args.speed, "stopped-within-1s",
                  f"the voice was {quiet.payload.get('state')} {(quiet.at_us - at) / 1000:.0f} ms after the stop" if quiet
@@ -1229,7 +1230,7 @@ def scene_first_stop(messages, report, args, requests):
     again = [m for before, m in zip(after, after[1:]) if quiet and before.at_us >= quiet.at_us
              and before.payload.get("state") != "speaking" and m.payload.get("state") == "speaking"
              and m.at_us - at <= UNANSWERED_FOR_US]
-    fixed = [m for m in on(messages, "voice/said") if at < m.at_us <= at + UNANSWERED_FOR_US
+    fixed = [m for m in on(messages, "voice/said") if at <= m.at_us <= at + UNANSWERED_FOR_US
              and m.payload.get("text") == STOP_LINE]
     more = again[1:] if fixed else again
     report.check(not more, "stays-stopped", f"speaking again at n={more[0].n}" if more else
