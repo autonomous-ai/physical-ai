@@ -1962,6 +1962,18 @@ between them:
   at once from what it already saw, with the listening pose, if the newest
   sight is no older than 1.5 s. Until 2026-12-15 it took three new sights
   after the pose had settled. Not yet run on a lamp.
+- Someone arriving is turned to at rest too (the Dec 22 design: the first
+  second belongs to the body). A face after the eyes have seen nobody for
+  10 s is an arrival (`gaze::ABSENT_US`); for 1.5 s after it
+  (`gaze::ARRIVAL_US`) the gaze turns as it does for someone talking, once
+  its three sights agree. With the eyes looking every 250 ms at a face the
+  turn begins about 0.5 s after the arrival, after Expression has lifted the
+  light (test `someone_arriving_at_a_lamp_at_rest_is_turned_to_within_a_second`:
+  0.62 s from when they came into view, one move). Someone already there when
+  the eyes first look, or back after a few seconds out of view, has not
+  arrived. A change of the gaze's turn wakes a head that a lasting rest had
+  relaxed, as a held look does; and no rest glance starts within 2.5 s of an
+  arrival. Then it lets go as after talk. Not yet run on a lamp.
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. Not yet run on a lamp.
@@ -2063,7 +2075,12 @@ log and no call is taken. On unless given `off` (the product passes
   that is folded looks at nobody until it stands.
 - With no face in the last look, the lamp glances once it stands: the base
   turns about 60 counts (five degrees) to one side and the other and back,
-  in a second (`clips::CALLED`). It waits as long as rising takes; a face
+  in a second (`clips::CALLED`). The first call plays it as recorded; each
+  call after it plays one of four sizes and paces that is not the one it
+  played last (`vary::CALLS`: 0.85 to 1.15 times the size, 0.85 to 1.15 times
+  the pace), and the journal says `pai-body: called plays variant N`
+  (test `the_calls_glance_varies_and_never_plays_the_same_twice_running`).
+  It waits as long as rising takes; a face
   seen before or during it ends it, and the gaze has them. It takes the place
   of a shift at rest, never of another gesture.
 - It never searches: one glance, then it lets it go.

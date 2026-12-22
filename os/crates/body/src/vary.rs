@@ -20,6 +20,13 @@ pub const ASKED: [(f32, f32); 4] = [(1.0, 1.0), (0.75, 1.2), (1.2, 0.85), (0.85,
 /// nor so small the joint does not wake.
 pub const SHIFTS: [(f32, f32); 4] = [(1.0, 1.0), (0.85, 1.25), (1.0, 0.7), (0.85, 0.85)];
 
+/// The same for the glance a call with nobody in view plays
+/// ([`clips::CALLED`]): a little larger or smaller, quicker or slower, so a
+/// lamp called again does not look round the same way it did the last time.
+/// Its own table: `made` keeps a made clip by its frames, step and variant,
+/// and the call's frames are its own.
+pub const CALLS: [(f32, f32); 4] = [(1.0, 1.0), (0.85, 1.15), (1.15, 0.9), (0.9, 0.85)];
+
 /// The clips that never grow: played 1.2 times as large, they would pass
 /// V1's anti-tip rule on a deployed lamp's standing pose at some energy level
 /// (`cog`, `every_built_in_clip_at_every_level_passes_v1s_rule`).
@@ -102,6 +109,14 @@ impl Varier {
         (made(clip, &SHIFTS, variant), variant)
     }
 
+    /// The call's glance as it plays this time, and its variant: as
+    /// recorded the first time, then never the variant it played last.
+    pub fn called(&mut self) -> (&'static Clip, usize) {
+        let variant = self.draw(clips::CALLED.name);
+        eprintln!("pai-body: {} plays variant {variant}", clips::CALLED.name);
+        (made(&clips::CALLED, &CALLS, variant), variant)
+    }
+
     /// A move asked for, `played` being how the energy level plays `clip`.
     /// Only a built-in clip varies.
     pub fn asked(&mut self, clip: &Clip, played: &'static Clip) -> (&'static Clip, usize) {
@@ -160,6 +175,40 @@ mod tests {
                 let size = (pitch(one) - pitch(other)).abs();
                 let time = one.duration_us().abs_diff(other.duration_us());
                 assert!(size >= 25 || time >= 200_000, "{index}: {size} {time}");
+            }
+        }
+    }
+
+    /// The call's glance (the Dec 22 design: the name gets a body that
+    /// varies a little each time, not the same 11 frames): first as
+    /// recorded, then never the same twice in a row, each variant a
+    /// different size or length, the name kept, and none past the
+    /// recording by more than a fifth.
+    #[test]
+    fn the_calls_glance_varies_and_never_plays_the_same_twice_running() {
+        let yaw = |clip: &Clip| {
+            clip.frames
+                .iter()
+                .map(|f| i32::from(f[2]).abs())
+                .max()
+                .unwrap()
+        };
+        let played = |clip: &Clip| (clip.step_ms, clip.frames.to_vec());
+        for seed in 0..50 {
+            let mut varier = Varier::new(seed);
+            let mut last = varier.called();
+            assert_eq!(last, (&clips::CALLED, 0));
+            for _ in 0..20 {
+                let next = varier.called();
+                assert_ne!(next.1, last.1, "seed {seed}");
+                assert_ne!(played(next.0), played(last.0), "seed {seed}");
+                assert_eq!(next.0.name, clips::CALLED.name);
+                assert!(
+                    yaw(next.0) <= yaw(&clips::CALLED) * 6 / 5 + 1,
+                    "{}",
+                    yaw(next.0)
+                );
+                last = next;
             }
         }
     }
