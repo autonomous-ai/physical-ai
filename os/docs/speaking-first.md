@@ -605,7 +605,8 @@ rarity.
 The file is read on the client's thread when the ask arrives, never on the
 voice's loop, and refused there with why (the reason never names the path)
 unless its real place, every link followed, is under the skills folder
-(`/var/lib/pai/skills`, fixed: `say::DEFAULT_SOUNDS`) and it is one the
+(`/var/lib/pai/skills`, as `skills/folder` says it when the voice starts,
+`skill_words::installed_folder`, #10709) and it is one the
 voice plays (`say::read_sound`): opened with `O_NOFOLLOW | O_NONBLOCK`, so
 that a link is refused and a FIFO never holds the reader; by the open
 file's own metadata (`fstat`) a regular file of at most 148,140 bytes; a WAV
