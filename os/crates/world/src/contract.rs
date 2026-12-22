@@ -5,9 +5,9 @@
 //! names only: no word a person said, and no name.
 pub use pai_msgs::{
     Actor, BodyPosture, FocusWhy, GateHold, HearingTurn, Impulse, Impulses, LastAct, MindDecision,
-    Needs, Opening, RobotOutcome, SelfDoing, SelfMood, SelfPosture, Stand, TurnState, Waiting,
-    Went, WorldAir, WorldEvent, WorldEventKind, WorldFocus, WorldHeard, WorldHold, WorldPerson,
-    WorldSelf, WorldTouch, WorldView,
+    Needs, RobotOutcome, SelfDoing, SelfMood, SelfPosture, Stand, TurnState, Waiting, Went,
+    WorldAir, WorldEvent, WorldEventKind, WorldFocus, WorldHeard, WorldHere, WorldHold,
+    WorldPerson, WorldSelf, WorldTouch, WorldTurn, WorldView,
 };
 use serde::{Deserialize, Serialize};
 

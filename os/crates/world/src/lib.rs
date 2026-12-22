@@ -1,14 +1,16 @@
 //! pai-world (#9154, the core loop #9152, `docs/world.md`): the senses,
-//! merged into one snapshot of the moment, `world/state`. It decides nothing
-//! and moves nothing. Every input is read for counts, times and states only:
+//! merged into one snapshot of the moment, `world/state`, and each change in
+//! it, `world/events`. It decides nothing and moves nothing. Every input is read for counts, times and states only:
 //! a heard or said line's words are never kept, and no name, face id or
 //! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
+mod changes;
 pub mod contract;
 pub mod outcome;
 pub mod read;
 pub mod replay;
 mod view;
 
+pub use changes::{GONE_US, HELD_US, SLOW_US};
 pub use view::{
     AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE,
     TOUCH_US, ViewCadence, same_view,
@@ -31,9 +33,10 @@ pub const OUTCOMES: &str = "world_outcomes";
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 use pai_msgs::{
-    AgentState, Faces, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy, Room, RoomPresence,
-    RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech, SpokeKind, TalkingTo,
-    TaskStatus, TurnVerdict, Voice, VoiceMute, VoicePlayout, VoiceState, VoiceTurn, WorldState,
+    AgentState, Faces, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy, OwnVoiceEvidence,
+    Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech,
+    SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -300,8 +303,9 @@ impl World {
         }
     }
 
-    /// The ears' scores in a fresh window: speech is someone talking, and
-    /// laughter a laugh ([`view`]).
+    /// The ears' speech score in a fresh window: someone talking. A window
+    /// with the lamp's own voice in it is the lamp, not someone: told as
+    /// news, its own words would make it think and speak again.
     pub fn sound(&mut self, sound: &SoundClasses, at_us: u64) {
         if let SoundClasses::Scored {
             scores,
@@ -310,11 +314,12 @@ impl World {
             ..
         } = sound
         {
-            if scores.speech >= SPEECH_SCORE {
+            if scores.speech >= SPEECH_SCORE && *own_voice != OwnVoiceEvidence::Present {
                 self.speech_score_at = Some(at_us);
             }
-            let quiet =
-                self.lamp_quiet_through(window.end_us.saturating_sub(window.start_us), at_us);
+            // Laughter too ([`view`]).
+            let length = window.end_us.saturating_sub(window.start_us);
+            let quiet = self.lamp_quiet_through(length, at_us);
             self.laughter(scores.laughter, *own_voice, quiet, at_us);
         }
     }

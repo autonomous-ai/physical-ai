@@ -7,7 +7,9 @@
 //! [`WorldView`] writes them. A reader of today's state reads a view as
 //! one and passes over the fields it does not know; a reader of the view
 //! reads today's state with every addition absent.
-use crate::brain_v3::{Actor, Opening, Stand, Went, check_code, check_id, check_name, check_unit};
+use crate::brain_v3::{
+    Actor, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
+};
 use crate::{AirFeel, FamiliarLevel, FeltKind, Invalid, TouchGesture, WorldState, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -233,8 +235,25 @@ pub struct WorldFocus {
     pub why: FocusWhy,
 }
 
+/// Whether someone is at the lamp, as `room/presence` says it, held 20 s so
+/// that a turn away is not a leaving.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldHere {
+    pub someone: bool,
+    /// Since when it has been so, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
+/// Where the line a person is saying to the lamp is, as `hearing/turn` says
+/// it: absent with no line open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldTurn {
+    pub state: TurnState,
+    pub since_us: u64,
+}
+
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
-/// beside it the people, the opening, the lamp itself, the touch, the air
+/// beside it the people, whether someone is here, their line, the lamp itself, the touch, the air
 /// and the holds, each absent until `pai-world` fills it. The same topic,
 /// type and declaration as [`WorldState`]. No words.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -245,7 +264,9 @@ pub struct WorldView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub people: Vec<WorldPerson>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub open: Option<Opening>,
+    pub here: Option<WorldHere>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<WorldTurn>,
     #[serde(rename = "self", default, skip_serializing_if = "Option::is_none")]
     pub lamp: Option<WorldSelf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -293,7 +314,8 @@ impl WorldView {
         Self {
             state,
             people: Vec::new(),
-            open: None,
+            here: None,
+            turn: None,
             lamp: None,
             touch: None,
             air: None,
@@ -349,7 +371,8 @@ impl WorldView {
     }
 }
 
-/// What happened, as the world saw it.
+/// What happened or changed, as the world saw it. A fact, never what it
+/// means for the lamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorldEventKind {
@@ -362,14 +385,57 @@ pub enum WorldEventKind {
     HandOn,
     /// The hand let go.
     HandOff,
+    /// A face came into view; `ref` is its track, as for the six after it.
+    FaceCame,
+    FaceGone,
+    /// The eyes recognise them.
+    Known,
+    /// Turned to the lamp.
+    Facing,
+    FacingAway,
+    /// Within reach of the lamp.
+    Near,
+    MovedBack,
+    /// Someone began to talk, to the lamp or not.
+    Talking,
+    TalkingOver,
+    /// A talk with the lamp opened.
+    Conversation,
+    ConversationOver,
+    RoomQuiet,
+    RoomBusy,
+    /// The air feels different.
+    Air,
+    TaskBegan,
+    TaskEnded,
+    Muted,
+    Unmuted,
+    /// The microphone slide.
+    SlideShut,
+    SlideOpen,
+    QuietHours,
+    QuietHoursOver,
+    /// The lamp's health is another.
+    Health,
     /// A laugh began in the room (`ears/classes`), after none for
     /// a few seconds (the Dec 22 build, piece 16).
     Laughed,
 }
 
-/// Something that happened (`world/events`). Each also shows in the kept
-/// state, so a lost event costs nothing. Written by `pai-world`, read by
-/// `pai-mood` and `pai-skills`.
+impl WorldEventKind {
+    /// The lamp's own doing, not news from the room: the end of one of its
+    /// acts, or a task it began. A thought begun at once on one could act
+    /// again and never stop: it is for the next moment. A task's end is
+    /// news: its result came.
+    pub fn is_the_lamps_own(self) -> bool {
+        matches!(self, Self::Outcome | Self::TaskBegan)
+    }
+}
+
+/// Something that happened, or a change in the picture (`world/events`).
+/// Each also shows in the kept state, so a lost event costs nothing. Written
+/// by `pai-world`; `pai-thought` steps at once on one, and `pai-learn` reads
+/// them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldEvent {
     pub kind: WorldEventKind,
