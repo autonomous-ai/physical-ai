@@ -31,7 +31,10 @@ BIN = "/opt/pai-brain-trial/bin"
 # today's build refuses the mind's asks (arm-test.py, TheRepo).
 SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory"]
-NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn", "pai-light"]
+# pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
+# hearing/line, and asks its model through the relay credential pai-mind uses.
+NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn", "pai-light",
+       "pai-thought"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
 # only pai-choice says `policy/decisions`.
 STOP = ["pai-policy"]
@@ -106,8 +109,10 @@ def unit_text(root, name):
 
 def make(artifact, root, swap, new, tools, stop=()):
     stop = list(stop)
-    if "pai-mind" in new and "pai-voice" not in swap:
-        raise Refused("pai-mind needs pai-voice swapped: the voice on the lamp may not know the bus way")
+    for part, why in (("pai-mind", "the voice on the lamp may not know the bus way"),
+                      ("pai-thought", "the voice on the lamp may not say hearing/line")):
+        if part in new and "pai-voice" not in swap:
+            raise Refused("%s needs pai-voice swapped: %s" % (part, why))
     for name in swap + new + tools + stop:
         if not NAME.fullmatch(name):
             raise Refused("not a program's name: %r" % name)
