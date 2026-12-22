@@ -124,8 +124,8 @@ pub struct Gate {
     /// `world/state`'s `hold[]` scopes (with the voice's mute and the slide
     /// as a hold on speaking).
     pub world_holds: Vec<String>,
-    /// A person's kept rule holds the lamp's own ideas (`memory/rules`):
-    /// every act of a step.
+    /// A person's kept rule holds the lamp speaking first now
+    /// (`memory/rules`): a step's talk that answers nobody, and its skill.
     pub rule_holds_own: bool,
 }
 
@@ -223,7 +223,12 @@ impl Steps {
                 taken.push(passed("world_holds"));
                 continue;
             }
-            if gate.rule_holds_own {
+            // The people's kept rules are about the lamp speaking first: they
+            // hold a talk that answers nobody and a skill, which may speak.
+            // A nod, a light and a talk answering a line said to the lamp
+            // go, as a person would still look up and answer.
+            let speaks_first = kind == "skill" || (kind == "talk" && action.answers.is_none());
+            if gate.rule_holds_own && speaks_first {
                 taken.push(passed("kept_rule"));
                 continue;
             }
@@ -544,9 +549,10 @@ mod tests {
         assert_eq!(passed(&taken), vec![("talk", "shut")]);
     }
 
-    /// The world view's holds and a person's kept rules hold a step's acts
-    /// as they hold the lamp's own impulses: "keep your ideas to yourself"
-    /// holds every kind.
+    /// The world view's holds and a person's kept rules hold a step's acts.
+    /// A kept rule ("don't say hello", "no news before nine") holds what
+    /// speaks first, a talk that answers nobody and a skill, and lets a nod,
+    /// a light and a talk answering a line said to the lamp go.
     #[test]
     fn the_worlds_holds_and_the_kept_rules_hold_a_step() {
         let acts = json!([
@@ -560,16 +566,17 @@ mod tests {
             ..open()
         };
         let taken = Steps::new().step(&step("k1", acts.clone()), &ruled, &no, 0);
-        assert!(asked(&taken).is_empty());
+        assert_eq!(asked(&taken).len(), 2, "the nod and the light go");
         assert_eq!(
             passed(&taken),
-            vec![
-                ("body", "kept_rule"),
-                ("light", "kept_rule"),
-                ("talk", "kept_rule"),
-                ("skill", "kept_rule")
-            ]
+            vec![("talk", "kept_rule"), ("skill", "kept_rule")]
         );
+        let answering = step(
+            "k2",
+            json!([{"kind": "talk", "what": "answer her", "answers": "line-7"}]),
+        );
+        let taken = Steps::new().step(&answering, &ruled, &yes, 0);
+        assert_eq!(asked(&taken).len(), 1, "a talk answering a line goes");
         let speak_held = Gate {
             world_holds: vec!["speak".into()],
             ..open()
