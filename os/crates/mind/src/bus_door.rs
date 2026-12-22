@@ -78,7 +78,17 @@ pub struct BusSenses {
     briefs: Mutex<(Option<Client>, Briefs)>,
     /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
     verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
+    /// `thought/step`, read as a line is answered, and the newest step's awareness with when it
+    /// came.
+    steps: Mutex<(Option<pai_bus::Subscriber>, Option<Aware>)>,
 }
+
+/// The stream's newest awareness, with when it came.
+type Aware = (std::time::Instant, String);
+
+/// How long the stream's newest awareness stays current: steps come every 5 to 15 s while the
+/// lamp is awake, and none while it sleeps, so an older one is no longer the moment.
+pub const AWARE_FRESH: Duration = Duration::from_secs(60);
 
 /// The voice's verdicts kept, newest last.
 const VERDICTS_KEPT: usize = 16;
@@ -104,6 +114,9 @@ impl BusSenses {
                 pai_msgs::VoiceTurn::TYPE,
             )
             .ok();
+        // Subscribed from the start too: a step may be an event, which keeps no value to read
+        // later. Untyped until the contract's type is in `pai_msgs`.
+        let steps = bus.subscribe(crate::THOUGHT_TOPIC, "mind").ok();
         Self {
             bus,
             asks,
@@ -112,6 +125,7 @@ impl BusSenses {
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, std::collections::HashMap::new())),
             verdicts: Mutex::new((verdicts, VecDeque::new())),
+            steps: Mutex::new((steps, None)),
         }
     }
 
@@ -266,6 +280,30 @@ impl Senses for BusSenses {
             return None;
         }
         message.json().ok()
+    }
+
+    fn aware(&self) -> Option<String> {
+        let mut held = self.steps.lock().ok()?;
+        let (subscriber, newest) = &mut *held;
+        if let Some(subscriber) = subscriber {
+            while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
+                if let Some(aware) = message.json().ok().as_ref().and_then(crate::awareness) {
+                    *newest = Some((std::time::Instant::now(), aware));
+                }
+            }
+        }
+        // None read yet: a step kept as the topic's value, if it is kept.
+        if newest.is_none()
+            && let Some(message) = self.bus.latest(crate::THOUGHT_TOPIC).ok().flatten()
+            && !message.expired
+            && let Some(aware) = message.json().ok().as_ref().and_then(crate::awareness)
+        {
+            *newest = Some((std::time::Instant::now(), aware));
+        }
+        newest
+            .as_ref()
+            .filter(|(came, _)| came.elapsed() < AWARE_FRESH)
+            .map(|(_, aware)| aware.clone())
     }
 
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {

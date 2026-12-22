@@ -3,8 +3,10 @@
 //! One handler, [`Mind::hear`], serves two doors: the voice's existing hand-over, a loopback
 //! chat-completions endpoint ([`http`], `docs/second-voice.md` "Local agent as the mind"), and the
 //! bus asks `mind/hear` and `mind/words` ([`bus_door`]). For each line it reads the kept
-//! `world/state`, asks `memory/recall`, calls the fast model once ([`model`]), sends the answer out clause by clause
-//! and publishes `mind/decision`. Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
+//! `world/state`, asks `memory/recall`, reads what the stream is aware of (`thought/step`, the Dec 22
+//! build), calls the fast model ([`model`]), sends the answer out clause by clause and publishes
+//! `mind/decision`, which the stream reads back as a moment. A second call words what the acts came
+//! to, only when the first call's words didn't already say it ([`acts::all_did`]). Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
 //! prepared on the model's call, started only on the same person's later yes (R12).
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
@@ -52,6 +54,11 @@ pub const MODEL_NAME: &str = "lamp-mind";
 pub const RECALL_WITHIN: Duration = Duration::from_millis(400);
 /// The most of the world view, in bytes of JSON, the model is told.
 pub const MOST_WORLD_BYTES: usize = 3_000;
+/// The stream's steps (`pai-thought`, the Dec 22 build): the newest one's awareness is what the
+/// talker knows of the moment beyond the world view.
+pub const THOUGHT_TOPIC: &str = "thought/step";
+/// The most of the stream's awareness, in characters, the model is told.
+pub const MOST_AWARE_CHARS: usize = 600;
 
 /// A line as the handler takes it, from either door: from `mind/hear`'s ask
 /// (`pai_msgs::MindHearRequest`), or the chat door's one user message.
@@ -195,6 +202,11 @@ pub trait Senses: Send + Sync + 'static {
     fn time(&self) -> Option<String> {
         None
     }
+    /// What the stream is aware of now: the newest `thought/step`'s awareness answer, while that
+    /// step is current. None by default, before the stream has stepped, or where it can't be read.
+    fn aware(&self) -> Option<String> {
+        None
+    }
     /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
     /// (a line not renewed for 500 ms is over): none by default, or where it can't be read.
     fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
@@ -332,6 +344,30 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
             text.push_str("\n- ");
             text.push_str(line);
         }
+    }
+    text
+}
+
+/// The awareness answer of a `thought/step` message (`answers.awareness`), if it says anything.
+/// Read from the step's JSON until the contract's type is in `pai_msgs`.
+pub fn awareness(step: &Value) -> Option<String> {
+    let aware = step["answers"]["awareness"].as_str()?.trim();
+    (!aware.is_empty()).then(|| aware.to_owned())
+}
+
+/// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
+/// the lamp's own stream of thought holds it, so the talker answers from what the lamp has noticed.
+pub fn aware_note(aware: &str) -> String {
+    let mut text = String::from(
+        "\n\nWhat you are aware of now, from your own stream of thought (yours, not the person's):\n",
+    );
+    let aware = aware.trim();
+    match aware.char_indices().nth(MOST_AWARE_CHARS) {
+        Some((end, _)) => {
+            text.push_str(&aware[..end]);
+            text.push_str(" (cut)");
+        }
+        None => text.push_str(aware),
     }
     text
 }
@@ -499,11 +535,12 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
-        let (world, time, recalled, offered) = tokio::join!(
+        let (world, time, recalled, offered, aware) = tokio::join!(
             self.world(),
             self.time(),
             self.recall(&line.line, &line.words),
-            self.settings()
+            self.settings(),
+            self.aware()
         );
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let settings = rules::settings(&offered);
@@ -512,6 +549,9 @@ impl Mind {
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        if let Some(aware) = aware {
+            system.push_str(&aware_note(&aware));
+        }
         // The person cut in on the last words: this line is answered knowing it, once.
         if let Some(cut) = self.actors.cut(&self.spoken.recent()) {
             self.spoken.told(&cut);
@@ -537,7 +577,8 @@ impl Mind {
             tools.extend(tasks::tools(waiting));
         }
         let mut ask = Ask::line(&system, &line.words, tools);
-        // The first round may ask acts; the second only words what they came to.
+        // The first round may ask acts; the second only words what they came to, and is not called
+        // when the first's words already said it ([`acts::all_did`]).
         for round in 0..2 {
             let calls = match self.round(turn, ask.clone(), answer).await {
                 Ok(calls) => calls,
@@ -563,6 +604,11 @@ impl Mind {
             }
             if answer.out.is_closed() {
                 return quiet::CUT;
+            }
+            // Its words went before its acts, and every act did what was asked: those words were
+            // the answer, and the second call, which would only say it again, goes.
+            if answer.heard && acts::all_did(&results) {
+                break;
             }
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
@@ -1040,6 +1086,13 @@ impl Mind {
     async fn time(&self) -> Option<String> {
         let senses = self.senses.clone();
         tokio::task::spawn_blocking(move || senses.time())
+            .await
+            .ok()
+            .flatten()
+    }
+    async fn aware(&self) -> Option<String> {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.aware())
             .await
             .ok()
             .flatten()
