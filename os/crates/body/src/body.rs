@@ -955,6 +955,12 @@ const CALLED_FOR: Duration = Duration::from_secs(2);
 /// pose by then, and the glance takes its rest from there.
 const GLANCE_AFTER_TALK: Duration = Duration::from_millis(2_500);
 const CALLED_EVERY: Duration = Duration::from_secs(10);
+/// After a move it was asked for begins (a look, a nod: not the voice's
+/// small fills), no rest glance for this long: the lamp holds where it was
+/// asked to look, and doesn't wander off from it at once. The main test
+/// lamp, 23 Dec 05:15: "look over here" turned it right, and two rest
+/// glances 9 and 13 s later read as a search (CLAUDE.md rule 8).
+const ASKED_MOVE_REST: Duration = Duration::from_secs(15);
 /// Under presence (#7301): someone at the lamp keeps a
 /// standing lamp up only this long after the last talk or arrival. After
 /// it the lamp folds calmly at the end of its window, the person still
@@ -7697,6 +7703,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut heard: Option<(Mood, u8, Duration)> = None;
     // Under `Limits::look_at_name`: when the last call was taken.
     let mut called_at: Option<Duration> = None;
+    // When a move it was asked for last began (`ASKED_MOVE_REST`).
+    let mut asked_moved_at: Option<Duration> = None;
     // The last step's mood was a conversation's (listening, thinking or
     // speaking): one beginning ends an unprompted gesture.
     let mut talked = false;
@@ -8238,7 +8246,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             })
             // A computer holding the body and asking a look is the head's: a glance gave its pitch the rest pose and
             // the look was answered `there` unmoved (#8720, lamp-75c9, 26 Nov).
-            && !(asked_now.held && asked_now.aim.is_some());
+            && !(asked_now.held && asked_now.aim.is_some())
+            // Nor just after a move it was asked for: it holds there.
+            && asked_moved_at.is_none_or(|at| now.saturating_sub(at) >= ASKED_MOVE_REST);
         if glance {
             // Where it rests: a rest that has lasted, or, as a glance
             // begins, a head already still at rest that has not relaxed yet
@@ -9760,6 +9770,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && since == now
             && from_outside(clip)
         {
+            if !is_fill(clip) {
+                asked_moved_at = Some(now);
+            }
             gesture_fates.push((
                 clip.name,
                 if woke {
