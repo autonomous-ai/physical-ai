@@ -248,9 +248,11 @@ fn the_world_view_reads_before_and_after_the_contract() {
         }));
         assert!(seen.held, "privacy {privacy} holds");
     }
-    // The grown view: `open`, people facing and near, a hold, `self.last`.
+    // The grown view: who is here, their line, people facing and near, a hold, `self.last`.
     let grown = Seen::from_world(&json!({
-        "people_in_view": 1, "facing_lamp": 1, "open": "paused",
+        "people_in_view": 1, "facing_lamp": 1,
+        "here": {"someone": true, "since_us": 1},
+        "turn": {"state": "pausing", "since_us": 2},
         "people": [{"track": 3, "facing": true, "near": false}],
         "hold": [{"scope": "all", "why": "slide"}],
         "self": {"last": [
@@ -271,7 +273,7 @@ fn the_world_view_reads_before_and_after_the_contract() {
 fn ids_are_new_across_restarts_and_carry_no_words() {
     let raise = |session: &str| {
         let mut needs = NeedsState::new(session, 0).with_levels(0.9, 0.0, 0.0);
-        let world = json!({"open": "settled", "privacy": "open"});
+        let world = json!({"here": {"someone": true, "since_us": 1}, "privacy": "open"});
         for at in 0..=30 {
             needs.advance(at * 1_000_000, false);
             needs.world(Seen::from_world(&world));

@@ -1,0 +1,403 @@
+//! `pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--opening FILE]...
+//! [--clock-file FILE --boot-id ID]`: the stream (`docs/thought.md`). It reads the world and the
+//! lines heard from the bus, steps with the model the settings file reaches, and
+//! publishes each step's record on `thought/step`. Without settings it runs and never steps.
+use pai_bus::{Bus, Message, Subscriber};
+use pai_mind::model::{ChatModel, Model, Unset};
+use pai_msgs::{
+    HearingLine, MoodState, Online, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+};
+use pai_thought::route::{self, DEFAULT_MODEL};
+use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
+use serde_json::Value;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--model NAME] [--opening FILE]... [--clock-file FILE --boot-id ID]\n\
+  --second-config  the voice's second.json: the relay's address and the key's file\n\
+  --model          the stream's model (default qwen/qwen4-35b-a3b)\n\
+  --opening        a file of the conversation's opening, in order; none: the built-in one\n\
+  --clock-file     with --boot-id: run on another clock, as the virtual lamp's scripted desk does";
+/// Its name on the bus, as a publisher and a subscriber (the bus takes `[a-z][a-z0-9_]`).
+pub const SOURCE: &str = "thought";
+/// How often the stream looks.
+const TICK: Duration = Duration::from_millis(50);
+/// The most messages taken from one topic in one look.
+const MOST_AT_ONCE: usize = 64;
+/// How often the publisher says it is there when no step comes (asleep, offline).
+const ALIVE_EVERY_US: u64 = 1_000_000;
+
+#[derive(Debug)]
+struct Args {
+    bus_root: PathBuf,
+    second_config: Option<PathBuf>,
+    model: String,
+    openings: Vec<PathBuf>,
+    clock: Option<(PathBuf, String)>,
+}
+
+fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
+    let mut bus_root = None;
+    let mut second_config = None;
+    let mut model = DEFAULT_MODEL.to_owned();
+    let mut openings = Vec::new();
+    let (mut clock_file, mut boot_id) = (None, None);
+    while let Some(arg) = given.next() {
+        let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
+        match arg.as_str() {
+            "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
+            "--second-config" => second_config = Some(PathBuf::from(value()?)),
+            "--model" => model = value()?,
+            "--opening" => openings.push(PathBuf::from(value()?)),
+            "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
+            "--boot-id" => boot_id = Some(value()?),
+            _ => return Err(format!("unknown option {arg}")),
+        }
+    }
+    let bus_root: PathBuf = bus_root.ok_or("--bus-root is required")?;
+    if !bus_root.is_absolute() {
+        return Err("--bus-root must be absolute".into());
+    }
+    if model.trim().is_empty() {
+        return Err("--model needs a name".into());
+    }
+    let clock = match (clock_file, boot_id) {
+        (None, None) => None,
+        (Some(file), Some(boot)) if !boot.is_empty() => Some((file, boot)),
+        _ => return Err("--clock-file and --boot-id go together".into()),
+    };
+    Ok(Args {
+        bus_root,
+        second_config,
+        model,
+        openings,
+        clock,
+    })
+}
+
+/// The opening: the files in order, or the built-in one.
+fn opening(files: &[PathBuf]) -> Result<String, String> {
+    if files.is_empty() {
+        return Ok(DEFAULT_OPENING.to_owned());
+    }
+    let mut parts = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(file)
+            .map_err(|error| format!("opening {}: {error}", file.display()))?;
+        parts.push(text.trim().to_owned());
+    }
+    Ok(parts.join("\n\n"))
+}
+
+/// What is waiting on `subscriber`, without waiting.
+fn take(subscriber: &mut Subscriber) -> Vec<Message> {
+    let mut taken = Vec::new();
+    while taken.len() < MOST_AT_ONCE {
+        match subscriber.recv(Duration::ZERO) {
+            Ok(Some(message)) => taken.push(message),
+            _ => break,
+        }
+    }
+    taken
+}
+
+/// A value's name as its JSON writes it (`arrived`, `to_me`), or nothing.
+fn named(value: &impl serde::Serialize) -> String {
+    match serde_json::to_value(value) {
+        Ok(Value::String(name)) => name,
+        Ok(Value::Null) | Err(_) => String::new(),
+        Ok(other) => other.to_string(),
+    }
+}
+
+fn event_told(event: &WorldEvent) -> String {
+    let kind = named(&event.kind);
+    match &event.r#ref {
+        Some(reference) => format!("{kind} ({reference})"),
+        None => kind,
+    }
+}
+
+/// A heard line as the moment tells it: every field `hearing/line` carries (its id, the call's
+/// verdict, who, and the words and how they sounded once piece 4 adds them), its times left out.
+fn line_told(message: &Message) -> Option<(String, String)> {
+    let line: HearingLine = message.parse().ok()?;
+    if line.check().is_err() || !line.r#final {
+        return None;
+    }
+    let mut told = message.json().ok()?;
+    let fields = told.as_object_mut()?;
+    for timing in ["start_us", "end_us", "at_us", "final"] {
+        fields.remove(timing);
+    }
+    Some((line.line, told.to_string()))
+}
+
+/// The newest kept value on `topic`, while it hasn't run out.
+fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
+    bus.latest(topic)
+        .ok()
+        .flatten()
+        .filter(|message| !message.expired)
+        .and_then(|message| message.json().ok())
+}
+
+/// The view from the newest world state, the online word and the mood's sleep (sleep is the
+/// mood's, by the clock: Quiet's piece 21, #11876 c7960174355).
+fn view(bus: &Bus) -> View {
+    let world = fresh_latest(bus, WorldState::TOPIC);
+    let online = bus
+        .latest(Online::TOPIC)
+        .ok()
+        .flatten()
+        .and_then(|message| message.parse::<Online>().ok())
+        .and_then(|online| online.online);
+    let mood_asleep = fresh_latest(bus, MoodState::TOPIC).and_then(|mood| mood["asleep"].as_bool());
+    stream::view(world.as_ref(), online, mood_asleep)
+}
+
+/// This start's mark in every step's id: the boot's id, short, and the wall clock in
+/// milliseconds, so ids don't repeat across restarts even before the clock is set.
+fn run_mark(boot: &str, wall_ms: u64) -> String {
+    let boot: String = boot
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
+        .collect();
+    if boot.is_empty() {
+        wall_ms.to_string()
+    } else {
+        format!("{boot}-{wall_ms}")
+    }
+}
+
+fn main() -> ExitCode {
+    let args = match args(std::env::args().skip(1)) {
+        Ok(args) => args,
+        Err(why) => {
+            eprintln!("pai-thought: {why}\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match run(args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("pai-thought: {why}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn run(args: Args) -> Result<(), String> {
+    let opening = opening(&args.openings)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("runtime: {error}"))?;
+    let mut chat: Option<ChatModel> = None;
+    let model: Arc<dyn Model> = match &args.second_config {
+        Some(path) => {
+            let made = route::chat(path, &args.model).map_err(|error| error.to_string())?;
+            eprintln!("pai-thought: the stream's model is {}", made.told());
+            chat = Some(made.clone());
+            Arc::new(made)
+        }
+        None => {
+            eprintln!("pai-thought: no --second-config: it never steps");
+            Arc::new(Unset)
+        }
+    };
+    let stepping = chat.is_some();
+    let mut bus = Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
+    if let Some((file, boot)) = &args.clock {
+        let reading =
+            pai_mind::clock::Reading::attach(file).map_err(|error| format!("clock: {error}"))?;
+        let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+        bus = bus
+            .clocks(move || wall.now().1, move || monotonic.now().0)
+            .boot_id(Some(boot));
+        pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
+        eprintln!(
+            "pai-thought: on the clock in {} (boot {boot})",
+            file.display()
+        );
+    }
+    let subscribe = |topic: &str, kind: &str| {
+        bus.subscribe_typed(topic, SOURCE, kind)
+            .map_err(|error| format!("{topic}: {error}"))
+    };
+    let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
+    let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
+    let mut out = bus
+        .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
+        .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
+    if args.clock.is_some() {
+        out.stamp_monotonic_clock();
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
+        signal_hook::flag::register(signal, Arc::clone(&stop))
+            .map_err(|error| format!("signal: {error}"))?;
+    }
+    eprintln!(
+        "pai-thought: started, a step on thought/step at once on a change, and every {} to {} s while awake",
+        stream::PACE_ALONE.as_secs(),
+        stream::PACE_EMPTY.as_secs()
+    );
+    runtime.block_on(async {
+        if let Some(chat) = &chat {
+            match chat.reach().await {
+                Ok(status) if (200..300).contains(&status) => {
+                    eprintln!("pai-thought: its model answers (HTTP {status})");
+                }
+                Ok(status) => eprintln!("pai-thought: its model can't be reached: HTTP {status}"),
+                Err(why) => eprintln!("pai-thought: its model can't be reached: {why}"),
+            }
+        }
+        let run = run_mark(
+            &pai_mind::clock::boot_id(),
+            pai_mind::clock::wall_ms().unwrap_or_default(),
+        );
+        let mut stream = Stream::new(model, opening).marked(&run);
+        let mut alive_us: Option<u64> = None;
+        while !stop.load(Ordering::Relaxed) {
+            tokio::time::sleep(TICK).await;
+            let now = pai_mind::clock::now_us();
+            let mut fresh = Fresh::default();
+            for message in take(&mut events) {
+                if let Ok(event) = message.parse::<WorldEvent>()
+                    && event.check().is_ok()
+                {
+                    // How the lamp's own act went is told, but starts no step: a step's nod
+                    // ends in an outcome, which would otherwise start the next step at once.
+                    if event.kind == WorldEventKind::Outcome {
+                        fresh.own.push(event_told(&event));
+                    } else {
+                        if let Some(reference) = &event.r#ref {
+                            fresh.cause_id = Some(reference.clone());
+                        }
+                        fresh.events.push(event_told(&event));
+                    }
+                }
+            }
+            for (id, told) in take(&mut lines).iter().filter_map(line_told) {
+                fresh.cause_id = Some(id.clone());
+                fresh.lines.push(told);
+                fresh.line_ids.push(id);
+            }
+            let mut view = view(&bus);
+            view.awake &= stepping;
+            for said in stream.poll(now, &view, fresh) {
+                match said {
+                    Out::Step(step, took) => {
+                        eprintln!(
+                            "pai-thought: step {}: {}, {} actions, {} ms",
+                            step.id,
+                            cause_name(step.cause),
+                            step.actions.len(),
+                            took.as_millis()
+                        );
+                        if let Err(error) = out.publish_json(now, &step) {
+                            eprintln!("pai-thought: step {}: not published: {error}", step.id);
+                        }
+                        alive_us = Some(now);
+                    }
+                    Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
+                    Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
+                    Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by a new moment"),
+                    Out::Summarised(older) => eprintln!(
+                        "pai-thought: the day so far now holds the {older} older exchanges"
+                    ),
+                }
+            }
+            if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
+                let _ = out.alive();
+                alive_us = Some(now);
+            }
+        }
+    });
+    eprintln!("pai-thought: stopped on purpose");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn given(words: &[&str]) -> Result<Args, String> {
+        args(words.iter().map(|word| (*word).to_owned()))
+    }
+
+    #[test]
+    fn the_options_are_the_minds_with_the_streams_own() {
+        let args = given(&["--bus-root", "/run/pai-bus"]).unwrap();
+        assert_eq!(args.model, DEFAULT_MODEL);
+        assert!(args.second_config.is_none() && args.openings.is_empty());
+        let args = given(&[
+            "--bus-root",
+            "/b",
+            "--second-config",
+            "/etc/pai/voice/second.json",
+            "--model",
+            "other",
+            "--opening",
+            "/a",
+            "--opening",
+            "/b",
+            "--clock-file",
+            "/d/scene-clock",
+            "--boot-id",
+            "pai-sim-scene",
+        ])
+        .unwrap();
+        assert_eq!(args.model, "other");
+        assert_eq!(args.openings, [PathBuf::from("/a"), PathBuf::from("/b")]);
+        assert_eq!(
+            args.clock,
+            Some((PathBuf::from("/d/scene-clock"), "pai-sim-scene".to_owned()))
+        );
+        assert!(given(&[]).unwrap_err().contains("--bus-root"));
+        assert!(
+            given(&["--bus-root", "rel"])
+                .unwrap_err()
+                .contains("absolute")
+        );
+        assert!(
+            given(&["--bus-root", "/b", "--boot-id", "x"])
+                .unwrap_err()
+                .contains("together")
+        );
+        assert!(
+            given(&["--bus-root", "/b", "--what"])
+                .unwrap_err()
+                .contains("unknown")
+        );
+    }
+
+    #[test]
+    fn the_run_mark_holds_the_boot_and_the_clock() {
+        assert_eq!(
+            run_mark("6b1d2c3a-0f9e-4e1b-9a7d-2c5b8e4f1a3d", 1_766_500_000_000),
+            "6b1d2c3a-1766500000000"
+        );
+        // An unset clock still differs from one boot to the next.
+        assert_ne!(run_mark("aaaa1111-x", 0), run_mark("bbbb2222-x", 0));
+        assert_eq!(run_mark("", 5), "5");
+        let id = pai_thought::stream::step_id(&run_mark("6b1d2c3a-0f9e", u64::MAX), u64::MAX);
+        assert!(id.len() <= 64, "{id}");
+    }
+
+    #[test]
+    fn the_opening_is_its_files_in_order_or_the_built_in_one() {
+        assert_eq!(opening(&[]).unwrap(), DEFAULT_OPENING);
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a.md"), dir.path().join("b.md"));
+        std::fs::write(&a, "character\n").unwrap();
+        std::fs::write(&b, "  person  ").unwrap();
+        assert_eq!(opening(&[a, b]).unwrap(), "character\n\nperson");
+        assert!(opening(&[dir.path().join("none")]).is_err());
+    }
+}
