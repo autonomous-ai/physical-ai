@@ -3704,7 +3704,6 @@ fn news_is_told_once_at_the_next_quiet_moment_on_the_second_route_as_on_live() {
                 key: "s1:2:4".into(),
                 note: NOTE.into(),
                 until: None,
-                progress: None,
                 finished: None,
                 also: Vec::new(),
                 short: None,
@@ -3791,7 +3790,6 @@ fn news_past_its_wait_is_one_short_line_to_a_busy_room_and_whole_to_a_quiet_one(
                 key: "s1:2:4".into(),
                 note: NOTE.into(),
                 until: None,
-                progress: None,
                 finished: None,
                 also: Vec::new(),
                 short: Some(short.clone()),
@@ -3868,7 +3866,6 @@ fn with_news_8783(key: &str, short: Option<String>, ago: Duration, script: Scrip
             key: key.into(),
             note: NEWS_8783.into(),
             until: None,
-            progress: None,
             finished: None,
             also: Vec::new(),
             short,
@@ -4163,7 +4160,6 @@ fn a_sign_ins_news_is_told_at_the_first_pause_without_the_switch() {
                 key: key.into(),
                 note: "Harness asks whether to sign this lamp in.".into(),
                 until: None,
-                progress: None,
                 finished: None,
                 also: Vec::new(),
                 short: None,
@@ -4214,7 +4210,6 @@ fn settled_news_at_pause_is_said_once_after_the_answer() {
             key: "s1:2:4".into(),
             note: "Claude Code just finished the story you asked for.".into(),
             until: None,
-            progress: None,
             finished: None,
             also: Vec::new(),
             short: None,
@@ -4243,164 +4238,6 @@ fn settled_news_at_pause_is_said_once_after_the_answer() {
     );
 }
 
-/// A still-working beat (`PAI_PROGRESS_NEWS=still`) never talks over
-/// anyone: it waits for 15 s with nothing said by or to the lamp even with
-/// `PAI_TASK_NEWS_AT_PAUSE=on`, as on product lamps. The same progress
-/// that is not a beat is told at the first pause after the answer, as
-/// before.
-#[test]
-fn a_still_working_beat_waits_for_no_conversation_even_at_pause() {
-    let _one = super::pilot_faults::one_session();
-    let told = |beat: Option<u32>| {
-        let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
-            crate::task_news::News {
-                key: "s1:2:progress-1-1-b0".into(),
-                note: "(Nobody has spoken. Say only these words, once: \"Still on it.\")".into(),
-                until: None,
-                progress: Some(crate::task_news::ProgressOf {
-                    store: "s1".into(),
-                    task: 2,
-                    change: 1,
-                    run: 1,
-                    beat,
-                }),
-                finished: None,
-                also: Vec::new(),
-                short: None,
-            },
-            Duration::from_secs(1),
-        );
-        let news = news.status_for_test(pai_msgs::TaskStatus {
-            store_id: "s1".into(),
-            run: 1,
-            unread: vec![],
-            settled: Vec::new(),
-            tasks: vec![pai_msgs::TaskProgress {
-                task: 2,
-                engine: "openclaw".into(),
-                state: pai_msgs::AgentState::Working,
-                working_s: Some(30),
-                last_active_unix_ms: None,
-                read_unix_ms: 0,
-                changes: 1,
-                changed: false,
-                new_share: 0.0,
-                signs: Vec::new(),
-                signs_seen: Vec::new(),
-            }],
-        });
-        TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
-        // A face there: a beat waits for someone there (#8783).
-        TEST_FACE_THERE.with(|there| there.set(true));
-        let run = run(Script {
-            second: false,
-            only: true,
-            written: Written::Said(12),
-            mute_at_frame: Some(2_500),
-            limit: Duration::from_secs(40),
-            ..Script::question(Live::Answer(12))
-        });
-        TEST_FACE_THERE.with(|there| there.set(false));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
-        TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
-        run
-    };
-    let run = told(None);
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "{}", run.summary());
-    assert!(
-        news[0]["since_turn_ms"].as_u64().unwrap() < crate::task_news::QUIET_US / 1_000,
-        "{}",
-        run.summary()
-    );
-    let run = told(Some(0));
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "the beat is told: {}", run.summary());
-    for news in news {
-        assert!(
-            news["since_turn_ms"].as_u64().unwrap() >= crate::task_news::TALK_OVER_US / 1_000,
-            "{}",
-            run.summary()
-        );
-    }
-}
-
-/// lamp-ee17 (28 Nov): with no face in view, a still-working beat after
-/// the room's talk is told once the talk is over
-/// (`task_news::TALK_OVER_US`, 10 s), while the speakers still count as
-/// there (15 s, `task_news::HEARD_WITHIN_US`); waiting the full 15 s quiet
-/// it never was. Held once nobody is there:
-/// `task_news::tests::a_beat_after_talk_meets_the_speakers_there_or_is_held`.
-#[test]
-fn a_still_working_beat_after_talk_is_told_while_the_speakers_count_as_there() {
-    let _one = super::pilot_faults::one_session();
-    let told = || {
-        let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
-            crate::task_news::News {
-                key: "s1:2:progress-1-1-b0".into(),
-                note: "(Nobody has spoken. Say only these words, once: \"Still on it.\")".into(),
-                until: None,
-                progress: Some(crate::task_news::ProgressOf {
-                    store: "s1".into(),
-                    task: 2,
-                    change: 1,
-                    run: 1,
-                    beat: Some(0),
-                }),
-                finished: None,
-                also: Vec::new(),
-                short: None,
-            },
-            Duration::from_secs(1),
-        );
-        let news = news.status_for_test(pai_msgs::TaskStatus {
-            store_id: "s1".into(),
-            run: 1,
-            unread: vec![],
-            settled: Vec::new(),
-            tasks: vec![pai_msgs::TaskProgress {
-                task: 2,
-                engine: "openclaw".into(),
-                state: pai_msgs::AgentState::Working,
-                working_s: Some(30),
-                last_active_unix_ms: None,
-                read_unix_ms: 0,
-                changes: 1,
-                changed: false,
-                new_share: 0.0,
-                signs: Vec::new(),
-                signs_seen: Vec::new(),
-            }],
-        });
-        TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
-        let run = run(Script {
-            second: false,
-            only: true,
-            written: Written::Said(12),
-            mute_at_frame: Some(2_500),
-            limit: Duration::from_secs(40),
-            ..Script::question(Live::Answer(12))
-        });
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
-        TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
-        run
-    };
-    let run = told();
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "the beat is told: {}", run.summary());
-    let at = news[0]["since_turn_ms"].as_u64().unwrap();
-    assert!(
-        (crate::task_news::TALK_OVER_US / 1_000..crate::task_news::QUIET_US / 1_000).contains(&at),
-        "{at} ms: {}",
-        run.summary()
-    );
-}
-
 /// The reviewer-lead's P2 on #2642: with `PAI_TASK_NEWS_AT_PAUSE=on`, as
 /// on product lamps, a sign-in's news waiting behind a task's is told
 /// first, at the first pause after the answer.
@@ -4411,7 +4248,6 @@ fn with_the_switch_on_a_sign_ins_news_goes_ahead_of_a_tasks() {
         key: key.into(),
         note: note.into(),
         until: None,
-        progress: None,
         finished: None,
         also: Vec::new(),
         short: None,
@@ -4469,7 +4305,6 @@ fn speech_holds_the_quiet_with_or_without_words_and_a_wordless_requests_tail_doe
                 key: "s1:2:4".into(),
                 note: "Claude Code just finished the story you asked for.".into(),
                 until: None,
-                progress: None,
                 finished: None,
                 also: Vec::new(),
                 short: None,

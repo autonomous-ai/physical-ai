@@ -159,7 +159,7 @@ mô hình đưa ra theo câu «Yes.» đó là lựa chọn của chính mô hì
 giờ là của người đó, và cũng được đánh dấu là không nêu tên, nên với bộ nhớ Days đèn hỏi là thứ nào thay vì
 quên nó theo id (P2 của Reviewer-lead trên #6692). Một lệnh quên được giữ chạy theo
 câu đồng ý đó và lệnh quên của tuyến Live (`PAI_VOICE_ROUTE=gemini`) đi qua
-cùng bước kiểm tra trong `tools::run_call_with_scope`, trong phạm vi của họ
+cùng bước kiểm tra trong `tools::run_call_routed`, trong phạm vi của họ
 hay của phòng.
 
 ## Nhật ký dừng sau một lệnh quên, rồi chạy lại
@@ -2065,7 +2065,7 @@ công tắc ấy tắt, và khi đó không có ngoại lệ:
 một lệnh quên trên câu như vậy, của họ vì chỉ có mặt họ trong
 khung hình hoặc được gọi tên muộn trên một câu nhận là của căn phòng
 (`ScopeLease::reached_by_one_face`), không được hỏi tới ký ức nào, của họ hay
-của căn phòng (`tools::run_call_with_scope`), khi chỉ bật `PAI_PERSON_SCOPE_ONE_FACE`. Lệnh
+của căn phòng (`tools::run_call_routed`), khi chỉ bật `PAI_PERSON_SCOPE_ONE_FACE`. Lệnh
 quên nêu điều gì (`about`) hoặc điều nào (`source_id`) được trả lời
 `ONE_FACE_NAMED_FORGET`, nên đèn nói sẽ quên điều đó khi thấy họ nói, và nhờ
 họ nhìn vào đèn rồi nói lại (#5627, từ lần đọc #5608 của Thirteen: trước đó nó

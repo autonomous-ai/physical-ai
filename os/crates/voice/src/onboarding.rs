@@ -7723,7 +7723,7 @@ pub(crate) fn installed_order() -> Option<&'static [Step]> {
     static ORDER: std::sync::OnceLock<Option<Vec<Step>>> = std::sync::OnceLock::new();
     ORDER
         .get_or_init(|| {
-            skill::read_installed(Path::new(crate::skill_words::INSTALLED))
+            skill::read_installed(&crate::skill_words::installed_folder())
                 .ok()
                 // The walk Lamp leads by voice (#8871): the runner's order.
                 .map(|definition| {

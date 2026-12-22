@@ -11518,8 +11518,14 @@ pub(crate) mod tests {
             },
             crate::memory_scope::ScopeSnapshot::room(),
         );
-        let (_, told, answered, news) =
-            crate::provider_worker::answered_scoped(&route, &call, 1, true, &scope.lease());
+        let (_, told, answered, news) = crate::provider_worker::answered_scoped(
+            &crate::tools::Settings::default(),
+            &route,
+            &call,
+            1,
+            true,
+            &scope.lease(),
+        );
         assert!(answered, "{told}");
         assert_eq!(news.as_deref(), Some("s1:2:4"));
         assert!(told.get(NEWS_KEY).is_none(), "{told}");

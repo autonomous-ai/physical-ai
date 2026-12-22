@@ -1,8 +1,8 @@
 //! `skills/events`: what a physical skill did and why.
 use pai_bus::Kind;
 use pai_msgs::{
-    SkillEvent, SkillHolds, SkillStage, SkillTask, SkillTaskStage, SkillTools, declaration_of,
-    skills_topics,
+    SkillEvent, SkillFolder, SkillHolds, SkillStage, SkillTask, SkillTaskStage, SkillTools,
+    declaration_of, folder_fingerprint, skills_topics,
 };
 use serde_json::{Value, json};
 
@@ -60,7 +60,7 @@ fn the_topic_is_an_event_found_by_its_name() {
     let declared = declaration_of(SkillEvent::TOPIC).unwrap();
     assert_eq!(declared.type_name, SkillEvent::TYPE);
     assert_eq!(declared.kind, Kind::Event);
-    assert_eq!(skills_topics().len(), 4);
+    assert_eq!(skills_topics().len(), 5);
     let declared = declaration_of(SkillTask::TOPIC).unwrap();
     assert_eq!(declared.type_name, SkillTask::TYPE);
     assert_eq!(declared.kind, Kind::Event);
@@ -129,4 +129,43 @@ fn the_holds_are_kept_and_found_by_their_name() {
     let declared = declaration_of(SkillTools::TOPIC).unwrap();
     assert_eq!(declared.type_name, SkillTools::TYPE);
     assert_eq!(declared.kind, Kind::Latest);
+}
+
+/// #10709: the skills folder is a kept value, and its fingerprint moves
+/// with the skill's files and only with them: the same files under
+/// another root say the same, and a hidden file or a test does not count.
+#[test]
+fn the_skills_folder_is_kept_and_its_fingerprint_moves_with_its_files() {
+    let declared = declaration_of(SkillFolder::TOPIC).unwrap();
+    assert_eq!(declared.type_name, SkillFolder::TYPE);
+    assert_eq!(declared.kind, Kind::Latest);
+    let root = std::env::temp_dir().join(format!("skill-folder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (one, two) = (root.join("one"), root.join("two"));
+    for folder in [&one, &two] {
+        std::fs::create_dir_all(folder.join("dance/tests")).unwrap();
+        std::fs::write(folder.join("dance/skill.toml"), "tool = \"dance\"\n").unwrap();
+    }
+    let at = std::fs::metadata(one.join("dance/skill.toml"))
+        .unwrap()
+        .modified()
+        .unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(two.join("dance/skill.toml"))
+        .unwrap()
+        .set_modified(at)
+        .unwrap();
+    let first = folder_fingerprint(&one);
+    assert_eq!(first.len(), 64);
+    assert_eq!(folder_fingerprint(&two), first);
+    std::fs::write(one.join("dance/tests/case.json"), "{}").unwrap();
+    std::fs::write(one.join("dance/._skill.toml"), "mac").unwrap();
+    assert_eq!(folder_fingerprint(&one), first);
+    std::fs::write(one.join("dance/SKILL.md"), "# Dance\n").unwrap();
+    assert_ne!(folder_fingerprint(&one), first);
+    let said = SkillFolder::now("/var/lib/pai/skills", &two);
+    assert_eq!(said.folder, "/var/lib/pai/skills");
+    assert_eq!(said.fingerprint, first);
+    std::fs::remove_dir_all(&root).unwrap();
 }

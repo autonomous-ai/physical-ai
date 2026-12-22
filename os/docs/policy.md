@@ -1732,7 +1732,7 @@ when the lamp speaks first, and until now it decided nothing. **Off unless
   published with `shadow: true` as before, in the same process. The log
   line of each progress decision says `"shadow":false`; the log is written
   for every question either way.
-- **Who acts on it.** The voice's task news, with `PAI_PROGRESS_NEWS=on`
+- **Who acted on it.** The voice's task news, with `PAI_PROGRESS_NEWS=on` (gone with the old Policy since)
   ([tasks.md](tasks.md#the-voices-side-of-progress-news-752)): a `say_now`
   at most 60 s old, of the store and about the newest change `tasks/status`
   shows, is fetched and told under the voice's own gates. A `wait` does

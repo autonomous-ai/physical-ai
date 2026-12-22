@@ -400,29 +400,15 @@ pub fn set_off_said_here(on: Option<bool>) {
 }
 
 /// The removed switch for a made skill that has nothing to do with what was
-/// asked (#7621: "every day at four fifteen in the morning, look up the
-/// title of the example dot com web page and tell me what it says" was made
-/// as `moon-time`, a say on "moon time", from an old ask the voice model
-/// wrote into `make_skill`'s `request`, and as `morning-skip`, a dance at
-/// 04:15). Always on since 11 Dec 2026 (the owner: features ship on): with
-/// the lamp in English, a voice make's skill that [`keep_asked`] would keep
-/// is judged in one short call ([`made_for_judge`], [`Judge`],
-/// [`judge_ask`]), once the lamp's own checks have passed (#11340); a clear
-/// no refuses it, before anything is kept, and the person is asked again
-/// ([`UNRELATED`]). A make kept by another path (the model's cannot made a
-/// task only asked for, `keep_agent_asked`) is not judged. Yes, an unclear answer, a
-/// timeout or an error keeps it (Leo's ruling (b), 17 Dec, #10680), and its
-/// say-back ([`on_line`]) tells what was made: when it runs and what it
-/// moves, so the person can remove it with one plain ask.
-/// Kept only as the name `process`'s pass list still gives the workers;
-/// nothing reads it.
+/// asked (#7621: Fourteen's line on c0a4 made as `moon-time` and
+/// `morning-skip`). Always on since 11 Dec 2026 (the owner: features ship
+/// on): an English voice make that [`keep_asked`] would keep is judged once
+/// the lamp's own checks have passed ([`judged_unrelated_as`], #11340); a
+/// make kept by another path (`keep_agent_asked`) is not. Yes, an unclear
+/// answer, a timeout or an error keeps it (Leo's ruling (b), 17 Dec,
+/// #10680), and its say-back ([`on_line`]) tells what was made. Kept only as
+/// the name `process`'s pass list still gives the workers; nothing reads it.
 pub const UNRELATED_ENVIRONMENT: &str = "PAI_MADE_UNRELATED_REFUSED";
-
-/// Once the removed switch for the calling thread alone; the check is
-/// always on now and this does nothing. Kept for `second_provider/worker/made_line.rs`'s
-/// tests, which still call it.
-#[doc(hidden)]
-pub fn set_unrelated_here(_on: Option<bool>) {}
 
 thread_local! {
     /// The lamp's language as a test of this thread sets it: `Some(true)`
@@ -531,14 +517,7 @@ pub const UNRELATED: &str = "I didn't catch which skill to make. Could you say i
 /// and its whole `skill.toml`, its trigger, times and steps as written, so
 /// the judge sees what the person will get. None when the lamp's language
 /// isn't English ([`unrelated_held`]).
-///
-/// The word-overlap fast pass that once sent only a skill sharing no
-/// content word with the ask to the judge, and skipped asks of fewer than
-/// three content words, was removed (#10680, the team's rule against
-/// in-code word and count rules): on 21434 OpenClaw's warm-white morning
-/// light shared none of its ask's words, went to the judge with its name
-/// and say words alone, and was refused. The judge now decides each voice
-/// make that reaches [`keep_asked`]'s keep from the whole skill.
+/// The word-overlap pass before it was removed (#10680, docs/skills.md).
 fn made_for_judge(card: &str, toml: &str) -> Option<String> {
     if !unrelated_held() {
         return None;
@@ -592,11 +571,9 @@ impl Judged {
 }
 
 impl Judged {
-    /// Whether this answer refuses the skill: a clear no alone. A lost
-    /// judge (a timeout or an error) keeps it and its say-back tells what
-    /// was made (Leo's ruling (b), 17 Dec, #10680, replacing the 18 Nov
-    /// rule that asked again of a skill that runs on its own or moves the
-    /// body).
+    /// Whether this answer refuses the skill: a clear no alone (asked once
+    /// more on a no, [`judged_unrelated_as`]); a lost judge keeps it (Leo's
+    /// ruling (b), 17 Dec, #10680).
     pub fn refuses(self) -> bool {
         self == Self::No
     }
@@ -627,40 +604,65 @@ impl std::fmt::Debug for Judge<'_> {
 /// [`judged_unrelated_as`] of `files` as they are, for tests.
 #[cfg(test)]
 fn judged_unrelated(files: &Files, request: &Asked<'_>) -> bool {
-    judged_unrelated_as(&files.card, &files.toml, request)
+    judged_unrelated_as(&files.card, &files.toml, request, &[])
 }
 
 /// Whether a made skill is refused as unrelated to what was asked (#7621):
 /// a clear no of `judge` ([`made_for_judge`]) of the `skill.toml` that
-/// would be kept, `toml`, under `card`'s name, alone; none without a judge.
-/// Asked only in the keep ([`packed_and_kept`], #11340).
-fn judged_unrelated_as(card: &str, toml: &str, request: &Asked<'_>) -> bool {
+/// would be kept, `toml`, under `card`'s name, twice (#10680: one flipped);
+/// none without a judge. Asked only in the keep ([`packed_and_kept`]).
+fn judged_unrelated_as(card: &str, toml: &str, request: &Asked<'_>, renamed: &Renamed) -> bool {
     let Some(judge) = request.judge else {
         return false;
     };
-    let Some(made) = made_for_judge(card, toml) else {
+    // The lamp's own renames ([`one_word_asks_kept`], [`colour_renamed`]) shown.
+    // ponytail: by line, so a step written in the kept colour is noted too.
+    let asks = one_word_asks(judge.line);
+    let mut shown = String::new();
+    for line in toml.lines() {
+        let mut line = line.to_owned();
+        if line.starts_with("asks") {
+            for ask in &asks {
+                let word = ask.split(' ').next().unwrap_or_default();
+                line = line.replace(&format!("\"{ask}\""), &format!("\"{word}\""));
+            }
+        }
+        let note = renamed
+            .iter()
+            .find(|(_, kept)| line.contains(&format!("colour = \"{kept}\"")));
+        let note = note
+            .map(|(was, _)| format!("  # written {was:?}"))
+            .unwrap_or_default();
+        shown += &format!("{line}{note}\n");
+    }
+    let Some(made) = made_for_judge(card, &shown) else {
         return false;
     };
-    let began = std::time::Instant::now();
-    let judged = (judge.ask)(&judge_ask(judge.line, &made));
-    let ms = began.elapsed().as_millis();
+    let question = judge_ask(judge.line, &made);
+    let asked = || {
+        let began = std::time::Instant::now();
+        ((judge.ask)(&question), began.elapsed().as_millis())
+    };
+    let (mut judged, mut ms) = asked();
+    if judged.refuses() {
+        eprintln!("{}", judged_line(judged, ms, ": judged once more"));
+        (judged, ms) = asked();
+    }
     let refused = judged.refuses();
-    eprintln!("{}", judged_line(judged, ms, refused));
+    let then = match refused {
+        true => ": asked again, nothing kept or put on",
+        false => ": kept",
+    };
+    eprintln!("{}", judged_line(judged, ms, then));
     refused
 }
 
-/// The journal line of a judged voice make ([`judged_unrelated_as`]): what the
-/// judge answered, `judge=timeout` and `judge=error` for a lost one, and the
-/// call's time in ms, answered or lost; counts only, never words.
-fn judged_line(judged: Judged, ms: u128, refused: bool) -> String {
-    format!(
-        "pai-voice: a made skill judged in {ms} ms: judge={}{}",
-        judged.journaled(),
-        match refused {
-            true => ": asked again, nothing kept or put on",
-            false => ": kept",
-        }
-    )
+/// The journal line of one judge answer ([`judged_unrelated_as`]): what
+/// it answered, `judge=timeout` and `judge=error` for a lost one, the
+/// call's time in ms, and what `then` came of it; counts only, never words.
+fn judged_line(judged: Judged, ms: u128, then: &str) -> String {
+    let answer = judged.journaled();
+    format!("pai-voice: a made skill judged in {ms} ms: judge={answer}{then}")
 }
 
 /// The most phrases a made skill's `asks` lists ([`made_asks`]): fewer than
@@ -4415,6 +4417,11 @@ fn colour_meant(name: &str) -> Option<&'static str> {
 /// read as the same skill with those colours, is given back as it came,
 /// for the check to say why.
 pub fn colour_named(text: &str) -> String {
+    colour_renamed(text).0
+}
+
+/// [`colour_named`], with each colour's name as written and as kept.
+fn colour_renamed(text: &str) -> (String, Vec<(String, &'static str)>) {
     colours_named(text, "do", &|step| {
         step.get_mut("light")
             .and_then(toml::Value::as_table_mut)
@@ -4422,11 +4429,14 @@ pub fn colour_named(text: &str) -> String {
     })
 }
 
+/// Colours renamed ([`colours_named`]): each as written, and as kept.
+type Renamed = [(String, &'static str)];
+
 /// [`colour_named`] for a light show's file (`shows/NAME.toml`, #7245):
 /// each `[[light]]` frame's colour (#10046: "flash the light in colors"
 /// written with a "magenta" frame, refused by pai-skills' show check).
 pub fn show_colour_named(text: &str) -> String {
-    colours_named(text, "light", &|frame| frame.get_mut("colour"))
+    colours_named(text, "light", &|frame| frame.get_mut("colour")).0
 }
 
 /// The text of [`colour_named`] and [`show_colour_named`]: each item of
@@ -4435,12 +4445,12 @@ fn colours_named(
     text: &str,
     list: &str,
     colour: &dyn Fn(&mut toml::Value) -> Option<&mut toml::Value>,
-) -> String {
+) -> (String, Vec<(String, &'static str)>) {
     let Ok(table) = toml::from_str::<toml::Table>(text) else {
-        return text.to_owned();
+        return (text.to_owned(), Vec::new());
     };
     let mut expected = table.clone();
-    let mut renamed: Vec<(String, &str)> = Vec::new();
+    let mut renamed = Vec::new();
     for item in expected
         .get_mut(list)
         .and_then(toml::Value::as_array_mut)
@@ -4465,7 +4475,7 @@ fn colours_named(
         }
     }
     if renamed.is_empty() {
-        return text.to_owned();
+        return (text.to_owned(), renamed);
     }
     let mut named = text.to_owned();
     for (was, meant) in &renamed {
@@ -4474,12 +4484,12 @@ fn colours_named(
         }
     }
     if toml::from_str::<toml::Table>(&named).ok() != Some(expected) {
-        return text.to_owned();
+        return (text.to_owned(), Vec::new());
     }
     for (was, meant) in &renamed {
         eprintln!("pai-voice: a made skill tidied: its light's colour {was:?} taken as {meant}");
     }
-    named
+    (named, renamed)
 }
 
 /// A made skill's `skill.toml` with a `[said]` start taken out when its
@@ -10244,8 +10254,8 @@ pub struct Keeping {
     pub directory: PathBuf,
     pub program: PathBuf,
     pub manage: PathBuf,
-    /// The lamp's installed skills (`crate::skill_words::INSTALLED`): a
-    /// made skill's name is never one of theirs ([`free_name`]).
+    /// The lamp's installed skills (`crate::skill_words::installed_folder`):
+    /// a made skill's name is never one of theirs ([`free_name`]).
     pub installed: PathBuf,
 }
 
@@ -10269,7 +10279,7 @@ impl Keeping {
             directory: PathBuf::from(DIRECTORY),
             program: PathBuf::from(PROGRAM),
             manage: PathBuf::from(MANAGE_SOCKET),
-            installed: PathBuf::from(crate::skill_words::INSTALLED),
+            installed: crate::skill_words::installed_folder(),
         })
     }
 }
@@ -10358,11 +10368,10 @@ pub fn keep_asked(
         *show = show_colour_named(show);
     }
     let name = card_name(&files.card).unwrap_or_default();
-    files.toml = one_word_asks_kept(
-        &said_beside_asks_taken(&colour_named(&asks_lifted(&files.toml))),
-        line,
-        &|ask| ask_taken(&keeping.installed, &keeping.directory, &name, ask).is_some(),
-    );
+    let (coloured, renamed) = colour_renamed(&asks_lifted(&files.toml));
+    files.toml = one_word_asks_kept(&said_beside_asks_taken(&coloured), line, &|ask| {
+        ask_taken(&keeping.installed, &keeping.directory, &name, ask).is_some()
+    });
     // A start said to the lamp (#6526), only with its switch: kept as a
     // function the voice picks, never a trigger on what the room says.
     // Off, a `[said]` goes on below and is refused as any part a made
@@ -10376,7 +10385,7 @@ pub fn keep_asked(
             from,
             keeping,
             (request.named, request.made_with),
-            &|toml| judged_unrelated_as(&files.card, toml, request),
+            &|toml| judged_unrelated_as(&files.card, toml, request, &renamed),
         );
     }
     // A getting up's wait, which [`tidied`] takes out: said with what it
@@ -10513,7 +10522,7 @@ pub fn keep_asked(
         let words = request.heard.unwrap_or(request.request);
         write_from_request(&files.toml, words, &request.own)?;
     }
-    let unrelated = |toml: &str| judged_unrelated_as(&files.card, toml, request);
+    let unrelated = |toml: &str| judged_unrelated_as(&files.card, toml, request, &renamed);
     let ending = Ending {
         files: &files,
         unrelated: &unrelated,
@@ -22267,7 +22276,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
     }
 
     /// #7621, its switch on: moon-time and morning-skip, made of Fourteen's
-    /// line, go to the judge; its clear no refuses them before
+    /// line, go to the judge; its clear no, given twice, refuses them before
     /// anything is kept, with no repair, and the person is asked again with
     /// no word of what was nearly made.
     #[test]
@@ -22310,12 +22319,12 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         .unwrap_err();
         assert_eq!(refused, Refused(UNRELATED.into(), None));
         let questions = questions.into_inner();
-        assert_eq!(questions.len(), 3, "{questions:?}");
+        assert_eq!(questions.len(), 6, "each asked twice: {questions:?}");
         assert!(questions[0].starts_with(&format!("Asked: {FOURTEEN}. Made: moon-time:")));
         assert!(
-            questions[1].contains("morning-skip: ") && questions[1].contains("dance_hype"),
+            questions[2].contains("morning-skip: ") && questions[2].contains("dance_hype"),
             "{}",
-            questions[1]
+            questions[2]
         );
         assert!(index(&keeping.directory).is_empty(), "nothing kept");
         set_asks_here(None);
@@ -22678,7 +22687,8 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             let asked = judged_by(FOURTEEN_ASK, FOURTEEN, &no);
             assert!(judged_unrelated(&files, &asked), "{card}");
         }
-        // A clear no alone refuses; a lost judge keeps (Leo's (b), #10680).
+        // Of one answer, a clear no alone refuses (asked twice by
+        // `judged_unrelated_as`); a lost judge keeps (Leo's (b), #10680).
         for (judged, refuses) in [
             (Judged::No, true),
             (Judged::Yes, false),
@@ -22695,22 +22705,175 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         set_english_here(None);
     }
 
-    /// #10680: a judged make's one journal line carries the judge's time
-    /// in ms, answered or lost, and which loss: a timeout or an error.
+    /// #10680: a judge answer's journal line carries the judge's time
+    /// in ms, answered or lost, which loss (a timeout or an error), and what
+    /// came of it.
     #[test]
     fn judged_line_carries_the_judge_time() {
         assert_eq!(
-            judged_line(Judged::Yes, 412, false),
+            judged_line(Judged::Yes, 412, ": kept"),
             "pai-voice: a made skill judged in 412 ms: judge=yes: kept"
         );
         assert_eq!(
-            judged_line(Judged::Timeout, 6100, false),
+            judged_line(Judged::Timeout, 6100, ": kept"),
             "pai-voice: a made skill judged in 6100 ms: judge=timeout: kept"
         );
         assert_eq!(
-            judged_line(Judged::Failed, 37, false),
+            judged_line(Judged::Failed, 37, ": kept"),
             "pai-voice: a made skill judged in 37 ms: judge=error: kept"
         );
+        assert_eq!(
+            judged_line(Judged::No, 900, ": judged once more"),
+            "pai-voice: a made skill judged in 900 ms: judge=no: judged once more"
+        );
+    }
+
+    /// #10680: the judge sees the person's one word where the lamp kept it
+    /// as its two-word phrase ("party time" for "party"); a phrase of two
+    /// words or more is shown as made, so "study time" for "study hour"
+    /// stays for the judge to refuse.
+    #[test]
+    fn the_judge_sees_the_persons_one_word_never_the_lamps_added_one() {
+        set_english_here(Some(true));
+        for (line, made, shown) in [
+            (
+                "when I say party, flash the light",
+                "party time",
+                "asks = [\"party\"]",
+            ),
+            (
+                "when I say study hour, set the light bright",
+                "study time",
+                "asks = [\"study time\"]",
+            ),
+        ] {
+            let seen = std::cell::RefCell::new(String::new());
+            let ask = |question: &str| {
+                seen.replace(question.to_owned());
+                Judged::Yes
+            };
+            let toml = format!("asks = [\"{made}\"]\n[[do]]\nsay = {{ text = \"{made}\" }}\n");
+            let asked = judged_by(line, line, &ask);
+            assert!(!judged_unrelated(&made_files("made", &toml), &asked));
+            assert!(seen.borrow().contains(shown), "{line}: {}", seen.borrow());
+            // Only the asks line: the say's words stay as kept.
+            let say = format!("text = \"{made}\"");
+            assert!(seen.borrow().contains(&say), "{line}: {}", seen.borrow());
+        }
+        set_english_here(None);
+    }
+
+    /// #10680 (23756 w02): a colour the lamp renamed ("warm white" kept as
+    /// `white`, its own warm white) is shown to the judge as kept, its name
+    /// as written beside it; a colour never renamed has no note.
+    #[test]
+    fn the_judge_sees_a_renamed_colour_beside_the_name_written() {
+        set_english_here(Some(true));
+        let line = "every morning at seven, turn the light warm white";
+        let written = "[[do]]\nlight = { colour = \"warm white\" }\n";
+        let (kept, renamed) = colour_renamed(written);
+        assert_eq!(kept, "[[do]]\nlight = { colour = \"white\" }\n");
+        assert_eq!(renamed, vec![("warm white".to_owned(), "white")]);
+        let noted = "colour = \"white\" }  # written \"warm white\"";
+        for (renamed, noted_too) in [(renamed, true), (Vec::new(), false)] {
+            let seen = std::cell::RefCell::new(String::new());
+            let ask = |question: &str| {
+                seen.replace(question.to_owned());
+                Judged::Yes
+            };
+            let asked = judged_by(line, line, &ask);
+            assert!(!judged_unrelated_as("", &kept, &asked, &renamed));
+            assert_eq!(
+                seen.borrow().contains(noted),
+                noted_too,
+                "{}",
+                seen.borrow()
+            );
+            assert!(seen.borrow().contains("colour = \"white\""));
+        }
+        set_english_here(None);
+    }
+
+    /// #10680, the pre-review's P3-2: [`keep_asked`] gives the judge the
+    /// colours it renamed on both its paths, a said start's
+    /// (`keep_said`) and every other make's.
+    #[test]
+    fn keep_asked_shows_the_judge_the_colour_written_on_both_paths() {
+        set_english_here(Some(true));
+        set_asks_here(Some(true));
+        let (root, keeping) = crate::make_skill_local::tests::keeping("renamed-judged");
+        let asks = "asks = [\"glow up\"]\nkind = \"installable\"\nversion = \"1.0.0\"\n\n\
+                    [permissions]\nlight = true\n\n[[do]]\nlight = { colour = \"red\" }\n";
+        let card = "---\nname: glow-up\ndescription: Glows.\n---\n\n# Glow up\n";
+        for (said, toml, card, line) in [
+            (true, BUSY, BUSY_CARD, BUSY_ASK),
+            (
+                false,
+                asks,
+                card,
+                "when I say glow up, turn the light warm white",
+            ),
+        ] {
+            set_said_here(Some(said));
+            let seen = std::cell::RefCell::new(String::new());
+            let ask = |question: &str| {
+                seen.replace(question.to_owned());
+                Judged::Yes
+            };
+            let toml = toml.replace("\"red\"", "\"warm white\"");
+            let id = format!("local:s1:renamed-{said}:1");
+            let made = keep_asked(
+                &answer(&toml, card),
+                false,
+                &id,
+                &keeping,
+                &judged_by(line, line, &ask),
+            );
+            assert!(made.is_ok(), "{said}: {made:?}");
+            assert!(
+                seen.borrow().contains("# written \"warm white\""),
+                "{said}: {}",
+                seen.borrow()
+            );
+        }
+        set_said_here(None);
+        set_asks_here(None);
+        set_english_here(None);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// #10680 (23756: s08 and f09 judged no, then yes, on the same make): a
+    /// first no is asked once more, the same question, and the second
+    /// answer decides; a first yes, unclear or lost answer is asked once.
+    #[test]
+    fn a_first_no_is_asked_once_more_and_the_second_answer_decides() {
+        set_english_here(Some(true));
+        let line = "when I say ocean, turn the light blue";
+        let files = made_files(
+            "ocean",
+            "asks = [\"ocean time\"]\n[[do]]\nlight = { colour = \"blue\" }\n",
+        );
+        for (answers, refused) in [
+            (vec![Judged::No, Judged::Yes], false),
+            (vec![Judged::No, Judged::No], true),
+            (vec![Judged::No, Judged::Timeout], false),
+            (vec![Judged::Yes], false),
+            (vec![Judged::Unclear], false),
+            (vec![Judged::Failed], false),
+        ] {
+            let questions = std::cell::RefCell::new(Vec::new());
+            let ask = |question: &str| {
+                let mut asked = questions.borrow_mut();
+                asked.push(question.to_owned());
+                answers[asked.len() - 1]
+            };
+            let asked = judged_by(line, line, &ask);
+            assert_eq!(judged_unrelated(&files, &asked), refused, "{answers:?}");
+            let questions = questions.into_inner();
+            assert_eq!(questions.len(), answers.len(), "{answers:?}");
+            assert!(questions.iter().all(|question| *question == questions[0]));
+        }
+        set_english_here(None);
     }
 
     /// #7245: a made skill started by its asks alone that plays a light

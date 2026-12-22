@@ -271,7 +271,6 @@ each line plays exactly as before.
 | The second route's question after a cut-in that ended its answer with no words | `cut_in_wordless::LINE` ("Um, excuse me, did anyone say something?") | rendered ahead as the stop line, quiet room only (`PAI_CUT_IN_WORDLESS_ASKS`, on in the product by the memory owner's call, 4 Nov; the lamp's own echo can still be asked, #4710, #4938) | the owner's words, rendered ahead (`language::fixed_in`) |
 | The second route's line when a line by name gets no words twice | `second_provider::NO_WORDS_LINE` ("Sorry, I lost my words there. Could you ask me again?") | said as the turn's text (`PAI_NO_WORDS_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
 | The second route's line when a reply claims again an action no call made | `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me again?") | said as the turn's text (the action-claim check, always on, #5215) | the owner's words (`language::fixed_in`) |
-| The second route's line when a request ends at a set held, by the hearing rule or the Policy, after a cancel of the same request took its old one away (#9003) | `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old one, but didn't set the new one.") | said as the turn's text, the model asked nothing more; a request ending at a held schedule call with nothing changed says nothing | the owner's words (`language::fixed_in`) |
 | The second route's line when a live figure could not be looked up | `live_fact::COULD_NOT_LINE` ("Sorry, I couldn't look that up just now.") | said as the turn's text (`PAI_LIVE_FACT_CHECKED`, on in the product, #7605) | the owner's words (`language::fixed_in`) |
 | The second route's line when a look's figure asked again from the picture alone came to nothing | `live_fact::CANT_READ_LINE` ("Sorry, I can't read that from here.") | said as the turn's text when the picture-only ask again said nothing, failed before any words, or had not begun within `LOOK_BEGIN_WITHIN` (5 s); after `live_fact::BRIDGE` when a piece said before the hold dangles (`PAI_LOOK_FIGURES_SEEN`, #9900) | the owner's words (`language::fixed_in`) |
 | The second route's bridge when words said before a live figure's hold are not gone on from | `live_fact::BRIDGE` ("… let me check.") | said before the reply asked again, or before the could-not line, once a turn (`PAI_LIVE_FACT_CHECKED`, on in the product, #8224) | English only, the lamp's own fixed words |
@@ -2998,7 +2997,7 @@ When the coordinator switches (below):
   Live route's do (`remember::finished`).
 - **Tools:** the same declarations (`tools::declared`), mapped to the
   OpenAI `tools` schema. Each call runs through `tools::answer` and
-  `tools::run_call`, the one function the Gemini worker also uses
+  `tools::run_call_routed`, the one function the Gemini worker also uses
   (`ToolDesk::called`), so the light, schedule, memory, tasks and eyes
   behave the same. The Gemini worker's log line ("request N asked for X;
   the tasks part answered in N ms; ...") is unchanged; this route logs the
@@ -4017,14 +4016,11 @@ after a take-over, but now for every turn:
   the model is asked nothing more, and with
   nothing changed the lamp says nothing (`… words were let out before a
   schedule call the hearing rule held; the turn ends here, and nothing
-  more is said`); a set held by either after a cancel of its request took
-  its one away, with no set run after that cancel to replace it
-  (`schedule_holds::Change::cancelled_unreplaced`: each cancel judged against
-  the sets after it, so a change completed before it hides nothing), ends
-  it with `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old
-  one, but didn't set the new one.", the first builder's rulings on
-  #9003); a move, which set its own one again, replaces no other, and
-  after a move alone it ends in silence (Reviewer-three's two P2s).
+  more is said`). Each call of a round runs, and its answer is taken,
+  before the next is judged, so a set after its request's cancel or move
+  that took its one away always runs: with the old Policy's hold gone, the
+  line for a set held after its cancel ("I cancelled the old one, but didn't
+  set the new one.", #9003) went too.
   A claim of a schedule change said in the held call's own round waits for
   its calls (the claim check below). A line whose words name the
   schedule runs them (#1522). For example, "Remind me

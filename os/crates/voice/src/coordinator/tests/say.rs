@@ -596,7 +596,6 @@ fn telling_news(test: &mut Test) {
         key: NEWS[0].into(),
         note: "(News from work you handed over.)".into(),
         until: None,
-        progress: None,
         finished: None,
         also: vec![NEWS[1].into()],
         short: None,
@@ -955,7 +954,6 @@ fn news_first_in_line_waits_from_when_it_came_in() {
         key: format!("s1:{task}:1"),
         note: "(News from work you handed over.)".into(),
         until: None,
-        progress: None,
         finished: None,
         also: Vec::new(),
         short: None,
@@ -2194,7 +2192,7 @@ fn a_held_line_opens_no_talk_until_its_call() {
 fn an_add_ons_quoted_say_is_taken_by_the_second_route_alone() {
     assert_eq!(
         quoted_refused(true, "provider"),
-        Some("add-on says need the second route")
+        Some("quoted says need the second route")
     );
     assert_eq!(quoted_refused(true, "second"), None);
     assert_eq!(quoted_refused(false, "provider"), None);

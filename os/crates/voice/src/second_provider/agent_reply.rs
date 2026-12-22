@@ -99,7 +99,19 @@ pub(super) async fn answer(
     });
     let (tx, rx) = mpsc::channel(SENTENCES_AHEAD);
     let (_, waiting) = tokio::sync::watch::channel(false);
-    let writing = stream_reply(&playback, scope.as_ref(), said, tx, spoke.clone());
+    // Every piece of the mind's answer written, for a spoken line: a line
+    // with no words that cuts it from here on has its rest said in that
+    // line's place (#11514, [`Shared::words_whole`]), as the voice's own
+    // route has it (the main test lamp, 22 Dec 00:09: request 538's answer
+    // stopped at word 9 of 22 for a line of no words, and the rest was
+    // never said).
+    let writing = async {
+        let written = stream_reply(&playback, scope.as_ref(), said, tx, spoke.clone()).await;
+        if written.is_ok() && asked == Asker::Spoken {
+            shared.words_whole.store(request, Ordering::Relaxed);
+        }
+        written
+    };
     let ended = tokio::try_join!(writing, playback.say(rx, waiting));
     let ran = AtomicBool::new(false);
     report_reply(&playback, &ended, &ran, &tools).await;
@@ -115,6 +127,17 @@ pub(super) async fn answer(
 /// there. False when none of it could be said (it failed, came empty, or
 /// sent nothing in time): the line goes on as one not answered.
 pub(super) async fn say_kept(
+    shared: &Shared,
+    (request, of): (u64, u64),
+    answer: futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,
+) -> bool {
+    let said = say_kept_pieces(shared, (request, of), answer).await;
+    kept_round::said_done(shared, request);
+    said
+}
+
+/// [`say_kept`]'s pieces, as they come.
+async fn say_kept_pieces(
     shared: &Shared,
     (request, of): (u64, u64),
     mut answer: futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,

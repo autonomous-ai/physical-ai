@@ -54,20 +54,16 @@ pub const TAKES_AWAY: [&str; 2] = ["cancel_reminder", pai_actions::schedule::MOV
 /// still sets nothing, and "Actually, cancel that." still cancels. Every
 /// other call is as the rule judged it.
 ///
-/// A cancel and a move are kept apart: a move that moved its one set it
-/// again at its new time (pai-actions' `move_one`), so it leaves nothing
-/// missing, and each cancel is judged against the sets run after it: only a
-/// cancel no later set replaced leaves one missing
-/// ([`Self::cancelled_unreplaced`], Reviewer-three's two P2s on #9003).
+/// Each call of a round is run, and its answer taken ([`Self::ran`]), before
+/// the next is judged, so a set after its request's cancel or move that took
+/// its one away is never held: with the old Policy's hold gone (#12252),
+/// nothing is left missing to say ("I cancelled the old one, but didn't set
+/// the new one." went with it).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Change {
     /// A cancel or a move of the request took its one away (`cancelled` or
     /// `moved` true).
     took_away: bool,
-    /// The cancels of the request that took their one away and that no set
-    /// run after them has replaced yet: one each, a set replacing the
-    /// earliest still open.
-    unreplaced: u32,
     /// A call of the request in [`SCHEDULE_HELD`] was held.
     held: bool,
 }
@@ -108,32 +104,14 @@ impl Change {
     }
 
     /// The request's call of `name` ran, answered `told`: a cancel or a move
-    /// that took its one away lets the request's sets run; a cancel that
-    /// did leaves one to replace, and a set that ran replaces one. A move
-    /// replaces its own one, and none cancelled before or after it.
+    /// that took its one away lets the request's sets run.
     pub fn ran(&mut self, name: &str, told: &Value) {
-        match name {
-            "cancel_reminder" if told["cancelled"] == true => {
-                self.took_away = true;
-                self.unreplaced += 1;
-            }
-            pai_actions::schedule::MOVE if told["moved"] == true => self.took_away = true,
-            _ if SETS_TO_COME.contains(&name)
-                && matches!(told["status"].as_str(), Some("committed" | "already_set")) =>
-            {
-                self.unreplaced = self.unreplaced.saturating_sub(1);
-            }
-            _ => {}
-        }
-    }
-
-    /// Whether a cancel of the request took its one away and no set run
-    /// after it has replaced it, whatever changed before it. Only then is a
-    /// held set the missing replacement ("I cancelled the old one, but
-    /// didn't set the new one."); after only a move, nothing is missing
-    /// (Reviewer-three's two P2s on #9003).
-    pub fn cancelled_unreplaced(self) -> bool {
-        self.unreplaced > 0
+        let took_away = match name {
+            "cancel_reminder" => told["cancelled"] == true,
+            pai_actions::schedule::MOVE => told["moved"] == true,
+            _ => false,
+        };
+        self.took_away |= took_away;
     }
 }
 
@@ -207,59 +185,5 @@ mod tests {
         assert_eq!(change.judge("the_time", false), Judged::AsTheRule(false));
         assert!(Judged::AsTheRule(true).held() && Judged::Unchanged.held());
         assert!(!Judged::AsTheRule(false).held() && !Judged::Whole.held());
-    }
-
-    /// Reviewer-three's two P2s on #9003: only a cancel that took its one
-    /// away with no set run after it to replace it leaves one missing,
-    /// whatever completed before it. A move that moved set its own one again
-    /// at its new time, and replaces no other.
-    #[test]
-    fn only_a_cancel_with_nothing_run_after_it_leaves_one_missing() {
-        use pai_actions::schedule::MOVE;
-        let cancelled = json!({"status": "committed", "id": 7, "cancelled": true});
-        let moved = json!({"moved": true, "status": "committed", "id": 8, "old_id": 7});
-        let set = json!({"status": "committed", "id": 9, "clock": "07:11"});
-        let after = |ran: &[(&str, &Value)]| {
-            let mut change = Change::default();
-            for (name, told) in ran {
-                change.ran(name, told);
-            }
-            change.cancelled_unreplaced()
-        };
-        assert!(after(&[("cancel_reminder", &cancelled)]));
-        assert!(!after(&[(MOVE, &moved)]), "a move is its own replacement");
-        assert!(!after(&[
-            ("cancel_reminder", &cancelled),
-            ("set_timer", &set)
-        ]));
-        assert!(
-            after(&[("cancel_reminder", &cancelled), (MOVE, &moved)]),
-            "a move replaces only its own one"
-        );
-        assert!(after(&[
-            ("cancel_reminder", &cancelled),
-            ("set_reminder", &json!({"error": "not set"})),
-        ]));
-        assert!(!after(&[("cancel_reminder", &json!({"cancelled": false}))]));
-        assert!(!after(&[]));
-        // An earlier completed change never hides a later cancel's missing
-        // set: each cancel is judged against the sets run after it.
-        assert!(after(&[
-            ("cancel_reminder", &cancelled),
-            ("set_timer", &set),
-            ("cancel_reminder", &cancelled),
-        ]));
-        assert!(after(&[(MOVE, &moved), ("cancel_reminder", &cancelled)]));
-        assert!(after(&[
-            ("cancel_reminder", &cancelled),
-            ("cancel_reminder", &cancelled),
-            ("set_timer", &set),
-        ]));
-        assert!(!after(&[
-            ("cancel_reminder", &cancelled),
-            ("cancel_reminder", &cancelled),
-            ("set_timer", &set),
-            ("set_reminder", &set),
-        ]));
     }
 }
