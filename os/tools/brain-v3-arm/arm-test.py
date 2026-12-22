@@ -293,7 +293,7 @@ class OnTheLamp(unittest.TestCase):
     def systemctl(self, *args):
         return subprocess.run(["systemctl", *args], env=self.env(), check=False)
 
-    def run_script(self, verb, **sets):
+    def run_script(self, verb, extra=(), **sets):
         text = self.f.make(**sets)
         mute = " ".join(os.path.join(self.lamp, "mute", n) for n in ("voice.json", "gate.json"))
         for line, value in (("BIN=/opt/pai-brain-trial/bin", "BIN=" + os.path.join(self.lamp, "bin")),
@@ -301,6 +301,7 @@ class OnTheLamp(unittest.TestCase):
                             ('MUTE="/var/lib/pai/voice/mute/record.json /var/lib/pai-gate/mute.json"',
                              'MUTE="%s"' % mute),
                             ("MARK=/run/pai-b-arm", "MARK=" + os.path.join(self.lamp, "mark")),
+                            ("RUNS=/opt/pai-brain-trial/runs", "RUNS=" + os.path.join(self.lamp, "runs")),
                             ("A=/opt/pai   # A's parts, each in A/<part>/current/",
                              "A=" + os.path.join(self.lamp, "opt"))):
             self.assertEqual(text.count(line + "\n"), 1)
@@ -309,7 +310,8 @@ class OnTheLamp(unittest.TestCase):
         path = os.path.join(self.f.dir, "barm-steps.sh")
         with open(path, "w") as f:
             f.write(text)
-        return subprocess.run(["sh", path, verb, self.f.artifact], env=self.env(), capture_output=True, text=True)
+        args = list(extra) if extra else [self.f.artifact]
+        return subprocess.run(["sh", path, verb, *args], env=self.env(), capture_output=True, text=True)
 
     def running(self):
         up = os.path.join(self.lamp, "up")
@@ -345,6 +347,42 @@ class OnTheLamp(unittest.TestCase):
         self.assertIn("pai-world: no A folder to copy beside it", done.stderr)
         self.assertEqual(self.run_script("back").returncode, 0)
         self.assertFalse(os.path.exists(b))
+
+    def test_previous_puts_the_b_before_this_one_back_in_one_step(self):
+        """B1 on, then B2 with one more part, then B2's `previous`: B1's set runs again, from the trial
+        folder, never A's; and with no B before, `previous` changes nothing (the PM's 05:58)."""
+        alone = self.run_script("previous")
+        self.assertEqual(alone.returncode, 1)
+        self.assertIn("no previous B to go back to", alone.stderr)
+        b = os.path.join(self.lamp, "bin")
+        self.assertEqual(self.run_script("on").returncode, 0)
+        b1 = self.running()
+        for n in ("pai-mind", "pai-voice", "pai-world"):
+            self.assertEqual(b1[n], os.path.join(b, n))
+        two = self.run_script("on", new=("pai-mind", "pai-thought"))
+        self.assertEqual(two.returncode, 0, two.stderr)
+        self.assertIn("pai-thought", self.running())
+        back = self.run_script("previous", new=("pai-mind", "pai-thought"))
+        self.assertEqual(back.returncode, 0, back.stdout + back.stderr)
+        self.assertIn("the previous B is on", back.stdout)
+        self.assertEqual(self.running(), b1)
+        checked = self.run_script("check")
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertEqual(self.run_script("back").returncode, 0)
+
+    def test_previous_takes_a_named_script_that_kept_no_record(self):
+        """A script from before the record (tonight's 06:30 build) is named with its DIR: `previous SCRIPT
+        DIR` puts it on in one step from the B after it."""
+        self.assertEqual(self.run_script("on").returncode, 0)
+        b1 = self.running()
+        first = os.path.join(self.f.dir, "b1-steps.sh")
+        shutil.copy(os.path.join(self.f.dir, "barm-steps.sh"), first)
+        shutil.rmtree(os.path.join(self.lamp, "runs"))
+        self.assertEqual(self.run_script("on", new=("pai-mind", "pai-thought")).returncode, 0)
+        named = self.run_script("previous", new=("pai-mind", "pai-thought"), extra=(first, self.f.artifact))
+        self.assertEqual(named.returncode, 0, named.stdout + named.stderr)
+        self.assertEqual(self.running(), b1)
+        self.assertEqual(self.run_script("back").returncode, 0)
 
     def test_the_voice_is_given_the_bus_way_and_no_other(self):
         self.assertEqual(self.run_script("on").returncode, 0)
