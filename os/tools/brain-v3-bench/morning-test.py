@@ -116,7 +116,8 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(self.v("time", line(recorded=False))["verdict"], "VOID")
 
     def test_the_answer_time_is_beside(self):
-        out = self.v("time", line(first_sound_ms=12_500), {"end_ms": 10_000})
+        # The analyzer's first_sound_ms is already from the line's end, never a clock time.
+        out = self.v("time", line(first_sound_ms=2_500), {"end_ms": 1_766_000_000_000})
         self.assertEqual(out["first_sound_s"], 2.5)
 
 
@@ -154,6 +155,7 @@ class FakeLamp:
 
     def __init__(self, clock, muted=False):
         self.clock, self.muted, self.speak_until, self.sides = clock, muted, 0.0, []
+        self.colour = "orange"
         self.analyzed = None
 
     def side(self, *args, timeout=300):
@@ -174,6 +176,8 @@ class FakeLamp:
         return ""
 
     def sh(self, command, timeout=120, input_text=None):
+        if "light/state" in command:
+            return 0, json.dumps({"colour": self.colour, "level": 1, "on": True}) + "\n", ""
         return 0, "+0700\n", ""
 
     def now_ms(self):
@@ -184,9 +188,10 @@ class FakeLamp:
 
 
 class WholeRun(unittest.TestCase):
-    def run_check(self, muted=False, keep=False, analyze_fails=False):
+    def run_check(self, muted=False, keep=False, analyze_fails=False, colour="orange"):
         clock = Clock()
         lamp = FakeLamp(clock, muted)
+        lamp.colour = colour
         lamp.analyze_fails = analyze_fails
         self.last_lamp = lamp
         plays = []
@@ -249,6 +254,18 @@ class WholeRun(unittest.TestCase):
         self.assertIn("never undone", res["void"])
         self.assertNotIn("record", lamp.sides)
         self.assertEqual(plays, [])
+
+    def test_the_light_is_asked_a_way_it_can_change_and_asked_back_after(self):
+        res, _, plays = self.run_check(colour="orange")
+        said = [t for t, _ in plays]
+        self.assertIn(SC["light"]["say_other"], said)  # orange is the warmest: ask cooler
+        self.assertEqual(said[-1], SC["light"]["say"])  # and warmer again at the very end
+        self.assertEqual((res["mac"]["light"]["light_from"], res["mac"]["light"]["asked"]), ("orange", "other"))
+        self.assertTrue(res["mac"]["light_restored"])
+        res, _, plays = self.run_check(colour="white")
+        said = [t for t, _ in plays]
+        self.assertEqual(said.count(SC["light"]["say"]), 1)
+        self.assertEqual(said[-1], SC["light"]["say_other"])
 
     def test_the_recording_is_forgotten_after_the_check(self):
         _, lamp, _ = self.run_check()

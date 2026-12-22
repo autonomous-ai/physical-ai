@@ -5,8 +5,9 @@ as counts and kinds only.
 Run on the lamp by live_watch.py, as root, with this file on stdin:
     sudo -n python3 -I - count PAI_BUS SECONDS
 
-It taps `thought/step`, `robot/outcome` and `mood/state` for SECONDS with `pai-bus tap`, reads
-`pai-thought`'s journal for the same window, and prints one JSON object. Nothing is written on the
+It taps `thought/step`, `robot/outcome` and `mood/state` for SECONDS with `pai-bus tap`, follows
+`pai-thought`'s journal through the same window as it is written (the lamp's journal is capped and can
+turn over in under an hour), and prints one JSON object. Nothing is written on the
 lamp. The record's answers and the actions' `what` stay in memory and are never printed, except the
 body's and the light's closed words (nod, glance, warm, dim...), which are the lamp's own moves.
 It reads and changes nothing: no lock is taken, nothing is played.
@@ -171,6 +172,15 @@ def tap(pai_bus, topic, seconds, into):
     p.wait()
 
 
+def follow(command, into):
+    """Read a following command's lines into `into` until it is stopped. The lamp's journal is capped and
+    can turn over in under an hour (#12464 c7970940306), so a window reads it as it is written, not after."""
+    p = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
+    reader = threading.Thread(target=lambda: into.extend(line.rstrip("\n") for line in p.stdout), daemon=True)
+    reader.start()
+    return p, reader
+
+
 def main(argv):
     if len(argv) != 3 or argv[0] != "count":
         print(__doc__, file=sys.stderr)
@@ -178,13 +188,17 @@ def main(argv):
     pai_bus, seconds = argv[1], int(argv[2])
     start = int(time.time())
     got = {t: [] for t in TOPICS}
+    journal = []
+    jproc, jreader = follow(["journalctl", "-u", "pai-thought", "-f", "-n", "0", "--no-pager", "-o", "cat"], journal)
     threads = [threading.Thread(target=tap, args=(pai_bus, t, seconds, got[t])) for t in TOPICS]
     for th in threads:
         th.start()
     for th in threads:
         th.join()
-    journal = subprocess.run(["journalctl", "-u", "pai-thought", "--since", "@%d" % start, "--until", "@%d" % (start + seconds + 5),
-                              "--no-pager", "-o", "cat"], capture_output=True, text=True).stdout.splitlines()
+    time.sleep(2)  # the last step's journal line, written just after its message
+    jproc.terminate()
+    jproc.wait()
+    jreader.join(timeout=5)
     out = count(got["thought/step"], got["robot/outcome"], got["mood/state"], journal, seconds, end=time.time())
     out["start_unix"] = start
     print(json.dumps(out))

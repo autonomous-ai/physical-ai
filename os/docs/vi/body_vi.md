@@ -26,8 +26,12 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 
 Khi bật bus, `body/move` nhận tên động tác, hoặc cả một động tác do skill tự
 soạn, song song với socket hiện có.
-Bảy tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
-`look_up`, `look_down` và `look_at_face`. Trên dịch vụ này, động tác nhìn được ưu tiên
+Tám tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face` và `lean` (hợp đồng 0.39). `lean` là một
+cái nghiêng nhẹ về phía người: vai và khuỷu tay vào đúng tư thế đèn nghiêng khi
+nói (`body::LEAN`, -45 và -60 đơn vị), vào trong 0,8 giây, giữ một giây rồi trở
+về trong một giây; đầu và đế giữ nguyên (`clips::LEAN`). Động tác này qua quy
+tắc chống đổ của V1 ở mọi mức, như các clip khác. Trên dịch vụ này, động tác nhìn được ưu tiên
 hơn bản ghi cùng tên. Khi nhìn theo hướng, đế xoay tối đa 60 đơn vị hoặc đầu ngẩng hay cúi
 tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầu trong tổng cộng
 1,2 giây ở tốc độ chuẩn. Động tác `look_up` theo yêu cầu tách biệt với
@@ -101,7 +105,15 @@ và khi đã đứng dậy xong và đứng yên thì 1,5 s quay đầu mới b�
 đứng dậy. Người đến khi đèn đã thức và đang chuyển động (đang đứng dậy vì
 được chạm hay gọi, hoặc thấy lại mặt sau khi mất mặt giữa lúc đứng dậy)
 cũng được nợ như vậy, kể cả khi đèn bắt đầu chuyển động (một cử chỉ) đúng
-lúc người đến; còn cú quay đầu của chính nó về phía người đó thì không nợ thêm. Cú liếc khi được gọi mà không thấy ai
+lúc người đến; còn cú quay đầu của chính nó về phía người đó thì không nợ thêm.
+Một câu nói mà giọng nói mở ra từ lúc nghỉ (đang
+nghe, hoặc chuyển thẳng sang nghĩ) cũng được xem là một lần gọi khi có câu
+nói của người được nghe trên `hearing/turn` trong 3 s trước đó
+(`HEARD_WITHIN`) và đèn chưa nói gì trong 20 s (`OPENED_AFTER`), dù
+`name/heard` không đến: không thấy ai thì đèn cũng liếc một lần. Câu nói
+tiếp trong vòng 20 s sau lời của đèn, hay câu của chính đèn (không có câu
+nói của người), thì không; Body khởi động giữa câu của ai đó cũng không
+tính câu ấy. Cú liếc khi được gọi mà không thấy ai
 thay đổi nhẹ kích thước và nhịp mỗi lần (`vary::CALLS`), không lặp lại
 đúng lần trước.
 

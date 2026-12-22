@@ -2107,6 +2107,20 @@ log and no call is taken. On unless given `off` (the product passes
   It waits as long as rising takes; a face
   seen before or during it ends it, and the gaze has them. It takes the place
   of a shift at rest, never of another gesture.
+- **A line opened from rest is a call too** (`OPENED_AFTER`). When the
+  voice takes a line from rest (listening, or straight to thinking), a
+  person's line was heard on `hearing/turn` within the 3 s before
+  (`HEARD_WITHIN`), and the lamp hasn't spoken for 20 s, it is taken as a
+  call even if no `name/heard` came, so it gets the same one glance with nobody in view.
+  The morning check on 23 Dec showed why: `pai-name` scored 11 of 12
+  played "Hey Lamp"s under its bar, the voice heard each line by its words,
+  and the lamp never turned to one. A follow-up within 20 s of the lamp's
+  words is no call. Nor is the lamp's own line, written or spoken, though
+  the voice opens it the same way: no person's line is heard for it. A body
+  that starts in the middle of someone's line doesn't take it as opened: it
+  counts only once it has read the voice at rest itself. The same once in ten seconds holds, so a name heard as
+  well isn't a second glance (test
+  `a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance`).
 - It never searches: one glance, then it lets it go.
 - The body accepts a valid name signal up to 1.5 seconds old on its next
   20 ms control step. It does not wait for the voice service to start listening.
@@ -4846,8 +4860,13 @@ validation is claimed yet.
 
 When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
 alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
-The seven contract names are `nod`, `headshake`, `look_left`, `look_right`,
-`look_up`, `look_down` and `look_at_face`. A claimed look takes precedence over a
+The eight contract names are `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face` and `lean` (contract 0.39). `lean` is a
+small lean toward the person: the shoulder and the elbow take the posture the
+lamp leans into while it speaks (`body::LEAN`, -45 and -60 counts), eased in
+over 0.8 s, held a second and eased back over one, with the head and the base
+left as they are (`clips::LEAN`). It's held to V1's anti-tip rule at every
+level, as the clips are. A claimed look takes precedence over a
 recording of the same name. A directional look turns the base up to 60 counts or pitches
 the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
 at nominal pace. The claimed `look_up` is separate from the idle shift.
@@ -4857,7 +4876,7 @@ A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
 send one. It is held to what the mood socket holds one to: this lamp's reach,
 the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
-name the body plays itself, the seven above included, is refused. A drawn move
+name the body plays itself, the eight above included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
 other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.

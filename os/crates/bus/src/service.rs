@@ -845,16 +845,27 @@ impl Server {
         // The virtual lamp (#11774): a caller the kernel names by pid (or, off
         // Linux, its reply socket names) is the part pai-sim's table names
         // it, if it names it, and that part is listed by unit and user.
+        // Its request then says that unit, as a lamp's kernel would: a server
+        // that judges an ask by its caller's unit (`body/move`) judges the
+        // same here.
         #[cfg(feature = "sim-paths")]
-        let allowed = allowed
-            || kernel
+        let (allowed, kernel) = {
+            let mut kernel = kernel;
+            let part = kernel
                 .as_ref()
+                .filter(|_| !allowed)
                 .and_then(|caller| crate::sim_units::named(self.bus.root(), caller.pid))
-                .is_some_and(|(unit, user)| {
+                .filter(|(unit, user)| {
                     self.named
                         .iter()
-                        .any(|(listed, as_user)| *listed == unit && *as_user == user)
+                        .any(|(listed, as_user)| listed == unit && as_user == user)
                 });
+            let named = part.is_some();
+            if let (Some(caller), Some((unit, _))) = (&mut kernel, part) {
+                caller.unit = Some(unit);
+            }
+            (allowed || named, kernel)
+        };
         let target = if self.done.is_some() {
             let Some((pid, uid)) = identity else {
                 return Ok(None);
