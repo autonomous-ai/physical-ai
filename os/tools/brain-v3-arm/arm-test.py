@@ -36,7 +36,8 @@ class Fixture:
         os.makedirs(os.path.join(self.root, "os", "crates", "mind"))
         os.makedirs(os.path.join(self.root, "os", "crates", "thought"))
         sums = []
-        for name in ("pai-world", "pai-voice", "pai-mind", "pai-thought", "pai-bus", "pai-other"):
+        for name in ("pai-world", "pai-voice", "pai-mind", "pai-thought", "pai-bus", "pai-other",
+                     "pai-same-voice", "pai-turn-end"):
             data = ("binary " + name).encode()
             with open(os.path.join(self.artifact, name), "wb") as f:
                 f.write(data)
@@ -73,8 +74,8 @@ class Made(unittest.TestCase):
         text = self.f.make()
         self.assertIn('SWAP="pai-world pai-voice"', text)
         self.assertIn('NEW="pai-mind"', text)
-        self.assertIn('TOOLS="pai-bus"', text)
-        self.assertIn("(DIR holds the four binaries from the artifact)", text)
+        self.assertIn('TOOLS="pai-bus pai-same-voice pai-turn-end"', text)
+        self.assertIn("(DIR holds the six binaries from the artifact)", text)
         self.assertIn("from the artifact of tree " + "ab" * 20, text)
         self.assertNotRegex(text, r"@[A-Z]+@")
         path = os.path.join(self.f.dir, "barm-steps.sh")
@@ -84,10 +85,28 @@ class Made(unittest.TestCase):
 
     def test_each_sum_is_the_artifacts_and_only_the_set_is_pinned(self):
         text = self.f.make()
-        for name in ("pai-world", "pai-voice", "pai-mind", "pai-bus"):
+        for name in ("pai-world", "pai-voice", "pai-mind", "pai-bus", "pai-same-voice", "pai-turn-end"):
             digest = hashlib.sha256(("binary " + name).encode()).hexdigest()
             self.assertIn("%s  %s\n" % (digest, name), text)
         self.assertNotIn("pai-other", text)
+
+    def test_a_swapped_voice_carries_its_helpers_and_its_turn_end_model(self):
+        """pai-voice starts pai-same-voice and pai-turn-end beside its own binary, and reads the
+        turn-end model there: a swapped voice gets all three in the trial folder (the PM's 04:35)."""
+        text = self.f.make()
+        for name in ("pai-same-voice", "pai-turn-end"):
+            self.assertRegex(text, r"[0-9a-f]{64}  %s\n" % name)
+        model = "/opt/pai/voice/current/smart-turn-v3.2-gpu.onnx"
+        self.assertIn('install -m 0644 %s "$BIN/smart-turn-v3.2-gpu.onnx"' % model, text)
+        # A voice left as A's runs beside its own helpers: none is carried, nothing copied.
+        unswapped = self.f.make(swap=("pai-world",), new=())
+        self.assertIn('TOOLS="pai-bus"', unswapped)
+        self.assertNotIn("pai-same-voice", unswapped)
+        self.assertNotIn("smart-turn", unswapped)
+
+    def test_a_swapped_voice_whose_helper_the_artifact_lacks(self):
+        os.remove(os.path.join(self.f.artifact, "pai-turn-end"))
+        self.assertRaises(arm.Refused, self.f.make)
 
     def test_an_added_unit_runs_from_the_trial_folder_without_comments(self):
         text = self.f.make()
