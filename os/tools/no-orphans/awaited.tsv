@@ -12,9 +12,9 @@ thought/step	publisher	pai-thought (Core Loop-140c, Dec 22 piece 2, #11876 c7959
 <<<<<<<<< Temporary merge branch 1
 thought/step	reader	pai-choice, the step's actions carried out (Quiet 2, piece 3 of #11876 c7959402467)
 ||||||||| 850567d51f
-=========
-call/verdict	publisher	pai-call on the lamp, its unit (Hear; pai-choice reads it for a step's talk that answers a line, Dec 22 piece 3)
+==call/verdict	publisher	pai-call on the lamp, its unit (Hear; pai-choice reads it for a step's talk that answers a line, Dec 22 piece 3)
 ||||||| 1db47ca070
-thought/step	reader	pai-choice, the step's actions carried out (Quiet 2, piece 3 of #11876 c7959402467)
-||||||| merged common ancestors
->>>>>>>>> Temporary merge branch 2
+>>||||||| 850567d51f
+=======
+thought/step	publisher	pai-thought (Core Loop-140c, the Dec 22 build's piece 2); pai-memory reads its notes (piece 13, #12380)
+>>>>>>> refs/remotes/rh/12380
