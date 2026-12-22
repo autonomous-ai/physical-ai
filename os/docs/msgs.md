@@ -646,7 +646,7 @@ the person at the desk is doing as the lamp's eyes read it (#10529), and
 (contract 0.5), and `voice/level`, how loud the voice in play is, drawn from
 the person's microphone (contract 0.23), and `thought/step`, the stream's
 steps in words (contract 0.33), and `hearing/line`, every line heard, with
-who said it and its words (contract 0.39). A part that carries the bus off
+who said it and its words (contract 0.42). A part that carries the bus off
 the lamp, the developer kit's bridge to laptops (`sdk/bridge`), never lists or
 forwards one, whether or not it is switched on, and no client publishes on
 one. `FIELDS_STAY_ON_THE_LAMP` names the fields that stay though their topic

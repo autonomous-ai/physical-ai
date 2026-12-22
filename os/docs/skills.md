@@ -3641,7 +3641,7 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   the mind alone (contract 0.5); `voice/level`, how loud the person is, drawn
   from their microphone for the ring of light alone (contract 0.23);
   `hearing/line`, what every person in the room said, to the lamp or not, for
-  the lamp's own thought (contract 0.39); and
+  the lamp's own thought (contract 0.42); and
   `robot/outcome`, how each act went, which
   every run ends with, so a skill triggered by it would be triggered by its
   own runs. Since #9211 none of them

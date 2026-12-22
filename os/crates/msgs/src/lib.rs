@@ -109,7 +109,7 @@ pub use brain_thought::*;
 /// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
 /// person's microphone, for the ring alone), and the stream's steps
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
-/// words), and every line heard (`hearing/line`, contract 0.39: what each
+/// words), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.

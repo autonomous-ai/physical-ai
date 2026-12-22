@@ -28,7 +28,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-summary", "thought-talk",
           "first-arrival", "first-look", "first-hey", "first-stop", "first-unnamed", "first-rest")
-# The contract's own topics: none may carry a person's words, but `hearing/line`'s `words` on a final line (contract 0.39).
+# The contract's own topics: none may carry a person's words, but `hearing/line`'s `words` on a final line (contract 0.42).
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
     "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "world/state",
@@ -312,7 +312,7 @@ def goes_fit_the_opening(messages, report):
 
 def without_its_words(message):
     """A message's payload, less the one field of the contract's topics that carries a line's words: `words` on a final
-    `hearing/line` (contract 0.39)."""
+    `hearing/line` (contract 0.42)."""
     payload = message.payload
     if message.topic == "hearing/line" and isinstance(payload, dict) and payload.get("final") is True:
         return {key: value for key, value in payload.items() if key != "words"}
