@@ -297,12 +297,17 @@ impl World {
         }
     }
 
-    /// The ears' speech score in a fresh window: someone talking.
+    /// The ears' scores in a fresh window: speech is someone talking, and
+    /// laughter a laugh ([`view`]).
     pub fn sound(&mut self, sound: &SoundClasses, at_us: u64) {
-        if let SoundClasses::Scored { scores, .. } = sound
-            && scores.speech >= SPEECH_SCORE
+        if let SoundClasses::Scored {
+            scores, own_voice, ..
+        } = sound
         {
-            self.speech_score_at = Some(at_us);
+            if scores.speech >= SPEECH_SCORE {
+                self.speech_score_at = Some(at_us);
+            }
+            self.laughter(scores.laughter, *own_voice, at_us);
         }
     }
 

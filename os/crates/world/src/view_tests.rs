@@ -687,6 +687,75 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
     assert!(run.world.view(T0 + 62 * S, false).touch.is_none());
 }
 
+/// A window of `ears/classes` ending at `at`, with this laughter score and
+/// what is known of the lamp's own voice in it.
+fn sound(at: u64, laughter: f32, own_voice: pai_msgs::OwnVoiceEvidence) -> Value {
+    serde_json::to_value(pai_msgs::SoundClasses::Scored {
+        model_id: "yamnet-fixture-v1".into(),
+        window: pai_msgs::SoundWindow {
+            start_us: at - S,
+            end_us: at,
+            completed_us: at,
+            capture_epoch: 1,
+        },
+        scores: pai_msgs::SoundScores {
+            speech: 0.1,
+            music: 0.0,
+            laughter,
+            door: 0.0,
+            footsteps: 0.0,
+        },
+        own_voice,
+    })
+    .unwrap()
+}
+
+/// The `laughed` events said since the last look.
+fn laughs(run: &mut Replay) -> usize {
+    run.world
+        .take_events()
+        .iter()
+        .filter(|event| event.kind == WorldEventKind::Laughed)
+        .count()
+}
+
+/// The Dec 22 build, piece 16: a laugh in the room reaches the picture as
+/// `heard.laughed_ms_ago`, and its start is one `laughed` event, which the
+/// stream steps on.
+#[test]
+fn a_laugh_is_told_once_and_shows_in_the_picture_for_a_minute() {
+    use pai_msgs::OwnVoiceEvidence::{Clear, Present, Unknown};
+    let mut run = Replay::new();
+    assert!(run.world.view(T0, false).heard.is_none(), "nothing heard");
+    // Under the bar, with the lamp's own voice in it, or not known clear of
+    // it: no laugh, since the lamp could be hearing itself.
+    run.feed(Input::Sound, "ears", T0, sound(T0, 0.04, Clear));
+    run.feed(Input::Sound, "ears", T0, sound(T0, 0.9, Present));
+    run.feed(Input::Sound, "ears", T0, sound(T0, 0.9, Unknown));
+    assert!(run.world.view(T0, false).heard.is_none());
+    assert_eq!(laughs(&mut run), 0);
+    // A laugh over three windows is one event, and its age shows.
+    for n in 0..3 {
+        let at = T0 + S + n * 500 * MS;
+        run.feed(Input::Sound, "ears", at, sound(at, 0.3, Clear));
+    }
+    assert_eq!(laughs(&mut run), 1);
+    let heard = run.world.view(T0 + 4 * S, false).heard.unwrap();
+    assert_eq!(heard.laughed_ms_ago, Some(2_000));
+    // Its age alone isn't a new moment.
+    assert!(same_view(
+        &run.world.view(T0 + 4 * S, false),
+        &run.world.view(T0 + 5 * S, false)
+    ));
+    // Another after a quiet is a new laugh.
+    let again = T0 + 10 * S;
+    run.feed(Input::Sound, "ears", again, sound(again, 0.3, Clear));
+    assert_eq!(laughs(&mut run), 1);
+    // It shows for a minute after the last, then goes.
+    assert!(run.world.view(again + 60 * S, false).heard.is_some());
+    assert!(run.world.view(again + 60 * S + MS, false).heard.is_none());
+}
+
 #[test]
 fn open_follows_a_person_from_away_to_arrived_settled_busy_and_to_me() {
     let mut run = Replay::new();

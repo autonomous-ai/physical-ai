@@ -6,7 +6,7 @@
 use crate::contract::{
     BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, MoodSeen, Opening,
     RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
-    WorldFocus, WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldView, to_code,
+    WorldFocus, WorldHeard, WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldView, to_code,
 };
 use crate::outcome::Outcomes;
 use crate::{World, same};
@@ -44,6 +44,12 @@ pub const DOING_US: u64 = 15_000_000;
 pub const CONSENT_US: u64 = 3_000_000;
 /// At most this many faces' tracks are remembered.
 const TRACKS_KEPT: usize = 16;
+/// A laughter score over this, in a window the lamp wasn't speaking in, is a
+/// laugh: the laugh-glance skill's `above` (`skills/laugh-glance/skill.toml`,
+/// `crates/ears/examples/score_wav.rs`).
+pub const LAUGHTER_ABOVE: f32 = 0.05;
+/// A laugh after none for this long is a new one, told on `world/events`.
+pub const LAUGH_APART_US: u64 = 3_000_000;
 
 /// One face in view, as the world keeps it: no box, no picture.
 #[derive(Clone, Debug)]
@@ -91,6 +97,8 @@ pub(crate) struct Grown {
     /// The seen-activity yes, as the voice last said it, and when.
     seen_activity: Option<(u64, bool)>,
     focus: Option<(u64, FocusSeen)>,
+    /// When a laugh was last heard.
+    laughed_at: Option<u64>,
 }
 
 impl Grown {
@@ -260,6 +268,29 @@ impl World {
         }
         self.grown.touch = Some((at_us, touch.gesture));
         self.grown.event(WorldEventKind::Touch, at_us, None);
+    }
+
+    /// A window's laughter score (`ears/classes`). A window with the lamp's
+    /// own voice in it, or not known to be clear of it, is no laugh: the
+    /// lamp would hear itself. A laugh after none for [`LAUGH_APART_US`] is
+    /// a `laughed` event.
+    pub fn laughter(
+        &mut self,
+        score: f32,
+        own_voice: pai_msgs::OwnVoiceEvidence,
+        at_us: u64,
+    ) {
+        if score <= LAUGHTER_ABOVE || own_voice != pai_msgs::OwnVoiceEvidence::Clear {
+            return;
+        }
+        let apart = self
+            .grown
+            .laughed_at
+            .is_none_or(|at| at_us.saturating_sub(at) > LAUGH_APART_US);
+        if apart {
+            self.grown.event(WorldEventKind::Laughed, at_us, None);
+        }
+        self.grown.laughed_at = Some(at_us);
     }
 
     /// `air/state`.
@@ -524,6 +555,13 @@ impl World {
                     why: focus.why?,
                 })
             });
+        let heard = self
+            .grown
+            .laughed_at
+            .filter(|at| fresh(*at, WorldHeard::LAUGH_KEPT_MS * 1_000))
+            .map(|at| WorldHeard {
+                laughed_ms_ago: Some(now_us.saturating_sub(at) / 1_000),
+            });
         WorldView {
             state,
             people,
@@ -542,6 +580,7 @@ impl World {
             air,
             hold,
             focus,
+            heard,
         }
     }
 
@@ -664,7 +703,7 @@ impl World {
 }
 
 /// Two views say the same moment: everything but when, which, how long ago
-/// the touch was, and how long each person has been there.
+/// the touch and the laugh were, and how long each person has been there.
 pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
     same(&a.state, &b.state)
         && a.open == b.open
@@ -674,6 +713,7 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.air == b.air
         && a.focus == b.focus
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
+        && a.heard.is_some() == b.heard.is_some()
 }
 
 /// The same people: everything but how long each has been there.

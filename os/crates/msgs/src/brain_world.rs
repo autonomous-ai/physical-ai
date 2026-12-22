@@ -256,6 +256,25 @@ pub struct WorldView {
     pub hold: Vec<WorldHold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<WorldFocus>,
+    /// How the room's voices sounded lately, from `pai-ears`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<WorldHeard>,
+}
+
+/// How the room's voices sounded lately (`world/state`'s `heard`), from
+/// `pai-ears`: a hint beside the words and the frames, never alone
+/// (the Dec 22 build, piece 16). Ages only: no sound and no words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldHeard {
+    /// How long ago a laugh was last heard in the room (`ears/classes`),
+    /// at most [`WorldHeard::LAUGH_KEPT_MS`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laughed_ms_ago: Option<u64>,
+}
+
+impl WorldHeard {
+    /// A laugh is told this long after it.
+    pub const LAUGH_KEPT_MS: u64 = 60_000;
 }
 
 impl WorldView {
@@ -280,6 +299,7 @@ impl WorldView {
             air: None,
             hold: Vec::new(),
             focus: None,
+            heard: None,
         }
     }
 
@@ -342,6 +362,9 @@ pub enum WorldEventKind {
     HandOn,
     /// The hand let go.
     HandOff,
+    /// A laugh began in the room (`ears/classes`), after none for
+    /// a few seconds (the Dec 22 build, piece 16).
+    Laughed,
 }
 
 /// Something that happened (`world/events`). Each also shows in the kept

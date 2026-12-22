@@ -650,7 +650,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
     );
     assert_eq!(event.check(), Ok(()));
     for kind in [
-        "arrived", "left", "paused", "touch", "outcome", "hand_on", "hand_off",
+        "arrived", "left", "paused", "touch", "outcome", "hand_on", "hand_off", "laughed",
     ] {
         serde_json::from_value::<WorldEvent>(json!({"kind": kind, "at_us": 1})).unwrap();
     }
