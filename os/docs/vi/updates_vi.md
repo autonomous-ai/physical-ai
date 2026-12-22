@@ -918,10 +918,18 @@ digest, như với dịch vụ thay thế,
 rồi mang pin của máy theo, có thêm phần công tắc trượt của v2 và
 `button_chip` (BT_2 là nút chính, BT_3 là nút reset), để Controls mới tự đọc
 cả hai. Pin của bộ công cụ mang phần công tắc trượt của v1, nên không bao giờ
-được mang theo nguyên trạng. Máy chưa có `/etc/autonomous/hardware-profile`
-được ghi `pro-respeaker-lite`, như mọi máy HAT v2 thiết lập theo cách riêng
-của lampOS, để OS mới ghi các tệp image của ReSpeaker; profile máy đã có là
-của máy. Khi quay lại, drop-in và trình đọc được trả về đúng từng byte và
+được mang theo nguyên trạng. Bo mạch âm thanh được đọc như bộ công cụ đọc,
+từ các card trong `/proc/asound` (`hatv2_buttons::sound`):
+- **ReSpeaker Lite** (card `Lite`): máy chưa có
+  `/etc/autonomous/hardware-profile` được ghi `pro-respeaker-lite`, như bộ
+  công cụ ghi, để OS mới ghi các tệp image của ReSpeaker.
+- **Bản Basic** (DAC của bộ công cụ, card `lamp_dac`): không ghi profile, vì
+  bộ công cụ không ghi. Bản này chưa có biến thể image riêng, nên máy vẫn là
+  `standard` và `asound.conf` do bộ công cụ ghi vẫn là của máy.
+- **Không có cả hai:** máy giữ sản phẩm của mình, "early HAT v2 lamp with
+  neither the ReSpeaker Lite nor the Basic DAC; rename held".
+
+Profile máy đã có là của máy. Khi quay lại, drop-in và trình đọc được trả về đúng từng byte và
 trình đọc được khởi động lại, profile do lần chuyển ghi được gỡ đi nếu chưa
 bị đổi; pin cũ của máy không hề bị đổi. Trình đọc chỉ được coi là của bộ
 công cụ khi unit của nó đúng từng byte của bộ công cụ

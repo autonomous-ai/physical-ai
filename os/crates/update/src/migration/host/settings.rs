@@ -100,6 +100,12 @@ pub(in crate::migration) fn moves_early_lamp(root: &Path) -> Result<bool, String
     own_controls(root).map(|own| own.early)
 }
 
+/// Whether the lamp would move as an early one but for its sound board,
+/// which is neither HAT v2 variant ([`crate::hatv2_buttons::Sound::Unknown`]).
+pub(in crate::migration) fn early_lamp_of_unknown_sound(root: &Path) -> Result<bool, String> {
+    own_controls(root).map(|own| own.unknown_sound)
+}
+
 /// What [`own_controls`] found: the lamp's own Controls settings, as the
 /// renamed Controls reads them, and the kit's units the switch sets aside.
 struct OwnControls {
@@ -109,6 +115,10 @@ struct OwnControls {
     stand_in: Option<String>,
     /// An early lamp the switch moves ([`moves_early_lamp`]).
     early: bool,
+    /// One that would be, but its sound board is neither variant.
+    unknown_sound: bool,
+    /// Its sound board, read once.
+    sound: crate::hatv2_buttons::Sound,
     /// The kit's privacy reader's digest, on an early lamp that has it.
     dev_privacy: Option<String>,
 }
@@ -156,11 +166,15 @@ fn own_controls(root: &Path) -> Result<OwnControls, String> {
     // With the kit's stand-in too (both kits on one lamp), it is set aside
     // below as on any HAT v2 lamp; a person's unit there keeps the lamp's
     // pins as they are, so it does not move.
-    let early = early_kit
+    let kit_lamp = early_kit
         && free
         && own
             .get(OWN_CONTROLS[1].1)
             .is_some_and(|pins| v2::reads_bt3(pins) && v2::reads_v2_slide(pins));
+    // The new OS's sound files follow the board: an early lamp moves only
+    // when it is one of HAT v2's two variants (#12192 c7944284036).
+    let sound = v2::sound(root);
+    let early = kit_lamp && sound != v2::Sound::Unknown;
     let stand_in = match unit {
         Some(unit)
             if free
@@ -176,6 +190,8 @@ fn own_controls(root: &Path) -> Result<OwnControls, String> {
         own,
         stand_in,
         early,
+        unknown_sound: kit_lamp && !early,
+        sound,
         dev_privacy: dev_privacy.filter(|_| early),
     })
 }
@@ -521,15 +537,21 @@ impl Settings {
             own: own_controls,
             stand_in,
             early,
+            sound,
             dev_privacy,
+            ..
         } = own_controls(root)?;
         // An early lamp's dev drop-in is parked above as found. Only the
         // kit's exactly moves (the preflight's `moves_early_lamp`).
         if retired.contains_key(crate::hatv2_buttons::KIT_DROP_IN) && !early {
             return Err(format!("{BAD} {}", crate::hatv2_buttons::KIT_DROP_IN));
         }
-        // A profile the lamp has, whatever it says, is the lamp's own.
+        // A profile the lamp has, whatever it says, is the lamp's own. Only
+        // the ReSpeaker variant is given one, as the kit gives it: the Basic
+        // variant has no image variant yet, so it stays `standard` and its
+        // kit-written `asound.conf` stays its own.
         let kit_profile = early
+            && sound == crate::hatv2_buttons::Sound::ReSpeaker
             && bytes(root, crate::image::PROFILE)
                 .map_err(|why| format!("{why} {}", crate::image::PROFILE))?
                 .is_none();
@@ -1249,16 +1271,46 @@ mod tests {
         let kit_stand_in = fs::read_to_string("tests/fixtures/lamp-hatv2-reset.service").unwrap();
         // A profile the lamp already has is its own.
         let own_profile = "pro\n";
+        // The sound board's card: the ReSpeaker Lite's, the Basic variant's
+        // DAC, or neither.
+        const LITE: Option<&str> = Some("Lite");
         // (drop-in, unit at the reader's path, the stand-in, the lamp's
-        // profile, whether it moves)
-        for (case, dropped, reader, stand_in, profile, moves) in [
-            ("kit, no reader", drop_in.to_owned(), None, None, None, true),
+        // profile, its sound card, whether it moves)
+        for (case, dropped, reader, stand_in, profile, card, moves) in [
+            (
+                "kit, no reader",
+                drop_in.to_owned(),
+                None,
+                None,
+                None,
+                LITE,
+                true,
+            ),
+            (
+                "kit, the Basic variant: no profile given",
+                drop_in.to_owned(),
+                Some(kit_reader),
+                None,
+                None,
+                Some("lamp_dac"),
+                true,
+            ),
+            (
+                "kit, neither variant's card",
+                drop_in.to_owned(),
+                Some(kit_reader),
+                None,
+                None,
+                None,
+                false,
+            ),
             (
                 "kit and its reader",
                 drop_in.to_owned(),
                 Some(kit_reader),
                 None,
                 None,
+                LITE,
                 true,
             ),
             (
@@ -1267,6 +1319,7 @@ mod tests {
                 Some(kit_reader),
                 Some(kit_stand_in.as_str()),
                 None,
+                LITE,
                 true,
             ),
             (
@@ -1275,6 +1328,7 @@ mod tests {
                 None,
                 None,
                 Some(own_profile),
+                LITE,
                 true,
             ),
             (
@@ -1283,6 +1337,7 @@ mod tests {
                 Some(unknown),
                 None,
                 None,
+                LITE,
                 false,
             ),
             (
@@ -1291,6 +1346,7 @@ mod tests {
                 None,
                 None,
                 None,
+                LITE,
                 false,
             ),
         ] {
@@ -1316,6 +1372,9 @@ mod tests {
             }
             if let Some(text) = profile {
                 put(crate::image::PROFILE, text.as_bytes());
+            }
+            if let Some(card) = card {
+                fs::create_dir_all(root.join("proc/asound").join(card)).unwrap();
             }
             assert_eq!(host::moves_early_lamp(&root).unwrap(), moves, "{case}");
             if !moves {
@@ -1352,10 +1411,14 @@ mod tests {
             assert!(!at(v2::KIT_DROP_IN).exists(), "{case}");
             assert!(!at(v2::DEV_PRIVACY_PATH).exists(), "{case}");
             assert!(!at(v2::STAND_IN_PATH).exists(), "{case}");
-            // HAT v2's profile where the lamp had none; its own kept.
+            // ReSpeaker's profile where a ReSpeaker lamp had none; its own
+            // kept; none given to the Basic variant, as the kit gives none.
+            let given = (card == LITE).then_some(v2::PROFILE_TEXT);
             assert_eq!(
-                fs::read_to_string(at(crate::image::PROFILE)).unwrap(),
-                profile.unwrap_or(v2::PROFILE_TEXT),
+                fs::read_to_string(at(crate::image::PROFILE))
+                    .ok()
+                    .as_deref(),
+                profile.or(given),
                 "{case}"
             );
             // A return gives both back byte for byte, and the lamp's old

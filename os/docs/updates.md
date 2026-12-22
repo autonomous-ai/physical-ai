@@ -5470,10 +5470,19 @@ drop-ins, stops the reader and sets its unit aside by digest, as it does the
 stand-in, and carries the lamp's
 pins with v2's slide section and `button_chip` (BT_2 the primary, BT_3 the
 reset), so the renamed Controls reads both itself. The kit's pins hold v1's
-slide section, so they are never carried as they are. A lamp with no
-`/etc/autonomous/hardware-profile` is given `pro-respeaker-lite`, as every
-HAT v2 lamp set up lampOS's own way has, so the new OS writes ReSpeaker's
-image files; a profile the lamp has is its own. A return puts the drop-in
+slide section, so they are never carried as they are. The sound board is
+read as the kit reads it, from `/proc/asound`'s cards
+(`hatv2_buttons::sound`):
+- **The ReSpeaker Lite** (card `Lite`): a lamp with no
+  `/etc/autonomous/hardware-profile` is given `pro-respeaker-lite`, as the
+  kit gives it, so the new OS writes ReSpeaker's image files.
+- **The Basic variant** (the kit's DAC, card `lamp_dac`): no profile, as the
+  kit writes none. It has no image variant yet, so the lamp stays `standard`
+  and its kit-written `asound.conf` stays its own.
+- **Neither:** the lamp keeps its product, "early HAT v2 lamp with neither
+  the ReSpeaker Lite nor the Basic DAC; rename held".
+
+A profile the lamp has is its own. A return puts the drop-in
 and the reader back byte for byte and starts the reader, and takes away a
 profile the switch gave, unchanged; the lamp's old pins were never changed.
 The reader counts as the kit's only when its unit is the kit's bytes

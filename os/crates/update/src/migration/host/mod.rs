@@ -10,7 +10,7 @@ mod parents;
 mod precheck;
 pub(super) use parents::Parents;
 pub(super) use precheck::check_files;
-pub(super) use settings::{hands_bt3_over, moves_early_lamp};
+pub(super) use settings::{early_lamp_of_unknown_sound, hands_bt3_over, moves_early_lamp};
 pub mod programs;
 pub(super) mod sdk;
 mod settings;

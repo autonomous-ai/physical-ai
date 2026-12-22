@@ -58,6 +58,35 @@ const DEV_PRIVACY_SHA256: &str = "e27f829094f4474d9dc0dc99d59ed461701ac4a2c93bf5
 /// where it has none (#11461).
 pub const PROFILE_TEXT: &str = "pro-respeaker-lite\n";
 
+/// HAT v2's sound board, by the lamp's ALSA cards, as the kit's
+/// `hatv2-setup.sh` tells its two variants apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    /// The ReSpeaker Lite: its card `Lite`. Lamps set up lampOS's own way
+    /// carry [`PROFILE_TEXT`].
+    ReSpeaker,
+    /// The Basic variant: a USB DAC the kit named `lamp_dac`, with a
+    /// separate microphone. It has no image variant of its own yet, so the
+    /// kit writes no profile and its `asound.conf` stays the lamp's own.
+    Basic,
+    /// Neither card: the switch cannot tell which sound files the lamp
+    /// needs, so an early lamp keeps its product.
+    Unknown,
+}
+
+/// The sound board of the lamp under `root`, read from `/proc/asound`'s
+/// card folders: `Lite` first, as the kit does, then `lamp_dac`.
+pub fn sound(root: &Path) -> Sound {
+    let card = |name: &str| root.join("proc/asound").join(name).is_dir();
+    if card("Lite") {
+        Sound::ReSpeaker
+    } else if card("lamp_dac") {
+        Sound::Basic
+    } else {
+        Sound::Unknown
+    }
+}
+
 /// Whether `sha256` is the kit's privacy reader's unit.
 pub fn is_dev_privacy(sha256: &str) -> bool {
     sha256 == DEV_PRIVACY_SHA256
