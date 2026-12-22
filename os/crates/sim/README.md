@@ -290,6 +290,11 @@ pai-sim scene scenes/desk-10min.scene DIR
   the scene player through (on a Mac, the two lines `pai-mind`'s door has,
   `bus_door.rs` `CALLERS`: the schedule owner's call). Only its test, against
   a stand-in schedule, runs it now.
+  The stand-in voice says it (a say with `from: schedule`) once nobody talks
+  (`world/state`'s `someone_talking`), waiting three minutes at most. It then
+  completes it in the schedule (`{"op":"ack"}`, by `pai-sim reminder-said`,
+  in the parts' table as `pai-voice`), as the real voice does, so its skill
+  doesn't ask for it again.
   The schedule keeps the host's time and refuses requests stamped on another
   clock, so it's asked on real time, and a scene with a `remind` plays at
   real time: `--speed 1`, never faster.
