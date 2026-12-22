@@ -269,6 +269,61 @@ fn only_a_steps_note_actions_are_taken_and_each_becomes_one_short_line() {
 }
 
 #[test]
+fn a_note_about_a_person_goes_on_their_page_and_the_rest_on_todays() {
+    let scratch = Scratch::new("about");
+    let pages = scratch.pages();
+    let one = step(json!([
+        {"kind": "note", "what": "she drinks tea, not coffee", "args": {"about": "owner"}},
+        {"kind": "note", "what": "the window was open"},
+        {"kind": "note", "what": "a bad name", "args": {"about": "../place"}},
+    ]));
+    assert_eq!(
+        notes_about(&one),
+        [
+            (
+                Some("owner".to_owned()),
+                "she drinks tea, not coffee".to_owned()
+            ),
+            (None, "the window was open".to_owned()),
+            (None, "a bad name".to_owned()),
+        ]
+    );
+    assert_eq!(notes(&one), ["the window was open", "a bad name"]);
+    assert!(
+        pages
+            .note_about("owner", MORNING, "she drinks tea, not coffee")
+            .unwrap()
+    );
+    assert!(
+        pages
+            .note_about("owner", MORNING + DAY_MS, "she starts at nine")
+            .unwrap()
+    );
+    assert!(!pages.note_about("../place", MORNING, "x").unwrap());
+    assert!(
+        !pages
+            .note_about("owner", 5_000, "before the clock")
+            .unwrap()
+    );
+    assert_eq!(
+        pages
+            .answer(&Page::Person("owner".into()), MORNING)
+            .unwrap()
+            .text,
+        "# owner\n\n- 2026-12-22 she drinks tea, not coffee\n- 2026-12-23 she starts at nine\n"
+    );
+    // A forget of the owner takes their page.
+    pages.forget_person("owner").unwrap();
+    assert_eq!(
+        pages
+            .answer(&Page::Person("owner".into()), MORNING)
+            .unwrap()
+            .text,
+        ""
+    );
+}
+
+#[test]
 fn a_line_loses_its_breaks_controls_and_direction_marks() {
     assert_eq!(
         one_line("a\u{202e}b\r\nc\u{7}d\u{2028}e").as_deref(),

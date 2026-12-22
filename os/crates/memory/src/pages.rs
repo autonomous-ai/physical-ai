@@ -46,6 +46,8 @@ pub const MOST_NOTES_A_STEP: usize = 8;
 /// A day's page is not grown past this many bytes; a note past it is
 /// dropped and counted, until the night's tidy makes room.
 pub const MOST_DAY_BYTES: u64 = 256 * 1024;
+/// A person's page is not grown past this many bytes.
+pub const MOST_PERSON_BYTES: u64 = 64 * 1024;
 /// The bus name the watcher reads under.
 const NAME: &str = "memory";
 /// How long the watcher waits for a step before it looks at its stop.
@@ -146,6 +148,46 @@ impl Pages {
         }
         line.push_str(&format!("- {:02}:{:02} {text}\n", minute / 60, minute % 60));
         // One write: a reader sees the line whole or not at all.
+        out.write_all(line.as_bytes())?;
+        out.sync_data()?;
+        Ok(true)
+    }
+
+    /// Add `text` to `who`'s page as one line, `- YYYY-MM-DD text`, on the
+    /// lamp's local day of `at_unix_ms`. The page starts with a heading of
+    /// its own. A person's page stops taking notes at [`MOST_PERSON_BYTES`],
+    /// until the night's tidy makes room. True if a line was added.
+    pub fn note_about(&self, who: &str, at_unix_ms: u64, text: &str) -> io::Result<bool> {
+        let Some(text) = one_line(text) else {
+            return Ok(false);
+        };
+        if !memory_page::person_id(who) || at_unix_ms < CLOCK_SET_UNIX_MS {
+            return Ok(false);
+        }
+        let file = self.root.join("people").join(format!("{who}.md"));
+        let new = match fs::symlink_metadata(&file) {
+            Ok(metadata) if !metadata.is_file() => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "a person's page is not a regular file",
+                ));
+            }
+            Ok(metadata) if metadata.len() >= MOST_PERSON_BYTES => return Ok(false),
+            Ok(_) => false,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => true,
+            Err(error) => return Err(error),
+        };
+        let mut out = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(&file)?;
+        let mut line = String::new();
+        if new {
+            line.push_str(&format!("# {who}\n\n"));
+        }
+        line.push_str(&format!("- {} {text}\n", self.day_name(at_unix_ms)));
         out.write_all(line.as_bytes())?;
         out.sync_data()?;
         Ok(true)
@@ -347,10 +389,28 @@ fn turns(c: char) -> bool {
 /// `what`, with its `args.text` after a colon if it has one, at most
 /// [`MOST_NOTES_A_STEP`]. Every other field of the step is passed over.
 pub fn notes(step: &ThoughtStep) -> Vec<String> {
+    notes_about(step)
+        .into_iter()
+        .filter(|(about, _)| about.is_none())
+        .map(|(_, text)| text)
+        .collect()
+}
+
+/// Each note of a step, with whom it is about: `args.about`, a person id as
+/// memory keeps them (`owner` for the owner), or none for a note of the day.
+/// A note naming no fit id is a note of the day. At most
+/// [`MOST_NOTES_A_STEP`] in all.
+pub fn notes_about(step: &ThoughtStep) -> Vec<(Option<String>, String)> {
     step.actions
         .iter()
         .filter(|action| action.kind == ActionKind::Note)
         .filter_map(|action| {
+            let about = action
+                .args
+                .get("about")
+                .and_then(serde_json::Value::as_str)
+                .filter(|who| memory_page::person_id(who))
+                .map(str::to_owned);
             let what = action.what.as_str();
             let more = action
                 .args
@@ -363,7 +423,7 @@ pub fn notes(step: &ThoughtStep) -> Vec<String> {
                 (true, false) => more.to_owned(),
                 (true, true) => return None,
             };
-            one_line(&text)
+            one_line(&text).map(|text| (about, text))
         })
         .take(MOST_NOTES_A_STEP)
         .collect()
@@ -446,8 +506,12 @@ fn run(mut steps: Subscriber, pages: &Pages, stop: &AtomicBool, log: fn(&str)) {
             continue;
         }
         let at = now_unix_ms();
-        for note in notes(&step) {
-            match pages.note(at, &note) {
+        for (about, note) in notes_about(&step) {
+            let written = match &about {
+                Some(who) => pages.note_about(who, at, &note),
+                None => pages.note(at, &note),
+            };
+            match written {
                 Ok(_) => failed = false,
                 // Said once until a write works again; never the words.
                 Err(_) if !failed => {
