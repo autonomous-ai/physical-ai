@@ -299,6 +299,35 @@ pub(crate) static LOOKS: [Clip; 4] = [
     },
 ];
 
+/// A small lean toward the person (`body/move`'s `lean`, contract 0.39): the
+/// shoulder and the elbow go the way the lamp leans while it speaks
+/// (`body::LEAN`, about four and five degrees, the way V1's nod takes them as
+/// the head dips), eased in over 0.8 s, held a second and eased back over one,
+/// with the head left as it is. The arm alone, as a person leans in to hear
+/// or to say something: no head nod and no turn, which are other moves. At
+/// most 120 counts a second, against the pose's 300. Not one of [`ALL`]:
+/// only asked by name.
+pub(crate) static LEAN: Clip = Clip {
+    name: "lean",
+    step_ms: 100,
+    frames: &lean(),
+};
+
+const fn lean() -> [[i16; 5]; 29] {
+    const EASE: [i16; 29] = [
+        0, 6, 20, 40, 60, 78, 92, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 97, 90,
+        80, 68, 55, 42, 30, 19, 10, 4, 0,
+    ];
+    let mut frames = [[0i16; 5]; 29];
+    let mut index = 0;
+    while index < 29 {
+        frames[index][3] = -45 * EASE[index] / 100;
+        frames[index][4] = -60 * EASE[index] / 100;
+        index += 1;
+    }
+    frames
+}
+
 const fn glance(axis: usize, reach: i16) -> [[i16; 5]; 13] {
     let mut frames = [[0; 5]; 13];
     let ease = [0, 1, 4, 6, 8, 8, 8];

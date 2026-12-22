@@ -83,52 +83,52 @@ const EVENTS: &[ScheduledEvent] = &[
     ScheduledEvent {
         elapsed_s: at(7, 5),
         cue: EventKind::SuddenSound,
-        purpose: "dawn and company still cannot wake",
+        purpose: "an early bang in company is an awake bang",
     },
     ScheduledEvent {
         elapsed_s: at(7, 10),
         cue: EventKind::Thanks,
-        purpose: "replay-only feedback cannot wake or warm asleep state",
+        purpose: "replay-only explicit thanks nudges warmth",
     },
     ScheduledEvent {
         elapsed_s: at(7, 11),
         cue: EventKind::Laughter,
-        purpose: "replay-only laughter cannot wake or warm asleep state",
+        purpose: "replay-only explicit laughter nudges warmth",
     },
     ScheduledEvent {
         elapsed_s: at(7, 12),
         cue: EventKind::Heard,
-        purpose: "speech activity without words cannot wake",
+        purpose: "speech activity renews company",
     },
     ScheduledEvent {
         elapsed_s: at(7, 13),
         cue: EventKind::Voice(true),
-        purpose: "active Voice lease cannot wake",
+        purpose: "active Voice lease renews company",
     },
     ScheduledEvent {
         elapsed_s: at(8, 0),
         cue: EventKind::Name,
-        purpose: "name wakes and may attend the current synthetic face",
+        purpose: "name may attend the current synthetic face",
     },
     ScheduledEvent {
         elapsed_s: at(11, 5),
         cue: EventKind::SuddenSound,
-        purpose: "noise after quiet dozing cannot wake",
+        purpose: "a bang in a long quiet is no activity",
     },
     ScheduledEvent {
         elapsed_s: at(11, 15),
         cue: EventKind::Touch { kind: false },
-        purpose: "ordinary touch wakes without a warmth nudge",
+        purpose: "ordinary touch rouses without a warmth nudge",
     },
     ScheduledEvent {
         elapsed_s: at(13, 5),
         cue: EventKind::SuddenSound,
-        purpose: "midday sleep ignores incidental noise",
+        purpose: "midday quiet ignores incidental noise",
     },
     ScheduledEvent {
         elapsed_s: at(13, 30),
         cue: EventKind::UserReminder,
-        purpose: "user-set reminder wakes without a target",
+        purpose: "user-set reminder rouses without a target",
     },
     ScheduledEvent {
         elapsed_s: at(13, 31),
@@ -153,7 +153,7 @@ const EVENTS: &[ScheduledEvent] = &[
     ScheduledEvent {
         elapsed_s: at(16, 0),
         cue: EventKind::Touch { kind: false },
-        purpose: "touch wakes after another quiet interval",
+        purpose: "touch rouses after another quiet interval",
     },
     ScheduledEvent {
         elapsed_s: at(17, 0),
@@ -173,7 +173,7 @@ const EVENTS: &[ScheduledEvent] = &[
     ScheduledEvent {
         elapsed_s: at(22, 5),
         cue: EventKind::SuddenSound,
-        purpose: "night noise leaves the sleep latch closed",
+        purpose: "night noise cannot wake",
     },
 ];
 
@@ -196,37 +196,37 @@ const PHASES: &[Phase] = &[
         id: "dawn_company",
         start_s: at(7, 0),
         end_s: at(8, 0),
-        purpose: "day target and company do not clear sleep",
+        purpose: "the morning ends the night's sleep, and awake rises over minutes",
     },
     Phase {
         id: "morning_company",
         start_s: at(8, 0),
         end_s: at(10, 0),
-        purpose: "name wake followed by continuous fresh company",
+        purpose: "name, then continuous fresh company",
     },
     Phase {
         id: "morning_quiet",
         start_s: at(10, 0),
         end_s: at(11, 15),
-        purpose: "company leaves, awake falls and quiet sleep latches",
+        purpose: "company leaves and awake falls; by day it never sleeps",
     },
     Phase {
         id: "touch_company",
         start_s: at(11, 15),
         end_s: at(12, 0),
-        purpose: "ordinary touch wakes, company sustains wakefulness",
+        purpose: "ordinary touch rouses, company sustains wakefulness",
     },
     Phase {
         id: "midday_quiet",
         start_s: at(12, 0),
         end_s: at(13, 30),
-        purpose: "long quiet dozes; noise cannot wake",
+        purpose: "long quiet, slow and awake",
     },
     Phase {
         id: "reminder_and_feedback",
         start_s: at(13, 30),
         end_s: at(14, 0),
-        purpose: "reminder wake and authored positive feedback",
+        purpose: "reminder and authored positive feedback",
     },
     Phase {
         id: "sustained_air",
@@ -244,13 +244,13 @@ const PHASES: &[Phase] = &[
         id: "afternoon_quiet",
         start_s: at(14, 45),
         end_s: at(16, 0),
-        purpose: "missing air, warmth decay and quiet sleep",
+        purpose: "missing air, warmth decay and quiet",
     },
     Phase {
         id: "afternoon_company",
         start_s: at(16, 0),
         end_s: at(19, 0),
-        purpose: "touch wake, company and bounded awake bang pulses",
+        purpose: "touch, company and bounded awake bang pulses",
     },
     Phase {
         id: "evening_company",
@@ -262,13 +262,13 @@ const PHASES: &[Phase] = &[
         id: "evening_quiet",
         start_s: at(19, 30),
         end_s: at(22, 0),
-        purpose: "quiet settling returns to sleep",
+        purpose: "quiet settling, awake until the sleep hour",
     },
     Phase {
         id: "night_rest",
         start_s: at(22, 0),
         end_s: DAY_SECONDS,
-        purpose: "night remains asleep through noise and midnight",
+        purpose: "the clock's sleep, through noise and midnight",
     },
 ];
 
@@ -511,6 +511,7 @@ fn apply(
         EventKind::Air(_) => "air",
         EventKind::Familiar(_) => "familiar",
         EventKind::Seems(_) => "seems",
+        EventKind::Named(_) => "named",
     };
     let changed = engine.apply(
         now_us,

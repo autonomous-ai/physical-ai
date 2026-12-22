@@ -26,8 +26,12 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 
 Khi bật bus, `body/move` nhận tên động tác, hoặc cả một động tác do skill tự
 soạn, song song với socket hiện có.
-Bảy tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
-`look_up`, `look_down` và `look_at_face`. Trên dịch vụ này, động tác nhìn được ưu tiên
+Tám tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face` và `lean` (hợp đồng 0.39). `lean` là một
+cái nghiêng nhẹ về phía người: vai và khuỷu tay vào đúng tư thế đèn nghiêng khi
+nói (`body::LEAN`, -45 và -60 đơn vị), vào trong 0,8 giây, giữ một giây rồi trở
+về trong một giây; đầu và đế giữ nguyên (`clips::LEAN`). Động tác này qua quy
+tắc chống đổ của V1 ở mọi mức, như các clip khác. Trên dịch vụ này, động tác nhìn được ưu tiên
 hơn bản ghi cùng tên. Khi nhìn theo hướng, đế xoay tối đa 60 đơn vị hoặc đầu ngẩng hay cúi
 tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầu trong tổng cộng
 1,2 giây ở tốc độ chuẩn. Động tác `look_up` theo yêu cầu tách biệt với
@@ -93,7 +97,14 @@ của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không c
 Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
 Khi `room/presence` chuyển `someone` từ `false` (còn mới) sang `true`, đèn
 đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
-được giữ yên (`quiet` hoặc `still`); cú liếc khi được gọi mà không thấy ai
+được giữ yên (`quiet` hoặc `still`). Đèn đang gập không nhìn ai, nên nợ
+người vừa đến cú quay đầu đó (`gaze::OWED_US`): đèn vẫn đứng dậy như trước,
+và khi đã đứng dậy xong và đứng yên thì 1,5 s quay đầu mới bắt đầu, khoảng
+0,5 s sau đèn quay về phía họ. Chỉ trong 10 s sau khi người đến; người rời
+đi, `quiet` hoặc `still` thì không còn nợ, và người đi ngang không làm đèn
+đứng dậy. Người đến khi đèn đã thức và đang chuyển động (đang đứng dậy vì
+được chạm hay gọi, hoặc thấy lại mặt sau khi mất mặt giữa lúc đứng dậy)
+cũng được nợ như vậy. Cú liếc khi được gọi mà không thấy ai
 thay đổi nhẹ kích thước và nhịp mỗi lần (`vary::CALLS`), không lặp lại
 đúng lần trước.
 

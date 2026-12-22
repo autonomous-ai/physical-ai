@@ -149,6 +149,10 @@ pub struct Config {
     /// passes more, since one durable commit can take past 1100 ms there
     /// (pai-voice's push runs on 29 Oct).
     pub request_deadline: Duration,
+    /// A scene's clock for `schedule/due` and `diagnostics` (`--clock-file`,
+    /// `--clock-boot-id`; [`crate::scene`]): `None` on a lamp, where every
+    /// topic is on the host's clock.
+    pub topics_clock: Option<Arc<crate::scene::SceneClock>>,
 }
 
 #[derive(Clone)]
@@ -608,10 +612,17 @@ fn serve_bound<C: Clock>(
     let current = Arc::new(Mutex::new(report(&engine, sample, 0)?));
     let (listener, _binding) = bind(&config.socket)?;
     let bus = Bus::new(&config.bus_root)?;
+    // On a scene's clock the topics are stamped on it, and `schedule/call`
+    // stays on the host's (`crate::scene`).
+    let topics = match &config.topics_clock {
+        Some(clock) => clock.bus(&config.bus_root)?,
+        None => Bus::new(&config.bus_root)?,
+    };
     let mut due =
-        bus.publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")?;
+        topics.publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")?;
     let mut diagnostic =
-        bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "schedule")?;
+        topics.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "schedule")?;
+    let topics_clock = config.topics_clock.clone();
     let server = bind_calls(&bus)?;
     let (owner_tx, owner_rx) = mpsc::sync_channel(REQUEST_QUEUE);
     let _stop_on_drop = StopOnDrop(stop.clone());
@@ -696,7 +707,11 @@ fn serve_bound<C: Clock>(
                 if !ready {
                     state.oldest = None;
                 }
-                let at_us = state.stamp.at_us;
+                // The value's own stamp stays the schedule's clock; the
+                // message is stamped on the scene's when it runs on one.
+                let at_us = topics_clock
+                    .as_ref()
+                    .map_or(state.stamp.at_us, |clock| clock.now().0);
                 publish(&mut due, at_us, &state, &mut publish_errors);
                 // A folder that can't be listed says nothing rather than
                 // stopping the part.
@@ -904,6 +919,7 @@ mod tests {
             run_for: Some(Duration::from_secs(10)),
             report_every: REPORT_EVERY,
             request_deadline: REQUEST_DEADLINE,
+            topics_clock: None,
         };
         let bus = Bus::new(&config.bus_root).unwrap();
         let stop = Arc::new(AtomicBool::new(false));
@@ -995,6 +1011,7 @@ mod tests {
                 run_for: Some(Duration::from_secs(10)),
                 report_every: REPORT_EVERY,
                 request_deadline: REQUEST_DEADLINE,
+                topics_clock: None,
             };
             let bus = Bus::new(&config.bus_root).unwrap();
             let socket = config.socket.clone();
@@ -1100,6 +1117,7 @@ mod tests {
             run_for: Some(Duration::from_secs(5)),
             report_every: REPORT_EVERY,
             request_deadline: REQUEST_DEADLINE,
+            topics_clock: None,
         };
         let result = thread::spawn(move || {
             BEFORE_OWNER_CHECK.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
