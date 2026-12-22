@@ -159,6 +159,21 @@ fn view(bus: &Bus) -> View {
     stream::view(world.as_ref(), online, mood_asleep)
 }
 
+/// This start's mark in every step's id: the boot's id, short, and the wall clock in
+/// milliseconds, so ids don't repeat across restarts even before the clock is set.
+fn run_mark(boot: &str, wall_ms: u64) -> String {
+    let boot: String = boot
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
+        .collect();
+    if boot.is_empty() {
+        wall_ms.to_string()
+    } else {
+        format!("{boot}-{wall_ms}")
+    }
+}
+
 fn main() -> ExitCode {
     let args = match args(std::env::args().skip(1)) {
         Ok(args) => args,
@@ -242,8 +257,10 @@ fn run(args: Args) -> Result<(), String> {
                 Err(why) => eprintln!("pai-thought: its model can't be reached: {why}"),
             }
         }
-        // This start's mark in every step's id: its wall clock in milliseconds.
-        let run = pai_mind::clock::wall_ms().unwrap_or_default().to_string();
+        let run = run_mark(
+            &pai_mind::clock::boot_id(),
+            pai_mind::clock::wall_ms().unwrap_or_default(),
+        );
         let mut stream = Stream::new(model, opening).marked(&run);
         let mut alive_us: Option<u64> = None;
         while !stop.load(Ordering::Relaxed) {
@@ -358,6 +375,19 @@ mod tests {
                 .unwrap_err()
                 .contains("unknown")
         );
+    }
+
+    #[test]
+    fn the_run_mark_holds_the_boot_and_the_clock() {
+        assert_eq!(
+            run_mark("6b1d2c3a-0f9e-4e1b-9a7d-2c5b8e4f1a3d", 1_766_500_000_000),
+            "6b1d2c3a-1766500000000"
+        );
+        // An unset clock still differs from one boot to the next.
+        assert_ne!(run_mark("aaaa1111-x", 0), run_mark("bbbb2222-x", 0));
+        assert_eq!(run_mark("", 5), "5");
+        let id = pai_thought::stream::step_id(&run_mark("6b1d2c3a-0f9e", u64::MAX), u64::MAX);
+        assert!(id.len() <= 64, "{id}");
     }
 
     #[test]

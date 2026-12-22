@@ -406,6 +406,17 @@ impl Stream {
         }
     }
 
+    /// Lets go of everything waiting for the next moment.
+    fn forget(&mut self) {
+        self.events.clear();
+        self.lines.clear();
+        self.line_ids.clear();
+        self.frames.clear();
+        self.let_go = 0;
+        self.cause_id = None;
+        self.pending = false;
+    }
+
     /// Marks every step's id with `run` (this start's time), so ids stay unique across restarts.
     pub fn marked(mut self, run: &str) -> Self {
         self.run = run.to_owned();
@@ -494,6 +505,9 @@ impl Stream {
             if let Some(running) = self.running.take() {
                 out.push(Out::Cut(running.id));
             }
+            // Falling asleep (a mute, the slide shut) forgets what was waiting too: nothing
+            // said before it is told once the lamp wakes.
+            self.forget();
             self.due_us = None;
             return out;
         }
@@ -624,8 +638,9 @@ impl Stream {
 /// A talk names the line it answers (contract 0.33, `StepAction::answers`), so `pai-choice`
 /// says it only once `pai-call` took that line as for the lamp. The model may name it in the
 /// talk's args (`{"answers": "line-9"}`), and it must be a line this moment told. With none
-/// named, a talk in a step a heard line started answers that line. A talk in any other step is
-/// the lamp's own, answering nobody.
+/// named, a talk answers the line that started its step, or else the newest line this moment
+/// told, so a reply in a clock step after a line is held to `pai-call` too. Only a talk in a
+/// moment that told no line is the lamp's own, answering nobody.
 fn answered(
     mut record: record::Record,
     told: &[String],
@@ -634,7 +649,7 @@ fn answered(
 ) -> Result<record::Record, Refused> {
     let started_by_a_line = match (cause, cause_id) {
         (Cause::Change, Some(id)) if told.contains(id) => Some(id.clone()),
-        _ => None,
+        _ => told.last().cloned(),
     };
     for action in &mut record.actions {
         if action.kind != record::Kind::Talk {
@@ -679,6 +694,10 @@ pub fn picture(world: &Value) -> String {
     }
     if let Some(doing) = world.get("self").and_then(|lamp| lamp.get("doing")) {
         picture.insert("doing".to_owned(), doing.clone());
+    }
+    // The needs (company, rest, curiosity), as the mood counts them (Mood's piece 21).
+    if let Some(needs) = world.get("self").and_then(|lamp| lamp.get("needs")) {
+        picture.insert("needs".to_owned(), needs.clone());
     }
     Value::Object(picture).to_string()
 }
