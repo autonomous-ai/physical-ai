@@ -115,7 +115,8 @@ They start with `--bus-root`.
 
 - **Written from the stream.** Each `note` action of a `thought/step`, taken
   from its one writer alone (`ThoughtStep::WRITERS`, the kernel's name for the
-  sender; a step any other unit writes is never read), adds one line to today's page, `- HH:MM what` at the lamp's local time
+  sender; a step any other unit writes is never read; off Linux, where no
+  sender is named, it is read typed), adds one line to today's page, `- HH:MM what` at the lamp's local time
   (`what`, then `args.text` after a colon if it has one). The line is one
   line of at most 280 characters, with breaks, controls and direction marks
   taken out. A step gives at most 8 notes. Nothing else in the step is kept.

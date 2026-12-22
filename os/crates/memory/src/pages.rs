@@ -379,9 +379,11 @@ pub fn now_unix_ms() -> u64 {
         })
 }
 
-/// The stream's steps, from its one writer alone (`ThoughtStep::WRITERS`,
-/// the kernel's name for the sender; on the virtual lamp, pai-sim's table):
-/// a step any other unit writes is never read, so it never reaches a page.
+/// The stream's steps. On Linux, from its one writer alone
+/// (`ThoughtStep::WRITERS`, the kernel's name for the sender; on the virtual
+/// lamp, pai-sim's table): a step any other unit writes is never read, so it
+/// never reaches a page.
+#[cfg(target_os = "linux")]
 pub fn steps(bus: &Bus) -> io::Result<Subscriber> {
     bus.subscribe_from(
         ThoughtStep::TOPIC,
@@ -389,6 +391,14 @@ pub fn steps(bus: &Bus) -> io::Result<Subscriber> {
         ThoughtStep::TYPE,
         ThoughtStep::WRITERS,
     )
+}
+
+/// Off Linux the kernel names no sender, so a writer list would take nothing
+/// on a developer's machine: the steps are read typed, as `pai-mind`'s
+/// outcomes are there. A lamp is Linux.
+#[cfg(not(target_os = "linux"))]
+pub fn steps(bus: &Bus) -> io::Result<Subscriber> {
+    bus.subscribe_typed(ThoughtStep::TOPIC, NAME, ThoughtStep::TYPE)
 }
 
 /// Watch `thought/step` on the bus at `root`, from its one writer, adding
