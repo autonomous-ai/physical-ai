@@ -30,6 +30,19 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
 ## A step
 
+**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for two pages
+through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
+"owner"}`) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+`pai-memory.service` alone. They go into the opening just before the record's first line, as
+"What you know of the person you live with:" and "Your page for yesterday, DAY:". No memory, no
+answer or no page leaves a part out, and the stream starts without it. The journal says which
+parts it holds, never their words (`src/day.rs`).
+
+**A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
+asks the pages again, which now finds none of what was forgotten, and starts the conversation
+afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
+and the history, the day so far and what waited for the next moment all go.
+
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
@@ -105,6 +118,11 @@ and the talker words it), args that are no object, an action with nothing to do,
 contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
 checked by `ThoughtStep::check` before it goes out; one that fails is said as refused. A refused
 answer isn't kept in the history.
+
+A `note` written `- note: about them: <one fact>` (any case) goes out typed: `what` is the fact, and
+`args.about` is `"owner"` unless the model gave its own `about`, so `pai-memory` puts it on the owner's
+page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
+action with nothing to do. On any other kind the words stay as written.
 
 A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says it only once
 `pai-call` took that line as for the lamp:

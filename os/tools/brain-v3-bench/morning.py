@@ -28,7 +28,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 FOLLOW_S = 20  # the follow-up window after the lamp's words, in which a line needs no name
 FOLLOW_CLEAR_S = 5  # an unnamed line plays this long after that window has closed
-STOP_QUIET_MS = 2000  # after "Stop." ends, the lamp is quiet within this long
+STOP_QUIET_MS = 2000  # after "Stop." ends, the lamp's answer stops within this long
+STOP_LINE_MS = 2500  # then one short line may follow, as the lamp does today (the PM's 02:34, ruling 2)
+STOP_REPLY_WATCH_S = 5  # how long after the answer stops a short line is waited for
 SPEAK_WAIT_S = 20  # how long a stop scene waits for the lamp to start speaking
 UNNAMED_WATCH_S = 30  # how long an unnamed line is watched for an answer
 
@@ -103,9 +105,16 @@ def verdict(doc, sc, r, mac):
     if e.get("stops"):
         if not mac.get("spoke"):
             return fail("never started speaking", None if heard else "hearing")
-        out["quiet_ms"] = mac.get("quiet_ms")
-        if mac.get("quiet_ms") is None or mac["quiet_ms"] > STOP_QUIET_MS:
-            return fail("still speaking %s ms after \"Stop.\"" % mac.get("quiet_ms", "> %d" % (SPEAK_WAIT_S * 1000)))
+        quiet, reply = mac.get("quiet_ms"), mac.get("reply_ms")
+        out["quiet_ms"], out["reply_ms"] = quiet, reply
+        if quiet is None:
+            return fail("still speaking %d s after \"Stop.\"" % SPEAK_WAIT_S)
+        # The answer itself stops within STOP_QUIET_MS. voice/state alone can't tell an answer running
+        # on from a short line said at once, so the short line counts only after a quiet.
+        if quiet > STOP_QUIET_MS:
+            return fail("still speaking %d ms after \"Stop.\"" % quiet)
+        if reply is not None and reply > STOP_LINE_MS:
+            return fail("after the stop, a line of %d ms, longer than one short line" % reply)
         return out
     if not heard and not said_n and not r.get("act_done"):
         return fail("not heard", "hearing")
@@ -175,6 +184,16 @@ def quiet_after(lamp, within_s):
     return None
 
 
+def stop_reply(lamp):
+    """After "Stop.": (ms until the lamp's speech stops, ms of one line it says after a quiet, or None).
+    The first is None when it is still speaking after SPEAK_WAIT_S."""
+    quiet = quiet_after(lamp, SPEAK_WAIT_S)
+    if quiet is None or not wait_speaking(lamp, STOP_REPLY_WATCH_S):
+        return quiet, None
+    reply = quiet_after(lamp, SPEAK_WAIT_S)
+    return quiet, SPEAK_WAIT_S * 1000 if reply is None else reply
+
+
 def play_scenes(lamp, bench, player, scenes, call, tz_min):
     """Plays the scenes in order, with their waits. Returns (played, mac): what was played, on the
     lamp's clock, and what this Mac measured itself."""
@@ -203,7 +222,7 @@ def play_scenes(lamp, bench, player, scenes, call, tz_min):
                 time.sleep(sc.get("stop_after_s", 3))
                 _, stop_end = player.play("Stop.")
                 played[-1]["then_ms"] = stop_end * 1000 + off
-                m["quiet_ms"] = quiet_after(lamp, SPEAK_WAIT_S)
+                m["quiet_ms"], m["reply_ms"] = stop_reply(lamp)
             bench.wait_done(lamp)
         elif how == "unnamed":
             m["spoke"] = wait_speaking(lamp, UNNAMED_WATCH_S)

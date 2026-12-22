@@ -235,6 +235,7 @@ impl Schedule {
             run_for: None,
             report_every: pai_schedule::runtime::REPORT_EVERY,
             request_deadline: REAL_WAIT,
+            topics_clock: None,
         };
         let worker = {
             let (clock, stop) = (clock.clone(), stop.clone());

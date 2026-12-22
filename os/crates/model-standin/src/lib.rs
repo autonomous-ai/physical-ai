@@ -350,7 +350,9 @@ fn append(path: &Path, line: &Value) -> io::Result<()> {
         .append(true)
         .mode(0o600)
         .open(path)?;
-    writeln!(file, "{line}")
+    // One write a line: the stream's step and its summary may ask at the same
+    // moment, and a line written piece by piece mixes with the other's.
+    file.write_all(format!("{line}\n").as_bytes())
 }
 
 /// A running stand-in. It stops when dropped.

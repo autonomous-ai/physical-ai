@@ -99,6 +99,42 @@ fn nothing_is_no_action_as_none_is() {
 }
 
 #[test]
+fn a_note_about_them_goes_out_typed_for_the_owners_page() {
+    let record = record::parse(
+        "thought: x\nactions:\n- note: about them: likes tea at ten\n- note: About Them: a cat named Pho\n- note: they came in at 9:12",
+    )
+    .unwrap();
+    let [first, second, plain] = &record.actions[..] else {
+        panic!("three notes: {:?}", record.actions);
+    };
+    assert_eq!(first.kind, Kind::Note);
+    assert_eq!(first.what, "likes tea at ten");
+    assert_eq!(first.args.get("about"), Some(&json!("owner")));
+    assert_eq!(second.what, "a cat named Pho");
+    assert_eq!(second.args.get("about"), Some(&json!("owner")));
+    assert_eq!(plain.what, "they came in at 9:12");
+    assert!(plain.args.is_empty());
+}
+
+#[test]
+fn about_them_is_only_a_notes_and_needs_a_fact() {
+    let record = record::parse("thought: x\nactions:\n- talk: about them: ask later").unwrap();
+    assert_eq!(record.actions[0].what, "about them: ask later");
+    assert!(record.actions[0].args.is_empty());
+    let refused = record::parse("thought: x\nactions:\n- note: about them:").unwrap_err();
+    assert_eq!(refused, Refused("an action with nothing to do"));
+    let given =
+        record::parse("thought: x\nactions:\n- note: about them: a fact {\"about\": \"guest\"}")
+            .unwrap();
+    assert_eq!(given.actions[0].args.get("about"), Some(&json!("guest")));
+}
+
+#[test]
+fn the_opening_asks_for_the_note_the_parser_types() {
+    assert!(crate::stream::DEFAULT_OPENING.contains(record::ABOUT_THEM));
+}
+
+#[test]
 fn a_kind_not_on_the_list_refuses_the_record() {
     let refused = record::parse("thought: x\nactions:\n- door: open").unwrap_err();
     assert_eq!(refused, Refused("an action of a kind not on the list"));
@@ -264,6 +300,41 @@ async fn a_new_moment_cuts_a_step_and_drops_its_half_answer() {
             .unwrap()
             .contains("what time is it?")
     );
+}
+
+/// After memory forgot, the conversation starts afresh: the step under way is cut, the history
+/// and what waited go, and the next step is asked on the new opening alone.
+#[tokio::test]
+async fn a_forget_starts_the_conversation_afresh_on_the_new_opening() {
+    let model = Scripted::new(vec![
+        Turn::says(&[RECORD]),
+        Turn::says(&["x"]).ending(End::Hang),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening with her page".into());
+    stream.poll(1_000, &awake(), heard("I'm Lan"));
+    let out = until_said(&mut stream, 2_000, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Step(..)]), "{out:?}");
+    assert_eq!(stream.conversation().exchanges(), 1);
+    // A second step runs, with a line waiting, when the forget comes.
+    stream.poll(3_000, &awake(), heard("remember this"));
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let _ = stream.poll(3_500, &awake(), heard("and this"));
+    let cut = stream.afresh("opening".into());
+    assert!(matches!(cut, Some(Out::Cut(_))), "{cut:?}");
+    assert_eq!(stream.conversation().exchanges(), 0);
+    assert!(stream.conversation().summary().is_none());
+    let next = stream.conversation().ask("now");
+    assert_eq!(next.messages[0]["content"], "opening");
+    assert_eq!(next.messages.len(), 2);
+    // Nothing told before the forget reaches the next step.
+    stream.poll(60_000_000, &awake(), Fresh::default());
+    let out = until_said(&mut stream, 60_000_001, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Step(..)]), "{out:?}");
+    let last = model.asked().last().unwrap().words.clone();
+    for said in ["Lan", "remember this", "and this", "with her page"] {
+        assert!(!last.contains(said), "{said}: {last}");
+    }
 }
 
 #[tokio::test]
