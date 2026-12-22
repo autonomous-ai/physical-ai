@@ -168,8 +168,10 @@ pub struct Steps {
     paused: usize,
 }
 
-/// Whether the gate, the world view's holds or a kept rule hold the lamp's
-/// own move now, as [`Steps::step`] weighs one.
+/// Whether the gate or the world view's holds hold the lamp's own move now.
+/// A person's kept rules don't: they hold only what makes the lamp speak on
+/// its own, and a move is how it asks politely (the PM's 02:04 ruling 1 on
+/// #11876, which #12395 builds for a step's first act).
 fn move_held(gate: &Gate) -> bool {
     let held = match (&gate.hold, gate.senses_open) {
         (Some(hold), Some(_)) => hold.holds(ActFor::Own, Output::Move),
@@ -179,7 +181,7 @@ fn move_held(gate: &Gate) -> bool {
         scopes: gate.world_holds.clone(),
         why: None,
     };
-    held || world.holds(ActFor::Own, Output::Move) || gate.rule_holds_own
+    held || world.holds(ActFor::Own, Output::Move)
 }
 
 impl Steps {
@@ -723,6 +725,26 @@ mod tests {
         assert_eq!(steps.due(&holding(&["move"]), 3_000_000), None);
         assert_eq!(steps.due(&open(), 4_000_000), None);
         assert_eq!(steps.due(&open(), 5_000_000), None);
+        // A kept rule holds no move: the look still follows the lean.
+        let mut steps = Steps::new();
+        steps.step(
+            &step(
+                "s1",
+                json!([{"kind": "body", "what": "lean"}, {"kind": "body", "what": "look"}]),
+            ),
+            &open(),
+            &no,
+            0,
+        );
+        steps.outcome("s1-0");
+        let ruled = Gate {
+            rule_holds_own: true,
+            ..open()
+        };
+        steps.due(&ruled, 2_000_000);
+        assert!(
+            matches!(steps.due(&ruled, 3_000_000), Some(Ask::Move { name, .. }) if name == "look_at_face")
+        );
         // A move from an earlier step while another plays is still busy.
         let mut steps = Steps::new();
         steps.step(

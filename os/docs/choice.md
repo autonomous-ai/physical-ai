@@ -61,8 +61,9 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   journal). It goes once the move before it ended, after a beat that differs
   from one time to the next (180, 260, 220 and 320 ms in turn,
   `steps::PAUSES_US`), as a person's second move comes just after the first
-  and never on a metronome. The gate, the world view's holds and the kept
-  rules are weighed again as each goes; held, what still waits is passed over.
+  and never on a metronome. The gate and the world view's holds are weighed
+  again as each goes; held, what still waits is passed over. A person's kept
+  rules hold no move (they hold only what speaks on its own).
   A newer step with moves of its own replaces what still waits; a move from
   another step while the head moves is still passed over (`busy`).
 - **Every hold kept, as the impulse path keeps them** (`decide`). Each act is
