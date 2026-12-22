@@ -873,11 +873,11 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     let mut out = bus
         .publisher_declared(THOUGHT_TOPIC, &step, "thought")
         .unwrap();
-    for aware in ["Nobody is here.", "Dee is back at the desk."] {
+    for aware in ["Nobody is here.", "Sam is back at the desk."] {
         out.publish_json(pai_bus::monotonic_us(), &step_aware(aware))
             .unwrap();
     }
-    assert_eq!(senses.aware().as_deref(), Some("Dee is back at the desk."));
+    assert_eq!(senses.aware().as_deref(), Some("Sam is back at the desk."));
     // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
     // said something.
     out.publish_json(pai_bus::monotonic_us(), &step_aware(""))
@@ -885,7 +885,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     let mut refused = step_aware("Someone else entirely.");
     refused["at_us"] = json!(0);
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
-    assert_eq!(senses.aware().as_deref(), Some("Dee is back at the desk."));
+    assert_eq!(senses.aware().as_deref(), Some("Sam is back at the desk."));
     // A step another unit writes is never read.
     as_thought.store(false, Ordering::Release);
     out.publish_json(
@@ -893,7 +893,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
         &step_aware("Forged by another unit."),
     )
     .unwrap();
-    assert_eq!(senses.aware().as_deref(), Some("Dee is back at the desk."));
+    assert_eq!(senses.aware().as_deref(), Some("Sam is back at the desk."));
     as_thought.store(true, Ordering::Release);
     // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
     // stamp is the clock's first microsecond, the oldest a step can say (0 is refused), so it is
@@ -1514,7 +1514,7 @@ impl Senses for Aware {
 
 #[tokio::test]
 async fn the_talker_is_told_what_the_stream_is_aware_of() {
-    for aware in [Some("Dee came in with a coffee and looked tired."), None] {
+    for aware in [Some("Sam came in with a coffee and looked tired."), None] {
         let model = Scripted::new(vec![Turn::says(&["Morning."])]);
         let mind = Mind::new(
             model.clone(),
@@ -1555,8 +1555,8 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
         serde_json::from_value(step_aware(aware)).unwrap()
     };
     assert_eq!(
-        awareness(&step("  Dee is back.  ")).as_deref(),
-        Some("Dee is back.")
+        awareness(&step("  Sam is back.  ")).as_deref(),
+        Some("Sam is back.")
     );
     assert_eq!(awareness(&step("  ")), None);
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
@@ -5344,7 +5344,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     let mind = Mind::new(
         model.clone(),
         Arc::new(Aware(Some(
-            "A courier left a box by the door; Dee just sat down.",
+            "A courier left a box by the door; Sam just sat down.",
         ))),
         kept.clone(),
         stage.clone(),
