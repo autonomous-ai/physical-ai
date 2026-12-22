@@ -112,7 +112,9 @@ flowchart LR
 
 **Built on the branch `first/brain-v3`, in draft pull requests, as of 20 Dec 2026, 18:04. None of it is in the product, and it does not change `main`.** The design is [brain-v3.md](brain-v3.md), the shapes are [brain-v3-contract.md](brain-v3-contract.md) (version 0.6), and the first working loop, due tonight, is [brain-v3-mvp.md](brain-v3-mvp.md). This section says what exists on the branch. The rest of this page is the product as it runs.
 
-**The idea in one line:** there is no conductor. Many parts decide at once on the lamp, with no model. One choice, `pai-choice`, lets through what the lamp would start by itself. One mind, `pai-mind`, finds the words. Every actor reports how its act went.
+**Tonight, 22 Dec: the Dec 22 build.** One stream on Qwen 4, `pai-thought`, thinks all day and ends each step in a set of actions on `thought/step` (contract 0.33). `pai-choice` then carries out the actions and no longer decides when, `pai-world` decides nothing, and the skills keep their how while the stream picks when. What is answered doesn't change: its name, a tap, and the 20 s after its own words. The build and each program's part in it are [brain-v3.md §0](brain-v3.md#0-the-dec-22-build-one-stream); the table below is what was merged as of 20 Dec, and it follows the pieces as they land.
+
+**The idea in one line (20 Dec):** there is no conductor. Many parts decide at once on the lamp, with no model. One choice, `pai-choice`, lets through what the lamp would start by itself. One mind, `pai-mind`, finds the words. Every actor reports how its act went.
 
 ```mermaid
 flowchart LR
