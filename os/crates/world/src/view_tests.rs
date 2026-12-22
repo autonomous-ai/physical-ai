@@ -782,6 +782,39 @@ fn a_face_that_comes_turns_and_moves_back_is_told_once_each_and_a_flicker_never(
 }
 
 #[test]
+fn the_lamps_own_voice_in_the_ears_is_nobody_talking() {
+    use pai_msgs::OwnVoiceEvidence::{Clear, Present};
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let speech = |at: u64, own_voice| {
+        let scored = pai_msgs::SoundClasses::Scored {
+            model_id: "yamnet-fixture-v1".into(),
+            window: pai_msgs::SoundWindow {
+                start_us: at - S,
+                end_us: at,
+                completed_us: at,
+                capture_epoch: 1,
+            },
+            scores: pai_msgs::SoundScores {
+                speech: 0.9,
+                music: 0.0,
+                laughter: 0.0,
+                door: 0.0,
+                footsteps: 0.0,
+            },
+            own_voice,
+        };
+        serde_json::to_value(scored).unwrap()
+    };
+    run.feed(Input::Sound, "ears", T0 + S, speech(T0 + S, Present));
+    assert!(!run.world.view(T0 + S, false).state.someone_talking);
+    assert_eq!(run.kinds(), []);
+    run.feed(Input::Sound, "ears", T0 + 2 * S, speech(T0 + 2 * S, Clear));
+    assert!(run.world.view(T0 + 2 * S, false).state.someone_talking);
+    assert_eq!(run.kinds(), [WorldEventKind::Talking]);
+}
+
+#[test]
 fn a_switch_and_the_room_are_told_as_they_change_and_what_was_there_at_the_start_is_not() {
     use WorldEventKind as Kind;
     let mut run = Replay::new();

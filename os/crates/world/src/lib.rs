@@ -33,9 +33,10 @@ pub const OUTCOMES: &str = "world_outcomes";
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 use pai_msgs::{
-    AgentState, Faces, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy, Room, RoomPresence,
-    RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech, SpokeKind, TalkingTo,
-    TaskStatus, TurnVerdict, Voice, VoiceMute, VoicePlayout, VoiceState, VoiceTurn, WorldState,
+    AgentState, Faces, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy, OwnVoiceEvidence,
+    Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech,
+    SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -299,10 +300,15 @@ impl World {
         }
     }
 
-    /// The ears' speech score in a fresh window: someone talking.
+    /// The ears' speech score in a fresh window: someone talking. A window
+    /// with the lamp's own voice in it is the lamp, not someone: told as
+    /// news, its own words would make it think and speak again.
     pub fn sound(&mut self, sound: &SoundClasses, at_us: u64) {
-        if let SoundClasses::Scored { scores, .. } = sound
+        if let SoundClasses::Scored {
+            scores, own_voice, ..
+        } = sound
             && scores.speech >= SPEECH_SCORE
+            && *own_voice != OwnVoiceEvidence::Present
         {
             self.speech_score_at = Some(at_us);
         }
