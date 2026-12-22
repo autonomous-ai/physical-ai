@@ -209,6 +209,42 @@ pub struct MindMomentRequest {
     pub opening: Opening,
     /// How long the mind has, in milliseconds.
     pub deadline_ms: u32,
+    /// What the stream wants said (contract 0.33): the mind words it, as
+    /// it words every line. With one, `impulses` may be empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub talk: Option<MindTalk>,
+}
+
+/// A step's `talk` (contract 0.33): what to say, never the words, from
+/// `pai-choice`, which asks it only while speech is open, one at a time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindTalk {
+    /// The action's own id (`<step id>-<n>`): the reply's `taken` names it.
+    pub id: String,
+    /// What to say, as the stream wrote it ("greet him").
+    pub what: String,
+    /// The person's line it answers, asked only when `pai-call` said that
+    /// line was for the lamp; none for the lamp's own line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<String>,
+}
+
+impl MindTalk {
+    /// The most bytes of `what`: a step's own bound on an action's text
+    /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk a step may ask
+    /// is one the mind takes.
+    pub const WHAT_MOST: usize = crate::ThoughtStep::TEXT_MOST;
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("talk", &self.id)?;
+        if self.what.trim().is_empty() || self.what.len() > Self::WHAT_MOST {
+            return invalid(format!("talk: what is 1 to {} bytes", Self::WHAT_MOST));
+        }
+        if let Some(line) = &self.answers {
+            check_id("answers", line)?;
+        }
+        Ok(())
+    }
 }
 
 impl MindMomentRequest {
@@ -225,8 +261,15 @@ impl MindMomentRequest {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        if self.impulses.is_empty() || self.impulses.len() > Self::MOST {
-            return invalid(format!("impulses: 1 to {}", Self::MOST));
+        if let Some(talk) = &self.talk {
+            talk.check()?;
+            if self.impulses.contains(&talk.id) {
+                return invalid(format!("talk {} is an impulse too", talk.id));
+            }
+        }
+        let fewest = usize::from(self.talk.is_none());
+        if self.impulses.len() < fewest || self.impulses.len() > Self::MOST {
+            return invalid(format!("impulses: {fewest} to {}", Self::MOST));
         }
         for (at, id) in self.impulses.iter().enumerate() {
             check_id("impulse", id)?;
@@ -282,7 +325,12 @@ impl MindMomentReply {
     /// An answer to `asked`: it takes only what was asked.
     pub fn check_answers(&self, asked: &MindMomentRequest) -> Result<(), Invalid> {
         self.check()?;
-        match self.taken.iter().find(|id| !asked.impulses.contains(id)) {
+        let talk = asked.talk.as_ref().map(|talk| talk.id.as_str());
+        match self
+            .taken
+            .iter()
+            .find(|id| !asked.impulses.contains(id) && talk != Some(id.as_str()))
+        {
             Some(id) => invalid(format!("took {id}, which was not asked")),
             None => Ok(()),
         }

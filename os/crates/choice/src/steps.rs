@@ -1,0 +1,694 @@
+//! The stream's acts carried out (the Dec 22 design, piece 3; contract
+//! 0.33, `thought/step`). Each step of `pai-thought` ends in a list of
+//! actions, and the choice asks each actor for its own:
+//!
+//! - `body`: a named move, `body/move`.
+//! - `light`: a light that lapses, `light/request`.
+//! - `skill`: `skills/run`, as a function with its arguments.
+//! - `talk`: what to say, never the words. `pai-mind` words every line, so
+//!   the lamp has one voice: it is asked on `mind/moment`'s `talk`. One that
+//!   answers a person's line goes only when `pai-call` said that line was for
+//!   the lamp.
+//! - `task`: passed over for now, until a task's prepare and confirm with
+//!   `pai-tasks` are agreed.
+//! - `note` and `intention`: not the choice's. Memory reads the step's notes,
+//!   and the stream keeps its intentions in its own history.
+//!
+//! **One at a time for each of the head, the light and the voice.** An act on
+//! an output still under way, until its outcome or its claim's end, passes
+//! the new one over: the stream steps again in seconds and asks again if it
+//! still wants it. **Every gate kept.** Each act is the lamp's own
+//! (`ActFor::Own`), so a `gate/hold` of its output holds it, an unheard or
+//! stale gate holds them all, a skill included, and words wait while
+//! `gate/senses` is shut. The world view's holds and a person's kept rules
+//! hold them as they hold the lamp's own impulses. This module only decides:
+//! the bus is [`crate::run`]'s.
+use pai_msgs::{ActFor, ActionKind, GateHold, Output, StepAction, ThoughtStep};
+use serde_json::{Map, Value};
+
+/// How long an act holds its output with no outcome: its claim's length. An
+/// outcome is an event and may be lost.
+pub const HOLDS_US: u64 = 10_000_000;
+/// The most acts one step may ask: a step that asks more is the model
+/// running on, and the rest are passed over.
+pub const MOST_ACTS: usize = 6;
+
+/// A kind's name, as the step writes it and the journal says it.
+fn kind_name(kind: ActionKind) -> &'static str {
+    match kind {
+        ActionKind::Body => "body",
+        ActionKind::Light => "light",
+        ActionKind::Skill => "skill",
+        ActionKind::Talk => "talk",
+        ActionKind::Task => "task",
+        ActionKind::Note => "note",
+        ActionKind::Intention => "intention",
+    }
+}
+
+/// An action's settings as one object, as its actor's ask takes them.
+fn args_of(action: &StepAction) -> Value {
+    Value::Object(action.args.clone().into_iter().collect())
+}
+
+/// An ask for one actor, with its id (`<step>-<n>`) and its cause (the step).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ask {
+    Move {
+        id: String,
+        cause: String,
+        name: String,
+    },
+    /// `back`: the step's `settle`, the light given back to what the
+    /// ring shows by itself (its claim asked again, already lapsed).
+    Light {
+        id: String,
+        cause: String,
+        light: Map<String, Value>,
+        back: bool,
+    },
+    Skill {
+        id: String,
+        cause: String,
+        skill: String,
+        args: Value,
+    },
+    Talk {
+        id: String,
+        cause: String,
+        what: String,
+        /// The person's line it answers (the action's `answers`), if any.
+        answers: Option<String>,
+    },
+    Task {
+        id: String,
+        cause: String,
+        what: String,
+        args: Value,
+    },
+}
+
+impl Ask {
+    /// The ask's own id, which its outcome names.
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Move { id, .. }
+            | Self::Light { id, .. }
+            | Self::Skill { id, .. }
+            | Self::Talk { id, .. }
+            | Self::Task { id, .. } => id,
+        }
+    }
+}
+
+/// What became of one action.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Taken {
+    /// Asked of its actor.
+    Asked(Ask),
+    /// Passed over, with a short code: `busy`, `held`, `shut`, `world_holds`,
+    /// `kept_rule`, `not_for_lamp`, `not_ours`, `empty`, `too_long` or
+    /// `too_many`.
+    Passed { kind: String, why: &'static str },
+}
+
+/// What holds the lamp's own acts, as the impulse path reads it
+/// (`crate::decide`): the gate, the world view's holds and the people's kept
+/// rules. A step's acts are all the lamp's own, so each holds them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Gate {
+    /// `gate/senses`' `open`, `gate/hold`: `None` is unheard or stale, which
+    /// holds every act.
+    pub senses_open: Option<bool>,
+    pub hold: Option<GateHold>,
+    /// `world/state`'s `hold[]` scopes (with the voice's mute and the slide
+    /// as a hold on speaking).
+    pub world_holds: Vec<String>,
+    /// A person's kept rule holds the lamp's own ideas (`memory/rules`):
+    /// every act of a step.
+    pub rule_holds_own: bool,
+}
+
+/// The output an act takes, if it takes one of the three.
+fn output_of(kind: &str) -> Option<Output> {
+    match kind {
+        "body" => Some(Output::Move),
+        "light" => Some(Output::Light),
+        "talk" => Some(Output::Speak),
+        _ => None,
+    }
+}
+
+/// The acts under way, one at most for each output.
+#[derive(Clone, Debug, Default)]
+pub struct Steps {
+    under_way: Vec<(Output, String, u64)>,
+    last_step: Option<String>,
+    /// The colour and level last asked: `dim` and `lift` go from it.
+    shown: Option<(String, u8)>,
+    /// The side the last glance went to: the next goes the other way.
+    glanced_left: bool,
+}
+
+impl Steps {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// An act ended (`robot/outcome` names its ask): its output is free.
+    pub fn outcome(&mut self, ask: &str) {
+        self.under_way.retain(|(_, id, _)| id != ask);
+    }
+
+    /// Whether `output` is free at `now_us`: no act under way, or its hold lapsed.
+    fn free(&mut self, output: Output, now_us: u64) -> bool {
+        self.under_way.retain(|(_, _, until)| *until > now_us);
+        !self.under_way.iter().any(|(taken, _, _)| *taken == output)
+    }
+
+    /// One step at `now_us`, under `gate`. `for_lamp` says whether a line was
+    /// for the lamp (`pai-call`'s verdict, by the line's id): a `talk` that
+    /// answers a person's line (its `answers`) goes only then. A step
+    /// already taken (the stream says it again) asks nothing.
+    pub fn step(
+        &mut self,
+        step: &ThoughtStep,
+        gate: &Gate,
+        for_lamp: &dyn Fn(&str) -> bool,
+        now_us: u64,
+    ) -> Vec<Taken> {
+        if self.last_step.as_deref() == Some(step.id.as_str()) {
+            return Vec::new();
+        }
+        self.last_step = Some(step.id.clone());
+        let mut taken = Vec::new();
+        for (n, action) in step.actions.iter().enumerate() {
+            let kind = kind_name(action.kind);
+            let passed = |why| Taken::Passed {
+                kind: kind.to_owned(),
+                why,
+            };
+            if n >= MOST_ACTS {
+                taken.push(passed("too_many"));
+                continue;
+            }
+            if matches!(kind, "note" | "intention") {
+                taken.push(passed("not_ours"));
+                continue;
+            }
+            let output = output_of(kind);
+            // What a hold judges the act by: a skill or a task is held as a
+            // move is, as the impulse path holds one without words, and its
+            // own words, light and moves meet their actors' gates as well.
+            let judged = output.unwrap_or(Output::Move);
+            // The gate unheard or stale holds everything the lamp starts by
+            // itself, a skill too; so do its `own` and `all` scopes.
+            let held = match (&gate.hold, gate.senses_open) {
+                (Some(hold), Some(_)) => hold.holds(ActFor::Own, judged),
+                _ => true,
+            };
+            if held {
+                taken.push(passed("held"));
+                continue;
+            }
+            if output == Some(Output::Speak) && gate.senses_open != Some(true) {
+                taken.push(passed("shut"));
+                continue;
+            }
+            let world = GateHold {
+                scopes: gate.world_holds.clone(),
+                why: None,
+            };
+            if world.holds(ActFor::Own, judged) {
+                taken.push(passed("world_holds"));
+                continue;
+            }
+            if gate.rule_holds_own {
+                taken.push(passed("kept_rule"));
+                continue;
+            }
+            if kind == "talk"
+                && let Some(line) = &action.answers
+                && !for_lamp(line)
+            {
+                taken.push(passed("not_for_lamp"));
+                continue;
+            }
+            if let Some(output) = output
+                && !self.free(output, now_us)
+            {
+                taken.push(passed("busy"));
+                continue;
+            }
+            let id = format!("{}-{n}", step.id);
+            let cause = step.id.clone();
+            let what = action.what.trim();
+            let ask = match kind {
+                "body" if !what.is_empty() => Some(Ask::Move {
+                    id,
+                    cause,
+                    name: self.move_of(what),
+                }),
+                "light" => self.light_of(action).map(|(light, back)| Ask::Light {
+                    id,
+                    cause,
+                    light,
+                    back,
+                }),
+                "skill" if !what.is_empty() => Some(Ask::Skill {
+                    id,
+                    cause,
+                    skill: what.to_owned(),
+                    args: args_of(action),
+                }),
+                "talk" if !what.is_empty() => {
+                    if what.len() > pai_msgs::MindTalk::WHAT_MOST {
+                        taken.push(passed("too_long"));
+                        continue;
+                    }
+                    Some(Ask::Talk {
+                        id,
+                        cause,
+                        what: what.to_owned(),
+                        answers: action.answers.clone(),
+                    })
+                }
+                "task" if !what.is_empty() => Some(Ask::Task {
+                    id,
+                    cause,
+                    what: what.to_owned(),
+                    args: args_of(action),
+                }),
+                _ => {
+                    taken.push(passed("empty"));
+                    continue;
+                }
+            };
+            let Some(ask) = ask else {
+                taken.push(passed("empty"));
+                continue;
+            };
+            if let Some(output) = output {
+                self.under_way
+                    .push((output, ask.id().to_owned(), now_us.saturating_add(HOLDS_US)));
+            }
+            taken.push(Taken::Asked(ask));
+        }
+        taken
+    }
+}
+
+/// The level a light takes when the step names only its colour.
+pub const LEVEL: u8 = 3;
+
+impl Steps {
+    /// A step's body word as a move `body/move` plays by name (the stream's
+    /// words, `robots/lamp/thought/record.md`): `look` turns to the face in
+    /// view, a `glance` goes left, then right, as a person's would, and
+    /// `turn away` lowers the head. Any other word goes as it is, and the
+    /// body refuses one it doesn't play.
+    fn move_of(&mut self, what: &str) -> String {
+        match what.to_ascii_lowercase().as_str() {
+            "look" => "look_at_face".into(),
+            "glance" => {
+                self.glanced_left = !self.glanced_left;
+                if self.glanced_left {
+                    "look_left".into()
+                } else {
+                    "look_right".into()
+                }
+            }
+            "turn away" | "turn_away" => "look_down".into(),
+            other => other.replace(' ', "_"),
+        }
+    }
+
+    /// A step's light, as `light/request`'s `light`, and whether it is given
+    /// back. The stream's words: `warm` (the lamp's resting amber at
+    /// [`LEVEL`]), `dim` and `lift` (the light last asked, a step lower or
+    /// higher), `settle` (given back) and `off`; or one of
+    /// [`pai_msgs::Light::COLOURS`], at `args.level` (1 to
+    /// [`pai_msgs::Light::BRIGHTEST`]) or [`LEVEL`]. None for anything else:
+    /// the ring would refuse it.
+    fn light_of(&mut self, action: &StepAction) -> Option<(Map<String, Value>, bool)> {
+        let what = action.what.trim().to_ascii_lowercase();
+        let (colour, level) = self.shown.clone().unwrap_or(("warm".into(), LEVEL));
+        let brightest = pai_msgs::Light::BRIGHTEST;
+        let (on, colour, level, back) = match what.as_str() {
+            "off" => (false, colour, level, false),
+            "settle" => (true, colour, level, true),
+            "dim" => (true, colour, level.saturating_sub(1).max(1), false),
+            "lift" => (true, colour, (level + 1).min(brightest), false),
+            named if pai_msgs::Light::COLOURS.contains(&named) => {
+                let level = match action.args.get("level") {
+                    None | Some(Value::Null) => LEVEL,
+                    Some(level) => level
+                        .as_u64()
+                        .filter(|level| (1..=u64::from(brightest)).contains(level))
+                        .map(|level| level as u8)?,
+                };
+                (true, named.to_owned(), level, false)
+            }
+            _ => return None,
+        };
+        if on && !back {
+            self.shown = Some((colour.clone(), level));
+        }
+        let mut light = Map::new();
+        light.insert("on".into(), Value::Bool(on));
+        light.insert("colour".into(), Value::String(colour));
+        light.insert("level".into(), Value::from(level));
+        Some((light, back))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn open() -> Gate {
+        Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..Gate::default()
+        }
+    }
+
+    fn holding(scopes: &[&str]) -> Gate {
+        Gate {
+            hold: Some(GateHold {
+                scopes: scopes.iter().map(|scope| scope.to_string()).collect(),
+                why: Some("asleep".into()),
+            }),
+            ..open()
+        }
+    }
+
+    fn no(_: &str) -> bool {
+        false
+    }
+
+    fn yes(line: &str) -> bool {
+        line == "line-7"
+    }
+
+    fn step(id: &str, actions: Value) -> ThoughtStep {
+        ThoughtStep {
+            id: id.into(),
+            at_us: 0,
+            cause: pai_msgs::StepCause::Clock,
+            cause_id: None,
+            answers: pai_msgs::StepAnswers::default(),
+            actions: serde_json::from_value(actions).unwrap(),
+        }
+    }
+
+    fn asked(taken: &[Taken]) -> Vec<&Ask> {
+        taken
+            .iter()
+            .filter_map(|taken| match taken {
+                Taken::Asked(ask) => Some(ask),
+                Taken::Passed { .. } => None,
+            })
+            .collect()
+    }
+
+    fn passed(taken: &[Taken]) -> Vec<(&str, &str)> {
+        taken
+            .iter()
+            .filter_map(|taken| match taken {
+                Taken::Passed { kind, why } => Some((kind.as_str(), *why)),
+                Taken::Asked(_) => None,
+            })
+            .collect()
+    }
+
+    /// Each kind goes to its actor, with the step as its cause and its own id;
+    /// notes and intentions aren't the choice's.
+    #[test]
+    fn each_kind_goes_to_its_actor() {
+        let mut steps = Steps::new();
+        let taken = steps.step(
+            &step(
+                "s1",
+                json!([
+                    {"kind": "body", "what": "nod"},
+                    {"kind": "light", "what": "warm"},
+                    {"kind": "talk", "what": "greet him"},
+                    {"kind": "skill", "what": "timer", "args": {"minutes": 5}},
+                    {"kind": "note", "what": "likes tea"},
+                    {"kind": "intention", "what": "ask about the trip later"},
+                ]),
+            ),
+            &open(),
+            &no,
+            1_000,
+        );
+        let asks = asked(&taken);
+        assert_eq!(asks.len(), 4);
+        assert!(
+            matches!(asks[0], Ask::Move { name, cause, id } if name == "nod" && cause == "s1" && id == "s1-0")
+        );
+        assert!(
+            matches!(asks[1], Ask::Light { light, .. } if light["colour"] == "warm" && light["on"] == true)
+        );
+        assert!(matches!(asks[2], Ask::Talk { what, answers: None, .. } if what == "greet him"));
+        assert!(
+            matches!(asks[3], Ask::Skill { skill, args, .. } if skill == "timer" && args["minutes"] == 5)
+        );
+        assert_eq!(
+            passed(&taken),
+            vec![("note", "not_ours"), ("intention", "not_ours")]
+        );
+    }
+
+    /// One at a time for each output: a second move while the first is under
+    /// way is passed over, and goes again once the first's outcome came or its
+    /// hold lapsed. Another output is not held by it.
+    #[test]
+    fn one_act_at_a_time_on_each_output() {
+        let mut steps = Steps::new();
+        let first = steps.step(
+            &step("s1", json!([{"kind": "body", "what": "nod"}])),
+            &open(),
+            &no,
+            0,
+        );
+        assert_eq!(asked(&first).len(), 1);
+        let second = steps.step(
+            &step(
+                "s2",
+                json!([{"kind": "body", "what": "look_left"}, {"kind": "light", "what": "warm"}]),
+            ),
+            &open(),
+            &no,
+            1_000,
+        );
+        assert_eq!(passed(&second), vec![("body", "busy")]);
+        assert_eq!(asked(&second).len(), 1, "the light isn't held by the head");
+        steps.outcome("s1-0");
+        let third = steps.step(
+            &step("s3", json!([{"kind": "body", "what": "look_left"}])),
+            &open(),
+            &no,
+            2_000,
+        );
+        assert_eq!(asked(&third).len(), 1);
+        // No outcome: the hold lapses after its claim.
+        let fourth = steps.step(
+            &step("s4", json!([{"kind": "body", "what": "nod"}])),
+            &open(),
+            &no,
+            2_000 + HOLDS_US,
+        );
+        assert_eq!(asked(&fourth).len(), 1);
+    }
+
+    /// Every gate kept: a hold of an output holds its acts, an unheard gate
+    /// holds them all, and words wait while the senses are shut or unheard.
+    #[test]
+    fn the_gate_holds_and_shuts() {
+        let acts = json!([
+            {"kind": "body", "what": "nod"},
+            {"kind": "talk", "what": "say hi"},
+            {"kind": "skill", "what": "timer"},
+        ]);
+        let mut steps = Steps::new();
+        let all_held = vec![("body", "held"), ("talk", "held"), ("skill", "held")];
+        // A skill is held as a move without words is, as the impulse path
+        // holds it.
+        let taken = steps.step(&step("a", acts.clone()), &holding(&["move"]), &no, 0);
+        assert_eq!(passed(&taken), vec![("body", "held"), ("skill", "held")]);
+        for scopes in [&["own"][..], &["all"]] {
+            let taken = Steps::new().step(&step("b", acts.clone()), &holding(scopes), &no, 0);
+            assert_eq!(passed(&taken), all_held, "{scopes:?}");
+        }
+        let unheard = Steps::new().step(&step("c", acts.clone()), &Gate::default(), &no, 0);
+        assert_eq!(passed(&unheard), all_held);
+        // Senses unheard, the hold heard: still held, a skill too.
+        let senses_unheard = Gate {
+            senses_open: None,
+            ..open()
+        };
+        let taken = Steps::new().step(&step("e", acts.clone()), &senses_unheard, &no, 0);
+        assert_eq!(passed(&taken), all_held);
+        let shut = Gate {
+            senses_open: Some(false),
+            ..open()
+        };
+        let taken = Steps::new().step(&step("d", acts), &shut, &no, 0);
+        assert_eq!(passed(&taken), vec![("talk", "shut")]);
+    }
+
+    /// The world view's holds and a person's kept rules hold a step's acts
+    /// as they hold the lamp's own impulses: "keep your ideas to yourself"
+    /// holds every kind.
+    #[test]
+    fn the_worlds_holds_and_the_kept_rules_hold_a_step() {
+        let acts = json!([
+            {"kind": "body", "what": "nod"},
+            {"kind": "light", "what": "warm"},
+            {"kind": "talk", "what": "greet him"},
+            {"kind": "skill", "what": "timer"},
+        ]);
+        let ruled = Gate {
+            rule_holds_own: true,
+            ..open()
+        };
+        let taken = Steps::new().step(&step("k1", acts.clone()), &ruled, &no, 0);
+        assert!(asked(&taken).is_empty());
+        assert_eq!(
+            passed(&taken),
+            vec![
+                ("body", "kept_rule"),
+                ("light", "kept_rule"),
+                ("talk", "kept_rule"),
+                ("skill", "kept_rule")
+            ]
+        );
+        let speak_held = Gate {
+            world_holds: vec!["speak".into()],
+            ..open()
+        };
+        let taken = Steps::new().step(&step("k4", acts), &speak_held, &no, 0);
+        assert_eq!(passed(&taken), vec![("talk", "world_holds")]);
+    }
+
+    /// A talk that answers a person's line goes only when that line was for
+    /// the lamp; the stream's own talk goes on its own.
+    #[test]
+    fn a_talk_answering_a_line_needs_it_for_the_lamp() {
+        let answering = json!([{"kind": "talk", "what": "answer her", "answers": "line-7"}]);
+        let taken = Steps::new().step(&step("t1", answering.clone()), &open(), &no, 0);
+        assert_eq!(passed(&taken), vec![("talk", "not_for_lamp")]);
+        let taken = Steps::new().step(&step("t2", answering), &open(), &yes, 0);
+        assert!(
+            matches!(asked(&taken)[0], Ask::Talk { answers: Some(line), .. } if line == "line-7")
+        );
+        let own = json!([{"kind": "talk", "what": "the plant looks dry"}]);
+        let taken = Steps::new().step(&step("t3", own), &open(), &no, 0);
+        assert_eq!(asked(&taken).len(), 1);
+    }
+
+    /// A step said again asks nothing twice; an empty or unknown act is passed
+    /// over with its reason, and a step that runs on stops at MOST_ACTS.
+    #[test]
+    fn repeats_empties_and_strays() {
+        let mut steps = Steps::new();
+        let one = step("r1", json!([{"kind": "skill", "what": "timer"}]));
+        assert_eq!(asked(&steps.step(&one, &open(), &no, 0)).len(), 1);
+        assert!(steps.step(&one, &open(), &no, 10).is_empty());
+        let odd = step(
+            "r2",
+            json!([
+                {"kind": "talk", "what": "  "},
+                {"kind": "light", "what": ""},
+                {"kind": "light", "what": "mauve"},
+                {"kind": "light", "what": "blue", "args": {"level": 9}},
+            ]),
+        );
+        assert_eq!(
+            passed(&steps.step(&odd, &open(), &no, 20)),
+            vec![
+                ("talk", "empty"),
+                ("light", "empty"),
+                ("light", "empty"),
+                ("light", "empty"),
+            ]
+        );
+        let off = step("r4", json!([{"kind": "light", "what": "Off"}]));
+        let taken = Steps::new().step(&off, &open(), &no, 0);
+        assert!(matches!(asked(&taken)[0], Ask::Light { light, .. } if light["on"] == false));
+        let many: Vec<Value> = (0..MOST_ACTS + 2)
+            .map(|n| json!({"kind": "task", "what": format!("t{n}")}))
+            .collect();
+        let taken = steps.step(&step("r3", Value::Array(many)), &open(), &no, 30);
+        assert_eq!(asked(&taken).len(), MOST_ACTS);
+        assert_eq!(
+            passed(&taken),
+            vec![("task", "too_many"), ("task", "too_many")]
+        );
+    }
+
+    /// The stream's own words: the body's map to moves the body plays by
+    /// name, a glance goes one way then the other, and the light's go from
+    /// the light last asked.
+    #[test]
+    fn the_streams_words() {
+        let mut steps = Steps::new();
+        let names: Vec<String> = ["look", "glance", "glance", "turn away", "nod", "lean"]
+            .iter()
+            .enumerate()
+            .map(|(n, word)| {
+                let taken = steps.step(
+                    &step(&format!("b{n}"), json!([{"kind": "body", "what": word}])),
+                    &open(),
+                    &no,
+                    n as u64 * HOLDS_US,
+                );
+                match asked(&taken)[0] {
+                    Ask::Move { name, .. } => name.clone(),
+                    other => panic!("{other:?}"),
+                }
+            })
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "look_at_face",
+                "look_left",
+                "look_right",
+                "look_down",
+                "nod",
+                "lean"
+            ]
+        );
+        let mut steps = Steps::new();
+        let mut light = |n: usize, word: &str| {
+            let taken = steps.step(
+                &step(&format!("l{n}"), json!([{"kind": "light", "what": word}])),
+                &open(),
+                &no,
+                0,
+            );
+            match asked(&taken).first() {
+                Some(Ask::Light { light, back, .. }) => {
+                    steps.outcome(&format!("l{n}-0"));
+                    Some((light["colour"].clone(), light["level"].clone(), *back))
+                }
+                _ => None,
+            }
+        };
+        assert_eq!(light(0, "warm"), Some((json!("warm"), json!(3), false)));
+        assert_eq!(light(1, "lift"), Some((json!("warm"), json!(4), false)));
+        assert_eq!(light(2, "lift"), Some((json!("warm"), json!(5), false)));
+        assert_eq!(light(3, "lift"), Some((json!("warm"), json!(5), false)));
+        assert_eq!(light(4, "dim"), Some((json!("warm"), json!(4), false)));
+        assert_eq!(light(5, "settle"), Some((json!("warm"), json!(4), true)));
+        assert_eq!(light(6, "sparkle"), None);
+    }
+}
