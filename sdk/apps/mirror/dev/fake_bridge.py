@@ -349,7 +349,7 @@ class Bridge:
     def brain_demo(self) -> None:
         """--brain-demo: the Brain v3 story pai sim --brain-demo plays (sdk/python/src/pai/sim_brain.py, loaded from there
         so there is one story), on this bridge: skills/impulses, policy/decisions, mind/decision, robot/outcome, and
-        world/state with self and open beside this bridge's own fields."""
+        world/state with self, here and turn beside this bridge's own fields."""
         import importlib.util
 
         source = Path(__file__).resolve().parents[3] / "python" / "src" / "pai" / "sim_brain.py"
