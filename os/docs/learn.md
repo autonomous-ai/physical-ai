@@ -7,7 +7,11 @@ the person does in the ten seconds after it, and says one note for the act on
 and the [contract](brain-v3-contract.md) fixes the shapes.
 
 It reads `robot/outcome`, `hearing/line` and `world/events`. `hearing/line`
-carries no words, and `pai-learn` reads none.
+carries no words, and `pai-learn` reads none of a person's.
+
+It also reads the stream's steps (`thought/step`, from `pai-thought`, the Dec 22
+build), and keeps what each step says it learned on `learn/lessons` for the
+stream to read at its next step. See [The lessons](#the-lessons).
 
 ## The notes
 
@@ -29,12 +33,39 @@ Bounds: at most 64 acts are watched at once, and past that the oldest goes
 unnoted (`let_go` in its report). The last 16 lines are kept, for an outcome
 told after the line that cut it.
 
+## The lessons
+
+Each step of the stream answers nine questions, and the last is "learning": how
+the last act landed, in the model's own words. `pai-learn` takes only the step's
+id and that answer. It keeps it as a lesson beside the newest act whose
+`robot/outcome` it took before the step: the act's ask id (`after`), its name
+(`act`) and how it went (`went`). It also keeps its own note for that act
+(`note`). When the note comes after the step, because the act's 10 s watch was
+still running, it is filled in while the lesson is kept. So the stream reads what
+it thought beside what the person did.
+
+| Kept | Not kept |
+|---|---|
+| The answer on one line, its spaces made single, cut to 200 characters | An empty answer, `nothing`, `none`, `no`, `-`, `n/a`, `…` or `...` (any case, a final `.` or `!` aside) |
+| The newest 8 lessons, oldest first | The same text as the newest lesson (any case), or a step already kept |
+
+`learn/lessons` is kept: it is said at once on a change (a new lesson, or a
+lesson's note filled in) and every 10 s, and lasts 30 s. `seq` counts the changes
+from 0, which means nothing learned yet. It carries the model's words, so its
+one reader is `pai-thought`. `pai-choice` and `pai-mood` read `learn/notes`, as
+before.
+
+Until contract 0.33's `thought/step` type is merged, `pai-learn` reads the step
+untyped. The id is `id` (or `step`), and the answer is `answers.learning` (or
+`learning`). A step without both, or with an id that is not an id, is counted
+as unreadable.
+
 ## Running it
 
 The product unit `pai-learn.service` starts `pai-learn --bus-root /run/pai-bus`
 as `pai`, with `pai.target`, after `pai-world`. It reports on `diagnostics`
 once a second as `learn`, with `received`, `unreadable`, `failing`, `noted`,
-`watching` and `let_go`, and it says that it stops on purpose on SIGTERM.
+`steps`, `watching` and `let_go`, and it says that it stops on purpose on SIGTERM.
 
 The virtual lamp (`pai-sim run`) starts it the same way when `pai-learn` is
 beside `pai-sim`, as it starts `pai-world`, `pai-posture`, `pai-gate` and

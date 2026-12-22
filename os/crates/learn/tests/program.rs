@@ -2,10 +2,10 @@
 //! itself started on a bus of its own, fed a heard line and an act's
 //! outcome as pai-voice and pai-world say them, and stopped as systemd
 //! stops it.
-use pai_bus::{Bus, monotonic_us};
+use pai_bus::{Bus, Kind, monotonic_us};
 use pai_msgs::{
-    Actor, Called, CalledWhy, Diagnostic, HearingLine, LearnNote, NoteWhat, RobotOutcome, Went,
-    WorldEvent,
+    Actor, Called, CalledWhy, Diagnostic, HearingLine, LearnLessons, LearnNote, NoteWhat,
+    RobotOutcome, Went, WorldEvent,
 };
 use std::io::Read;
 use std::path::Path;
@@ -34,6 +34,11 @@ fn every_name_pai_learn_takes_on_the_bus_is_one_the_bus_takes() {
         {
             panic!("the bus refuses publisher {name:?}: {error}");
         }
+        if let Err(error) =
+            bus.publisher_declared(LearnLessons::TOPIC, &LearnLessons::declaration(), name)
+        {
+            panic!("the bus refuses publisher {name:?} on learn/lessons: {error}");
+        }
     }
     for name in pai_learn::SUBSCRIBERS {
         for (topic, type_name) in [
@@ -44,6 +49,9 @@ fn every_name_pai_learn_takes_on_the_bus_is_one_the_bus_takes() {
             if let Err(error) = bus.subscribe_typed(topic, name, type_name) {
                 panic!("the bus refuses subscriber {name:?} on {topic}: {error}");
             }
+        }
+        if let Err(error) = bus.subscribe(pai_learn::STEP_TOPIC, name) {
+            panic!("the bus refuses subscriber {name:?} on thought/step: {error}");
         }
     }
 }
@@ -70,8 +78,9 @@ impl Running {
 
 /// The program's own entry, against a bus of its own: a person speaks to
 /// the lamp while its answer plays, the answer is cut, and pai-learn says
-/// `cut_in` for it on `learn/notes` under its name, reports on
-/// `diagnostics`, and on SIGTERM says that it stops on purpose and exits
+/// `cut_in` for it on `learn/notes` under its name; the stream's next step
+/// says what it learned, and pai-learn keeps it on `learn/lessons` beside
+/// that act and its note; it reports on `diagnostics`, and on SIGTERM says that it stops on purpose and exits
 /// with success.
 #[test]
 fn it_notes_a_cut_in_answer_and_stops_cleanly() {
@@ -88,6 +97,12 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
         .unwrap();
     let mut outcomes = bus
         .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
+        .unwrap();
+    let mut lessons = bus
+        .subscribe_typed(LearnLessons::TOPIC, "test", LearnLessons::TYPE)
+        .unwrap();
+    let mut steps = bus
+        .publisher(pai_learn::STEP_TOPIC, Kind::Event, "thought")
         .unwrap();
     let mut learn = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-learn"))
@@ -167,6 +182,39 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
             within_ms: 2_000,
         }
     );
+
+    // The stream's step after it, as pai-thought says one.
+    steps
+        .publish_json(
+            monotonic_us(),
+            &serde_json::json!({
+                "id": "step-9", "at_us": monotonic_us(), "cause": "change",
+                "answers": {"seeing": "one person", "learning": "Cut in on: keep answers short."},
+                "actions": [],
+            }),
+        )
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let kept = loop {
+        if let Some(message) = lessons.recv(Duration::from_millis(50)).unwrap() {
+            assert_eq!(message.header.source, pai_learn::PUBLISHER);
+            let kept: LearnLessons = message.parse().unwrap();
+            if !kept.lessons.is_empty() {
+                break kept;
+            }
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no lesson on learn/lessons in 10 s"
+        );
+    };
+    assert_eq!(kept.check(), Ok(()));
+    let lesson = &kept.lessons[0];
+    assert_eq!(lesson.step, "step-9");
+    assert_eq!(lesson.after.as_deref(), Some("ask-1"));
+    assert_eq!(lesson.went, Some(Went::Cut));
+    assert_eq!(lesson.note, Some(NoteWhat::CutIn));
+    assert_eq!(lesson.learned, "Cut in on: keep answers short.");
 
     let sent = Command::new("kill")
         .args(["-TERM", &learn.0.id().to_string()])

@@ -1,10 +1,12 @@
 //! pai-learn: reads `robot/outcome`, `hearing/line` and `world/events`, and
-//! says what the person did after each act on `learn/notes`
-//! (`docs/learn.md`, `docs/brain-v3.md`). It runs until SIGTERM or SIGINT,
-//! and then says that it stops on purpose.
+//! says what the person did after each act on `learn/notes`; reads the
+//! stream's `thought/step` and keeps its learning answers on
+//! `learn/lessons` (`docs/learn.md`, `docs/brain-v3.md`). It runs until
+//! SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_learn::{Learn, PUBLISHER, SUBSCRIBER};
-use pai_msgs::{Diagnostic, HearingLine, LearnNote, Level, RobotOutcome, WorldEvent};
+use pai_learn::{STEP_TOPIC, step_learning};
+use pai_msgs::{Diagnostic, HearingLine, LearnLessons, LearnNote, Level, RobotOutcome, WorldEvent};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,6 +42,7 @@ struct Counts {
     unreadable: u64,
     failing: u64,
     noted: u64,
+    steps: u64,
 }
 
 /// Whether `message` is timed on this process's clock: any is on the
@@ -152,13 +155,19 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     let mut events = bus.subscribe_typed(WorldEvent::TOPIC, SUBSCRIBER, WorldEvent::TYPE)?;
+    // Read untyped until contract 0.33's `thought/step` type is merged: only
+    // its id and its learning answer are taken (`step_learning`).
+    let mut steps = bus.subscribe(STEP_TOPIC, SUBSCRIBER)?;
     let mut out = bus.publisher_declared(LearnNote::TOPIC, &LearnNote::declaration(), PUBLISHER)?;
+    let mut lessons_out =
+        bus.publisher_declared(LearnLessons::TOPIC, &LearnLessons::declaration(), PUBLISHER)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
     if clock.is_some() {
         // Its stamps are that clock's, so a reader on it judges them by it,
         // and the scene's checks see one clock (`one-clock`).
         out.stamp_monotonic_clock();
+        lessons_out.stamp_monotonic_clock();
         diagnostics.stamp_monotonic_clock();
     }
     let mut learn = Learn::new();
@@ -167,6 +176,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let mut other_clock: u64 = 0;
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
+    let mut lessons_said_at: Option<u64> = None;
     let mut trouble_said = 0;
     eprintln!("pai-learn: started, a note on learn/notes for each act, within 10 s of its end");
     while !stop.load(Ordering::Relaxed) {
@@ -209,12 +219,38 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 _ => false,
             }
         });
+        // Steps last: a step finds the outcome said just before it.
+        any |= take(&mut steps, &mut counts, |message| {
+            match message
+                .parse::<serde_json::Value>()
+                .ok()
+                .as_ref()
+                .and_then(step_learning)
+            {
+                Some((step, learning)) => {
+                    learn.step(&step, &learning, clock_now());
+                    true
+                }
+                None => false,
+            }
+        });
         let now = clock_now();
         learn.tick(now);
         for note in learn.take() {
             if note.check().is_ok() {
                 let _ = out.publish_json(now, &note);
                 counts.noted += 1;
+            }
+        }
+        // On a change at once, else each period, as a kept topic is said.
+        let every_us = u64::try_from(LearnLessons::EVERY.as_micros()).unwrap_or(u64::MAX);
+        if learn.lessons_changed()
+            || lessons_said_at.is_none_or(|at| now.saturating_sub(at) >= every_us)
+        {
+            let lessons = learn.lessons(now);
+            if lessons.check().is_ok() {
+                let _ = lessons_out.publish_json(now, &lessons);
+                lessons_said_at = Some(now);
             }
         }
         if said_at.is_none_or(|at| now.saturating_sub(at) >= DIAGNOSTIC_US) {
@@ -228,6 +264,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             .with("unreadable", counts.unreadable)
             .with("failing", counts.failing)
             .with("noted", counts.noted)
+            .with("steps", learn.steps)
             .with("watching", learn.watching())
             .with("let_go", learn.let_go);
             if only.is_some() {

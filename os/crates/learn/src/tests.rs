@@ -244,3 +244,105 @@ fn every_outcome_the_tests_make_checks() {
         assert_eq!(made.check(), Ok(()), "{made:?}");
     }
 }
+
+#[test]
+fn a_steps_learning_is_kept_beside_the_act_before_it_and_gains_its_note() {
+    let mut learn = Learn::new();
+    // Nothing yet: seq 0, no lessons, no change.
+    assert!(!learn.lessons_changed());
+    assert_eq!(learn.lessons(1).seq, 0);
+    learn.outcome(&outcome("a1", Went::Did, 100 * S, 2_000), 100 * S);
+    learn.step("step-1", "  He smiled at\nthe nod.  ", 101 * S);
+    assert!(learn.lessons_changed());
+    let said = learn.lessons(101 * S);
+    assert_eq!(said.seq, 1);
+    assert_eq!(said.check(), Ok(()));
+    let lesson = &said.lessons[0];
+    assert_eq!(lesson.step, "step-1");
+    assert_eq!(lesson.after.as_deref(), Some("a1"));
+    assert_eq!(lesson.act.as_deref(), Some("say"));
+    assert_eq!(lesson.went, Some(Went::Did));
+    assert_eq!(lesson.note, None);
+    assert_eq!(lesson.learned, "He smiled at the nod.");
+    // The act's watch ends after the step: the lesson gains the note.
+    learn.tick(110 * S);
+    assert_eq!(
+        notes(&mut learn),
+        [("a1".to_string(), NoteWhat::WentOn, 10_000)]
+    );
+    assert!(learn.lessons_changed());
+    let said = learn.lessons(110 * S);
+    assert_eq!(said.seq, 2);
+    assert_eq!(said.lessons[0].note, Some(NoteWhat::WentOn));
+    assert!(!learn.lessons_changed());
+}
+
+#[test]
+fn a_note_made_before_the_step_is_in_its_lesson() {
+    let mut learn = Learn::new();
+    learn.outcome(&outcome("a1", Went::Cut, 100 * S, 2_000), 100 * S);
+    learn.line(&line("l1", 99 * S, true));
+    assert_eq!(notes(&mut learn).len(), 1);
+    learn.step("step-1", "Talked over: keep it shorter.", 101 * S);
+    let lesson = &learn.lessons(101 * S).lessons[0];
+    assert_eq!(lesson.went, Some(Went::Cut));
+    assert_eq!(lesson.note, Some(NoteWhat::CutIn));
+}
+
+#[test]
+fn a_learning_that_says_nothing_or_says_it_again_is_not_kept() {
+    let mut learn = Learn::new();
+    for nothing in [
+        "", "  ", "nothing", "Nothing.", "none", "-", "…", "...", "N/A",
+    ] {
+        learn.step("step-0", nothing, S);
+    }
+    assert!(!learn.lessons_changed());
+    assert_eq!(learn.steps, 9);
+    learn.step("step-1", "Mornings are quiet here.", 2 * S);
+    learn.step("step-2", "mornings are quiet here.", 3 * S);
+    learn.step("step-1", "Another for the same step.", 4 * S);
+    let said = learn.lessons(4 * S);
+    assert_eq!(said.lessons.len(), 1);
+    // With no act before it, the act's fields are empty, and it checks.
+    assert_eq!(said.lessons[0].after, None);
+    assert_eq!(said.check(), Ok(()));
+}
+
+#[test]
+fn only_the_newest_lessons_are_kept_and_a_long_one_is_cut() {
+    let mut learn = Learn::new();
+    for n in 0..20 {
+        learn.step(&format!("step-{n}"), &format!("lesson {n}"), n * S);
+    }
+    learn.step("step-long", &"word ".repeat(100), 30 * S);
+    let said = learn.lessons(30 * S);
+    assert_eq!(said.lessons.len(), LearnLessons::MOST);
+    assert_eq!(said.lessons[0].learned, "lesson 13");
+    assert_eq!(
+        said.lessons.last().unwrap().learned.chars().count(),
+        LearnLessons::LEARNED_MOST
+    );
+    assert_eq!(said.check(), Ok(()));
+}
+
+#[test]
+fn a_step_is_read_by_its_id_and_its_learning_answer() {
+    use serde_json::json;
+    let step = json!({"id": "step-7", "at_us": 5, "cause": "clock",
+                      "answers": {"seeing": "a desk", "learning": "He likes the light low."},
+                      "actions": []});
+    assert_eq!(
+        step_learning(&step),
+        Some(("step-7".into(), "He likes the light low.".into()))
+    );
+    assert_eq!(
+        step_learning(&json!({"step": "s1", "learning": ""})),
+        Some(("s1".into(), String::new()))
+    );
+    assert_eq!(
+        step_learning(&json!({"id": "no id", "learning": "x"})),
+        None
+    );
+    assert_eq!(step_learning(&json!({"id": "s1"})), None);
+}

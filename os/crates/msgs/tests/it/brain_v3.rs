@@ -719,6 +719,66 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
     );
     declared("learn/notes", LearnNote::declaration());
 
+    let lessons: LearnLessons = contract(
+        json!({"seq": 3, "at_us": 9, "lessons": [
+            {"step": "step-41", "at_us": 8, "after": "say-17", "act": "say", "went": "cut",
+             "note": "cut_in", "learned": "He talked over the long answer: keep it short."},
+            {"step": "step-42", "at_us": 9, "after": null, "act": null, "went": null,
+             "note": null, "learned": "Nothing asked yet; resting suits the room."}]}),
+        &["seq", "at_us", "lessons"],
+    );
+    assert_eq!(lessons.check(), Ok(()));
+    let first = lessons.lessons[0].clone();
+    for (bad, why) in [
+        (
+            Lesson {
+                learned: " ".into(),
+                ..first.clone()
+            },
+            "learned nothing",
+        ),
+        (
+            Lesson {
+                learned: "x".repeat(LearnLessons::LEARNED_MOST + 1),
+                ..first.clone()
+            },
+            "too long",
+        ),
+        (
+            Lesson {
+                learned: "a\nb".into(),
+                ..first.clone()
+            },
+            "a control character",
+        ),
+        (
+            Lesson {
+                after: None,
+                ..first.clone()
+            },
+            "an act with no ask",
+        ),
+        (
+            Lesson {
+                step: "no id".into(),
+                ..first.clone()
+            },
+            "a step that is no id",
+        ),
+    ] {
+        let one = LearnLessons {
+            lessons: vec![bad],
+            ..lessons.clone()
+        };
+        assert!(one.check().is_err(), "{why}");
+    }
+    let too_many = LearnLessons {
+        lessons: vec![first; LearnLessons::MOST + 1],
+        ..lessons
+    };
+    assert!(too_many.check().is_err());
+    declared("learn/lessons", LearnLessons::declaration());
+
     let senses: GateSenses = contract(json!({"open": false, "why": "slide"}), &["open"]);
     assert_eq!(senses.check(), Ok(()));
     assert_eq!(

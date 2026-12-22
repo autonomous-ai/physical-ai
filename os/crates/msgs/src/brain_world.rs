@@ -502,6 +502,102 @@ impl LearnNote {
     }
 }
 
+/// One thing the stream learned, as `pai-learn` keeps it: a step's
+/// learning answer, beside the act before it and what the person did after
+/// that act.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lesson {
+    /// The `thought/step` it came from.
+    pub step: String,
+    /// When `pai-learn` took it, by the lamp's monotonic clock.
+    pub at_us: u64,
+    /// The newest act whose `robot/outcome` came before the step: its ask
+    /// id, its name and how it went. All null when there was none.
+    #[serde(default)]
+    pub after: Option<String>,
+    #[serde(default)]
+    pub act: Option<String>,
+    #[serde(default)]
+    pub went: Option<Went>,
+    /// `pai-learn`'s own note for that act, once its watch has ended.
+    #[serde(default)]
+    pub note: Option<NoteWhat>,
+    /// The step's learning answer, the model's words, cut to
+    /// [`LearnLessons::LEARNED_MOST`] characters.
+    pub learned: String,
+}
+
+/// What the stream learned lately (`learn/lessons`, contract 0.33):
+/// kept, from `pai-learn`, for `pai-thought`. It carries the model's words,
+/// so nothing else reads it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LearnLessons {
+    /// Counts each change since `pai-learn` began, from 0 (nothing yet).
+    pub seq: u64,
+    pub at_us: u64,
+    /// The newest [`Self::MOST`], oldest first.
+    pub lessons: Vec<Lesson>,
+}
+
+impl LearnLessons {
+    pub const TYPE: &str = "pai_msgs/LearnLessons";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "learn/lessons";
+    /// Said at once on a change, and this often.
+    pub const EVERY: Duration = Duration::from_secs(10);
+    /// Three periods.
+    pub const LASTS: Duration = Duration::from_secs(30);
+    /// The most lessons kept.
+    pub const MOST: usize = 8;
+    /// The most characters of one learning answer.
+    pub const LEARNED_MOST: usize = 200;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.lessons.len() > Self::MOST {
+            return invalid(format!(
+                "{} lessons, more than {}",
+                self.lessons.len(),
+                Self::MOST
+            ));
+        }
+        for lesson in &self.lessons {
+            check_id("step", &lesson.step)?;
+            if let Some(after) = &lesson.after {
+                check_id("after", after)?;
+            }
+            if let Some(act) = &lesson.act {
+                check_name("act", act)?;
+            }
+            if lesson.after.is_none() && (lesson.act.is_some() || lesson.went.is_some()) {
+                return invalid("an act with no ask id".into());
+            }
+            if lesson.note.is_some() && lesson.after.is_none() {
+                return invalid("a note with no act".into());
+            }
+            let learned = lesson.learned.trim();
+            if learned.is_empty() {
+                return invalid("a lesson that learned nothing".into());
+            }
+            if lesson.learned.chars().count() > Self::LEARNED_MOST {
+                return invalid(format!(
+                    "a lesson of more than {} characters",
+                    Self::LEARNED_MOST
+                ));
+            }
+            if lesson.learned.chars().any(char::is_control) {
+                return invalid("a lesson with a control character".into());
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Whether the senses may take anything in (`gate/senses`). Written by
 /// `pai-gate` (later), read by every sense.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -750,6 +846,7 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
         (WorldEvent::TOPIC, WorldEvent::declaration()),
         (WorldDoing::TOPIC, WorldDoing::declaration()),
         (LearnNote::TOPIC, LearnNote::declaration()),
+        (LearnLessons::TOPIC, LearnLessons::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
         (MemoryAhead::TOPIC, MemoryAhead::declaration()),
