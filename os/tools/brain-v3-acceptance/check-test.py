@@ -581,6 +581,35 @@ def first_minute_test():
     expect("first-arrival: the head before the light fails", arrival(light_s=5.7, head_s=5.2).run("first-arrival"), 1,
            "FAIL light-then-head")
     expect("first-arrival: no light fails", arrival(light_s=None).run("first-arrival"), 1, "FAIL light-within-1s")
+    def folded(rise_s=8.0, turn_s=8.6, pitch_only=False):
+        """A folded lamp: he arrives at 5 s, the light lifts at once, the lamp stands at `rise_s` (its pitch moving as it
+        rises), and its yaw turns to him at `turn_s`."""
+        r = Recording().world(4.0, stand="folded")
+        r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
+        r.outcome(5.2, "l1", "s1", who="light", what="light.warm", took_ms=100)
+        if rise_s is not None:
+            r.world(rise_s, stand="standing")
+        rad = lambda c: (c - 2048) * 2 * math.pi / 4096
+        t = 4.5
+        while t < 19.0:
+            rising = rise_s is not None and t >= 5.5
+            yaw = 2048 + (40 if (turn_s is not None and not pitch_only and t >= turn_s) else 0)
+            pitch = rad(2048 + (120 if rising else 0)) + (0.2 if pitch_only and turn_s and t >= turn_s else 0.0)
+            r.add(t, "body/joint_states", {"name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
+                                           "position": [rad(yaw), 0.0, 0.0, 0.0, pitch], "velocity": [0.0] * 5,
+                                           "effort": [0.0] * 5})
+            t = round(t + 0.1, 3)
+        return r
+    expect("first-arrival, folded: the light at once, the turn after the rise passes", folded().run("first-arrival"), 0,
+           "PASS head-after-the-rise")
+    expect("first-arrival, folded: no rise within 10 s fails", folded(rise_s=None).run("first-arrival"), 1,
+           "FAIL risen-for-them")
+    expect("first-arrival, folded: risen but never turned fails", folded(turn_s=None).run("first-arrival"), 1,
+           "FAIL head-after-the-rise")
+    expect("first-arrival, folded: the rise's pitch alone isn't the turn", folded(pitch_only=True).run("first-arrival"), 1,
+           "FAIL head-after-the-rise")
+    expect("first-arrival, folded: a turn past the owed 10 s and grace fails", folded(rise_s=8.0, turn_s=17.5)
+           .run("first-arrival"), 1, "FAIL head-after-the-rise")
     def awake(stand="standing", head=True):
         """He arrived at 5 s and left; he comes back at 42 s to a lamp that is `stand`, and the light and head answer."""
         r = Recording().world(4.0, stand=stand)
