@@ -2699,11 +2699,11 @@ fn speaker_passes(
             flush_count,
             (floor, &mut *seen_revision),
         )?;
-        // Aim for 10..20 ms (a software queue: 20..30 ms, `write_ahead_frames`). Provider pacing must not stop the physical clock:
+        // Aim for 10..20 ms (a software queue, or ALSA after an underrun: 20..30 ms, `write_ahead_frames`). Provider pacing must not stop the physical clock:
         // accept real zero-only PCM if speech is unavailable, and report that
         // delivery gap without consuming or completing any missing speech.
         // A pass writes again while the queue is below its target, at most `blocks_per_pass` blocks
-        // (a software queue: two; ALSA: exactly one, as ever), each time reading the queue anew: on
+        // (a software queue: two; ALSA: one, two after an underrun), each time reading the queue anew: on
         // a macOS runner a 2 ms sleep comes back after ~10 ms (C5b-1c), so a pass that writes one
         // block cannot keep a queue draining 24 frames a millisecond.
         for block in 0..speaker.blocks_per_pass() {

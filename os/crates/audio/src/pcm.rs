@@ -837,6 +837,7 @@ impl Speaker {
                     queued_frames: self.pending.pending_frames(),
                     other_owners,
                 });
+            self.lead_further();
             return match self.stop() {
                 Ok(()) => {
                     self.underran = speech;
@@ -859,6 +860,20 @@ impl Speaker {
         match self.fault() {
             Ok(()) => error.into(),
             Err(fault) => fault,
+        }
+    }
+
+    /// After an underrun, an ALSA speaker is written two blocks ahead (20-30 ms) where its
+    /// buffer holds three, as a software queue always is, and stays so for the rest of its run.
+    /// One block is enough for V1's speaker, which keeps it. HAT v2's ReSpeaker Lite is fed
+    /// through a 24-to-16 kHz `plug` onto a 40 ms USB ring that its own capture clocks too: on
+    /// lamp-9e5f the ring came within 1 ms of running dry, and its answers stuttered (#12233).
+    /// Each underrun drops the speech queued, and a fourth in ten seconds closes the speaker.
+    fn lead_further(&mut self) {
+        if self.write_ahead < RENDER_SAMPLES * 2
+            && self.format.buffer_frames >= (RENDER_SAMPLES * 3) as i64
+        {
+            self.write_ahead = RENDER_SAMPLES * 2;
         }
     }
 
@@ -963,14 +978,15 @@ impl Speaker {
     }
 
     /// Frames the speaker's tick lets stay tracked before it writes the next block: one block
-    /// (10 ms) for ALSA, as ever; two for a software queue (`with_pcm`) whose buffer holds three,
-    /// so the tick of a loaded computer that comes up to 20 ms late does not find it empty.
+    /// (10 ms) for ALSA until it underruns, then two where its buffer holds three
+    /// ([`Speaker::lead_further`]); two for a software queue (`with_pcm`) whose buffer holds
+    /// three, so the tick of a loaded computer that comes up to 20 ms late does not find it empty.
     pub fn write_ahead_frames(&self) -> usize {
         self.write_ahead
     }
 
-    /// The most blocks a speaker pass writes: its write-ahead in blocks, so one for ALSA (as ever)
-    /// and two for a software queue, which then catches up when a pass comes late.
+    /// The most blocks a speaker pass writes: its write-ahead in blocks, so one for ALSA until it
+    /// underruns, and two for a software queue, which then catches up when a pass comes late.
     pub fn blocks_per_pass(&self) -> usize {
         (self.write_ahead / RENDER_SAMPLES).max(1)
     }
@@ -1328,6 +1344,42 @@ mod underrun_tests {
         // The guard is kept: the same authority primes and starts again.
         prime(&mut speaker);
         assert!(speaker.clock_started());
+    }
+
+    /// #12233: an ALSA speaker leads by one block until it underruns, then by two for the rest
+    /// of its run, and a pass may write two to catch up. The prime is still exactly two blocks.
+    #[test]
+    fn an_underrun_makes_an_alsa_speaker_lead_by_two_blocks_from_then_on() {
+        let (mut speaker, _controller) = started_clock();
+        assert!(speaker.format().buffer_frames >= (RENDER_SAMPLES * 3) as i64);
+        assert_eq!(speaker.write_ahead_frames(), RENDER_SAMPLES);
+        assert_eq!(speaker.blocks_per_pass(), 1);
+        for n in 0..MAX_UNDERRUNS {
+            let error = underrun(&mut speaker, rustix::io::Errno::PIPE);
+            assert!(
+                error.downcast_ref::<Underrun>().is_some(),
+                "underrun {n}: {error}"
+            );
+            assert_eq!(
+                speaker.write_ahead_frames(),
+                RENDER_SAMPLES * 2,
+                "underrun {n}"
+            );
+            assert_eq!(speaker.blocks_per_pass(), 2, "underrun {n}");
+            prime(&mut speaker);
+            assert!(speaker.clock_started(), "underrun {n}");
+        }
+    }
+
+    /// A speaker whose buffer holds fewer than three blocks keeps its one block after an
+    /// underrun: two ahead would leave no room to write.
+    #[test]
+    fn a_small_buffer_keeps_one_block_after_an_underrun() {
+        let (mut speaker, _controller) = started_clock();
+        speaker.format.buffer_frames = (RENDER_SAMPLES * 2) as i64;
+        let error = underrun(&mut speaker, rustix::io::Errno::PIPE);
+        assert!(error.downcast_ref::<Underrun>().is_some(), "{error}");
+        assert_eq!(speaker.write_ahead_frames(), RENDER_SAMPLES);
     }
 
     #[test]
