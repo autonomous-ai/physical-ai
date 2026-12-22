@@ -189,14 +189,15 @@ part 2, #11818).
 
 | Need | Builds | Is met by |
 |---|---|---|
-| `company` | from 0 to 1 over 4 waking hours | a talk with the lamp (`open` = `to_me`): all of it, while the talk lasts. A touch: 0.3 |
+| `company` | from 0 to 1 over 4 waking hours | a talk with the lamp (`conversation_open`, or `talking_to` = `lamp`): all of it, while the talk lasts. A touch: 0.3 |
 | `rest` | from 0 to 1 over 16 waking hours | sleep: it halves each hour asleep |
 | `curiosity` | from 0 to 1 over 2 waking hours | someone arriving: 0.5. A touch: 0.3. A talk starting: 0.6 |
 
 Company and curiosity don't build while the lamp sleeps. Mood reads
-`world/state` (`open`, `people[]`, `touch`, `hold[]`, `muted`, `privacy`,
-`quiet_hours` and `self.last[]`). A world view from before `open` is read
-from today's fields, the way the choice reads it. It doesn't read
+`world/state` (`here`, `turn`, who is talking and to whom, `people[]`, `touch`, `hold[]`, `muted`, `privacy`,
+`quiet_hours` and `self.last[]`). Whether they are
+settled, busy or talking to the lamp is mood's own reading of those facts
+(`needs.rs`, `open`): the world view doesn't judge it. It doesn't read
 `robot/outcome`: the kept view's `self.last[]` carries the same ids within a
 tenth of a second, and each more bus handle lengthens the worker's stop past
 its 200 ms bound.
