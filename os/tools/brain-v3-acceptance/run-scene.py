@@ -82,7 +82,8 @@ SCENES = {
     "thought-hey": dict(file="thought-hey.scene", at="10:00", speed=1, run=("--brain",)),
     "thought-cancel": dict(file="thought-cancel.scene", at="10:00", speed=1,
                            run=("--brain", "--thought-script", THOUGHT_CANCEL)),
-    "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=10, run=("--brain",)),
+    # Speed 5, not 10: at 10 a loaded 4-core runner misses `aim-each-look` (runs 3 and 5), not the stream.
+    "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=5, run=("--brain",)),
     "thought-talk": dict(file="thought-talk.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_TALK)),
     # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.
