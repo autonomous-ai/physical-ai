@@ -99,6 +99,8 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
     let controller_boot = format!("{:032x}", u128::from(std::process::id()) + 1);
     let told = Arc::clone(&state);
     thread::spawn(move || {
+        // When the mute was last said: by the clock, not by the loop, which a slow disk stretches.
+        let mut muted_said_us = 0;
         for sequence in 1_u64.. {
             let at_us = pai_ipc::monotonic_us();
             let lease = MicrophonePrivacy {
@@ -117,7 +119,8 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
                 no_slide: true,
             };
             let _ = leases.publish_json(at_us, &lease);
-            if sequence % 100 == 1 {
+            if at_us - muted_said_us >= 1_000_000 {
+                muted_said_us = at_us;
                 let _ = mute.publish_json(at_us, &json!({"muted": false}));
             }
             if let Some((progress, room)) = expression.as_mut() {
