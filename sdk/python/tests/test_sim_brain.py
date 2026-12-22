@@ -12,6 +12,7 @@ import re
 from pai import sim_brain, testing
 
 OPENS = {"away", "busy", "settled", "arrived", "paused", "to_me"}
+TURNS = {"speaking", "pausing", "resumed"}  # `ended` is no open line: left out
 ACTORS = {"voice", "body", "light", "actions", "skills", "tasks"}
 OUTCOMES = {"did", "dropped", "failed", "cut"}
 FIXTURES = Path(__file__).with_name("brain_feed_fixtures.json")
@@ -88,10 +89,13 @@ def test_body_posture_has_the_contracts_fields():
         assert m["stand"] in ("folded", "rising", "standing", "folding") and isinstance(m["moving"], bool)
 
 
-def test_the_world_views_self_and_open_have_the_contracts_fields():
+def test_the_world_views_self_and_facts_have_the_contracts_fields():
     for t in range(0, 60):
         w = sim_brain.world(0, t, 0)
-        assert w["open"] in OPENS
+        assert set(w) - {"turn"} == {"here", "self"}  # no `open` since contract 0.35: the world judges no moment
+        assert set(w["here"]) == {"someone", "since_us"} and isinstance(w["here"]["someone"], bool)
+        if "turn" in w:
+            assert set(w["turn"]) == {"state", "since_us"} and w["turn"]["state"] in TURNS
         me = w["self"]
         assert set(me) == {"doing", "last", "mood", "needs", "health", "posture", "waiting"}
         assert len(me["last"]) <= 8
@@ -161,7 +165,8 @@ def test_a_feed_plays_the_story_on_a_bridge():
         assert topics.count("robot/outcome") == 5 and topics.count("policy/decisions") == 3
         assert topics.count("mind/decision") == 2
         assert topics.count("world/state") >= 55  # each second, and when the story changes it
-        assert bridge.kept["world/state"]["open"] in OPENS
+        assert "open" not in bridge.kept["world/state"] and "turn" not in bridge.kept["world/state"]
+        assert bridge.kept["world/state"]["here"]["someone"] is False
         assert bridge.kept["world/state"]["self"]["posture"]["stand"] == "folded"
         assert bridge.kept["skills/impulses"] == {"impulses": []}
         clock.now = 61.0 + 12  # the next loop: new ids
@@ -195,4 +200,5 @@ def test_the_mirror_fake_bridge_plays_the_same_story():
     topics = [topic for topic, _ in said]
     assert topics.count("robot/outcome") == 5 and topics.count("policy/decisions") == 3 and topics.count("mind/decision") == 2
     world = [m for topic, m in said if topic == "world/state"]
-    assert world and all("self" in m and m["open"] in OPENS and "person" in m for m in world)
+    assert world and all("self" in m and "here" in m and "open" not in m and "person" in m for m in world)
+    assert {m["turn"]["state"] for m in world if "turn" in m} == {"speaking", "pausing"}

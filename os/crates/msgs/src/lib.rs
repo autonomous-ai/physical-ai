@@ -289,6 +289,9 @@ pub use world::*;
 
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// `memory/page`: the lamp's plain pages, memory's private service for the
+/// stream's opening (the Dec 22 build's piece 13).
+pub mod memory_page;
 /// `memory/person`: a person's name, memory's private service (#10709's A42).
 pub mod memory_person;
 
