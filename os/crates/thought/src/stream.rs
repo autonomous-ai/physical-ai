@@ -416,6 +416,26 @@ impl Stream {
         &self.conversation
     }
 
+    /// Start the conversation afresh on `opening`, after memory forgot (`memory/forgot`): a step
+    /// under way is cut and its half answer dropped, a summary asked or waiting is dropped, and
+    /// nothing told before is kept, not the history, the day so far or what waits for the next
+    /// moment. Step ids go on, unique. The cut step's id, if one ran.
+    pub fn afresh(&mut self, opening: String) -> Option<Out> {
+        let cut = self.running.take().map(|running| Out::Cut(running.id));
+        self.summarising = None;
+        self.ready = None;
+        self.summary_failed_at = None;
+        self.pending = false;
+        self.events.clear();
+        self.lines.clear();
+        self.line_ids.clear();
+        self.frames.clear();
+        self.let_go = 0;
+        self.cause_id = None;
+        self.conversation = Conversation::new(opening);
+        cut
+    }
+
     pub fn stepping(&self) -> bool {
         self.running.is_some()
     }

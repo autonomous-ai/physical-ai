@@ -38,6 +38,11 @@ through its private `memory/page` (contract 0.40): the owner's page (`{"page": "
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
+**A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
+asks the pages again, which now finds none of what was forgotten, and starts the conversation
+afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
+and the history, the day so far and what waited for the next moment all go.
+
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,

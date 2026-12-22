@@ -15,6 +15,8 @@ use std::time::Duration;
 pub const WAIT: Duration = Duration::from_millis(500);
 /// `memory/page`'s server: the reply is taken only from it, as `pai-mind` asks memory.
 pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
+/// `memory/forgot`'s one writer: a forget is taken from memory alone.
+pub const FORGOT_WRITERS: &[Writer] = &[MEMORY];
 /// Whose page the opening holds: the owner, as memory names them.
 pub const PERSON: &str = "owner";
 
