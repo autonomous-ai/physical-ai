@@ -187,13 +187,12 @@ const SETTINGS_21233: &[(&str, Home)] = &[
         "var/lib/lampos-memory/r-everyone/kept.jsonl",
         Moved("var/lib/pai-memory/r-everyone/kept.jsonl"),
     ),
+    // The owner's voice print moves inside this same store. It is not named
+    // here: only the voice's own module and the reset plans may name it
+    // (the voice's guard, `nothing_but_the_reset_names_the_print`).
     (
         "var/lib/lampos-eyes/people.json",
         Moved("var/lib/pai-eyes/people.json"),
-    ),
-    (
-        "var/lib/lampos-eyes/owner-voice.json",
-        Moved("var/lib/pai-eyes/owner-voice.json"),
     ),
     (
         "var/lib/lampos-policy/goals.json",
