@@ -99,6 +99,42 @@ fn nothing_is_no_action_as_none_is() {
 }
 
 #[test]
+fn a_note_about_them_goes_out_typed_for_the_owners_page() {
+    let record = record::parse(
+        "thought: x\nactions:\n- note: about them: likes tea at ten\n- note: About Them: a cat named Pho\n- note: they came in at 9:12",
+    )
+    .unwrap();
+    let [first, second, plain] = &record.actions[..] else {
+        panic!("three notes: {:?}", record.actions);
+    };
+    assert_eq!(first.kind, Kind::Note);
+    assert_eq!(first.what, "likes tea at ten");
+    assert_eq!(first.args.get("about"), Some(&json!("owner")));
+    assert_eq!(second.what, "a cat named Pho");
+    assert_eq!(second.args.get("about"), Some(&json!("owner")));
+    assert_eq!(plain.what, "they came in at 9:12");
+    assert!(plain.args.is_empty());
+}
+
+#[test]
+fn about_them_is_only_a_notes_and_needs_a_fact() {
+    let record = record::parse("thought: x\nactions:\n- talk: about them: ask later").unwrap();
+    assert_eq!(record.actions[0].what, "about them: ask later");
+    assert!(record.actions[0].args.is_empty());
+    let refused = record::parse("thought: x\nactions:\n- note: about them:").unwrap_err();
+    assert_eq!(refused, Refused("an action with nothing to do"));
+    let given =
+        record::parse("thought: x\nactions:\n- note: about them: a fact {\"about\": \"guest\"}")
+            .unwrap();
+    assert_eq!(given.actions[0].args.get("about"), Some(&json!("guest")));
+}
+
+#[test]
+fn the_opening_asks_for_the_note_the_parser_types() {
+    assert!(crate::stream::DEFAULT_OPENING.contains(record::ABOUT_THEM));
+}
+
+#[test]
 fn a_kind_not_on_the_list_refuses_the_record() {
     let refused = record::parse("thought: x\nactions:\n- door: open").unwrap_err();
     assert_eq!(refused, Refused("an action of a kind not on the list"));
