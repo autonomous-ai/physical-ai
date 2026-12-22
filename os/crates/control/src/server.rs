@@ -3054,12 +3054,12 @@ pub const TOPICS: [&str; 24] = [
 const VOICE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
 
 /// A subscription to `topic`: for the mute and the lease, one `checked`
-/// makes against [`VOICE`]; in the virtual lamp's `container`, where no
-/// systemd names the voice, one that names its senders, for [`heard_from`].
+/// makes against [`VOICE`]. A simulator's voice is run by no service, so
+/// there it is a plain one, for [`heard_from`].
 fn watched(
     bus: &pai_bus::Bus,
     topic: &str,
-    container: Option<u32>,
+    simulator: bool,
     checked: impl Fn(
         &pai_bus::Bus,
         &str,
@@ -3072,32 +3072,31 @@ fn watched(
         "voice/privacy" => pai_msgs::MicrophonePrivacy::TYPE,
         _ => return bus.subscribe(topic, "control"),
     };
-    if container.is_some() {
-        bus.subscribe_passing_callers(topic, "control")
+    if simulator {
+        bus.subscribe(topic, "control")
     } else {
         checked(bus, topic, type_name, VOICE)
     }
 }
 
-/// Whether a message on `topic` is heard: in the virtual lamp's container,
-/// the mute and the lease only from a sender run as this process's user.
-fn heard_from(topic: &str, container: Option<u32>, sender: Option<u32>) -> bool {
-    !matches!(topic, "voice/mute" | "voice/privacy")
-        || container.is_none_or(|uid| sender == Some(uid))
+/// Whether a message on `topic` is heard: in a simulator, the mute and the
+/// lease only from a publisher that names itself the voice.
+fn heard_from(topic: &str, simulator: bool, source: &str) -> bool {
+    !simulator || !matches!(topic, "voice/mute" | "voice/privacy") || source == "voice"
 }
 
 /// Subscribes to [`TOPICS`] on the bus at `bus`, and hands every message to
 /// `watch`, delivering what it means through `shared` on the runtime of
-/// the caller.
+/// the caller. `simulator` is a run given `--kit-flag`, never the product's.
 pub fn watch_bus(
     bus: &pai_bus::Bus,
     watch: Arc<Mutex<Watch>>,
     shared: Arc<Shared>,
+    simulator: bool,
 ) -> std::io::Result<()> {
     let (sent, mut taken) = mpsc::unbounded_channel::<(String, Value, u64)>();
-    let container = pai_msgs::ConsentFollow::container_uid();
     for topic in TOPICS {
-        let mut subscriber = watched(bus, topic, container, |bus, topic, type_name, writers| {
+        let mut subscriber = watched(bus, topic, simulator, |bus, topic, type_name, writers| {
             bus.subscribe_from(topic, "control", type_name, writers)
         })?;
         let sent = sent.clone();
@@ -3113,9 +3112,9 @@ pub fn watch_bus(
             // but a repeat still goes on now and then for `Watch::lapse`.
             let mut kept: Option<(Value, u64)> = None;
             loop {
-                match subscriber.recv_from(Duration::from_secs(1)) {
-                    Ok(Some((message, caller))) => {
-                        if !heard_from(topic, container, caller.map(|caller| caller.uid)) {
+                match subscriber.recv(Duration::from_secs(1)) {
+                    Ok(Some(message)) => {
+                        if !heard_from(topic, simulator, &message.header.source) {
                             continue;
                         }
                         let payload = match message.json() {
@@ -3212,7 +3211,7 @@ mod tests {
         let mut mutes = super::watched(
             &bus,
             "voice/mute",
-            None,
+            false,
             |bus, topic, type_name, writers| {
                 let named = named.clone();
                 bus.subscribe_from_naming(
@@ -3264,12 +3263,11 @@ mod tests {
     }
 
     #[test]
-    fn the_container_takes_the_mute_and_lease_from_its_own_user_alone() {
-        assert!(super::heard_from("voice/mute", Some(1000), Some(1000)));
-        assert!(!super::heard_from("voice/mute", Some(1000), Some(0)));
-        assert!(!super::heard_from("voice/privacy", Some(1000), None));
-        assert!(super::heard_from("voice/state", Some(1000), None));
-        assert!(super::heard_from("voice/mute", None, None));
+    fn a_simulator_takes_the_mute_and_lease_by_the_voices_name() {
+        assert!(super::heard_from("voice/mute", true, "voice"));
+        assert!(!super::heard_from("voice/mute", true, "bridge"));
+        assert!(!super::heard_from("voice/privacy", true, "bridge"));
+        assert!(super::heard_from("voice/state", true, "bridge"));
     }
 
     use super::*;

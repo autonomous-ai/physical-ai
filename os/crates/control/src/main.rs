@@ -151,6 +151,10 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         .unwrap_or(false),
         _ => pai_msgs::kit::on(),
     };
+    // `--kit-flag` with a state directory of its own is a simulator's run,
+    // as above: no service runs its voice.
+    let simulator = option(arguments, "--kit-flag").is_some()
+        && option(arguments, "--state-dir").is_some_and(|state| state != STATE_DIR);
     let state =
         PathBuf::from(option(arguments, "--state-dir").unwrap_or_else(|| STATE_DIR.to_owned()));
     let listen = option(arguments, "--listen").unwrap_or_else(|| LISTEN.to_owned());
@@ -695,7 +699,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             pai_control::app_context::start(bus, shared.clone());
         }
         if let Some(bus) = &bus {
-            server::watch_bus(bus, watch, shared.clone())
+            server::watch_bus(bus, watch, shared.clone(), simulator)
                 .map_err(|e| format!("bus topics: {e}"))?;
         }
         // The body's own lease, so the lamp's own life stands back while a
