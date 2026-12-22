@@ -95,7 +95,7 @@ Make its clock at a waking hour. Made at night, `pai-mood` has the lamp asleep, 
 | `came-back` | `world/events` has `left`, then `arrived`. |
 | `impulse` | A `moment` impulse whose `skill` is `welcome-back`, by its name exactly. |
 | `one-go` and `go-at-an-opening` | Exactly one go, while nobody spoke. |
-| `hello-opening` | `world/state.open` at the go is `arrived` or `settled`. |
+| `hello-opening` | `world/state`'s facts at the go: someone is here, and nobody is talking. |
 | `said-once` and `not-over-the-person` | One hello, not begun while they spoke. |
 | `mind-worded` and `said-by-the-mind` | The mind worded it: one `mind/decision` for the hello, `said` with no `quiet`, and the hello said is that decision's. A plain hello, from the skill, is scene 9's case. Here it means the mind was never let word it: on a Mac, `mind/moment` was refused to the choice every time until #12053, and the scene still passed. |
 
@@ -107,7 +107,7 @@ The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The p
 |---|---|
 | `want` | An `own` impulse `company-lean` on `mood/impulses` (or `skills/impulses`). |
 | `one-lean` | Exactly one lean in the whole recording: after an unanswered look it rests 2 h. |
-| `lean-when-settled` | `world/state.open` was `settled` or `paused` when the lean was raised. |
+| `lean-when-settled` | `world/state`'s facts when the lean was raised: someone is here, and nobody is talking, or their line is pausing. |
 | `lean-let-through` | Exactly one `go` for the lean on `policy/decisions`. |
 | `leaned` | A `did` names the lean (`ask` or `cause`), on `robot/outcome` or in `self.last[]`. |
 | `then-a-look` | One `company-look` raised after the lean was done. |
