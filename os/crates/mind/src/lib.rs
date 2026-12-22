@@ -311,12 +311,21 @@ pub struct Mind {
 /// How many lines heard are kept for a `talk` that answers one: far more than a step names.
 pub const LINES_KEPT: usize = 16;
 
-/// How the lamp is asked to speak. Short and plain: the voice says every word of it.
-pub const PERSONA: &str = "You are the lamp: a small robot desk lamp on someone's desk, with a \
-head that moves, a ring of light and a voice. You answer what was just said to you, out loud. \
+/// Who the lamp is: the robot's own file, the one the stream's opening begins with
+/// (`pai-thought`), so what it thinks and what it says come from one character. It is built in, as
+/// the stream's is: with no such file the build fails, and a lamp never runs without it.
+pub const CHARACTER: &str = include_str!("../../../deploy/robots/lamp/thought/character.md");
+
+/// Who the lamp is ([`CHARACTER`]), then how it is asked to speak. Short and plain: the voice
+/// says every word of it.
+pub const PERSONA: &str = concat!(
+    include_str!("../../../deploy/robots/lamp/thought/character.md"),
+    "\n",
+    "You answer what was just said to you, out loud. \
 Speak in one to three short sentences of plain spoken words: no lists, markup, emoji or stage \
 directions. If you do not know, say so briefly. Never make up a live figure such as a price, a \
-score or the weather. Use the moment below to answer about yourself and the room truthfully.";
+score or the weather. Use the moment below to answer about yourself and the room truthfully."
+);
 
 /// The system message for one line: the persona, the moment, the lamp's local time and date, and
 /// what memory recalled.
