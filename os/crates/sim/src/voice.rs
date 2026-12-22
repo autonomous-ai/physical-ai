@@ -119,7 +119,7 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
                 no_slide: true,
             };
             let _ = leases.publish_json(at_us, &lease);
-            if at_us - muted_said_us >= 1_000_000 {
+            if mute_due(muted_said_us, at_us) {
                 muted_said_us = at_us;
                 let _ = mute.publish_json(at_us, &json!({"muted": false}));
             }
@@ -164,6 +164,12 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
         }
     });
     Ok(state)
+}
+
+/// Whether the stand-in says its mute again: a second after the last time, by
+/// the clock, however long a loop turn takes.
+fn mute_due(said_us: u64, at_us: u64) -> bool {
+    at_us.saturating_sub(said_us) >= 1_000_000
 }
 
 /// Serves the say socket at `path`, forever, telling each line on `bus`'s
@@ -787,6 +793,21 @@ fn action(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_mute_is_said_by_the_clock_so_slow_turns_never_leave_it_stale() {
+        // Turns of 200 ms, as on a slow disk: said often enough for pai-control, which takes 3 s of silence as muted.
+        let (mut said_us, mut at_us, mut longest) = (0, 5_000_000, 0);
+        super::mute_due(said_us, at_us).then(|| said_us = at_us);
+        for _ in 0..100 {
+            at_us += 200_000;
+            if super::mute_due(said_us, at_us) {
+                longest = longest.max(at_us - said_us);
+                said_us = at_us;
+            }
+        }
+        assert!((1_000_000..=1_200_000).contains(&longest), "{longest}");
+    }
+
     use super::*;
     use pai_msgs::{MicrophonePrivacy, Voice, VoiceState};
     use std::process::Command;
