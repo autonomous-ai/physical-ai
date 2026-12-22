@@ -203,14 +203,16 @@ fn run(args: Args) -> Result<(), String> {
     })
 }
 
-/// How often the world view is looked at for a talk beginning.
-const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+/// How often the world view is looked at for a talk beginning. A short line ("Hey Lamp, what time
+/// is it?") is over in under two seconds, and the connection takes part of that to open.
+const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// Someone who came this recently may speak next.
 const CAME_US: u64 = 10_000_000;
 
 /// Whether a talk with the lamp is under way or may begin: someone just came, a conversation is
-/// open, or a line to the lamp is pausing. Only for warming the connection.
+/// open, or a line is being said (the view keeps no `turn` once it has ended). Whom the line is to
+/// isn't known until it's over, so any line counts. Only for warming the connection.
 fn talk_near(world: &serde_json::Value) -> bool {
     let came = world["here"]["someone"] == true
         && world["here"]["since_us"]
@@ -219,14 +221,14 @@ fn talk_near(world: &serde_json::Value) -> bool {
             .is_some_and(|(since, at)| (at * 1_000).saturating_sub(since) <= CAME_US);
     came || world["conversation_open"] == true
         || world["talking_to"] == "lamp"
-        || world["turn"]["state"] == "pausing"
+        || world["turn"].is_object()
 }
 
 /// Warms the model's connection as a talk begins, as the voice warms its chat at a line's start:
-/// when the world view turns to someone arriving, a talk with the lamp or its pause, and the
-/// connection has been idle past `WARM_AFTER`. The answer's first word then waits for no TLS.
+/// while the world view has someone just come, a talk with the lamp or a line being said, whenever
+/// the connection has been idle past `WARM_AFTER`, so at most once in that time. The answer's first
+/// word then waits for no TLS.
 async fn warm_ahead(bus: pai_bus::Bus, chat: ChatModel) {
-    let mut was_talk = false;
     loop {
         tokio::time::sleep(LOOK_EVERY).await;
         // A file read: off the runtime that streams the answers.
@@ -242,10 +244,9 @@ async fn warm_ahead(bus: pai_bus::Bus, chat: ChatModel) {
         })
         .await
         .unwrap_or(false);
-        if talk && !was_talk && chat.cold() {
+        if talk && chat.cold() {
             chat.warm().await;
         }
-        was_talk = talk;
     }
 }
 
@@ -263,10 +264,62 @@ mod tests {
             &json!({"at_ms": 60_000, "here": {"someone": false, "since_us": 55_000_000}})
         ));
         assert!(talk_near(&json!({"conversation_open": true})));
-        assert!(talk_near(
-            &json!({"turn": {"state": "pausing", "since_us": 1}})
-        ));
+        // Someone here a while says a line: as it begins, not only at its pause.
+        for state in ["speaking", "pausing", "resumed"] {
+            let mut line = here(1);
+            line["turn"] = json!({"state": state, "since_us": 1});
+            assert!(talk_near(&line), "{state}");
+        }
         assert!(!talk_near(&json!({"conversation_open": false})));
+    }
+
+    /// The model's connection is opened while the line is still being said, so the answer, asked
+    /// once it has ended, doesn't wait for it.
+    #[tokio::test]
+    async fn a_line_begun_out_of_the_quiet_opens_the_connection() {
+        use serde_json::json;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let dir = tempfile::tempdir().unwrap();
+        let bus = pai_bus::Bus::new(dir.path()).unwrap();
+        let mut world = bus
+            .publisher(pai_mind::WORLD_TOPIC, pai_bus::Kind::Latest, "world")
+            .unwrap();
+        let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let chat = ChatModel::new(
+            pai_mind::model::Route {
+                url: format!("http://{}/v1/chat/completions", door.local_addr().unwrap()),
+                model: "m".to_owned(),
+                extra: serde_json::Map::new(),
+                deepseek: false,
+            },
+            "k",
+        )
+        .unwrap();
+        // Here for a minute, nothing said: nothing is opened.
+        let quiet = json!({"at_ms": 60_000, "here": {"someone": true, "since_us": 1}});
+        world.publish_json(pai_bus::monotonic_us(), &quiet).unwrap();
+        let warming = tokio::spawn(warm_ahead(bus.clone(), chat));
+        let opened = tokio::time::timeout(LOOK_EVERY * 4, door.accept()).await;
+        assert!(opened.is_err(), "opened with nothing said");
+        let mut line = quiet;
+        line["turn"] = json!({"state": "speaking", "since_us": 60_000_000});
+        world.publish_json(pai_bus::monotonic_us(), &line).unwrap();
+        let (mut stream, _) =
+            tokio::time::timeout(std::time::Duration::from_secs(5), door.accept())
+                .await
+                .expect("opened as the line begins")
+                .unwrap();
+        let mut head = [0; 14];
+        stream.read_exact(&mut head).await.unwrap();
+        assert_eq!(&head, b"GET /v1/models");
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n")
+            .await
+            .unwrap();
+        // The line goes on: the connection is warm, and isn't asked again.
+        let again = tokio::time::timeout(LOOK_EVERY * 4, door.accept()).await;
+        assert!(again.is_err(), "opened twice for one line");
+        warming.abort();
     }
 
     fn given(words: &[&str]) -> Result<Args, String> {

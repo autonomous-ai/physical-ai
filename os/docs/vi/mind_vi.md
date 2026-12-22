@@ -161,7 +161,7 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 | Một claim | giữ 10 s |
 | Lời đầu của khoảnh khắc | sẵn trong `deadline_ms` trừ 150 ms và được giọng nói nhận trong `deadline_ms`, cả hai tính từ dấu thời gian của yêu cầu trên bus (bộ chọn gửi 2.000 ms, trừ thời gian yêu cầu đã chờ trong hàng của nó) |
 | Lời của khoảnh khắc bắt đầu | trong 3 s (`start_before_us`), giọng nói giữ tối đa 10 s |
-| Kết nối mô hình | đọc đến hết sau `[DONE]` (tối đa 2 s) để được giữ lại; mở lại trước một câu khi góc nhìn thế giới cho thấy có người vừa đến, một cuộc nói chuyện đang mở hoặc một câu đang ngừng, sau 20 s nhàn rỗi |
+| Kết nối mô hình | đọc đến hết sau `[DONE]` (tối đa 2 s) để được giữ lại; mở lại trước một câu khi góc nhìn thế giới cho thấy có người vừa đến, một cuộc nói chuyện đang mở hoặc một câu đang được nói (từ lời đầu tiên, như giọng nói làm), sau 20 s nhàn rỗi |
 | Một yêu cầu ở cửa chat | trọn vẹn trong 5 s, phần đầu tối đa 16 KiB, thân tối đa 256 KiB |
 
 Dòng nhật ký của mỗi câu cho biết nó kết thúc thế nào, lời đầu đi lúc nào và kết thúc lúc nào, tính
