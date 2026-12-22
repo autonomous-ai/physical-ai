@@ -2560,7 +2560,7 @@ impl ImpulseSide {
         // The run its own trigger offered, while its moment still holds, with the moment's
         // details: when the ask names that step (`args.on`), or none.
         let on = body["args"]["on"].as_str();
-        let mut offered = None;
+        let mut offered: Option<Run> = None;
         let mut item_left = false;
         if let Some(queue) = self.offered.get_mut(skill) {
             if let Some(at) = queue
@@ -2569,7 +2569,12 @@ impl ImpulseSide {
                 && let Some(run) = queue.remove(at)
             {
                 match engine.still(&run, now_us) {
-                    Some(calls) if !calls.is_empty() => offered = Some(calls),
+                    // The trigger's own run, its calls made again now: a moment, as it was.
+                    Some(calls) if !calls.is_empty() => {
+                        let mut run = run;
+                        run.calls = calls;
+                        offered = Some(run);
+                    }
                     // An item that left before its turn: let go, as a queued item's was.
                     _ => item_left = run.from.as_ref().is_some_and(|(_, item)| item.is_some()),
                 }
@@ -2592,15 +2597,16 @@ impl ImpulseSide {
         }
         let was_offered = offered.is_some();
         let made = match offered {
-            Some(calls) => {
+            Some(mut run) => {
                 // Its answer, as the Policy's was told: the stream asked for it.
-                let answered = SkillEvent {
+                run.events = vec![SkillEvent {
                     skill: skill.to_owned(),
                     stage: SkillStage::Answered,
                     why: String::new(),
                     allowed: Some(true),
-                };
-                Ok((Run::made(skill, vec![answered], calls), false))
+                }];
+                run.ask = None;
+                Ok((run, false))
             }
             _ => made_for(engine, skill, id, &body["args"], now_us),
         };
