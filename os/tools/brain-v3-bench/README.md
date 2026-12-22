@@ -365,6 +365,33 @@ the clips are recordings and stay on the machine that made them. Only `stt_score
   heard on the call lines, the error on numbers and times, and the latency to the first and the final words,
   median and p90.
 
+## The live watch (`live_watch.py`)
+
+Item 3 of the PM's 03:05 on #11876: the stream on the main test lamp after each switch, every 30 minutes until 09:30, as counts and kinds only, never words.
+
+    python3 -I os/tools/brain-v3-bench/live_watch.py run --lamp lamp-XXXX --until 09:30 --out watch-out
+    python3 -I os/tools/brain-v3-bench/live_watch.py post watch-out/watch-<stamp>.json
+
+- **Read:** each window runs `watch_side.py` on the lamp as root, with the code sent on stdin and nothing written on the lamp. It taps `thought/step`, `robot/outcome` and `mood/state` with `pai-bus tap` for the window, then reads `pai-thought`'s journal for the same time.
+- **The lock:** it takes none, and it plays nothing. It only reads, and joining.md says "Reads need no ask", so it never blocks a test that holds the lock.
+- **Each window's post:**
+  - steps a minute by cause (`change`, `clock`), and the share of the window the lamp was asleep, by time: each `mood/state` holds until the next, since it may be said only on a change;
+  - acts an hour by kind, and the body's and light's words (nod, glance, warm...);
+  - talks an hour, answering a line or the lamp's own, and the steps that rest (no action);
+  - a step's whole time from `pai-thought`'s journal (median, 90th percentile, longest), with refusals, failures, cuts and steps not published;
+  - acts ended on `robot/outcome`, by actor and outcome.
+- **Would look robotic:**
+  - more than 3 of the lamp's own remarks an hour, or more than 20 talks an hour;
+  - the same body or light word in 2 steps in a row;
+  - own remarks in two steps in a row;
+  - clock steps or body moves as even as a metronome (6 gaps or more, spread under 5%).
+
+  The numbers are at the top of `watch_side.py`.
+- **No words:** the record's answers and every action's `what` stay in memory. Only the body's and the light's closed words are printed.
+- **Kept:** `watch-out/watch-<stamp>.json` for each window, and `watch-out/watch.md` with every post.
+
+`live-watch-test.py` checks the counts, each flag and its absence on a lively lamp, that no free words come out, an empty window, and windows run until the end time with a failed window skipped.
+
 ## Its test
 
 `bench-test.py` reads a recorded round: `fixtures/round`, a `record-all` file and the journal's JSON rows, in the lamp's own formats. It checks each line's verdict:
