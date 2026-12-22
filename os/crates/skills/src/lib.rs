@@ -12494,7 +12494,7 @@ impl Engine {
 
     /// [`Engine::run_now`], with `on` naming which of its steps (a trigger's name, as a
     /// step's `on` calls it) for a skill with several: the stream's `skills/run` `args.on`
-    /// (contract 0.33). None: its one trigger's steps, or those that name none.
+    /// (contract 0.36). None: its one trigger's steps, or those that name none.
     pub fn run_now_on(&mut self, name: &str, on: Option<&str>, now_us: u64) -> Result<Run, String> {
         let skill = self
             .skills

@@ -485,7 +485,7 @@ impl BodyMoveReply {
 /// service (`Server::bind_private`, `Client::new_private`): no observer sees
 /// it. The mind keeps it for the skill until the skill changes.
 ///
-/// `all` (contract 0.33, the stream): the list of every skill on the lamp
+/// `all` (contract 0.36, the stream): the list of every skill on the lamp
 /// for the stream's opening, asked by `pai-thought` with `skill` empty. The
 /// stream picks when a skill runs (`skills/run`); this list says what each
 /// does and the steps a run may name.
@@ -527,7 +527,7 @@ pub struct SkillsBriefReply {
     /// the skill has none.
     #[serde(default)]
     pub brief: Option<String>,
-    /// Every skill on the lamp, for `all` (contract 0.33); empty otherwise.
+    /// Every skill on the lamp, for `all` (contract 0.36); empty otherwise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skills: Vec<SkillListed>,
 }

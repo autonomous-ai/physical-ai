@@ -2205,6 +2205,10 @@ struct ImpulseSide {
     /// impulse.
     minds: Subscriber,
     decided: HashMap<String, String>,
+    /// The newest run each skill's own trigger made, by skill: offered to the stream, never
+    /// started by itself ([`dispatch`]). `skills/run` runs it while its moment still holds,
+    /// with the moment's details ([`Engine::still`]), when the ask names its step or none.
+    offered: HashMap<String, Run>,
 }
 
 impl ImpulseSide {
@@ -2283,6 +2287,7 @@ impl ImpulseSide {
             heard: bus.subscribe(ROBOT_OUTCOME, "skills_impulses")?,
             minds: bus.subscribe("mind/decision", "skills_impulses")?,
             decided: HashMap::new(),
+            offered: HashMap::new(),
         })
     }
 
@@ -2547,7 +2552,22 @@ impl ImpulseSide {
             return refuse("gone");
         }
         let now_us = clock::now_us();
-        let (mut run, by_function) = match made_for(engine, skill, id, &body["args"], now_us) {
+        // The run its own trigger offered, while its moment still holds, with the moment's
+        // details: when the ask names that step (`args.on`), or none.
+        let on = body["args"]["on"].as_str();
+        let offered = self
+            .offered
+            .get(skill)
+            .filter(|run| on.is_none_or(|on| step_of(engine, run) == Some(on)))
+            .and_then(|run| engine.still(run, now_us));
+        let made = match offered {
+            Some(calls) if !calls.is_empty() => {
+                self.offered.remove(skill);
+                Ok((Run::made(skill, Vec::new(), calls), false))
+            }
+            _ => made_for(engine, skill, id, &body["args"], now_us),
+        };
+        let (mut run, by_function) = match made {
             Ok(made) => made,
             Err(why) => {
                 eprintln!("pai-skills: skill:{skill}: not run for skills/run: {why}");
@@ -2818,7 +2838,20 @@ fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json:
     serde_json::to_value(reply).map_err(|_| "bad_brief".to_owned())
 }
 
-/// The stream's list (contract 0.33, `all`): every skill its owner hasn't
+/// The name of the step (its trigger's) `run` was made on, if it has one.
+fn step_of<'a>(engine: &'a Engine, run: &Run) -> Option<&'a str> {
+    let (index, _) = run.from.as_ref()?;
+    engine
+        .skills()
+        .iter()
+        .find(|skill| skill.name == run.skill)?
+        .triggers
+        .get(*index)?
+        .name
+        .as_deref()
+}
+
+/// The stream's list (contract 0.36, `all`): every skill its owner hasn't
 /// turned off, what it does (its `SKILL.md` description, else its brief) in
 /// one line, and its steps by name when it has several, for `args.on`.
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
@@ -2946,7 +2979,7 @@ fn made_for(
         Some(function) => engine
             .tool_with_requested_audio(&function, args, now_us, false)
             .map(|run| (run, true)),
-        // `args.on` names which of its steps, for a skill with several (contract 0.33).
+        // `args.on` names which of its steps, for a skill with several (contract 0.36).
         None => engine
             .run_now_on(skill, args["on"].as_str(), now_us)
             .map(|run| (run, false)),
@@ -3194,6 +3227,12 @@ fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runne
                     allowed: None,
                 },
             );
+            // Offered: `skills/run` runs it while its moment holds (`ImpulseSide::offered`).
+            IMPULSES.with(|slot| {
+                if let Some(side) = slot.borrow_mut().as_mut() {
+                    side.offered.insert(run.skill.clone(), run);
+                }
+            });
             continue;
         }
         // Brain v3 (contract 0.7): the four that ask their actor directly

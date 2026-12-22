@@ -395,7 +395,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     // Not the contract's shape: refused.
     assert!(ask(&mut client, "b3", json!({"skill": "Not A Skill"})).is_err());
     assert!(ask(&mut client, "b4", json!({"name": "seen-drink"})).is_err());
-    // The stream's list for its opening (contract 0.33): every skill, what it does in one
+    // The stream's list for its opening (contract 0.36): every skill, what it does in one
     // line, and its steps by name when it has several; a list that names a skill is refused.
     let listed = ask(&mut client, "b5", json!({"skill": "", "all": true})).unwrap();
     let list: pai_msgs::SkillsBriefReply = serde_json::from_value(listed.clone()).unwrap();
@@ -685,7 +685,7 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
         assert_ne!(outcome["who"], "skills", "an act by its trigger: {outcome}");
     }
 
-    // Asked: by its step's name. With none, or a name it doesn't have, nothing runs.
+    // Asked: by its step's name. A name it doesn't have runs nothing.
     let mut client =
         pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
             .unwrap();
@@ -702,11 +702,9 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
             )
             .unwrap()
     };
-    for (id, args) in [("w-1", json!({})), ("w-2", json!({"on": "maybe"}))] {
-        let answer = ask(&mut client, id, args);
-        assert_eq!(answer["accepted"], false, "{answer}");
-        assert_eq!(answer["why"], "not_runnable", "{answer}");
-    }
+    let answer = ask(&mut client, "w-2", json!({"on": "maybe"}));
+    assert_eq!(answer["accepted"], false, "{answer}");
+    assert_eq!(answer["why"], "not_runnable", "{answer}");
     let answer = ask(&mut client, "w-3", json!({"on": "yes"}));
     assert_eq!(answer["accepted"], true, "{answer}");
     let outcome = loop {
