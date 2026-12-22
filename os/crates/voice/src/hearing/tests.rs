@@ -889,6 +889,80 @@ fn the_mute_the_slide_and_a_lease_gone_silent_shut_the_microphones() {
     assert!(microphones.shut(5 * S));
 }
 
+/// The slide closed and open again before the thread's next look: a line of
+/// before is told with no words, one after with them. So too when the closed
+/// lease never came (the queue of a thread held up is short) and only the
+/// number of the open one tells.
+#[test]
+fn a_slide_shut_and_open_between_two_looks_still_stops_the_words() {
+    for closed_came in [true, false] {
+        let lease = |permitted: bool, microphone_generation: u64| MicrophonePrivacy {
+            stamp: ClockStamp {
+                clock_id: "boot".into(),
+                at_us: S,
+                sequence: 1,
+            },
+            session_id: "0".repeat(16),
+            controller_boot: "1".repeat(32),
+            microphone_generation,
+            observed_us: S,
+            expires_at_us: S + 50 * MS,
+            permitted,
+            physical_muted: Some(!permitted),
+            no_slide: false,
+        };
+        let root = std::path::PathBuf::from(format!("/tmp/vhs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let mut mute = bus
+            .subscribe(pai_msgs::VoiceMute::TOPIC, "test_mute")
+            .unwrap();
+        let mut leases = bus
+            .subscribe(MicrophonePrivacy::TOPIC, "test_lease")
+            .unwrap();
+        let mut slide = bus
+            .publisher_declared(
+                MicrophonePrivacy::TOPIC,
+                &MicrophonePrivacy::declaration(),
+                "voice",
+            )
+            .unwrap();
+        let mut hearing = Hearing::new("boot1");
+        let mut microphones = Microphones {
+            leased: true,
+            ..Microphones::default()
+        };
+        let start = pai_bus::monotonic_us() - 100 * MS;
+        slide.publish_json(start, &lease(true, 2)).unwrap();
+        microphones.settle(&mut mute, &mut leases, &mut hearing);
+        assert!(!microphones.shut_for(start + MS, start + MS));
+        // Renewed, nothing changed: what was said since it opened is told.
+        slide
+            .publish_json(start + 10 * MS, &lease(true, 2))
+            .unwrap();
+        microphones.settle(&mut mute, &mut leases, &mut hearing);
+        assert!(!microphones.shut_for(start + 5 * MS, start + 10 * MS));
+
+        hearing.heard(&speech(71, "a secret", true), start + 15 * MS);
+        if closed_came {
+            slide
+                .publish_json(start + 20 * MS, &lease(false, 3))
+                .unwrap();
+        }
+        slide
+            .publish_json(start + 40 * MS, &lease(true, 4))
+            .unwrap();
+        microphones.settle(&mut mute, &mut leases, &mut hearing);
+        let _ = std::fs::remove_dir_all(&root);
+        hearing.verdict(&told(71, TurnVerdict::HeldBack), start + 45 * MS);
+        let lines = finals(&mut hearing);
+        assert_eq!(lines.len(), 1, "closed came: {closed_came}");
+        assert_eq!(lines[0].words, None, "closed came: {closed_came}");
+        assert!(microphones.shut_for(start + 30 * MS, start + 50 * MS));
+        assert!(!microphones.shut_for(start + 45 * MS, start + 50 * MS));
+    }
+}
+
 /// A line made and not yet told when the microphones shut is told with no
 /// words.
 #[test]
