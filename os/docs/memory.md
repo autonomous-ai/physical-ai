@@ -113,19 +113,23 @@ memory's own directory (`days/YYYY-MM-DD.md`, `people/ID.md`, `place.md`,
 No store takes `Pages` for a person: a person's directory name is lowercase.
 They start with `--bus-root`.
 
-- **Written from the stream.** Each `note` action of a `thought/step` adds
-  one line to today's page, `- HH:MM what` at the lamp's local time
+- **Written from the stream.** Each `note` action of a `thought/step`, taken
+  from its one writer alone (`ThoughtStep::WRITERS`, the kernel's name for the
+  sender; a step any other unit writes is never read), adds one line to today's page, `- HH:MM what` at the lamp's local time
   (`what`, then `args.text` after a colon if it has one). The line is one
   line of at most 280 characters, with breaks, controls and direction marks
   taken out. A step gives at most 8 notes. Nothing else in the step is kept.
-  A day's page stops taking notes at 256 KiB.
-- **Read for the opening** through `memory/page`, by `pai-thought` alone:
+  A day's page stops taking notes at 256 KiB. No note is written before the
+  lamp's clock is set (before 2025).
+- **Kept as long as the journal's days** (`--keep-days`): an older day's page
+  is removed, once a day, at the first note of a new day.
+- **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service` as root alone:
   `yesterday` (the newest day before today with a page), `today`, `place`,
   `self`, or `person` with memory's id for them. The answer is the page as
   written, or its newest whole lines within 8 KiB. No page is an empty text.
 - **Forgotten with the store.** A forget of everything removes every page.
-  A forget of one person removes their own page; what the day pages say of
-  them stays until the night's tidy.
+  A forget of one person removes their own page and every day's page, since
+  a day's page can't yet be told apart by person.
 - **Not yet:** the talk's lines (no program writes `mind/thread` yet), and
   the night's tidy by `pai-tasks`, which rewrites a day's page and folds what
   it learnt into the person, place and self pages through memory.
