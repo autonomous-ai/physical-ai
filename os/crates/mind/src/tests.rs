@@ -5096,26 +5096,21 @@ async fn an_impulse_the_voice_never_answered_for_is_not_said_again() {
     assert!(stage.said.lock().unwrap().is_empty());
 }
 
-/// TEST ONLY: with a speaker set, the words recall asks in their memory and then the room's with
-/// what theirs left; without one, the ask is the one the mind always sent.
+/// TEST ONLY: the words search is the voice's turn-hits search, field for field (`pai-voice`
+/// `remember.rs`'s `hits_with_journal` asks with meaning on): theirs with a speaker set, the room's
+/// without one.
 #[test]
-fn a_test_speaker_scopes_the_words_recall_and_none_leaves_it_as_before() {
-    let before = json!({
-        "op": "recall",
-        "query": "tea",
-        "limit": bus_door::RECALL_ENTRIES,
-        "max_bytes": bus_door::RECALL_BYTES,
-    });
-    let unset = bus_door::words_ask("tea", None);
-    assert_eq!(unset.to_string(), before.to_string());
-    let theirs = bus_door::words_ask("tea", Some("p-0123456789abcdef"));
-    assert_eq!(theirs["person"], "p-0123456789abcdef");
-    let reply = json!({"ok": true, "entries": [{"kind": "kept", "text": "likes tea"}]});
-    let room = bus_door::room_after(&theirs, &reply).unwrap();
-    assert_eq!(room.get("person"), None);
-    assert_eq!(room["limit"], bus_door::RECALL_ENTRIES - 1);
-    assert_eq!(room["max_bytes"], bus_door::RECALL_BYTES - 9);
-    assert_eq!(bus_door::room_after(&theirs, &json!({"ok": false})), None);
+fn a_test_speaker_words_search_is_the_voice_turn_hits_search() {
+    let room = json!({"op":"search","query":"tea","limit":8,"max_bytes":4096,
+        "recall_v2":true,"stem":true});
+    assert_eq!(bus_door::words_ask("tea", None), room);
+    assert_eq!(bus_door::room_search("tea"), room);
+    assert_eq!(
+        bus_door::words_ask("tea", Some("p-0123456789abcdef")),
+        json!({"op":"search","query":"tea","limit":20,"max_bytes":8192,
+            "person":"p-0123456789abcdef","fused":true,"meant":true,"meaning_query":"tea",
+            "recall_v2":true,"stem":true,"alias":true,"follow_ms":u64::MAX,"changes":true})
+    );
 }
 
 /// TEST ONLY: with a speaker set, a talk's first line opens their note on memory's socket and

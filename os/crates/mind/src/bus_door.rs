@@ -232,43 +232,46 @@ pub fn test_who() -> Option<String> {
         .filter(|id| pai_msgs::known::is_person_id(id))
 }
 
-/// The recall for the line's own words; with `who`, in that person's own memory, as the voice's
-/// recall for someone known asks theirs first.
-pub fn words_ask(words: &str, who: Option<&str>) -> Value {
-    let mut ask = json!({
-        "op": "recall",
+/// TEST ONLY: the voice's turn-hits bounds, copied (`pai-voice` `remember.rs`
+/// `HITS_JOURNAL_ASKED`/`_BYTES` for the room's search, `HITS_PLACES_ASKED`/`_BYTES` for theirs).
+pub const HITS_JOURNAL_ASKED: u64 = 8;
+pub const HITS_JOURNAL_BYTES: u64 = 4_096;
+pub const HITS_PLACES_ASKED: u64 = 20;
+pub const HITS_PLACES_BYTES: u64 = 8_192;
+
+/// TEST ONLY: the room's search a spoken turn's hits send, as the voice sends it
+/// (`remember.rs` `hits_with_journal_told_by`'s `search` with `stem_fields`). No `not_ids`: the
+/// mind holds no ids of the talk's exchanges (the voice journals them).
+pub fn room_search(words: &str) -> Value {
+    json!({
+        "op": "search",
         "query": words,
-        "limit": RECALL_ENTRIES,
-        "max_bytes": RECALL_BYTES,
-    });
-    if let Some(who) = who {
-        ask["person"] = json!(who);
-    }
-    ask
+        "recall_v2": true,
+        "limit": HITS_JOURNAL_ASKED,
+        "max_bytes": HITS_JOURNAL_BYTES,
+        "stem": true,
+    })
 }
 
-/// The room's recall after a person's `reply` to `ask`, with the entries and bytes of text theirs
-/// left, as the voice's `recall_both` asks it: none when theirs was refused or filled the answer.
-pub fn room_after(ask: &Value, reply: &Value) -> Option<Value> {
-    if reply["ok"] != true {
-        return None;
-    }
-    let entries = reply["entries"].as_array()?;
-    let used: u64 = entries
-        .iter()
-        .flat_map(|entry| ["heard", "said", "text"].map(|field| entry.get(field)))
-        .filter_map(|text| Some(text?.as_str()?.len() as u64))
-        .sum();
-    let limit = ask["limit"].as_u64()?.saturating_sub(entries.len() as u64);
-    let bytes = ask["max_bytes"].as_u64()?.saturating_sub(used);
-    if limit == 0 || bytes == 0 {
-        return None;
-    }
-    let mut room = ask.clone();
-    room.as_object_mut()?.remove("person");
-    room["limit"] = json!(limit);
-    room["max_bytes"] = json!(bytes);
-    Some(room)
+/// TEST ONLY: the search for the line's own words. With `who`, their own search as the voice's
+/// turn hits send it for someone known (`hits_meaning_fields` with `PAI_MEMORY_HITS_MEANING=on`,
+/// as the product unit sets, then `alias`, `follow_ms`, `changes`); the meaning question is the
+/// words as heard. Without one, the room's ([`room_search`]).
+pub fn words_ask(words: &str, who: Option<&str>) -> Value {
+    let mut ask = room_search(words);
+    let Some(who) = who else {
+        return ask;
+    };
+    ask["person"] = json!(who);
+    ask["fused"] = json!(true);
+    ask["meant"] = json!(true);
+    ask["meaning_query"] = json!(words);
+    ask["limit"] = json!(HITS_PLACES_ASKED);
+    ask["max_bytes"] = json!(HITS_PLACES_BYTES);
+    ask["alias"] = json!(true);
+    ask["follow_ms"] = json!(u64::MAX);
+    ask["changes"] = json!(true);
+    ask
 }
 
 /// TEST ONLY (as [`test_who`]): memory's own socket, where the voice opens its session notes
@@ -526,23 +529,30 @@ impl Senses for BusSenses {
         {
             lines = ahead_lines(&reply);
         }
-        let id = crate::new_id("recall");
+        // TEST ONLY: the voice's turn-hits search, on memory's socket: `memory/recall` on the bus
+        // takes only `recall` from the mind, and a recall has no fused or meaning search.
+        let socket = std::path::Path::new(TEST_MEMORY_SOCKET);
         let who = test_who();
-        let ask = words_ask(words, who.as_deref());
         let started = std::time::Instant::now();
         // Refused, away or late: answered without it.
-        let Ok(reply) = client.call(&id, &ask, RECALL_LIMIT) else {
-            return lines;
-        };
-        lines.extend(recalled_lines(&reply));
-        // TEST ONLY: with a speaker set, the room's after theirs, in what is left.
-        if who.is_some()
-            && let Some(room) = room_after(&ask, &reply)
-            && let Some(left) = RECALL_LIMIT.checked_sub(started.elapsed())
-            && let Ok(reply) = client.call(&crate::new_id("recall"), &room, left)
-        {
-            lines.extend(recalled_lines(&reply));
-        }
+        let own = socket_exchange(socket, &words_ask(words, who.as_deref()), RECALL_LIMIT);
+        let own_lines = own.as_ref().map(recalled_lines).unwrap_or_default();
+        // With a speaker set, the room's after theirs, in what is left.
+        let room = who
+            .as_ref()
+            .and_then(|_| RECALL_LIMIT.checked_sub(started.elapsed()))
+            .and_then(|left| socket_exchange(socket, &room_search(words), left));
+        let room_lines = room.as_ref().map(recalled_lines).unwrap_or_default();
+        eprintln!(
+            "pai-mind: TEST words search own={} room={} in {} ms",
+            own.as_ref()
+                .map_or("none".into(), |_| own_lines.len().to_string()),
+            room.as_ref()
+                .map_or("none".into(), |_| room_lines.len().to_string()),
+            started.elapsed().as_millis()
+        );
+        lines.extend(own_lines);
+        lines.extend(room_lines);
         lines
     }
 }
