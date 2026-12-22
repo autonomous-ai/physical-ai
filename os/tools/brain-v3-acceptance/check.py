@@ -1297,8 +1297,20 @@ def scene_sleep_hour(messages, report, args, requests):
     until = woke.at_us if woke else messages[-1].at_us
     report.check(until - slept.at_us >= ASLEEP_SHOWN_US, "asleep-a-while", f"asleep for {(until - slept.at_us) / 1_000_000:.0f} s")
     during = [m for m in found if slept.at_us + STEP_IN_HAND_US * args.speed < m.at_us < until]
+    # The first awake state recorded may not be the waking: a recorder a moment behind passes over states as expired
+    # (`aims_the_focus` says how). Where the states either side of a step skip a number, and its name was heard before
+    # the step, the waking may be among the lost ones, so that step isn't judged. A step before its name always is.
+    last = max((m for m in states if m.at_us < until), key=lambda m: m.at_us)
+    lost = (woke is not None and last.boot == woke.boot and isinstance(last.seq, int) and isinstance(woke.seq, int)
+            and woke.seq - last.seq > 1)
+    named = min((m.at_us for m in heard_lines(messages) if m.at_us > slept.at_us), default=None)
+    unknown = [m for m in during if lost and named is not None and m.at_us > max(named, last.at_us)]
+    during = [m for m in during if m not in unknown]
     report.check(not during, "no-step-asleep", "no step while asleep" if not during
                  else f"{len(during)} step(s) while asleep ({ns(during[:3])})")
+    if unknown:
+        report.say("WARN", "no-step-asleep", f"{len(unknown)} step(s) after its name not judged ({ns(unknown[:3])}): "
+                   f"{woke.seq - last.seq - 1} `mood/state` said around them aren't in the recording, the waking maybe among them")
     lines = [m for m in heard_lines(messages) if m.at_us > slept.at_us]
     if need(report, lines, "a-line-at-night", "a heard line after it fell asleep"):
         report.check(woke is not None and woke.at_us >= slept.at_us, "its-name-wakes-it", f"awake at n={woke.n}" if woke

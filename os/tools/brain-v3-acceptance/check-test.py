@@ -616,12 +616,30 @@ def sleep_hour_scene(slept_min=20.0, step_asleep=False, woke=True, felt="glad", 
     return r
 
 
+def waking_lost(skips=11, step_at=3.0):
+    """The sleep hour with its first awake state 12 s after its name, `skips` states lost before it, and a step
+    `step_at` s from the name."""
+    r = sleep_hour_scene()
+    states = [row for row in r.rows if row.get("header", {}).get("topic") == "mood/state"]
+    for k, row in enumerate(states):
+        row["header"].update(seq=k + 1, boot="b1")
+    states[-1]["header"]["at_us"] += 12 * S
+    states[-1]["header"]["seq"] += skips
+    step(r, 24 * 60.0 + step_at, "woken", cause="change")
+    return r
+
+
 def sleep_hour_test():
     asked_too = ("--thought-asked", "{dir}/thought.jsonl")
     expect("sleep-hour: passes", sleep_hour_scene().run("sleep-hour", *asked_too), 0, "PASS needs-in-the-moment")
     expect("sleep-hour: asleep on the quiet alone fails", sleep_hour_scene(slept_min=15.2).run("sleep-hour"), 1,
            "FAIL sleeps-by-the-clock")
     expect("sleep-hour: a step while asleep fails", sleep_hour_scene(step_asleep=True).run("sleep-hour"), 1, "FAIL no-step-asleep")
+    # The waking lost by the recorder: the next state it holds comes 12 s later, after the first step.
+    late = lambda **how: waking_lost(**how).run("sleep-hour", *asked_too)
+    expect("sleep-hour: a step after its name, the waking lost, isn't judged", late(), 0, "WARN no-step-asleep: 1 step(s)")
+    expect("sleep-hour: with no state lost it is", late(skips=0), 1, "FAIL no-step-asleep")
+    expect("sleep-hour: a step before its name is, whatever was lost", late(step_at=-20), 1, "FAIL no-step-asleep")
     expect("sleep-hour: its name not answered fails", sleep_hour_scene(woke=False).run("sleep-hour"), 1, "FAIL answered-at-night")
     expect("sleep-hour: the step's mood not felt fails", sleep_hour_scene(felt=None).run("sleep-hour"), 1,
            "FAIL the-steps-mood-is-felt")
