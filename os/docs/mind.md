@@ -90,7 +90,10 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    than a task's plain no, so "No, not that." counts).
 2. The world view, memory's recall and the settings on offer are read together.
 3. The model is asked with the persona, the moment and what memory recalled, and the acts it may
-   ask.
+   ask. The persona is who the lamp is, then how it speaks (`PERSONA`). Who it is comes from the
+   robot's `deploy/robots/lamp/thought/character.md`, the file the stream's opening begins with
+   ([thought.md](thought.md)), so a line, a moment and a `talk` are all in the one character. The
+   file is built in: without it the build fails.
 4. Its text goes out as it comes. Before the first words, the decision is published (`said: true`),
    because pai-world gives a reply to the decision said before it began.
 5. The acts it asked (at most 4) are asked of their actors, one by one, each checked against the
