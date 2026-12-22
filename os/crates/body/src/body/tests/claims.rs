@@ -145,7 +145,8 @@ fn the_named_lean_is_the_speaking_lean_on_the_arm_alone() {
         assert!(frame[3] <= 0 && frame[3] >= peak[0] && frame[4] <= 0 && frame[4] >= peak[1]);
     }
     for pair in lean.frames.windows(2) {
-        let fastest = (pair[1][4] - pair[0][4]).abs() as u64 * 1_000 / lean.step_ms as u64;
+        let fastest =
+            u64::from((pair[1][4] - pair[0][4]).unsigned_abs()) * 1_000 / lean.step_ms as u64;
         assert!(fastest <= 120, "{fastest} counts a second");
     }
     assert!((2_500_000..=3_000_000).contains(&lean.duration_us()));
