@@ -1,0 +1,23 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "\"company\":0.75",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "seeing: someone at the desk, working\nlistening: nothing\nthe people: one, alone\nthe mood: a little lonely\nawareness: hours together and no word\nthought: lean toward them, softly\nhabits: nothing\naction selection: a lean\nlearning: nothing\nactions:\n- body: lean"
+    },
+    {
+      "when": "\"company\":0.76",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "seeing: someone at the desk, working\nlistening: nothing\nthe people: one, alone\nthe mood: a little lonely\nawareness: the lean went by\nthought: look at them\nhabits: nothing\naction selection: a look\nlearning: nothing\nactions:\n- body: look"
+    },
+    {
+      "again": true,
+      "first_ms": 200,
+      "every_ms": 10,
+      "say": "seeing: someone at the desk, working\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

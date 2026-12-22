@@ -55,6 +55,8 @@ TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
 HELLO = os.path.join(SCENE_FILES, "hello.thought.json")
+COMPANY_UNANSWERED = os.path.join(SCENE_FILES, "company-unanswered.thought.json")
+COMPANY_ANSWERED = os.path.join(SCENE_FILES, "company-answered.thought.json")
 THOUGHT_TALK = os.path.join(SCENE_FILES, "thought-talk.thought.json")
 FIRST_STOP = os.path.join(SCENE_FILES, "first-stop.model.json")
 SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
@@ -69,8 +71,10 @@ SCENES = {
     "reminder-stalled": dict(file="reminder-stalled.scene", at="10:00", speed=1,
                              run=LOOP + ("--mind-script", STALLED)),
     "hello": dict(file="hello.scene", at="10:00", speed=1, run=LOOP + ("--thought-script", HELLO)),
-    "company-unanswered": dict(file="company-unanswered.scene", at="10:00", speed=10, run=LOOP),
-    "company-answered": dict(file="company-answered.scene", at="10:00", speed=10, run=LOOP),
+    "company-unanswered": dict(file="company-unanswered.scene", at="10:00", speed=10,
+                               run=LOOP + ("--thought-script", COMPANY_UNANSWERED)),
+    "company-answered": dict(file="company-answered.scene", at="10:00", speed=10,
+                             run=LOOP + ("--thought-script", COMPANY_ANSWERED)),
     "hello-asleep": dict(file="hello.scene", at="23:30", speed=1, run=LOOP + ("--thought-script", HELLO)),
     "hello-stalled": dict(file="hello-stalled.scene", at="10:00", speed=1,
                           run=LOOP + ("--mind-script", STALLED, "--thought-script", HELLO)),

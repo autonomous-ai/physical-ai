@@ -764,17 +764,6 @@ def gate_kept(messages, topic, first, wanted):
     return at_first, said, bad
 
 
-def own_impulses(messages, skill):
-    """The lamp's own impulses of `skill`, by id, each with the messages that raised it."""
-    found = {}
-    for m in messages:
-        if m.topic in OWN_TOPICS:
-            for i in m.payload.get("impulses") or []:
-                if i.get("kind") == "own" and i.get("skill") == skill:
-                    found.setdefault(i.get("id"), []).append(m)
-    return found
-
-
 def done(messages, ident):
     """When `ident` was first seen done: a `robot/outcome` `did` naming it, or
     the kept view's `self.last[]` (contract 0.1), whichever is first."""
@@ -795,117 +784,118 @@ def looked_back(world):
     return (world.payload.get("facing_lamp") or 0) > 0
 
 
+# The lamp's want for company (`pai-mood`'s needs, `mood/src/needs.rs`): at or above this, about three hours after a talk.
+COMPANY_HIGH = 0.75
+
+
+def company(world):
+    """The company need `world/state` says, or None."""
+    needs = ((world.payload.get("self") or {}).get("needs") or {})
+    value = needs.get("company")
+    return value if isinstance(value, (int, float)) else None
+
+
+def body_steps(messages, word, after_us=0):
+    """The stream's steps with a `body` action of `word`, from `after_us`."""
+    return [m for m in steps(messages) if m.at_us >= after_us
+            and any(a.get("kind") == "body" and (a.get("what") or "").strip().lower() == word
+                    for a in m.payload.get("actions") or [])]
+
+
+def body_did(messages, step):
+    """The body's `did` naming `step` (pai-choice's ask `<step>-<n>`), or None."""
+    ident = step_id(step)
+    found = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.at_us >= step.at_us
+             and m.payload.get("outcome") == "did" and names_step(m, ident)]
+    return found[0] if found else None
+
+
 def lean_then_look(messages, report):
-    """Scenes 6 and 7: the want's first two steps, a lean let through and done, then a look done.
-    Gives the leans, the looks, and when the look was done, or None when a step is missing."""
-    leans = own_impulses(messages, "company-lean")
-    if not report.check(bool(leans), "want", f"an `own` `company-lean` impulse on {' or '.join(OWN_TOPICS)}: {sorted(leans)}"):
+    """Scenes 6 and 7 (the Dec 22 design): company builds until the lamp wants it, then the stream leans, once, and the
+    body does it; then it looks, and the body does that. Gives the lean's step, the look's step and the look's `did`, or
+    None when one is missing."""
+    high = next((m for m in on(messages, "world/state") if (company(m) or 0) >= COMPANY_HIGH), None)
+    if not report.check(high is not None, "company-wanted", f"`world/state` says company {company(high):.2f} at n={high.n}"
+                        if high else f"`world/state` never says company at {COMPANY_HIGH} or more"):
         return None
-    report.check(len(leans) == 1, "one-lean", f"`company-lean` raised {len(leans)} time(s) ({sorted(leans)})")
-    lean = sorted(leans, key=lambda k: leans[k][0].at_us)[0]
-    first = leans[lean][0]
-    world = latest_before(messages, "world/state", first.at_us)
-    opening = reading(world)
-    report.check(opening in ("settled", "paused"), "lean-when-settled",
-                 f"`world/state`'s facts when the lean was raised (n={first.n}): {opening} (want settled or paused)")
-    goes = [m for m in on(messages, "policy/decisions")
-            if m.payload.get("impulse") == lean and m.payload.get("verdict") == "go"]
-    report.check(len(goes) == 1, "lean-let-through", f"`policy/decisions` go for the lean: {len(goes)} ({ns(goes)})")
-    lean_done = done(messages, lean)
-    if not report.check(lean_done is not None, "leaned", f"the lean was done at n={lean_done.n}" if lean_done
-                        else "no `did` names the lean (on `robot/outcome` or in `self.last[]`)"):
+    leans = body_steps(messages, "lean")
+    report.check(len(leans) == 1, "one-lean", f"steps with a lean: {len(leans)} ({ns(leans)})")
+    if not leans:
         return None
-    looks = {k: v for k, v in own_impulses(messages, "company-look").items() if v[0].at_us >= lean_done.at_us}
-    if not report.check(len(looks) == 1, "then-a-look", f"one `company-look` raised after the lean was done: {sorted(looks)}"):
+    lean = leans[0]
+    report.check(lean.at_us >= high.at_us, "lean-when-wanted", f"the lean's step came "
+                 f"{(lean.at_us - high.at_us) / 60e6:+.1f} min from company reaching {COMPANY_HIGH}")
+    lean_done = body_did(messages, lean)
+    if not report.check(lean_done is not None, "leaned", f"the body's `did` for the lean at n={lean_done.n}" if lean_done
+                        else "no `did` from the body names the lean's step"):
         return None
-    look = next(iter(looks))
-    look_done = done(messages, look)
-    if not report.check(look_done is not None, "looked", f"the look was done at n={look_done.n}" if look_done
-                        else "no `did` names the look"):
+    looks = body_steps(messages, "look", lean.at_us + 1)
+    if not report.check(bool(looks), "then-a-look", f"a step with a look after the lean at n={looks[0].n}" if looks
+                        else "no step looks after the lean"):
         return None
-    return leans, looks, look_done
+    look_done = body_did(messages, looks[0])
+    if not report.check(look_done is not None, "looked", f"the body's `did` for the look at n={look_done.n}" if look_done
+                        else "no `did` from the body names the look's step"):
+        return None
+    return lean, looks[0], look_done
 
 
 def scene_company_unanswered(messages, report, args, requests):
-    """Scene 6: a lean, then a look, nobody looks back, and it ends there."""
+    """Scene 6: a lean, then a look, nobody looks back, and it ends there: no line, no lean again."""
     got = lean_then_look(messages, report)
     if not got:
         return
-    leans, looks, look_done = got
+    lean, look, look_done = got
     until = look_done.at_us + LOOK_BACK_US
     met = [m for m in on(messages, "world/state") if look_done.at_us <= m.at_us <= until and looked_back(m)]
     report.check(not met, "nobody-looked-back",
                  "nobody near faced the lamp in the 8 s after the look" if not met
                  else f"someone looked back ({ns(met)}): the scene doesn't make the case")
-    ids = set(leans) | set(looks)
-    lines = own_impulses(messages, "company-line")
-    moments = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") in ids | set(lines)]
-    caused = {m.payload.get("id") for m in moments} | ids | set(lines)
-    # Any speaking: the voice's own, or a say an actor or a skill writes (`say.<skill>`).
-    spoken = [m for m in on(messages, "robot/outcome")
-              if m.payload.get("outcome") == "did" and says(m) and m.payload.get("cause") in caused]
-    report.check(not lines and not moments and not spoken, "no-line",
-                 "no `company-line`, no moment for the mind and nothing said" if not (lines or moments or spoken)
-                 else f"a line came: impulses {sorted(lines)}, decisions {ns(moments)}, spoken {ns(spoken)}")
-    later = [m for k in ids for m in (leans.get(k) or looks.get(k) or []) if m.at_us > until + RENEW_GRACE_US]
-    report.check(not later, "ends-there", "no impulse of the want stands after the look went unanswered" if not later
-                 else f"the want was still raised after it ended ({ns(later)})")
+    talks = talk_steps(messages, lean.at_us)
+    moments = [m for m in on(messages, "mind/decision") if m.at_us >= lean.at_us and m.payload.get("said")]
+    spoken = [m for m, _ in spoken_after(messages, lean.at_us)]
+    report.check(not talks and not moments and not spoken, "no-line",
+                 "no talk step, no words from the mind and nothing said" if not (talks or moments or spoken)
+                 else f"a line came: talk steps {ns(talks)}, decisions {ns(moments)}, spoken {ns(spoken)}")
     last = messages[-1].at_us if messages else 0
     report.check(last - until >= RESTS_SHOWN_US, "rests",
-                 f"the recording goes on {(last - until) / 60e6:.0f} min after the want ended with no lean again"
+                 f"the recording goes on {(last - until) / 60e6:.0f} min after the look with no lean again"
                  f" (at least {RESTS_SHOWN_US // 60_000_000} min, so one lean shows the rest)")
 
 
 def scene_company_answered(messages, report, args, requests):
-    """Scene 7: a lean, then a look, the person looks back, and the mind words one line, said once."""
+    """Scene 7: a lean, then a look, the person looks back, and the stream asks for one line: `pai-mind` words it and the
+    voice says it once. No lean again after."""
     got = lean_then_look(messages, report)
     if not got:
         return
-    leans, looks, look_done = got
+    lean, look, look_done = got
     until = look_done.at_us + LOOK_BACK_US
     met = [m for m in on(messages, "world/state") if look_done.at_us <= m.at_us <= until and looked_back(m)]
     report.check(bool(met), "looked-back",
                  f"someone near faced the lamp in the 8 s after the look ({ns(met)})" if met
                  else "nobody near faced the lamp in the 8 s after the look: the scene doesn't make the case")
-    lines = {k: v for k, v in own_impulses(messages, "company-line").items() if v[0].at_us >= look_done.at_us}
-    if not report.check(len(lines) == 1, "one-line", f"one `company-line` raised after the look was done: {sorted(lines)}"):
+    talks = talk_steps(messages, look.at_us + 1)
+    if not report.check(len(talks) == 1, "one-line-step", f"steps with a talk after the look: {len(talks)} ({ns(talks)})"):
         return
-    line = next(iter(lines))
-    first = lines[line][0]
-    report.check(first.at_us <= until + RENEW_GRACE_US, "line-when-met",
-                 f"the line was raised {(first.at_us - look_done.at_us) / 1e6:.1f} s after the look was done"
-                 f" (within the {LOOK_BACK_US // 1_000_000} s wait)")
-    raised = next(i for i in first.payload.get("impulses") or [] if i.get("id") == line)
-    report.check(raised.get("words") is True, "line-has-words", f"the line's impulse says `words: {raised.get('words')}`")
-    goes = [m for m in on(messages, "policy/decisions")
-            if m.payload.get("impulse") == line and m.payload.get("verdict") == "go"]
-    report.check(len(goes) == 1, "line-let-through", f"`policy/decisions` go for the line: {len(goes)} ({ns(goes)})")
-    report.check(bool(goes) and all(m.payload.get("to") == "mind" for m in goes), "line-to-the-mind",
-                 f"the go is to {[m.payload.get('to') for m in goes]} (want mind: an own line has no plain way)")
-    moments = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == line]
-    report.check(len(moments) == 1, "one-moment", f"`mind/decision` for the line: {len(moments)} ({ns(moments)})")
-    caused = [m for m in on(messages, "robot/outcome")
-              if m.payload.get("outcome") == "did" and says(m)
-              and m.payload.get("cause") in {line} | {d.payload.get("id") for d in moments}]
-    report.check(len(sayings(messages, caused)) == 1, "said-once",
-                 f"sayings caused by the line: {len(sayings(messages, caused))}, in `did` speaking outcomes {ns(caused)}")
-    if caused:
-        after = [m for m in lines[line] if m.at_us > caused[0].at_us + RENEW_GRACE_US]
-        report.check(not after, "not-kept-after", "the line stopped once it was said" if not after
-                     else f"still renewed after it was said ({ns(after)})")
-        again = [k for k, v in leans.items() if v[0].at_us > caused[0].at_us]
-        report.check(not again, "rests-after-the-line", "no lean again after the line" if not again
-                     else f"a lean again after the line: {sorted(again)}")
-        last = messages[-1].at_us if messages else 0
-        report.check(last - caused[0].at_us >= RESTS_SHOWN_US, "rests",
-                     f"the recording goes on {(last - caused[0].at_us) / 60e6:.0f} min after the line"
-                     f" (at least {RESTS_SHOWN_US // 60_000_000} min, so no lean again shows the rest)")
+    line = talks[0]
+    talk_worded(messages, report, line, args.speed, requests)
+    spoken = spoken_after(messages, line.at_us)
+    begins = {began for _, began in spoken}
+    report.check(len(begins) == 1 and None not in begins, "said-once",
+                 f"times the lamp spoke after the line's step: {len(begins)} ({ns([m for m, _ in spoken])})")
+    again = body_steps(messages, "lean", line.at_us)
+    report.check(not again, "rests-after-the-line", "no lean again after the line" if not again
+                 else f"a lean again after the line ({ns(again)})")
+    last = messages[-1].at_us if messages else 0
+    report.check(last - line.at_us >= RESTS_SHOWN_US, "rests",
+                 f"the recording goes on {(last - line.at_us) / 60e6:.0f} min after the line"
+                 f" (at least {RESTS_SHOWN_US // 60_000_000} min)")
 
 
 # Scene 11's yes, as `task.scene` says it ("Yes, go ahead."): only that whole line is the person's
 # consent, so "Do not go ahead." and "Should I go ahead?" are none.
 TASK_YES = "yes, go ahead"
-
 
 def whole_line(text):
     """A line as said, to compare whole: lowercase, spaces collapsed, its end's `.`, `!` and `,`

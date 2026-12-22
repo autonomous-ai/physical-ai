@@ -89,21 +89,21 @@ The person leaves, comes back 38 s later and sits, and 12 s after that talks to 
 
 ### 6. A lean nobody answers ends there: `company-unanswered`
 
-The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The person sits and works, turned from the lamp, and never talks. Company builds over three waking hours with no talk. Then the lamp leans, then looks, and nobody looks back, so it ends there. The scene is `crates/sim/scenes/company-unanswered.scene`: 3 h 45 min of desk, played fast. Company starts at nothing when pai-mood starts and reaches 0.75 after three hours, so the want ends a little after 3:00, leaving about 44 min to show the rest. Company builds only while the lamp is awake, so the clock is made at a waking hour (`pai-sim scene-clock DIR --at 10:00`, step 0).
+The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)), on the Dec 22 design: `pai-mood` counts the need and says it in `mood/state`, `world/state` carries it as `self.needs`, and the stream reads it in its picture of now. The lean, the look and any line are the stream's own steps, not impulses (#12383). The person sits and works, turned from the lamp, and never talks. Company builds over three waking hours with no talk. Then the stream leans, then looks, nobody looks back, and it ends there. The scene is `crates/sim/scenes/company-unanswered.scene`: 3 h 45 min of desk, played at ten times. Company starts at nothing when pai-mood starts and reaches 0.75 after three hours, leaving about 44 min to show the rest. Company builds only while the lamp is awake, so the clock is made at a waking hour (`pai-sim scene-clock DIR --at 10:00`, step 0).
+
+The stream is scripted (`company-unanswered.thought.json`): its first step whose picture says company at 0.75 leans, its first at 0.76 looks, and every other step is quiet. So the scene shows that the need reaches the stream and that its lean and look reach the body, not that a real model picks the moment. Desk trial 3 tests the model's own choice.
 
 | Check | What must hold |
 |---|---|
-| `want` | An `own` impulse `company-lean` on `mood/impulses` (or `skills/impulses`). |
-| `one-lean` | Exactly one lean in the whole recording: after an unanswered look it rests 2 h. |
-| `lean-when-settled` | `world/state`'s facts when the lean was raised: someone is here, and nobody is talking, or their line is pausing. |
-| `lean-let-through` | Exactly one `go` for the lean on `policy/decisions`. |
-| `leaned` | A `did` names the lean (`ask` or `cause`), on `robot/outcome` or in `self.last[]`. |
-| `then-a-look` | One `company-look` raised after the lean was done. |
-| `looked` | A `did` names the look. |
+| `company-wanted` | `world/state` says `self.needs.company` at 0.75 or more. |
+| `one-lean` | Exactly one step with a `body` action `lean` in the whole recording. |
+| `lean-when-wanted` | The lean's step came after company reached 0.75. |
+| `leaned` | The body's `did` names the lean's step (pai-choice's ask `<step>-<n>`). |
+| `then-a-look` | A step with a `body` action `look` after the lean. |
+| `looked` | The body's `did` names the look's step. |
 | `nobody-looked-back` | Nobody near faced the lamp in the 8 s after the look. If someone did, the scene didn't make the case, and that is a failure of the scene. |
-| `no-line` | No `company-line` impulse, no `mind/decision` caused by any of the want's impulses, and nothing said that they caused: the voice's own outcome, or any `say` an actor or a skill writes (`say.<skill>`). |
-| `ends-there` | No impulse of the want is raised more than 2 s after the 8 s wait. |
-| `rests` | The recording goes on at least 30 min after the want ended, so `one-lean` shows the rest. |
+| `no-line` | No step with a talk after the lean, no `mind/decision` with words, and nothing said. |
+| `rests` | The recording goes on at least 30 min after the look, so `one-lean` shows the rest. |
 
 ## Beyond the six: rules the audit found untested
 
@@ -111,21 +111,16 @@ The six scenes are the first loop's bar. These scenes test rules of the contract
 
 ### 7. A lean the person answers: `company-answered`
 
-The audit's C5: decision 4's other branch, "one line only once the look is met" ([mood.md](mood.md), step 4). The person sits and works facing the lamp, near, and never talks. Facing feeds no need; only a talk with the lamp meets company. So company builds as in scene 6, and when the look is done the person is already looking back. The scene is `crates/sim/scenes/company-answered.scene`: 3 h 45 min of desk, played fast. Like scene 6, it needs a waking hour: on a night clock `pai-mood` sleeps and company stays at 0, so make the clock with `pai-sim scene-clock DIR --at 10:00` (#11991).
+The audit's C5: decision 4's other branch, "one line only once the look is met" ([mood.md](mood.md), step 4). The person sits and works facing the lamp, near, and never talks. Facing feeds no need; only a talk with the lamp meets company. So company builds as in scene 6, and when the look is done the person is already looking back. The stream's next step asks for one line (`company-answered.thought.json`: its first step at 0.77), `pai-mind` words it, and the voice says it once. The scene is `crates/sim/scenes/company-answered.scene`: 3 h 45 min of desk, played at ten times, on a waking clock like scene 6 (`--at 10:00`; on a night clock `pai-mood` sleeps and company stays at 0, #11991).
 
 | Check | What must hold |
 |---|---|
-| `want` … `looked` | As scene 6: one lean, raised when settled or paused, let through once and done, then one look done. |
+| `company-wanted` … `looked` | As scene 6: company wanted, one lean after it, done by the body, then a look done. |
 | `looked-back` | Someone near faced the lamp in the 8 s after the look. If nobody did, the scene didn't make the case. |
-| `one-line` | Exactly one `company-line` raised after the look was done. |
-| `line-when-met` | It was raised within the 8 s wait (and its 2 s grace). |
-| `line-has-words` | Its impulse says `words: true`. |
-| `line-let-through` | Exactly one `go` for it on `policy/decisions`. |
-| `line-to-the-mind` | The go is `to: mind`: an `own` line has no plain way, so only the mind words it. |
-| `one-moment` | Exactly one `mind/decision` whose `cause_id` is the line (contract 0.10: one decision for each moment). |
-| `said-once` | Exactly one `did` speaking outcome caused by the line or its decision. |
-| `not-kept-after` | The line isn't renewed more than 2 s after it was said. |
-| `rests-after-the-line` | No lean is raised again after the line: it rests 3 h. |
+| `one-line-step` | Exactly one step with a talk after the look. |
+| `talk-asked`, `talk-worded`, `talk-spoken`, `talk-to-the-talker` | The talk is worded by `pai-mind` (a `mind/decision` soon after the step, its model asked with the talk) and spoken. |
+| `said-once` | The lamp speaks once after the line's step. |
+| `rests-after-the-line` | No step leans again after the line. |
 | `rests` | The recording goes on at least 30 min after the line, so `rests-after-the-line` shows the rest. |
 
 ### 8. A hello to a lamp asleep: `hello-asleep`
