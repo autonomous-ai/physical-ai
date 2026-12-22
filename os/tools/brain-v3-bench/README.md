@@ -322,7 +322,7 @@ Item 22 on #11876: after each switch, twelve played scenes on the main test lamp
   - a follow-up with no name, played at once after that answer, inside the 20 s window;
   - a line with no name, played 5 s after that window closes: heard, not answered;
   - a look;
-  - a light change;
+  - a light change that can happen: the check reads `light/state` first, and when the light is already orange (the warmest) it asks "a little cooler" instead of "warmer" (Mood (Dec 22), #12464). After every scene it asks the light back as it was, outside any scene's window and not judged;
   - the posture;
   - a sum;
   - "stop": a long story, then "Stop." 3 s into its speech, timed from this Mac by `voice/state`. The story stops within 2 s. After a quiet, one short line of up to 2.5 s may follow, as the lamp does today (the PM's 02:34 on #11876); its length is kept as `reply_ms`. A line run straight on from the cut can't be told from an answer that never stopped by `voice/state` alone, so it counts against the 2 s;
