@@ -179,9 +179,18 @@ pub fn dropped_outcome(
     }
 }
 
+/// Whether a run `skill`'s trigger made still starts by itself once the stream picks when
+/// a skill runs (the Dec 22 design): a warning (Smoky air), which nobody's moment may hold
+/// back, and a reminder the person set, said when it's due. Every other trigger starts
+/// nothing: the stream asks by `skills/run`.
+pub fn keeps_own_clock(skill: &str) -> bool {
+    skill == REMINDERS || direct(skill).is_some_and(|direct| direct.warning)
+}
+
 /// Whether `skill`'s impulse has a shape of its own (Reminders, Welcome
-/// back, Music sway, the seen reactions): `skills/run` never runs it by
-/// name, only as its impulse. Every other skill that starts something by
+/// back, Music sway, the seen reactions). Once the stream picks when a skill
+/// runs, none is raised in the program, and `skills/run` runs each by name
+/// but Reminders ([`keeps_own_clock`]). Every other skill that starts something by
 /// itself raises one too, shaped by [`speech`].
 pub fn raises(skill: &str) -> bool {
     skill == REMINDERS || skill == WELCOME_BACK || skill == MUSIC_SWAY || seen_of(skill).is_some()

@@ -8825,6 +8825,18 @@ agent; nghiên cứu dài hoặc viết tài liệu vẫn là task. Không có q
 đọc của kỹ năng không bao giờ làm. Bản tin mỗi sáng chưa được làm: kỹ năng
 hẹn giờ nói lời cố định, còn câu hỏi cho Grok cần mô hình.
 
+## Dòng suy nghĩ chọn lúc một kỹ năng chạy (thiết kế 22/12, contract 0.36)
+
+Phần này thay cho các xung lực bên dưới trong chương trình. Kỹ năng giữ **cách làm** của nó (các bước, ánh sáng, lời nói và hàm). **Lúc nào** nó chạy là việc của dòng suy nghĩ (`pai-thought`): một hành động loại `skill` đến `pai-skills` dưới dạng `skills/run {skill, impulse: null, args}`, qua `pai-choice`.
+
+- **Điều kiện kích hoạt không khởi động gì.** Engine vẫn nhận ra điều kiện đúng (watch, `while`, dòng sự kiện), nhưng trong chương trình lần chạy nó tạo ra không được thực hiện: sự kiện kết thúc `Done`, `not made: the stream picks when a skill runs`, và lần chạy được **đề nghị**: giữ lại, mỗi kỹ năng một lần mới nhất. Không có gì được nêu trên `skills/impulses`.
+- **Ba việc giữ đồng hồ riêng**, vì không khoảnh khắc của ai quyết định chúng (`impulses::keeps_own_clock`): Smoky air (cảnh báo, gate không bao giờ giữ lại), lời nhắc người dùng đặt (nói khi Schedule báo đến hạn, bằng lời của chính nó, `gate/hold` cân nhắc lúc bắt đầu), và giấc ngủ đêm của đèn (không hỏi ai).
+- **`skills/run` chạy mọi kỹ năng theo tên**, trừ Reminders (từ chối `gone`). Khi khoảnh khắc của lần chạy được đề nghị còn đúng, `skills/run` chạy nó với chi tiết của khoảnh khắc đó (`Engine::still`) nếu `args.on` nêu đúng bước của nó hoặc không nêu gì. Ngoài ra `args.on` chọn bước nào cho kỹ năng có nhiều bước, theo tên điều kiện kích hoạt; tên không có thì bị từ chối `not_runnable`. Cooldown, giới hạn `[stop]` và `while` của kỹ năng không từ chối lần chạy được yêu cầu. Ánh sáng giữ tới khi khoảnh khắc kết thúc (Light out, Not feeling well) chạy khi được yêu cầu trong lúc khoảnh khắc đó còn đúng, và kết thúc cùng nó; yêu cầu vào lúc khác thì bị từ chối.
+- **`skills/brief {skill: "", all: true}`** trả danh sách cho phần mở đầu của dòng suy nghĩ: mỗi kỹ năng đang bật (bỏ Reminders), việc nó làm trong một dòng (mô tả, nếu không có thì brief, tối đa 300 byte) và, với kỹ năng nhiều bước, tên các bước (`pai_msgs::SkillListed`). `pai-thought.service` (root) được phép hỏi, như `pai-mind.service`.
+- Runner của test không có phần xung lực của chương trình thì chạy mọi lần chạy như trước.
+
+Test: `cargo test -p pai-skills --test it impulses::` và `--bin pai-skills a_direct_acts_own_trigger_starts_nothing_once_the_stream_picks_when`.
+
 ## Brain v3: xung lực (Reminders, Welcome back, Music sway và bốn phản ứng khi thấy)
 
 Reminders, Welcome back, Music sway và bốn phản ứng khi thấy (Seen drink, eat, tired, celebrate) không còn tự chạy khi điều kiện kích hoạt của chúng đúng. Lần chạy được giữ lại, và một xung lực được nêu thay vào đó trên `skills/impulses` (`pai_msgs/Impulses`; `impulses.rs`). Bộ chọn, `pai-choice`, cho nó đi vào lúc thích hợp (`skills/run`), giữ lại hoặc bỏ đi. Mọi lần chạy khác do điều kiện kích hoạt của một kỹ năng tự khởi động cũng vậy (Sit back, Posture, Stand up, Stretch break, các lời nhắc về không khí, Feelings, Head pat, Task news, Onboarding, các kỹ năng buổi sáng), trừ bốn kỹ năng dưới đây hỏi thẳng bộ phận thực hiện: không gì kỹ năng tự khởi động được làm mà chưa được cân nhắc. Trên chủ đề chỉ có id, tên, con số và trạng thái, không có lời nào.

@@ -820,7 +820,9 @@ skills".)
   an impulse on `skills/impulses` in place of running, and the choice
   (`pai-choice`, [choice.md](choice.md)) decides the moment: go, wait or
   dropped, on `policy/decisions`. A go comes back on `skills/run`, and only
-  then does the run start (below, "Brain v3: impulses"). With no
+  then does the run start (below, "Brain v3: impulses"). From the Dec 22
+  design, the program raises none: a trigger starts nothing, and the stream
+  asks by `skills/run` (below, "The stream picks when a skill runs"). With no
   `skills/impulses` to raise it on, the run is not done
   (`pai-skills: skill:NAME: not done: no skills/impulses to raise it on`).
   A tool's run is asked for by a person and is never weighed. Four never
@@ -11050,6 +11052,18 @@ where it goes:
 Built-in gestures (the nod on "yes") use the same move and expression
 library as skills.
 
+## The stream picks when a skill runs (the Dec 22 design, contract 0.36)
+
+This supersedes the impulses below in the program. A skill keeps its **how** (its steps, lights, words and function). **When** it runs is the stream's (`pai-thought`, #12374): an action of kind `skill` reaches `pai-skills` as `skills/run {skill, impulse: null, args}`, through `pai-choice`.
+
+- **A trigger starts nothing.** The engine still notices a trigger hold (its watch, its `while`, its event line), but in the program the run it makes is not made: its events end `Done`, `not made: the stream picks when a skill runs`, and the run is **offered**: kept, the newest per skill. Nothing is raised on `skills/impulses`.
+- **Three keep their own clock**, because nobody's moment decides them (`impulses::keeps_own_clock`): Smoky air (a warning, which the gate never holds), a reminder the person set (said when Schedule says it's due, in its own words, `gate/hold` weighing it at its start), and the lamp's own night sleep (asked of nobody).
+- **`skills/run` runs any skill by name** but Reminders (refused `gone`). While an offered run's moment still holds, `skills/run` runs it with the moment's details (`Engine::still`) when `args.on` names its step or nothing. Otherwise `args.on` names which of its steps for a skill with several, by its trigger's name; an unknown name is refused `not_runnable`. A skill's own cooldowns, `[stop]` caps and `while`s refuse nothing asked. A light held until its moment ends (Light out, Not feeling well) runs when asked while its trigger's moment holds, and ends with it; asked at any other time it is refused.
+- **`skills/brief {skill: "", all: true}`** gives the stream's list for its opening: each skill on and not turned off (Reminders left out), what it does in one line (its description, else its brief, at most 300 bytes) and, for one with several steps, their names (`pai_msgs::SkillListed`). `pai-thought.service` (root) may ask it, as `pai-mind.service` does.
+- A test's runner without the program's impulse side runs every run as before.
+
+Tests: `cargo test -p pai-skills --test it impulses::` (`a_skill_runs_only_when_asked_and_its_step_by_name`, `a_due_reminder_is_said_when_due_and_raises_no_impulse`, the list) and `--bin pai-skills a_direct_acts_own_trigger_starts_nothing_once_the_stream_picks_when`.
+
 ## Brain v3: impulses (Reminders, Welcome back, Music sway and the four seen reactions)
 
 Reminders and Welcome back no longer run when their triggers hold: their run is kept and an impulse is raised in its place on `skills/impulses` (`pai_msgs/Impulses`, kept, renewed each second while any is raised, one empty set when the last goes; `impulses.rs`), and the choice, `pai-choice`, lets it through (`docs/choice.md`). So does every other run a skill's trigger starts by itself (Sit back, Posture, Stand up, Stretch break, the air nudges, Feelings, Head pat, Task news, Onboarding, the morning skills), except the four below that ask their actor directly. No flag.
@@ -11065,7 +11079,7 @@ Reminders and Welcome back no longer run when their triggers hold: their run is 
 - The hello goes once an hour to each person, kept here by the memory's id for the face at the lamp (never on a topic). Every face the memory doesn't know shares one person (`SOMEONE`, as the old gate had it), so a stranger's hello goes once an hour too, never at every arrival. Words said for one of these impulses, the voice's or the mind's (`robot/outcome`, and `mind/decision` for the mind's moment), let it go.
 - Each run it lets through ends with a `robot/outcome`: the ask's id, its cause, `who: skills`, `what: say` when the run had a say (`did` only when spoken; a say that ended with no outcome is `failed`, `unsaid`), and ends the impulse it said.
 
-Tests: `cargo test -p pai-skills --lib impulses`, `--bin pai-skills a_refused_skills_run_ask_ends_dropped_under_its_own_id` (a refused ask's one outcome), and `--test it impulses::` (the program with the shipped Reminders skill: raised, renewed, nothing said by itself, then `skills/run`'s go said once through the voice's own reminder, its outcome, the impulse let go).
+Tests: `cargo test -p pai-skills --lib impulses`, `--bin pai-skills a_refused_skills_run_ask_ends_dropped_under_its_own_id` (a refused ask's one outcome), and `--test it impulses::` (since the Dec 22 design: a due reminder said once by itself with no impulse; a skill run only when asked, its step by name; the stream's list).
 
 **On a scene's clock** (`--clock-file FILE --clock-boot-id ID`, the virtual lamp's `pai-sim scene-clock`; `docs/brain-v3-contract.md`, "On a scene's clock"): the program's own clock (`clock.rs`) is that file's, so a trigger's `for`, `absent_for` and `wait` count the scene's time, and its topics take the scene's messages as this boot's. `skills/impulses` and every `robot/outcome` the program says (a run `skills/run` let through, told once by the impulse side, and the shared teller's for every other run and held act, `robot_outcome::start_on_bus_clock`) are stamped on the scene's clock and boot, and an impulse's `until_us` is counted from the scene's now. The freshness of what others said (`voice/state` within 3 s) and the time of day (quiet hours, daily windows, a watch's minute, a read's day) are read on the scene's wall clock (`clock::wall_ms`), since its publishers stamp theirs on it. `skills/run` itself stays on the host's clock, as caller and server, and so do a light's claim (`--boot-id`, which is the claim's boot, not the scene's) and the socket timeouts. The two flags go together; on a lamp there is no file and nothing changes. The program test `impulses::on_a_scene_clock_the_impulse_and_its_outcome_are_the_scenes_and_the_ask_the_hosts` plays a scene five minutes behind the host's clock and checks every `robot/outcome` the run gives, until a quiet second; `pai-ipc`'s `tests/robot_outcome_clock.rs` checks the shared teller on a bus's clock.
 

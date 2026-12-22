@@ -2205,6 +2205,10 @@ struct ImpulseSide {
     /// impulse.
     minds: Subscriber,
     decided: HashMap<String, String>,
+    /// The newest run each skill's own trigger made, by skill: offered to the stream, never
+    /// started by itself ([`dispatch`]). `skills/run` runs it while its moment still holds,
+    /// with the moment's details ([`Engine::still`]), when the ask names its step or none.
+    offered: HashMap<String, Run>,
 }
 
 impl ImpulseSide {
@@ -2283,6 +2287,7 @@ impl ImpulseSide {
             heard: bus.subscribe(ROBOT_OUTCOME, "skills_impulses")?,
             minds: bus.subscribe("mind/decision", "skills_impulses")?,
             decided: HashMap::new(),
+            offered: HashMap::new(),
         })
     }
 
@@ -2542,11 +2547,27 @@ impl ImpulseSide {
         let Some(skill) = body["skill"].as_str() else {
             return refuse("no_skill");
         };
-        if pai_skills::impulses::raises(skill) {
+        // A reminder is said when Schedule says it's due, never on another part's word.
+        if skill == pai_skills::impulses::REMINDERS {
             return refuse("gone");
         }
         let now_us = clock::now_us();
-        let (mut run, by_function) = match made_for(engine, skill, id, &body["args"], now_us) {
+        // The run its own trigger offered, while its moment still holds, with the moment's
+        // details: when the ask names that step (`args.on`), or none.
+        let on = body["args"]["on"].as_str();
+        let offered = self
+            .offered
+            .get(skill)
+            .filter(|run| on.is_none_or(|on| step_of(engine, run) == Some(on)))
+            .and_then(|run| engine.still(run, now_us));
+        let made = match offered {
+            Some(calls) if !calls.is_empty() => {
+                self.offered.remove(skill);
+                Ok((Run::made(skill, Vec::new(), calls), false))
+            }
+            _ => made_for(engine, skill, id, &body["args"], now_us),
+        };
+        let (mut run, by_function) = match made {
             Ok(made) => made,
             Err(why) => {
                 eprintln!("pai-skills: skill:{skill}: not run for skills/run: {why}");
@@ -2802,18 +2823,102 @@ fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json:
     let ask: pai_msgs::SkillsBriefRequest =
         serde_json::from_value(body.clone()).map_err(|_| "bad_request".to_owned())?;
     ask.check().map_err(|_| "bad_request".to_owned())?;
-    let reply = pai_msgs::SkillsBriefReply {
-        brief: engine.brief(&ask.skill).map(str::to_owned),
+    let reply = if ask.all {
+        pai_msgs::SkillsBriefReply {
+            brief: None,
+            skills: listed(engine),
+        }
+    } else {
+        pai_msgs::SkillsBriefReply {
+            brief: engine.brief(&ask.skill).map(str::to_owned),
+            skills: Vec::new(),
+        }
     };
     reply.check().map_err(|_| "bad_brief".to_owned())?;
     serde_json::to_value(reply).map_err(|_| "bad_brief".to_owned())
 }
 
-/// Who may ask `skills/brief`: the mind (its unit runs as root, #11810);
-/// off Linux or in the virtual lamp's container, pai-skills' own user too,
-/// as `skills/run` takes it.
+/// The name of the step (its trigger's) `run` was made on, if it has one.
+fn step_of<'a>(engine: &'a Engine, run: &Run) -> Option<&'a str> {
+    let (index, _) = run.from.as_ref()?;
+    engine
+        .skills()
+        .iter()
+        .find(|skill| skill.name == run.skill)?
+        .triggers
+        .get(*index)?
+        .name
+        .as_deref()
+}
+
+/// The stream's list (contract 0.36, `all`): every skill its owner hasn't
+/// turned off, what it does (its `SKILL.md` description, else its brief) in
+/// one line, and its steps by name when it has several, for `args.on`.
+fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
+    let mut list = Vec::new();
+    // A reminder is said when Schedule says it's due, never asked (`skills/run` refuses it).
+    for skill in engine
+        .skills()
+        .iter()
+        .filter(|skill| skill.enabled && skill.name != pai_skills::impulses::REMINDERS)
+    {
+        let does =
+            one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
+        let Some(does) = does else { continue };
+        let mut on: Vec<String> = Vec::new();
+        if skill.triggers.len() > 1 {
+            for name in skill
+                .triggers
+                .iter()
+                .filter_map(|trigger| trigger.name.as_ref())
+            {
+                if !on.contains(name) {
+                    on.push(name.clone());
+                }
+            }
+        }
+        let listed = pai_msgs::SkillListed {
+            skill: skill.name.clone(),
+            does,
+            on,
+        };
+        // One the contract refuses (a name not in its shape) is left out, not the whole list.
+        if listed.check().is_ok() {
+            list.push(listed);
+        }
+    }
+    list
+}
+
+/// `text` as one line of at most [`pai_msgs::SkillsBriefReply::BRIEF_MOST`] bytes, cut at a
+/// word with an ellipsis when longer; none when blank.
+fn one_line(text: &str) -> Option<String> {
+    let most = pai_msgs::SkillsBriefReply::BRIEF_MOST;
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.is_empty() {
+        return None;
+    }
+    if line.len() <= most {
+        return Some(line);
+    }
+    let room = most - "…".len();
+    let mut cut = room;
+    while !line.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    let head = &line[..cut];
+    let head = head.rsplit_once(' ').map_or(head, |(words, _)| words);
+    Some(format!("{head}…"))
+}
+
+/// Who may ask `skills/brief`: the mind (its unit runs as root, #11810) and the stream
+/// (`pai-thought`, for its opening's list); off Linux or in the virtual lamp's container,
+/// pai-skills' own user too, as `skills/run` takes it.
 fn skills_brief_callers() -> Vec<pai_bus::Writer> {
-    pai_skills::with_own_user(vec![pai_bus::Writer::new("pai-mind.service", "root")])
+    pai_skills::with_own_user(vec![
+        pai_bus::Writer::new("pai-mind.service", "root"),
+        pai_bus::Writer::new("pai-thought.service", "root"),
+    ])
 }
 
 /// What `tool_call` refuses before a call is a run, for a run `skills/run` makes: a skill that
@@ -2874,7 +2979,10 @@ fn made_for(
         Some(function) => engine
             .tool_with_requested_audio(&function, args, now_us, false)
             .map(|run| (run, true)),
-        None => engine.run_now(skill, now_us).map(|run| (run, false)),
+        // `args.on` names which of its steps, for a skill with several (contract 0.36).
+        None => engine
+            .run_now_on(skill, args["on"].as_str(), now_us)
+            .map(|run| (run, false)),
     }
 }
 
@@ -2903,15 +3011,6 @@ fn start_tag() -> String {
         format!("{ms:x}-{:x}", std::process::id())
     })
     .clone()
-}
-
-/// A run of a skill that raises impulses, from [`dispatch`].
-fn raise_impulse(run: Run) {
-    IMPULSES.with(|slot| {
-        if let Some(side) = slot.borrow_mut().as_mut() {
-            side.pending.push(run);
-        }
-    });
 }
 
 /// The impulses' turn of the loop: raise what came, let go what passed,
@@ -3106,8 +3205,36 @@ fn observe(
 }
 
 fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
+    // The Dec 22 design: in the program, the stream (`pai-thought`) picks when a skill runs,
+    // by `skills/run`. A skill's own trigger starts nothing but what keeps its own clock
+    // ([`pai_skills::impulses::keeps_own_clock`]: a warning, a reminder the person set) and the
+    // lamp's own sleep, which is asked of nobody (`ask` none). A test's runner without the
+    // program's side runs every skill as before.
+    let stream_picks = IMPULSES.with(|side| side.borrow().is_some());
     for mut run in made {
         publish_events(&mut run, out);
+        if stream_picks
+            && run.from.is_some()
+            && (run.ask.is_some() || pai_skills::impulses::direct(&run.skill).is_some())
+            && !pai_skills::impulses::keeps_own_clock(&run.skill)
+        {
+            publish(
+                out,
+                SkillEvent {
+                    skill: run.skill.clone(),
+                    stage: SkillStage::Done,
+                    why: "not made: the stream picks when a skill runs".into(),
+                    allowed: None,
+                },
+            );
+            // Offered: `skills/run` runs it while its moment holds (`ImpulseSide::offered`).
+            IMPULSES.with(|slot| {
+                if let Some(side) = slot.borrow_mut().as_mut() {
+                    side.offered.insert(run.skill.clone(), run);
+                }
+            });
+            continue;
+        }
         // Brain v3 (contract 0.7): the four that ask their actor directly
         // run as before, with their own id, unless `gate/hold` holds them.
         // Nobody weighs them, so their question goes.
@@ -3129,8 +3256,11 @@ fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runne
         // question) is raised as an impulse in place of running: the choice
         // (pai-choice) lets it through at a good moment, or not.
         if run.ask.is_some() && run.from.is_some() {
-            if IMPULSES.with(|side| side.borrow().is_some()) {
-                raise_impulse(run);
+            if stream_picks {
+                // A due reminder the person set: said in its own words when Schedule says it's
+                // due, as its plain way was, `gate/hold` weighing it at its start.
+                run.ask = None;
+                handle(run, runs, out, runner);
             } else {
                 // No impulses, no choice to weigh it: nothing the lamp
                 // starts by itself is done unweighed.
@@ -12541,11 +12671,11 @@ mod tests {
         );
     }
 
-    /// A direct act the gate holds at its start (#11902's one rule, in
-    /// `start()`) is told once, `dropped`, `held`, `by` the gate, under its
-    /// own id as ask and cause, and leaves no ask open.
+    /// A direct act's own trigger (Light out's) starts nothing in the program once the stream
+    /// picks when a skill runs (the Dec 22 design): no actor is asked, its events say why, and
+    /// no ask is left open. Only a warning, which the gate never holds, still starts itself.
     #[test]
-    fn a_direct_act_the_gate_holds_is_told_once_under_its_own_id() {
+    fn a_direct_acts_own_trigger_starts_nothing_once_the_stream_picks_when() {
         let dir = tempfile::Builder::new()
             .prefix("dh")
             .tempdir_in("/tmp")
@@ -12586,43 +12716,31 @@ mod tests {
         };
         IMPULSES
             .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
-        pai_skills::gate::start(&bus);
-        let mut hold = bus
-            .publisher_declared(
-                pai_msgs::GateHold::TOPIC,
-                &pai_msgs::GateHold::declaration(),
-                "gate",
-            )
-            .unwrap();
-        hold.publish_json(
-            pai_ipc::monotonic_us(),
-            &pai_msgs::GateHold {
-                scopes: vec!["own".into()],
-                why: Some("asleep".into()),
-            },
-        )
-        .unwrap();
         let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
             .unwrap();
         let mut runs = Runs::default();
-        // One step, so the run reaches its start, where the gate is read.
+        // Light out's own trigger made a run: in the program, the stream (`skills/run`) picks
+        // when a skill runs, so it is not made, and its events say why.
         let mut run = pai_skills::Run::made("light-out", vec![], vec![Call::Gesture("nod".into())]);
         run.from = Some((0, None));
         dispatch(vec![run], &mut runs, &mut out, &runner);
-        let mut told = Vec::new();
-        while let Some(message) = outcomes.recv(Duration::from_millis(300)).unwrap() {
-            told.push(serde_json::from_slice::<serde_json::Value>(&message.payload).unwrap());
+        assert!(
+            outcomes.recv(Duration::from_millis(300)).unwrap().is_none(),
+            "nothing was asked of an actor"
+        );
+        let mut whys = Vec::new();
+        while let Some(message) = events.recv(Duration::from_millis(100)).unwrap() {
+            let event = serde_json::from_slice::<serde_json::Value>(&message.payload).unwrap();
+            whys.push(event["why"].as_str().unwrap_or_default().to_owned());
         }
-        assert_eq!(told.len(), 1, "{told:?}");
-        let id = told[0]["ask"].as_str().unwrap();
-        assert!(id.starts_with("light-out-"), "{id}");
-        assert_eq!(told[0]["cause"], id);
-        assert_eq!(told[0]["outcome"], "dropped");
-        assert_eq!(told[0]["why"], pai_skills::gate::HELD);
-        assert_eq!(told[0]["by"], pai_skills::gate::BY);
-        assert_eq!(told[0]["what"], "light");
+        assert!(
+            whys.iter()
+                .any(|why| why == "not made: the stream picks when a skill runs"),
+            "{whys:?}"
+        );
         IMPULSES.with(|slot| {
             let slot = slot.borrow();
             let side = slot.as_ref().unwrap();
