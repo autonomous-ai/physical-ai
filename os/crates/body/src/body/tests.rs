@@ -4530,6 +4530,7 @@ fn gesture_run_full(
                 present: false,
                 someone: None,
                 quiet: false,
+                heard: false,
             }
         },
         |glimpse| {
@@ -4666,6 +4667,7 @@ fn expression_run_with(
             present: false,
             someone: None,
             quiet: false,
+            heard: false,
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals)),
     );
@@ -4843,6 +4845,7 @@ fn speaking_run_with(
             present: false,
             someone: None,
             quiet: false,
+            heard: false,
         },
         |glimpse| seen.push((seen_at.get(), *glimpse)),
     );
@@ -6975,6 +6978,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             present: false,
             someone: None,
             quiet: false,
+            heard: false,
         },
         |glimpse| steps.push((glimpse.goals, glimpse.arm_goals, glimpse.stand)),
     );
@@ -7053,6 +7057,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             present: false,
             someone: None,
             quiet: false,
+            heard: false,
         },
         |_| {},
     );
@@ -7149,6 +7154,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 present: false,
                 someone: None,
                 quiet: false,
+                heard: false,
             }
         },
         |glimpse| {
@@ -7924,6 +7930,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     present: false,
                     someone: None,
                     quiet: false,
+                    heard: false,
                 }
             },
             |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -8015,6 +8022,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 present: false,
                 someone: None,
                 quiet: false,
+                heard: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -8111,6 +8119,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 present: false,
                 someone: None,
                 quiet: false,
+                heard: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -10650,14 +10659,23 @@ fn called_run(
     calls: &'static [u64],
     face_from: Option<u64>,
 ) -> (BodyReport, Lamp, Vec<CalledStep>) {
-    called_run_by(look_at_name, idle, move |_| mood, calls, face_from)
+    called_run_by(
+        look_at_name,
+        idle,
+        move |_| mood,
+        |_| false,
+        calls,
+        face_from,
+    )
 }
 
-/// What `called_run` does, with the voice's mood given by the time.
+/// What `called_run` does, with the voice's mood, and whether a person's
+/// line is heard (`hearing/turn`), given by the time.
 fn called_run_by(
     look_at_name: bool,
     idle: bool,
     moods: impl Fn(Duration) -> Mood + 'static,
+    heard_by: impl Fn(Duration) -> bool + 'static,
     calls: &'static [u64],
     face_from: Option<u64>,
 ) -> (BodyReport, Lamp, Vec<CalledStep>) {
@@ -10739,6 +10757,7 @@ fn called_run_by(
                 present: false,
                 someone: None,
                 quiet: false,
+                heard: heard_by(now),
             }
         },
         |glimpse| {
@@ -10848,6 +10867,7 @@ fn called_standing_run(
                 present: false,
                 someone: None,
                 quiet: false,
+                heard: false,
             }
         },
         |glimpse| {
@@ -10964,46 +10984,93 @@ fn called_twice_with_nobody_in_view_it_glances_a_little_differently() {
 }
 
 /// Spoken to from rest with nobody in view, when the name's hearing
-/// missed the name (`OPENED_AFTER`): the voice opens the line, and the lamp
-/// glances once, as for a call. Not for a follow-up within 20 s of its own
-/// words, and not with a face in view.
+/// missed the name (`OPENED_AFTER`): a person's line is heard
+/// (`hearing/turn`) and the voice opens it, and the lamp glances once, as for
+/// a call. Not for the lamp's own written line (opened the same way, with no
+/// line heard), not for a follow-up within 20 s of its own words, not with a
+/// face in view, and not for a line already open when the body started.
 #[test]
 fn a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance() {
     let glances = |seen: &[CalledStep]| seen.iter().filter(|step| step.1 == Some("called")).count();
-    let opened = |at: Duration| {
-        if (3..6).contains(&at.as_secs()) {
-            Mood::Listening
-        } else {
-            Mood::Resting
+    let during = |mood: Mood, from: u64, to: u64| {
+        move |at: Duration| {
+            if (from..to).contains(&at.as_secs()) {
+                mood
+            } else {
+                Mood::Resting
+            }
         }
     };
-    let (report, _, seen) = called_run_by(true, false, opened, &[], None);
+    let spoken = |at: Duration| (2..6).contains(&at.as_secs());
+    let (report, _, seen) = called_run_by(
+        true,
+        false,
+        during(Mood::Listening, 3, 6),
+        spoken,
+        &[],
+        None,
+    );
     assert_eq!((report.calls, report.gestures), (1, 1), "{report:?}");
     assert!(glances(&seen) > 0);
+    // A voice that goes from rest straight to thinking opens it too.
+    let (report, _, seen) =
+        called_run_by(true, false, during(Mood::Thinking, 3, 6), spoken, &[], None);
+    assert_eq!(report.calls, 1, "{report:?}");
+    assert!(glances(&seen) > 0);
+    // The lamp's own written line: opened the same way, nothing heard.
+    let (report, _, seen) = called_run_by(
+        true,
+        false,
+        during(Mood::Listening, 3, 6),
+        |_| false,
+        &[],
+        None,
+    );
+    assert_eq!((report.calls, glances(&seen)), (0, 0), "{report:?}");
     // A follow-up: the lamp spoke until 4 s, the line opens at 8 s.
     let follow_up = |at: Duration| match at.as_secs() {
         1..4 => Mood::Speaking,
         8..10 => Mood::Listening,
         _ => Mood::Resting,
     };
-    let (report, _, seen) = called_run_by(true, false, follow_up, &[], None);
+    let (report, _, seen) = called_run_by(
+        true,
+        false,
+        follow_up,
+        |at| (7..10).contains(&at.as_secs()),
+        &[],
+        None,
+    );
+    assert_eq!((report.calls, glances(&seen)), (0, 0), "{report:?}");
+    // Started in the middle of someone's line: never read at rest before it.
+    let (report, _, seen) = called_run_by(
+        true,
+        false,
+        during(Mood::Listening, 0, 6),
+        |at| at.as_secs() < 6,
+        &[],
+        None,
+    );
     assert_eq!((report.calls, glances(&seen)), (0, 0), "{report:?}");
     // Someone in view: the gaze has them, no glance.
-    let (report, _, seen) = called_run_by(true, false, opened, &[], Some(0));
+    let (report, _, seen) = called_run_by(
+        true,
+        false,
+        during(Mood::Listening, 3, 6),
+        spoken,
+        &[],
+        Some(0),
+    );
     assert_eq!((report.calls, glances(&seen)), (1, 0), "{report:?}");
-    // A voice that goes from rest straight to thinking opens it too.
-    let thought = |at: Duration| {
-        if (3..6).contains(&at.as_secs()) {
-            Mood::Thinking
-        } else {
-            Mood::Resting
-        }
-    };
-    let (report, _, seen) = called_run_by(true, false, thought, &[], None);
-    assert_eq!(report.calls, 1, "{report:?}");
-    assert!(glances(&seen) > 0);
     // Off: nothing.
-    let (report, _, _) = called_run_by(false, false, opened, &[], None);
+    let (report, _, _) = called_run_by(
+        false,
+        false,
+        during(Mood::Listening, 3, 6),
+        spoken,
+        &[],
+        None,
+    );
     assert_eq!(report.calls, 0);
 }
 
