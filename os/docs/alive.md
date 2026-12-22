@@ -227,13 +227,18 @@ the light answers first (`crates/expression/src/notice.rs`).
   or never said), there is no arrival. The ring lifts one level over the
   person's light in that tick, with the ring's own quick ease (no `fade_ms`:
   the contract keeps those for a second or more), for 1.5 s.
-- **A look:** a face that looks at the lamp for 0.6 s (its eyes where they
-  were read, else its head turned to it) lifts it the same way for 1 s. It's
-  answered once while the person stays, so someone who sits facing the lamp
-  isn't blinked at. The arrival counts as that answer. A glance that doesn't
-  stay is no look.
+- **A look:** a person turning back to the lamp. A face that looks at it for
+  0.6 s (its eyes where they were read, else its head turned to it) after 4 s
+  or more of looking elsewhere, or of no face in view, lifts it the same way
+  for 1 s. Someone who sits facing the lamp is answered once, never again
+  while they keep looking. Looks are answered at most once every 20 s, an
+  arrival's lift counting; one that comes sooner is passed over, never
+  answered later. A glance away and back is no look.
 - **Small, and theirs first:** one level up; at the brightest, white goes one
-  step warm and a colour they chose has none. Nothing when their light is off,
+  step warm and a colour they chose has none. Before anyone set a light (a
+  lamp untouched since it started, and the virtual lamp, which never says
+  `light/command`), it lifts the light the ring rests in then: warm at its
+  lowest, to warm 2. Nothing when their light is off,
   while the gate holds the lamp's own light, paused, in shadow, or as the lamp
   is put down to unplug. It asks on `light/request` at `idle` under its own
   source, `expression-notice`, so a turn's, a skill's or a person's light

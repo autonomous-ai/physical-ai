@@ -14,9 +14,12 @@
 //! keys on the same rule, so light and head answer the same arrival. With
 //! presence not known (stale, or never said) there is no arrival.
 //!
-//! **A look** is a face turned to the lamp for [`LOOKED_US`]. It is answered
-//! once while the person stays: someone who sits facing the lamp is not
-//! blinked at (rule 8). The arrival counts as that answer.
+//! **A look** is a person turning back to the lamp: a face that looks at it
+//! for [`LOOKED_US`] after [`AWAY_US`] or more of looking elsewhere (or of no
+//! face in view). Someone who sits facing the lamp is answered once, never
+//! again while they keep looking, and looks are answered at most once each
+//! [`LOOK_REST_US`], an arrival's lift counting, so a person glancing back
+//! and forth is not blinked at (rule 8).
 //!
 //! What it never does: show over a light the person put out, show while the
 //! gate holds the lamp's own light, or show late what it couldn't show then.
@@ -37,6 +40,11 @@ pub const ARRIVAL_US: u64 = 1_500_000;
 pub const LOOK_US: u64 = 1_000_000;
 /// A face turned to the lamp this long is a look, not a face passing by.
 pub const LOOKED_US: u64 = 600_000;
+/// A look follows at least this long of looking elsewhere: a turn back to
+/// the lamp, not a glance away and back.
+pub const AWAY_US: u64 = 4_000_000;
+/// After a lift, a look is answered again only this long after.
+pub const LOOK_REST_US: u64 = 20_000_000;
 /// Faces older than this say nothing about now: the eyes report every 250
 /// to 600 ms (`docs/eyes.md`).
 pub const FACES_STALE_US: u64 = 1_500_000;
@@ -69,6 +77,18 @@ fn ask_id(clock_id: &str, now_us: u64) -> String {
         .take(8)
         .collect();
     format!("notice-{boot}-{now_us}")
+}
+
+/// The light the ring rests in while nobody has set one: on, warm, at its
+/// lowest (`ring_loop::ring_face::Lit::first`, `ring_light::first`, and the
+/// virtual lamp's `ring::rest`). A lamp nobody has touched since it started,
+/// and the virtual lamp, which never says `light/command`, lift from it.
+fn at_first() -> Light {
+    Light {
+        on: true,
+        colour: "warm".to_owned(),
+        level: 1,
+    }
 }
 
 /// What the ring is asked, if anything, over the person's light.
@@ -108,8 +128,12 @@ pub struct Notice {
     someone: Option<bool>,
     /// Since when a face has looked at the lamp without a break.
     looking_since: Option<u64>,
-    /// This stay has had its answer (an arrival's, or a look's).
-    answered: bool,
+    /// Since when no face has looked at the lamp, in fresh faces.
+    away_since: Option<u64>,
+    /// The look under way came after [`AWAY_US`] away, and is not answered.
+    turned_back: bool,
+    /// When the last lift was due (shown or not).
+    lifted_at: Option<u64>,
     /// The lift asked now, until its end: asked once, never renewed.
     lit_until: Option<u64>,
 }
@@ -133,10 +157,6 @@ impl Notice {
     ) -> Option<(Why, LightRequest)> {
         let arrived = someone == Some(true) && self.someone == Some(false);
         self.someone = someone;
-        if someone == Some(false) {
-            // They left: the next stay is answered again.
-            self.answered = false;
-        }
         let fresh = faces.filter(|(at, _)| now_us.saturating_sub(*at) <= FACES_STALE_US);
         let looking = fresh.is_some_and(|(_, faces)| {
             faces
@@ -145,18 +165,35 @@ impl Notice {
                 .any(|face| face.confidence >= confident && looks(face))
         });
         if looking {
-            self.looking_since.get_or_insert(now_us);
+            if self.looking_since.is_none() {
+                self.looking_since = Some(now_us);
+                self.turned_back = self
+                    .away_since
+                    .is_some_and(|since| now_us.saturating_sub(since) >= AWAY_US);
+            }
+            self.away_since = None;
         } else if fresh.is_some() {
             self.looking_since = None;
+            self.turned_back = false;
+            self.away_since.get_or_insert(now_us);
         }
         if self.lit_until.is_some_and(|until| now_us < until) {
             return None;
         }
         self.lit_until = None;
-        let looked = !self.answered
+        let look_due = self.turned_back
             && self
                 .looking_since
                 .is_some_and(|since| now_us.saturating_sub(since) >= LOOKED_US);
+        let rested = self
+            .lifted_at
+            .is_none_or(|at| now_us.saturating_sub(at) >= LOOK_REST_US);
+        if look_due && !rested {
+            // Too soon after the last lift: this look is passed over, never
+            // answered later while it lasts.
+            self.turned_back = false;
+        }
+        let looked = look_due && rested;
         let (why, lasts) = if arrived {
             (Why::Arrival, ARRIVAL_US)
         } else if looked {
@@ -165,12 +202,16 @@ impl Notice {
             return None;
         };
         // Seen now, it is spent whether or not it could be shown: it is never
-        // shown late, and the stay has had its answer.
-        self.answered = true;
+        // shown late, and the look under way has had its answer.
+        self.turned_back = false;
+        self.lifted_at = Some(now_us);
         if !may {
             return None;
         }
-        let light = lifted(person?)?;
+        // The person's light, or, before anyone set one, the light a new
+        // lamp's ring rests in.
+        let first = at_first();
+        let light = lifted(person.unwrap_or(&first))?;
         self.lit_until = Some(now_us + lasts);
         Some((
             why,
@@ -318,16 +359,16 @@ mod tests {
         assert_eq!(back[0].1, Why::Arrival);
     }
 
-    /// A person already there who turns to look at the lamp gets the light
-    /// after a moment's look, once while they stay; again after they left
-    /// and came back.
+    /// A person already there who turns back to the lamp gets the light
+    /// after a moment's look; one who keeps looking is answered once; a turn
+    /// back after looking away is answered again, at most once in
+    /// `LOOK_REST_US`.
     #[test]
-    fn a_look_gets_the_light_once_a_stay() {
+    fn a_turn_back_to_the_lamp_gets_the_light() {
         let mut notice = Notice::default();
         let person = white(3);
         let away = seen(vec![face(Some(false), Some(false))]);
         let looking = seen(vec![face(Some(true), Some(false))]);
-        let nobody = seen(vec![]);
         // There before presence was first said, looking elsewhere: nothing.
         assert!(run(&mut notice, 0, 10 * S, Some(true), &away, true, &person).is_empty());
         let asks = run(
@@ -344,7 +385,7 @@ mod tests {
         assert_eq!(*why, Why::Look);
         assert!(*at >= 10 * S + LOOKED_US && *at <= 10 * S + LOOKED_US + 300 * MS);
         assert_eq!(ask.claim.until_us, at + LOOK_US);
-        // Looking away and back in the same stay: no more.
+        // A glance away and back is no turn back.
         assert!(
             run(
                 &mut notice,
@@ -361,6 +402,55 @@ mod tests {
             run(
                 &mut notice,
                 302 * S,
+                320 * S,
+                Some(true),
+                &looking,
+                true,
+                &person
+            )
+            .is_empty()
+        );
+        // Looking elsewhere for a while, then back: answered again.
+        assert!(
+            run(
+                &mut notice,
+                320 * S,
+                330 * S,
+                Some(true),
+                &away,
+                true,
+                &person
+            )
+            .is_empty()
+        );
+        let again = run(
+            &mut notice,
+            330 * S,
+            340 * S,
+            Some(true),
+            &looking,
+            true,
+            &person,
+        );
+        assert_eq!(again.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Look]);
+        // Another turn back soon after: not within LOOK_REST_US of the last,
+        // and not later in that same look either.
+        assert!(
+            run(
+                &mut notice,
+                340 * S,
+                345 * S,
+                Some(true),
+                &away,
+                true,
+                &person
+            )
+            .is_empty()
+        );
+        assert!(
+            run(
+                &mut notice,
+                345 * S,
                 400 * S,
                 Some(true),
                 &looking,
@@ -369,14 +459,49 @@ mod tests {
             )
             .is_empty()
         );
-        // They leave; back and arriving, the arrival is the stay's answer.
+        // A head turned to the lamp counts where the eyes weren't read.
+        let mut notice = Notice::default();
+        let facing = seen(vec![face(None, Some(true))]);
+        run(&mut notice, 0, 10 * S, Some(true), &away, true, &person);
+        let asks = run(
+            &mut notice,
+            10 * S,
+            20 * S,
+            Some(true),
+            &facing,
+            true,
+            &person,
+        );
+        assert_eq!(asks.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Look]);
+    }
+
+    /// The virtual lamp's `first-look`: they arrive, sit, look away and look
+    /// back 25 s after the arrival. The arrival lifts, and so does the look.
+    #[test]
+    fn an_arrival_then_a_look_back_each_get_the_light() {
+        let mut notice = Notice::default();
+        let person = white(3);
+        let nobody = seen(vec![]);
+        let looking = seen(vec![face(Some(true), None)]);
+        let away = seen(vec![face(Some(false), None)]);
+        run(&mut notice, 0, 5 * S, Some(false), &nobody, true, &person);
+        let came = run(
+            &mut notice,
+            5 * S,
+            15 * S,
+            Some(true),
+            &looking,
+            true,
+            &person,
+        );
+        assert_eq!(came.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Arrival]);
         assert!(
             run(
                 &mut notice,
-                400 * S,
-                430 * S,
-                Some(false),
-                &nobody,
+                15 * S,
+                30 * S,
+                Some(true),
+                &away,
                 true,
                 &person
             )
@@ -384,19 +509,16 @@ mod tests {
         );
         let back = run(
             &mut notice,
-            430 * S,
-            500 * S,
+            30 * S,
+            45 * S,
             Some(true),
             &looking,
             true,
             &person,
         );
-        assert_eq!(back.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Arrival]);
-        // A head turned to the lamp counts where the eyes weren't read.
-        let mut notice = Notice::default();
-        let facing = seen(vec![face(None, Some(true))]);
-        let asks = run(&mut notice, 0, 10 * S, Some(true), &facing, true, &person);
-        assert_eq!(asks.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Look]);
+        assert_eq!(back.len(), 1, "{back:?}");
+        assert_eq!(back[0].1, Why::Look);
+        assert!(back[0].0 <= 30 * S + LOOKED_US + 300 * MS);
     }
 
     /// A glance that doesn't stay is no look.
@@ -480,6 +602,33 @@ mod tests {
         let mut notice = Notice::default();
         let weak = seen(vec![weak]);
         assert!(run(&mut notice, 0, 10 * S, Some(true), &weak, true, &white(3)).is_empty());
+    }
+
+    /// Before anyone set a light, the lift is over the ring's first light:
+    /// warm, one level up from its lowest.
+    #[test]
+    fn with_no_light_set_it_lifts_the_rings_first_light() {
+        let mut notice = Notice::default();
+        let one = seen(vec![face(None, None)]);
+        assert!(
+            notice
+                .step(0, "boot", Some(false), None, 0.5, true, None)
+                .is_none()
+        );
+        let (why, ask) = notice
+            .step(
+                20_000,
+                "boot",
+                Some(true),
+                Some((20_000, &one)),
+                0.5,
+                true,
+                None,
+            )
+            .unwrap();
+        assert_eq!(why, Why::Arrival);
+        assert_eq!(ask.light, Light::new(true, "warm", 2).unwrap());
+        ask.check().unwrap();
     }
 
     /// One level up; at the top white goes warm, a chosen colour stays.
