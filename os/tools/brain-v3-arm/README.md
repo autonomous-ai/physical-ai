@@ -8,8 +8,8 @@ Part of [Brain v3](../../docs/brain-v3.md)'s test rig. The A/B bench ([`brain-v3
 Run it from a checkout at the artifact's commit, since the added parts' units are read from it. It prints the script's SHA-256, the one to post with the build.
 
 **The set** (`--swap`, `--new`, `--stop` and `--tools` change it):
-- **swapped:** `pai-world`, `pai-mood`, `pai-expression`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-actions`, `pai-body` and `pai-memory`. Every program that takes `pai-mind.service` as a caller is swapped or added, since today's build of it refuses the mind's asks: `pai-tasks` today would refuse the mind's `tasks/status`, `tasks/prepare` and `tasks/run` (#11875). The tests check it against the code;
-- **added:** `pai-posture`, `pai-gate`, `pai-choice`, `pai-attention`, `pai-mind`, `pai-learn` and `pai-light`;
+- **swapped:** `pai-world`, `pai-mood`, `pai-expression`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-actions`, `pai-body` and `pai-memory`. Every program that takes `pai-mind.service` or `pai-thought.service` as a caller is swapped or added, since today's build of it refuses the mind's asks: `pai-tasks` today would refuse the mind's `tasks/status`, `tasks/prepare` and `tasks/run` (#11875). The tests check it against the code;
+- **added:** `pai-posture`, `pai-gate`, `pai-choice`, `pai-attention`, `pai-mind`, `pai-learn`, `pai-light` and `pai-thought`, the Dec 22 design's stream. It asks its model through the relay credential `pai-mind` uses, and hears by the swapped voice's `hearing/line`, so a set with it and without `pai-voice` swapped is refused, as for the mind;
 - **stopped:** `pai-policy`, which Brain v3 has removed (#11999), so only `pai-choice` says `policy/decisions`. `--stop` names today's programs that must not run beside B;
 - **carried:** `pai-bus`, the bench's recorder.
 
@@ -22,13 +22,14 @@ If one misses, post it as a CHECK with its numbers. The door then stays until th
 **On the lamp** (as root, with the binaries and the script in `/opt/pai-brain-trial`):
 - `barm-steps.sh on /opt/pai-brain-trial`:
   - refuses, changing nothing, while an earlier build's B is on for a program this script doesn't name. Run `back` first;
+  - notes the person's mute as it finds it, by the voice's record and the gate's, in `/run/pai-b-arm`. A second `on` keeps the first note;
   - checks the sums, and copies the binaries to `/opt/pai-brain-trial/bin` (a lamp's `/run` is `noexec`);
   - gives each swapped program a drop-in, `zz-b-arm.conf`, that runs the lamp's own start line from B's binary. Its name sorts after the lamp's own drop-ins, so B's is the one systemd applies;
   - keeps each stopped program down with a drop-in whose condition is never met. Their units are in `/etc`, which wins over a mask in `/run`;
   - writes the added units, and the voice's lines that hand a turn to the mind;
   - restarts every swapped and added program.
-- `barm-steps.sh check` exits 1 unless every program runs from B's binary and the voice has the mind's lines, by the way the script was made for. It also fails if a stopped program runs, if an earlier build's B is still on for a program this script doesn't name, if the mind is down, or its model can't be reached. Each failing line says why, on its own `B is not fully on: …` line. A lamp's journal keeps under an hour, so on a mind that has run longer the start's word on its model is gone. When that word is missing, `check` prints when the mind's unit came up and the mind's newest answer, and the missing word alone fails nothing.
-- `barm-steps.sh back` returns A and keeps `/opt/pai-brain-trial`. It takes off whatever B is on the lamp, an earlier build's too. It exits 1 and names any of A's programs that didn't start.
+- `barm-steps.sh check` exits 1 unless every program runs from B's binary and the voice has the mind's lines, by the way the script was made for. It also fails if a stopped program runs, if an earlier build's B is still on for a program this script doesn't name, if the mind is down, or its model can't be reached. Each failing line says why, on its own `B is not fully on: …` line. A lamp's journal keeps under an hour, so on a mind that has run longer the start's word on its model is gone. When that word is missing, `check` prints when the mind's unit came up and the mind's newest answer, and the missing word alone fails nothing. It reads `pai-thought` the same way: its model's word, and its newest `pai-thought: step <id>: …` line. A stream that hasn't stepped yet (it never steps asleep or offline) fails nothing; one that can't reach its model fails. Last, it prints the mute beside the one `on` found: `mute: open, as B found it`, or `mute: muted; B found it open`. A person may mute while B is on, so a change is said and never fails.
+- `barm-steps.sh back` returns A, clears the mute note, and keeps `/opt/pai-brain-trial`. It takes off whatever B is on the lamp, an earlier build's too. It exits 1 and names any of A's programs that didn't start.
 
 Units and drop-ins are written under `/run/systemd/system`, so a reboot also returns A.
 
