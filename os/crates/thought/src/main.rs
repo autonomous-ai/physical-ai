@@ -4,9 +4,7 @@
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
-use pai_msgs::{
-    HearingLine, MoodState, Online, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
-};
+use pai_msgs::{HearingLine, MoodState, Online, ThoughtStep, WorldEvent, WorldState};
 use pai_thought::route::{self, DEFAULT_MODEL};
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use serde_json::Value;
@@ -417,9 +415,10 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
-                    // How the lamp's own act went is told, but starts no step: a step's nod
-                    // ends in an outcome, which would otherwise start the next step at once.
-                    if event.kind == WorldEventKind::Outcome {
+                    // Told, but starting no step: the lamp's own doing (a step's nod ends in
+                    // an outcome, which would otherwise start the next step at once), and
+                    // someone talking, which in an office is every second or two, like a line.
+                    if !stream::starts_a_step(event.kind) {
                         fresh.own.push(event_told(&event));
                     } else {
                         if let Some(reference) = &event.r#ref {
@@ -429,8 +428,8 @@ fn run(args: Args) -> Result<(), String> {
                     }
                 }
             }
+            // A line heard is told in the next step and starts none (#12464 c7972389981).
             for (id, told) in take(&mut lines).iter().filter_map(line_told) {
-                fresh.cause_id = Some(id.clone());
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
             }
@@ -486,7 +485,7 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
-                    Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by a new moment"),
+                    Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by falling asleep"),
                     Out::Summarised(older) => eprintln!(
                         "pai-thought: the day so far now holds the {older} older exchanges"
                     ),
