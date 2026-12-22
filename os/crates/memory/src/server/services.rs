@@ -20,6 +20,9 @@ const MIND: Writer = Writer::new("pai-mind.service", "root");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
 /// for a skill's read gate.
 const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
+/// `memory/page`'s one caller (the Dec 22 build's piece 13): the stream,
+/// `pai-thought`, root's as `pai-mind` is, for its opening.
+const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
@@ -28,6 +31,8 @@ pub(super) enum Operation {
     Forget,
     /// A person's name, to its named caller alone (#10709's A42).
     Person,
+    /// A page of what the lamp remembers, to the stream alone (piece 13).
+    Page,
 }
 
 impl Operation {
@@ -40,6 +45,11 @@ impl Operation {
                 pai_msgs::memory_person::SERVICE,
                 pai_msgs::memory_person::TYPE,
                 &[SKILLS],
+            ),
+            Self::Page => (
+                pai_msgs::memory_page::SERVICE,
+                pai_msgs::memory_page::TYPE,
+                &[THOUGHT],
             ),
         }
     }
@@ -128,6 +138,7 @@ impl Server {
             Operation::Recall,
             Operation::Forget,
             Operation::Person,
+            Operation::Page,
         ] {
             services.push((op, bind(op)?));
         }
@@ -194,6 +205,28 @@ impl Server {
                 serde_json::to_value(person).map_err(|_| "failed".to_owned())
             } else {
                 Err("not allowed".to_owned())
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
+        // A page (piece 13): only to `pai-thought`, from the pages, never
+        // the store. No page is an empty text, not an error.
+        if op == Operation::Page {
+            let result = match (
+                request.caller.unit.as_deref() == Some(THOUGHT.unit),
+                pai_msgs::memory_page::Page::asked(&request.body),
+                self.pages.as_ref(),
+            ) {
+                (true, Some(page), Some(pages)) => pages
+                    .answer(&page, crate::pages::now_unix_ms())
+                    .map_err(|_| "failed".to_owned())
+                    .and_then(|answer| {
+                        serde_json::to_value(answer).map_err(|_| "failed".to_owned())
+                    }),
+                (true, Some(_), None) => Err("none".to_owned()),
+                _ => Err("not allowed".to_owned()),
             };
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");

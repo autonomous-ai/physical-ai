@@ -301,6 +301,14 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
         if server.recalling_ahead(root, clock).is_err() {
             log("recall ahead of the turn could not start; serving without it");
         }
+        // The Dec 22 build (piece 13): the plain pages, written from the
+        // stream's notes and read for its opening, in memory's own directory.
+        let pages = local(arguments)
+            .and_then(|local| pai_memory::pages::Pages::open(&arguments.dir, local))
+            .and_then(|pages| server.keeping_pages(root, pages, log));
+        if pages.is_err() {
+            log("the pages could not start; serving without them");
+        }
     }
     Ok(server)
 }

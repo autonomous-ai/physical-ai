@@ -51,8 +51,9 @@ notifications. Callers that still use sockets need no changes.
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
+| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service as root | Only the page asks: yesterday's, today's, the place's, its own or one person's, below ("The pages") |
 
-Use the socket request fields inside the service body. All four services
+Use the socket request fields inside the service body. All five services
 are private, forget too (the PM's 14 Dec ruling, a deletion request is
 private): only the server receives these requests
 and replies go directly to the caller, so a caller that names memory's user
@@ -101,6 +102,33 @@ stops at "no owner's face enrolled". `pai-skills` takes the answer only from
 `pai-skills` read the same file through its own credential
 (`PAI_SKILLS_OWNER_FILE`), which is gone. The voice moves to this service
 later, in its own pull request.
+
+### The pages
+
+What the lamp remembers is also kept as plain pages (the Dec 22 build's
+piece 13, #11876 c7959683023): a page for each day, one for each person, one
+for the place and one for the lamp itself. They are Markdown under `Pages/` in
+memory's own directory (`days/YYYY-MM-DD.md`, `people/ID.md`, `place.md`,
+`self.md`), 0700 directories and 0600 files, and memory is their only writer.
+No store takes `Pages` for a person: a person's directory name is lowercase.
+They start with `--bus-root`.
+
+- **Written from the stream.** Each `note` action of a `thought/step` adds
+  one line to today's page, `- HH:MM what` at the lamp's local time
+  (`what`, then `args.text` after a colon if it has one). The line is one
+  line of at most 280 characters, with breaks, controls and direction marks
+  taken out. A step gives at most 8 notes. Nothing else in the step is kept.
+  A day's page stops taking notes at 256 KiB.
+- **Read for the opening** through `memory/page`, by `pai-thought` alone:
+  `yesterday` (the newest day before today with a page), `today`, `place`,
+  `self`, or `person` with memory's id for them. The answer is the page as
+  written, or its newest whole lines within 8 KiB. No page is an empty text.
+- **Forgotten with the store.** A forget of everything removes every page.
+  A forget of one person removes their own page; what the day pages say of
+  them stays until the night's tidy.
+- **Not yet:** the talk's lines (no program writes `mind/thread` yet), and
+  the night's tidy by `pai-tasks`, which rewrites a day's page and folds what
+  it learnt into the person, place and self pages through memory.
 
 ## The process
 
