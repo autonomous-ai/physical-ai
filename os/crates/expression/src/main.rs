@@ -20,7 +20,7 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "pai-expression serve [--enable] [--bus-root PATH] [--clock-id ID] [--catalogue FILE] [--startle FILE] [--record FILE] [--seconds N] [--utc-offset-minutes N | --zone system|NAME] [--kernel-clock] [--head-touch]\n\
+const USAGE: &str = "pai-expression serve [--enable] [--bus-root PATH] [--clock-id ID] [--catalogue FILE] [--startle FILE] [--record FILE] [--seconds N] [--utc-offset-minutes N | --zone system|NAME] [--kernel-clock] [--head-touch] [--clock-file FILE --boot-id ID]\n\
 pai-expression replay --input FILE [--output FILE] --clock-id ID [--enable] [--catalogue FILE] [--startle FILE] [--until-us N] [--long]\n\
 pai-expression import --clock-id ID [--long] [--utc-offset-minutes N | --zone system|NAME] FILE...\n\
 pai-expression catalogue\n\
@@ -36,6 +36,8 @@ changes without a restart. A catalogue with autonomous sleep needs one.\n\
 Skills' leased rest and wake requests are taken; the built-in night/presence schedule is the\n\
 fallback while no skill claims the night. Actuator output still needs --enable.\n\
 --kernel-clock gives the time of day only while the kernel says the clock is set.\n\
+--clock-file FILE --boot-id ID: a virtual lamp's scene clock (pai-sim scene-clock); what it reads\n\
+and says follows it, and the light's asks stay on the host's clock.\n\
 --head-touch reads the head's requests from --touch Controls: a hand kept on the head is leaned\n\
 into, a three-second hold puts it to sleep, a tap wakes it (docs/alive.md, #711).\n\
 --startle reads the startle, a glance at a sudden sound, from its skill's file (#2822): serve\n\
@@ -61,6 +63,9 @@ struct Arguments {
     utc_offset_minutes: Option<i32>,
     head_touch: bool,
     zone: Option<String>,
+    /// `--clock-file FILE --boot-id ID`: a virtual lamp's scene clock.
+    clock_file: Option<PathBuf>,
+    boot_id: Option<String>,
 }
 
 fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Option<Arguments>, String> {
@@ -103,6 +108,8 @@ fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Option<Arguments
                 "--kernel-clock",
                 "--head-touch",
                 "--zone",
+                "--clock-file",
+                "--boot-id",
             ]
             .contains(&option.as_str()),
             "replay" => [
@@ -153,6 +160,13 @@ fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Option<Arguments
                 out.bus_root = Some(path);
             }
             "--catalogue" => out.catalogue = Some(value.into()),
+            "--clock-file" => out.clock_file = Some(value.into()),
+            "--boot-id" => {
+                if value.is_empty() || value.len() > 64 {
+                    return Err("--boot-id is 1 to 64 characters".into());
+                }
+                out.boot_id = Some(value)
+            }
             "--startle" => out.startle = Some(value.into()),
             "--input" => out.input = Some(value.into()),
             "--output" => out.output = Some(value.into()),
@@ -190,6 +204,9 @@ fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Option<Arguments
             }
             _ => unreachable!(),
         }
+    }
+    if out.clock_file.is_some() != out.boot_id.is_some() {
+        return Err("--clock-file and --boot-id go together".into());
     }
     if out.command == "replay" && out.input.is_none() {
         return Err("replay needs --input".into());
@@ -341,6 +358,21 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
         Some(path) => Bus::new(path)?,
         None => Bus::from_environment()?,
     };
+    // On a virtual lamp's scene (`pai-sim scene-clock`), everything it reads
+    // and says is on the scene's clock and boot, as the contract's "On a
+    // scene's clock" puts a part's topics: the arrival, the faces and the
+    // presence its light answers come stamped so, and a reader on the host's
+    // clock alone drops them as another boot's. Only the light's asks stay on
+    // the host's (`Service::with_light_on_host`).
+    let scene = match (&args.clock_file, &args.boot_id) {
+        (Some(file), Some(boot)) => Some(pai_body::claims::SceneClock::new(file, boot)?),
+        _ => None,
+    };
+    let host = bus.clone();
+    let bus = match &scene {
+        Some(scene) => scene.bus(bus),
+        None => bus,
+    };
     let recorder = args
         .record
         .as_ref()
@@ -362,6 +394,13 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     // Keep the plain breath when the shared mood is stale.
     service = service.with_mood_breath(&bus);
     service = service.with_feeling_light(&bus);
+    if scene.is_some() {
+        service = service.with_light_on_host(&host, pai_ipc::monotonic_us);
+        eprintln!(
+            "pai-expression: on the scene's clock ({}); the light's asks on the host's",
+            args.boot_id.as_deref().unwrap_or_default()
+        );
+    }
     eprintln!(
         "pai-expression: started mode={} clock_id={} root={}{}{}",
         if args.enabled { "enabled" } else { "shadow" },
@@ -380,7 +419,11 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
         service.counts.records_lost = recorder
             .as_ref()
             .map_or(0, |r| r.lost.load(Ordering::Relaxed));
-        let output = service.step(pai_ipc::monotonic_us, runtime::unix_ms());
+        let output = if scene.is_some() {
+            service.step(|| bus.now().monotonic_us, bus.now().unix_ms)
+        } else {
+            service.step(pai_ipc::monotonic_us, runtime::unix_ms())
+        };
         if let Some(recorder) = &recorder {
             recorder.record(output.state.stamp.at_us, output);
         }

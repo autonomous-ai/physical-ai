@@ -295,13 +295,16 @@ impl Server {
     /// Keep the plain pages (`crate::pages`): a watcher on the bus at `root`
     /// adds each `thought/step`'s notes to today's page, and `memory/page`
     /// reads them. It ends with the server.
+    /// The steps are read on `clock` (`--clock-file`), as `memory/ahead`'s watcher reads its
+    /// topics: a scene's steps are stamped on the scene's clock.
     pub fn keeping_pages(
         &mut self,
         root: &Path,
+        clock: &crate::ahead::Clock,
         pages: crate::pages::Pages,
         log: fn(&str),
     ) -> io::Result<()> {
-        let steps = crate::pages::steps(&pai_bus::Bus::new(root)?)?;
+        let steps = crate::pages::steps(&clock.bus(root)?)?;
         self.keeping_pages_on(steps, pages, log)
     }
 

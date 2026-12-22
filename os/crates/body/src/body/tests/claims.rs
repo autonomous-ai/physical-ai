@@ -129,6 +129,29 @@ fn claimed_looks_ease_back_on_one_axis_and_leave_idle_alone() {
     }
 }
 
+/// The named lean is the speaking lean's posture (`body::LEAN`) on the arm
+/// alone, eased in and back to nothing, and never one of the idle shifts.
+#[test]
+fn the_named_lean_is_the_speaking_lean_on_the_arm_alone() {
+    let lean = &clips::LEAN;
+    assert!(clips::named(lean.name).is_none());
+    assert!(!idle::is_move(lean));
+    assert_eq!(lean.frames[0], [0; 5]);
+    assert_eq!(lean.frames[lean.frames.len() - 1], [0; 5]);
+    let peak = [crate::body::LEAN[0] as i16, crate::body::LEAN[1] as i16];
+    assert!(lean.frames.iter().any(|f| [f[3], f[4]] == peak));
+    for frame in lean.frames {
+        assert_eq!(&frame[..3], &[0, 0, 0]);
+        assert!(frame[3] <= 0 && frame[3] >= peak[0] && frame[4] <= 0 && frame[4] >= peak[1]);
+    }
+    for pair in lean.frames.windows(2) {
+        let fastest =
+            u64::from((pair[1][4] - pair[0][4]).unsigned_abs()) * 1_000 / lean.step_ms as u64;
+        assert!(fastest <= 120, "{fastest} counts a second");
+    }
+    assert!((2_500_000..=3_000_000).contains(&lean.duration_us()));
+}
+
 #[test]
 fn every_named_move_plays_and_reports_once() {
     let mut f = Fixture::new("pai-mind.service");

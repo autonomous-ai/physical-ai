@@ -272,3 +272,74 @@ fn on_a_scene_clock_company_builds_over_the_scenes_hours() {
     assert_eq!(company, 0.75, "three hours of four");
     let _ = owner.0.kill();
 }
+
+/// The whole program over a night, on the scene's clock: up at 21:59 in an
+/// empty room, asleep once it is 22:00, awake again at 07:00, its needs in
+/// every state. `pai-thought` steps only while `asleep` is false.
+#[test]
+fn it_sleeps_and_wakes_by_the_scenes_clock_and_always_says_its_needs() {
+    let root = tempfile::Builder::new()
+        .prefix("mow")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let clock = root.path().join("scene-clock");
+    // 20 Dec 2025, 12:00 UTC, at 5 s of the scene's own clock.
+    let (noon_us, noon_ms): (u64, u64) = (5_000_000, 1_766_232_000_000);
+    let set = |minutes: u64| {
+        // Whole or not at all: the program reads the file as it is written.
+        let next = root.path().join("next-clock");
+        let (us, ms) = (minutes * 60_000_000, minutes * 60_000);
+        fs::write(&next, format!("{} {}\n", noon_us + us, noon_ms + ms)).unwrap();
+        fs::rename(&next, &clock).unwrap();
+        noon_us + us
+    };
+    // 20:30, so the room has been quiet for an hour and a half by 22:00.
+    set(8 * 60 + 30);
+    let bus_root = root.path().join("bus");
+    let _owner = Owner(
+        command()
+            .args(["--zone", "UTC", "--run-for-ms", "30000"])
+            .args([
+                "--clock-file",
+                clock.to_str().unwrap(),
+                "--boot-id",
+                "pai-sim-scene",
+            ])
+            .arg("--bus-root")
+            .arg(&bus_root)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    // The first state said at or after `at_us`.
+    let state_at = |at_us: u64| -> serde_json::Value {
+        let waited = Instant::now();
+        while waited.elapsed() < Duration::from_secs(10) {
+            if let Some(state) = Bus::new(&bus_root)
+                .ok()
+                .and_then(|bus| bus.latest(MoodState::TOPIC).ok()?)
+                .and_then(|message| message.json().ok())
+                && state["stamp"]["at_us"].as_u64() >= Some(at_us)
+            {
+                return state;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("no state at {at_us}");
+    };
+    state_at(noon_us);
+    for (minutes, asleep) in [
+        (9 * 60 + 59, false),
+        (10 * 60, true),
+        (18 * 60 + 59, true),
+        (19 * 60, false),
+    ] {
+        let state = state_at(set(minutes));
+        assert_eq!(state["asleep"], asleep, "{minutes} min past noon");
+        for need in ["company", "rest", "curiosity"] {
+            let value = state["needs"][need].as_f64().expect(need);
+            assert!((0.0..=1.0).contains(&value), "{need} {value}");
+        }
+    }
+}

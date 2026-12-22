@@ -113,6 +113,22 @@ impl GateHeld {
     }
 }
 
+/// A light ask made at `at_us` on the service's clock, as it goes: on a
+/// scene, its stamp and `until_us` taken over to the host's clock
+/// (`light_on_host`), the same time left; otherwise as it is.
+fn on_host(
+    light_on_host: Option<fn() -> u64>,
+    at_us: u64,
+    mut ask: pai_msgs::LightRequest,
+) -> (u64, pai_msgs::LightRequest) {
+    let Some(host_now) = light_on_host else {
+        return (at_us, ask);
+    };
+    let host = host_now();
+    ask.claim.until_us = host.saturating_add(ask.claim.until_us.saturating_sub(at_us));
+    (host, ask)
+}
+
 /// How often `room/presence` is read for the notice: it is said every
 /// second and at once on a change (`RoomPresence::EVERY`).
 const PRESENCE_READ_US: u64 = 250_000;
@@ -609,6 +625,11 @@ pub struct Service {
     /// `room/presence` for the notice's arrivals: the bus, when it was last
     /// read, and `someone` as then read (`None` not known).
     presence: Option<(Bus, Option<u64>, Option<bool>)>,
+    /// On a virtual lamp's scene, the host's monotonic clock: the service
+    /// steps on the scene's time, but the light's claims stay on the host's
+    /// clock and boot (the contract's "On a scene's clock"), so each ask's
+    /// `until_us` and stamp are taken over to it as it goes.
+    light_on_host: Option<fn() -> u64>,
     /// The local minute of the day last told to the planner, while known.
     minute: Option<u16>,
     held: GateHeld,
@@ -687,6 +708,7 @@ impl Service {
             glow: None,
             notice: crate::notice::Notice::default(),
             presence: None,
+            light_on_host: None,
             minute: None,
             held: GateHeld::default(),
             unplug: unplug
@@ -756,6 +778,27 @@ impl Service {
                 self.presence = Some((bus.clone(), None, None));
             }
             Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
+        }
+        self
+    }
+
+    /// On a scene (`--clock-file`, `--boot-id`): the light's asks go on
+    /// `host`'s bus, stamped and claimed on `host_now`'s clock, while all the
+    /// rest the service reads and says is on the scene's. `pai-light` reads
+    /// `light/request` on the host's clock and refuses a claim on another.
+    pub fn with_light_on_host(mut self, host: &Bus, host_now: fn() -> u64) -> Self {
+        if let Some((asks, _)) = self.glow.as_mut() {
+            match host.publisher_declared(
+                pai_msgs::LightRequest::TOPIC,
+                &pai_msgs::LightRequest::declaration(),
+                crate::glow::SOURCE,
+            ) {
+                Ok(on_host) => {
+                    *asks = on_host;
+                    self.light_on_host = Some(host_now);
+                }
+                Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
+            }
         }
         self
     }
@@ -1052,6 +1095,7 @@ impl Service {
         // sleep itself. What the lamp feels is asked of the ring, in the
         // tick that planned the head, and never while nothing is asked of
         // the head: paused, or ready to unplug (`glow.rs`).
+        let light_on_host = self.light_on_host;
         if let Some((asks, glow)) = &mut self.glow {
             let may = if output.body.is_none() || !crate::glow::by_day(self.minute) {
                 crate::glow::May::default()
@@ -1066,7 +1110,8 @@ impl Service {
                 may,
                 self.engine.person_light(),
             ) {
-                account(&mut self.counts, asks.publish_json(at_us, &ask));
+                let (stamp, ask) = on_host(light_on_host, at_us, ask);
+                account(&mut self.counts, asks.publish_json(stamp, &ask));
             }
             // Someone comes to the lamp, or looks at it: the ring lifts at
             // once, before the head turns (the Dec 22 design, #11876 piece
@@ -1102,7 +1147,8 @@ impl Service {
                     },
                     ask.light.level
                 );
-                account(&mut self.counts, asks.publish_json(at_us, &ask));
+                let (stamp, ask) = on_host(light_on_host, at_us, ask);
+                account(&mut self.counts, asks.publish_json(stamp, &ask));
             }
         }
         if let (Some(unplug), Some(request)) = (&mut self.unplug, unplug_request) {
