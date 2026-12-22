@@ -324,75 +324,63 @@ fn a_due_reminder_with_no_mind_is_said_in_its_plain_words_once() {
     );
 }
 
+/// The hello is the stream's to start now (the Dec 22 design): raised as an
+/// impulse, it is never decided here, nor run.
 #[test]
-fn the_hello_waits_while_the_person_talks_to_the_lamp_and_is_dropped_when_they_go() {
+fn the_hello_is_never_let_through_by_the_choice() {
     let played = play("hello-waits-for-talk");
-    assert_eq!(
-        played.decisions,
-        [
-            row("welcome-back-h1", "wait", "talking", None),
-            row("welcome-back-h1", "dropped", "left", None),
-        ]
-    );
+    assert!(played.decisions.is_empty(), "{:?}", played.decisions);
     assert!(played.runs.is_empty());
 }
 
+/// At an arrival, the reminder still goes: what is owed to a person is the
+/// choice's, while the hello beside it is the stream's.
 #[test]
-fn at_an_arrival_with_no_mind_the_hello_goes_to_its_skill_and_the_reminder_waits_its_turn() {
+fn at_an_arrival_the_reminder_goes_and_the_hello_is_the_streams() {
     let played = play("hello-and-reminder-at-arrival");
     assert_eq!(
-        played.decisions[..2],
-        [
-            row("welcome-back-h1", "go", "open", Some("mind")),
-            row("reminders-r1", "go", "open", Some("mind")),
-        ]
+        played.decisions[..1],
+        [row("reminders-r1", "go", "open", Some("mind"))]
     );
-    // One go each, and one run at a time: the hello's run is still with its
-    // skill (the stand-in tells no outcome), so the reminder waits its turn.
-    assert_eq!(
+    assert!(
         played
             .decisions
             .iter()
-            .filter(|(_, choice, ..)| choice == "go")
-            .count(),
-        2
+            .all(|(impulse, ..)| impulse != "welcome-back-h1"),
+        "{:?}",
+        played.decisions
     );
-    assert_eq!(
-        played.runs,
-        [("welcome-back".into(), "welcome-back-h1".into(), false)]
+    assert!(
+        played
+            .runs
+            .iter()
+            .all(|(skill, ..)| skill != "welcome-back"),
+        "{:?}",
+        played.runs
     );
 }
 
-/// The lamp's own needs come on `mood/impulses` (pai-mood), not only the
-/// skills' (contract 0.10: the choice reads both). Company's lean, raised
-/// there alone, goes to its skill at a settled opening, and an empty set of
-/// the skills' own never takes it away.
+/// The lamp's own needs on `mood/impulses` (pai-mood) are the stream's to
+/// act on now: company's lean, raised there, is never let through here.
 #[test]
-fn the_lamps_own_need_on_mood_impulses_reaches_a_go_and_its_skills_run() {
+fn the_lamps_own_need_on_mood_impulses_is_never_let_through() {
     let played = play("mood-lean-at-settled");
-    assert_eq!(
-        played.decisions[..1],
-        [row("mood-lean-1", "go", "open", Some("skill"))]
-    );
-    assert_eq!(
-        played.runs,
-        [("company-lean".into(), "mood-lean-1".into(), false)]
-    );
+    assert!(played.decisions.is_empty(), "{:?}", played.decisions);
+    assert!(played.runs.is_empty());
 }
 
 /// On the virtual lamp's scene clock (`--clock-file`, `--boot-id`): the
-/// scene's topics are that clock's, and the choice judges by it. The lean
-/// lives a minute of scene time from 5 s; by the host's clock it would long
-/// be past and dropped. The skill's ask stays on the host's clock.
+/// scene's topics are that clock's, and the choice judges by it. The skill's
+/// ask stays on the host's clock.
 #[test]
 fn on_the_scene_clock_the_choice_judges_by_the_scenes_time() {
-    let played = play_on("mood-lean-at-settled", true);
+    let played = play_on("reminder-said-plain", true);
     assert_eq!(
-        played.decisions[..1],
-        [row("mood-lean-1", "go", "open", Some("skill"))]
+        played.decisions,
+        [row("reminders-r1", "go", "open", Some("mind"))]
     );
     assert_eq!(
         played.runs,
-        [("company-lean".into(), "mood-lean-1".into(), false)]
+        [("reminders".into(), "reminders-r1".into(), true)]
     );
 }

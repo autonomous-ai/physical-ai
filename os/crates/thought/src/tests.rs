@@ -66,6 +66,11 @@ fn openings_example() -> &'static str {
 fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     let opening = crate::stream::DEFAULT_OPENING;
     assert!(opening.starts_with("You are Lamp"));
+    // Who it is comes first, whole: the same file `pai-mind` speaks from.
+    assert!(opening.starts_with(concat!(
+        include_str!("../../../deploy/robots/lamp/thought/character.md"),
+        "You think all day in short steps."
+    )));
     let (manners, record) = (
         opening.find("Manners:").unwrap(),
         opening.find("At every step").unwrap(),
@@ -96,6 +101,42 @@ fn nothing_is_no_action_as_none_is() {
         let record = record::parse(&format!("thought: rest\n{rest}")).unwrap();
         assert!(record.actions.is_empty(), "{rest}");
     }
+}
+
+#[test]
+fn a_note_about_them_goes_out_typed_for_the_owners_page() {
+    let record = record::parse(
+        "thought: x\nactions:\n- note: about them: likes tea at ten\n- note: About Them: a cat named Pho\n- note: they came in at 9:12",
+    )
+    .unwrap();
+    let [first, second, plain] = &record.actions[..] else {
+        panic!("three notes: {:?}", record.actions);
+    };
+    assert_eq!(first.kind, Kind::Note);
+    assert_eq!(first.what, "likes tea at ten");
+    assert_eq!(first.args.get("about"), Some(&json!("owner")));
+    assert_eq!(second.what, "a cat named Pho");
+    assert_eq!(second.args.get("about"), Some(&json!("owner")));
+    assert_eq!(plain.what, "they came in at 9:12");
+    assert!(plain.args.is_empty());
+}
+
+#[test]
+fn about_them_is_only_a_notes_and_needs_a_fact() {
+    let record = record::parse("thought: x\nactions:\n- talk: about them: ask later").unwrap();
+    assert_eq!(record.actions[0].what, "about them: ask later");
+    assert!(record.actions[0].args.is_empty());
+    let refused = record::parse("thought: x\nactions:\n- note: about them:").unwrap_err();
+    assert_eq!(refused, Refused("an action with nothing to do"));
+    let given =
+        record::parse("thought: x\nactions:\n- note: about them: a fact {\"about\": \"guest\"}")
+            .unwrap();
+    assert_eq!(given.actions[0].args.get("about"), Some(&json!("guest")));
+}
+
+#[test]
+fn the_opening_asks_for_the_note_the_parser_types() {
+    assert!(crate::stream::DEFAULT_OPENING.contains(record::ABOUT_THEM));
 }
 
 #[test]
@@ -264,6 +305,21 @@ async fn a_new_moment_cuts_a_step_and_drops_its_half_answer() {
             .unwrap()
             .contains("what time is it?")
     );
+}
+
+/// Memory's pages that come later go into the opening in place: the history stays.
+#[tokio::test]
+async fn a_later_opening_takes_the_place_of_the_first_and_the_history_stays() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000, &awake(), heard("good morning"));
+    let out = until_said(&mut stream, 2_000, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Step(..)]), "{out:?}");
+    stream.set_opening("opening with yesterday's page".into());
+    let next = stream.conversation().ask("now");
+    assert_eq!(next.messages[0]["content"], "opening with yesterday's page");
+    assert_eq!(stream.conversation().exchanges(), 1);
+    assert_eq!(next.messages.len(), 4);
 }
 
 /// After memory forgot, the conversation starts afresh: the step under way is cut, the history

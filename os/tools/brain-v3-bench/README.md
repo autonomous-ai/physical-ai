@@ -344,7 +344,7 @@ the clips are recordings and stay on the machine that made them. Only `stt_score
 
     python3 -I stt_prep.py played RECORD.jsonl PLAYED.tsv SET_DIR    # a played sitting on the lamp's mic
     python3 -I stt_prep.py ami sdm/test-00000-of-00004.parquet EN2002a SET_DIR    # AMI, one distant mic
-    python3 -I stt_arm_deepgram.py SET_DIR deepgram.tsv --url WSS_URL --key-file PATH
+    python3 -I stt_arm_deepgram.py SET_DIR deepgram.tsv --url WSS_URL --key-file PATH [--key-var NAME]
     python stt_arm_kyutai.py SET_DIR kyutai.tsv                      # moshi_mlx, Apple silicon
     python stt_arm_parakeet.py eou120m|tdt06b SET_DIR parakeet.tsv "" mps    # NeMo, torch 2.7
     python stt_arm_whisper.py SET_DIR whisper.tsv "" cpu             # openai-whisper
@@ -355,7 +355,9 @@ the clips are recordings and stay on the machine that made them. Only `stt_score
   results, endpointing 300 ms, VAD events, and the lamp's name as a key term). It sends `Finalize` after the
   last sample, takes the final words, then `CloseStream`. Through the company's relay the socket is
   `<base>/ws/audio/transcriptions`, as the voice builds it. The key is read from `--key-file` and sent only as
-  the `Authorization` header (`Token` by default); it is never printed or written.
+  the `Authorization` header (`Token` by default); it is never printed or written. An env file of
+  `NAME=value` lines, such as a relay's key file, needs `--key-var NAME`; a key with a space or a line
+  break is refused. When a clip fails, the rows of the clips before it are kept.
 - **The open arms** stream on an emulated real-time clock (`stt_common.Clock`): a chunk is available when
   its last sample would have arrived, and its words come out when this machine finished it. The 120M Parakeet
   streams in its own 160 ms chunks; Parakeet TDT 0.6B, which has no streaming mode, is decoded again every
@@ -364,6 +366,45 @@ the clips are recordings and stay on the machine that made them. Only `stt_score
   fillers, spelled numbers under a hundred as digits), the corpus's word error rate, "Lamp" and "Hey Lamp"
   heard on the call lines, the error on numbers and times, and the latency to the first and the final words,
   median and p90.
+
+## The live watch (`live_watch.py`)
+
+Item 3 of the PM's 03:05 on #11876: the stream on the main test lamp after each switch, every 30 minutes until 09:30, as counts and kinds only, never words.
+
+    python3 -I os/tools/brain-v3-bench/live_watch.py run --lamp lamp-XXXX --until 09:30 --out watch-out
+    python3 -I os/tools/brain-v3-bench/live_watch.py post watch-out/watch-<stamp>.json
+
+- **Read:** each window runs `watch_side.py` on the lamp as root, with the code sent on stdin and nothing written on the lamp. It taps `thought/step`, `robot/outcome` and `mood/state` with `pai-bus tap` for the window, then reads `pai-thought`'s journal for the same time.
+- **The lock:** it takes none, and it plays nothing. It only reads, and joining.md says "Reads need no ask", so it never blocks a test that holds the lock.
+- **Each window's post:**
+  - steps a minute by cause (`change`, `clock`), and the share of the window the lamp was asleep, by time: each `mood/state` holds until the next, since it may be said only on a change;
+  - acts an hour by kind, and the body's and light's words (nod, glance, warm...);
+  - talks an hour, answering a line or the lamp's own, and the steps that rest (no action);
+  - a step's whole time from `pai-thought`'s journal (median, 90th percentile, longest), with refusals, failures, cuts and steps not published;
+  - acts ended on `robot/outcome`, by actor and outcome.
+- **Would look robotic:**
+  - more than 3 of the lamp's own remarks an hour, or more than 20 talks an hour;
+  - the same body or light word in 2 steps in a row;
+  - own remarks in two steps in a row;
+  - clock steps or body moves as even as a metronome (6 gaps or more, spread under 5%).
+
+  The numbers are at the top of `watch_side.py`.
+- **No words:** the record's answers and every action's `what` stay in memory. Only the body's and the light's closed words are printed.
+- **Kept:** `watch-out/watch-<stamp>.json` for each window, and `watch-out/watch.md` with every post.
+
+`live-watch-test.py` checks the counts, each flag and its absence on a lively lamp, that no free words come out, an empty window, and windows run until the end time with a failed window skipped.
+
+## Where an answer's time goes (`reply_hops.py`)
+
+From the moment the voice decides the person's line is over to the lamp's first sound, hop by hop, for every answer the lamp's own journal holds: the words back, the line at `pai-mind`, its reads, its model's first piece, any act before the words, the first piece at the voice, and the first sound. It plays nothing, only reads the journal, and prints counts and times, never words. The journal outlives a switch, so one run gives both sides of it:
+
+```
+ssh LAMP 'sudo -n python3 -I - --split 04:30' < os/tools/brain-v3-bench/reply_hops.py
+```
+
+The silence the voice waits out before it decides isn't counted, as the journal doesn't hold it. So this can't show a change in how a turn's end is judged. The bench's times run from the end of the played line and do.
+
+Each side is a table of the median, the 90th percentile and the most, with the slow answers' (past 3 s) medians beside them, so the hop that makes them slow stands out. Its test, `reply-hops-test.py`, also checks that `pai-voice` and `pai-mind` still write the lines it reads.
 
 ## Its test
 

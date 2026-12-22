@@ -19,7 +19,10 @@
 //!
 //! **The scene file.** One event per line, `TIME WORD [TEXT]`, in order;
 //! `#` starts a comment. `TIME` is seconds (`90`, `2.5`) or `M:SS`. The words:
-//! - `arrive`: a face comes into view, at the desk (`room/activity` `at_desk`).
+//! - `arrive`: a face comes into view, at the desk (`room/activity` `at_desk`), in the middle of the picture.
+//!   `arrive left` and `arrive right`: it comes in at that side and is in the middle a second later, so the head has
+//!   somewhere to turn. `arrive left stays` and `arrive right stays`: it stays at that side until they leave, as someone
+//!   who sits down there, so a lamp that has to rise first still has somewhere to turn.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
@@ -84,6 +87,11 @@ pub const LOOK_EVERY: Duration = Duration::from_millis(200);
 /// The face's height as a share of the picture's, at the desk (`people.rs`'s
 /// fixed face).
 const FACE_SIZE: f32 = 0.6;
+/// How far to the side a face comes in (`arrive left`, `arrive right`), as a share of the picture's width: wholly in it.
+const SIDE: f32 = 0.25;
+/// How long a face that came in at the side stays there. The picture moves with the head, which has turned to it by then,
+/// so it is in the middle after.
+const COMES_IN_US: u64 = 1_000_000;
 /// The scene's boot id: never a kernel's, so only an attached reader takes
 /// its stamps.
 pub const BOOT_ID: &str = "pai-sim-scene";
@@ -217,10 +225,39 @@ impl Clock {
     }
 }
 
+/// Where in the picture a face comes into view.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ComesIn {
+    #[default]
+    Middle,
+    Left,
+    Right,
+    /// In at the left, and there until they leave.
+    StaysLeft,
+    /// In at the right, and there until they leave.
+    StaysRight,
+}
+
+impl ComesIn {
+    /// How far from the middle, as a share of the picture's width.
+    fn side(self) -> f32 {
+        match self {
+            Self::Middle => 0.0,
+            Self::Left | Self::StaysLeft => -SIDE,
+            Self::Right | Self::StaysRight => SIDE,
+        }
+    }
+
+    /// Whether the face stays where it came in.
+    fn stays(self) -> bool {
+        matches!(self, Self::StaysLeft | Self::StaysRight)
+    }
+}
+
 /// What the person does, or the lamp's own pose.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
-    Arrive,
+    Arrive(ComesIn),
     Sit,
     Say(String),
     /// Talking until this scene time.
@@ -259,7 +296,11 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
         let rest = rest.trim();
         let (word, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
         let act = match (word, text.trim()) {
-            ("arrive", "") => Act::Arrive,
+            ("arrive", "") => Act::Arrive(ComesIn::Middle),
+            ("arrive", "left") => Act::Arrive(ComesIn::Left),
+            ("arrive", "right") => Act::Arrive(ComesIn::Right),
+            ("arrive", "left stays") => Act::Arrive(ComesIn::StaysLeft),
+            ("arrive", "right stays") => Act::Arrive(ComesIn::StaysRight),
             ("sit", "") => Act::Sit,
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
             ("talk", until) => match time_of(until) {
@@ -290,7 +331,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, remind AT TEXT and end",
                 ));
             }
         };
@@ -334,6 +375,8 @@ struct Person {
     in_view: bool,
     /// When they came into view, and when they sat, by the scene's monotonic clock (us).
     arrived_us: Option<u64>,
+    /// Where across the picture the face came in, for the first [`COMES_IN_US`], or for good ([`ComesIn::stays`]).
+    came_in_at: ComesIn,
     sat_us: Option<u64>,
     /// When a face was last seen or a line last heard: what `room/presence` counts from.
     last_us: Option<u64>,
@@ -703,7 +746,8 @@ pub fn play_with(
         while let Some(event) = events.get(next).filter(|event| event.at <= elapsed) {
             next += 1;
             match &event.act {
-                Act::Arrive => {
+                Act::Arrive(side) => {
+                    person.came_in_at = *side;
                     person.in_view = true;
                     person.arrived_us = Some(now_us);
                 }
@@ -803,14 +847,18 @@ pub fn play_with(
             out.near
                 .publish_json(now_us, &EyesNear { size: FACE_SIZE })?;
         }
+        let side = person
+            .arrived_us
+            .filter(|at| person.came_in_at.stays() || now_us.saturating_sub(*at) < COMES_IN_US)
+            .map_or(0.0, |_| person.came_in_at.side());
         let faces = if person.in_view {
             vec![Face {
                 pitch: None,
                 looking: None,
                 id: "scene0".to_owned(),
-                xmin: 0.3,
+                xmin: 0.3 + side,
                 ymin: 0.2,
-                xmax: 0.7,
+                xmax: 0.7 + side,
                 ymax: 0.8,
                 confidence: 0.99,
                 // Turned away: about 45 degrees, past what the eyes call facing.
@@ -1432,6 +1480,51 @@ mod tests {
             ]
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A face that comes in at a side is there for a second, wholly in the picture, then in the middle; a plain `arrive`
+    /// is in the middle from the start.
+    #[test]
+    fn a_face_comes_in_at_the_side_and_is_then_in_the_middle() {
+        assert!(parse("0 arrive behind").is_err());
+        let middles = |scene: &str, tag: &str| {
+            let dir = folder(tag);
+            let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+            let bus = clock.bus(&dir.join("bus")).unwrap();
+            let mut seen = Vec::new();
+            play(&parse(scene).unwrap(), &clock, &bus, |at| {
+                if [1_000, 1_800, 2_000, 3_000].contains(&at.as_millis()) {
+                    let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                    let face = faces.parse::<Faces>().unwrap().faces.remove(0);
+                    assert!(face.xmin >= 0.0 && face.xmax <= 1.0);
+                    seen.push(((face.xmin + face.xmax) * 50.0).round() as i32);
+                }
+                true
+            })
+            .unwrap();
+            let _ = fs::remove_dir_all(&dir);
+            seen
+        };
+        assert_eq!(
+            middles("0:01 arrive right\n0:03 end\n", "right"),
+            [75, 75, 50, 50]
+        );
+        assert_eq!(
+            middles("0:01 arrive left\n0:03 end\n", "left"),
+            [25, 25, 50, 50]
+        );
+        assert_eq!(
+            middles("0:01 arrive right stays\n0:03 end\n", "right-stays"),
+            [75, 75, 75, 75]
+        );
+        assert_eq!(
+            middles("0:01 arrive left stays\n0:03 end\n", "left-stays"),
+            [25, 25, 25, 25]
+        );
+        assert_eq!(
+            middles("0:01 arrive\n0:03 end\n", "middle"),
+            [50, 50, 50, 50]
+        );
     }
 
     /// A span of talk is the face's `speaking`, yes for the span and no after;
