@@ -119,12 +119,9 @@ impl Pages {
         pai_msgs::memory_person::Person::of_file(&bytes).name
     }
 
-    /// `text` with the owner's name, where it stands as a whole word, as
-    /// "the person": a person's name passes between programs only by
-    /// `memory/person`, to `pai-skills` alone, and the pages go into the
-    /// stream's opening. The name is matched as typed and with its first
-    /// letter capital, never in another case, so a name that is also a word
-    /// ("An") is not taken out of the word.
+    /// `text` with the owner's name as "the person" ([`without`]): a
+    /// person's name passes between programs only by `memory/person`, to
+    /// `pai-skills` alone, and the pages go into the stream's opening.
     pub fn without_name(&self, text: &str) -> String {
         match self.owner_name() {
             Some(name) => without(text, &name),
@@ -346,19 +343,37 @@ impl Pages {
     }
 }
 
-/// `text` with each whole-word `name` (as typed, or with its first letter
-/// capital) as "the person".
+/// `text` with the owner's name as "the person", wherever the whole name or
+/// one of its parts of two or more letters stands as a whole word: as typed,
+/// with its first letter capital, and in capitals when longer than two
+/// letters (so "AN", which may be the article, stays). The longest forms go
+/// first, so a whole name becomes one "the person".
 pub fn without(text: &str, name: &str) -> String {
-    let mut forms = vec![name.to_owned()];
-    let mut chars = name.chars();
-    if let Some(first) = chars.next() {
-        let capital: String = first.to_uppercase().chain(chars).collect();
-        if capital != name {
-            forms.push(capital);
+    let mut words: Vec<&str> = vec![name.trim()];
+    words.extend(
+        name.split_whitespace()
+            .filter(|part| part.chars().count() >= 2),
+    );
+    let mut forms: Vec<String> = Vec::new();
+    for word in words.into_iter().filter(|word| !word.is_empty()) {
+        let mut chars = word.chars();
+        let capital: String = chars
+            .next()
+            .map(|first| first.to_uppercase().chain(chars).collect())
+            .unwrap_or_default();
+        let mut each = vec![word.to_owned(), capital];
+        if word.chars().count() > 2 {
+            each.push(word.to_uppercase());
+        }
+        for form in each {
+            if !form.is_empty() && !forms.contains(&form) {
+                forms.push(form);
+            }
         }
     }
+    forms.sort_by_key(|form| std::cmp::Reverse(form.chars().count()));
     let mut out = text.to_owned();
-    for form in forms.iter().filter(|form| !form.is_empty()) {
+    for form in &forms {
         let mut done = String::new();
         let mut rest = out.as_str();
         while let Some(at) = rest.find(form.as_str()) {

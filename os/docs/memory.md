@@ -129,11 +129,12 @@ They start with `--bus-root`.
   `about` that is no fit id leaves the note on today's page.
 - **Never the owner's name.** A person's name passes between programs only by
   `memory/person`, to `pai-skills` alone, and the pages go into the stream's
-  opening. So every page line has the owner's name, where it stands as a
-  whole word, as "the person". The name is read from `--owner-file` at each
-  note, as `memory/person` reads it, and matched as typed and with its first
-  letter capital, never in another case, so a name that is also a word
-  ("An") is not taken out of the word "an".
+  opening. So every page line has the owner's name as "the person", wherever
+  the whole name or one of its parts of two or more letters stands as a whole
+  word. The name is read from `--owner-file` at each note, as `memory/person`
+  reads it. Each is matched as typed, with its first letter capital, and in
+  capitals when longer than two letters, so a name that is also a word ("An")
+  takes neither "an" nor "AN".
 - **Kept as long as the journal's days** (`--keep-days`): an older day's page
   is removed, once a day, at the first note of a new day.
 - **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service` as root alone:

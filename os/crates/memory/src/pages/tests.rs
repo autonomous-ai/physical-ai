@@ -329,15 +329,29 @@ fn the_owners_name_is_never_written_on_a_page() {
         without("Mai likes tea; Mai's mug is blue", "Mai"),
         "the person likes tea; the person's mug is blue"
     );
-    // Only as a whole word, and only as typed or with a capital first letter.
+    // Only as a whole word, as typed or with a capital first letter, and in
+    // capitals only past two letters: "AN" may be the article.
     assert_eq!(
         without("an apple, An said, Anna came, AN", "An"),
         "an apple, the person said, Anna came, AN"
     );
     assert_eq!(
+        without("MAI waved at Mai", "Mai"),
+        "the person waved at the person"
+    );
+    // A name's parts too, of two letters or more; the whole name is one.
+    assert_eq!(
         without("Thảo Nguyen called", "Thảo Nguyen"),
         "the person called"
     );
+    assert_eq!(
+        without(
+            "Thảo likes tea; NGUYEN on the door; Le came",
+            "Thảo Nguyen Le"
+        ),
+        "the person likes tea; the person on the door; the person came"
+    );
+    assert_eq!(without("a cat", "Thảo A"), "a cat");
     let scratch = Scratch::new("name");
     let file = scratch.0.join("owner");
     fs::write(&file, "Mai\n").unwrap();
