@@ -1,10 +1,9 @@
 //! The stream's tests: the record, the route, and the stream on a scripted model.
 use crate::record::{self, Kind, Refused};
 use crate::route;
-use crate::step::Cause;
 use crate::stream::{
-    Conversation, Fresh, KEEP_EXCHANGES, Out, PACE_ALONE, PACE_EMPTY, PACE_TALKING, Stream, View,
-    pace, picture,
+    Cause, Conversation, Fresh, KEEP_EXCHANGES, Out, PACE_ALONE, PACE_EMPTY, PACE_TALKING, Stream,
+    View, pace, picture,
 };
 use pai_mind::model::{End, Scripted, Settings, Turn};
 use serde_json::json;
@@ -27,14 +26,14 @@ actions:\n\
 fn a_record_gives_its_nine_answers_and_actions() {
     let record = record::parse(RECORD).unwrap();
     assert_eq!(record.answers.seeing, "a man at the desk, typing");
-    assert_eq!(record.answers.action_selection, "a small glance, no words");
+    assert_eq!(record.answers.selection, "a small glance, no words");
     assert_eq!(record.answers.learning, "none yet");
     assert_eq!(record.actions.len(), 2);
     assert_eq!(record.actions[0].kind, Kind::Body);
     assert_eq!(record.actions[0].what, "glance");
-    assert_eq!(record.actions[0].args, json!({"at": "face"}));
+    assert_eq!(json!(record.actions[0].args), json!({"at": "face"}));
     assert_eq!(record.actions[1].kind, Kind::Light);
-    assert_eq!(record.actions[1].args, json!({}));
+    assert!(record.actions[1].args.is_empty());
 }
 
 #[test]
@@ -43,13 +42,15 @@ fn small_slips_are_taken() {
         "```\n1. Seeing: a desk\n**Action_Selection**: rest\n- Learning: -\nACTIONS: none\n```";
     let record = record::parse(text).unwrap();
     assert_eq!(record.answers.seeing, "a desk");
-    assert_eq!(record.answers.action_selection, "rest");
+    assert_eq!(record.answers.selection, "rest");
     assert!(record.actions.is_empty());
     // An answer left out is empty.
     assert_eq!(record.answers.mood, "");
-    let inline = record::parse("thought: say hi\nactions: voice: hi there").unwrap();
-    assert_eq!(inline.actions[0].kind, Kind::Voice);
+    let inline = record::parse("thought: say hi\nactions: talk: hi there").unwrap();
+    assert_eq!(inline.actions[0].kind, Kind::Talk);
     assert_eq!(inline.actions[0].what, "hi there");
+    // No `voice`: a talk is worded by the mind (contract 0.33).
+    assert!(record::parse("thought: x\nactions: voice: hi").is_err());
 }
 
 #[test]
@@ -131,6 +132,7 @@ fn awake() -> View {
 fn heard(words: &str) -> Fresh {
     Fresh {
         lines: vec![format!("\"{words}\"")],
+        cause_id: Some("line-3".into()),
         ..Fresh::default()
     }
 }
@@ -159,7 +161,15 @@ async fn a_step_is_published_and_kept_as_one_line() {
     let [Out::Step(step, _)] = out.as_slice() else {
         panic!("{out:?}");
     };
-    assert_eq!((step.id, step.cause, step.at_us), (1, Cause::Clock, 1_000));
+    assert_eq!(
+        (
+            step.id.as_str(),
+            step.cause,
+            step.at_us,
+            step.cause_id.as_deref()
+        ),
+        ("1", Cause::Clock, 1_000, None)
+    );
     assert_eq!(step.actions.len(), 2);
     let asked = model.asked();
     assert_eq!(asked[0].system, "opening");
@@ -190,7 +200,8 @@ async fn a_new_moment_cuts_a_step_and_drops_its_half_answer() {
     let [Out::Step(step, _)] = out.as_slice() else {
         panic!("{out:?}");
     };
-    assert_eq!((step.id, step.cause), (2, Cause::Change));
+    assert_eq!((step.id.as_str(), step.cause), ("2", Cause::Change));
+    assert_eq!(step.cause_id.as_deref(), Some("line-3"));
     let asked = model.asked();
     assert_eq!(asked.len(), 2);
     assert!(
@@ -234,7 +245,7 @@ async fn it_never_steps_asleep_and_tells_what_it_heard_on_waking() {
     // Awake again: a step at once, with what was heard.
     stream.poll(61_000_000, &awake(), Fresh::default());
     let out = until_said(&mut stream, 61_000_001, &awake()).await;
-    assert!(matches!(out.as_slice(), [Out::Step(step, _)] if step.id == 2));
+    assert!(matches!(out.as_slice(), [Out::Step(step, _)] if step.id == "2"));
     assert!(model.asked()[1].words.contains("good night"));
 }
 
@@ -242,7 +253,7 @@ async fn it_never_steps_asleep_and_tells_what_it_heard_on_waking() {
 async fn the_clock_steps_only_when_its_turn_comes() {
     let model = Scripted::new(vec![Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    stream.poll(0, &awake(), Fresh::default());
+    stream.poll(1, &awake(), Fresh::default());
     until_said(&mut stream, 1_000, &awake()).await;
     let pace_us = PACE_ALONE.as_micros() as u64;
     assert!(
@@ -307,7 +318,7 @@ async fn a_long_history_is_summarised_and_swapped_in_at_a_quiet_moment() {
     let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into());
     let pace_us = PACE_ALONE.as_micros() as u64;
-    let mut now = 0;
+    let mut now = 1;
     for _ in 0..steps {
         stream.poll(now, &awake(), Fresh::default());
         let out = until_said(&mut stream, now + 1, &awake()).await;
@@ -333,4 +344,57 @@ async fn a_long_history_is_summarised_and_swapped_in_at_a_quiet_moment() {
             .ends_with("The day so far:\nHe worked all morning.")
     );
     assert_eq!(last.messages.len(), 1 + 2 * KEEP_EXCHANGES + 1);
+}
+
+#[tokio::test]
+async fn the_lamps_own_outcome_is_told_but_starts_and_cuts_no_step() {
+    let slow = Turn::says(&["seeing: ", "a ", "desk"]).every(Duration::from_millis(100));
+    let model = Scripted::new(vec![Turn::says(&[RECORD]), slow, Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1, &awake(), Fresh::default());
+    until_said(&mut stream, 2, &awake()).await;
+    let own = || Fresh {
+        own: vec!["outcome (ask-1)".into()],
+        ..Fresh::default()
+    };
+    // Before the clock's turn, an outcome starts no step.
+    assert!(stream.poll(3, &awake(), own()).is_empty());
+    assert!(!stream.stepping());
+    // On the clock's turn a step starts; an outcome then doesn't cut it.
+    let turn = 2 + PACE_ALONE.as_micros() as u64;
+    stream.poll(turn, &awake(), Fresh::default());
+    assert!(stream.stepping());
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(stream.poll(turn + 1, &awake(), own()).is_empty());
+    let out = until_said(&mut stream, turn + 2, &awake()).await;
+    assert!(
+        matches!(out.as_slice(), [Out::Refused(..)] | [Out::Step(..)]),
+        "{out:?}"
+    );
+    // Both outcomes are told in the next moment.
+    stream.poll(
+        turn + 3 + PACE_ALONE.as_micros() as u64,
+        &awake(),
+        Fresh::default(),
+    );
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let asked = model.asked();
+    assert!(asked.last().unwrap().words.contains("outcome (ask-1)"));
+}
+
+#[test]
+fn a_step_the_contract_refuses_never_goes_out() {
+    // An answer longer than the contract's 480 bytes is cut on a character's edge.
+    let long = format!("seeing: {}", "é".repeat(400));
+    let record = record::parse(&long).unwrap();
+    assert!(record.answers.seeing.len() <= 480);
+    assert!(record.answers.check().is_ok());
+    // An action's args past the contract's bounds refuse the record.
+    let args: serde_json::Map<String, serde_json::Value> =
+        (0..9).map(|n| (format!("a{n}"), json!(n))).collect();
+    let many = format!(
+        "thought: x\nactions:\n- body: nod {}",
+        serde_json::Value::Object(args)
+    );
+    assert!(record::parse(&many).is_err());
 }

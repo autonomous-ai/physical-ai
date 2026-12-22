@@ -14,8 +14,9 @@
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
 use crate::record::{self, Refused};
-use crate::step::{Cause, ThoughtStep};
 use pai_mind::model::{Ask, Model, Piece};
+pub use pai_msgs::StepCause as Cause;
+use pai_msgs::ThoughtStep;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -55,13 +56,21 @@ action selection: what you choose and why\n\
 learning: how your last act landed\n\
 actions:\n\
 - kind: what {args}\n\
-The kinds are body, light, voice, skill, talk, task, note and intention. Write `actions: none` when you rest. \
+The kinds are body, light, skill, talk (what to say: the talker words it), task, note and intention. Write `actions: none` when you rest. \
 Rest is the default. Ask with the body, speak when met. Write only what the moment says; else nothing. \
 When he looks back and you were keeping something for him, say it.";
 
 const SUMMARY_SYSTEM: &str = "You keep the lamp's page for today. Write the day so far in at most \
 150 words: who was here, what happened, what was said and done, what is still owed. Plain \
 sentences, only what the moments say, no record lines.";
+
+/// The cause's name, as `thought/step` writes it.
+pub fn cause_name(cause: Cause) -> &'static str {
+    match cause {
+        Cause::Change => "change",
+        Cause::Clock => "clock",
+    }
+}
 
 /// The clock's step for what is in view.
 pub fn pace(view: &View) -> Duration {
@@ -88,9 +97,15 @@ pub struct View {
 /// What arrived since the last poll.
 #[derive(Clone, Debug, Default)]
 pub struct Fresh {
+    /// The world's changes: each starts a step at once, or cuts the one running.
     pub events: Vec<String>,
+    /// The lamp's own events (how its act went): told in the next moment, never a change, so a
+    /// step's own nod doesn't start the next step.
+    pub own: Vec<String>,
     pub lines: Vec<String>,
     pub frames: Vec<String>,
+    /// The id of the newest change among these: a line's id, or an event's ref.
+    pub cause_id: Option<String>,
 }
 
 impl Fresh {
@@ -99,10 +114,15 @@ impl Fresh {
     }
 }
 
+/// A step's id on the bus: its number.
+pub fn step_id(n: u64) -> String {
+    n.to_string()
+}
+
 /// What a poll gave, for the bus and the journal.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Out {
-    /// A whole step, and how long its call took.
+    /// A whole step, checked by the contract, and how long its call took.
     Step(Box<ThoughtStep>, Duration),
     /// The model answered, but not with a record the contract takes.
     Refused(u64, Refused),
@@ -258,6 +278,7 @@ async fn whole(model: Arc<dyn Model>, ask: Ask) -> Result<String, String> {
 struct Running {
     id: u64,
     cause: Cause,
+    cause_id: Option<String>,
     at_us: u64,
     began: Instant,
     line: String,
@@ -286,6 +307,8 @@ pub struct Stream {
     events: Vec<String>,
     lines: Vec<String>,
     frames: Vec<String>,
+    /// The newest change's id since the last whole step.
+    cause_id: Option<String>,
 }
 
 fn told(items: &[String]) -> String {
@@ -315,6 +338,7 @@ impl Stream {
             events: Vec::new(),
             lines: Vec::new(),
             frames: Vec::new(),
+            cause_id: None,
         }
     }
 
@@ -330,7 +354,7 @@ impl Stream {
     fn moment(&self, cause: Cause, view: &View) -> String {
         let mut text = format!(
             "A new moment ({}).\nThe picture: {}\n",
-            cause.name(),
+            cause_name(cause),
             view.picture
         );
         if !self.events.is_empty() {
@@ -350,7 +374,7 @@ impl Stream {
 
     /// The moment as it stays in the history: one line, the picture left out.
     fn line(&self, cause: Cause) -> String {
-        let mut parts = vec![format!("A moment ({})", cause.name())];
+        let mut parts = vec![format!("A moment ({})", cause_name(cause))];
         if !self.events.is_empty() {
             parts.push(format!("events: {}", self.events.join("; ")));
         }
@@ -367,9 +391,14 @@ impl Stream {
         let ask = self.conversation.ask(&self.moment(cause, view));
         let id = self.next_id;
         self.next_id += 1;
+        let cause_id = match cause {
+            Cause::Change => self.cause_id.clone(),
+            Cause::Clock => None,
+        };
         self.running = Some(Running {
             id,
             cause,
+            cause_id,
             at_us: now_us,
             began: Instant::now(),
             line: self.line(cause),
@@ -383,7 +412,11 @@ impl Stream {
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
         let mut out = Vec::new();
         let changed = fresh.changed();
+        if changed && fresh.cause_id.is_some() {
+            self.cause_id = fresh.cause_id;
+        }
         self.events.extend(fresh.events);
+        self.events.extend(fresh.own);
         self.lines.extend(fresh.lines);
         self.frames.extend(fresh.frames);
         if !view.awake {
@@ -408,16 +441,25 @@ impl Stream {
                     self.events.drain(..events.min(self.events.len()));
                     self.lines.drain(..lines.min(self.lines.len()));
                     self.frames.drain(..frames.min(self.frames.len()));
+                    self.cause_id = None;
                     match record::parse(&text) {
-                        Ok(record) => out.push(Out::Step(
-                            Box::new(ThoughtStep::new(
-                                running.id,
-                                running.at_us,
-                                running.cause,
-                                record,
-                            )),
-                            took,
-                        )),
+                        Ok(record) => {
+                            let step = ThoughtStep {
+                                id: step_id(running.id),
+                                at_us: running.at_us,
+                                cause: running.cause,
+                                cause_id: running.cause_id,
+                                answers: record.answers,
+                                actions: record.actions,
+                            };
+                            match step.check() {
+                                Ok(()) => out.push(Out::Step(Box::new(step), took)),
+                                Err(_) => out.push(Out::Refused(
+                                    running.id,
+                                    Refused("a step the contract refuses"),
+                                )),
+                            }
+                        }
                         Err(why) => out.push(Out::Refused(running.id, why)),
                     }
                     self.conversation.keep(running.line, text);
@@ -485,6 +527,8 @@ pub fn picture(world: &Value) -> String {
         "room",
         "people",
         "open",
+        "here",
+        "turn",
         "focus",
         "touch",
         "air",

@@ -30,9 +30,10 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
-- the picture (the newest `world/state`, cut down to who is here, the opening, focus, touch, air,
+- the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   mood and doing);
-- the `world/events` since the last whole step;
+- the `world/events` since the last whole step. The lamp's own `outcome` events (how its act went)
+  are told too, but they never start or cut a step, so a step's own nod doesn't start the next one;
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
   message.
@@ -44,7 +45,8 @@ At most 12 of each are told; older ones are counted. After its step the moment s
 history as one line, without the picture.
 
 A step runs:
-- at once on a change: an event or a line heard;
+- at once on a change: an event of the world or a line heard. The step's `cause_id` is the change's
+  id: the line's id, or the event's ref;
 - otherwise on the clock while awake: every 5 s with someone in view and no conversation open,
   10 s while a conversation is open, and 15 s with nobody in view.
 
@@ -81,10 +83,14 @@ actions:
 - light: warm
 ```
 
-`record::parse` reads it (`crates/thought/src/record.rs`). It allows small slips: any case, a bullet
-or number before a line, `action_selection`, a missing answer, and `actions: none`. It refuses the
-whole record for an action kind not on the list (body, light, voice, skill, talk, task, note,
-intention), args that are no object, an action with nothing to do, or more than 8 actions.
+`record::parse` reads it (`crates/thought/src/record.rs`) into the contract's own types
+(`pai_msgs::StepAnswers`, `StepAction`). It allows small slips: any case, a bullet or number before
+a line, `action_selection` or `selection`, a missing answer, and `actions: none`. Each answer is cut
+to the contract's 480 bytes on a character's edge. It refuses the whole record for an action kind
+not on the contract's list (body, light, skill, talk, task, note, intention; a `talk` is what to say,
+and the talker words it), args that are no object, an action with nothing to do, an action the
+contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
+checked by `ThoughtStep::check` before it goes out; one that fails is said as refused.
 
 ## The day so far
 
@@ -95,7 +101,7 @@ the 4 newest exchanges.
 
 ## `thought/step`
 
-`pai-thought` alone writes `thought/step`, one message per step: `{id, at_us, cause: change|clock,
-answers: {seeing, listening, people, mood, awareness, thought, habits, action_selection,
-learning}, actions: [{kind, what, args}]}`. Contract 0.35 gives it its `pai_msgs` type; until that
-merges, the crate keeps its own copy (`crates/thought/src/step.rs`).
+`pai-thought` alone writes `thought/step` (contract 0.33, `pai_msgs::ThoughtStep`), one message per
+step: `{id, at_us, cause: change|clock, cause_id?, answers: {seeing, listening, people, mood,
+awareness, thought, habits, selection, learning}, actions: [{kind, what, args}]}`. Its `id` is the
+step's number since `pai-thought` started. Its bus name is `thought`.

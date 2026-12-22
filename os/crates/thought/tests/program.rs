@@ -3,8 +3,7 @@
 //! gives it. It steps on the clock once it has a picture, steps at once on a line heard, says
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
-use pai_msgs::{Called, CalledWhy, HearingLine, WorldState};
-use pai_thought::step::{self, Cause, ThoughtStep};
+use pai_msgs::{Called, CalledWhy, HearingLine, StepCause as Cause, ThoughtStep, WorldState};
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -93,7 +92,7 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
         .to_string(),
     );
     let mut steps = bus
-        .subscribe_typed(step::TOPIC, "test", step::TYPE)
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
     let mut world = bus
         .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
@@ -130,7 +129,8 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
 
     // The first step comes on the clock, once there is a picture.
     let first = next_step(&mut steps, &mut program);
-    assert_eq!((first.id, first.cause), (1, Cause::Clock));
+    assert_eq!((first.id.as_str(), first.cause), ("1", Cause::Clock));
+    assert_eq!(first.cause_id, None);
     assert_eq!(first.answers.thought, "let him work");
     assert_eq!(first.actions.len(), 1);
 
@@ -153,7 +153,9 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
         .unwrap();
     let heard_at = Instant::now();
     let second = next_step(&mut steps, &mut program);
-    assert_eq!((second.id, second.cause), (2, Cause::Change));
+    assert_eq!((second.id.as_str(), second.cause), ("2", Cause::Change));
+    // The change names what caused it: the line's id.
+    assert_eq!(second.cause_id.as_deref(), Some("line-7"));
     assert!(
         heard_at.elapsed() < Duration::from_secs(2),
         "{:?}",

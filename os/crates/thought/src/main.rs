@@ -4,10 +4,9 @@
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
-use pai_msgs::{HearingLine, Online, WorldEvent, WorldState};
+use pai_msgs::{HearingLine, Online, ThoughtStep, WorldEvent, WorldEventKind, WorldState};
 use pai_thought::route::{self, DEFAULT_MODEL};
-use pai_thought::step::{self, ThoughtStep};
-use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View};
+use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -122,7 +121,7 @@ fn event_told(event: &WorldEvent) -> String {
 
 /// A heard line as the moment tells it: every field `hearing/line` carries (its id, the call's
 /// verdict, who, and the words and how they sounded once piece 4 adds them), its times left out.
-fn line_told(message: &Message) -> Option<String> {
+fn line_told(message: &Message) -> Option<(String, String)> {
     let line: HearingLine = message.parse().ok()?;
     if line.check().is_err() || !line.r#final {
         return None;
@@ -132,7 +131,7 @@ fn line_told(message: &Message) -> Option<String> {
     for timing in ["start_us", "end_us", "at_us", "final"] {
         fields.remove(timing);
     }
-    Some(told.to_string())
+    Some((line.line, told.to_string()))
 }
 
 /// The view from the newest world state and the online word.
@@ -220,8 +219,8 @@ fn run(args: Args) -> Result<(), String> {
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
     let mut out = bus
-        .publisher_declared(step::TOPIC, &ThoughtStep::declaration(), SOURCE)
-        .map_err(|error| format!("{}: {error}", step::TOPIC))?;
+        .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
+        .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
     }
@@ -255,12 +254,22 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
-                    fresh.events.push(event_told(&event));
+                    // How the lamp's own act went is told, but starts no step: a step's nod
+                    // ends in an outcome, which would otherwise start the next step at once.
+                    if event.kind == WorldEventKind::Outcome {
+                        fresh.own.push(event_told(&event));
+                    } else {
+                        if let Some(reference) = &event.r#ref {
+                            fresh.cause_id = Some(reference.clone());
+                        }
+                        fresh.events.push(event_told(&event));
+                    }
                 }
             }
-            fresh
-                .lines
-                .extend(take(&mut lines).iter().filter_map(line_told));
+            for (id, told) in take(&mut lines).iter().filter_map(line_told) {
+                fresh.cause_id = Some(id);
+                fresh.lines.push(told);
+            }
             let mut view = view(&bus);
             view.awake &= stepping;
             for said in stream.poll(now, &view, fresh) {
@@ -269,7 +278,7 @@ fn run(args: Args) -> Result<(), String> {
                         eprintln!(
                             "pai-thought: step {}: {}, {} actions, {} ms",
                             step.id,
-                            step.cause.name(),
+                            cause_name(step.cause),
                             step.actions.len(),
                             took.as_millis()
                         );

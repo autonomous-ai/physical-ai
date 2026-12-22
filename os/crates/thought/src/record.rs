@@ -3,81 +3,18 @@
 //! The seam piece 9 builds on (#11876 c7959509266): [`parse`] alone is called by the stream.
 //! This first body takes the plain form the default opening asks for: nine `name: text` lines,
 //! then `actions:` and one `- kind: what {args}` line for each action. Small slips are taken:
-//! any case, a leading `-`, `*` or number, `action selection` or `action_selection`, and an
-//! answer left out (empty). A kind not on the list refuses the whole record, so no act the
-//! contract doesn't know reaches an actor.
-use serde::{Deserialize, Serialize};
+//! any case, a leading `-`, `*` or number, `action selection`, `action_selection` or `selection`,
+//! and an answer left out (empty). A kind not on the contract's list, or an action the contract
+//! refuses, refuses the whole record, so no act the contract doesn't know reaches an actor.
+//!
+//! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
+//! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
+use pai_msgs::ThoughtStep;
+pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
 use serde_json::{Map, Value};
 
-/// The nine answers, each a short line of text (empty when the model gave none).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Answers {
-    pub seeing: String,
-    pub listening: String,
-    pub people: String,
-    pub mood: String,
-    pub awareness: String,
-    pub thought: String,
-    pub habits: String,
-    pub action_selection: String,
-    pub learning: String,
-}
-
-/// What an action asks of, as the contract lists them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Body,
-    Light,
-    Voice,
-    Skill,
-    Talk,
-    Task,
-    Note,
-    Intention,
-}
-
-impl Kind {
-    pub const ALL: [Kind; 8] = [
-        Kind::Body,
-        Kind::Light,
-        Kind::Voice,
-        Kind::Skill,
-        Kind::Talk,
-        Kind::Task,
-        Kind::Note,
-        Kind::Intention,
-    ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Kind::Body => "body",
-            Kind::Light => "light",
-            Kind::Voice => "voice",
-            Kind::Skill => "skill",
-            Kind::Talk => "talk",
-            Kind::Task => "task",
-            Kind::Note => "note",
-            Kind::Intention => "intention",
-        }
-    }
-
-    fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|kind| kind.name() == name)
-    }
-}
-
-/// One action of a step.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Action {
-    pub kind: Kind,
-    pub what: String,
-    /// An object; `{}` when none was given.
-    pub args: Value,
-}
-
 /// A step's record.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Record {
     pub answers: Answers,
     pub actions: Vec<Action>,
@@ -93,13 +30,22 @@ impl std::fmt::Display for Refused {
     }
 }
 
-/// The most actions one step carries.
-pub const MOST_ACTIONS: usize = 8;
-/// The most characters kept of one answer or one action's `what`.
-pub const MOST_CHARS: usize = 240;
+/// The most actions one step carries, as the contract has it.
+pub const MOST_ACTIONS: usize = ThoughtStep::ACTIONS_MOST;
 
+/// The kinds by the names the model writes.
+pub fn kind(name: &str) -> Option<Kind> {
+    serde_json::from_value(Value::String(name.to_owned())).ok()
+}
+
+/// `text` trimmed and cut to the contract's bytes for one answer, on a character's edge.
 fn cut(text: &str) -> String {
-    text.trim().chars().take(MOST_CHARS).collect()
+    let text = text.trim();
+    let mut end = text.len().min(ThoughtStep::TEXT_MOST);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].trim_end().to_owned()
 }
 
 /// A line's label and the rest, with a leading bullet or number taken off.
@@ -122,21 +68,32 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     let Some((label, rest)) = labelled(line) else {
         return Ok(None);
     };
-    let kind =
-        Kind::from_name(label.trim()).ok_or(Refused("an action of a kind not on the list"))?;
+    let kind = kind(label.trim()).ok_or(Refused("an action of a kind not on the list"))?;
     let (what, args) = match rest.find('{') {
         Some(open) => {
             let args = serde_json::from_str::<Map<String, Value>>(rest[open..].trim())
                 .map_err(|_| Refused("an action's args are not an object"))?;
-            (&rest[..open], Value::Object(args))
+            (&rest[..open], args.into_iter().collect())
         }
-        None => (rest, Value::Object(Map::new())),
+        None => (rest, Default::default()),
     };
     let what = cut(what);
     if what.is_empty() {
         return Err(Refused("an action with nothing to do"));
     }
-    Ok(Some(Action { kind, what, args }))
+    let action = Action { kind, what, args };
+    action
+        .check()
+        .map_err(|_| Refused("an action the contract refuses"))?;
+    Ok(Some(action))
+}
+
+fn push(record: &mut Record, action: Action) -> Result<(), Refused> {
+    if record.actions.len() == MOST_ACTIONS {
+        return Err(Refused("more actions than a step may carry"));
+    }
+    record.actions.push(action);
+    Ok(())
 }
 
 /// Reads a step's record from the model's whole answer.
@@ -150,12 +107,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
         }
         if in_actions {
             match action(line)? {
-                Some(action) => {
-                    if record.actions.len() == MOST_ACTIONS {
-                        return Err(Refused("more actions than a step may carry"));
-                    }
-                    record.actions.push(action);
-                }
+                Some(action) => push(&mut record, action)?,
                 None if line.trim().eq_ignore_ascii_case("none") => {}
                 None => return Err(Refused("a line under actions that is no action")),
             }
@@ -172,15 +124,15 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             "awareness" => &mut record.answers.awareness,
             "thought" => &mut record.answers.thought,
             "habits" => &mut record.answers.habits,
-            "action selection" => &mut record.answers.action_selection,
+            "action selection" | "selection" => &mut record.answers.selection,
             "learning" => &mut record.answers.learning,
             "actions" => {
                 in_actions = true;
                 any = true;
-                // `actions: none` on the same line.
+                // `actions: none`, or one action, on the same line.
                 if !rest.is_empty() && !rest.eq_ignore_ascii_case("none") {
                     match action(rest)? {
-                        Some(action) => record.actions.push(action),
+                        Some(action) => push(&mut record, action)?,
                         None => return Err(Refused("a line under actions that is no action")),
                     }
                 }
@@ -193,6 +145,9 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
     }
     if !any {
         return Err(Refused("no record in the answer"));
+    }
+    if record.answers.check().is_err() {
+        return Err(Refused("an answer the contract refuses"));
     }
     Ok(record)
 }

@@ -4,7 +4,6 @@
 //! (`docs/thought.md`).
 pub mod record;
 pub mod route;
-pub mod step;
 pub mod stream;
 
 #[cfg(test)]
