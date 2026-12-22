@@ -100,7 +100,8 @@ và khi đã đứng dậy xong và đứng yên thì 1,5 s quay đầu mới b�
 đi, `quiet` hoặc `still` thì không còn nợ, và người đi ngang không làm đèn
 đứng dậy. Người đến khi đèn đã thức và đang chuyển động (đang đứng dậy vì
 được chạm hay gọi, hoặc thấy lại mặt sau khi mất mặt giữa lúc đứng dậy)
-cũng được nợ như vậy. Cú liếc khi được gọi mà không thấy ai
+cũng được nợ như vậy, kể cả khi đèn bắt đầu chuyển động (một cử chỉ) đúng
+lúc người đến; còn cú quay đầu của chính nó về phía người đó thì không nợ thêm. Cú liếc khi được gọi mà không thấy ai
 thay đổi nhẹ kích thước và nhịp mỗi lần (`vary::CALLS`), không lặp lại
 đúng lần trước.
 
