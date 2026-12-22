@@ -24,12 +24,12 @@ on:
       - 'os/crates/gate/**'
       - 'os/tools/brain-v3-acceptance/**'
       - '.github/workflows/lampos-brain-v3-scenes.yml'
+  # After a merge that changes any program: the tip's own result. These runs aren't cancelled by the next merge (below), so
+  # merges close together still leave one that ends, and the newest waits its turn.
   push:
     branches: ['first/brain-v3']
     paths:
-      - 'os/crates/thought/**'
-      - 'os/crates/sim/**'
-      - 'os/crates/choice/**'
+      - 'os/crates/**'
       - 'os/tools/brain-v3-acceptance/**'
       - '.github/workflows/lampos-brain-v3-scenes.yml'
   workflow_dispatch:
@@ -39,7 +39,7 @@ permissions:
 
 concurrency:
   group: lampos-brain-v3-scenes-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   scenes:
@@ -141,6 +141,18 @@ jobs:
       - name: "first minute: two minutes of silence and it rests"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-rest --root "$HOME/.lampsim" --no-build
+      - name: "the scenes from before the stream, each of them"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: |
+          # One after another, as the timed ones share four cores; every one plays, and the step says which failed.
+          failed=
+          for scene in line posture reminder reminder-stalled hello company-unanswered company-answered \
+            hello-asleep hello-stalled hello-slide-closed task; do
+            echo "::group::$scene"
+            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py "$scene" --root "$HOME/.lampsim" --no-build || failed="$failed $scene"
+            echo "::endgroup::"
+          done
+          [ -z "$failed" ] || { echo "::error::failed:$failed"; exit 1; }
       - name: keep the check logs and the lamp's log
         if: always()
         uses: actions/upload-artifact@v4

@@ -6,5 +6,6 @@
 0:32 leave
 6:40 arrive
 6:43 sit
-6:45 talk 6:55
+# Ten seconds after he is back: at ten times real time the mind's and the voice's 0.3 s are 3 s here.
+6:50 talk 7:00
 7:30 end
