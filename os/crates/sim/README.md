@@ -252,6 +252,9 @@ pai-sim scene scenes/desk-10min.scene DIR
   with `room/presence`'s 20 s after the last face, as the eyes say them.
   `room/stood_up` with the sitting's length. Each line said on `voice/heard`,
   whole, and `name/heard` too for one that starts "Hey Lamp" or "Lamp".
+- **The body is told of the face too,** once a look on `DIR/gaze.sock`, as `pai-eyes` tells it on a lamp: in the
+  middle of the picture while someone is in view, none when nobody is, and nothing while the slide is closed. So a
+  `look` in a scene has a face to look at.
 - **Recording a scene** (Brain v3's acceptance, `docs/brain-v3-acceptance.md`):
   make the clock first, attach the recorder and the loop to it, then play:
 

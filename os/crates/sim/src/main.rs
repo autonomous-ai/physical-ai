@@ -2148,10 +2148,10 @@ fn body_command(
             "--torque",
             "on",
         ])
-        // Where a face is, as pai-eyes says it on a lamp: the MuJoCo world (`tools/mujoco`) sends the person
-        // stand-in's head there from its own geometry; nothing else does. `--gaze`: the MuJoCo head camera's
-        // (60 degrees high at 4:3: 37.6 degrees from the middle to the right edge, 30 to the bottom; more yaw turns
-        // right, more pitch tips the head down), in counts.
+        // Where a face is, as pai-eyes says it on a lamp. A scene (`scene.rs`) sends its person's face with each look,
+        // and the MuJoCo world (`tools/mujoco`) the person stand-in's head from its own geometry; nothing else does.
+        // `--gaze`: the MuJoCo head camera's (60 degrees high at 4:3: 37.6 degrees from the middle to the right edge, 30
+        // to the bottom; more yaw turns right, more pitch tips the head down), in counts.
         .args(["--gaze-socket", &d("gaze.sock"), "--gaze", GAZE]);
     command.args(lease_holder(rustix::process::getuid().as_raw()));
     command.args(["--reach-map-owner-self", "on"]);

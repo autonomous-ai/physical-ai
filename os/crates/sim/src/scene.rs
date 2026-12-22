@@ -565,6 +565,20 @@ pub struct Options {
     /// The bus root `pai-schedule` serves on, asked on real time for a
     /// `remind`; none, and a `remind` fails the scene.
     pub schedule_root: Option<PathBuf>,
+    /// The body's gaze socket, told of the face with each look, as the eyes tell it on a lamp; none,
+    /// and the body sees nobody.
+    pub gaze: Option<PathBuf>,
+}
+
+/// One look for the body (`--gaze-socket`), as `pai-eyes` sends it (`pai_body::gaze::Seen`): the face in the middle
+/// of the picture, or that there is none. A body that is not there, or is behind, misses it, as on a lamp.
+fn tell_body(socket: &std::os::unix::net::UnixDatagram, path: &Path, person: &Person) {
+    let seen = if person.in_view {
+        serde_json::json!({"face": {"x": 0.0, "y": 0.0, "size": FACE_SIZE, "turned": if person.looking_away { 0.8 } else { 0.0 }}})
+    } else {
+        serde_json::json!({"face": null})
+    };
+    let _ = socket.send_to(seen.to_string().as_bytes(), path);
 }
 
 /// How long the mind has to take or refuse a line, in real time: the
@@ -679,6 +693,10 @@ pub fn play_with(
     {
         out.body = Some(body_publishers(bus)?);
     }
+    let eyes = std::os::unix::net::UnixDatagram::unbound()?;
+    eyes.set_nonblocking(true)?;
+    // With the slide closed the camera is shut: the eyes send the body nothing.
+    let mut shut = false;
     std::thread::sleep(warmup);
     let start_us = clock.read()?.monotonic_us;
     let length = events
@@ -787,7 +805,10 @@ pub fn play_with(
                     played.reminders += 1;
                 }
                 Act::LookAway(away) => person.looking_away = *away,
-                Act::Slide(slide) => clock.leave_slide(*slide)?,
+                Act::Slide(slide) => {
+                    shut = *slide == Slide::Closed;
+                    clock.leave_slide(*slide)?;
+                }
                 Act::LampStands(up) => {
                     if out.body.is_none() {
                         out.body = Some(body_publishers(bus)?);
@@ -839,6 +860,9 @@ pub fn play_with(
             Vec::new()
         };
         out.faces.publish_json(now_us, &Faces { faces })?;
+        if let Some(path) = options.gaze.as_deref().filter(|_| !shut) {
+            tell_body(&eyes, path, &person);
+        }
         played.looks += 1;
         // While they talk, the ears hear speech in the window just ended.
         if person.talking_until_us.is_some_and(|until| now_us < until) {
@@ -1065,6 +1089,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
         warmup: WARMUP,
         mind: mind.then(|| Bus::new(&root)).transpose()?,
         schedule_root: Some(root.clone()),
+        gaze: Some(dir.join("gaze.sock")),
     };
     play_with(&events, &clock, &bus, &options, |at| {
         // At most `speed` times real time: a recorder reading every topic
@@ -1429,6 +1454,56 @@ mod tests {
                 (3, Some((true, 0.0))),
                 (7, Some((false, 0.8))),
                 (12, Some((true, 0.0)))
+            ]
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The body is told of the face with each look, as the eyes tell it: a face while they are in view, none before and
+    /// after, and nothing while the slide is closed.
+    #[test]
+    fn the_body_is_told_of_the_face_with_each_look() {
+        let dir = folder("gaze");
+        let events =
+            parse("0:01 arrive\n0:02 look away\n0:03 slide closed\n0:04 slide open\n0:05 leave\n0:06 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let path = dir.join("gaze.sock");
+        let body = std::os::unix::net::UnixDatagram::bind(&path).unwrap();
+        body.set_nonblocking(true).unwrap();
+        let options = Options {
+            gaze: Some(path),
+            ..Options::default()
+        };
+        let mut told = Vec::new();
+        play_with(&events, &clock, &bus, &options, |at| {
+            let mut datagram = [0; 256];
+            let seen = body.recv(&mut datagram).ok().map(|n| {
+                let seen: Value = serde_json::from_slice(&datagram[..n]).unwrap();
+                let face = &seen["face"];
+                (!face.is_null()).then(|| {
+                    // The four the body takes, and no other (`pai_body::gaze::Sight` refuses an unknown one).
+                    assert_eq!(face.as_object().unwrap().len(), 4);
+                    let of = |name: &str| face[name].as_f64().unwrap();
+                    (of("x"), of("y"), of("size") > 0.0, of("turned"))
+                })
+            });
+            assert!(body.recv(&mut datagram).is_err(), "one datagram a look");
+            if at.subsec_millis() == 600 {
+                told.push(seen);
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            told,
+            [
+                Some(None),
+                Some(Some((0.0, 0.0, true, 0.0))),
+                Some(Some((0.0, 0.0, true, 0.8))),
+                None,
+                Some(Some((0.0, 0.0, true, 0.8))),
+                Some(None),
             ]
         );
         let _ = fs::remove_dir_all(&dir);
