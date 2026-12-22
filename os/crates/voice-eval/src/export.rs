@@ -873,6 +873,7 @@ const BUS_TOPICS: &[&str] = &[
     "brain/run",
     "tasks/status",
     "tasks/step",
+    "thought/step",
     "update/check",
     "update/engine_install",
     "update/status",
