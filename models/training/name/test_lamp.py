@@ -129,15 +129,29 @@ class LampTests(unittest.TestCase):
             # Within an hour, one fold: the call and its second try 20 s later never on both sides.
             self.assertEqual([int(b // lamp.FOLD_BLOCK_S) % 3 for b in (3600.0, 3620.0, 7300.0)], [1, 1, 2])
 
-    def test_a_short_window_is_padded_with_its_own_start_mirrored(self):
-        sound = np.arange(1, 6, dtype=np.int16)
-        out, pre = lamp.padded(sound, 1.5, 1.5 + 3 / 16_000)
-        self.assertEqual(out.tolist(), [4, 3, 2, 1, 2, 3, 4, 5])
+    def test_a_short_window_is_padded_with_the_room_before_its_call_never_the_call(self):
+        sound = np.arange(1, 9, dtype=np.int16)
+        # The room is the first 4 samples (1 to 4); the call begins at the 5th.
+        room = 4 / 16_000
+        out, pre = lamp.padded(sound, 1.5, 1.5 + 3 / 16_000, room)
+        self.assertEqual(out.tolist(), [4, 3, 2] + sound.tolist())
         self.assertAlmostEqual(pre, 1.5 + 3 / 16_000)
-        # Longer than the window: reflected again off its far end; already long enough: as it is.
-        out, _ = lamp.padded(sound, 1.5, 1.5 + 6 / 16_000)
-        self.assertEqual(out.tolist(), [3, 4, 5, 4, 3, 2, 1, 2, 3, 4, 5])
-        self.assertEqual(lamp.padded(sound, 3.0, 3.0)[0].tolist(), sound.tolist())
+        # Longer than the room: reflected again off its far end, still only the room's samples.
+        out, _ = lamp.padded(sound, 1.5, 1.5 + 9 / 16_000, room)
+        self.assertEqual(out[:9].tolist(), [4, 3, 2, 1, 2, 3, 4, 3, 2])
+        self.assertTrue(set(out[:9].tolist()) <= {1, 2, 3, 4})
+        # No room before the call: silence; already long enough: as it is.
+        self.assertEqual(lamp.padded(sound, 1.5, 1.5 + 2 / 16_000, 0.0)[0].tolist(), [0, 0] + sound.tolist())
+        self.assertEqual(lamp.padded(sound, 3.0, 3.0, room)[0].tolist(), sound.tolist())
+
+    def test_a_day_1_window_padded_holds_no_sample_from_its_call_in_front(self):
+        rate = 16_000
+        # A WAV: 0.3 s of room (value 1), then the call and after (value 2), heard 1.5 s in.
+        sound = np.concatenate([np.full(int(0.3 * rate), 1), np.full(int(4.2 * rate), 2)]).astype(np.int16)
+        out, pre = lamp.padded(sound, lamp.WINDOW_PRE_S, lamp.WINDOW_PART_PRE_S, lamp.WINDOW_PRE_S - lamp.WINDOW_LAG_S)
+        call_at = int(round((pre - lamp.WINDOW_LAG_S) * rate))
+        self.assertTrue((out[:call_at] == 1).all())
+        self.assertTrue((out[call_at:] == 2).all())
 
     def test_hidden_sizes_are_read_and_bounded(self):
         self.assertEqual(lamp.hidden_sizes("64,64"), (64, 64))

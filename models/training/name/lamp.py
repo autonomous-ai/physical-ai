@@ -30,8 +30,8 @@ Three commands, run on a laptop or the office Mac, never on the lamp:
         which is 1.5 s into the window. The model's first score is 2.03 s into any sound, so from the
         WAV alone a call has no step of its own: --window-parts STARTS.tsv... takes each window's sound
         from the room's parts kept whole (#12302), --window-pre (3 s) before its hearing, where one
-        part holds it; with --window-pad, a window no part holds has its own start mirrored in front of
-        it to the same lead. --window-sources person,bench: only windows of those sources
+        part holds it; with --window-pad, a window no part holds has the room before its call (its
+        first 0.3 s, the lead less the lag) mirrored in front of it to the same lead, never the call. --window-sources person,bench: only windows of those sources
         (wake_inputs.py's; all by default), e.g. `person` to keep the live test's played voices out.
         negatives.tsv's are not calls (lines the
         lamp held, a cough, the room), every step a negative; unsure.tsv's are left out. People's
@@ -309,16 +309,22 @@ def window_sound(path: Path, began: float | None, kept: list[tuple[Path, float, 
     return own, WINDOW_PRE_S
 
 
-def padded(sound: np.ndarray, pre: float, to: float) -> tuple[np.ndarray, float]:
-    """--window-pad: a window's sound with its start mirrored in front of it, so its hearing is `to`
-    seconds in (the room's own sound for context, never silence); as it is when `pre` already is."""
+def padded(sound: np.ndarray, pre: float, to: float, room: float) -> tuple[np.ndarray, float]:
+    """--window-pad: a window's sound with the room before its call (its first `room` seconds, the
+    call taken to begin there) mirrored back and forth in front of it, so its hearing is `to` seconds
+    in: the room, then the call, as a window cut from a part has it, and never any of the call
+    itself (Reviewer 1's P3 on #12309); as it is when `pre` already is. With no room before the
+    call, silence."""
     more = int(round((to - pre) * RATE))
-    if more <= 0 or len(sound) < 2:
+    if more <= 0:
         return sound, pre
-    # Sample -k is sample k, reflected again off the far end for a window shorter than the lead.
-    period = 2 * (len(sound) - 1)
+    head = sound[: max(0, int(room * RATE))]
+    if len(head) < 2:
+        return np.concatenate([np.zeros(more, sound.dtype), sound]), to
+    # Sample -k is sample k of the room, reflected again off its far end for a lead longer than it.
+    period = 2 * (len(head) - 1)
     back = np.arange(more, 0, -1) % period
-    return np.concatenate([sound[np.where(back < len(sound), back, period - back)], sound]), to
+    return np.concatenate([head[np.where(back < len(head), back, period - back)], sound]), to
 
 
 def window_labels(times: np.ndarray, lag: float, pre: float = WINDOW_PRE_S) -> tuple[np.ndarray, np.ndarray]:
@@ -500,7 +506,7 @@ def train(args) -> None:
         sound, pre = window_sound(path, began, kept, args.window_pre, loaded)
         from_parts += pre != WINDOW_PRE_S
         if args.window_pad and pre < args.window_pre:
-            sound, pre = padded(sound, pre, args.window_pre)
+            sound, pre = padded(sound, pre, args.window_pre, pre - args.window_lag)
             pads += 1
         x, times = steps_of(front, sound, 0.0)
         if positive:
@@ -520,7 +526,7 @@ def train(args) -> None:
         print(f"--windows: {sum(p for _, p, _ in listed)} calls and {sum(not p for _, p, _ in listed)} other windows, "
               f"{from_parts} from the parts kept whole ({args.window_pre:.1f} s before the hearing), "
               f"{len(listed) - from_parts} from their own WAV, {pads} of them padded to {args.window_pre:.1f} s by "
-              f"their own start mirrored (unpadded, 1.5 s: a call there has no step to learn); "
+              f"the room before their call, mirrored (unpadded, 1.5 s: a call there has no step to learn); "
               f"a call taken to begin {args.window_lag:.2f} s before its hearing. The `people` groups are by "
               "the hour of the hearing, not by person: a person's calls in another hour may be in a group's training.")
     x, y, which, segment = np.concatenate(xs), np.concatenate(ys), np.concatenate(whichs), np.concatenate(segments)

@@ -494,8 +494,9 @@ judges a model only on voices it never heard:
     `--window-parts STARTS.tsv…` takes each window's sound from the room's
     parts kept whole (#12302), `--window-pre` (3 s) before its hearing, when
     a part holds it. For windows no part holds (21 Dec's), `--window-pad`
-    puts the window's own start, mirrored, in front of it to the same lead.
-    It's the room's own sound, but made up, so it's off unless asked for.
+    puts the room before the call (the window's first 0.3 s, mirrored back
+    and forth, never the call) in front of it to the same lead. It's the
+    room's own sound, but made up, so it's off unless asked for.
 - `--office STARTS.tsv…` (`wake_windows.py`'s room sound kept whole): every
   step a negative, except 10 s around each positive or unsure window's
   hearing and every stretch of `--office-exclusions EX.json…`
