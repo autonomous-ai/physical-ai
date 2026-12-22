@@ -403,7 +403,7 @@ pub fn slot_of(faces: &Faces, id: &str) -> Option<PersonSlot> {
     let mut seen: Vec<(&str, f32)> = faces
         .faces
         .iter()
-        .filter(|face| face.id.chars().any(|c| c.is_ascii_alphanumeric()))
+        .filter(|face| makes_a_code(&face.id))
         .map(|face| (face.id.as_str(), (face.ymax - face.ymin).clamp(0.0, 1.0)))
         .collect();
     seen.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -411,6 +411,18 @@ pub fn slot_of(faces: &Faces, id: &str) -> Option<PersonSlot> {
         .take(WorldView::PEOPLE_MOST)
         .position(|(face, _)| *face == id)
         .and_then(|at| PersonSlot::try_from(at).ok())
+}
+
+/// Whether `pai-world` makes `id` a code and so numbers its face
+/// (`contract::to_code`: trimmed, lower case, anything but a letter, digit,
+/// `_`, `-`, `:` or `.` as `_`, cut to [`pai_msgs::BRAIN_CODE_MOST`], and
+/// something left once `_` is trimmed from both ends).
+fn makes_a_code(id: &str) -> bool {
+    id.trim()
+        .chars()
+        .take(pai_msgs::BRAIN_CODE_MOST)
+        .map(|c| c.to_ascii_lowercase())
+        .any(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-:.".contains(c))
 }
 
 /// The one face read speaking through a line (`speakers`), as a slot of

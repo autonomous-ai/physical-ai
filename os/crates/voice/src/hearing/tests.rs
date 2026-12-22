@@ -490,6 +490,19 @@ fn a_face_is_numbered_as_the_world_view_numbers_its_people() {
     assert_eq!(slot_of(&seen, "f4"), Some(3));
     assert_eq!(slot_of(&seen, "f5"), None, "past the world view's four");
     assert_eq!(slot_of(&seen, "f9"), None, "not in view");
+    // An id the world view makes a code is numbered there, so here too
+    // (`--`); one it makes nothing of (`__`, `é`) is skipped by both
+    // (Reviewer 1's P3 on #12298).
+    let odd = faces(vec![
+        face("--", 0.50, None),
+        face("__", 0.45, None),
+        face("é", 0.42, None),
+        face("f2", 0.30, None),
+    ]);
+    assert_eq!(slot_of(&odd, "--"), Some(0));
+    assert_eq!(slot_of(&odd, "f2"), Some(1));
+    assert_eq!(slot_of(&odd, "__"), None);
+    assert_eq!(slot_of(&odd, "é"), None);
     // One face read speaking is placed; none, two, or no frame is nobody.
     let one = [String::from("f3")];
     assert_eq!(who_said(&one, Some(&seen)), Some(1));
