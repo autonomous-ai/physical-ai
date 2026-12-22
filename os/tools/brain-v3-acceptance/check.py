@@ -1212,7 +1212,7 @@ def scene_first_stop(messages, report, args, requests):
                  f"the voice was {quiet.payload.get('state')} {(quiet.at_us - at) / 1000:.0f} ms after the stop" if quiet
                  else "the voice never stopped after the stop")
     again = [m for m in after if quiet and m.at_us > quiet.at_us and m.payload.get("state") == "speaking"
-             and m.at_us - at <= UNANSWERED_FOR_US * args.speed]
+             and m.at_us - at <= UNANSWERED_FOR_US]
     report.check(not again, "stays-stopped", "nothing spoken in the 10 s after" if not again
                  else f"speaking again at n={again[0].n}")
 
@@ -1223,11 +1223,11 @@ def scene_first_unnamed(messages, report, args, requests):
     if not need(report, lines, "the-line", "a heard line with no name"):
         return
     line = lines[0]
-    heard = [m for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000 * args.speed]
+    heard = [m for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000]
     if need(report, heard, "heard", "`hearing/line` for it"):
         report.check(not (heard[0].payload.get("called") or {}).get("open"), "not-called",
                      f"called: {heard[0].payload.get('called')}")
-    until = line.at_us + UNANSWERED_FOR_US * args.speed
+    until = line.at_us + UNANSWERED_FOR_US
     decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and line.at_us <= m.at_us <= until]
     report.check(not decided, "not-answered", "no decision on the line" if not decided else f"decided at {ns(decided)}")
     said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and line.at_us <= m.at_us <= until]
@@ -1239,14 +1239,15 @@ def scene_first_rest(messages, report, args, requests):
     came = events(messages, "arrived", "face_came")
     if not need(report, came, "arrived", "`world/events` arrival"):
         return
-    start = came[0].at_us + 10_000_000 * args.speed
-    end = start + QUIET_FOR_US * args.speed
+    # Scene time: the scene's own clock already runs at its speed, so these spans are not scaled.
+    start = came[0].at_us + 10_000_000
+    end = start + QUIET_FOR_US
     if not report.check(bool(messages) and messages[-1].at_us >= end, "two-minutes", "the recording holds the two minutes"):
         return
     said = [m for m in voice_did(messages) if start <= m.at_us <= end]
     report.check(not said, "nothing-said", "nothing spoken in the two minutes" if not said else f"spoken at {ns(said)}")
     acts = [m for m in on(messages, "robot/outcome") if m.payload.get("who") in ("body", "light")
-            and m.payload.get("outcome") == "did" and end - REST_SHOWN_US * args.speed <= m.at_us <= end]
+            and m.payload.get("outcome") == "did" and end - REST_SHOWN_US <= m.at_us <= end]
     report.check(not acts, "rests", "no move or light in the last 30 s" if not acts
                  else f"{len(acts)} act(s) in the last 30 s ({[m.payload.get('what') for m in acts[:4]]})")
     clock = [m for m in steps(messages) if start <= m.at_us <= end]

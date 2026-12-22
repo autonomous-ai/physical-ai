@@ -142,8 +142,8 @@ jobs:
         with:
           name: brain-v3-scenes
           path: |
-            ~/.lampsim/**/check.log
-            ~/.lampsim/**/sim.log
-            ~/.lampsim/**/brain/thought.asked.jsonl
+            /home/runner/.lampsim/**/check.log
+            /home/runner/.lampsim/**/sim.log
+            /home/runner/.lampsim/**/brain/*.asked.jsonl
           if-no-files-found: warn
           retention-days: 7
