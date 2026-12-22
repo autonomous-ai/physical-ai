@@ -92,6 +92,22 @@ fn opening(files: &[PathBuf]) -> Result<String, String> {
     Ok(parts.join("\n\n"))
 }
 
+/// `opening` with the day's parts memory gives now (piece 13), said in the journal by which
+/// parts it holds, never their words.
+fn opening_with_day(bus: &Bus, opening: &str) -> String {
+    let day = pai_thought::day::ask(bus, SOURCE, &mut |line| eprintln!("pai-thought: {line}"));
+    eprintln!(
+        "pai-thought: the opening holds the person's page: {}; yesterday's page: {}",
+        if day.person.trim().is_empty() {
+            "no"
+        } else {
+            "yes"
+        },
+        day.yesterday.as_ref().map_or("no", |(day, _)| day.as_str()),
+    );
+    pai_thought::day::with_day(opening, day.told().as_deref())
+}
+
 /// What is waiting on `subscriber`, without waiting.
 fn take(subscriber: &mut Subscriber) -> Vec<Message> {
     let mut taken = Vec::new();
@@ -227,17 +243,18 @@ fn run(args: Args) -> Result<(), String> {
     }
     // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
     // manners and the record. None is an opening without them.
-    let day = pai_thought::day::ask(&bus, SOURCE, &mut |line| eprintln!("pai-thought: {line}"));
-    let opening = pai_thought::day::with_day(&opening, day.told().as_deref());
-    eprintln!(
-        "pai-thought: the opening holds the person's page: {}; yesterday's page: {}",
-        if day.person.trim().is_empty() {
-            "no"
-        } else {
-            "yes"
-        },
-        day.yesterday.as_ref().map_or("no", |(day, _)| day.as_str()),
-    );
+    let base_opening = opening;
+    let opening = opening_with_day(&bus, &base_opening);
+    // A forget in memory (`memory/forgot`, from `pai-memory` alone): the pages are asked again,
+    // which now finds none of what was forgotten, and the conversation starts afresh.
+    let mut forgets = bus
+        .subscribe_from(
+            pai_msgs::MemoryForgot::TOPIC,
+            SOURCE,
+            pai_msgs::MemoryForgot::TYPE,
+            pai_thought::day::FORGOT_WRITERS,
+        )
+        .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgot::TOPIC))?;
     let subscribe = |topic: &str, kind: &str| {
         bus.subscribe_typed(topic, SOURCE, kind)
             .map_err(|error| format!("{topic}: {error}"))
@@ -274,7 +291,7 @@ fn run(args: Args) -> Result<(), String> {
             &pai_mind::clock::boot_id(),
             pai_mind::clock::wall_ms().unwrap_or_default(),
         );
-        let mut stream = Stream::new(model, opening).marked(&run);
+        let mut stream = Stream::new(Arc::clone(&model), opening).marked(&run);
         let mut alive_us: Option<u64> = None;
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
@@ -300,6 +317,12 @@ fn run(args: Args) -> Result<(), String> {
                 fresh.cause_id = Some(id.clone());
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
+            }
+            if !take(&mut forgets).is_empty() {
+                eprintln!("pai-thought: memory forgot: the conversation starts afresh");
+                if let Some(Out::Cut(id)) = stream.afresh(opening_with_day(&bus, &base_opening)) {
+                    eprintln!("pai-thought: step {id}: cut by a forget");
+                }
             }
             let mut view = view(&bus);
             view.awake &= stepping;
