@@ -1,21 +1,25 @@
 # The stream's opening
 
-`pai-thought` sends these files as the fixed first message of the day's conversation with Qwen 4 (Dec 22 design, "How the session is built"). They are the robot's: another robot ships its own folder.
+`pai-thought` sends these files as the fixed first message of the day's conversation with Qwen 4 (Dec 22 design, "How the session is built"). They are the robot's, beside its `robot.toml` and `ROBOT.md`: another robot ships its own folder.
+
+`pai-thought` is built with them (`include_str!`), so they reach a lamp inside its binary and need no path of their own there. `--opening FILE`, given once per file in order, replaces them.
 
 ## Load order
 
 1. `character.md`: who it is.
 2. `manners.md`: rest is the default; ask with the body, speak when met; write only what the moment says; when they look back, say what you were keeping.
-3. The day's own parts, which `pai-thought` adds: the person's file, yesterday's page and the skills list (from `skills/brief`).
+3. The day's own parts, which `pai-thought` adds once pieces 12 and 13 give them: the person's file, yesterday's page and the skills list (from `skills/brief`).
 4. `record.md`: the record it answers with. Last, so the form is the nearest instruction to the moments that follow.
 
 Join the parts with one blank line. The files don't change during the day, so the model server reads the opening once.
 
 ## The record
 
-Nine lines, each `label: text`, in this order: `seeing`, `listening`, `the people`, `the mood`, `awareness`, `thought`, `habits`, `action selection`, `learning`. Then `actions: nothing`, or `actions:` followed by one `- kind: what` line per action.
+Nine lines, each `label: text`, in this order: `seeing`, `listening`, `the people`, `the mood`, `awareness`, `thought`, `habits`, `action selection`, `learning`. Then `actions: none`, or `actions:` followed by one `- kind: what` line per action.
 
 The kinds are contract 0.33's seven: `body`, `light`, `skill`, `talk`, `task`, `note`, `intention`. The stream never words a line: a `talk` action says what to say ("greet them", "tell them the package came"), and `pai-mind` words it through `mind/moment`, so the lamp has one voice. A `talk` that answers a person's line goes only when `pai-call` says the line was for the lamp.
+
+The body and light words are the ones `pai-choice` turns into acts (`move_of` and `light_of` in `os/crates/choice/src/steps.rs`): body `nod`, `glance`, `lean`, `look`, `turn away`; light `warm`, `dim`, `lift`, `settle`. A word added here needs its branch there, and the other way round.
 
 ## Where they come from
 
