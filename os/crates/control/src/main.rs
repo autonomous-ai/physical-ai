@@ -688,7 +688,10 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             // The running apps' tools for Lamp's model (#8386).
             pai_control::app_tools::start(bus, shared.clone());
             pai_control::app_calls::start(bus, shared.clone());
-            shared.set_private(pai_control::speaker::gates(Some(watch.clone())).0);
+            let reads = watch.clone();
+            shared.set_private(Arc::new(move || {
+                reads.lock().map_or(true, |watch| watch.private())
+            }));
             pai_control::app_context::start(bus, shared.clone());
         }
         if let Some(bus) = &bus {

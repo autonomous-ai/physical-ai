@@ -507,13 +507,13 @@ impl Lamp {
         let private: crate::camera::Private = Arc::new(move || {
             watch
                 .as_ref()
-                .is_none_or(|watch| watch.lock().map_or(true, |watch| watch.private()))
+                .is_none_or(|watch| watch.lock().map_or(true, |watch| watch.slide_shut()))
         });
         let watch = self.watch.clone();
         let muted: crate::camera::Muted = Arc::new(move || {
             watch
                 .as_ref()
-                .is_some_and(|watch| watch.lock().is_ok_and(|watch| watch.voice_muted()))
+                .is_none_or(|watch| watch.lock().map_or(true, |watch| watch.voice_muted()))
         });
         self.camera = Some(
             crate::camera::Camera::new(topic, private)
@@ -616,7 +616,7 @@ impl Lamp {
                     .is_none_or(|watch| watch.lock().map_or(true, |watch| says(&watch)))
             })
         };
-        let private = read(|watch| watch.private());
+        let private = read(|watch| watch.slide_shut());
         // Without a watch the lamp is private already.
         let muted = read(|watch| watch.voice_muted());
         let watch = self.watch.clone();

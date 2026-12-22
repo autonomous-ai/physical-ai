@@ -804,7 +804,7 @@ pub fn gates(watch: Option<Arc<Mutex<crate::watch::Watch>>>) -> (Private, Muted)
     let private: Private = Arc::new(move || {
         private_watch
             .as_ref()
-            .is_none_or(|watch| watch.lock().map_or(true, |watch| watch.private()))
+            .is_none_or(|watch| watch.lock().map_or(true, |watch| watch.slide_shut()))
     });
     let muted: Muted = Arc::new(move || {
         watch.as_ref().is_some_and(|watch| {
