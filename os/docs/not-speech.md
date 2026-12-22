@@ -673,8 +673,12 @@ one is chosen) and kept in the thread as the lamp's:
   the answer in its place once it is judged, piece by piece as it comes,
   within 20 s of its asking, and the agent is never asked again (it already
   did what its answer says: a timer it set is not set twice). A held line
-  that says stop or never mind lets it go. A line the voice answers lets it
-  go too, and is answered as before, and the journal says so ("request N's
+  that says stop or never mind lets it go. An answer being
+  said in a line's place that a newer line cuts before any of its sound was
+  sent is kept again for that newer line, under the same rules (22 Dec
+  08:29: request 1005's answer, said in 1006's place, was cut by 1007 of no
+  words before a sound, and nothing more was said; `kept_round::SaidInPlace`).
+  A line the voice answers lets it go too, and is answered as before, and the journal says so ("request N's
   kept answer from the agent, none of it heard, is let go: this line is
   answered with its own"; 22 Dec 01:45, request 593); the mind asks none of the old answer's
   acts meanwhile, as it waits on any newer line still under way and on the

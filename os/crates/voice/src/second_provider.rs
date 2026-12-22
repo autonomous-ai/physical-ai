@@ -2470,6 +2470,9 @@ struct Shared {
     /// start, so a line with no words that cut it before it was heard says
     /// it in its place ([`kept_round::KeptAnswer`]).
     kept_answer: Mutex<Option<kept_round::KeptAnswer>>,
+    /// The kept answer being said in a later line's place
+    /// ([`kept_round::SaidInPlace`]).
+    kept_said: Mutex<Option<kept_round::SaidInPlace>>,
     /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
     send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
@@ -5444,6 +5447,7 @@ impl Engine {
                 in_flight: Mutex::new(None),
                 kept_round: Mutex::new(None),
                 kept_answer: Mutex::new(None),
+                kept_said: Mutex::new(None),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),

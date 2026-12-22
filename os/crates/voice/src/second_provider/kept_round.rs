@@ -355,6 +355,9 @@ pub(super) fn let_go(shared: &Shared) {
     if let Ok(mut slot) = shared.kept_answer.lock() {
         slot.take();
     }
+    if let Ok(mut said) = shared.kept_said.lock() {
+        said.take();
+    }
 }
 
 /// The agent's answer to a spoken line, read on past a newer line's start
@@ -395,6 +398,15 @@ pub(super) struct KeptAnswer {
     /// Set when its own line stopped reading it before any cut
     /// ([`Guard::OwnAnswer`]): the turn stopped short of it on purpose.
     stopped: Arc<AtomicBool>,
+}
+
+/// A kept answer being said in a later line's place ([`take_answer`]), and
+/// that line. Kept here, not in the reader, so a newer line that cuts that
+/// saying before any of its sound was sent hands the answer on
+/// ([`answer_cut`]); let go once the saying ends ([`said_done`]).
+pub(super) struct SaidInPlace {
+    by: u64,
+    answer: KeptAnswer,
 }
 
 impl KeptAnswer {
@@ -472,6 +484,35 @@ pub(super) fn start_answer(
 /// is let go now, and the agent hears its answer cut at once, as before (a
 /// person speaking over the lamp's answer).
 pub(super) fn answer_cut(shared: &Shared, through: u64) {
+    // A kept answer said in a line's place, cut by a newer line before any
+    // of its sound was sent, is kept again for that newer line (the main
+    // test lamp, 22 Dec 08:29: request 1005's answer, said in request
+    // 1006's place, was cut before a sound by request 1007, of no words,
+    // and nothing more was said). Some of it sent: let go, as an answer
+    // heard is.
+    if let Some(said) = shared
+        .kept_said
+        .lock()
+        .ok()
+        .and_then(|mut said| said.take_if(|said| said.by <= through))
+    {
+        let sent = shared.said.lock().is_ok_and(|record| {
+            record.0 == said.by && record.1.iter().any(|piece| piece.samples > 0)
+        });
+        let SaidInPlace { by, mut answer } = said;
+        if !sent
+            && let Ok(mut slot) = shared.kept_answer.lock()
+            && slot.is_none()
+        {
+            eprintln!(
+                "pai-voice second: request {by}: request {}'s kept answer, said in its place, was cut before any of its sound: kept again for the line after it",
+                answer.request
+            );
+            answer.sayer = through + 1;
+            answer.cut.store(true, Ordering::Release);
+            *slot = Some(answer);
+        }
+    }
     let Ok(mut slot) = shared.kept_answer.lock() else {
         return;
     };
@@ -531,7 +572,24 @@ pub(super) fn take_answer(
     }
     let of = kept.request;
     let log = Arc::clone(&kept.log);
-    Ok((of, replay(log, Some(Guard::Answer { _answer: kept }))))
+    match shared.kept_said.lock() {
+        Ok(mut said) => {
+            *said = Some(SaidInPlace {
+                by: request,
+                answer: kept,
+            });
+            Ok((of, replay(log, None)))
+        }
+        Err(_) => Ok((of, replay(log, Some(Guard::Answer { _answer: kept })))),
+    }
+}
+
+/// `request`'s saying of a kept answer in its place is over: the answer is
+/// let go, unless a newer line handed it on already ([`answer_cut`]).
+pub(super) fn said_done(shared: &Shared, request: u64) {
+    if let Ok(mut said) = shared.kept_said.lock() {
+        said.take_if(|said| said.by == request);
+    }
 }
 
 #[cfg(test)]
