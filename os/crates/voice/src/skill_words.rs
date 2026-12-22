@@ -367,7 +367,8 @@ pub struct NewsWords {
     pub progress_a_minute: String,
     /// ...or `{minutes}`; nothing when not known.
     pub progress_minutes: String,
-    /// The still-working beats' lines (`task_news::Still`), said as they
+    /// The still-working beats' lines, kept so the installed skill still
+    /// parses (the beats themselves are gone); once said as they
     /// are: the first...
     #[serde(default = "still_0")]
     pub still_0: String,
