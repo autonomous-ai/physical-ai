@@ -4,7 +4,7 @@
 # into a new virtual environment from binary wheels only, with an empty home and no environments folder
 # named, as an outside developer has; then pip check, pai --help, pai env --help, and pai's version is
 # VERSION, and the package carries Mirror's viewer with the editable dj-club. With rooms: pai env ls shows both clubs
-# and --all lists 16, dj-club opens, and a fork of it draws in 3D (Chrome) and passes its check.
+# and --all lists 16, both clubs open, and a fork of it draws in 3D (Chrome) and passes its check.
 set -euo pipefail
 what=$1 version=$2 rooms=${3:-}
 work=$(mktemp -d)
@@ -55,11 +55,13 @@ assert len(set(catalog)) == 16 and {"dj-club", "comedy-club"}.issubset(catalog),
 print("pai env ls:", visible, "--all:", len(catalog))
 PYCHECK
 
-timeout 300 pai env open dj-club --no-open
-[ -f dj-club/.pai-env.json ] && [ -f dj-club/main.py ] || { echo "::error::dj-club did not open a working folder"; exit 1; }
+for club in comedy-club dj-club; do
+  timeout 300 pai env open "$club" --no-open
+  [ -f "$club/.pai-env.json" ] && [ -f "$club/main.py" ] || { echo "::error::$club did not open a working folder"; exit 1; }
+done
 
 # The fork starts from the wheel's editable dj-club; --require-render draws its room in 3D with the
 # installed viewer in Chrome, so dj-club's room and the viewer are both proven here.
 pai env fork dj-club my-club --directory "$work/dev"
 timeout 900 pai env check "$work/dev/my-club" --require-render
-echo "smoke passed: both clubs listed, 16 with --all, dj-club opened, the fork rendered"
+echo "smoke passed: both clubs listed, 16 with --all, both clubs opened, the fork rendered"
