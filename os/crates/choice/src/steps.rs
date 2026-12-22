@@ -585,6 +585,108 @@ mod tests {
         assert_eq!(passed(&taken), vec![("talk", "world_holds")]);
     }
 
+    /// Every kept rule there is, read as the lamp reads it (`rules.rs`) and put
+    /// to a step of each kind of act: while it holds, the talk that answers
+    /// nobody and the skill wait, and the nod, the light and the answer go.
+    /// Once it doesn't hold, all five go.
+    #[test]
+    fn each_kept_rule_holds_only_the_acts_that_speak_first() {
+        use crate::rules::{Kind, keep_quiet};
+        use pai_msgs::{Rules, Unprompted};
+        let none = || Rules {
+            person: "everyone".into(),
+            quiet: false,
+            quiet_mornings: false,
+            rules: 1,
+            hello: Unprompted::default(),
+            news: Unprompted::default(),
+            keep_light_on: false,
+        };
+        let never = || Unprompted {
+            never: true,
+            ..Unprompted::default()
+        };
+        let from_nine = || Unprompted {
+            not_before_minute: Some(9 * 60),
+            ..Unprompted::default()
+        };
+        let until_ten = || Unprompted {
+            not_from_minute: Some(22 * 60),
+            ..Unprompted::default()
+        };
+        let not_talking = || Unprompted {
+            not_while_talking: true,
+            ..Unprompted::default()
+        };
+        let hello = |hello| Rules { hello, ..none() };
+        let news = |news| Rules { news, ..none() };
+        // The rule, when it holds, and when it doesn't (never, for one that
+        // always does): the minute of the day and whether the room is quiet.
+        type When = (u16, bool);
+        let (eight, noon, three, late) = (8 * 60, 12 * 60, 15 * 60, 23 * 60);
+        #[rustfmt::skip]
+        let table: Vec<(&str, Rules, When, Option<When>)> = vec![
+            ("quiet", Rules { quiet: true, ..none() }, (three, true), None),
+            ("quiet mornings", Rules { quiet_mornings: true, ..none() }, (eight, true), Some((noon, true))),
+            ("no hello", hello(never()), (three, true), None),
+            ("no hello before nine", hello(from_nine()), (eight, true), Some((three, true))),
+            ("no hello after ten", hello(until_ten()), (late, true), Some((three, true))),
+            ("no hello while talking", hello(not_talking()), (three, false), Some((three, true))),
+            ("no news", news(never()), (three, true), None),
+            ("no news before nine", news(from_nine()), (eight, true), Some((three, true))),
+            ("no news after ten", news(until_ten()), (late, true), Some((three, true))),
+            ("no news while talking", news(not_talking()), (three, false), Some((three, true))),
+        ];
+        // What a step's acts come to under `rules`, the answer in a step of
+        // its own: one talk at a time.
+        let acts = |rules: &Rules, (minute, room_quiet): When| {
+            let gate = Gate {
+                rule_holds_own: keep_quiet(rules, Kind::Unprompted, Some(minute), room_quiet),
+                ..open()
+            };
+            let own = step(
+                "own",
+                json!([
+                    {"kind": "body", "what": "nod"},
+                    {"kind": "light", "what": "warm"},
+                    {"kind": "talk", "what": "greet him"},
+                    {"kind": "skill", "what": "timer"},
+                ]),
+            );
+            let answer = step(
+                "answer",
+                json!([{"kind": "talk", "what": "answer her", "answers": "line-7"}]),
+            );
+            [own, answer]
+                .iter()
+                .flat_map(|step| Steps::new().step(step, &gate, &yes, 0))
+                .map(|taken| match taken {
+                    Taken::Asked(Ask::Move { .. }) => "nod",
+                    Taken::Asked(Ask::Light { .. }) => "light",
+                    Taken::Asked(Ask::Talk { answers: None, .. }) => "own talk",
+                    Taken::Asked(Ask::Talk { .. }) => "answer",
+                    Taken::Asked(Ask::Skill { .. }) => "skill",
+                    Taken::Asked(Ask::Task { .. }) => "task",
+                    Taken::Passed { why, .. } => why,
+                })
+                .collect::<Vec<_>>()
+        };
+        for (name, rules, holds, free) in table {
+            assert_eq!(
+                acts(&rules, holds),
+                ["nod", "light", "kept_rule", "kept_rule", "answer"],
+                "{name}, while it holds"
+            );
+            if let Some(free) = free {
+                assert_eq!(
+                    acts(&rules, free),
+                    ["nod", "light", "own talk", "skill", "answer"],
+                    "{name}, once it doesn't"
+                );
+            }
+        }
+    }
+
     /// A talk that answers a person's line goes only when that line was for
     /// the lamp; the stream's own talk goes on its own.
     #[test]
