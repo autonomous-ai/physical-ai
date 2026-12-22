@@ -259,6 +259,11 @@ impl Hearing {
     /// and what still comes of them is not told.
     pub fn shut(&mut self, shut: bool, at_us: u64) {
         if shut && !self.shut {
+            // Those made and not yet told are told with no words either.
+            for line in &mut self.lines {
+                line.words = None;
+                line.sound = None;
+            }
             self.end(at_us);
             while let Some(mut waiting) = self.waiting.pop_front() {
                 self.barred.push_back(waiting.request);
@@ -648,9 +653,11 @@ fn take_own_echo(request: u64) -> Option<Option<String>> {
 /// Whether the microphones may be heard now, from the voice's own two
 /// topics: its mute (`voice/mute`) and its privacy lease (`voice/privacy`,
 /// the slide and the gate). A lease once seen and then silent for
-/// [`LEASE_GONE_US`] is shut. A lamp with neither topic has nothing to shut.
+/// [`LEASE_GONE_US`] is shut, and so is one not yet seen on a lamp whose
+/// privacy route says it (`leased`). A lamp with no route has the mute alone.
 #[derive(Default)]
 struct Microphones {
+    leased: bool,
     muted: bool,
     lease: Option<(bool, u64)>,
 }
@@ -665,11 +672,29 @@ impl Microphones {
         self.lease = Some((open, at_us));
     }
 
+    /// What the voice says of them now, read off its two topics.
+    fn read(&mut self, mute: &mut pai_bus::Subscriber, lease: &mut pai_bus::Subscriber) {
+        while let Ok(Some(message)) = mute.recv(std::time::Duration::ZERO) {
+            if !message.expired
+                && let Ok(value) = message.parse::<pai_msgs::VoiceMute>()
+            {
+                self.muted = value.muted;
+            }
+        }
+        while let Ok(Some(message)) = lease.recv(std::time::Duration::ZERO) {
+            // The lease lasts 50 ms, so one read late is still the newest
+            // word on the slide: its own time says how old.
+            if let Ok(value) = message.parse::<MicrophonePrivacy>() {
+                self.lease(&value, message.header.at_us);
+            }
+        }
+    }
+
     fn shut(&self, now_us: u64) -> bool {
         self.muted
-            || self
-                .lease
-                .is_some_and(|(open, at)| !open || now_us.saturating_sub(at) >= LEASE_GONE_US)
+            || self.lease.map_or(self.leased, |(open, at)| {
+                !open || now_us.saturating_sub(at) >= LEASE_GONE_US
+            })
     }
 }
 
@@ -684,12 +709,16 @@ pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20)
 pub fn start(bus_root: &std::path::Path) {
     static STARTED: std::sync::Once = std::sync::Once::new();
     let root = bus_root.to_owned();
+    let leased = pai_env::var(crate::privacy_bus::ENVIRONMENT)
+        .is_ok_and(|value| crate::privacy_bus::Route::from_value(Some(&value)).is_some());
     STARTED.call_once(move || {
         let started = std::thread::Builder::new()
             .name("pai-voice-hearing".into())
             .spawn(move || match pai_bus::Bus::new(&root) {
                 Ok(bus) => {
-                    if let Err(error) = run(&bus, &std::sync::atomic::AtomicBool::new(false)) {
+                    if let Err(error) =
+                        run(&bus, leased, &std::sync::atomic::AtomicBool::new(false))
+                    {
                         eprintln!("pai-voice: hearing/turn is not said: {error}");
                     }
                 }
@@ -703,19 +732,26 @@ pub fn start(bus_root: &std::path::Path) {
 
 /// The thread's work on `bus` until `stop`: reads what the voice tells, and
 /// says the turn and the line as [`Hearing`] makes them, under the voice's
-/// name (`bus_out::SOURCE`).
-pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io::Result<()> {
+/// name (`bus_out::SOURCE`). `leased`: this lamp's privacy route says a
+/// lease (`voice/privacy`), and nothing is told before it comes.
+pub fn run(
+    bus: &pai_bus::Bus,
+    leased: bool,
+    stop: &std::sync::atomic::AtomicBool,
+) -> std::io::Result<()> {
     use pai_msgs::{NameHeard, TouchEvent, VoiceMute};
     let source = crate::bus_out::SOURCE;
     let mut turns =
         bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), source)?;
     let mut lines =
         bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), source)?;
-    // The mute and the lease first: what shuts the microphones is read before
-    // what they heard.
+    let mut mute = bus.subscribe_typed(VoiceMute::TOPIC, SUBSCRIBER, VoiceMute::TYPE)?;
+    let mut lease = bus.subscribe_typed(
+        MicrophonePrivacy::TOPIC,
+        SUBSCRIBER,
+        MicrophonePrivacy::TYPE,
+    )?;
     let topics = [
-        (VoiceMute::TOPIC, VoiceMute::TYPE),
-        (MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE),
         (PersonActivity::TOPIC, PersonActivity::TYPE),
         (VoiceState::TOPIC, VoiceState::TYPE),
         (Speech::TOPICS[0], Speech::TYPE),
@@ -734,20 +770,20 @@ pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io:
     // newest frame, which numbers its faces.
     let eyes = crate::speaking_faces::SpeakingFaces::default();
     let mut faces_now: Option<Faces> = None;
-    let mut microphones = Microphones::default();
+    let mut microphones = Microphones {
+        leased,
+        ..Microphones::default()
+    };
     eprintln!("pai-voice: hearing/turn and hearing/line said by the voice");
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
         let mut looked = false;
+        // What shuts the microphones is read before what they heard, and
+        // again before anything is told.
+        microphones.read(&mut mute, &mut lease);
+        let now = pai_bus::monotonic_us();
+        hearing.shut(microphones.shut(now), now);
         for (at, ear) in ears.iter_mut().enumerate() {
             while let Ok(Some(message)) = ear.recv(std::time::Duration::ZERO) {
-                // The lease lasts 50 ms, so one read late is still the
-                // newest word on the slide: its own time says how old.
-                if topics[at].0 == MicrophonePrivacy::TOPIC {
-                    if let Ok(lease) = message.parse::<MicrophonePrivacy>() {
-                        microphones.lease(&lease, message.header.at_us);
-                    }
-                    continue;
-                }
                 if message.expired {
                     continue;
                 }
@@ -759,11 +795,6 @@ pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io:
                             eyes.look(std::time::Instant::now(), Some((frame, &faces)));
                             faces_now = Some(faces);
                             looked = true;
-                        }
-                    }
-                    VoiceMute::TOPIC => {
-                        if let Ok(value) = message.parse::<VoiceMute>() {
-                            microphones.muted = value.muted;
                         }
                     }
                     RoomSound::TOPIC => {
@@ -804,10 +835,6 @@ pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io:
                     }
                 }
             }
-            hearing.shut(
-                microphones.shut(pai_bus::monotonic_us()),
-                pai_bus::monotonic_us(),
-            );
         }
         let now = pai_bus::monotonic_us();
         let instant = std::time::Instant::now();
@@ -823,6 +850,9 @@ pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io:
             hearing.seen(who_said(&eyes.speakers(from, instant), faces_now.as_ref()));
         }
         hearing.tick(now);
+        microphones.read(&mut mute, &mut lease);
+        let now = pai_bus::monotonic_us();
+        hearing.shut(microphones.shut(now), now);
         let (said_turns, said_lines) = hearing.take();
         for turn in said_turns {
             let _ = turns.publish_json(now, &turn);

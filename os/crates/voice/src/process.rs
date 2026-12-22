@@ -1922,6 +1922,10 @@ fn worker_command(
             role,
             var(crate::privacy_gap::STALL_SWITCH).as_deref(),
         ))
+        .envs(privacy_route_worker_environment(
+            role,
+            var(crate::privacy_bus::ENVIRONMENT).as_deref(),
+        ))
         .envs(noticing_by_default_worker_environment(
             role,
             var(pai_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
@@ -1971,6 +1975,25 @@ fn rides_stall_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "privacy" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::privacy_gap::STALL_SWITCH, "on"))
+}
+
+// The privacy route (`PAI_PRIVACY_CONTROLS`), to the second route alone: with
+// one selected, `hearing.rs` says no line until the lease (`voice/privacy`)
+// comes. The privacy worker has it by its arguments.
+fn privacy_route_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    let value = value.and_then(std::ffi::OsStr::to_str);
+    match crate::privacy_bus::Route::from_value(value) {
+        Some(crate::privacy_bus::Route::Slide) if role == "second" => {
+            Some((crate::privacy_bus::ENVIRONMENT, "on"))
+        }
+        Some(crate::privacy_bus::Route::NoSlide) if role == "second" => {
+            Some((crate::privacy_bus::ENVIRONMENT, "no-slide"))
+        }
+        _ => None,
+    }
 }
 
 // A made skill's reads (#5288, #5303), passed the same narrow way: the
@@ -3690,6 +3713,27 @@ mod tests {
                     "role {role}, value {value:?}"
                 );
             }
+        }
+    }
+
+    /// The privacy route reaches the second route only, and only as a value
+    /// that selects one.
+    #[test]
+    fn the_privacy_route_reaches_only_the_second_route() {
+        use std::ffi::OsStr;
+        let name = crate::privacy_bus::ENVIRONMENT;
+        for value in ["on", "no-slide"] {
+            assert_eq!(
+                privacy_route_worker_environment("second", Some(OsStr::new(value))),
+                Some((name, value))
+            );
+            for role in ["privacy", "provider", "capture", "speaker", "ring"] {
+                let given = privacy_route_worker_environment(role, Some(OsStr::new(value)));
+                assert_eq!(given, None, "{role}");
+            }
+        }
+        for value in [None, Some(OsStr::new("ON")), Some(OsStr::new(""))] {
+            assert_eq!(privacy_route_worker_environment("second", value), None);
         }
     }
 

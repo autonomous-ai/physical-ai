@@ -379,7 +379,7 @@ fn the_voices_thread_says_the_turn_and_the_line_under_its_own_name() {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || super::run(&bus, &stop))
+        std::thread::spawn(move || super::run(&bus, false, &stop))
     };
     // The thread subscribes as it starts.
     let up_by = Instant::now() + Duration::from_secs(5);
@@ -632,7 +632,7 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
             let (bus, stop) = (bus.clone(), stop.clone());
-            std::thread::spawn(move || super::run(&bus, &stop))
+            std::thread::spawn(move || super::run(&bus, false, &stop))
         };
         let up_by = Instant::now() + Duration::from_secs(5);
         while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
@@ -859,7 +859,14 @@ fn the_mute_the_slide_and_a_lease_gone_silent_shut_the_microphones() {
         physical_muted,
         no_slide: false,
     };
-    let mut microphones = Microphones::default();
+    // With no lease yet: shut on a lamp whose route says one, open on a lamp
+    // that has none to say.
+    let mut microphones = Microphones {
+        leased: true,
+        ..Microphones::default()
+    };
+    assert!(microphones.shut(S));
+    microphones.leased = false;
     assert!(!microphones.shut(S));
     microphones.muted = true;
     assert!(microphones.shut(S));
@@ -869,6 +876,96 @@ fn the_mute_the_slide_and_a_lease_gone_silent_shut_the_microphones() {
     assert!(microphones.shut(S + LEASE_GONE_US));
     microphones.lease(&lease(false, Some(true)), 5 * S);
     assert!(microphones.shut(5 * S));
+}
+
+/// A line made and not yet told when the microphones shut is told with no
+/// words.
+#[test]
+fn a_line_not_yet_told_as_the_microphones_shut_loses_its_words() {
+    let mut hearing = Hearing::new("boot1");
+    hearing.heard(&speech(70, "a secret", true), S);
+    hearing.verdict(&told(70, TurnVerdict::HeldBack), S);
+    hearing.shut(true, S);
+    let told = finals(&mut hearing);
+    assert_eq!(told.len(), 1);
+    assert_eq!((&told[0].words, told[0].sound), (&None, None));
+}
+
+/// The mute and a line back to back, with nothing between: whichever the
+/// thread's look meets, no words come after the mute. Fifty of each.
+#[test]
+fn a_mute_and_a_line_back_to_back_never_let_its_words_out() {
+    use pai_msgs::VoiceMute;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    use std::time::{Duration, Instant};
+    let root = std::path::PathBuf::from(format!("/tmp/vhb-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut lines = bus.subscribe(HearingLine::TOPIC, "test_line").unwrap();
+    let mut heard = bus
+        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+        .unwrap();
+    let mut turns = bus
+        .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
+        .unwrap();
+    let mut mutes = bus
+        .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
+        .unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let thread = {
+        let (bus, stop) = (bus.clone(), stop.clone());
+        std::thread::spawn(move || super::run(&bus, false, &stop))
+    };
+    let up_by = Instant::now() + Duration::from_secs(5);
+    while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < up_by, "the thread never listened");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut mute = |muted: bool| {
+        let said = VoiceMute {
+            muted,
+            reason: None,
+            muted_by: None,
+            control: false,
+            hears_name: false,
+        };
+        mutes.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+    };
+    for request in 100..150 {
+        // At a different point of the thread's 20 ms look each time.
+        std::thread::sleep(Duration::from_micros(400 * (request - 100)));
+        mute(true);
+        let now = pai_bus::monotonic_us();
+        heard
+            .publish_json(now, &speech(request, "a secret", true))
+            .unwrap();
+        turns
+            .publish_json(now, &told(request, TurnVerdict::HeldBack))
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+        mute(false);
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    // Unmuted, a line is told: the thread was listening all along.
+    let now = pai_bus::monotonic_us();
+    heard
+        .publish_json(now, &speech(200, "good night", true))
+        .unwrap();
+    turns
+        .publish_json(now, &told(200, TurnVerdict::HeldBack))
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(1_000));
+    stop.store(true, Ordering::Relaxed);
+    thread.join().unwrap().unwrap();
+    let mut words = Vec::new();
+    while let Some(message) = lines.recv(Duration::ZERO).unwrap() {
+        words.extend(message.parse::<HearingLine>().unwrap().words);
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(words, ["good night"]);
 }
 
 /// The voice's thread on a bus: a line not for the lamp comes with its
@@ -894,7 +991,7 @@ fn the_voices_thread_says_every_line_and_none_while_muted() {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || super::run(&bus, &stop))
+        std::thread::spawn(move || super::run(&bus, false, &stop))
     };
     let up_by = Instant::now() + Duration::from_secs(5);
     while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
