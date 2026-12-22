@@ -19,7 +19,7 @@ Nine lines, each `label: text`, in this order: `seeing`, `listening`, `the peopl
 
 The kinds are contract 0.33's seven: `body`, `light`, `skill`, `talk`, `task`, `note`, `intention`. The stream never words a line: a `talk` action says what to say ("greet them", "tell them the package came"), and `pai-mind` words it through `mind/moment`, so the lamp has one voice. A `talk` that answers a person's line goes only when `pai-call` says the line was for the lamp.
 
-The body and light words are the ones `pai-choice` turns into acts (`move_of` and `light_of` in `os/crates/choice/src/steps.rs`): body `nod`, `glance`, `lean`, `look`, `turn away`; light `warm`, `dim`, `lift`, `settle`. A word added here needs its branch there, and the other way round.
+The body and light words are ones the lamp can carry out. Body `nod`, `glance`, `look`, `turn away`: `pai-choice` turns them into `body/move` names (`move_of` in `os/crates/choice/src/steps.rs`). `lean` passes through as it is, and the body plays it as its own named move (contract 0.36, the PM's 00:41); a body without one refuses it and the step goes on. Light `warm`, `dim`, `lift`, `settle`: `light_of`, in the same file. A word added here needs its branch there, and the other way round.
 
 ## Where they come from
 
