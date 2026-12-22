@@ -12504,16 +12504,27 @@ impl Engine {
         if self.stopped(name, now_us) {
             return Err("it is turned off or snoozed".into());
         }
-        let trigger = match (on, skill.triggers.as_slice()) {
+        let index = match (on, skill.triggers.as_slice()) {
             (Some(on), triggers) => Some(
                 triggers
                     .iter()
-                    .find(|trigger| trigger.name.as_deref() == Some(on))
+                    .position(|trigger| trigger.name.as_deref() == Some(on))
                     .ok_or("it has no step by that name")?,
             ),
-            (None, [one]) => Some(one),
+            (None, [_]) => Some(0),
             (None, _) => None,
         };
+        let trigger = index.and_then(|index| skill.triggers.get(index));
+        // Its moment holds now (its trigger's watch is open, as the trigger still notices it,
+        // starting nothing): a light held until it ends, asked, ends with it, as the watch's
+        // close sends its end.
+        let holds_now = (0..skill.triggers.len())
+            .filter(|at| index.is_none_or(|index| index == *at))
+            .any(|at| {
+                self.watches
+                    .get(&(skill.name.clone(), at))
+                    .is_some_and(|watch| watch.open)
+            });
         let calls = calls_with(
             seen!(self, skill),
             &self.picked,
@@ -12527,7 +12538,7 @@ impl Engine {
         if calls.is_empty() {
             return Err("it has nothing to do but at its own moment".into());
         }
-        if calls.iter().any(Call::held_until_ends) {
+        if calls.iter().any(Call::held_until_ends) && !holds_now {
             return Err("it lasts only while its moment holds, so it runs only then".into());
         }
         // Its own words answer the person who asked: said after a second

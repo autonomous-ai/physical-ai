@@ -2823,7 +2823,12 @@ fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json:
 /// one line, and its steps by name when it has several, for `args.on`.
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
     let mut list = Vec::new();
-    for skill in engine.skills().iter().filter(|skill| skill.enabled) {
+    // A reminder is said when Schedule says it's due, never asked (`skills/run` refuses it).
+    for skill in engine
+        .skills()
+        .iter()
+        .filter(|skill| skill.enabled && skill.name != pai_skills::impulses::REMINDERS)
+    {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
         let Some(does) = does else { continue };
@@ -12627,11 +12632,11 @@ mod tests {
         );
     }
 
-    /// A direct act the gate holds at its start (#11902's one rule, in
-    /// `start()`) is told once, `dropped`, `held`, `by` the gate, under its
-    /// own id as ask and cause, and leaves no ask open.
+    /// A direct act's own trigger (Light out's) starts nothing in the program once the stream
+    /// picks when a skill runs (the Dec 22 design): no actor is asked, its events say why, and
+    /// no ask is left open. Only a warning, which the gate never holds, still starts itself.
     #[test]
-    fn a_direct_act_the_gate_holds_is_told_once_under_its_own_id() {
+    fn a_direct_acts_own_trigger_starts_nothing_once_the_stream_picks_when() {
         let dir = tempfile::Builder::new()
             .prefix("dh")
             .tempdir_in("/tmp")
@@ -12672,43 +12677,31 @@ mod tests {
         };
         IMPULSES
             .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
-        pai_skills::gate::start(&bus);
-        let mut hold = bus
-            .publisher_declared(
-                pai_msgs::GateHold::TOPIC,
-                &pai_msgs::GateHold::declaration(),
-                "gate",
-            )
-            .unwrap();
-        hold.publish_json(
-            pai_ipc::monotonic_us(),
-            &pai_msgs::GateHold {
-                scopes: vec!["own".into()],
-                why: Some("asleep".into()),
-            },
-        )
-        .unwrap();
         let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
             .unwrap();
         let mut runs = Runs::default();
-        // One step, so the run reaches its start, where the gate is read.
+        // Light out's own trigger made a run: in the program, the stream (`skills/run`) picks
+        // when a skill runs, so it is not made, and its events say why.
         let mut run = pai_skills::Run::made("light-out", vec![], vec![Call::Gesture("nod".into())]);
         run.from = Some((0, None));
         dispatch(vec![run], &mut runs, &mut out, &runner);
-        let mut told = Vec::new();
-        while let Some(message) = outcomes.recv(Duration::from_millis(300)).unwrap() {
-            told.push(serde_json::from_slice::<serde_json::Value>(&message.payload).unwrap());
+        assert!(
+            outcomes.recv(Duration::from_millis(300)).unwrap().is_none(),
+            "nothing was asked of an actor"
+        );
+        let mut whys = Vec::new();
+        while let Some(message) = events.recv(Duration::from_millis(100)).unwrap() {
+            let event = serde_json::from_slice::<serde_json::Value>(&message.payload).unwrap();
+            whys.push(event["why"].as_str().unwrap_or_default().to_owned());
         }
-        assert_eq!(told.len(), 1, "{told:?}");
-        let id = told[0]["ask"].as_str().unwrap();
-        assert!(id.starts_with("light-out-"), "{id}");
-        assert_eq!(told[0]["cause"], id);
-        assert_eq!(told[0]["outcome"], "dropped");
-        assert_eq!(told[0]["why"], pai_skills::gate::HELD);
-        assert_eq!(told[0]["by"], pai_skills::gate::BY);
-        assert_eq!(told[0]["what"], "light");
+        assert!(
+            whys.iter()
+                .any(|why| why == "not made: the stream picks when a skill runs"),
+            "{whys:?}"
+        );
         IMPULSES.with(|slot| {
             let slot = slot.borrow();
             let side = slot.as_ref().unwrap();
