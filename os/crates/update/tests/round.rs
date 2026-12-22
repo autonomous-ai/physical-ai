@@ -3670,7 +3670,7 @@ fn a_renamed_lamp_takes_a_renamed_release_with_no_grant() {
     let grant = format!("{CHANNEL}{}", pai_update::rollout::ASSET);
     assert!(lamp.channel.files.remove(&grant).is_some());
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert!(!lamp.channel.fetched.iter().any(|s| *s == grant));
+    assert!(!lamp.channel.fetched.contains(&grant));
 }
 
 impl Lamp {
