@@ -216,8 +216,11 @@ impl Server {
         // A page (piece 13): only to `pai-thought`, from the pages, never
         // the store. No page is an empty text, not an error.
         if op == Operation::Page {
+            // The whole writer: its unit and its user, root.
+            let stream =
+                request.caller.unit.as_deref() == Some(THOUGHT.unit) && request.caller.uid == 0;
             let result = match (
-                request.caller.unit.as_deref() == Some(THOUGHT.unit),
+                stream,
                 pai_msgs::memory_page::Page::asked(&request.body),
                 self.pages.as_ref(),
             ) {

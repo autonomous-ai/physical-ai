@@ -301,8 +301,20 @@ impl Server {
         pages: crate::pages::Pages,
         log: fn(&str),
     ) -> io::Result<()> {
+        let steps = crate::pages::steps(&pai_bus::Bus::new(root)?)?;
+        self.keeping_pages_on(steps, pages, log)
+    }
+
+    /// [`Self::keeping_pages`] on a reader of `thought/step` already open:
+    /// a test names its senders.
+    pub fn keeping_pages_on(
+        &mut self,
+        steps: pai_bus::Subscriber,
+        pages: crate::pages::Pages,
+        log: fn(&str),
+    ) -> io::Result<()> {
         let pages = Arc::new(pages);
-        crate::pages::watch(root, Arc::clone(&pages), Arc::clone(&self.stop), log)?;
+        crate::pages::watch_on(steps, Arc::clone(&pages), Arc::clone(&self.stop), log)?;
         self.pages = Some(pages);
         Ok(())
     }
