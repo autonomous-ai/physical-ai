@@ -342,6 +342,26 @@ pub fn run_on(
                 }
             }
         }
+        // What holds the stream's acts now: the gate, the world view's holds
+        // and the people's kept rules, as the impulse path reads them
+        // (`decide`).
+        let step_gate = crate::steps::Gate {
+            senses_open: senses_at
+                .as_ref()
+                .filter(|(at, _)| now.saturating_sub(*at) <= STALE_US)
+                .map(|(_, open)| *open),
+            hold: hold_at
+                .as_ref()
+                .filter(|(at, _)| now.saturating_sub(*at) <= STALE_US)
+                .map(|(_, scopes)| pai_msgs::GateHold {
+                    scopes: scopes.clone(),
+                    why: None,
+                }),
+            world_holds: (choice.opening().holds.iter())
+                .map(|(scope, _)| scope.clone())
+                .collect(),
+            rule_holds_own: choice.opening().rule_holds_own,
+        };
         while let Ok(Some(message)) = thought.recv(Duration::ZERO) {
             let step = match message.parse::<pai_msgs::ThoughtStep>() {
                 Ok(step) if step.check().is_ok() => step,
@@ -354,31 +374,20 @@ pub fn run_on(
                     continue;
                 }
             };
-            let gate = crate::steps::Gate {
-                senses_open: senses_at
-                    .as_ref()
-                    .filter(|(at, _)| now.saturating_sub(*at) <= STALE_US)
-                    .map(|(_, open)| *open),
-                hold: hold_at
-                    .as_ref()
-                    .filter(|(at, _)| now.saturating_sub(*at) <= STALE_US)
-                    .map(|(_, scopes)| pai_msgs::GateHold {
-                        scopes: scopes.clone(),
-                        why: None,
-                    }),
-                // The world view's holds and the people's kept rules, as the
-                // impulse path reads them (`decide`).
-                world_holds: (choice.opening().holds.iter())
-                    .map(|(scope, _)| scope.clone())
-                    .collect(),
-                rule_holds_own: choice.opening().rule_holds_own,
-            };
+            let gate = step_gate.clone();
             let for_lamp = |line: &str| lines.iter().any(|(id, open)| id == line && *open);
             for taken in steps.step(&step, &gate, &for_lamp, now) {
                 let ask = match taken {
                     crate::steps::Taken::Passed { kind, why } => {
                         note(format!(
                             "thought/step {}: {kind} passed over ({why})",
+                            step.id
+                        ));
+                        continue;
+                    }
+                    crate::steps::Taken::Follows { kind } => {
+                        note(format!(
+                            "thought/step {}: {kind} follows the step's move before it",
                             step.id
                         ));
                         continue;
@@ -415,6 +424,12 @@ pub fn run_on(
                     }
                 }
             }
+        }
+        // The moving step's next move, a beat after the one before ended.
+        if let Some(ask) = steps.due(&step_gate, now) {
+            note(format!("thought/step {}: the next move goes", ask.id()));
+            let opening = choice.opening().open.map_or("settled", |open| open.name());
+            let _ = actors.send((ask, opening));
         }
         acts.extend(choice.step(now));
         for act in acts {

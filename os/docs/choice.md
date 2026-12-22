@@ -56,6 +56,15 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   passes the next one over: the stream steps again soon and asks again if it
   still wants it. A light is free once it's sent, since the ring keeps the
   newest. A talk the mind didn't say frees the voice at once.
+- **A step's own moves follow one another** ("lean, then look"). A later
+  move of the step that is moving waits in the step's order (`follows` in the
+  journal). It goes once the move before it ended, after a beat that differs
+  from one time to the next (180, 260, 220 and 320 ms in turn,
+  `steps::PAUSES_US`), as a person's second move comes just after the first
+  and never on a metronome. The gate, the world view's holds and the kept
+  rules are weighed again as each goes; held, what still waits is passed over.
+  A newer step with moves of its own replaces what still waits; a move from
+  another step while the head moves is still passed over (`busy`).
 - **Every hold kept, as the impulse path keeps them** (`decide`). Each act is
   the lamp's own (`ActFor::Own`):
   - a `gate/hold` of its output holds it, and a skill is held as a move
