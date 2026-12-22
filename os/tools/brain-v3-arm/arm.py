@@ -39,9 +39,7 @@ NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pa
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
 # only pai-choice says `policy/decisions`.
 STOP = ["pai-policy"]
-# Carried with no unit: the bench's recorder, and pai-same-voice, which the swapped
-# pai-voice starts as a child from beside its own binary (#11876, the PM's 04:35).
-TOOLS = ["pai-bus", "pai-same-voice"]
+TOOLS = ["pai-bus"]
 # How the voice hands a line to the mind (its PAI_SECOND_AGENT_URL): the bus
 # ask mind/hear (#12011), the only way since the chat door went.
 HEAR = "bus:mind/hear"
