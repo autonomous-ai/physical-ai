@@ -252,6 +252,11 @@ def request_text(request):
     return json.dumps(request.get("body", request), ensure_ascii=False).lower()
 
 
+def newest_text(request):
+    """The words of the request's newest message only: what this ask is about, without the prompt or the history."""
+    return json.dumps((request.get("body", request).get("messages") or [""])[-1], ensure_ascii=False).lower()
+
+
 # Where pai-mind's prompt puts the world view (`mind/src/lib.rs`, `prompt()`): this line, then the
 # view as one JSON object. Recalled memory comes after it, under RECALL_IN_PROMPT, and may hold a copy
 # of an old prompt, so the view is looked for only before that header.
@@ -1146,8 +1151,11 @@ def scene_thought_cancel(messages, report, args, requests):
     moment is stepped on. The scene's script answers the first moment slowly (its record says "cut record") and the
     second fast."""
     steps_well_made(messages, report)
-    sent = args.thought_requests or []
-    if not report.check(len(sent) >= 2, "two-asks", f"the stream asked {len(sent)} time(s)"):
+    # From the arrival's own ask on: before it the stream asks for "Say ok." as it starts, and for the empty room's step.
+    asked_all = args.thought_requests or []
+    arrival = next((i for i, r in enumerate(asked_all) if "arrived" in newest_text(r)), len(asked_all))
+    sent = asked_all[arrival:]
+    if not report.check(len(sent) >= 2, "two-asks", f"the stream asked {len(sent)} time(s) from the arrival's ask on"):
         return
     first, second = sent[0], sent[1]
     timed = request_us(first) > 0 and request_us(second) > request_us(first)

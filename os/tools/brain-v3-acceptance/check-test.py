@@ -496,7 +496,8 @@ def thought_test():
 
     r = Recording().world(1.0)
     step(r, 9.5, "s2")
-    r.files = {"thought.jsonl": stream_asked([ask(5.0, "arrived"), ask(7.0, "he says")])}
+    r.files = {"thought.jsonl": stream_asked([ask(0.4, "Say ok.", messages=1), ask(0.4, "the empty room"), ask(5.0, "- arrived"),
+                                              ask(7.0, "he says")])}
     expect("thought-cancel: passes", r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"), 0,
            "PASS half-answer-dropped")
     r.add(13.0, "thought/step", {"id": "s3", "at_us": 13 * S, "cause": "change", "answers": {**ANSWERS, "awareness": "cut record"},
@@ -505,9 +506,12 @@ def thought_test():
            r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"), 1, "FAIL half-answer-dropped")
     r = Recording().world(1.0)
     step(r, 9.5, "s2")
-    r.files = {"thought.jsonl": stream_asked([{"body": {}}, {"body": {}}])}
+    r.files = {"thought.jsonl": stream_asked([{"body": {"messages": [{"role": "user", "content": "- arrived"}]}}, {"body": {}}])}
     expect("thought-cancel: asks with no times fail, not pass", r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"),
            1, "FAIL asks-timed")
+    r.files = {"thought.jsonl": stream_asked([ask(0.4, "Say ok.", messages=1), ask(0.6, "the empty room"), ask(5.0, "- arrived")])}
+    expect("thought-cancel: nothing asked after the arrival fails",
+           r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"), 1, "FAIL two-asks")
 
     r = Recording().world(1.0)
     step(r, 2.0, "s1", cause="clock")
