@@ -1492,7 +1492,12 @@ on the lamp that run on their own".
   install is answered; the helper's `{"done": …}` is the client's answer,
   and its `{"refused": WHY}` a `refused` with that why (`no_grant` when the
   helper says `"code": "no_grant"`). The helper trusts `push.json` because only `pai-control` may
-  ask it (by unit and cgroup, as for `pai-cloud` and `pai-voice`). It
+  ask it (by unit and cgroup, as for `pai-cloud` and `pai-voice`). With
+  `--bus-root`, `pai-control` says each push it keeps on the bus's kept
+  `skills/push_kept` (the push folder and the package's SHA-256) before it
+  asks, and the helper refuses a push of another SHA-256 said for its push
+  folder; a say that fails refuses the push as a keep that fails does
+  ([skills.md](skills.md), "The skill push on the bus", #10709). It
   takes only the newest push, within 60 s, reads its bytes once and hashes
   them, so a kept package can never be installed later by any path. It then
   loads it with every check a load makes (the same ones the SDKs'

@@ -7609,6 +7609,41 @@ thành `root:root` và `pai-skills` không đọc được.
   `skill_words` của giọng nói. Bản đầy đủ ở [skills.md](../skills.md),
   "The skills folder on the bus".
 
+### Lần đẩy kỹ năng trên bus (`skills/push_kept`, #10709)
+
+Khi `pai-control` đã giữ `push/package.tar` và `push/push.json` của một lần
+đẩy trong thư mục trạng thái của nó (control.md, "Skills pushed from a
+computer"), nó báo lần đẩy đó trên topic được giữ `skills/push_kept` của bus
+(`SkillPush`, [msgs.md](../msgs.md)): đường dẫn thư mục đẩy
+(`/var/lib/pai-control/push`) và SHA-256 của gói, rồi mới hỏi manage helper
+`{"install_pushed": SHA256}`. Các tệp vẫn nằm trên đĩa: gói có thể được ký
+và tới 1 MiB, còn `push.json` giữ các quyền của máy tính, chỉ `pai-control`
+(root) ghi.
+
+- **Bên ghi.** `pai-control` có `--bus-root` (`push::say_kept`), một lần cho
+  mỗi lần đẩy được giữ. Báo thất bại thì lần đẩy bị từ chối như khi giữ thất
+  bại ("the lamp could not keep the package"), các tệp bị xoá, nên helper
+  không bao giờ được hỏi khi bus còn báo một lần đẩy cũ.
+- **Bên đọc.** Manage helper đọc giá trị mới nhất của `skills/push_kept` cho
+  mỗi `install_pushed` (`package::push_said`, `PAI_BUS_ROOT` hoặc bus của
+  đèn). Nếu được báo cho đúng `--push-dir` của nó, lần đẩy có SHA-256 khác
+  bị từ chối trước khi đọc tệp nào ("the push said on skills/push_kept is not
+  that SHA-256"). Giá trị báo cho thư mục khác thì bị bỏ qua, không bao giờ
+  được đọc.
+- **Chưa báo** (`pai-control` từ trước khi có topic, hoặc không có
+  `--bus-root`): chỉ các tệp được giữ cho biết đó là lần đẩy nào, như trước.
+  Đường dự phòng này không được tính là đã lên bus.
+- **Không kiểm tra bên ghi.** Subscriber có kiểm tra bên ghi không bao giờ
+  đọc giá trị được giữ, và helper chạy một lần cho mỗi yêu cầu, nên topic
+  được đọc như mọi giá trị được giữ khác. Điều đó an toàn: quyền, máy tính
+  và thời điểm vẫn lấy từ `push.json`, byte của gói được băm lại so với
+  SHA-256 được hỏi, và đường dẫn được báo không bao giờ được đọc. Một giá trị
+  giả chỉ có thể làm helper từ chối một lần đẩy, không bao giờ cài một lần
+  đẩy khác.
+- Kiểm thử: `crates/skills/tests/it/pushed.rs`,
+  `crates/control/tests/door.rs` và `crates/msgs/tests/it/skills.rs`. Bản
+  đầy đủ ở [skills.md](../skills.md), "The skill push on the bus".
+
 ## Tác vụ của kỹ năng (`do.task`, #6305)
 
 Phần 2 của #6071 (theo các điều kiện của first builder ở đó): một kỹ năng

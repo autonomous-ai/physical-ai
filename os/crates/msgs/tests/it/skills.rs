@@ -1,8 +1,8 @@
 //! `skills/events`: what a physical skill did and why.
 use pai_bus::Kind;
 use pai_msgs::{
-    SkillEvent, SkillFolder, SkillHolds, SkillStage, SkillTask, SkillTaskStage, SkillTools,
-    declaration_of, folder_fingerprint, skills_topics,
+    SkillEvent, SkillFolder, SkillHolds, SkillPush, SkillStage, SkillTask, SkillTaskStage,
+    SkillTools, declaration_of, folder_fingerprint, skills_topics,
 };
 use serde_json::{Value, json};
 
@@ -60,7 +60,7 @@ fn the_topic_is_an_event_found_by_its_name() {
     let declared = declaration_of(SkillEvent::TOPIC).unwrap();
     assert_eq!(declared.type_name, SkillEvent::TYPE);
     assert_eq!(declared.kind, Kind::Event);
-    assert_eq!(skills_topics().len(), 5);
+    assert_eq!(skills_topics().len(), 6);
     let declared = declaration_of(SkillTask::TOPIC).unwrap();
     assert_eq!(declared.type_name, SkillTask::TYPE);
     assert_eq!(declared.kind, Kind::Event);
@@ -168,4 +168,19 @@ fn the_skills_folder_is_kept_and_its_fingerprint_moves_with_its_files() {
     assert_eq!(said.folder, "/var/lib/pai/skills");
     assert_eq!(said.fingerprint, first);
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// #10709: the push pai-control keeps is a kept value, found by its
+/// topic's name, its folder and SHA-256 read back as said.
+#[test]
+fn the_push_kept_is_a_kept_value_of_its_folder_and_sha256() {
+    let declared = declaration_of(SkillPush::TOPIC).unwrap();
+    assert_eq!(declared.type_name, SkillPush::TYPE);
+    assert_eq!(declared.kind, Kind::Latest);
+    let said = SkillPush {
+        folder: "/var/lib/pai-control/push".into(),
+        sha256: "a".repeat(64),
+    };
+    let json = serde_json::to_string(&said).unwrap();
+    assert_eq!(serde_json::from_str::<SkillPush>(&json).unwrap(), said);
 }

@@ -250,6 +250,31 @@ impl SkillFolder {
     }
 }
 
+/// The skill push `pai-control` keeps for the manage helper
+/// (`skills/push_kept`, #10709): the folder its `push.json` and
+/// `package.tar` are in, and the package's SHA-256, said once both are
+/// written, before the helper is asked to install it. The helper takes the
+/// push said for its own push folder; the files stay on disk, never on the
+/// bus.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillPush {
+    /// The push folder's absolute path (`/var/lib/pai-control/push`).
+    pub folder: String,
+    /// The kept package's SHA-256, 64 lowercase hex.
+    pub sha256: String,
+}
+
+impl SkillPush {
+    pub const TYPE: &str = "pai_msgs/SkillPush";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "skills/push_kept";
+
+    /// A value said at each push kept; never stale.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+}
+
 /// Whether a file or folder is hidden: its name begins with a dot. A folder
 /// copied from a Mac carries `._NAME` AppleDouble files beside each file,
 /// binary and named like it (lamp-4ace, 2026-10-16); they are not the
@@ -311,5 +336,6 @@ pub fn skills_topics() -> Vec<(&'static str, Declaration)> {
         (SkillHolds::TOPIC, SkillHolds::declaration()),
         (SkillTools::TOPIC, SkillTools::declaration()),
         (SkillFolder::TOPIC, SkillFolder::declaration()),
+        (SkillPush::TOPIC, SkillPush::declaration()),
     ]
 }

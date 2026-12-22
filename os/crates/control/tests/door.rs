@@ -1689,6 +1689,40 @@ async fn a_skill_is_pushed_in_parts_installed_by_the_helper_listed_removed_and_t
     );
 }
 
+/// #10709: the door says each push it keeps on the bus's kept
+/// `skills/push_kept` (its folder and the package's SHA-256) before the
+/// helper is asked, so the helper reads which push is kept from the bus.
+#[tokio::test]
+async fn a_push_kept_for_the_helper_is_said_on_the_bus_first() {
+    let lamp = lamp_built("push-said", Box::new(session::Unrouted), |door, dir| {
+        door.with_push_folder(dir.to_path_buf())
+            .with_push_bus(pai_bus::Bus::new(dir.join("bus")).unwrap())
+    })
+    .await;
+    let helper = manage_helper(&lamp.dir.join("manage.sock"), &lamp.dir, Duration::ZERO);
+    lamp.shared.set_manage_socket(lamp.dir.join("manage.sock"));
+    let mut socket = paired(&lamp, json!(["body", "light", "skills"]), 42).await;
+    let (_, sha256, frames) = package_frames(60_000, 10);
+    for frame in &frames {
+        send(&mut socket, frame.clone()).await;
+    }
+    assert!(helper.lock().unwrap().kept.is_some(), "never asked");
+    let said = pai_bus::Bus::new(lamp.dir.join("bus"))
+        .unwrap()
+        .latest(pai_msgs::SkillPush::TOPIC)
+        .unwrap()
+        .expect("skills/push_kept said")
+        .parse::<pai_msgs::SkillPush>()
+        .unwrap();
+    assert_eq!(
+        said,
+        pai_msgs::SkillPush {
+            folder: lamp.dir.join("push").display().to_string(),
+            sha256,
+        }
+    );
+}
+
 /// A package as `pai-skills pack` lays it out, tar of one skill's folder.
 fn tar_of(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());

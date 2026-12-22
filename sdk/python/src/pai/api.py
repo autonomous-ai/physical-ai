@@ -289,10 +289,14 @@ class topics:
     """A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`…"""
     skills_events = Topic("skills/events")
     """One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`…"""
+    skills_folder = Topic("skills/folder")
+    """The skills folder and what it holds (#10709): `folder`, its absolute path, and `fingerprint`, the SHA-256 in hex of each file's path under it, size and time written (`folder_fingerprint`; hidden fi…"""
     skills_holds = Topic("skills/holds")
     """`pai-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{'version', 'boot', 'written_us', 'holds', 'limits'}`, or `'unknown': true` with no hol…"""
     skills_impulses = Topic("skills/impulses")
     """What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min…"""
+    skills_push_kept = Topic("skills/push_kept")
+    """The skill push `pai-control` keeps for the manage helper (#10709): `folder`, the push folder's absolute path (`/var/lib/pai-control/push`), and `sha256`, the kept package's SHA-256."""
     skills_run_reply = Topic("skills/run/reply")
     """`accepted`, or not with a `why`."""
     skills_run_request = Topic("skills/run/request")
