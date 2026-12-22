@@ -17,11 +17,12 @@ on its own.
   and the same topics and services as the contract names them:
   - it reads `skills/impulses` (pai-skills), `mood/impulses` (pai-mood),
     `world/state` (pai-world), `gate/senses` and `gate/hold` (pai-gate),
-    `robot/outcome` (every actor), `mind/decision` (pai-mind) and
-    `memory/rules` (the people's kept rules);
-  - it publishes `policy/decisions`;
+    `robot/outcome` (every actor), `mind/decision` (pai-mind),
+    `memory/rules` (the people's kept rules), `thought/step` (pai-thought)
+    and `call/verdict` (pai-call);
+  - it publishes `policy/decisions`, and `light/request` for a step's light;
   - it asks `mind/moment` (pai-mind, which takes it from
-    `pai-choice.service` as `pai`) and `skills/run` (pai-skills, private,
+    `pai-choice.service` as `pai`), `body/move` (pai-body) and `skills/run` (pai-skills, private,
     which takes it from `pai-choice.service` as `pai` and takes only
     `pai-skills.service`'s answer).
 - **On the virtual lamp's scene clock** (`--clock-file FILE --boot-id ID`,
@@ -33,6 +34,45 @@ on its own.
   stay on the host's clock, the one every actor's server judges a request by.
 - It runs until SIGTERM or SIGINT. A loop that fails starts again after
   5 s, so the choice never stops for good while its process runs.
+
+## The stream's steps (contract 0.33)
+
+Since the Dec 22 design, the stream (`pai-thought`) decides when, and
+`pai-choice` carries out what each step asks (`crates/choice/src/steps.rs`,
+the bus side in `run.rs`). It reads `thought/step` and asks each action of
+its actor, the step as the act's cause and `<step id>-<n>` as its id:
+
+| Kind | Asked of | How |
+|---|---|---|
+| `body` | `pai-body`, `body/move` | by name. The stream's words map to the body's names: `look` is `look_at_face`, `glance` goes `look_left`, then `look_right` the next time, and `turn away` is `look_down`. Any other word goes as it is, and the body refuses one it doesn't play |
+| `light` | `pai-light`, `light/request` | `warm` (level 3), `dim` and `lift` (one level down or up from the light last asked, 1 to 5), `settle` (the claim asked again, already lapsed, which gives the ring back), `off`, or one of the ring's ten colours. Anything else is passed over |
+| `skill` | `pai-skills`, `skills/run` | `{skill, impulse: null, args}` |
+| `talk` | `pai-mind`, `mind/moment` | `{impulses: [], opening, deadline_ms: 3000, talk: {id, what, answers}}`. The talker words every line, so the lamp has one voice. One that answers a person's line goes only when `pai-call`'s `call/verdict` said that line was for the lamp |
+| `task` | not yet | passed over until a task's prepare and confirm with `pai-tasks` are agreed |
+| `note`, `intention` | nobody | `pai-memory` reads the step's notes itself, and the stream keeps its intentions in its own history |
+
+- **One at a time for each of the head, the light and the voice.** An act on
+  an output still under way, until its `robot/outcome`, its refusal or 10 s,
+  passes the next one over: the stream steps again soon and asks again if it
+  still wants it. A light is free once it's sent, since the ring keeps the
+  newest. A talk the mind didn't say frees the voice at once.
+- **Every hold kept, as the impulse path keeps them** (`decide`). Each act is
+  the lamp's own (`ActFor::Own`):
+  - a `gate/hold` of its output holds it, and a skill is held as a move
+    without words is;
+  - an unheard or stale `gate/hold` or `gate/senses` holds every act, a skill
+    included;
+  - a talk also waits while `gate/senses` is shut;
+  - `world/state`'s `hold[]` holds its scope;
+  - a person's kept rule against the lamp's own ideas (`memory/rules`) holds
+    every act. No word list reads the stream's text: what a step's talk is
+    for is the stream's to judge, with the rules in its opening.
+- A step the stream says again asks nothing twice, and at most six actions a
+  step are taken. Each one passed over is a journal line with its short code
+  (`busy`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
+  `not_ours`, `empty`, `too_long`, `too_many`). No words are logged.
+- Its claims are `skill`, the lamp's own, from `pai-choice`, on the host's
+  clock.
 
 ## What it decides
 
