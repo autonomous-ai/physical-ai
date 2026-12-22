@@ -31,7 +31,7 @@ pub const WITHIN_DAYS: i64 = 60;
 
 /// What `remember`'s description gains with the switch.
 pub const DESCRIBED: &str = " When what they ask you to keep is about a day they name in their own words \
-     (\"my sister's wedding is on Saturday\", \"on 24 October\", \"a week tomorrow\": 8 days on), also give that \
+     (\"my sister's wedding is on Saturday\", \"on 24 October\", \"a week tomorrow\" = +8), also give that \
      day as on, YYYY-MM-DD, worked out from today's date. Leave on out when they name no day, and never guess one.";
 
 /// Said after [`DESCRIBED`] with `PAI_NEXT_WEEKDAY_NEXT_WEEK`
