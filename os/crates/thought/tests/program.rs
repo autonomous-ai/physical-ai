@@ -3,7 +3,9 @@
 //! gives it. It steps on the clock once it has a picture, steps at once on a line heard, says
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
-use pai_msgs::{Called, CalledWhy, HearingLine, StepCause as Cause, ThoughtStep, WorldState};
+use pai_msgs::{
+    Called, CalledWhy, HearingLine, MoodState, StepCause as Cause, ThoughtStep, WorldState,
+};
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -97,12 +99,18 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
     let mut world = bus
         .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
         .unwrap();
+    let mut mood = bus
+        .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+        .unwrap();
     let mut lines = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
-    // pai-world's picture, said again and again as pai-world says it: a kept state that runs out.
+    // pai-world's picture and pai-mood's state, said again and again as they say them: kept
+    // states that run out. The stream steps only on a fresh mood that is awake.
     let picture = serde_json::json!({"people_in_view": 1, "muted": false, "quiet_hours": false});
+    let awake = serde_json::json!({"asleep": false});
     world.publish_json(monotonic_us(), &picture).unwrap();
+    mood.publish_json(monotonic_us(), &awake).unwrap();
     let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let saying = {
         let stop = std::sync::Arc::clone(&stop_world);
@@ -110,6 +118,7 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(200));
                 let _ = world.publish_json(monotonic_us(), &picture);
+                let _ = mood.publish_json(monotonic_us(), &awake);
             }
         })
     };

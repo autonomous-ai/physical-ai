@@ -4,7 +4,9 @@
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
-use pai_msgs::{HearingLine, Online, ThoughtStep, WorldEvent, WorldEventKind, WorldState};
+use pai_msgs::{
+    HearingLine, MoodState, Online, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+};
 use pai_thought::route::{self, DEFAULT_MODEL};
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use serde_json::Value;
@@ -134,7 +136,19 @@ fn line_told(message: &Message) -> Option<(String, String)> {
     Some((line.line, told.to_string()))
 }
 
-/// The view from the newest world state and the online word.
+/// Whether the newest `mood/state` is fresh and says the lamp is awake: sleep is the mood's, by
+/// the clock (Quiet's piece 21, #11876 c7960090523). No fresh mood, no step.
+fn mood_awake(bus: &Bus) -> bool {
+    bus.latest(MoodState::TOPIC)
+        .ok()
+        .flatten()
+        .filter(|message| !message.expired)
+        .and_then(|message| message.json().ok())
+        .and_then(|mood| mood["asleep"].as_bool())
+        .is_some_and(|asleep| !asleep)
+}
+
+/// The view from the newest world state, the mood's sleep and the online word.
 fn view(bus: &Bus) -> View {
     let world = bus
         .latest(WorldState::TOPIC)
@@ -154,7 +168,7 @@ fn view(bus: &Bus) -> View {
     };
     let flag = |field: &str| world[field].as_bool().unwrap_or(false);
     View {
-        awake: !flag("muted") && !flag("quiet_hours") && online != Some(false),
+        awake: !flag("muted") && !flag("quiet_hours") && online != Some(false) && mood_awake(bus),
         people: world["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
         conversation_open: flag("conversation_open"),
         picture: stream::picture(&world),

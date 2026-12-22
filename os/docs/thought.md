@@ -50,8 +50,9 @@ A step runs:
 - otherwise on the clock while awake: every 5 s with someone in view and no conversation open,
   10 s while a conversation is open, and 15 s with nobody in view.
 
-It never runs while muted, in quiet hours, offline (`robot/online` says no), or before any
-`world/state`. A change while a step runs cuts that step. Its request is dropped, its half answer
+It never runs while muted, in quiet hours, offline (`robot/online` says no), while `mood/state`
+says `asleep` (sleep is the mood's, by the clock), or without a fresh `world/state` and a fresh
+`mood/state`. "Hey Lamp" and a tap stay `pai-mind`'s, so the lamp still answers them asleep. A change while a step runs cuts that step. Its request is dropped, its half answer
 goes nowhere, and the next moment holds everything since the last whole step. A step has
 20 s to finish.
 
