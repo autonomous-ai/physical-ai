@@ -46,6 +46,8 @@ ACTORS = {"body": "body", "light": "light"}
 STEP_AFTER_CHANGE_US = 3_000_000
 # An actor's outcome for a step's act comes within this of the step, on real time.
 ACT_AFTER_STEP_US = 3_000_000
+# pai-choice's light claim (#12370 `run.rs`, `HOLDS_US`): its ask ends, with its one outcome, when this lapses.
+LIGHT_HOLDS_US = 10_000_000
 # The first minute (the product owner's bar, 23 Dec): the body answers first.
 BODY_FIRST_US = 1_000_000  # arrival: the light, then the head, each begun within 1 s; a look: the light within 1 s
 STOP_WITHIN_US = 1_000_000  # "stop": the voice stops within 1 s
@@ -1022,23 +1024,46 @@ def names_step(m, ident):
     return ident in (m.payload.get("cause"), m.payload.get("ask")) or str(m.payload.get("ask") or "").startswith(f"{ident}-")
 
 
+def light_shown(m, ident):
+    """A `light/show` showing pai-choice's ask for step `ident`: its `request` is that `light/request` (id `<step>-<n>`)."""
+    request = m.payload.get("request") or {}
+    return request.get("cause") == ident or str(request.get("id") or "").startswith(f"{ident}-")
+
+
 def acts_reach_actors(messages, report, step, speed):
-    """Each body and light action of `step` is done by its actor: a `robot/outcome` `did` from it after the step that
-    names the step (pai-choice's ask `<step>-<n>`, cause `<step>`), within the bound."""
-    within = ACT_AFTER_STEP_US * speed
+    """Each body and light action of `step` reaches its actor (the PM's 01:34 ruling, c7962976286):
+    - the body: a `robot/outcome` `did` naming the step (pai-choice's ask `<step>-<n>`, cause `<step>`) within the bound,
+      as a move ends in about a second;
+    - the light: its start, `light/show` showing the step's `light/request`, within the bound; and its one `robot/outcome`,
+      read at the recording's end, since the ask ends only when its claim (about 10 s) lapses or a newer ask cuts it.
+    Spans are scene time: the scene's clock already runs at its speed."""
     ident = step_id(step)
+    end_us = max((m.at_us for m in messages), default=step.at_us)
     for kind, who in ACTORS.items():
         if not [a for a in step.payload.get("actions") or [] if a.get("kind") == kind]:
             report.say("WARN", f"{kind}-reached", f"step {ident} asks nothing of the {kind}")
             continue
-        outcomes = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who
-                    and step.at_us <= m.at_us <= step.at_us + within + (m.payload.get("took_ms") or 0) * 1000]
-        named = [m for m in outcomes if names_step(m, ident)]
-        did = [m for m in named if m.payload.get("outcome") == "did"]
+        mine = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who and m.at_us >= step.at_us]
+        named = [m for m in mine if names_step(m, ident)]
+        if kind == "light":
+            shown = [m for m in on(messages, "light/show") if step.at_us <= m.at_us <= step.at_us + ACT_AFTER_STEP_US
+                     and light_shown(m, ident)]
+            report.check(bool(shown), "light-reached", f"`light/show` at n={shown[0].n} shows step {ident}'s light, "
+                         f"{(shown[0].at_us - step.at_us) / 1000:.0f} ms after the step" if shown
+                         else f"no `light/show` showing step {ident}'s light within {ACT_AFTER_STEP_US // 1_000_000} s")
+            ended = [m.payload.get("outcome") for m in named]
+            if not named and end_us < step.at_us + LIGHT_HOLDS_US + ACT_AFTER_STEP_US:
+                report.say("WARN", "light-ended", f"the recording ends before step {ident}'s light would lapse")
+                continue
+            report.check(len(named) == 1 and ended[0] in ("did", "cut"), "light-ended",
+                         f"the light's one outcome for step {ident}: {ended}" if named
+                         else f"no outcome from the light names step {ident} by the recording's end")
+            continue
+        within = [m for m in named if m.at_us <= step.at_us + ACT_AFTER_STEP_US + (m.payload.get("took_ms") or 0) * 1000]
+        did = [m for m in within if m.payload.get("outcome") == "did"]
         report.check(bool(did), f"{kind}-reached", f"the {kind}'s `did` at n={did[0].n} names step {ident}" if did
-                     else f"{len(named)} outcome(s) from the {kind} naming step {ident} "
-                     f"({[m.payload.get('outcome') for m in named]}), none `did`; {len(outcomes)} from it in all")
-
+                     else f"{len(within)} outcome(s) from the {kind} naming step {ident} "
+                     f"({[m.payload.get('outcome') for m in within]}), none `did`; {len(mine)} from it in all")
 
 def talk_worded(messages, report, step, speed, requests):
     """A talk action of `step` is worded by pai-mind (`mind/moment`, one `mind/decision`) and spoken: the voice's `did`."""
