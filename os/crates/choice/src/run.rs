@@ -175,9 +175,9 @@ pub fn run_on(
     // Each from its one writer, as the kernel names it: a step or a verdict
     // from any other unit is never carried out.
     let mut thought = steps_reader(bus)?;
-    let mut verdicts = bus.subscribe_from(
+    let mut verdicts = one_writer(
+        bus,
         pai_msgs::CallVerdict::TOPIC,
-        "policy_choice",
         pai_msgs::CallVerdict::TYPE,
         pai_msgs::CallVerdict::WRITERS,
     )?;
@@ -187,7 +187,9 @@ pub fn run_on(
         &pai_msgs::Decision::declaration(),
         SOURCE,
     )?;
-    let mut lights = bus.publisher_declared(
+    // On the host's clock, as its claim is: `pai-light` judges it by its
+    // own, the host's, on a scene too.
+    let mut lights = asks.publisher_declared(
         pai_msgs::LightRequest::TOPIC,
         &pai_msgs::LightRequest::declaration(),
         SOURCE,
@@ -195,7 +197,6 @@ pub fn run_on(
     let (answers_in, answers) = mpsc::channel();
     if time.other {
         decisions.stamp_monotonic_clock();
-        lights.stamp_monotonic_clock();
     }
     let mind = caller(asks.clone(), answers_in.clone());
     let skills = caller(asks.clone(), answers_in.clone());
@@ -365,7 +366,6 @@ pub fn run_on(
                     .map(|(scope, _)| scope.clone())
                     .collect(),
                 rule_holds_own: choice.opening().rule_holds_own,
-                rule_holds_hello: choice.opening().rule_holds_hello,
             };
             let for_lamp = |line: &str| lines.iter().any(|(id, open)| id == line && *open);
             for taken in steps.step(&step, &gate, &for_lamp, now) {
@@ -389,8 +389,10 @@ pub fn run_on(
                         // An event the ring arbitrates: the newest light
                         // stands, so the light is free once it is sent.
                         steps.outcome(&id);
-                        if let Err(error) = light_request(&id, &cause, light, back)
-                            .and_then(|request| lights.publish_json(now, &request))
+                        if let Err(error) =
+                            light_request(&id, &cause, light, back).and_then(|request| {
+                                lights.publish_json(pai_ipc::monotonic_us(), &request)
+                            })
                         {
                             note(format!("thought/step {id}: light not sent: {error}"));
                         }
@@ -472,12 +474,36 @@ fn newest<T: serde::de::DeserializeOwned>(
 /// The stream's steps, from `pai-thought` alone (`ThoughtStep::WRITERS`).
 fn steps_reader(bus: &Bus) -> io::Result<Subscriber> {
     use pai_msgs::ThoughtStep;
-    bus.subscribe_from(
+    one_writer(
+        bus,
         ThoughtStep::TOPIC,
-        "policy_choice",
         ThoughtStep::TYPE,
         ThoughtStep::WRITERS,
     )
+}
+
+/// A topic read from its one writer, as the kernel names it (Linux, every
+/// lamp). Off Linux no kernel names a sender, so the check can't be made:
+/// there it is read by its type alone, as every one-writer reader reads it
+/// on a Mac.
+#[cfg(target_os = "linux")]
+fn one_writer(
+    bus: &Bus,
+    topic: &str,
+    type_name: &str,
+    writers: &'static [pai_bus::Writer],
+) -> io::Result<Subscriber> {
+    bus.subscribe_from(topic, "policy_choice", type_name, writers)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn one_writer(
+    bus: &Bus,
+    topic: &str,
+    type_name: &str,
+    _writers: &'static [pai_bus::Writer],
+) -> io::Result<Subscriber> {
+    bus.subscribe_typed(topic, "policy_choice", type_name)
 }
 
 /// A step's claim: the lamp's own act, at `skill`, on the host's clock as
