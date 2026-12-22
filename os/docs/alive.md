@@ -214,6 +214,38 @@ The sizes are authored. None has been looked at on a lamp. Tests:
 `crates/expression/src/glow.rs`, and through the service
 `feeling_light` in `crates/expression/tests/runtime.rs`.
 
+## The light's first answer to a person
+
+The Dec 22 design gives the first second to the body (#11876, piece 11), and
+the light answers first (`crates/expression/src/notice.rs`).
+
+- **An arrival:** `room/presence`'s `someone` turns from a fresh `false` to
+  `true` ([presence.md](presence.md)). Presence holds a person whose face
+  drops while they read, so someone at the desk isn't met again each time
+  they look up. `pai-body`'s turn to the person keys on the same rule, so the
+  light and the head answer the same arrival. With presence not known (stale,
+  or never said), there is no arrival. The ring lifts one level over the
+  person's light in that tick, with the ring's own quick ease (no `fade_ms`:
+  the contract keeps those for a second or more), for 1.5 s.
+- **A look:** a face that looks at the lamp for 0.6 s (its eyes where they
+  were read, else its head turned to it) lifts it the same way for 1 s. It's
+  answered once while the person stays, so someone who sits facing the lamp
+  isn't blinked at. The arrival counts as that answer. A glance that doesn't
+  stay is no look.
+- **Small, and theirs first:** one level up; at the brightest, white goes one
+  step warm and a colour they chose has none. Nothing when their light is off,
+  while the gate holds the lamp's own light, paused, in shadow, or as the lamp
+  is put down to unplug. It asks on `light/request` at `idle` under its own
+  source, `expression-notice`, so a turn's, a skill's or a person's light
+  comes before it, and the glow's renewals don't cut it. One seen when it
+  couldn't be shown is passed over, never shown late. It runs while the
+  feeling's light can be asked for (`with_feeling_light`), on the same
+  publisher.
+- **Measured from the journal:** each lift says `pai-expression: the light
+  lifts for an arrival` (or `a look`) with its time.
+
+Tests: `crates/expression/src/notice.rs`.
+
 ## Night sleep is a skill
 
 Since #940 the *when* of the night's sleep is the core skill
@@ -407,6 +439,12 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
   made plain by #8635 from 0.035, under the wake's 0.065), and toward a face
   the eyes saw in the last second, more for one high in the picture and
   less for one low (`LOOK_UP_TOWARD`, 0.025 rad at the edge).
+  - **Never the same twice in a row (23 Dec, #11876 piece 11):** each look
+    that begins takes the next but two of five (`LOOK_UP_VARIANTS`): the lift
+    scaled 0.85 to 1.15 and the head tipped up to 0.018 rad either side. The
+    first is the authored look. A tap that follows its touch keeps the
+    touch's look. Test: `each_look_up_at_a_touch_is_a_little_unlike_the_last`
+    in `crates/expression/src/alive.rs`.
   - **From the first touch (#8635):** the look starts at the head's first
     qualified touch (Controls' `Touch`, at 20 ms), not only at the tap's
     release, so a tap held half a second is seen within 300 ms of the
