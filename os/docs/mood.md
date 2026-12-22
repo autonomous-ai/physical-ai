@@ -62,7 +62,7 @@ no history of anyone.
 | Someone low (#1671) | Three `negative` reads in a row (about 6 s; with the eyes' expression model, `PAI_EYES_NPU`'s `,expression`, a sad or stressed face reads `negative`, where Blendshape V2 alone almost never did) let go energy's transient and lower energy 0.10 for two minutes while a face is near: a slower breath and fewer idle moves, keeping them company quietly. A smile, or nobody near (said, or the face's lease lapsing), ends it, and it doesn't come back with the face. It doesn't renew while they stay low: after two minutes the lamp is its usual self beside them. A change of near face doesn't end it or a run of reads, since one person's passing id changes often; a second person who sits down beside someone low finds the lamp quiet for the rest of those two minutes. |
 | Air | Fresh CO2 at or above 1,200 ppm must remain uninterrupted for ten minutes before an energy offset can grow toward -0.08, with a five-minute half-life. Freshness loss or clear air ends the sustained qualification. |
 | What it felt (#3691) | Mood names the feeling behind the numbers in `mood/state`'s optional `felt`. A smile or kindly touch is `glad` for 90 seconds (`FELT_HOLD_US`). Three negative face readings start a two-minute `low` spell that ends early when nobody is near. A smile ends the spell, even during its cooldown. A kindly touch still lifts warmth during the spell and leaves `low` in place. A bang and the air affect energy alone. Sleep ends any feeling. |
-| What the stream says it feels (the Dec 22 build, piece 21) | A step of `pai-thought` answers how the lamp feels (`thought/step`'s `mood`). When that answer is `glad`, `lively` or `low`, or begins with one before a comma, Mood holds the name as `felt` for 90 seconds from when the step began. No word is looked for inside a sentence (`crates/mood/src/step.rs`), so "calm", "not glad" and an empty answer change nothing. What was sensed (a smile, a touch, someone low) shows first, and the stream's feeling only while nothing sensed holds. It moves no number, is no activity, wakes nothing, and none is taken asleep. |
+| What the stream says it feels (the Dec 22 build, piece 21) | A step of `pai-thought` answers how the lamp feels (`thought/step`'s `mood`). The answer is a closed one: `glad`, `lively`, `low` or `calm`, the whole answer (contract 0.41). Mood holds each of the first three as `felt` for 90 seconds from when the step began. `calm`, an empty answer and anything outside the set change nothing: no word is looked for in a sentence (`crates/mood/src/step.rs`). What was sensed (a smile, a touch, someone low) shows first, and the stream's feeling only while nothing sensed holds. It moves no number, is no activity, wakes nothing, and none is taken asleep. |
 
 These values are authored starting values, not thresholds fitted to this
 lamp, a health standard or a claim about human feelings. Quiet returns warmth
@@ -325,8 +325,8 @@ shape, age and ordering checks before the pure engine accepts an event.
 Beside these, Mood reads `thought/step` (`pai_msgs::ThoughtStep`, an event)
 from `pai-thought.service` alone, as the kernel names the sender. It is dated
 by `at_us`, when the step began, and good for 15 seconds from then. The mood
-answer is read for a feeling's name and the step is dropped: its words are
-never kept, logged or said again.
+answer is matched whole against its closed set and the step is dropped: its
+words are never kept, logged or said again.
 
 Mood no longer reads `mood/nudge`, an add-on's nudge: its only writer, the add-ons' judge `pai-addons`, was removed on Brain v3 (20 Dec 2026, [addons.md](addons.md)).
 

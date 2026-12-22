@@ -1012,10 +1012,11 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            taken("pai-thought.service", "glad, they are back"),
+            taken("pai-thought.service", "glad"),
             [EventKind::Named(FeltKind::Glad)]
         );
         assert_eq!(taken("pai-thought.service", "calm"), []);
+        assert_eq!(taken("pai-thought.service", "glad, they are back"), []);
         assert_eq!(taken("pai-skills.service", "glad"), []);
     }
 }
