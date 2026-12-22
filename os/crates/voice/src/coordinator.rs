@@ -12068,14 +12068,20 @@ fn conversation_with_gate_inner(
                 reminder_now_us,
             );
         }
-        // A late one also waits for a pause in the talk, a few minutes at
-        // most: the person mid-conversation is not cut across by it.
+        // Every reminder also waits for a pause in the talk, a few minutes
+        // at most: the person mid-conversation is not cut across by it
+        // (one on time, the first pause; a late one or a repeat, a longer one).
         let overdue_may_begin = reminders
             .as_ref()
             .and_then(|reminders| reminders.offer(reminder_now_us))
             .is_none_or(|offer| {
                 overdue_wait.may_begin(&offer, someone_here)
-                    && talk_pause.may_begin(&offer, said_at_us, reminder_now_us)
+                    && talk_pause.may_begin(
+                        &offer,
+                        said_at_us,
+                        (last_speech_us > 0).then_some(last_speech_us),
+                        reminder_now_us,
+                    )
             });
         if !overdue_may_begin {
             reminder_held = None;

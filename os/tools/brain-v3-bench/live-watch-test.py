@@ -92,7 +92,10 @@ class Counts(unittest.TestCase):
     def test_an_empty_window(self):
         w = side.count([], [], [], [], 1800)
         self.assertEqual((w["steps"], w["rest_share"], w["asleep_share"], w["flags"]), (0, None, None, []))
-        self.assertIn("0 steps", watch.post(dict(w, start_unix=0), "lamp-x"))
+        text = watch.post(dict(w, start_unix=0), "lamp-x")
+        self.assertIn("0 steps", text)
+        self.assertIn("median -, 90th -, longest - (0 steps)", text)
+        self.assertNotIn("None", text)
 
 
 class Flags(unittest.TestCase):

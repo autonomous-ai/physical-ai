@@ -94,4 +94,36 @@ mod tests {
         assert!(SceneClock::attach(&file, "").is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// A lamp's schedule is never on a scene's clock: no unit that starts it
+    /// passes the pair (Reviewer 1 on #12419). Only the virtual lamp does.
+    #[test]
+    fn no_lamp_unit_puts_the_schedule_on_a_scene_s_clock() {
+        for (unit, text) in [
+            (
+                "product",
+                include_str!("../../../deploy/product/pai-schedule.service"),
+            ),
+            (
+                "lamp-4ace",
+                include_str!("../../../deploy/lamp-4ace/pai-schedule.service"),
+            ),
+            (
+                "lamp-52e6",
+                include_str!("../../../deploy/lamp-52e6/pai-schedule.service"),
+            ),
+        ] {
+            let starts: Vec<&str> = text
+                .lines()
+                .filter(|line| line.trim_start().starts_with("ExecStart="))
+                .collect();
+            assert!(!starts.is_empty(), "{unit}: no ExecStart");
+            for line in starts {
+                assert!(line.contains("pai-schedule serve"), "{unit}: {line}");
+                for flag in ["--clock-file", "--clock-boot-id"] {
+                    assert!(!line.contains(flag), "{unit} passes {flag}: {line}");
+                }
+            }
+        }
+    }
 }
