@@ -293,7 +293,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
                      help="start it and return: it outlives this terminal, until pai sim stop (macOS, Linux, Windows)")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a robot's time)")
     sim.add_argument("--brain-demo", action="store_true", dest="brain_demo",
-                     help="play a scripted Brain v3 story on the bus (world/state's self and open, skills/impulses, "
+                     help="play a scripted Brain v3 story on the bus (world/state's self, here and turn, skills/impulses, "
                           "policy/decisions, mind/decision, robot/outcome), for a brain view")
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except pai.ServiceError")

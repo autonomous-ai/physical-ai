@@ -227,13 +227,21 @@ the light answers first (`crates/expression/src/notice.rs`).
   or never said), there is no arrival. The ring lifts one level over the
   person's light in that tick, with the ring's own quick ease (no `fade_ms`:
   the contract keeps those for a second or more), for 1.5 s.
-- **A look:** a face that looks at the lamp for 0.6 s (its eyes where they
-  were read, else its head turned to it) lifts it the same way for 1 s. It's
-  answered once while the person stays, so someone who sits facing the lamp
-  isn't blinked at. The arrival counts as that answer. A glance that doesn't
-  stay is no look.
+- **A look:** a person turning back to the lamp. A face that looks at it for
+  0.6 s (its eyes where they were read, else its head turned to it) after 4 s
+  or more of looking elsewhere, or of no face in view, lifts it the same way
+  for 1 s. Someone who sits facing the lamp is answered once, never again
+  while they keep looking. After each lift, an arrival's too, a look waits a
+  rest that doubles while they stay: 20 s, then 40, 80 and 160, up to 5
+  minutes, starting again when they leave. Someone glancing up from their
+  work every half minute is answered about five times in ten minutes, not
+  twenty. A look that comes sooner is passed over, never answered later. A
+  glance away and back is no look.
 - **Small, and theirs first:** one level up; at the brightest, white goes one
-  step warm and a colour they chose has none. Nothing when their light is off,
+  step warm and a colour they chose has none. Before anyone set a light (a
+  lamp untouched since it started, and the virtual lamp, which never says
+  `light/command`), it lifts the light the ring rests in then: warm at its
+  lowest, to warm 2. Nothing when their light is off,
   while the gate holds the lamp's own light, paused, in shadow, or as the lamp
   is put down to unplug. It asks on `light/request` at `idle` under its own
   source, `expression-notice`, so a turn's, a skill's or a person's light
@@ -241,8 +249,11 @@ the light answers first (`crates/expression/src/notice.rs`).
   couldn't be shown is passed over, never shown late. It runs while the
   feeling's light can be asked for (`with_feeling_light`), on the same
   publisher.
-- **Measured from the journal:** each lift says `pai-expression: the light
-  lifts for an arrival` (or `a look`) with its time.
+- **Measured:** each lift carries its own `id` (`notice-<boot>-<time>`), so
+  `pai-light` ends it with one `robot/outcome` (`who: light`, `did`, how long
+  it took): the virtual lamp's `first-arrival` and `first-look` read that.
+  The journal also says `pai-expression: the light lifts for an arrival` (or
+  `a look`) with its time.
 
 Tests: `crates/expression/src/notice.rs`.
 
