@@ -188,8 +188,9 @@ pub fn keeps_own_clock(skill: &str) -> bool {
 }
 
 /// Whether `skill`'s impulse has a shape of its own (Reminders, Welcome
-/// back, Music sway, the seen reactions): `skills/run` never runs it by
-/// name, only as its impulse. Every other skill that starts something by
+/// back, Music sway, the seen reactions). Once the stream picks when a skill
+/// runs, none is raised in the program, and `skills/run` runs each by name
+/// but Reminders ([`keeps_own_clock`]). Every other skill that starts something by
 /// itself raises one too, shaped by [`speech`].
 pub fn raises(skill: &str) -> bool {
     skill == REMINDERS || skill == WELCOME_BACK || skill == MUSIC_SWAY || seen_of(skill).is_some()
