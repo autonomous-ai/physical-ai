@@ -344,9 +344,10 @@ mod tests {
             }
         }
         assert!(failed.is_empty(), "{failed:?}");
-        // Every variant a repeat may play (`crate::vary`), the largest too.
+        // Every variant a repeat may play (`crate::vary`), the largest too,
+        // and the named lean's, as `body/move` varies it as it does these.
         for (lamp, stand, _) in LAMPS {
-            for clip in clips::ALL {
+            for clip in clips::ALL.into_iter().chain([&clips::LEAN]) {
                 for level in 1..=5 {
                     for variant in 0..4 {
                         let base = crate::energy::livelier(clip, level);
