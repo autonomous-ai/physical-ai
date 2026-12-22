@@ -778,6 +778,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
     };
     assert!(too_many.check().is_err());
     declared("learn/lessons", LearnLessons::declaration());
+    assert!(STAYS_ON_THE_LAMP.contains(&LearnLessons::TOPIC));
 
     let senses: GateSenses = contract(json!({"open": false, "why": "slide"}), &["open"]);
     assert_eq!(senses.check(), Ok(()));

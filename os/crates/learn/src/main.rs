@@ -43,7 +43,6 @@ struct Counts {
     unreadable: u64,
     failing: u64,
     noted: u64,
-    steps: u64,
 }
 
 /// Whether `message` is timed on this process's clock: any is on the
