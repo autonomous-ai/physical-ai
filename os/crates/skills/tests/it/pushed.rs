@@ -436,7 +436,8 @@ mod install {
 
     /// #10709: the manage helper reads `skills/push_kept` from the bus
     /// (`PAI_BUS_ROOT`) for each `install_pushed`: a push said there of
-    /// another SHA-256 is refused, and installed once the bus says it.
+    /// another SHA-256 is refused, and installed once the bus says it; a
+    /// value that can't be read is said in the journal.
     #[test]
     fn the_manage_helper_reads_the_push_said_on_the_bus() {
         use std::io::Write;
@@ -465,7 +466,7 @@ mod install {
             .unwrap();
         let state = lamp.work.path().join("state");
         fs::create_dir_all(&state).unwrap();
-        let ask = || -> serde_json::Value {
+        let ask = || -> (serde_json::Value, String) {
             let mut helper = Command::new(env!("CARGO_BIN_EXE_pai-skills"))
                 .env(pai_skills::package::ANY_ASKER, "on")
                 .env("PAI_BUS_ROOT", &bus_root)
@@ -482,7 +483,7 @@ mod install {
                 .arg(&lamp.folders.pushed)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
-                .stderr(Stdio::null())
+                .stderr(Stdio::piped())
                 .spawn()
                 .unwrap();
             helper
@@ -491,18 +492,30 @@ mod install {
                 .unwrap()
                 .write_all(format!("{{\"install_pushed\": \"{sha}\"}}\n").as_bytes())
                 .unwrap();
-            serde_json::from_slice(&helper.wait_with_output().unwrap().stdout).unwrap()
+            let out = helper.wait_with_output().unwrap();
+            (
+                serde_json::from_slice(&out.stdout).unwrap(),
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+            )
         };
         out.publish_json(1, &said(&lamp.push, &"b".repeat(64)))
             .unwrap();
-        let refused = ask();
+        let (refused, _) = ask();
         assert!(
             refused.to_string().contains("skills/push_kept"),
             "{refused}"
         );
         out.publish_json(2, &said(&lamp.push, &sha)).unwrap();
-        let done = ask();
+        let (done, _) = ask();
         assert_eq!(done["done"]["name"], "desk-wave", "{done}");
+        // A value that isn't a push: the journal says so, the files decide.
+        out.publish_json(3, &serde_json::json!({"not": "a push"}))
+            .unwrap();
+        let (_, journal) = ask();
+        assert!(
+            journal.contains("skills/push_kept not read, the kept files used"),
+            "{journal}"
+        );
     }
 
     #[test]

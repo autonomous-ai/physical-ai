@@ -2265,15 +2265,25 @@ fn pushed_by_client(dev: &Path, client: &str) -> Vec<(String, PushedFrom)> {
 
 /// The push `pai-control` said it kept, the latest on the bus's
 /// `skills/push_kept` (#10709; `PAI_BUS_ROOT`, the lamp's by default):
-/// none when nothing is said or the bus can't be read.
+/// none when nothing is said. A bus that can't be read, or a value that
+/// isn't a `SkillPush`, is none too, the kept files alone then saying
+/// which push it is, and the journal says so.
 pub fn push_said() -> Option<pai_msgs::SkillPush> {
-    pai_bus::Bus::from_environment()
-        .ok()?
-        .latest(pai_msgs::SkillPush::TOPIC)
-        .ok()
-        .flatten()?
-        .parse::<pai_msgs::SkillPush>()
-        .ok()
+    let topic = pai_msgs::SkillPush::TOPIC;
+    let read = pai_bus::Bus::from_environment().and_then(|bus| bus.latest(topic));
+    match read {
+        Ok(None) => None,
+        Ok(Some(message)) => message
+            .parse::<pai_msgs::SkillPush>()
+            .map_err(|error| {
+                eprintln!("pai-skills: asked: {topic} not read, the kept files used: {error}");
+            })
+            .ok(),
+        Err(error) => {
+            eprintln!("pai-skills: asked: {topic} not read, the kept files used: {error}");
+            None
+        }
+    }
 }
 
 fn pushed_request(

@@ -1466,11 +1466,13 @@ async fn a_late_line_from_a_dropped_body_connection_never_ends_a_newer_lease() {
 }
 
 /// What the stand-in manage helper saw: each request as it came, and the
-/// kept package and `push.json` as it read them for an install.
+/// kept package and `push.json` as it read them for an install, and the
+/// push `skills/push_kept` said on `state`'s bus at that moment (#10709).
 #[derive(Default)]
 struct Helper {
     asked: Vec<Value>,
     kept: Option<(Vec<u8>, Value)>,
+    said: Option<pai_msgs::SkillPush>,
 }
 
 /// A stand-in for root's manage helper, serving each connection on its own
@@ -1527,7 +1529,16 @@ fn manage_helper_gated(
                         &std::fs::read(state.join("push/push.json")).unwrap(),
                     )
                     .unwrap();
-                    keep.lock().unwrap().kept = Some((package, said));
+                    let on_bus = pai_bus::Bus::new(state.join("bus"))
+                        .unwrap()
+                        .latest(pai_msgs::SkillPush::TOPIC)
+                        .ok()
+                        .flatten()
+                        .and_then(|message| message.parse::<pai_msgs::SkillPush>().ok());
+                    let mut seen = keep.lock().unwrap();
+                    seen.kept = Some((package, said));
+                    seen.said = on_bus;
+                    drop(seen);
                     std::thread::sleep(install_takes);
                     json!({"done": {"name": "desk-wave", "version": "0.1.0", "on": true, "held": null}})
                 } else if request.get("list_pushed_by").is_some() {
@@ -1691,7 +1702,7 @@ async fn a_skill_is_pushed_in_parts_installed_by_the_helper_listed_removed_and_t
 
 /// #10709: the door says each push it keeps on the bus's kept
 /// `skills/push_kept` (its folder and the package's SHA-256) before the
-/// helper is asked, so the helper reads which push is kept from the bus.
+/// helper is asked: the helper finds it said when it is asked.
 #[tokio::test]
 async fn a_push_kept_for_the_helper_is_said_on_the_bus_first() {
     let lamp = lamp_built("push-said", Box::new(session::Unrouted), |door, dir| {
@@ -1707,15 +1718,13 @@ async fn a_push_kept_for_the_helper_is_said_on_the_bus_first() {
         send(&mut socket, frame.clone()).await;
     }
     assert!(helper.lock().unwrap().kept.is_some(), "never asked");
-    let said = pai_bus::Bus::new(lamp.dir.join("bus"))
-        .unwrap()
-        .latest(pai_msgs::SkillPush::TOPIC)
-        .unwrap()
-        .expect("skills/push_kept said")
-        .parse::<pai_msgs::SkillPush>()
-        .unwrap();
     assert_eq!(
-        said,
+        helper
+            .lock()
+            .unwrap()
+            .said
+            .clone()
+            .expect("skills/push_kept not said when the helper was asked"),
         pai_msgs::SkillPush {
             folder: lamp.dir.join("push").display().to_string(),
             sha256,

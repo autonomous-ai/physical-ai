@@ -1666,10 +1666,15 @@ only `pai-control` (root) writes.
   read.
 - **Not said** (a `pai-control` from before the topic, or none with no
   `--bus-root`): the kept files alone say which push it is, as before.
-  That fallback is not counted as on the bus.
+  A bus that can't be read, or a kept value that isn't a `SkillPush`, is
+  taken the same way, and the journal says `pai-skills: asked:
+  skills/push_kept not read, the kept files used: WHY`. That fallback is
+  not counted as on the bus.
 - **Not writer-checked.** A writer-checked subscriber never reads the kept
   value, and the helper runs once per request, so the topic is read as any
-  kept value is. That is safe: the grants, the computer and the time still
+  kept value is. The check is a consistency signal, not a security gain:
+  it can only make a push refuse, and the SHA-256 is still hashed against
+  `package.tar`. Any writer on the bus can make pushes refuse. It is safe: the grants, the computer and the time still
   come from `push.json`, the package's bytes are hashed again against the
   SHA-256 asked, and a said path is never read. A forged value can only
   make the helper refuse a push (another SHA-256 said for its folder),

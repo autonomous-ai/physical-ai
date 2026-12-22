@@ -7609,7 +7609,7 @@ thành `root:root` và `pai-skills` không đọc được.
   `skill_words` của giọng nói. Bản đầy đủ ở [skills.md](../skills.md),
   "The skills folder on the bus".
 
-### Lần đẩy kỹ năng trên bus (`skills/push_kept`, #10709)
+### Lần đẩy skill trên bus (`skills/push_kept`, #10709)
 
 Khi `pai-control` đã giữ `push/package.tar` và `push/push.json` của một lần
 đẩy trong thư mục trạng thái của nó (control.md, "Skills pushed from a
@@ -7632,10 +7632,16 @@ và tới 1 MiB, còn `push.json` giữ các quyền của máy tính, chỉ `pa
   được đọc.
 - **Chưa báo** (`pai-control` từ trước khi có topic, hoặc không có
   `--bus-root`): chỉ các tệp được giữ cho biết đó là lần đẩy nào, như trước.
-  Đường dự phòng này không được tính là đã lên bus.
+  Bus không đọc được, hoặc giá trị được giữ không phải `SkillPush`, cũng được
+  xử lý như vậy, và journal ghi `pai-skills: asked: skills/push_kept not
+  read, the kept files used: WHY`. Đường dự phòng này không được tính là đã
+  lên bus.
 - **Không kiểm tra bên ghi.** Subscriber có kiểm tra bên ghi không bao giờ
   đọc giá trị được giữ, và helper chạy một lần cho mỗi yêu cầu, nên topic
-  được đọc như mọi giá trị được giữ khác. Điều đó an toàn: quyền, máy tính
+  được đọc như mọi giá trị được giữ khác. Đây là tín hiệu nhất quán, không
+  phải lợi ích bảo mật: nó chỉ có thể làm lần đẩy bị từ chối, và SHA-256 vẫn
+  được băm lại so với `package.tar`. Bất kỳ bên ghi nào trên bus cũng có thể
+  làm lần đẩy bị từ chối. Điều đó an toàn: quyền, máy tính
   và thời điểm vẫn lấy từ `push.json`, byte của gói được băm lại so với
   SHA-256 được hỏi, và đường dẫn được báo không bao giờ được đọc. Một giá trị
   giả chỉ có thể làm helper từ chối một lần đẩy, không bao giờ cài một lần

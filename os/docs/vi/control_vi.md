@@ -104,7 +104,7 @@ trên topic được giữ `skills/push_kept` của bus (thư mục đẩy và S
 gói) trước khi hỏi helper, và helper từ chối lần đẩy có SHA-256 khác được báo
 cho thư mục đẩy của nó. Báo thất bại thì lần đẩy bị từ chối như khi giữ gói
 thất bại. `package.tar` và `push.json` vẫn nằm trên đĩa ([skills_vi.md](skills_vi.md),
-"Lần đẩy kỹ năng trên bus").
+"Lần đẩy skill trên bus").
 
 ## Token cho skill run
 
