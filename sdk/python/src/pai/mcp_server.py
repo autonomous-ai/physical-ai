@@ -87,7 +87,7 @@ expression/sleep_claim expression/state expression/unplug_state eyes/camera_clos
 robot/pause robot/selftest robot/shutdown_request light/command light/drawn light/mark light/mark_drawn
 light/outranked light/reached light/request light/show light/state light/test logs mood/state name/heard
 name/near name/rising output/caps peek/monitor privacy/observation privacy/state privacy/switch reports/request
-reports/state ring/unplug_state room/presence room/state selftest/speaker selftest/speaker/request skills/events
+reports/state ring/unplug_state room/presence room/state selftest/speaker selftest/speaker/request setup/language skills/events
 speaker/state speaker/volume stop/heard update/check update/engine_install update/status voice/activity
 voice/camera_permit voice/link voice/mute voice/permission voice/playout voice/privacy voice/progress
 voice/sound voice/state voice/timing voice/turn voice/turn_record voice/turn_time
@@ -98,7 +98,7 @@ apps/call apps/called apps/context apps/said apps/trigger attachments/arrived co
 camera/decoded camera/image camera/jpeg chat/in chat/out devices/answer devices/ask devices/event
 humans/bodies/tracked humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/gestures humans/hands/tracked
 humans/hands/wanted humans/posture memory/forgot memory/rules messages/out mic1/audio
-mic2/audio mic2/sleep_audio onboarding/pending policy/decisions room/activity room/stood_up schedule/due seen/opt_in setup/language
+mic2/audio mic2/sleep_audio onboarding/pending policy/decisions room/activity room/stood_up schedule/due seen/opt_in
 skills/ask skills/tasks speaker/audio speaker1/play tasks/engines tasks/status tasks/step think/slow/events
 voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world/state
 body/move/reply body/move/request body/posture brain/calls brain/config brain/cut brain/reply brain/run
