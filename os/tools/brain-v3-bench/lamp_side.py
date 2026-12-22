@@ -562,6 +562,8 @@ def analyze(recording_lines, journal_rows, played, spec):
         said = answers(messages, lambda ms, pl: p["end_ms"] <= ms < nxt
                        and (pl.get("request") is None or r["request"] is None or pl.get("request") == r["request"]))
         r["said_n"] = len(said)
+        # Heard on hearing/line at all (B's route; A's voice logs its turn instead), named or not.
+        r["heard_line"] = line_of(messages, p["end_ms"]) is not None
         r["said_ok"] = said_matches(expect, said, p["end_ms"], p.get("tz_min", 0))
         r["said_expected"] = bool(expect.get("said_time") or expect.get("said_any"))
         # Beside the verdict, numbers and names only (the PM's 09:56 on #11876: the check or the lamp?):
