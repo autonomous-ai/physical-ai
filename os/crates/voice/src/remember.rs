@@ -11863,6 +11863,12 @@ fn hits_with_journal_told_by(
             own["meaning_query"] = json!(
                 crate::second_provider::past_the_name_heard_as(heard, false).unwrap_or(heard)
             );
+            // Its keyword and names lists ask that same question (#10672),
+            // not a second reading of the words: every line of the day
+            // opens "Hey Lamp", and the call's words, with "Hey" and "Lamp"
+            // capitalised as the memory's names, matched each of them and
+            // filled the search.
+            own["query"] = own["meaning_query"].clone();
         }
         // Their search's size bound ([`HITS_PLACES_ASKED`]): theirs only
         // (the room's below asks `search` as it is).
@@ -38717,6 +38723,103 @@ mod tests {
         ] {
             assert!(!secret_line(plain), "{plain}");
         }
+    }
+
+    /// #10672: their own fused told search asks its keyword and names
+    /// lists the question its meaning list asks, past the lamp's call.
+    /// Every line of the day opens "Hey Lamp", so the call's words, and its
+    /// capitalised "Hey" and "Lamp" as the memory's names, matched each of
+    /// them: the search filled with today's lines that share nothing else
+    /// with the ask, and the agent's older news came among them. Against
+    /// the real store, with fused recall as the lamp runs it.
+    #[test]
+    fn the_told_search_asks_past_the_lamps_call() {
+        use pai_memory::{Server, days::Days, store};
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        // A person id the store fuses for (`pai_msgs::known::is_person_id`).
+        const OWNER: &str = "p-0123456789abcdef";
+        let dir = std::env::temp_dir().join(format!("lamp-told-past-call-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut days = Days::open(
+            store::Options {
+                dir: dir.join("store"),
+                keep_days: 30,
+                local: store::LocalTime::Offset(0),
+            },
+            NOW,
+        )
+        .unwrap();
+        days.enable_recall_fused();
+        let mut append = |at: u64, heard: &str, said: &str| {
+            let line =
+                json!({"op":"append","person":OWNER,"at_unix_ms":at,"heard":heard,"said":said});
+            let answer =
+                pai_memory::days_protocol::answer(&mut days, line.to_string().as_bytes(), NOW);
+            let answer: Value = serde_json::from_str(answer.line.trim()).unwrap();
+            answer["id"].as_u64().unwrap()
+        };
+        // The agent's news three days ago: a said-only line.
+        let news = append(NOW - 3 * DAY, "", "Hermes finished the bird feeder list.");
+        // Its next line, which a told line may bring along (`follow_ms`).
+        append(NOW - 3 * DAY + 60_000, "Thanks.", "You're welcome.");
+        // Today's lines: each opens with the call, and shares no other
+        // word with the ask.
+        let today: Vec<u64> = [
+            "the pasta",
+            "the tea",
+            "the oven",
+            "the laundry",
+            "the bread",
+            "the eggs",
+            "the rice",
+            "the plants",
+            "the nap",
+            "the call",
+            "the stretch",
+            "the soup",
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(n, what)| {
+            append(
+                NOW - 4 * 3_600_000 + n as u64 * 120_000,
+                &format!("Hey Lamp, set a timer for {what}."),
+                "Okay, the timer is set.",
+            )
+        })
+        .collect();
+        let socket = dir.join("m.sock");
+        let server = Server::bind(&socket).unwrap();
+        let stop = server.stopper();
+        let worker = std::thread::spawn(move || {
+            server.run(&mut days, &mut || NOW, &mut |_| {}).unwrap();
+        });
+        set_hits_told_for_test(true);
+        set_hits_meaning_for_test(true);
+        let (note, _, ids) = hits_with_journal_told(
+            &socket,
+            Some(OWNER),
+            "Hey Lamp, did Hermes finish the bird feeder list",
+            NOW,
+            None,
+            &[],
+            None,
+        );
+        set_hits_meaning_for_test(false);
+        set_hits_told_for_test(false);
+        stop.stop();
+        worker.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ids.journal.contains(&news), "{ids:?} {note:?}");
+        assert!(!today.iter().any(|id| ids.journal.contains(id)), "{ids:?}");
+        let (note, _) = note.unwrap();
+        assert!(
+            note.contains("Hermes finished the bird feeder list."),
+            "{note}"
+        );
+        assert!(!note.contains("timer"), "{note}");
     }
 
     /// #9390 F1, privacy against the real store: a told line forgotten is
