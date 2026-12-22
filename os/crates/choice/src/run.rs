@@ -219,10 +219,16 @@ pub fn run_on(
             }
         }
         if changed {
+            // Only what is owed to a person goes this way (a reminder, a
+            // timer, a task's news). The lamp's own ideas and the hello are
+            // the stream's to start now (the Dec 22 design: it decides
+            // when, and its steps are carried out in `crate::steps`), so
+            // they are read and never let through.
             let all = SkillImpulses {
                 impulses: sources
                     .iter()
                     .flat_map(|(_, held)| held.iter().flat_map(|(_, set)| set.impulses.clone()))
+                    .filter(|impulse| impulse.kind == super::Kind::Owed)
                     .collect(),
             };
             choice.impulses(now, &all);

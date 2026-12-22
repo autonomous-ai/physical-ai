@@ -76,6 +76,13 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
 
 ## What it decides
 
+**Since the Dec 22 design, only what is owed to a person goes this way**
+(`kind: owed`: a reminder, a timer, a task's news). The lamp's own impulses
+and the hello are still read, from `skills/impulses` and `mood/impulses`,
+and never let through: the stream decides when the lamp acts by itself, and
+its steps are carried out as above. What follows is the rule for what is
+let through.
+
 What the lamp would start by itself is raised as an impulse (`skills/impulses` from pai-skills, `mood/impulses` from pai-mood), and one function, `pai_choice::decide`, says go, wait or dropped on `policy/decisions` (today's `pai_msgs/Decision` with `about: "impulse"`, the contract's fields added: `impulse`, `verdict`, `why`, `to`, `opening`, `deadline_ms`, `skill`). It runs on its own thread in this process from its start, with no flag, and only listens while nothing is raised (`docs/brain-v3.md`, piece 5).
 
 - **The rule.** The hello (`moment`) goes when someone has arrived or is settled, waits through talk and pauses, and is dropped when they leave, and once an hour to each person. The lamp's own idea (`own`) goes only to someone settled. Something owed to a person (`owed`, a due reminder) goes at any quiet, never over someone talking to the lamp, and over others' talk only after 120 s.
