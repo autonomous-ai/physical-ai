@@ -2084,6 +2084,15 @@ person id or a word heard.
   answer opened with a function's name; `remember::exchange_lost_text`), the
   request number and the reason only; `-` for an unknown request.
 
+pai-memory's own line for each request Days answers,
+`pai-memory: <op> person=<scope> ok entries=N`, also names the ids it
+answered (#10740): ` ids=12,34,56`, in answer order, at most 32
+(`days_protocol::LOGGED_IDS`), then `,+N` for the rest; no field when no
+entry has an id (an add, a forget, `talk_notes`). So a `recall` the mind
+sends, which has no voice lookup line, can be scored strict. Ids only, never
+a word (`days_protocol::tests::a_lookup_log_line_names_its_entry_ids_and_no_words`).
+The legacy store's line (`… entries=N bytes=B`) is unchanged.
+
 The told drop trace (`told drop id=… rule=…`) stays tests only. Tested in
 `remember::tests::a_lookup_is_logged_with_ids_and_no_entry_text` and the
 exact-line asserts beside `told_ids_text`, `note_ids_line` and
