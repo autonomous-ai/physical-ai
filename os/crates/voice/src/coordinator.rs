@@ -6699,7 +6699,7 @@ fn conversation_with_gate_inner(
             "decide_after_still_blocks":Confirmation::EVALUATED.silence_blocks,
             "resume_deadline_blocks":Confirmation::EVALUATED.deadline_blocks,
             "plain_percent":Hearing::EVALUATED.plain_percent,
-            "onset_fade":null,
+            "onset_fade":json!({"floor":crate::turn_taking::ONSET_FADE_FLOOR,"rise_chunks":crate::turn_taking::ONSET_FADE_RISE_CHUNKS}),
             "keeps_listening":null,
             "decision_budget_us":hold.decision_budget_us,
             "first_words_kept_blocks":first_words.then_some(crate::activity::REACH_BACK_BLOCKS),
@@ -17318,7 +17318,8 @@ fn dispatch_speaker_chunk(
         .checked_add(1)
         .ok_or_else(|| io::Error::other("speaker counter exhausted"))?;
     let dispatch_at = monotonic_us();
-    // Lowered while someone is heard over the reply (#5076, off unless set).
+    // Lowered while someone is heard over the reply (#5076; every duplex
+    // reply since the Dec 22 build).
     if origin == SpeechOrigin::Provider {
         playback_mask.fade(&mut samples);
     }

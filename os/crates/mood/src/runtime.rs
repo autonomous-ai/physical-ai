@@ -870,7 +870,7 @@ mod tests {
         world
             .publish_json(
                 now.now_us,
-                &serde_json::json!({"open": "settled", "privacy": "open",
+                &serde_json::json!({"here": {"someone": true, "since_us": 1}, "privacy": "open",
                 "people": [{"facing": true, "near": true}],
                 "self": {"last": [
                     {"ask": "body-1", "cause": "company-x-1-lean", "act": "gesture",

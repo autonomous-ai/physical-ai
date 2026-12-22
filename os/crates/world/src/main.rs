@@ -167,8 +167,9 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         let any = look_on(&mut world, &mut ears, boot, &mut counts, &*now);
         let (now, wall) = now();
         let quiet = quiet_hours(zone.minute_of_day(wall));
-        // How each act went, then the news, then the moment that holds
-        // both: a reader of the news finds it in the next state.
+        // How each act went, then the moment, then the news in it: a
+        // reader the news wakes (the stream steps at once) finds it in the
+        // state already kept.
         for outcome in world.take_outcomes() {
             let _ = outcomes.publish_json(now, &outcome);
         }
@@ -178,13 +179,14 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         {
             let _ = doing_out.publish_json(now, &doing);
         }
-        for event in world.take_events() {
-            let _ = events.publish_json(now, &event);
-        }
-        if let Some(view) = cadence.take(view, now)
+        let news = world.take_events();
+        if let Some(view) = cadence.take(view, now, !news.is_empty())
             && view.check().is_ok()
         {
             let _ = out.publish_json(now, &view);
+        }
+        for event in news {
+            let _ = events.publish_json(now, &event);
         }
         if said_at.is_none_or(|at| now.saturating_sub(at) >= DIAGNOSTIC_US) {
             // At warn while a read goes wrong: a message not its type, a
