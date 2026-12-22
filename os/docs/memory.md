@@ -2960,11 +2960,12 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     before them (alone "thứ hai" is also "second"); cuối tuần này; tuần
     sau, tuần tới, tuần này. "this <weekday>" is today or within 6 days
     on, "on <weekday>" and "vào <thứ>" 1 to 7 days on, "next <weekday>"
-    8 to 14 days on (as `on::names_the_day` reads a kept fact's `on`;
-    `PAI_TOLD_DATES` on or off), or with `PAI_NEXT_WEEKDAY_NEXT_WEEK=on`
+    8 to 14 days on (as `on::names_the_day` reads a day filled for a kept
+    fact; `PAI_TOLD_DATES` on or off), or with `PAI_NEXT_WEEKDAY_NEXT_WEEK=on`
     (on in the product unit) the weekday of next week, 1 to 13 days on,
     as "thứ <weekday> tuần sau" (`dates::next_weekday_ahead`, the one rule
-    for told lines, keeps and a kept fact's `on`); a week is Monday to Sunday.
+    for told lines, keeps and a day filled for a kept fact; the model's own
+    `on` is kept as given, #9959); a week is Monday to Sunday.
   - **Left as said:** unclear words (soon, later, some day, sắp, lát
     nữa), a word already followed by "(", a keep with none, and a "this",
     "on" or "vào" weekday in a line with a past word (went, last, met, đã,
@@ -4615,7 +4616,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   is dropped. Sent, that `on` is the keep's date: the keep's text goes as
   the model gave it, its day words not dated by code (`dates::keep_text`
   dates the text only of a keep sent with no `on`; "a week tomorrow" was
-  dated as tomorrow beside the model's right day).
+  dated as tomorrow beside the model's right day). So "Dentist on Friday"
+  with a Thursday `on` from the model, dropped before, is now kept with
+  that Thursday, the model's, and its text is not dated.
   `remember::tests::the_models_own_day_is_kept_and_dates_the_keep`,
   `remember::on::tests::on_is_kept_when_it_is_a_real_day_in_range_from_a_heard_line`.
   A day filled from the words (below) agrees with them by

@@ -44073,6 +44073,56 @@ mod tests {
         std::fs::remove_file(socket).unwrap();
     }
 
+    /// C81 with the model's own `on` (#9959): a keep sent with its `on` is
+    /// stored as said, undated ("Dentist at 3 tomorrow"); said again with
+    /// `again` and an `on`, the heard line is compared as said too, so its
+    /// numbers are the stored thing's and it is one id, not a second.
+    #[test]
+    fn said_again_with_the_models_day_matches_the_undated_kept_thing() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let saved = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
+        let person = Some("p-0123456789abcdef");
+        let (socket, served) = memory_lines("again-on", 1, |request| {
+            if request["replaces"] == 1835 {
+                json!({"ok":true,"id":1835,"existing":true})
+            } else {
+                json!({"ok":true,"id":1840})
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.replaces.store(true, Ordering::Release);
+        client.remember_once.store(true, Ordering::Release);
+        client.events.store(true, Ordering::Release);
+        let stored = "Dentist at 3 tomorrow";
+        {
+            let mut context = client.context.lock().unwrap();
+            context.hit(person, &[1835]);
+            context.shown_as(person, 1835, stored);
+        }
+        heard_now("Dentist at 3 tomorrow");
+        client.run_at_guarded(
+            &call(
+                REMEMBER,
+                json!({"text":"Dentist at 3 tomorrow","on":"2026-10-15","again":1835}),
+            ),
+            FIRST_READ,
+            (NOW + 4 * 3_600_000, Some(&EAST)),
+            person,
+            (None, Some(1837)),
+        );
+        *crate::thread::THREAD.lock().unwrap() = saved;
+        let sent: Vec<Value> = served
+            .join()
+            .unwrap()
+            .iter()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(sent[0]["replaces"], 1835, "{}", sent[0]);
+        assert_eq!(sent[0]["text"], stored);
+        assert_eq!(sent[0]["on"], "2026-10-15");
+        std::fs::remove_file(socket).unwrap();
+    }
+
     /// C81: on a line its person's by their face alone in view, `again` is
     /// taken as on their seen line: no mouth is asked of it (the owner,
     /// #10529, 18 Dec; before, it was kept plainly, nothing named).
