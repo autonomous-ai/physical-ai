@@ -1979,11 +1979,11 @@ between them:
   the lamp still for someone working (`still`), as no shift or rest glance
   moves it then: those end the arrival's turn. A change of the gaze's turn wakes a head that a lasting rest had
   relaxed, as a held look does; and no rest glance starts within 2.5 s of an
-  arrival. A shift at rest under way as someone arrives ends, as one does
-  when a conversation begins, and none begins in the arrival's 1.5 s: the
-  gaze takes no sight while the head moves, and a `settle` held the turn
-  back 1.2 to 1.4 s on the virtual lamp (World on #12464). Now the head
-  turns within the second (test
+  arrival. A shift at rest under way as someone arrives stops, eased from
+  the speed it had over 0.2 s (`ARRIVAL_EASE`, not cut, which jumped), and
+  none begins in the arrival's 1.5 s: the gaze takes no sight while the head
+  moves, and a `settle` held the turn back 1.2 to 1.4 s on the virtual lamp
+  (World on #12464). Now the head turns within the second (test
   `an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second`).
   Then it lets go as after talk. Not yet run on a lamp.
 - An arrival at a folded lamp is owed that turn (World's (a) on #11876, run 7's

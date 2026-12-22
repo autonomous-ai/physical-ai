@@ -4080,6 +4080,9 @@ fn an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second() {
         let mut last = Duration::ZERO;
         let mut shift_began: Option<Duration> = None;
         let mut turned: Option<Duration> = None;
+        // The most the head's pitch goal moved in one step after the arrival.
+        let mut jump = 0i32;
+        let mut pitch_was: Option<u16> = None;
         let report = run_alive(
             &mut lamp,
             &mut clock,
@@ -4124,6 +4127,12 @@ fn an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second() {
                 {
                     shift_began = Some(at);
                 }
+                if arrives.is_some_and(|arrived| at >= arrived)
+                    && let Some(was) = pitch_was
+                {
+                    jump = jump.max((i32::from(glimpse.goals[0]) - i32::from(was)).abs());
+                }
+                pitch_was = Some(glimpse.goals[0]);
                 if let Some(arrived) = arrives
                     && turned.is_none()
                     && at >= arrived
@@ -4134,12 +4143,12 @@ fn an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second() {
             },
         );
         assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-        (shift_began, turned)
+        (shift_began, turned, jump)
     };
-    let (began, _) = run(None);
+    let (began, ..) = run(None);
     let began = began.expect("no shift at rest began on its own");
     let arrives = began + Duration::from_millis(300);
-    let (again, turned) = run(Some(arrives));
+    let (again, turned, jump) = run(Some(arrives));
     assert_eq!(
         again,
         Some(began),
@@ -4152,6 +4161,10 @@ fn an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second() {
         "a shift began at {began:?}; someone came 0.3 s into it, the turn {turned:.2} s after"
     );
     assert!(turned <= 1.0, "{turned}");
+    // Stopped over `ARRIVAL_EASE`, not cut: cut, the head's pitch jumped 8
+    // counts in one step (ten on #12472).
+    eprintln!("the most the pitch moved in a step after the arrival: {jump}");
+    assert!(jump <= 3, "{jump}");
 }
 
 #[test]
@@ -23390,7 +23403,7 @@ fn a_shift_eased_out_for_a_new_level_never_speeds_up() {
             loop {
                 steps += 1;
                 let before = at;
-                let done = ease_out_step(&mut at, steps, from, speed, cap);
+                let done = ease_out_step(&mut at, steps, from, speed, cap, EASE_OUT);
                 for index in 0..5 {
                     let moved = (at[index] - before[index]).abs();
                     assert!(

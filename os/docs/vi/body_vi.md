@@ -98,9 +98,9 @@ Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không li
 Khi `room/presence` chuyển `someone` từ `false` (còn mới) sang `true`, đèn
 đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
 được giữ yên (`quiet` hoặc `still`). Một động tác nghỉ đang chạy khi có
-người đến thì dừng lại, như khi bắt đầu trò chuyện, và không động tác nghỉ
-nào bắt đầu trong 1,5 s đó: đầu còn chuyển động thì chưa nhìn được mặt
-người. Đèn đang gập không nhìn ai, nên nợ
+người đến thì dừng lại, êm trong 0,2 s chứ không cắt ngang, và không động
+tác nghỉ nào bắt đầu trong 1,5 s đó: đầu còn chuyển động thì chưa nhìn được
+mặt người. Đèn đang gập không nhìn ai, nên nợ
 người vừa đến cú quay đầu đó (`gaze::OWED_US`): đèn vẫn đứng dậy như trước,
 và khi đã đứng dậy xong và đứng yên thì 1,5 s quay đầu mới bắt đầu, khoảng
 0,5 s sau đèn quay về phía họ. Chỉ trong 10 s sau khi người đến; người rời
