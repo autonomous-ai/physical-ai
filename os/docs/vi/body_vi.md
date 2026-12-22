@@ -87,6 +87,11 @@ công cụ với mã `pai-sim` và cổng servo trỏ đến PTY có tên số t
 `/dev/pts`, bus mới nhận cùng người dùng và Body đối chiếu tệp thực thi
 của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không cấp quyền.
 Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
+Khi `room/presence` chuyển `someone` từ `false` (còn mới) sang `true`, đèn
+đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
+được giữ yên (`quiet` hoặc `still`); cú liếc khi được gọi mà không thấy ai
+thay đổi nhẹ kích thước và nhịp mỗi lần (`vary::CALLS`), không lặp lại
+đúng lần trước.
 
 Để gia hạn động tác còn hiệu lực, dùng mã mới cho lời gọi và yêu cầu,
 đặt `renews` bằng mã ban đầu. Giữ nguyên bên gọi, nguồn, nguyên nhân, mức
