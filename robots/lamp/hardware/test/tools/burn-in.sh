@@ -80,6 +80,7 @@ fmt_status() {
     PASS)    printf '%sPASS%s' "$C_GRN" "$C_RST" ;;
     FAIL)    printf '%sFAIL%s' "$C_RED" "$C_RST" ;;
     STOPPED) printf '%sSTOPPED%s' "$C_RED" "$C_RST" ;;
+    PENDING) printf '%sNOT FINISHED%s' "$C_RED" "$C_RST" ;;
     *)       printf '%sSKIP%s' "$C_YEL" "$C_RST" ;;
   esac
 }
@@ -232,7 +233,10 @@ GUARD=$!
 
 FAIL_RAM=0; FAIL_STORAGE=0; FAIL_THERMAL=0
 RAM_ERRORS=0; MAX_TEMP=0
-STATUS_RAM="PASS"; STATUS_STORAGE="PASS"; STATUS_THERMAL="PASS"
+# Storage and thermal are PENDING until their stage ends (review #12331 A4): the
+# record written after memory must not say PASS for stages a hang, a power cut
+# or a Ctrl-C then stops, which are the failures burn-in is there to catch.
+STATUS_RAM="PASS"; STATUS_STORAGE="PENDING"; STATUS_THERMAL="PENDING"
 STORAGE_MBPS_W=0; STORAGE_MBPS_R=0
 
 # write_result snapshots the verdict to disk. Called as soon as memory is known
@@ -241,7 +245,7 @@ write_result() {
   local verdict all="${STATUS_RAM} ${STATUS_STORAGE} ${STATUS_THERMAL}"
   case "$all" in
     *FAIL*)          verdict=FAIL ;;
-    *STOPPED*|*SKIP*) verdict=INCOMPLETE ;;
+    *STOPPED*|*SKIP*|*PENDING*) verdict=INCOMPLETE ;;
     *)               verdict=PASS ;;
   esac
   cat > "$JSON" <<EOF
@@ -384,6 +388,7 @@ else
       say "took $(( T1 - T0 ))s write · $(( T2 - T1 ))s read"
       if [ "$W_SUM" = "$R_SUM" ]; then
         ok "storage read-back matches (${W_SUM:0:12}…)"
+        [ "$STATUS_STORAGE" = "PENDING" ] && STATUS_STORAGE="PASS"   # never over the filesystem check's FAIL
       else
         STATUS_STORAGE="FAIL"; FAIL_STORAGE=1
         bad "storage read-back MISMATCH — card is corrupting data"
@@ -445,7 +450,7 @@ elif [ "$MAX_TEMP" -ge "$TEMP_LIMIT_C" ]; then
   STATUS_THERMAL="FAIL"; FAIL_THERMAL=1
   bad "peak ${MAX_TEMP}°C ≥ ${TEMP_LIMIT_C}°C limit (load paused ${PAUSED_S}s) — check heatsink seating and both fans"
 else
-  ok "peak ${MAX_TEMP}°C under load"
+  ok "peak ${MAX_TEMP}°C under load"; STATUS_THERMAL="PASS"
 fi
 
 # ── Verdict ──────────────────────────────────────────────────────────────────

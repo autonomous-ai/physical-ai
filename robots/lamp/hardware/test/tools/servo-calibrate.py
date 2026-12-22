@@ -137,7 +137,16 @@ def check():
     missing = [i for i, v in lim.items() if None in v]
     if missing:
         raise SystemExit(f"servo-calibrate: no answer from servo(s) {missing}")
-    need = [NAMES[i] for i in LIMITED if lim[i] == (0, 4095)]
+    need = [f"{NAMES[i]} at 0-4095" for i in LIMITED if lim[i] == (0, 4095)]
+    # The shoulder and elbow keep 0-4095 by design, so their limits never tell
+    # a new servo (review #12331, point 2). A new servo comes with offset 0
+    # (register 31), which a calibration all but never writes.
+    for i in (2, 3):
+        off = read(i, 31, 2)
+        if off is None:
+            raise SystemExit(f"servo-calibrate: {NAMES[i]}'s offset not read")
+        if sm_get(off) == 0:
+            need.append(f"{NAMES[i]} offset 0, a new servo")
     print("servo-calibrate: limits " + ", ".join(f"{NAMES[i]} {a}-{b}" for i, (a, b) in lim.items()))
     # Kept for reference (#7946): each servo's maximum acceleration (register
     # 85, new servos ship 50 or 254) and its firmware (registers 0-1) and
@@ -149,7 +158,7 @@ def check():
     print("RECORD SERVO_FIRMWARE=" + " ".join(
         f"{i}:{v(i, 0)}.{v(i, 1)}/{v(i, 3)}.{v(i, 4)}" for i in range(1, 6)))
     if need:
-        print(f"RECORD SERVO_CAL_NEEDED=yes ({', '.join(need)} at 0-4095)")
+        print(f"RECORD SERVO_CAL_NEEDED=yes ({', '.join(need)})")
         return 3
     return 0
 
@@ -227,6 +236,13 @@ def calibrate(secs):
     since = {k: None for k in inputs}
     numbers = input_check().pad_numbers(inputs)
     print("servo-calibrate: inputs " + ", ".join(inputs), flush=True)
+    # Torque off drops whatever torque holds up (review #12331 A1): a standing
+    # arm falls on the bench or a hand. factory-run.sh goes on past a release
+    # that left the arm standing (SERVO_RELEASED=NO), so this checks again.
+    holding = [i for i in range(1, 6) if read(i, 40, 1) != 0]
+    if holding and not arm_folded():
+        return fail("the arm is not folded and torque holds it up: fold it, "
+                    "or let lamp-body fold it, then run again")
     for i in range(1, 6):
         write(i, 40, [0])                      # torque off: the joints move by hand
     speak("factory_cal_needed")                # "...starts in ten seconds..."
@@ -295,11 +311,8 @@ BODY_ENV = os.environ.get("BODY_ENV", "/etc/lampOS/body/lamp.env")
 FOLD_NEAR = 150                                # counts (13 degrees) from folded
 
 
-def release():
-    """lamp-body, stopped, leaves all five holding by design."""
-    if [read(i, 40, 1) for i in range(1, 6)] == [0] * 5:
-        print("servo-calibrate: torque off already on all five")
-        return 0
+def arm_folded():
+    """True when the shoulder and elbow read within FOLD_NEAR of folded."""
     fold = (TARGET[2], TARGET[3])
     if os.path.exists(BODY_ENV):
         with open(BODY_ENV) as f:
@@ -307,8 +320,18 @@ def release():
         if m:
             fold = int(m[1]), int(m[2])
     arm = read(2, 56, 2), read(3, 56, 2)
-    if None in arm or any(abs(a - b) > FOLD_NEAR for a, b in zip(arm, fold)):
+    folded = None not in arm and all(abs(a - b) <= FOLD_NEAR for a, b in zip(arm, fold))
+    if not folded:
         print(f"servo-calibrate: the arm is not folded (shoulder, elbow at {arm}, folded at {fold}): torque left on so it does not drop")
+    return folded
+
+
+def release():
+    """lamp-body, stopped, leaves all five holding by design."""
+    if [read(i, 40, 1) for i in range(1, 6)] == [0] * 5:
+        print("servo-calibrate: torque off already on all five")
+        return 0
+    if not arm_folded():
         return 4
     for _ in range(3):
         for i in range(1, 6):

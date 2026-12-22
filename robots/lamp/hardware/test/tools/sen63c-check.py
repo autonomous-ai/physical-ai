@@ -14,7 +14,10 @@
 # read once CO2 is valid, measurement stopped again. Pass: PM, temperature,
 # humidity and CO2 all read and in range, no error bit in the device status
 # (bit 21, the fan speed warning, is recorded only).
-import json, os, re, subprocess, sys, time
+# lamp-air does not read the device status, so a lamp-air reading that passes
+# is followed by the I2C read with lamp-air stopped for it, then started again
+# (review #12331 A6: fan, laser or CO2 error bits passed on in-range values).
+import atexit, json, os, re, subprocess, sys, time
 from pathlib import Path
 
 BUS = int(sys.argv[1]) if len(sys.argv) > 1 else 0
@@ -30,7 +33,7 @@ def done(ok, text):
     sys.exit(0 if ok else 1)
 
 
-def judge(values, status, source):
+def judge(values, status, source, final=True):
     bad = [k for k in ("pm2_5_ug_m3", "temperature_c", "humidity_pct", "co2_ppm") if values.get(k) is None]
     if bad:
         done(False, f"no {', '.join(bad)} ({source})")
@@ -44,7 +47,8 @@ def judge(values, status, source):
         done(False, f"out of range: {', '.join(out)}; {text}")
     if status is not None and status & ~SPEED_WARNING:
         done(False, f"device status error bits; {text}")
-    done(True, text)
+    if final:
+        done(True, text)
 
 
 # lamp-air first: a running lamp-air owns the sensor
@@ -56,14 +60,22 @@ if subprocess.run(["systemctl", "is-active", "-q", "lamp-air"]).returncode == 0:
             head, body = open(LATEST).read().splitlines()[:2]
             age = time.time() - json.loads(head)["at_unix_ms"] / 1000; last = json.loads(body)
             if age < 15 and last.get("co2_ppm") is not None:
+                # values only: a FAIL ends here, a pass goes on to the status bits below
                 judge({"pm2_5_ug_m3": last.get("pm2_5"), "temperature_c": last.get("temperature"),
-                       "humidity_pct": last.get("humidity"), "co2_ppm": last.get("co2_ppm")}, None, "lamp-air")
+                       "humidity_pct": last.get("humidity"), "co2_ppm": last.get("co2_ppm")}, None, "lamp-air",
+                      final=False)
+                break
         except (OSError, ValueError, KeyError):
             pass
         time.sleep(2)
-    why = subprocess.run(["journalctl", "-u", "lamp-air", "-n", "1", "-o", "cat", "--no-pager"],
-                         capture_output=True, text=True).stdout.strip()
-    done(False, f"lamp-air has no fresh reading with CO2 in 45 s (last {last}); lamp-air: {why[:160]}")
+    else:
+        why = subprocess.run(["journalctl", "-u", "lamp-air", "-n", "1", "-o", "cat", "--no-pager"],
+                             capture_output=True, text=True).stdout.strip()
+        done(False, f"lamp-air has no fresh reading with CO2 in 45 s (last {last}); lamp-air: {why[:160]}")
+    # The status bits are read on I2C, one reader at a time: lamp-air stopped
+    # for it and started again however this ends.
+    subprocess.run(["systemctl", "stop", "lamp-air"], check=False)
+    atexit.register(subprocess.run, ["systemctl", "start", "lamp-air"], check=False)
 
 
 def crc8(data):

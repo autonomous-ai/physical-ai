@@ -129,16 +129,28 @@ card_check() {
   rec "CARD_4I=PASS models, eyes, ears and system files as installed"
 }
 
+# The lamp first, before anything is written (review #12331 B): a wrong ID or
+# IP must not put a note, a FAIL or this run's keys into another lamp's record.
+if [[ $(hostname) != "lamp-$ID" ]]; then
+  say "this lamp is $(hostname), not lamp-$ID: nothing written"; exit 1
+fi
+
 if [[ $MODE == note ]]; then
   shift 2; rec "$@"; say "noted: $*"; exit 0
 fi
 
+# Until this run ends, its result is "interrupted" (review #12331 A2): a rerun
+# stopped part-way must not send, or leave, the last run's PASS. That result
+# is kept beside it, for the record.
+old=$(sed -n "s/^RESULT_${MODE^^}=//p" "$REC" 2>/dev/null)
+# A run that was itself interrupted keeps the result before it.
+[[ -n $old && $old != "FAIL: interrupted"* ]] && rec "RESULT_${MODE^^}_BEFORE=$old ($(sed -n "s/^RESULT_${MODE^^}_AT=//p" "$REC"))"
+rec "RESULT_${MODE^^}=FAIL: interrupted (this run did not finish)" "RESULT_${MODE^^}_AT=$(date '+%F %T %z')"
 rec "LAMP_ID=$ID" "HOSTNAME=$(hostname)" \
     "BUILD=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)" \
     "BUILD_COMMIT=$(jq -r .installed.commit /var/lib/lampos-update/state.json)" \
     "STEPS_SHA=$(sha256sum "$HOME_DIR/steps.sh" | cut -c1-64)"
 say "start $MODE on $(hostname), lamp $ID"
-[[ $(hostname) == "lamp-$ID" ]] || fail "this lamp is $(hostname), not lamp-$ID"
 # Each network interface's MAC address, kept with the record (kyle-aus 30 Nov:
 # the team traces a lamp by its MAC as well as its name).
 for n in wlan0 end0 eth0; do
@@ -181,11 +193,23 @@ if [[ $MODE == selftest ]]; then
   began=$(date +%s)
   # steps.sh's reset question is answered no: this decides the ring and
   # resets the lamp itself, the way steps.sh would.
-  steps --decline-reset -- ./steps.sh --unit-id "$ID" --write --from 4
+  steps --decline-reset -- ./steps.sh --unit-id "$ID" --write --from 4; steps_rc=$?
+  # steps.sh ends 0 (passed) or 1 (a part failed, judged below); anything else
+  # (2 usage, 130 stopped) means step 4 did not finish (review #12331 A3).
+  [[ $steps_rc == 0 || $steps_rc == 1 ]] || fail "step 4 did not finish (steps.sh exit $steps_rc, see the log)"
   latest=$(ls -t /var/lib/lampOS/selftest/*.json 2>/dev/null | grep -v latest | head -1)
   [[ -n $latest && $(stat -c %Y "$latest") -ge $began ]] || fail "step 4 did not run the self-test (see the log)"
-  parts() { jq -r --arg v "$1" '[.. | objects | select(.verdict? == $v and (.part // "") != "" and .part != "selftest") | .part] | join(",")' "$latest"; }
-  failed=$(parts fail); unchecked=$(parts not_checked)
+  # A record that cannot be read is a FAIL, never "no failed parts", and every
+  # part must say pass, fail, not_checked or not_fitted (lampOS msgs::selftest::Verdict).
+  jq -e 'type == "object"' "$latest" >/dev/null 2>&1 || fail "the self-test record $latest cannot be read"
+  parts() { jq -er --arg v "$1" '[.. | objects | select(.verdict? == $v and (.part // "") != "" and .part != "selftest") | .part] | join(",")' "$latest" \
+    || fail "the self-test record $latest cannot be read"; }
+  odd=$(jq -er '[.. | objects | select(has("verdict") and (.part // "") != "" and .part != "selftest" and (.verdict | IN("pass", "fail", "not_checked", "not_fitted") | not)) | "\(.part)=\(.verdict)"] | join(",")' "$latest") \
+    || fail "the self-test record $latest cannot be read"
+  [[ -z $odd ]] || fail "the self-test gave parts a verdict it does not know: $odd"
+  # parts() fails inside $( ): the record is written there, and this shell stops.
+  passed=$(parts pass) || exit 1; [[ -n $passed ]] || fail "the self-test record $latest names no part that passed"
+  failed=$(parts fail) || exit 1; unchecked=$(parts not_checked) || exit 1
   rec "SELFTEST_FAILED=${failed:-none}" "SELFTEST_NOT_CHECKED=${unchecked:-none}" "SELFTEST_RECORD=$latest"
   # The ring: the hardware lead accepts a colour drawn within 4 s (#3530,
   # 27 Oct); lamp-selftest allows 1 s. When it is the only failed part,
@@ -342,9 +366,11 @@ rec "$(grep -m1 '^HAT=' <<<"$out")"
 # open that makes the softvol control). Delete the drop-in for the default.
 status "RUNNING speaker level"
 SPEAKER_LEVEL=${SPEAKER_LEVEL:-100%}
-# The lamp volume (the softvol over -30..0 dB, 0-100) at the top too, kept by
-# alsactl store; LAMP_VOLUME=70 for a lamp with the old, louder speaker.
-LAMP_VOLUME=${LAMP_VOLUME:-100}
+# The lamp volume (the softvol over -30..0 dB, 0-100), kept by alsactl store
+# and read back into the record: 70 on every lamp, in tests and as shipped
+# (kyle-aus, 2 Dec; review #12331 found the default still at 100). The
+# speaker's own level is SPEAKER_LEVEL above, set by its type.
+LAMP_VOLUME=${LAMP_VOLUME:-70}
 if [[ $HAT == v1 ]]; then
   SPK_UNIT=lamp-cmedia-speaker.service
   SPK_DROPIN=/etc/systemd/system/$SPK_UNIT.d/zz-factory-speaker.conf

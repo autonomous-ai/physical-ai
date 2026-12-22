@@ -264,7 +264,11 @@ log = open(LOG, "a")
 
 def say(s):
     line = time.strftime("%H:%M:%S ") + s
-    print(line, flush=True); log.write(line + "\n"); log.flush()
+    log.write(line + "\n"); log.flush()
+    try:
+        print(line, flush=True)
+    except (OSError, ValueError):  # the terminal gone (a dropped ssh): the log has it, the arm still folds
+        pass
 
 
 peak_load = {i: 0 for i in range(1, 6)}; peak_temp = {i: 0 for i in range(1, 6)}
@@ -275,8 +279,10 @@ vnow, vwin = [None], [99.0]
 events = {"missed reads": 0, "s over load": 0, "goals missed": 0, "position jumps": 0}
 last_read = {i: time.time() for i in range(1, 6)}; last_temp = dict(last_read)
 fatal = [None]; logged = [0]
-# systemctl stop: fold the arm and torque off on the way out, not left standing
-signal.signal(signal.SIGTERM, lambda *_: fatal.__setitem__(0, fatal[0] or "stopped (SIGTERM)"))
+# systemctl stop, Ctrl-C or a dropped ssh: fold the arm and torque off on the
+# way out, not left standing (review #12331 A5: only SIGTERM was caught).
+for _sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    signal.signal(_sig, lambda n, _f: fatal.__setitem__(0, fatal[0] or f"stopped ({signal.Signals(n).name})"))
 
 
 def note(text):
@@ -422,8 +428,31 @@ if all(p is not None and abs(p - FOLD[sid]) <= 60 for sid, p in now_pos.items())
     time.sleep(1.5)
     for sid in range(1, 6):
         v = read(sid, 62, 2); start_temp[sid] = v[1] if v and v[1] <= 100 else None
+# Each goal set to where the joint stands before torque comes on (review #12331
+# A5): a goal left from an earlier run would snap the arm there at full speed.
+for sid in range(1, 6):
+    p = (state(sid) or (None,))[0]
+    if p is None:
+        record(**{"": f"FAIL servo {sid}: position not read, torque not turned on"}); sys.exit(2)
+    goal(sid, p)
 for sid in range(1, 6):
     write(sid, 40, [1])
+finished = [False]
+
+
+def early_exit():
+    """An error or a stop the loop did not see: fold and let go before the script dies."""
+    if finished[0]:
+        return
+    try:
+        why = fatal[0] or "the script stopped early (an error: see the log)"
+        fold_and_release(why)
+        record(**{"": f"FAIL {why}"})
+    except Exception as e:  # the port itself may be gone
+        say(f"could not fold on the way out: {e}")
+
+
+atexit.register(early_exit)  # registered before the soak's stop, so that one runs first
 try:
     os.setpriority(os.PRIO_PROCESS, 0, -10)  # the servo loop ahead of the CPU load
 except OSError:
@@ -527,6 +556,7 @@ soak.stop()
 never = [sid for sid in range(1, 6) if not peak_temp[sid]]
 if never and not fatal[0]:
     fatal[0] = f"servo {never[0]}: no clean temperature read in the whole run"
+finished[0] = True  # from here this ending folds and records itself
 reason = fatal[0]
 if reason or not folded:
     fold_and_release(reason or "end with the arm not folded")
