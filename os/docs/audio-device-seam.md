@@ -194,15 +194,20 @@ primes the clock again through the barrier.
   underran while held up mid-answer; the answer is cut, priming again", and
   the coordinator "the speaker was held up (its authority lapsed, or it
   underran); its answer is cut, the voice goes on".
-- From the first underrun on, the speaker is written two blocks ahead
-  (20–30 ms) where its buffer holds three, as a software queue always is,
-  and a late pass may write two blocks to catch up (`Speaker::lead_further`).
-  One block is enough for V1's speaker, which never changes while it keeps
-  time. HAT v2's ReSpeaker Lite plays through a 24-to-16 kHz `plug` onto a
-  40 ms USB ring that its own capture clocks too: on lamp-9e5f on 22
-  December the ring came within 1 ms of running dry and answers stuttered
-  (#12233). Render accepted 1 to 6 blocks ahead leaves the canceller within
-  2 points of steady acceptance (`echo-evidence.md`).
+
+**The ReSpeaker Lite's speaker leads by two blocks** (#12233). Where the
+ReSpeaker Lite (USB `2886:0019`, HAT v2's ReSpeaker variant) is on the
+lamp's USB, the voice's speaker is written two blocks ahead (20–30 ms) from
+its open, and from every reopen, where its buffer holds three, as a
+software queue always is, and a late pass may write two blocks to catch up
+(`audio_workers.rs` `lead_for_this_board`, `Speaker::lead_by_two_blocks`).
+The journal says "the ReSpeaker Lite is present; written two blocks ahead".
+The Lite plays through a 24-to-16 kHz `plug` onto a 40 ms USB ring that its
+own capture clocks too. On lamp-9e5f on 22 December, one block ahead came
+within 1 ms of running that ring dry, and answers stuttered. Every other
+speaker, V1's C-Media and HAT v2's basic DAC among them, keeps one block,
+as ever, underrun or not. Render accepted 1 to 6 blocks ahead leaves the
+canceller within 2 points of steady acceptance (`echo-evidence.md`).
 
 Still faults, as before:
 - a retiring tail, or an underrun before the last one's receipt is reported;
