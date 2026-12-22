@@ -15,9 +15,8 @@
 // every target); the writer and its state run on Linux and in tests.
 #![cfg_attr(not(any(target_os = "linux", test)), allow(dead_code, unused_imports))]
 use crate::{
-    ring_wire::{RingBlankReason, RingFeedback},
+    ring_wire::{RingBlankReason, RingControl, RingEvent, RingFeedback},
     ring_worker::RingLink,
-    wire::{Control, WorkerEvent},
 };
 use pai_ipc::monotonic_us;
 use pai_ring::{
@@ -218,7 +217,7 @@ pub fn run(
 
 #[cfg(target_os = "linux")]
 fn startup_failure(link: &mut impl RingLink, error: io::Error) -> io::Result<()> {
-    let _ = link.publish(WorkerEvent::Fault {
+    let _ = link.publish(RingEvent::Fault {
         code: bounded(&format!("privacy ring startup: {error}")),
     });
     Err(error)
@@ -234,7 +233,7 @@ fn run_guarded(
 ) -> io::Result<()> {
     let result = (|| {
         // The constructor has already completed the startup black write.
-        link.publish(WorkerEvent::Ready)?;
+        link.publish(RingEvent::Ready)?;
         let mut state = State::new(controller_boot, monotonic_us());
         state.looks = looks;
         loop {
@@ -269,7 +268,7 @@ fn failed(
         }
     }
     let code = bounded(&detail);
-    if let Err(error) = link.publish(WorkerEvent::Fault { code: code.clone() }) {
+    if let Err(error) = link.publish(RingEvent::Fault { code: code.clone() }) {
         return Err(io::Error::other(format!("{code}; fault feedback: {error}")));
     }
     Err(io::Error::other(code))
@@ -290,7 +289,7 @@ fn blanked(link: &mut impl RingLink, receipt: BlankReceipt) -> io::Result<()> {
             return Err(io::Error::other("unexpected privacy ring blank reason"));
         }
     };
-    link.publish(WorkerEvent::Ring {
+    link.publish(RingEvent::Ring {
         report: RingFeedback::Blanked {
             reason,
             write_started_at_us: receipt.write.started_at().as_micros(),
@@ -363,13 +362,13 @@ impl State {
             };
             *budget -= 1;
             match control {
-                Control::Stop => {
+                RingControl::Stop => {
                     if let Some(receipt) = ring.shutdown().map_err(io::Error::other)? {
                         blanked(link, receipt)?;
                     }
                     return Ok(Drained::Stopped);
                 }
-                Control::Authority { snapshot } => {
+                RingControl::Authority { snapshot } => {
                     if self.authority.state().is_some_and(|current| {
                         current.revision() == snapshot.revision() && current != snapshot
                     }) {
@@ -396,12 +395,7 @@ impl State {
                         blanked(link, receipt)?;
                     }
                 }
-                Control::StartCapture
-                | Control::ConnectReference { .. }
-                | Control::ProviderOutputCapacity { .. }
-                | Control::CheckLink
-                | Control::AirSaid { .. }
-                | Control::RingHold { .. } => {
+                RingControl::Foreign | RingControl::RingHold { .. } => {
                     return Err(io::Error::other("invalid privacy ring control command"));
                 }
             }
@@ -492,12 +486,12 @@ mod tests {
 
     #[derive(Default)]
     struct Link {
-        controls: VecDeque<Control>,
-        published: Vec<WorkerEvent>,
-        after_poll: Option<Rc<RefCell<VecDeque<Control>>>>,
+        controls: VecDeque<RingControl>,
+        published: Vec<RingEvent>,
+        after_poll: Option<Rc<RefCell<VecDeque<RingControl>>>>,
     }
     impl RingLink for Link {
-        fn receive_control(&mut self) -> io::Result<Option<Control>> {
+        fn receive_control(&mut self) -> io::Result<Option<RingControl>> {
             Ok(self.controls.pop_front().or_else(|| {
                 self.after_poll
                     .as_ref()
@@ -507,7 +501,7 @@ mod tests {
         fn receive_frame(&mut self) -> io::Result<Option<RingFrame>> {
             Ok(None)
         }
-        fn publish(&mut self, event: WorkerEvent) -> io::Result<()> {
+        fn publish(&mut self, event: RingEvent) -> io::Result<()> {
             self.published.push(event);
             Ok(())
         }
@@ -534,7 +528,7 @@ mod tests {
         let sink = Sink::default();
         let ring = GuardedRing::new(sink.clone(), boot).unwrap();
         let link = Link {
-            controls: VecDeque::from([Control::Authority { snapshot }]),
+            controls: VecDeque::from([RingControl::Authority { snapshot }]),
             ..Link::default()
         };
         let observation = PrivacyObservation {
@@ -590,7 +584,7 @@ mod tests {
         link.after_poll = Some(queued.clone());
         let asked = std::time::Instant::now();
         let stopped = state.step(&mut link, &mut ring, &mut || {
-            queued.borrow_mut().push_back(Control::Stop);
+            queued.borrow_mut().push_back(RingControl::Stop);
             Ok(watch.latest()?.map(|_| observed))
         });
         let took = asked.elapsed();
@@ -616,7 +610,7 @@ mod tests {
         assert!(
             state
                 .step(&mut link, &mut ring, &mut || {
-                    queued.borrow_mut().push_back(Control::Stop);
+                    queued.borrow_mut().push_back(RingControl::Stop);
                     Ok(Some(observed))
                 })
                 .unwrap()
@@ -630,7 +624,7 @@ mod tests {
         assert!(ring.is_stopped());
         assert!(link.published.iter().any(|event| matches!(
             event,
-            WorkerEvent::Ring {
+            RingEvent::Ring {
                 report: RingFeedback::Blanked {
                     reason: RingBlankReason::Shutdown,
                     ..
@@ -651,7 +645,7 @@ mod tests {
         assert!(
             state
                 .step(&mut link, &mut ring, &mut || {
-                    queued.borrow_mut().push_back(Control::Stop);
+                    queued.borrow_mut().push_back(RingControl::Stop);
                     Err(io::Error::other("publisher stopped during poll"))
                 })
                 .unwrap()
@@ -663,7 +657,7 @@ mod tests {
                 .iter()
                 .filter(|event| matches!(
                     event,
-                    WorkerEvent::Ring {
+                    RingEvent::Ring {
                         report: RingFeedback::Blanked {
                             reason: RingBlankReason::Shutdown,
                             ..
@@ -677,7 +671,7 @@ mod tests {
             !link
                 .published
                 .iter()
-                .any(|event| matches!(event, WorkerEvent::Fault { .. }))
+                .any(|event| matches!(event, RingEvent::Fault { .. }))
         );
     }
 
@@ -705,11 +699,11 @@ mod tests {
     fn a_full_control_tick_does_not_read_the_bus_or_paint() {
         let (mut state, mut ring, sink, mut link, _) = setup();
         let snapshot = match link.controls.front().unwrap() {
-            Control::Authority { snapshot } => *snapshot,
+            RingControl::Authority { snapshot } => *snapshot,
             _ => unreachable!(),
         };
         link.controls = (0..CONTROL_BUDGET)
-            .map(|_| Control::Authority { snapshot })
+            .map(|_| RingControl::Authority { snapshot })
             .collect();
         assert!(
             !state
@@ -753,7 +747,7 @@ mod tests {
             .unwrap();
         let at = MonoTime::from_micros(monotonic_us());
         let mut stranger = Controller::new(BootId::new([8; 16]).unwrap(), at);
-        link.controls.push_back(Control::Authority {
+        link.controls.push_back(RingControl::Authority {
             snapshot: stranger.snapshot(at).unwrap(),
         });
         let error = state
@@ -800,7 +794,7 @@ mod tests {
     ) -> bool {
         let at = MonoTime::from_micros(monotonic_us());
         let snapshot = controller.snapshot(at).unwrap();
-        link.controls.push_back(Control::Authority { snapshot });
+        link.controls.push_back(RingControl::Authority { snapshot });
         let observation = PrivacyObservation {
             controller_boot: snapshot.boot(),
             microphone_generation: snapshot.microphone_generation(),
@@ -952,14 +946,14 @@ mod tests {
                 ));
                 std::thread::sleep(Duration::from_millis(3));
             }
-            link.controls.push_back(Control::Stop);
+            link.controls.push_back(RingControl::Stop);
             stopped.push(state.step(&mut link, &mut ring, &mut || Ok(None)).unwrap());
             let _ = std::fs::remove_dir_all(path.parent().unwrap());
             let events: Vec<String> = link
                 .published
                 .iter()
                 .map(|event| match event {
-                    WorkerEvent::Ring {
+                    RingEvent::Ring {
                         report: RingFeedback::Blanked { reason, .. },
                     } => format!("blanked {reason:?}"),
                     other => format!("{other:?}"),

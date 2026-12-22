@@ -373,21 +373,21 @@ mod tests {
     }
 
     struct Link {
-        control: Option<crate::wire::Control>,
+        control: Option<crate::ring_wire::RingControl>,
         calls: usize,
     }
     impl crate::ring_worker::RingLink for Link {
-        fn receive_control(&mut self) -> io::Result<Option<crate::wire::Control>> {
+        fn receive_control(&mut self) -> io::Result<Option<crate::ring_wire::RingControl>> {
             self.calls += 1;
             Ok(self
                 .control
                 .take()
-                .or_else(|| (self.calls > 8).then_some(crate::wire::Control::Stop)))
+                .or_else(|| (self.calls > 8).then_some(crate::ring_wire::RingControl::Stop)))
         }
         fn receive_frame(&mut self) -> io::Result<Option<crate::ring_wire::RingFrame>> {
             Ok(None)
         }
-        fn publish(&mut self, _: crate::wire::WorkerEvent) -> io::Result<()> {
+        fn publish(&mut self, _: crate::ring_wire::RingEvent) -> io::Result<()> {
             Ok(())
         }
     }
@@ -428,7 +428,7 @@ mod tests {
         )
         .unwrap();
         let light = crate::ring_light::RingLight::on(&root).unwrap();
-        let boot = crate::process::new_boot().unwrap();
+        let boot = crate::test_rig::new_boot().unwrap();
         let mut controller = Controller::new(boot, now());
         controller
             .set_microphone_permission(now(), Permission::Allowed)
@@ -441,7 +441,7 @@ mod tests {
             .set_admission(now(), AdmissionState::OpenUntil(until))
             .unwrap();
         let link = Link {
-            control: Some(crate::wire::Control::Authority {
+            control: Some(crate::ring_wire::RingControl::Authority {
                 snapshot: controller.snapshot(now()).unwrap(),
             }),
             calls: 0,

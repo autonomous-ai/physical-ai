@@ -15,10 +15,10 @@ sha2.workspace = true
 hound.workspace = true
 pai-turn-owner = { path = "../turn-owner" }
 pai-ipc = { path = "../ipc" }
-pai-light = { path = "../light" }
 pai-audio = { path = "../audio" }
 pai-camera = { path = "../camera" }
 pai-ring = { path = "../ring" }
+pai-ring-loop = { path = "../ring-loop" }
 pai-body = { path = "../body" }
 pai-gemini = { path = "../gemini" }
 pai-turn-end-wire = { path = "../turn-end-wire" }

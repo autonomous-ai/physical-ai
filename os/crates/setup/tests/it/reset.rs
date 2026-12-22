@@ -2938,10 +2938,12 @@ fn a_refused_shutdown_leaves_the_next_hold_acted_on() {
 
 /// The parts whose code reads `PAI_SHUTDOWN`, each with the product units
 /// that run it: setup's reader is `watch-reset` only, not `serve` or the
-/// change helper (the app's request is pai-cloud's to refuse).
+/// change helper (the app's request is pai-cloud's to refuse). The ring's
+/// loop is a library, which the voice's unit runs.
 const SHUTDOWN_READERS: &[(&str, &[&str])] = &[
     ("cloud", &["pai-cloud.service"]),
     ("controls", &["pai-controls.service"]),
+    ("ring-loop", &["pai-voice.service"]),
     ("setup", &["pai-setup-reset.service"]),
     ("voice", &["pai-voice.service"]),
 ];
@@ -3029,6 +3031,7 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
         .flat_map(|(_, units)| units.iter().copied())
         .collect();
     units.sort();
+    units.dedup();
     assert!(
         on.is_empty() || on == units,
         "PAI_SHUTDOWN is set in {on:?}: set it in all of {units:?} or in none"

@@ -551,8 +551,8 @@ impl<F: FnMut() -> Option<Asleep>> SleepFace<F> {
 
     /// What the wait read of the slide, as it changes: closed, with
     /// `yields`, the face stops now and not again in this wait.
-    pub fn slide(&mut self, state: crate::privacy::PrivacyState) {
-        if self.yields && state == crate::privacy::PrivacyState::Muted {
+    pub fn slide(&mut self, closed: bool) {
+        if self.yields && closed {
             self.gave_way = true;
             if let Some(showing) = self.showing.take() {
                 showing.stop();
@@ -811,7 +811,6 @@ mod tests {
     /// that wait. Off the route, a closed slide leaves it as it is.
     #[test]
     fn a_hands_sleep_shows_the_face_and_gives_the_ring_to_a_closing_slide() {
-        use crate::privacy::PrivacyState;
         let open = Arc::new(AtomicBool::new(false));
         let frames = Frames::default();
         let starts = std::cell::Cell::new(0);
@@ -836,9 +835,9 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(open.load(Ordering::SeqCst), "the face opened the ring");
-        face.slide(PrivacyState::Allowed);
+        face.slide(false);
         assert!(face.showing(), "an open slide changes nothing");
-        face.slide(PrivacyState::Muted);
+        face.slide(true);
         assert!(!open.load(Ordering::SeqCst), "closed when told");
         assert_eq!(
             *frames.0.lock().unwrap().last().unwrap(),
@@ -846,7 +845,7 @@ mod tests {
         );
         assert!(!face.showing());
         assert!(!face.poll(true, false), "not again in this wait");
-        face.slide(PrivacyState::Allowed);
+        face.slide(false);
         assert!(!face.poll(true, false), "nor once the slide opens");
         assert_eq!(starts.get(), 1);
         face.stop();
@@ -864,7 +863,7 @@ mod tests {
             false,
         );
         assert!(off_route.poll(true, false));
-        off_route.slide(PrivacyState::Muted);
+        off_route.slide(true);
         assert!(
             off_route.showing(),
             "off the route the face is the muted look"

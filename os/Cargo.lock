@@ -3291,6 +3291,7 @@ dependencies = [
  "libc",
  "nix 0.29.0",
  "pai-bus",
+ "pai-env",
  "pai-msgs",
  "rustix",
  "serde",
@@ -3615,6 +3616,25 @@ dependencies = [
  "pai-ipc",
  "pai-turn-owner",
  "spidev",
+]
+
+[[package]]
+name = "pai-ring-loop"
+version = "0.1.0"
+dependencies = [
+ "pai-body",
+ "pai-bus",
+ "pai-controls",
+ "pai-env",
+ "pai-expression",
+ "pai-ipc",
+ "pai-light",
+ "pai-local-time",
+ "pai-msgs",
+ "pai-ring",
+ "pai-turn-owner",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4009,7 +4029,6 @@ dependencies = [
  "pai-gemini",
  "pai-health",
  "pai-ipc",
- "pai-light",
  "pai-local-time",
  "pai-memory",
  "pai-mind",
@@ -4017,6 +4036,7 @@ dependencies = [
  "pai-msgs",
  "pai-near-call",
  "pai-ring",
+ "pai-ring-loop",
  "pai-robot-file",
  "pai-schedule",
  "pai-services",

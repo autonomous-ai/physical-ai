@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::f64::consts::PI;
 
-/// The ring's own resting breath (`crates/voice/src/ring_face.rs`): its
+/// The ring's own resting breath (`crates/ring-loop/src/ring_face.rs`): its
 /// phase is the boot clock's seconds within the hour over 5.2 s. The body,
 /// reading the same clock, breathes with it and not against it.
 pub const RING_BREATH_US: u64 = 5_200_000;
