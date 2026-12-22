@@ -9,7 +9,8 @@
 //!   the lamp has one voice: it is asked on `mind/moment`'s `talk`. One that
 //!   answers a person's line goes only when `pai-call` said that line was for
 //!   the lamp.
-//! - `task`: `tasks/run`.
+//! - `task`: passed over for now, until a task's prepare and confirm with
+//!   `pai-tasks` are agreed.
 //! - `note` and `intention`: not the choice's. Memory reads the step's notes,
 //!   and the stream keeps its intentions in its own history.
 //!
@@ -17,8 +18,10 @@
 //! an output still under way, until its outcome or its claim's end, passes
 //! the new one over: the stream steps again in seconds and asks again if it
 //! still wants it. **Every gate kept.** Each act is the lamp's own
-//! (`ActFor::Own`), so a `gate/hold` of its output holds it, and words wait
-//! while `gate/senses` is shut, unheard or stale. This module only decides:
+//! (`ActFor::Own`), so a `gate/hold` of its output holds it, an unheard or
+//! stale gate holds them all, a skill included, and words wait while
+//! `gate/senses` is shut. The world view's holds and a person's kept rules
+//! hold them as they hold the lamp's own impulses. This module only decides:
 //! the bus is [`crate::run`]'s.
 use pai_msgs::{ActFor, ActionKind, GateHold, Output, StepAction, ThoughtStep};
 use serde_json::{Map, Value};
@@ -103,16 +106,38 @@ impl Ask {
 pub enum Taken {
     /// Asked of its actor.
     Asked(Ask),
-    /// Passed over, with a short code: `busy`, `held`, `shut`, `not_for_lamp`,
-    /// `not_ours`, `empty`, `too_long` or `too_many`.
+    /// Passed over, with a short code: `busy`, `held`, `shut`, `world_holds`,
+    /// `kept_rule`, `not_for_lamp`, `not_ours`, `empty`, `too_long` or
+    /// `too_many`.
     Passed { kind: String, why: &'static str },
 }
 
-/// The gate as last read: `None` is unheard or stale.
+/// What holds the lamp's own acts, as the impulse path reads it
+/// (`crate::decide`): the gate, the world view's holds and the people's kept
+/// rules. A step's acts are all the lamp's own, so each holds them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Gate {
+    /// `gate/senses`' `open`, `gate/hold`: `None` is unheard or stale, which
+    /// holds every act.
     pub senses_open: Option<bool>,
     pub hold: Option<GateHold>,
+    /// `world/state`'s `hold[]` scopes (with the voice's mute and the slide
+    /// as a hold on speaking).
+    pub world_holds: Vec<String>,
+    /// A person's kept rule holds the lamp's own ideas (`memory/rules`):
+    /// every act of a step.
+    pub rule_holds_own: bool,
+    /// A person's kept rule holds the hello: a step's greeting talk.
+    pub rule_holds_hello: bool,
+}
+
+/// Whether a talk is a greeting, which a kept rule against the hello holds:
+/// what the stream asks begins with greeting it ("greet him", "say hello").
+fn greeting(what: &str) -> bool {
+    let what = what.trim().to_ascii_lowercase();
+    ["greet", "hello", "welcome", "say hi", "say hello", "wave"]
+        .iter()
+        .any(|start| what.starts_with(start))
 }
 
 /// The output an act takes, if it takes one of the three.
@@ -183,20 +208,37 @@ impl Steps {
                 continue;
             }
             let output = output_of(kind);
-            if let Some(output) = output {
-                // The gate unheard holds everything the lamp starts by itself.
-                let held = match &gate.hold {
-                    None => true,
-                    Some(hold) => hold.holds(ActFor::Own, output),
-                };
-                if held {
-                    taken.push(passed("held"));
-                    continue;
-                }
-                if output == Output::Speak && gate.senses_open != Some(true) {
-                    taken.push(passed("shut"));
-                    continue;
-                }
+            // What a hold judges the act by: a skill or a task is held as a
+            // move is, as the impulse path holds one without words, and its
+            // own words, light and moves meet their actors' gates as well.
+            let judged = output.unwrap_or(Output::Move);
+            // The gate unheard or stale holds everything the lamp starts by
+            // itself, a skill too; so do its `own` and `all` scopes.
+            let held = match (&gate.hold, gate.senses_open) {
+                (Some(hold), Some(_)) => hold.holds(ActFor::Own, judged),
+                _ => true,
+            };
+            if held {
+                taken.push(passed("held"));
+                continue;
+            }
+            if output == Some(Output::Speak) && gate.senses_open != Some(true) {
+                taken.push(passed("shut"));
+                continue;
+            }
+            let world = GateHold {
+                scopes: gate.world_holds.clone(),
+                why: None,
+            };
+            if world.holds(ActFor::Own, judged) {
+                taken.push(passed("world_holds"));
+                continue;
+            }
+            if gate.rule_holds_own
+                || (kind == "talk" && gate.rule_holds_hello && greeting(&action.what))
+            {
+                taken.push(passed("kept_rule"));
+                continue;
             }
             if kind == "talk"
                 && let Some(line) = &action.answers
@@ -233,7 +275,7 @@ impl Steps {
                     args: args_of(action),
                 }),
                 "talk" if !what.is_empty() => {
-                    if what.chars().count() > pai_msgs::MindTalk::WHAT_MOST {
+                    if what.len() > pai_msgs::MindTalk::WHAT_MOST {
                         taken.push(passed("too_long"));
                         continue;
                     }
@@ -345,6 +387,17 @@ mod tests {
                 scopes: Vec::new(),
                 why: None,
             }),
+            ..Gate::default()
+        }
+    }
+
+    fn holding(scopes: &[&str]) -> Gate {
+        Gate {
+            hold: Some(GateHold {
+                scopes: scopes.iter().map(|scope| scope.to_string()).collect(),
+                why: Some("asleep".into()),
+            }),
+            ..open()
         }
     }
 
@@ -478,32 +531,78 @@ mod tests {
             {"kind": "skill", "what": "timer"},
         ]);
         let mut steps = Steps::new();
-        let moving_held = Gate {
-            senses_open: Some(true),
-            hold: Some(GateHold {
-                scopes: vec!["move".into()],
-                why: None,
-            }),
-        };
-        let taken = steps.step(&step("a", acts.clone()), &moving_held, &no, 0);
-        assert_eq!(passed(&taken), vec![("body", "held")]);
-        let asleep = Gate {
-            senses_open: Some(true),
-            hold: Some(GateHold {
-                scopes: vec!["own".into()],
-                why: Some("asleep".into()),
-            }),
-        };
-        let taken = Steps::new().step(&step("b", acts.clone()), &asleep, &no, 0);
-        assert_eq!(passed(&taken), vec![("body", "held"), ("talk", "held")]);
+        let all_held = vec![("body", "held"), ("talk", "held"), ("skill", "held")];
+        // A skill is held as a move without words is, as the impulse path
+        // holds it.
+        let taken = steps.step(&step("a", acts.clone()), &holding(&["move"]), &no, 0);
+        assert_eq!(passed(&taken), vec![("body", "held"), ("skill", "held")]);
+        for scopes in [&["own"][..], &["all"]] {
+            let taken = Steps::new().step(&step("b", acts.clone()), &holding(scopes), &no, 0);
+            assert_eq!(passed(&taken), all_held, "{scopes:?}");
+        }
         let unheard = Steps::new().step(&step("c", acts.clone()), &Gate::default(), &no, 0);
-        assert_eq!(passed(&unheard), vec![("body", "held"), ("talk", "held")]);
+        assert_eq!(passed(&unheard), all_held);
+        // Senses unheard, the hold heard: still held, a skill too.
+        let senses_unheard = Gate {
+            senses_open: None,
+            ..open()
+        };
+        let taken = Steps::new().step(&step("e", acts.clone()), &senses_unheard, &no, 0);
+        assert_eq!(passed(&taken), all_held);
         let shut = Gate {
             senses_open: Some(false),
             ..open()
         };
         let taken = Steps::new().step(&step("d", acts), &shut, &no, 0);
         assert_eq!(passed(&taken), vec![("talk", "shut")]);
+    }
+
+    /// The world view's holds and a person's kept rules hold a step's acts
+    /// as they hold the lamp's own impulses: "keep your ideas to yourself"
+    /// holds every kind, and a rule against the hello holds a greeting.
+    #[test]
+    fn the_worlds_holds_and_the_kept_rules_hold_a_step() {
+        let acts = json!([
+            {"kind": "body", "what": "nod"},
+            {"kind": "light", "what": "warm"},
+            {"kind": "talk", "what": "greet him"},
+            {"kind": "skill", "what": "timer"},
+        ]);
+        let ruled = Gate {
+            rule_holds_own: true,
+            ..open()
+        };
+        let taken = Steps::new().step(&step("k1", acts.clone()), &ruled, &no, 0);
+        assert!(asked(&taken).is_empty());
+        assert_eq!(
+            passed(&taken),
+            vec![
+                ("body", "kept_rule"),
+                ("light", "kept_rule"),
+                ("talk", "kept_rule"),
+                ("skill", "kept_rule")
+            ]
+        );
+        let no_hello = Gate {
+            rule_holds_hello: true,
+            ..open()
+        };
+        let taken = Steps::new().step(&step("k2", acts.clone()), &no_hello, &no, 0);
+        assert_eq!(passed(&taken), vec![("talk", "kept_rule")]);
+        let other = step(
+            "k3",
+            json!([{"kind": "talk", "what": "tell him the package came"}]),
+        );
+        assert_eq!(
+            asked(&Steps::new().step(&other, &no_hello, &no, 0)).len(),
+            1
+        );
+        let speak_held = Gate {
+            world_holds: vec!["speak".into()],
+            ..open()
+        };
+        let taken = Steps::new().step(&step("k4", acts), &speak_held, &no, 0);
+        assert_eq!(passed(&taken), vec![("talk", "world_holds")]);
     }
 
     /// A talk that answers a person's line goes only when that line was for

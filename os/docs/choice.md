@@ -56,14 +56,21 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   passes the next one over: the stream steps again soon and asks again if it
   still wants it. A light is free once it's sent, since the ring keeps the
   newest. A talk the mind didn't say frees the voice at once.
-- **Every gate kept.** Each act is the lamp's own (`ActFor::Own`), so a
-  `gate/hold` of its output holds it, and an unheard or stale `gate/hold`
-  holds every output. A talk also waits while `gate/senses` is shut, unheard
-  or stale.
+- **Every hold kept, as the impulse path keeps them** (`decide`). Each act is
+  the lamp's own (`ActFor::Own`):
+  - a `gate/hold` of its output holds it, and a skill is held as a move
+    without words is;
+  - an unheard or stale `gate/hold` or `gate/senses` holds every act, a skill
+    included;
+  - a talk also waits while `gate/senses` is shut;
+  - `world/state`'s `hold[]` holds its scope;
+  - a person's kept rule against the lamp's own ideas (`memory/rules`) holds
+    every act, and one against the hello holds a greeting talk (one whose
+    `what` begins "greet", "hello", "welcome", "say hi" or "wave").
 - A step the stream says again asks nothing twice, and at most six actions a
   step are taken. Each one passed over is a journal line with its short code
-  (`busy`, `held`, `shut`, `not_for_lamp`, `not_ours`, `unknown`, `empty`,
-  `too_long`, `too_many`). No words are logged.
+  (`busy`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
+  `not_ours`, `empty`, `too_long`, `too_many`). No words are logged.
 - Its claims are `skill`, the lamp's own, from `pai-choice`, on the host's
   clock.
 
