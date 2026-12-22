@@ -1084,6 +1084,11 @@ pub struct Asked {
     /// (`room/presence`, `crate::presence_in`, #7301). Only with
     /// presence; taken only under [`Limits::presence`].
     pub present: bool,
+    /// `room/presence`'s own `someone` while fresh, `None` when not known
+    /// (stale, missing, the camera closed; `presence_in::someone_in`). A
+    /// fresh `false` becoming `true` is an arrival: the head turns to them
+    /// (`gaze::ARRIVAL_US`), unless kept quiet or still.
+    pub someone: Option<bool>,
     /// The lamp keeps still for someone (`{"quiet":true}` on the mood
     /// socket, the voice's care hold, `PAI_CARE_LINE`, #7689): no shift at
     /// rest, and every gesture but a plain nod is dropped, said `held`, a
@@ -1133,6 +1138,7 @@ impl Asked {
         lively: false,
         energy: 0,
         present: false,
+        someone: None,
         quiet: false,
     };
 
@@ -1166,6 +1172,7 @@ impl Asked {
         lively: false,
         energy: 0,
         present: false,
+        someone: None,
         quiet: false,
     };
 }
@@ -5880,6 +5887,7 @@ pub(crate) fn run_looking(
         lively: false,
         energy: 0,
         present: false,
+        someone: None,
         quiet: false,
     };
     run_alive(
@@ -7550,6 +7558,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut look = [0.0f32; 2];
     // The gaze's look on the last step: a change wakes the head.
     let mut gaze_look_was = [0.0f32; 2];
+    // `room/presence`'s `someone` on the last step, for an arrival: a fresh
+    // false becoming true.
+    let mut someone_was: Option<bool> = None;
     // The lease holder's look as last taken, to wake the head only when it
     // changes (the Reviewer-lead's P2 on #4023).
     let mut aim_was: Option<[f32; 2]> = None;
@@ -10217,6 +10228,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else {
             None
         };
+        // Someone arriving (the Dec 22 design's first second, the same rule
+        // as Expression's light): `room/presence`'s `someone` from a fresh
+        // false to true. Not known is no arrival. The head turns to them only
+        // at rest (`gaze::ARRIVAL_US`), and never while the voice's care hold
+        // keeps the lamp quiet or Expression keeps it still for someone
+        // working, as no shift or rest glance moves it then.
+        let arrived = someone_was == Some(false) && asked_now.someone == Some(true);
+        someone_was = asked_now.someone;
+        if let Some(gaze) = gaze.as_mut() {
+            let now_us = now.as_micros().try_into().unwrap_or(u64::MAX);
+            if asked_now.quiet || asked_now.still {
+                gaze.end_arrival();
+            } else if arrived {
+                gaze.arrive(now_us);
+            }
+        }
         if let Some(gaze) = gaze.as_mut() {
             let seen = asked_now.seen;
             face = seen
