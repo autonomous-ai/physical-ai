@@ -1373,7 +1373,8 @@ fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
     assert_eq!(ask.check(), Ok(()));
     assert!(
         SkillsBriefRequest {
-            skill: "Reminders!".into()
+            skill: "Reminders!".into(),
+            all: false,
         }
         .check()
         .is_err()
@@ -1392,9 +1393,39 @@ fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
     );
     for bad in [" ".to_owned(), "x".repeat(301), "two\nlines".to_owned()] {
         assert!(
-            SkillsBriefReply { brief: Some(bad) }.check().is_err(),
+            SkillsBriefReply {
+                brief: Some(bad),
+                skills: Vec::new()
+            }
+            .check()
+            .is_err(),
             "a bad brief"
         );
+    }
+    // Contract 0.33: the stream's list for its opening, every skill with what it does and
+    // its steps by name; a list names no skill, and each line is the brief's size.
+    let all: SkillsBriefRequest = contract(json!({"skill": "", "all": true}), &["skill"]);
+    assert_eq!(all.check(), Ok(()));
+    let named: SkillsBriefRequest =
+        serde_json::from_value(json!({"skill": "dance", "all": true})).unwrap();
+    assert!(named.check().is_err());
+    let list: SkillsBriefReply = contract(
+        json!({"brief": null, "skills": [
+            {"skill": "posture", "does": "Says which part to ease.", "on": ["neck", "trunk"]},
+            {"skill": "dance", "does": "Dances to the music."}
+        ]}),
+        &[],
+    );
+    assert_eq!(list.check(), Ok(()));
+    for bad in [
+        json!({"skill": "Posture", "does": "x"}),
+        json!({"skill": "posture", "does": " "}),
+        json!({"skill": "posture", "does": "x".repeat(301)}),
+        json!({"skill": "posture", "does": "x", "on": [""]}),
+    ] {
+        let reply: SkillsBriefReply =
+            serde_json::from_value(json!({"brief": null, "skills": [bad]})).unwrap();
+        assert!(reply.check().is_err(), "{reply:?}");
     }
     assert_eq!(SkillsBriefRequest::SERVICE, "skills/brief");
     assert_eq!(

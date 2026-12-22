@@ -484,9 +484,17 @@ impl BodyMoveReply {
 /// impulses are to be worded, from its manifest. It is words, so a private
 /// service (`Server::bind_private`, `Client::new_private`): no observer sees
 /// it. The mind keeps it for the skill until the skill changes.
+///
+/// `all` (contract 0.33, the stream): the list of every skill on the lamp
+/// for the stream's opening, asked by `pai-thought` with `skill` empty. The
+/// stream picks when a skill runs (`skills/run`); this list says what each
+/// does and the steps a run may name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillsBriefRequest {
+    /// The skill asked of; empty when `all`.
     pub skill: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all: bool,
 }
 
 impl SkillsBriefRequest {
@@ -503,18 +511,61 @@ impl SkillsBriefRequest {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        check_skill(&self.skill)
+        match (self.all, self.skill.is_empty()) {
+            (true, true) => Ok(()),
+            (true, false) => invalid("the list (`all`) names no skill".into()),
+            (false, _) => check_skill(&self.skill),
+        }
     }
 }
 
 /// The skill's brief, or none: a skill with no brief gets one plain line
-/// from the mind.
+/// from the mind. For `all`, `brief` is null and `skills` holds the list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillsBriefReply {
     /// At most [`SkillsBriefReply::BRIEF_MOST`] bytes, one line; null when
     /// the skill has none.
     #[serde(default)]
     pub brief: Option<String>,
+    /// Every skill on the lamp, for `all` (contract 0.33); empty otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<SkillListed>,
+}
+
+/// One skill in the stream's list: its name, what it does, and the steps a
+/// `skills/run` may name in `args.on` (none for a skill of one).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillListed {
+    pub skill: String,
+    /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
+    pub does: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on: Vec<String>,
+}
+
+impl SkillListed {
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_skill(&self.skill)?;
+        if !one_line(&self.does, SkillsBriefReply::BRIEF_MOST) {
+            return invalid(format!(
+                "{}: what a skill does is 1 to {} bytes, one line",
+                self.skill,
+                SkillsBriefReply::BRIEF_MOST
+            ));
+        }
+        if self.on.iter().any(|on| !one_line(on, 64)) {
+            return invalid(format!(
+                "{}: a step's name is 1 to 64 bytes, one line",
+                self.skill
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// `text` is 1 to `most` bytes, not blank, with no control character.
+fn one_line(text: &str, most: usize) -> bool {
+    !text.trim().is_empty() && text.len() <= most && !text.chars().any(char::is_control)
 }
 
 impl SkillsBriefReply {
@@ -541,7 +592,8 @@ impl SkillsBriefReply {
                 ))
             }
             _ => Ok(()),
-        }
+        }?;
+        self.skills.iter().try_for_each(SkillListed::check)
     }
 }
 

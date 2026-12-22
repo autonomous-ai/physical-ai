@@ -5200,6 +5200,7 @@ fn manifest(
         Some(brief)
             if pai_msgs::SkillsBriefReply {
                 brief: Some(brief.clone()),
+                skills: Vec::new(),
             }
             .check()
             .is_err() =>
@@ -12488,6 +12489,13 @@ impl Engine {
     /// in words the lamp can say. Nothing is marked: once the run is made,
     /// [`Engine::ran_now`].
     pub fn run_now(&mut self, name: &str, now_us: u64) -> Result<Run, String> {
+        self.run_now_on(name, None, now_us)
+    }
+
+    /// [`Engine::run_now`], with `on` naming which of its steps (a trigger's name, as a
+    /// step's `on` calls it) for a skill with several: the stream's `skills/run` `args.on`
+    /// (contract 0.33). None: its one trigger's steps, or those that name none.
+    pub fn run_now_on(&mut self, name: &str, on: Option<&str>, now_us: u64) -> Result<Run, String> {
         let skill = self
             .skills
             .iter()
@@ -12496,9 +12504,15 @@ impl Engine {
         if self.stopped(name, now_us) {
             return Err("it is turned off or snoozed".into());
         }
-        let trigger = match skill.triggers.as_slice() {
-            [one] => Some(one),
-            _ => None,
+        let trigger = match (on, skill.triggers.as_slice()) {
+            (Some(on), triggers) => Some(
+                triggers
+                    .iter()
+                    .find(|trigger| trigger.name.as_deref() == Some(on))
+                    .ok_or("it has no step by that name")?,
+            ),
+            (None, [one]) => Some(one),
+            (None, _) => None,
         };
         let calls = calls_with(
             seen!(self, skill),
@@ -12661,6 +12675,7 @@ fn note_brief(steps: &[(Option<Only>, Step)]) -> Option<String> {
     }
     pai_msgs::SkillsBriefReply {
         brief: Some(note.clone()),
+        skills: Vec::new(),
     }
     .check()
     .ok()

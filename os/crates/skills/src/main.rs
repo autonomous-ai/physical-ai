@@ -2542,7 +2542,8 @@ impl ImpulseSide {
         let Some(skill) = body["skill"].as_str() else {
             return refuse("no_skill");
         };
-        if pai_skills::impulses::raises(skill) {
+        // A reminder is said when Schedule says it's due, never on another part's word.
+        if skill == pai_skills::impulses::REMINDERS {
             return refuse("gone");
         }
         let now_us = clock::now_us();
@@ -2802,18 +2803,84 @@ fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json:
     let ask: pai_msgs::SkillsBriefRequest =
         serde_json::from_value(body.clone()).map_err(|_| "bad_request".to_owned())?;
     ask.check().map_err(|_| "bad_request".to_owned())?;
-    let reply = pai_msgs::SkillsBriefReply {
-        brief: engine.brief(&ask.skill).map(str::to_owned),
+    let reply = if ask.all {
+        pai_msgs::SkillsBriefReply {
+            brief: None,
+            skills: listed(engine),
+        }
+    } else {
+        pai_msgs::SkillsBriefReply {
+            brief: engine.brief(&ask.skill).map(str::to_owned),
+            skills: Vec::new(),
+        }
     };
     reply.check().map_err(|_| "bad_brief".to_owned())?;
     serde_json::to_value(reply).map_err(|_| "bad_brief".to_owned())
 }
 
-/// Who may ask `skills/brief`: the mind (its unit runs as root, #11810);
-/// off Linux or in the virtual lamp's container, pai-skills' own user too,
-/// as `skills/run` takes it.
+/// The stream's list (contract 0.33, `all`): every skill its owner hasn't
+/// turned off, what it does (its `SKILL.md` description, else its brief) in
+/// one line, and its steps by name when it has several, for `args.on`.
+fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
+    let mut list = Vec::new();
+    for skill in engine.skills().iter().filter(|skill| skill.enabled) {
+        let does =
+            one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
+        let Some(does) = does else { continue };
+        let mut on: Vec<String> = Vec::new();
+        if skill.triggers.len() > 1 {
+            for name in skill
+                .triggers
+                .iter()
+                .filter_map(|trigger| trigger.name.as_ref())
+            {
+                if !on.contains(name) {
+                    on.push(name.clone());
+                }
+            }
+        }
+        let listed = pai_msgs::SkillListed {
+            skill: skill.name.clone(),
+            does,
+            on,
+        };
+        // One the contract refuses (a name not in its shape) is left out, not the whole list.
+        if listed.check().is_ok() {
+            list.push(listed);
+        }
+    }
+    list
+}
+
+/// `text` as one line of at most [`pai_msgs::SkillsBriefReply::BRIEF_MOST`] bytes, cut at a
+/// word with an ellipsis when longer; none when blank.
+fn one_line(text: &str) -> Option<String> {
+    let most = pai_msgs::SkillsBriefReply::BRIEF_MOST;
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.is_empty() {
+        return None;
+    }
+    if line.len() <= most {
+        return Some(line);
+    }
+    let room = most - "…".len();
+    let mut cut = room;
+    while !line.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    let head = &line[..cut];
+    let head = head.rsplit_once(' ').map_or(head, |(words, _)| words);
+    Some(format!("{head}…"))
+}
+
+/// Who may ask `skills/brief`: the mind (its unit runs as root, #11810) and the stream
+/// (`pai-thought`, for its opening's list); off Linux or in the virtual lamp's container,
+/// pai-skills' own user too, as `skills/run` takes it.
 fn skills_brief_callers() -> Vec<pai_bus::Writer> {
-    pai_skills::with_own_user(vec![pai_bus::Writer::new("pai-mind.service", "root")])
+    pai_skills::with_own_user(vec![
+        pai_bus::Writer::new("pai-mind.service", "root"),
+        pai_bus::Writer::new("pai-thought.service", "root"),
+    ])
 }
 
 /// What `tool_call` refuses before a call is a run, for a run `skills/run` makes: a skill that
@@ -2874,7 +2941,10 @@ fn made_for(
         Some(function) => engine
             .tool_with_requested_audio(&function, args, now_us, false)
             .map(|run| (run, true)),
-        None => engine.run_now(skill, now_us).map(|run| (run, false)),
+        // `args.on` names which of its steps, for a skill with several (contract 0.33).
+        None => engine
+            .run_now_on(skill, args["on"].as_str(), now_us)
+            .map(|run| (run, false)),
     }
 }
 
@@ -2903,15 +2973,6 @@ fn start_tag() -> String {
         format!("{ms:x}-{:x}", std::process::id())
     })
     .clone()
-}
-
-/// A run of a skill that raises impulses, from [`dispatch`].
-fn raise_impulse(run: Run) {
-    IMPULSES.with(|slot| {
-        if let Some(side) = slot.borrow_mut().as_mut() {
-            side.pending.push(run);
-        }
-    });
 }
 
 /// The impulses' turn of the loop: raise what came, let go what passed,
@@ -3106,8 +3167,30 @@ fn observe(
 }
 
 fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
+    // The Dec 22 design: in the program, the stream (`pai-thought`) picks when a skill runs,
+    // by `skills/run`. A skill's own trigger starts nothing but what keeps its own clock
+    // ([`pai_skills::impulses::keeps_own_clock`]: a warning, a reminder the person set) and the
+    // lamp's own sleep, which is asked of nobody (`ask` none). A test's runner without the
+    // program's side runs every skill as before.
+    let stream_picks = IMPULSES.with(|side| side.borrow().is_some());
     for mut run in made {
         publish_events(&mut run, out);
+        if stream_picks
+            && run.from.is_some()
+            && (run.ask.is_some() || pai_skills::impulses::direct(&run.skill).is_some())
+            && !pai_skills::impulses::keeps_own_clock(&run.skill)
+        {
+            publish(
+                out,
+                SkillEvent {
+                    skill: run.skill.clone(),
+                    stage: SkillStage::Done,
+                    why: "not made: the stream picks when a skill runs".into(),
+                    allowed: None,
+                },
+            );
+            continue;
+        }
         // Brain v3 (contract 0.7): the four that ask their actor directly
         // run as before, with their own id, unless `gate/hold` holds them.
         // Nobody weighs them, so their question goes.
@@ -3129,8 +3212,11 @@ fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runne
         // question) is raised as an impulse in place of running: the choice
         // (pai-choice) lets it through at a good moment, or not.
         if run.ask.is_some() && run.from.is_some() {
-            if IMPULSES.with(|side| side.borrow().is_some()) {
-                raise_impulse(run);
+            if stream_picks {
+                // A due reminder the person set: said in its own words when Schedule says it's
+                // due, as its plain way was, `gate/hold` weighing it at its start.
+                run.ask = None;
+                handle(run, runs, out, runner);
             } else {
                 // No impulses, no choice to weigh it: nothing the lamp
                 // starts by itself is done unweighed.
