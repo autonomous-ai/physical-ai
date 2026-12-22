@@ -305,6 +305,23 @@ mod tests {
         assert!(parse(&["--colour", "red"]).is_err());
     }
 
+    /// `--kit-flag` also takes the voice's words by name, a simulator's rule
+    /// (`VoiceFrom::Simulator`): the product's unit never gives it.
+    #[test]
+    fn the_product_s_unit_gives_no_kit_flag() {
+        let unit = include_str!("../../../os/deploy/product/pai-bridge.service");
+        let starts: Vec<_> = unit
+            .lines()
+            .filter_map(|line| line.strip_prefix("ExecStart="))
+            .collect();
+        let [start] = starts[..] else {
+            panic!("{starts:?}");
+        };
+        let given: Vec<_> = start.split_whitespace().skip(1).collect();
+        assert_eq!(parse(&given).unwrap().unwrap().kit_flag, None);
+        assert!(!unit.contains("--kit-flag"));
+    }
+
     #[test]
     fn the_kit_flag_is_named_only_when_given_and_a_boot_id_is_taken() {
         let options = parse(&[]).unwrap().unwrap();
