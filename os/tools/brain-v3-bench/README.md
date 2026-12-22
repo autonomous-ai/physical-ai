@@ -336,6 +336,35 @@ Item 22 on #11876: after each switch, twelve played scenes on the main test lamp
 
 `morning-test.py` checks each scene's verdict and owner, the table, and a whole run against a stand-in lamp and speaker: the follow-up inside its window, the unnamed line after it, the stop timed, a muted lamp left alone, and the recording forgotten after the check and after a failed reading.
 
+## Desk trial 6: speech to text (`stt_*.py`)
+
+Open speech-to-text models set against Deepgram Nova-3, on word error rate and streaming latency (the
+PM's c7959098563 on #11876). Each set is a folder of 16 kHz clips with a `manifest.tsv` (`stt_common.py`);
+the clips are recordings and stay on the machine that made them. Only `stt_score.py`'s numbers are posted.
+
+    python3 -I stt_prep.py played RECORD.jsonl PLAYED.tsv SET_DIR    # a played sitting on the lamp's mic
+    python3 -I stt_prep.py ami sdm/test-00000-of-00004.parquet EN2002a SET_DIR    # AMI, one distant mic
+    python3 -I stt_arm_deepgram.py SET_DIR deepgram.tsv --url WSS_URL --key-file PATH
+    python stt_arm_kyutai.py SET_DIR kyutai.tsv                      # moshi_mlx, Apple silicon
+    python stt_arm_parakeet.py eou120m|tdt06b SET_DIR parakeet.tsv "" mps    # NeMo, torch 2.7
+    python stt_arm_whisper.py SET_DIR whisper.tsv "" cpu             # openai-whisper
+    python3 -I stt_score.py SET_DIR LEAD_S deepgram.tsv kyutai.tsv ...
+
+- **The Deepgram arm** uses Python's own library only. It streams each clip in real time, in 20 ms frames,
+  with the voice's own query (`second_provider/net/stt.rs`: `nova-3-general`, `smart_format`, interim
+  results, endpointing 300 ms, VAD events, and the lamp's name as a key term). It sends `Finalize` after the
+  last sample, takes the final words, then `CloseStream`. Through the company's relay the socket is
+  `<base>/ws/audio/transcriptions`, as the voice builds it. The key is read from `--key-file` and sent only as
+  the `Authorization` header (`Token` by default); it is never printed or written.
+- **The open arms** stream on an emulated real-time clock (`stt_common.Clock`): a chunk is available when
+  its last sample would have arrived, and its words come out when this machine finished it. The 120M Parakeet
+  streams in its own 160 ms chunks; Parakeet TDT 0.6B, which has no streaming mode, is decoded again every
+  0.48 s; Kyutai steps in 80 ms; Whisper transcribes each whole clip.
+- **The scorer** uses Python's own library: both texts normalized alike (lower case, no punctuation or
+  fillers, spelled numbers under a hundred as digits), the corpus's word error rate, "Lamp" and "Hey Lamp"
+  heard on the call lines, the error on numbers and times, and the latency to the first and the final words,
+  median and p90.
+
 ## Its test
 
 `bench-test.py` reads a recorded round: `fixtures/round`, a `record-all` file and the journal's JSON rows, in the lamp's own formats. It checks each line's verdict:
