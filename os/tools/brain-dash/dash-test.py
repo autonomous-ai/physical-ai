@@ -169,6 +169,9 @@ class NoWords(unittest.TestCase):
         # hearing/line's `who` is a person's slot: never read. robot/outcome's `who` is the actor, a closed list.
         self.assertNotIn("who", lamp_loop.FIELDS["hearing/line"])
         self.assertIsNone(lamp_loop.FIELDS["robot/outcome"]["who"]("someone"))
+        # world/events' `ref` is a face's track for a face's change: the kind goes, the track stays.
+        came = lamp_loop.allowed(lamp_loop.FIELDS["world/events"], '{"kind": "face_came", "at_us": 5, "ref": "f1"}')
+        self.assertEqual(came, {"kind": "face_came", "at_us": 5})
         self.assertNotIn("mind/thread", lamp_loop.FIELDS)
         for name in ("hearing/line", "name/heard", "mind/decision", "robot/outcome", "policy/decisions"):
             self.assertIn(name, lamp_loop.FIELDS)

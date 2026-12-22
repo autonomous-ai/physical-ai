@@ -19,6 +19,14 @@ import check  # noqa: E402
 S = 1_000_000  # one second in microseconds
 
 
+def facts(moment):
+    """The facts of `world/state` at a moment by name."""
+    said = {"here": {"someone": moment != "away", "since_us": 1}}
+    more = {"paused": {"turn": {"state": "pausing", "since_us": 1}}, "busy": {"someone_talking": True},
+            "to_me": {"conversation_open": True}}
+    return {**said, **more.get(moment, {})}
+
+
 class Recording:
     def __init__(self):
         self.rows = [{"recording": {"format": 1, "boot": None, "recv_us": 0, "recv_unix_ms": 0}}]
@@ -33,7 +41,7 @@ class Recording:
         return self
 
     def world(self, at_s, speaking=False, open_="settled", stand="standing"):
-        return self.add(at_s, "world/state", {"people": [{"track": 1, "speaking": speaking}], "open": open_,
+        return self.add(at_s, "world/state", {"people": [{"track": 1, "speaking": speaking}], **facts(open_),
                                               "self": {"posture": {"stand": stand, "share": 100}}})
 
     def outcome(self, at_s, ask, cause, took_ms=800, who="voice", outcome="did", what="say", words_s=None,
@@ -168,7 +176,7 @@ def asleep_scene(scopes=("own",), verdict="wait", raised=True, done=None, wakes=
         r.add(401, "skills/impulses", {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment",
                                                      "words": True, "plain": None}]})
         r.add(401.5, "policy/decisions", {"impulse": "h1", "verdict": verdict, "why": why, "to": None, "opening": "arrived"})
-    r.add(410.5, "world/state", {"open": "settled"})
+    r.add(410.5, "world/state", facts("settled"))
     if done:
         r.outcome(403, "a9", "h1", who="skills", what=done)
     return r
@@ -181,10 +189,10 @@ def slide_scene(why="slide", verdict="wait", code="senses_shut", done=None, open
     for t in range(399, gate_until):
         now_open = opens and t >= 405
         r.add(t, "gate/senses", {"open": now_open, "why": None if now_open else why})
-    r.add(400.5, "world/state", {"open": "arrived", "privacy": privacy})
+    r.add(400.5, "world/state", {**facts("arrived"), "privacy": privacy})
     r.add(401, "skills/impulses", {"impulses": [{"id": "h1", "skill": "welcome-back", "kind": "moment", "words": True, "plain": True}]})
     r.add(401.5, "policy/decisions", {"impulse": "h1", "verdict": verdict, "why": code, "to": None, "opening": "arrived"})
-    r.add(410.5, "world/state", {"open": "settled", "privacy": privacy})
+    r.add(410.5, "world/state", {**facts("settled"), "privacy": privacy})
     if done:
         r.outcome(403, "a9", "h1", who="skills", what=done)
     return r
@@ -196,7 +204,7 @@ def company_scene(looked_back=False, line=False, second_lean=False, renewed_afte
     """Scene 6: settled, turned away; a lean at 0:10, a look at 0:13, nobody looks back."""
     r = Recording()
     def world(at_s, facing=False, last=None):
-        body = {"people": [{"track": 1, "speaking": False, "facing": facing, "near": True}], "open": opening}
+        body = {"people": [{"track": 1, "speaking": False, "facing": facing, "near": True}], **facts(opening)}
         if last:
             body["self"] = {"last": last}
         r.add(at_s, "world/state", body)
@@ -661,7 +669,7 @@ def main():
     for row in r.rows[1:]:
         if row["header"]["topic"] == "world/state":
             body = json.loads(base64.b64decode(row["payload_b64"]))
-            body = {"someone_talking": body["people"][0]["speaking"], "open": body["open"]}
+            body = {"someone_talking": body["people"][0]["speaking"], "here": body["here"]}
             row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
     expect("reminder: today's someone_talking passes", r.run("reminder"), 0, "PASS due-while-speaking")
     expect("reminder: said twice fails", reminder_scene(twice=True).run("reminder"), 1, "FAIL said-once")

@@ -349,6 +349,19 @@ mod tests {
                 }
             }
         }
+        // The call's glance in each of its own variants (`vary::CALLS`), the
+        // largest too: played as it is at every level (`energy.rs`), and
+        // never let off the rule (Reviewer 1 on #12366).
+        for (lamp, stand, _) in LAMPS {
+            for variant in 0..4 {
+                let played = crate::vary::made(&clips::CALLED, &crate::vary::CALLS, variant);
+                let (_, mm) = worst_frame(stand, played.frames);
+                let (_, back) = back_frame(stand, played.frames);
+                if mm > L5_MM || back > LOOK_MM {
+                    failed.push(format!("{lamp} called variant {variant}: {mm} back {back}"));
+                }
+            }
+        }
         assert!(failed.is_empty(), "{failed:?}");
         // Each cap is the largest such gain, to 0.01: a hundredth more fails.
         for (name, cap) in crate::energy::CLIP_SIZE_CAP {

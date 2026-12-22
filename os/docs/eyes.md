@@ -55,7 +55,14 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   320 by 240 MJPG at ten frames a second.
 - It looks at the newest frame at most every 250 ms while there is a face
   to follow and for four seconds after the last one, and every 600 ms with
-  nobody there: decode the JPEG (by libjpeg-turbo at half scale for the
+  nobody there. A first sight (a face found when none was followed) is
+  followed by two looks 120 ms apart (`pace::FirstSight`, #11876 piece 11),
+  so the body's three sights in a row come about 0.25 s after it and an
+  arrival turns the head within a second: 0.90 s at most and 0.60 s on
+  average at 25 frames a second, against 1.16 and 0.86 s before (the pace's
+  own model, `an_arrival_turns_the_head_within_a_second_with_a_first_sights_quick_looks`).
+  A look that finds no face ends them, so a face seen once costs one quick
+  look. Each look: decode the JPEG (by libjpeg-turbo at half scale for the
   product's 1280 by 960, or whole with the gaze on, "The look's decode"
   below; `zune-jpeg` whole for a frame it refuses), put it into a 320 by
   256 picture, run the face
