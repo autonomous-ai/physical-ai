@@ -4,7 +4,8 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, MoodState, StepCause as Cause, ThoughtStep, WorldState,
+    Called, CalledWhy, HearingLine, MemoryForgot, MoodState, StepCause as Cause, ThoughtStep,
+    WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -202,6 +203,49 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
             .unwrap()
             .contains("\"words\":\"what time is it\"")
     );
+
+    // Memory forgets the person, with a line said just before it: the next step is asked with
+    // nothing from before the forget. Off Linux only: there the kernel names this test as the
+    // sender, not `pai-memory.service`, so the program rightly refuses it.
+    let forgets_taken = cfg!(not(target_os = "linux"));
+    let mut forgets = bus
+        .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
+        .unwrap();
+    let mut say = |line: &str| {
+        let now = monotonic_us();
+        let said = HearingLine {
+            line: line.into(),
+            r#final: true,
+            called: Called {
+                open: true,
+                why: Some(CalledWhy::Window),
+            },
+            who: None,
+            start_us: now - 1_000_000,
+            words: Some(line.into()),
+            sound: None,
+        };
+        lines.publish_json(now, &said).unwrap();
+    };
+    for round in 0..if forgets_taken { 10 } else { 0 } {
+        // At a different point of the program's 50 ms look each time.
+        thread::sleep(Duration::from_millis(5 * round));
+        say(&format!("before-{round}"));
+        forgets
+            .publish_json(monotonic_us(), &MemoryForgot { person: None })
+            .unwrap();
+        thread::sleep(Duration::from_millis(200));
+        let after = format!("after-{round}");
+        say(&after);
+        while next_step(&mut steps, &mut program).cause_id.as_deref() != Some(after.as_str()) {}
+        let asked = standin.asked();
+        let messages = asked.last().unwrap().body["messages"].clone();
+        assert_eq!(messages.as_array().unwrap().len(), 2, "{round}: {messages}");
+        assert!(
+            !messages.to_string().contains("before-"),
+            "{round}: {messages}"
+        );
+    }
     stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
     saying.join().unwrap();
 
@@ -236,6 +280,11 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
             "pai-thought: step {}: change, 1 actions, ",
             second.id
         )),
+        "{stderr}"
+    );
+    assert!(
+        !forgets_taken
+            || stderr.contains("pai-thought: memory forgot: the conversation starts afresh"),
         "{stderr}"
     );
     assert!(stderr.contains("stopped on purpose"), "{stderr}");
