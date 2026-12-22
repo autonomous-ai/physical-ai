@@ -125,6 +125,11 @@ class Table(unittest.TestCase):
         for name, spec in runner.SCENES.items():
             self.assertEqual(spec["at"], "23:30" if name == "hello-asleep" else "10:00", name)
 
+    def test_a_scene_that_sets_a_reminder_plays_at_an_hour_that_has_come(self):
+        last = {name for name, spec in runner.SCENES.items()
+                if runner.clock_option(os.path.join(runner.SCENE_FILES, spec["file"])) == "--at-last"}
+        self.assertEqual(last, {"reminder", "reminder-stalled"})
+
     def test_the_build_always_carries_the_sim_paths_features(self):
         build, skills = runner.build_commands("/x/target/release")
         self.assertEqual(build[build.index("--features") + 1], "pai-bus/sim-paths,pai-sim/sim-paths")
