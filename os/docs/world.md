@@ -30,7 +30,7 @@ second, each value good for 3 s.
 | `people_in_view` | Faces in view now | `humans/faces/tracked`, fresh within 5 s |
 | `known_in_view` | Of them, a person the eyes recognise, as a count: 0 or 1, never who, and never more than the faces in view. A face list with nobody in it forgets the recognition: the next face counts once the eyes recognise it | `humans/familiar`, fresh within 5 s |
 | `facing_lamp` | Faces turned to the lamp | the faces' `facing` |
-| `someone_talking` | A person's line heard within the last 2 s, or the ears' speech score at 0.6 or more | `voice/heard`, `ears/classes` |
+| `someone_talking` | A person's line heard within the last 2 s, or the ears' speech score at 0.6 or more in a window without the lamp's own voice | `voice/heard`, `ears/classes` |
 | `talking_to` | `lamp` when the newest line was answered; `each_other` when it was held back with two or more people in view or another voice heard; `unknown` otherwise, and 30 s after the newest verdict | `voice/turn`, or, when the voice says no verdicts, a finished line answered (`voice/said` with its request) or not within 10 s |
 | `voices_recent` | 0 with no line heard in 60 s, 1 with lines, 2 when the voice saw another voice | `voice/heard`, `room/state`'s `another_voice` |
 | `lamp_last_spoke_ms_ago` | How long ago the lamp's newest words ended; 0 while the voice says it speaks (a state said within 3 s). Absent until it has spoken | `voice/playout`, `voice/state` leaving `speaking`, a reply's `voice/line` |
@@ -76,7 +76,8 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 
 | Field | What it is | From |
 |---|---|---|
-| `open` | `paused` (the person's line to the lamp is pausing; `hearing/turn` said within 0.5 s), `to_me` (a talk with the lamp: `conversation_open` or `talking_to` = `lamp`), `busy` (someone here talking, not to the lamp, or talking with each other, or on a call as the eyes read it: see below), `arrived` (someone came within 10 s), `settled` (someone here and quiet), `away` (presence says nobody). Checked in that order. Left out when presence is not known, nobody is in view and nobody is heard | `room/presence` (held 20 s), `hearing/turn` and the fields above |
+| `here` | `{someone, since_us}`: whether someone is at the lamp, held 20 s so that a turn away is not a leaving, and since when. Left out when presence was not said within 3 s | `room/presence` |
+| `turn` | `{state, since_us}`: where the line a person is saying is (`speaking`, `pausing`, `resumed`), said within 0.5 s. Left out with no line open | `hearing/turn` |
 | `self.doing[]` | `{who, what, since_us}`: the voice `listening`, `thinking` or `speaking`, and the gesture the body is playing for an ask | `voice/state`, `body/gesture` |
 | `self.last[]` | The newest 8 outcomes, oldest first: `{ask, cause, act, outcome, why}`. A skill can check that something it owed was said from the stored state as well as from the event (contract 0.1) | `robot/outcome` |
 | `self.posture` | `{stand, share}`, when said within 3 s | `body/posture` |
@@ -88,16 +89,34 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `people[]` | At most 4, nearest (tallest face) first: `{track, known, familiar, near, facing, speaking, here_s}`. `track` is the eyes' passing id for the face, made a code, kept across a new track the eyes say follows it. `known` and `familiar` are the nearest person's only (the eyes recognise the person at the lamp). No field says what a person is doing (contract 0.5): see below. `near` is a face at least 0.14 of the picture's height, the voice's own bar for someone come to sit. `speaking` is the eyes' read of the mouth; when the mouth was not judged, it is true while a person is heard and only one face is in view. `here_s` counts from when the face came into view. Gone with the faces after 5 s | `humans/faces/tracked`, `humans/familiar`, `voice/heard`, `ears/classes` |
 | `hold[]` | `{scope, why}` for each scope `gate/hold` holds, while it is renewed (3 s) | `gate/hold` |
 | `touch` | `{kind, ms_ago}`: the newest touch for 60 s, only with touch controls on | `controls/touch` |
+| `heard` | `{laughed_ms_ago}`: a laugh in the room for 60 s after the last one. A laugh is a laughter score over 0.05 (the laugh-glance skill's bar) in a window the lamp didn't speak into: never one `pai-ears` marks as the lamp's own, and one it marks not known only while the voice's fresh state isn't speaking and its words ended at least 0.5 s before the window. A hint beside the words and the frames, never alone | `ears/classes` |
 | `air` | `{feel, co2_ppm}`, when said within 15 s | `air/state` |
 | `focus` | `{track, why}`: who the lamp attends to, the eyes' passing face id (never a name) and why (`called`, `speaking`, `facing` or `arrived`), when said within 3 s; left out when nobody is the focus (`attention-focus.md`) | `attention/focus` |
 
-`world/state` is still sent at once on a change and once a second, but at most 10 times a second. A change to `touch.ms_ago` or a person's `here_s` alone does not count as a change. Each view is checked by `WorldView::check` before it is sent.
+`world/state` is still sent at once on a change and once a second, but at most 10 times a second, and with each event. A change to `touch.ms_ago` or a person's `here_s` alone does not count as a change. Each view is checked by `WorldView::check` before it is sent.
 
 **What a person is doing** (contract 0.5, the vision owner's rule on #10529). pai-world is the one new reader of `humans/doing_now`, named with its reason in the guard `crates/msgs/tests/doing_now_stays_home.rs`. It reads `consent/state` too, taken from the voice alone (`ConsentState::WRITERS`).
-- **In `world/state`, no activity kind ever appears.** The reading only sets `open`: on a call is `busy`. It counts only while it is at most 15 s old and the owner's seen-activity yes holds (said yes within 3 s). A reading that comes while the yes doesn't hold is not taken. When the yes lapses (a no, or no word for 3 s) the reading is dropped at once, and a yes said again does not bring it back.
+- **Nothing of it is in `world/state` or `world/events`.** A reading is taken only while the owner's seen-activity yes holds (said yes within 3 s), and lasts 15 s at most. When the yes lapses (a no, or no word for 3 s) the reading is dropped at once, and a yes said again does not bring it back.
 - **The kind goes on `world/doing`** (`pai_msgs::WorldDoing`), kept, for `pai-mind` alone: `{track, kind, sure, since_s}`. `track` is the nearest face's, `kind` the eyes' kind as a code, `sure` 0 to 1, and `since_s` how long that kind has held. It is said at once on a change and each second while it holds, and cleared at once (`kind` `none`, no track) when the reading runs out or the yes lapses. It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (pai-skills' `NEVER_READ`).
 
-`world/events` is an event topic: `{kind, at_us, ref}`. `kind` is `arrived`, `left` (when the held presence says nobody), `paused`, `touch`, `outcome` (`ref` is the ask's id), `hand_on` or `hand_off` (a hand began to push the body, or let go, against a reading said within 1 s; after a silence only a push is told). Every event also shows in `world/state`, so a lost event costs nothing.
+**What changed: `world/events`.** An event topic, `{kind, at_us, ref}`: one event each time something in the picture changes. It is what makes the stream (`pai-thought`) step at once.
+
+| About | `kind` | `ref` |
+|---|---|---|
+| Someone | `arrived`, `left` (when the held presence says nobody) | none |
+| A face | `face_came`, `face_gone`, `known` (the eyes recognise them), `facing`, `facing_away`, `near`, `moved_back` | its track |
+| Talk | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused` | none |
+| A hand | `touch`; `hand_on`, `hand_off` (a hand began to push the body, or let go, against a reading said within 1 s; after a silence only a push is told) | none |
+| The room | `room_quiet`, `room_busy`, `air` (its `feel`), `laughed` (a laugh began, after none for 3 s) | none |
+| Tasks | `task_began`, `task_ended` | none |
+| The lamp | `muted`, `unmuted`, `slide_shut`, `slide_open`, `quiet_hours`, `quiet_hours_over`, `health` | none |
+| An act's end | `outcome` | the ask's id |
+
+- **pai-world weighs nothing.** It tells every change it knows and never says whether now is a good moment: the stream judges that. Until 23 Dec 2026 `world/state` had a field `open` (`settled`, `busy`, ...) that a hand-written rule here worked out. It is gone; `here` and `turn` are the facts it hid.
+- **What is no change:** a number that drifts (the mood, the CO2, a time), what the lamp itself is doing (its own words open the window, but `conversation` waits for a person's part in it: a call, or a line of theirs), how things stood when pai-world began, and a fact becoming known or unknown.
+- **A flicker is no change.** A face's fact is told once it has held 0.5 s (at once with an arrival, which it is part of), a face gone after 2 s, the air and the health after 5 s (`crates/world/src/changes.rs`). The rest are told at once.
+- **The state goes first.** `world/state` is said just before its event, so a reader the event wakes finds the change in the kept state, and a lost event costs nothing.
+- **`outcome` and `task_began` are the lamp's own** (`WorldEventKind::is_the_lamps_own`); `task_ended` is news, since its result came. A thought begun at once on one could act again and never stop, so it belongs in the next moment.
 
 **`robot/outcome` before the actors send it.** pai-world builds it from what the actors publish today, and no actor changes. It publishes the result under the bus name `world_outcomes`:
 
@@ -115,7 +134,7 @@ An ask's id comes from the time of the message that started it (`body-<at_us>`, 
 - The words are never carried. Line ids are this process's start tag and a count (`<tag>-line-<n>`), so they're new after a restart.
 - The name and the touch are read from `name/heard` and `controls/touch` (a touch with touch controls off is not a call).
 
-pai-world reads the voice's `hearing/turn`, so the world view's `open` says `paused` from it.
+pai-world reads the voice's `hearing/turn`, which the world view's `turn` shows.
 
 ## Running it
 
