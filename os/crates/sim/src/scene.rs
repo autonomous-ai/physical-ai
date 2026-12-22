@@ -67,10 +67,10 @@
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    Activity, BodyLimits, EyesNear, Face, Faces, JointLimits, JointState, MindHearReply,
-    MindHearRequest, MindWordsReply, MindWordsRequest, NameHeard, OwnVoiceEvidence, RoomActivity,
-    RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom,
-    SpeakingState, Speech, StoodUp,
+    Activity, BodyLimits, Called, CalledWhy, EyesNear, Face, Faces, JointLimits, JointState,
+    MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, NameHeard, OwnVoiceEvidence,
+    RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking,
+    SpeakingFrom, SpeakingState, Speech, StoodUp,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -740,7 +740,12 @@ pub fn play_with(
                     if let (Some(client), Some(asks)) = (mind.as_mut(), &options.mind) {
                         // This scene is the voice, so the line is on `hearing/line` too, under the same id.
                         let id = format!("scene-{}-{}", std::process::id(), played.lines);
-                        let line = crate::brain::heard_line(id, text, now_us);
+                        let named = calls_the_lamp(text);
+                        let called = Called {
+                            open: named,
+                            why: named.then_some(CalledWhy::Name),
+                        };
+                        let line = crate::brain::heard_line(id, text, called, now_us);
                         if let Some(hearing) = &mut out.hearing {
                             hearing.publish_json(now_us, &line)?;
                         }
@@ -1067,7 +1072,6 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::{Called, CalledWhy};
     use std::time::Instant;
 
     fn folder(tag: &str) -> PathBuf {

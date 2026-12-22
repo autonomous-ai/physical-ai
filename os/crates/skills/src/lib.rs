@@ -190,7 +190,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// drawn from their microphone, for the ring of light alone. `thought/step`
 /// is the twentieth (contract 0.33): the stream's steps, in words, for the
 /// readers its row names alone. `hearing/line` is the twenty-first (contract
-/// 0.36): the words of every line heard in the room, said to the lamp or not,
+/// 0.39): the words of every line heard in the room, said to the lamp or not,
 /// for the lamp's own thought.
 pub const NEVER_READ: [&str; 21] = [
     "tasks/step",
