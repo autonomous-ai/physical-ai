@@ -1,4 +1,8 @@
-import os, select, termios, time
+# cool.py ID — refuses any lamp but lamp-ID (run on it as root)
+import os, select, socket, sys, termios, time
+ID = sys.argv[1] if len(sys.argv) > 1 else ""
+if socket.gethostname() != f"lamp-{ID}":
+    sys.exit(f"this is {socket.gethostname()}, not lamp-{ID}")
 fd = os.open("/dev/ttyACM0", os.O_RDWR | os.O_NOCTTY)
 t = termios.tcgetattr(fd); t[0]=0; t[1]=0; t[2]=termios.CS8|termios.CREAD|termios.CLOCAL; t[3]=0
 t[4]=t[5]=termios.B1000000; termios.tcsetattr(fd, termios.TCSANOW, t)

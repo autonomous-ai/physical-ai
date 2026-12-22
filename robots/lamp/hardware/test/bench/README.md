@@ -1,32 +1,74 @@
 # Bench launchers (hw-first)
 
-Mac-side scripts for the 200-lamp factory round (#1700). They find the kit in
-`../tools` and `~/.factory-lamp/kit`. Call them from bash (zsh does not split `$O`).
+Mac-side scripts for the factory round (#1700), one lamp at a time, plus a few scripts run on the
+lamp itself. They find the kit in `../tools` and `~/.factory-lamp/kit`. Call them from bash (zsh
+does not split `$O`). Every script that writes to a lamp first checks that its hostname is
+`lamp-ID`, and stops if it is not; a lamp-side script takes the ID as its first argument for that.
+The hands-free runner `autolamp.sh` is in `attic/`: the hardware lead switched it off on 9 Dec.
+Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 
-- `autolamp.sh` — hands-free round: scans 192.168.111.0/24 every minute; new lamps get
-  factory env, today's PASS lamps get burn-in (recorded + API) then reset and power off;
-  failures are reported and retried after a power-cycle. A burn-in already on record skips
-  the burn only when it passed or failed on heat alone (`remote/info.sh` judges it from
-  `BURN_IN` and `BURN_IN_DETAIL`); any other failed or unreadable one is reported and left on. `autolamp.sh run ID IP` runs one
-  lamp now. State and events in `~/.factory-lamp/auto` (`ID.calibrate` forces calibration).
-- `fenv.sh ID IP` / `frun.sh` — factory env, watched to PASS/FAIL (LAMP_VOLUME 70). `frun.sh` clears the old
+## The round
+
+- `fenv.sh ID IP` / `frun.sh ID IP` — factory env, watched to PASS/FAIL (LAMP_VOLUME 70). `frun.sh` clears the old
   `factory-run.status` before the launch and fails when the run did not start, so a PASS read after it is this run's;
-  `full.sh` finishes only then
+  `BODY_V2=yes`, `SERVO_STRESS_MIN`, `CALIBRATE` and `STEPS` as its header says
+- `full.sh ID IP` — `fenv.sh`, and on PASS `finish.sh`
 - `burn.sh ID IP` — burn-in --quick, watched to its verdict
-- `rst.sh ID IP` — SEN63C gate (`sengate.sh`, every reset), factory reset, then `rstoff.sh` checks it over the hotspot via opidev1 and
-  powers off; `rst-ship.sh` does the same for a lamp with the lead's SHIP_VERDICT
-- `rst-park.sh ID IP` — the lead's "reset and turn it off" for a lamp whose record is not PASS:
-  SEN63C recorded, a RESET_OFF note, reset, power off (`rstoff-park.sh`, `park/`); no ship verdict
+- `finish.sh ID IP` — burn-in, its record, then `rst.sh`; stops on anything but a heat-only failure
+- `burnsafe.sh ID IP` — lampOS stopped (`stoplampos.sh ID`), burn-in, then `rst.sh` only if memory and storage PASS
+- `skipoff.sh ID IP` — burn-in recorded SKIPPED (internal-use lamp), then `rst.sh`
+- `rec-off.sh ID IP VERDICT PEAK` — a burn-in recorded by hand, then `rst.sh`
+- `env50off.sh ID IP` — factory env at acceleration 50 (`frun50.sh`, `steps-acc50.sh`), then `rst.sh`. Kept only
+  because nothing replaces it yet: lamp-body runs at 50 by default now, and `frun50.sh` leaves
+  `lamp-body.service.d/zz-acceleration-50.conf` in /etc, which makes lampOS refuse updates on that lamp
+- `holdsim-run.sh ID IP` — waits for the factory result, then `hold-sim.py ID` with lamp-body held off
+
+## Resets and power-off
+
+- `rst.sh ID IP` — SEN63C gate (`sengate.sh`, every reset), factory reset, then `rstoff.sh` checks it over the
+  hotspot via opidev1 and powers off; `rst-ship.sh` does the same for a lamp with the lead's SHIP_VERDICT
+- `rst-park.sh ID IP` — the lead's "reset and turn it off" for a lamp whose record is not PASS: the SEN63C gate,
+  a RESET_OFF note, reset, power off (`rstoff-park.sh`, `park/`); no ship verdict
+- every reset goes through `reset-lamp.sh ID IP MODE` (`remote/reset.sh` on the lamp): the results saved, the right
+  host, the record (`pass`, `ship` or `any`), the path unit and every lampOS part stopped first, and the reset
+  unit's launch checked; if one fails, nothing is reset. A lamp with no test record is never reset
+- `rstoff.sh`, `rstoff-ship.sh`, `rstoff-park.sh`, `rstoff-nf.sh` (`offnf/`: no factory PASS needed) — the hotspot
+  check and power-off through opidev1. Each exits 1 when the lamp was not reached, its check said `VERDICT: NOT`,
+  or it still answers; `rst*.sh` and `finish.sh` then report the failure
 - every lamp's results are saved on this Mac and in the backend (`../tools/results.py save ID IP`) by `fenv.sh`,
   `frun50.sh` and `burn.sh` as they end, and before every reset; `../tools/results.py` reads them back
-- every reset goes through `reset-lamp.sh ID IP MODE` (`remote/reset.sh` on the lamp): the results saved, the right host, the record
-  (`pass`, `ship` or `any`), the path unit and every lampOS part stopped first, and the reset unit's launch checked;
-  if one fails, nothing is reset. `finish.sh`, `env50off.sh`, `skipoff.sh` and `rec-off.sh` reset through `rst.sh`
-  (the SEN63C gate)
-- `camhot.sh ID` — over the lamp's hotspot (opidev1): camera on USB, video node, one frame to `cam/`
-- `offhot.sh ID` — over the lamp's hotspot (opidev1): power it off
-- servo tools: `srvstat.py`, `readrate.py`, `offs.py`, `nudge.py`, `handread.py`,
-  `foldoff.py`, `torqueoff.py`; pads: `padwatch.py`
+
+## Over the lamp's hotspot (opidev1)
+
+- `hotchk.sh ID` — `chk/`'s read-only check; the lamp is left on
+- `hotnote.sh 09c4` — `note/`'s fixed ship note for lamp-09c4, refused on any other lamp
+- `camhot.sh ID` — camera on USB, video node, one frame to `cam/`
+- `offhot.sh ID` — power it off
+- `lamp-plainoff-run.sh` — opidev1-side runner: power off with no check (no script sends it)
+
+The `lamp-check.sh` these run (in `chk/`, `park/`, `ship/`, `offnf/`; `rstoff.sh` sends `chk/`'s) holds lamp-body
+off while it reads the servos: a drop-in `[Unit] ConditionPathExists=!/run/lamp-test/hold-body` in
+`/run/systemd/system/lamp-body.service.d/zz-bench-hold.conf` plus the hold file (a runtime mask does not keep
+lamp-body stopped on these lamps), taken away when the read is done.
+
+## Status
+
+- `st.sh ID IP` — read-only status (`lamp-check-ro.sh`), or a hotspot scan if the lamp is not at IP
+- `remote/info.sh`, `remote/burnrec.sh` — lamp-side helpers `attic/autolamp.sh` used; nothing in bench/ calls them now
+
+## On the lamp (as root, lamp-body stopped for the servo tools)
+
+- `hw-check.sh ID [--restart-body]` — every hardware part; a silent, dead or busy mic is a FAIL, and any FAIL exits 1.
+  lamp-body is held off by the same hold file while the servos are read
+- servo reads: `srvstat.py`, `srvread.py`, `readrate.py`, `rawread.py`, `sscan.py`, `temps.py`, `holdread.py`
+- torque off: `torqueoff.py ID` (reads torque back), `foldoff.py ID` (folds first), `cool.py ID`, `restread.py ID`.
+  The arm is folded before any of them, as before every factory run; each refuses another lamp
+- `reg85.py ID [SERVO]` — reads registers 41 and 85; with SERVO it writes that servo's register 85 to 254 (EEPROM)
+- pads and buttons: `padwatch.py`, `rstwatch.py` (need the kit's `/home/orangepi/input-check.py`)
+- `stoplampos.sh ID`, `untester.sh ID`, `vol70.sh ID`, `vol80.sh ID`, `sdtest.sh ID`, `ts-setup.sh ID`, `dtget.sh`
+
+## Mac
+
 - `sshpass` + `askpass.sh` — stand-in for Macs without sshpass (`PATH=$PWD:$PATH`)
 
 The Device Tests key stays in `~/.factory-lamp/device-tests.key`; never put it here.

@@ -1,3 +1,5 @@
+# untester.sh ID — on lamp-ID as root (bash -s -- ID): take the pad tester off, lampOS back on; refuses another lamp
+ID=$1; [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
 systemctl disable --now pad-tester 2>/dev/null
 rm -f /etc/systemd/system/pad-tester.service; rm -rf /opt/pad-tester /tmp/padtest
 for u in lamp-voice lamp-ears lamp-controls; do rm -f /etc/systemd/system/$u.service.d/zz-pad-tester-off.conf; rmdir /etc/systemd/system/$u.service.d 2>/dev/null; done

@@ -10,7 +10,15 @@ echo "factory: $(cat /var/lib/lamp-test/factory-run.status 2>/dev/null || echo '
 grep -E "^(HEAD_PAD_LINES|CAMERA_4B|SPEAKER_LEVEL|SERVO_ACCEL_CAP|RESULT_UNSET|BUILD)=" /var/lib/lamp-test/factory.env 2>/dev/null | cut -c1-120
 echo "set-up: $(test -e /var/lib/lampos-setup/done && echo YES || echo no) wifi saved: $(grep -c ssid= /etc/wpa_supplicant/wpa_supplicant-wlan0.conf 2>/dev/null || echo 0)"
 echo "temp: $(( $(cat /sys/class/thermal/thermal_zone0/temp)/1000 ))C"
-if [ -e /dev/ttyACM0 ]; then systemctl stop lamp-body 2>/dev/null; python3 - <<'P'
+# lamp-body held off while the servos are read: a runtime mask does not keep it stopped on these
+# lamps (its unit is in /etc), a drop-in whose condition is a hold file does; the hold goes after
+BH=/run/systemd/system/lamp-body.service.d/zz-bench-hold.conf; BF=/run/lamp-test/hold-body
+free_body(){ rm -f "$BH" "$BF"; rmdir "${BH%/*}" 2>/dev/null; systemctl daemon-reload; }
+if [ ! -e /dev/ttyACM0 ]; then echo "NO /dev/ttyACM0"
+elif ! { mkdir -p "${BH%/*}" "${BF%/*}" && : >"$BF" && printf '[Unit]\nConditionPathExists=!%s\n' "$BF" >"$BH" &&
+         systemctl daemon-reload && systemctl show -p DropInPaths --value lamp-body | grep -q zz-bench-hold; }; then
+  free_body; echo "servos NOT read: lamp-body could not be held off"
+else systemctl stop lamp-body 2>/dev/null; python3 - <<'P'
 import os, select, termios, time
 fd=os.open("/dev/ttyACM0",os.O_RDWR|os.O_NOCTTY); t=termios.tcgetattr(fd); t[0]=0;t[1]=0;t[2]=termios.CS8|termios.CREAD|termios.CLOCAL;t[3]=0;t[4]=t[5]=termios.B1000000; termios.tcsetattr(fd,termios.TCSANOW,t)
 def x(i,a,n):
@@ -24,4 +32,4 @@ for i in range(1,6):
     o=x(i,31,2); o=None if o is None else (-(o&0x7ff) if o&0x800 else o)
     print(f"servo {i}: pos {x(i,56,2)} offset {o} limits {x(i,9,2)}-{x(i,11,2)}")
 P
-systemctl start lamp-body 2>/dev/null; else echo "NO /dev/ttyACM0"; fi
+free_body; systemctl start lamp-body 2>/dev/null; fi

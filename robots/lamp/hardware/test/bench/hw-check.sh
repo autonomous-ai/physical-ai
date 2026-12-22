@@ -1,10 +1,13 @@
 #!/bin/bash
-# hw-check.sh — read-only check of every lamp hardware part. Run on the lamp as root:
-#   sshpass -p orangepi ssh orangepi@IP 'echo orangepi | sudo -S -p "" bash -s' < hw-check.sh
-#   ... bash -s -- --restart-body   (start lamp-body again afterwards; only with hands off)
-# It plays no sound, moves nothing, writes nothing. The servo read stops lamp-body (the bus
-# has one owner); it is left stopped unless --restart-body is given.
-RESTART=; [ "$1" = --restart-body ] && RESTART=1
+# hw-check.sh ID — check of every lamp hardware part. Run on the lamp as root:
+#   sshpass -p orangepi ssh orangepi@IP 'echo orangepi | sudo -S -p "" bash -s -- ID' < hw-check.sh
+#   ... bash -s -- ID --restart-body   (start lamp-body again afterwards; only with hands off)
+# It plays no sound and moves nothing. The servo read stops lamp-body (the bus has one owner),
+# held off meanwhile by a drop-in on a hold file in /run, the only thing it writes; the hold goes
+# when the read is done, and lamp-body is left stopped unless --restart-body is given.
+# Exit 0 only when every check is OK; a FAIL line exits 1.
+ID=$1; [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
+RESTART=; [ "$2" = --restart-body ] && RESTART=1
 ok(){ printf "  %-14s OK    %s\n" "$1" "$2"; }
 bad(){ printf "  %-14s FAIL  %s\n" "$1" "$2"; FAILS="$FAILS $1"; }
 FAILS=
@@ -31,8 +34,13 @@ echo "-- Audio"
 aplay -l 2>/dev/null | grep -qi cmedia && ok speaker-card "$(amixer -c device_cmedia sget Speaker 2>&1 | grep -o '\[[0-9]*%\]' | head -1)" || bad speaker-card "C-Media not in aplay -l"
 mc=$(arecord -l 2>/dev/null | grep -i -m1 -E "jieli|usb composite" | grep -oE "card [0-9]+" | cut -d' ' -f2)
 if [ -n "$mc" ]; then
-  peak=$(timeout 4 arecord -q -D plughw:$mc -f S16_LE -r 16000 -c 1 -d 2 -t raw 2>/dev/null | python3 -c "import sys,array;a=array.array('h',sys.stdin.buffer.read());print(max(map(abs,a)) if a else -1)")
-  [ "${peak:--1}" -gt 0 ] 2>/dev/null && ok mic "card $mc, 2 s peak $peak" || ok mic "card $mc (busy or silent: peak ${peak:-n/a})"
+  peak=$(timeout 4 arecord -q -D plughw:$mc -f S16_LE -r 16000 -c 1 -d 2 -t raw 2>/tmp/hwcheck-mic.err | python3 -c "import sys,array;a=array.array('h',sys.stdin.buffer.read());print(max(map(abs,a)) if a else -1)")
+  # a working mic always hears some noise: peak 0 is a silent mic, no samples a dead one;
+  # a mic held by lampOS was not heard at all, and a check left out is never a pass
+  if [ "${peak:--1}" -gt 0 ] 2>/dev/null; then ok mic "card $mc, 2 s peak $peak"
+  elif grep -qi busy /tmp/hwcheck-mic.err; then bad mic "card $mc busy (held by lampOS): not heard, stop lamp-ears and check again"
+  elif [ "$peak" = 0 ]; then bad mic "card $mc silent: 2 s peak 0"
+  else bad mic "card $mc gave no sound: $(head -c 100 /tmp/hwcheck-mic.err)"; fi
 else bad mic "Jieli capture card not found"; fi
 
 echo "-- Inputs (at rest)"
@@ -52,8 +60,17 @@ t=$(( $(cat /sys/class/thermal/thermal_zone0/temp)/1000 )); [ $t -lt 75 ] && ok 
 w=$(iw dev wlan0 link 2>/dev/null | grep -E "SSID|signal" | tr -s ' \n\t' ' '); ok wifi "${w:-not associated (hotspot mode?)}"
 
 echo "-- Servos"
-if [ -e /dev/ttyACM0 ]; then
-  was=$(systemctl is-active lamp-body); systemctl stop lamp-body 2>/dev/null
+# lamp-body held off while the servos are read: a runtime mask does not keep it stopped on these
+# lamps (its unit is in /etc), a drop-in whose condition is a hold file does
+BH=/run/systemd/system/lamp-body.service.d/zz-bench-hold.conf; BF=/run/lamp-test/hold-body
+hold_body(){ mkdir -p "${BH%/*}" "${BF%/*}" && : >"$BF" && printf '[Unit]\nConditionPathExists=!%s\n' "$BF" >"$BH" &&
+  systemctl daemon-reload && systemctl show -p DropInPaths --value lamp-body | grep -q zz-bench-hold; }
+free_body(){ rm -f "$BH" "$BF"; rmdir "${BH%/*}" 2>/dev/null; systemctl daemon-reload; }
+was=$(systemctl is-active lamp-body)
+if [ ! -e /dev/ttyACM0 ]; then bad servo-bus "no /dev/ttyACM0"
+elif ! hold_body; then free_body; bad servo-bus "lamp-body could not be held off: servos not read"
+else
+  systemctl stop lamp-body 2>/dev/null
   SV=$(python3 - <<'P'
 import os, select, termios, time
 fd=os.open("/dev/ttyACM0",os.O_RDWR|os.O_NOCTTY); t=termios.tcgetattr(fd)
@@ -92,11 +109,13 @@ P
   echo "$SV"; n=$(echo "$SV" | grep -c "^  servo [1-5] ")
   if [ $rc -ne 0 ] || [ "$n" -lt 5 ]; then bad servos "reader exit $rc, $n of 5 servo results"
   elif echo "$SV" | grep -q " FAIL "; then FAILS="$FAILS servos"; fi
+  free_body
   if [ -n "$RESTART" ] && [ "$was" = active ]; then systemctl start lamp-body; echo "  lamp-body started again"
   else echo "  lamp-body left stopped (was $was); start it with hands off: systemctl start lamp-body"; fi
-else bad servo-bus "no /dev/ttyACM0"; fi
+fi
 
 echo "-- Factory record"
 echo "  status: $(cat /var/lib/lamp-test/factory-run.status 2>/dev/null || echo none)"
 grep -E "^(RESULT_UNSET|INPUTS|CAMERA_4B|SPEAKER_LEVEL|BURN_IN|BURN_IN_PEAK_C|SERVO_ACCEL_CAP)=" /var/lib/lamp-test/factory.env 2>/dev/null | cut -c1-110 | sed 's/^/  /'
 echo "== VERDICT: $([ -z "$FAILS" ] && echo 'all parts OK' || echo "check:$FAILS")"
+[ -z "$FAILS" ]

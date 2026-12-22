@@ -1,4 +1,4 @@
-# usage: rstoff.sh ID IP — factory reset over the office Wi-Fi, then opidev1 checks it over its hotspot and powers it off
+# usage: rstoff-nf.sh (no factory PASS needed, offnf/) ID IP — factory reset over the office Wi-Fi, then opidev1 checks it over its hotspot and powers it off
 D=$(cd "$(dirname "$0")" && pwd)  # this bench folder
 L=${TMPDIR:-/tmp}/.opidev1.lock
 until mkdir "$L" 2>/dev/null; do sleep 3; done; trap 'rmdir "$L"' EXIT
@@ -17,3 +17,6 @@ echo "lamp-$ID hotspot up"
 sshpass -p orangepi ssh -n $K $J "echo orangepi | sudo -S -p '' sh -c 'rm -f /tmp/lamp-okoff.log; systemd-run --unit=lamp-okoff-$ID --collect /bin/bash /tmp/lamp-okoff-run.sh $ID'" >/dev/null 2>&1
 sleep 20; for i in $(seq 40); do r=$(sshpass -p orangepi ssh -n $K -o ConnectTimeout=5 $J "grep -q '== back' /tmp/lamp-okoff.log && cat /tmp/lamp-okoff.log" 2>/dev/null) && [ -n "$r" ] && break; sleep 6; done
 echo "${r:-opidev1 not back yet}"
+# a lamp not reached, one whose check said NOT, or one still answering is a failure, never a quiet exit 0
+grep -q '^VERDICT: ' <<<"$r" && ! grep -q '^VERDICT: NOT' <<<"$r" && grep -q "^lamp-$ID: off" <<<"$r" ||
+  { echo "rstoff: lamp-$ID NOT checked and powered off"; exit 1; }

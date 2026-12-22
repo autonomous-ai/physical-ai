@@ -6,5 +6,5 @@ r=$(sshpass -p orangepi ssh $O $H 'P(){ echo orangepi | sudo -S -p "" "$@"; }; P
 read -r v mem sd th peak mm usb <<<"$(echo $r)"
 echo "parsed: verdict=$v memory=$mem storage=$sd thermal=$th peak=$peak usb=$usb/4"
 [ "$mem" = PASS ] && [ "$sd" = PASS ] && [ "$usb" = 4 ] && [ -n "$peak" ] || { echo "STOPPED: left on, not reset"; exit 1; }
-n=$(sshpass -p orangepi ssh $O $H 'P(){ echo orangepi | sudo -S -p "" "$@"; }; P bash /home/orangepi/factory-run.sh note '$ID' BURN_IN='$v' BURN_IN_PEAK_C='$peak' "BURN_IN_DETAIL=memory '$mem' ('$mm'), storage '$sd', thermal '$th'"; P grep -E "^BURN_IN" /var/lib/lamp-test/factory.env | tr "\n" " "' 2>/dev/null); echo "record: $n"
-bash "$D/rst.sh" $ID $IP </dev/null  # SEN63C gate, PASS check, guarded reset, hotspot check and power-off
+n=$(sshpass -p orangepi ssh $O $H 'P(){ echo orangepi | sudo -S -p "" "$@"; }; [ "$(hostname)" = lamp-'$ID' ] || { echo "this is $(hostname), not lamp-'$ID'"; exit 1; }; P bash /home/orangepi/factory-run.sh note '$ID' BURN_IN='$v' BURN_IN_PEAK_C='$peak' "BURN_IN_DETAIL=memory '$mem' ('$mm'), storage '$sd', thermal '$th'"; P grep -E "^BURN_IN" /var/lib/lamp-test/factory.env | tr "\n" " "' 2>/dev/null); rc=$?; echo "record: $n"; [ $rc = 0 ] || { echo "STOPPED: the burn-in not recorded: left on, not reset"; exit 1; }
+bash "$D/rst.sh" $ID $IP </dev/null || { echo "STOPPED: rst.sh failed for lamp-$ID (above)"; exit 1; }  # SEN63C gate, PASS check, guarded reset, hotspot check and power-off

@@ -1,5 +1,7 @@
 #!/bin/bash
-# run as root: install tailscale (userspace networking, no TUN on sun60iw2), join with the key in /dev/shm/tsk
+# ts-setup.sh ID — run on lamp-ID as root: install tailscale (userspace networking, no TUN on sun60iw2),
+# join with the key in /dev/shm/tsk; refuses another lamp
+ID=$1; [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
 exec >/var/tmp/ts-setup.log 2>&1; set -x
 echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99ts-ipv4
 command -v tailscale || sh /tmp/ts-install.sh

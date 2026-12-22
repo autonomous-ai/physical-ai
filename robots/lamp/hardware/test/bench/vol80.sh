@@ -1,3 +1,5 @@
+# vol80.sh ID — on lamp-ID as root (bash -s -- ID): the USB speaker at 80% at every boot; refuses another lamp
+ID=$1; [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
 cat > /etc/systemd/system/speaker-80.service <<'U'
 [Unit]
 Description=USB speaker (device_micro1) at 80% at every boot

@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Hold simulation: stand and hold still (as lamp-body does when idle standing)
 until shoulder or elbow reads TARGET C, or MAX_MIN minutes pass. Then fold slowly,
-torque off, read clean temps. Run as root with lamp-body stopped.
-  hold-sim.py [MAX_MIN=90] [TARGET=62]
+torque off, read clean temps. Run as root with lamp-body stopped (holdsim-run.sh holds it off).
+  hold-sim.py ID [MAX_MIN=90] [TARGET=62]      refuses any lamp but lamp-ID
 Safety: stops at SAFE C on any servo, load > 500 for 1 s, supply < 10.5 V,
 3 missed reads, or the arm sagging > 120 counts from its stand goal."""
-import os, re, select, sys, termios, time, statistics
+import os, re, select, socket, sys, termios, time, statistics
 
-MAX_MIN = float(sys.argv[1]) if len(sys.argv) > 1 else 90
-TARGET = int(sys.argv[2]) if len(sys.argv) > 2 else 62
+# the hostname first, before the arm moves: a wrong lamp is never touched
+ID = sys.argv[1] if len(sys.argv) > 1 else ""
+if socket.gethostname() != f"lamp-{ID}":
+    sys.exit(f"this is {socket.gethostname()}, not lamp-{ID}")
+MAX_MIN = float(sys.argv[2]) if len(sys.argv) > 2 else 90
+TARGET = int(sys.argv[3]) if len(sys.argv) > 3 else 62
 SAFE = TARGET + 4
 env = open("/etc/lampOS/body/lamp.env").read()
 def arg(n): return [int(x) for x in re.search(r"--%s ([0-9,]+)" % n, env).group(1).split(",")]

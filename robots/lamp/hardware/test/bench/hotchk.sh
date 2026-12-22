@@ -1,4 +1,4 @@
-# usage: rstoff.sh ID IP — factory reset over the office Wi-Fi, then opidev1 checks it over its hotspot and powers it off
+# usage: hotchk.sh ID — opidev1 joins lamp-ID's hotspot and runs chk/'s read-only check; the lamp is left on
 D=$(cd "$(dirname "$0")" && pwd)  # this bench folder
 L=${TMPDIR:-/tmp}/.opidev1.lock
 until mkdir "$L" 2>/dev/null; do sleep 3; done; trap 'rmdir "$L"' EXIT

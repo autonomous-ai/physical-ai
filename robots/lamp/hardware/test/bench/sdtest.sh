@@ -1,3 +1,5 @@
+# sdtest.sh ID — on lamp-ID as root (bash -s -- ID): 1 GB write, read back and compare on the SD card; refuses another lamp
+ID=$1; [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
 F=/var/tmp/sdtest.bin; S=/sys/block/mmcblk1/stat
 ( while sleep 5; do set -- $(cat $S); echo "  $(date +%T) inflight $9 writes-sectors $7"; done ) & M=$!
 t=$(date +%s); head -c 1073741824 /dev/urandom > /tmp/sd.src 2>/dev/null || dd if=/dev/urandom of=/tmp/sd.src bs=1M count=1024 status=none

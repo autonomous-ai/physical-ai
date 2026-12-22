@@ -3,6 +3,8 @@
 D=$(cd "$(dirname "$0")" && pwd); ID=$1; IP=$2
 T=${KIT_TOOLS:-$D/../tools}
 O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"; H=orangepi@$IP
+# the hostname first, before the check or the key is copied: a wrong IP must never reach another lamp
+h=$(sshpass -p orangepi ssh -n $O $H hostname 2>/dev/null); [ "$h" = "lamp-$ID" ] || { echo "SEN63C $ID: at $IP: '${h:-no answer}', not lamp-$ID"; exit 1; }
 sshpass -p orangepi scp -q $O $T/sen63c-check.py $H:/tmp/sen63c-check.py && sshpass -p orangepi scp -q $O $T/device-tests.sh $H:/tmp/dt.sh || { echo "SEN63C $ID: cannot copy the check to $IP"; exit 1; }
 if [ -f $HOME/.factory-lamp/device-tests.key ]; then
   sshpass -p orangepi scp -q $O $HOME/.factory-lamp/device-tests.key $H:/dev/shm/dtk &&

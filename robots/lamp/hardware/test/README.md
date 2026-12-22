@@ -161,7 +161,9 @@ tools/factory-lamp.sh collect 3e83 29e7 75c9   # one table: factory-records.csv
 
 **A check left out is never a pass.** A run with `/home/orangepi/NO_CAMERA_OK` (the camera is out, the rest tested anyway) or with `SERVO_STRESS_MIN=0` (no arm stress) ends as `RESULT_UNSET=PARTLY TESTED: not tested: …`. The Device Tests API gets it as `partial`. Its status starts with `FAIL unset: partly tested`, so nothing follows, resets or ships it as passed. The lamp passes only on a run with nothing left out.
 
-**The servos are let go** whenever the run has stopped lamp-body, which leaves them holding: before the inputs are read, and when the run ends with lamp-body stopped (a failure). `servo-calibrate.py release` turns torque off on all five and reads it back, recorded as `SERVO_RELEASED`; an arm that is not folded is left holding, so that it does not drop.
+**The servos are let go** whenever the run has stopped lamp-body, which leaves them holding: before the inputs are read, and when the run ends with lamp-body stopped (a failure). `servo-calibrate.py release` turns torque off on all five and reads it back, recorded as `SERVO_RELEASED`. It does not check the arm is folded: torque off does not hurt a servo, and every lamp is folded before factory env (the hardware lead, 22 Dec).
+
+**A servo that looks new is calibrated** (`servo-calibrate.py check`, recorded as `SERVO_CAL_NEEDED`): the base yaw, wrist roll or head pitch with limits 0-4095, or the shoulder or elbow with offset 0 (register 31). The shoulder and elbow keep 0-4095 limits by design, so only their offset shows a swapped servo (review #12331). A calibration that would leave either at offset 0 writes 1 (0.09 degrees), so offset 0 always means a servo never calibrated.
 
 The person answers nothing: each question is said, then "Starting in five seconds", then answered (`factory-voice.py --auto`).
 

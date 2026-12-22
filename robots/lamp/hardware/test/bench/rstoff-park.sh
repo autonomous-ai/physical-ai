@@ -16,3 +16,6 @@ echo "lamp-$ID hotspot up"
 sshpass -p orangepi ssh -n $K $J "echo orangepi | sudo -S -p '' sh -c 'rm -f /tmp/lamp-okoff.log; systemd-run --unit=lamp-okoff-$ID --collect /bin/bash /tmp/lamp-okoff-run.sh $ID'" >/dev/null 2>&1
 sleep 20; for i in $(seq 40); do r=$(sshpass -p orangepi ssh -n $K -o ConnectTimeout=5 $J "grep -q '== back' /tmp/lamp-okoff.log && cat /tmp/lamp-okoff.log" 2>/dev/null) && [ -n "$r" ] && break; sleep 6; done
 echo "${r:-opidev1 not back yet}"
+# a lamp not reached, one whose check said NOT, or one still answering is a failure, never a quiet exit 0
+grep -q '^VERDICT: ' <<<"$r" && ! grep -q '^VERDICT: NOT' <<<"$r" && grep -q "^lamp-$ID: off" <<<"$r" ||
+  { echo "rstoff: lamp-$ID NOT checked and powered off"; exit 1; }

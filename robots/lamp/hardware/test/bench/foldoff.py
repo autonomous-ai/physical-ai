@@ -1,5 +1,8 @@
-# foldoff.py — fold the arm slowly to lamp.env's folded pose, wait, then torque off all five
-import os, re, termios, time
+# foldoff.py ID — fold the arm slowly to lamp.env's folded pose, wait, then torque off all five (on lamp-ID as root)
+import os, re, socket, sys, termios, time
+ID = sys.argv[1] if len(sys.argv) > 1 else ""
+if socket.gethostname() != f"lamp-{ID}":
+    sys.exit(f"this is {socket.gethostname()}, not lamp-{ID}")
 env = open("/etc/lampOS/body/lamp.env").read()
 arg = lambda n: [int(x) for x in re.search(r"--%s ([0-9,]+)" % n, env).group(1).split(",")]
 home, folded = arg("home"), arg("folded-arm")

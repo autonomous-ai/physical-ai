@@ -1,3 +1,5 @@
+# stoplampos.sh ID — on the lamp, as root: stop lampOS (the updater first); refuses any other lamp
+[ "$(hostname)" = "lamp-$1" ] || { echo "this is $(hostname), not lamp-$1"; exit 1; }
 systemctl stop lamp-update
 systemctl stop lampos-setup-done.path
 systemctl stop lampos.target

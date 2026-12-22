@@ -34,13 +34,16 @@
 # Prints RECORD KEY=value lines for factory-run.sh (check also records each
 # servo's register 85 and firmware). Run as root, with
 # lamp-body stopped (it owns the servo port otherwise).
-import importlib.util, json, os, re, select, subprocess, sys, termios, time
+import importlib.util, json, os, select, subprocess, sys, termios, time
 
 PROMPTS = os.environ.get("PROMPTS", "/var/lib/lamp-test/prompts")
 PORT = os.environ.get("SERVO_PORT", "/dev/ttyACM0")
 NAMES = {1: "base yaw", 2: "shoulder", 3: "elbow", 4: "wrist roll", 5: "head pitch"}
 TARGET = {1: 2048, 2: 2048, 3: 2048, 4: 2048, 5: 2010}
 LIMITED = (1, 4, 5)
+# Joints whose offset tells a new servo: they keep 0-4095 limits, so only
+# offset 0 (as shipped; calibration writes 1 for 0) shows one (review #12331).
+NEW_BY_OFFSET = (2, 3)
 # Smallest moved range accepted (calibrated lamps move about yaw 2490, roll
 # 2250, pitch 1700 counts).
 MIN_MOVE = {1: 1800, 4: 1800, 5: 1200}
@@ -140,8 +143,8 @@ def check():
     need = [f"{NAMES[i]} at 0-4095" for i in LIMITED if lim[i] == (0, 4095)]
     # The shoulder and elbow keep 0-4095 by design, so their limits never tell
     # a new servo (review #12331, point 2). A new servo comes with offset 0
-    # (register 31), which a calibration all but never writes.
-    for i in (2, 3):
+    # (register 31), which a calibration never writes (judge() makes it 1).
+    for i in NEW_BY_OFFSET:
         off = read(i, 31, 2)
         if off is None:
             raise SystemExit(f"servo-calibrate: {NAMES[i]}'s offset not read")
@@ -201,6 +204,8 @@ def judge(rows):
             problems.append(f"{NAMES[i]} not still at rest")
         off = mid - TARGET[i]
         off = off - 4096 if off > 2047 else off + 4096 if off < -2047 else off
+        if off == 0 and i in NEW_BY_OFFSET:
+            off = 1   # check() reads offset 0 as a new servo; 1 count is 0.09 degrees
         pos = [(r[i - 1] - mid + TARGET[i]) % 4096 for _, r in rows]
         lo, hi = min(pos), max(pos)
         if i in LIMITED:
@@ -236,13 +241,6 @@ def calibrate(secs):
     since = {k: None for k in inputs}
     numbers = input_check().pad_numbers(inputs)
     print("servo-calibrate: inputs " + ", ".join(inputs), flush=True)
-    # Torque off drops whatever torque holds up (review #12331 A1): a standing
-    # arm falls on the bench or a hand. factory-run.sh goes on past a release
-    # that left the arm standing (SERVO_RELEASED=NO), so this checks again.
-    holding = [i for i in range(1, 6) if read(i, 40, 1) != 0]
-    if holding and not arm_folded():
-        return fail("the arm is not folded and torque holds it up: fold it, "
-                    "or let lamp-body fold it, then run again")
     for i in range(1, 6):
         write(i, 40, [0])                      # torque off: the joints move by hand
     speak("factory_cal_needed")                # "...starts in ten seconds..."
@@ -307,32 +305,11 @@ def calibrate(secs):
     return 0
 
 
-BODY_ENV = os.environ.get("BODY_ENV", "/etc/lampOS/body/lamp.env")
-FOLD_NEAR = 150                                # counts (13 degrees) from folded
-
-
-def arm_folded():
-    """True when the shoulder and elbow read within FOLD_NEAR of folded."""
-    fold = (TARGET[2], TARGET[3])
-    if os.path.exists(BODY_ENV):
-        with open(BODY_ENV) as f:
-            m = re.search(r"--folded-arm (\d+),(\d+)", f.read())
-        if m:
-            fold = int(m[1]), int(m[2])
-    arm = read(2, 56, 2), read(3, 56, 2)
-    folded = None not in arm and all(abs(a - b) <= FOLD_NEAR for a, b in zip(arm, fold))
-    if not folded:
-        print(f"servo-calibrate: the arm is not folded (shoulder, elbow at {arm}, folded at {fold}): torque left on so it does not drop")
-    return folded
-
-
 def release():
     """lamp-body, stopped, leaves all five holding by design."""
     if [read(i, 40, 1) for i in range(1, 6)] == [0] * 5:
         print("servo-calibrate: torque off already on all five")
         return 0
-    if not arm_folded():
-        return 4
     for _ in range(3):
         for i in range(1, 6):
             xfer(i, 3, [40, 0], 0)

@@ -2,8 +2,10 @@
 D=$(cd "$(dirname "$0")" && pwd)  # this bench folder
 ID=$1; T=$D/../tools; K=~/.factory-lamp/kit; S=$D
 O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"; H=orangepi@$2
-sshpass -p orangepi ssh $O $H 'rm -rf /tmp/fkit; mkdir -p /tmp/fkit/prompts' && sshpass -p orangepi scp -q $O $S/steps-acc50.sh $T/factory-run.sh $T/factory-voice.py $T/head-nudge.py $T/input-check.py $T/ring-check.py $T/servo-calibrate.py $T/servo-stress.py $T/device-tests.sh $H:/tmp/fkit/ && sshpass -p orangepi scp -q $O $K/prompts/*.wav $H:/tmp/fkit/prompts/ && \
-sshpass -p orangepi ssh $O $H 'P(){ echo orangepi | sudo -S -p "" "$@"; }; hostname
+# the hostname first, before anything is written: a wrong IP must never reach another lamp
+G='[ "$(hostname)" = lamp-'$ID' ] || { echo "this is $(hostname), not lamp-'$ID'"; exit 1; }'
+sshpass -p orangepi ssh $O $H "$G"'; rm -rf /tmp/fkit; mkdir -p /tmp/fkit/prompts' && sshpass -p orangepi scp -q $O $S/steps-acc50.sh $T/factory-run.sh $T/factory-voice.py $T/head-nudge.py $T/input-check.py $T/ring-check.py $T/servo-calibrate.py $T/servo-stress.py $T/device-tests.sh $H:/tmp/fkit/ && sshpass -p orangepi scp -q $O $K/prompts/*.wav $H:/tmp/fkit/prompts/ && \
+sshpass -p orangepi ssh $O $H "$G"'; P(){ echo orangepi | sudo -S -p "" "$@"; }; hostname
 ex=$(systemctl cat lamp-body | grep "^ExecStart=/" | tail -1); new=${ex/--servo-acceleration 60/--servo-acceleration 50}
 if [ "$new" != "$ex" ]; then printf "# lamp-'$ID' only: its servos cap acceleration at 50 (firmware), 5 Nov 2026\n[Service]\nExecStart=\n%s\n" "$new" > /tmp/zz-acc50.conf; P mkdir -p /etc/systemd/system/lamp-body.service.d; P cp /tmp/zz-acc50.conf /etc/systemd/system/lamp-body.service.d/zz-acceleration-50.conf; P systemctl daemon-reload; echo "drop-in written"; else echo "no 60 in ExecStart: drop-in not written"; fi
 cd /tmp/fkit && cp steps-acc50.sh /home/orangepi/steps.sh && cp factory-run.sh factory-voice.py head-nudge.py input-check.py ring-check.py servo-calibrate.py servo-stress.py device-tests.sh /home/orangepi/ && chmod 0755 /home/orangepi/steps.sh /home/orangepi/factory-run.sh /home/orangepi/device-tests.sh && P mkdir -p /var/lib/lamp-test/prompts && P cp prompts/*.wav /var/lib/lamp-test/prompts/

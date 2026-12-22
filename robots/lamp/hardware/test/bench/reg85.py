@@ -1,4 +1,9 @@
-import os, sys, termios, time
+# reg85.py ID [SERVO] — read registers 41 and 85 of servos 1-5; with SERVO, first write that servo's
+# EEPROM register 85 (max acceleration) to 254 (run on lamp-ID as root, lamp-body stopped; refuses another lamp)
+import os, socket, sys, termios, time
+ID = sys.argv[1] if len(sys.argv) > 1 else ""
+if socket.gethostname() != f"lamp-{ID}":
+    sys.exit(f"this is {socket.gethostname()}, not lamp-{ID}")
 fd = os.open("/dev/ttyACM0", os.O_RDWR | os.O_NOCTTY)
 a = termios.tcgetattr(fd); a[0]=a[1]=a[3]=0; a[2]=termios.CS8|termios.CREAD|termios.CLOCAL
 a[4]=a[5]=termios.B1000000; a[6][termios.VMIN]=0; a[6][termios.VTIME]=1; termios.tcsetattr(fd, termios.TCSANOW, a)
@@ -11,6 +16,6 @@ def tx(i, ins, p, n):
     k=r.find(b"\xff\xff"); return r[k+5:k+5+n] if k>=0 else None
 def rd(i, addr): v=tx(i, 2, [addr, 1], 1); return v[0] if v else None
 def wr(i, addr, v): return tx(i, 3, [addr, v], 0)
-if len(sys.argv) > 1:
-    i=int(sys.argv[1]); wr(i,55,0); time.sleep(0.02); wr(i,85,254); time.sleep(0.02); wr(i,55,1); time.sleep(0.05)
+if len(sys.argv) > 2:
+    i=int(sys.argv[2]); wr(i,55,0); time.sleep(0.02); wr(i,85,254); time.sleep(0.02); wr(i,55,1); time.sleep(0.05)
 for i in range(1,6): print(f"servo {i}: reg41={rd(i,41)} reg85={rd(i,85)}")

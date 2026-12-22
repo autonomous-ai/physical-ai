@@ -201,9 +201,13 @@ selftest)
     bench "$t" || { say "$t: not reachable on the bench network"; exit; }
     n=$(name); id=${n#lamp-}
     [[ $id =~ ^[0-9a-f]{4}$ ]] || { say "$t: not a lamp ($n)"; exit; }
+    # a lamp asked for by its ID must answer as that lamp, as follow checks (an IP names no lamp)
+    [[ $t =~ ^[0-9.]+$ || $n == "lamp-$t" ]] || { say "$t: the lamp at $HOST says it is '$n': skipped"; exit; }
     lamp "test -e /var/lib/lampos-setup/done" >/dev/null || { say "$n: not set up from the app"; exit; }
     kit || { say "$n: the kit could not be copied"; exit; }
-    saved "$id"                              # RESET=yes resets the lamp by itself: what it holds so far
+    saved "$id"; sv=$?                       # RESET=yes resets the lamp by itself: what it holds so far
+    # a lamp whose results did not reach this Mac is not reset (0 saved; 2 saved here, the backend later)
+    [[ ${RESET:-no} != yes || $sv == 0 || $sv == 2 ]] || { say "$n: not started: RESET=yes and its results are not saved on this Mac (results.py exit $sv)"; exit; }
     lamp "$(unit "systemd-run --unit=factory-run --collect --setenv=RESET=${RESET:-no} /home/orangepi/factory-run.sh selftest $id && echo STARTED")" | grep -q STARTED \
       && say "$n ($HOST): self-test started (reset: ${RESET:-no})" || say "$n ($HOST): not started"
   ) & done; wait ;;

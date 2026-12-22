@@ -1,3 +1,5 @@
+# vol70.sh ID — on lamp-ID as orangepi (bash -s -- ID): app volume 70, stored, noted in factory.env; refuses another lamp
+ID=$1; [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
 P(){ echo orangepi | sudo -S -p "" "$@"; }
 amixer -c allwinnerhdmi cget name="Speaker Playback Volume" | grep ": values"
 P amixer -q -c allwinnerhdmi cset name="Speaker Playback Volume" 70,70 && P alsactl store
