@@ -116,7 +116,8 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(self.v("time", line(recorded=False))["verdict"], "VOID")
 
     def test_the_answer_time_is_beside(self):
-        out = self.v("time", line(first_sound_ms=12_500), {"end_ms": 10_000})
+        # The analyzer's first_sound_ms is already from the line's end, never a clock time.
+        out = self.v("time", line(first_sound_ms=2_500), {"end_ms": 1_766_000_000_000})
         self.assertEqual(out["first_sound_s"], 2.5)
 
 

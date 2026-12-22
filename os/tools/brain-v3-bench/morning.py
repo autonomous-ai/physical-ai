@@ -89,8 +89,9 @@ def verdict(doc, sc, r, mac):
     heard = bool(r.get("heard_line")) or r.get("outcome") not in (None, "not taken")
     said_n = r.get("said_n") or 0
     out["said_n"] = said_n
-    if r.get("first_sound_ms") and mac.get("end_ms"):
-        out["first_sound_s"] = round((r["first_sound_ms"] - mac["end_ms"]) / 1000.0, 2)
+    if r.get("first_sound_ms") is not None:
+        # Already from the line's end (lamp_side.analyze: the turn's end after the line, plus the audio).
+        out["first_sound_s"] = round(r["first_sound_ms"] / 1000.0, 2)
     if e.get("silent"):
         out["body_acts"] = sum(n for k, n in (r.get("outcomes") or {}).items() if k.startswith("body."))
         if said_n:
