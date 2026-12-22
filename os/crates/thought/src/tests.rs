@@ -53,6 +53,51 @@ fn small_slips_are_taken() {
     assert!(record::parse("thought: x\nactions: voice: hi").is_err());
 }
 
+/// The record's own example in the robot's opening (`record.md`): from its line
+/// "Example of a whole record" to the end.
+fn openings_example() -> &'static str {
+    let opening = crate::stream::DEFAULT_OPENING;
+    let at = opening.find("Example of a whole record").unwrap();
+    let from = at + opening[at..].find('\n').unwrap() + 1;
+    &opening[from..]
+}
+
+#[test]
+fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
+    let opening = crate::stream::DEFAULT_OPENING;
+    assert!(opening.starts_with("You are Lamp"));
+    let (manners, record) = (
+        opening.find("Manners:").unwrap(),
+        opening.find("At every step").unwrap(),
+    );
+    assert!(manners < record, "the record comes last");
+    assert!(
+        !opening.contains("- voice:"),
+        "the stream never words a line"
+    );
+    let example = record::parse(openings_example()).unwrap();
+    assert_eq!(
+        example.answers.selection,
+        "greet them with a nod and one word"
+    );
+    let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
+    assert_eq!(kinds, [Kind::Body, Kind::Talk, Kind::Note]);
+    assert_eq!(example.actions[1].what, "greet them, one word");
+}
+
+#[test]
+fn nothing_is_no_action_as_none_is() {
+    for rest in [
+        "actions: nothing",
+        "actions: Nothing.",
+        "actions:\nnothing",
+        "actions: none",
+    ] {
+        let record = record::parse(&format!("thought: rest\n{rest}")).unwrap();
+        assert!(record.actions.is_empty(), "{rest}");
+    }
+}
+
 #[test]
 fn a_kind_not_on_the_list_refuses_the_record() {
     let refused = record::parse("thought: x\nactions:\n- door: open").unwrap_err();

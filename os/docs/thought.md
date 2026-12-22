@@ -18,7 +18,9 @@ pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--opening FILE
 - `--model`: the stream's model, `qwen/qwen4-35b-a3b` by default. The settings' `llm_model` is
   the voice's and isn't used.
 - `--opening`: the files of the conversation's opening, read once at start and joined in order.
-  With none, a short built-in opening asks for the record below.
+  With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`,
+  `manners.md`, `record.md`, joined by a blank line), built into the binary, so a lamp needs no
+  path for it. Its README gives the order and where each rule came from.
 - `--clock-file` with `--boot-id`: the virtual lamp's scene clock, as `pai-mind` takes it.
 
 Every request is a streamed OpenAI chat completion at `{base}/chat/completions`, sent by
@@ -85,7 +87,7 @@ actions:
 
 `record::parse` reads it (`crates/thought/src/record.rs`) into the contract's own types
 (`pai_msgs::StepAnswers`, `StepAction`). It allows small slips: any case, a bullet or number before
-a line, `action_selection` or `selection`, a missing answer, and `actions: none`. Each answer is cut
+a line, `action_selection` or `selection`, a missing answer, and `actions: none` or `actions: nothing`. Each answer is cut
 to the contract's 480 bytes on a character's edge. It refuses the whole record for an action kind
 not on the contract's list (body, light, skill, talk, task, note, intention; a `talk` is what to say,
 and the talker words it), args that are no object, an action with nothing to do, an action the
