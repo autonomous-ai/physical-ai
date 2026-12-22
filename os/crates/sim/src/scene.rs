@@ -67,10 +67,10 @@
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    Activity, BodyLimits, Called, CalledWhy, EyesNear, Face, Faces, HearingLine, JointLimits,
-    JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, NameHeard,
-    OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow,
-    Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp,
+    Activity, BodyLimits, Called, CalledWhy, EyesNear, Face, Faces, JointLimits, JointState,
+    MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, NameHeard, OwnVoiceEvidence,
+    RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking,
+    SpeakingFrom, SpeakingState, Speech, StoodUp,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -360,8 +360,6 @@ struct Out {
     activity: Publisher,
     stood: Publisher,
     heard: Publisher,
-    /// The voice's `hearing/line` for each line said, as the voice says it for every line it hears (the stream hears them all).
-    hearing: Publisher,
     name: Publisher,
     /// The body's, made at the first `lamp` word: `body/joint_states`, `body/limits`.
     body: Option<(Publisher, Publisher)>,
@@ -398,11 +396,6 @@ impl Out {
             heard: stamped(bus.publisher_declared(
                 Speech::TOPICS[0],
                 &Speech::declaration(),
-                "voice",
-            ))?,
-            hearing: stamped(bus.publisher_declared(
-                HearingLine::TOPIC,
-                &HearingLine::declaration(),
                 "voice",
             ))?,
             name: stamped(bus.publisher_declared(
@@ -733,31 +726,16 @@ pub fn play_with(
                     out.heard.publish_json(now_us, &line)?;
                     played.lines += 1;
                     person.last_us = Some(now_us);
-                    let line_id = format!("scene-{}-{}", std::process::id(), played.lines);
-                    let called = calls_the_lamp(text);
-                    let called = Called {
-                        open: called,
-                        why: called.then_some(CalledWhy::Name),
-                    };
-                    // As the voice: no heard line is said while the privacy slide is closed (piece 4).
-                    if !matches!(clock.slide(), Slide::Closed) {
-                        out.hearing.publish_json(
-                            now_us,
-                            &HearingLine {
-                                line: line_id.clone(),
-                                r#final: true,
-                                called,
-                                who: None,
-                                start_us: now_us,
-                            },
-                        )?;
-                    }
                     if let (Some(client), Some(asks)) = (mind.as_mut(), &options.mind) {
+                        let called = calls_the_lamp(text);
                         let request = MindHearRequest {
-                            line: line_id,
+                            line: format!("scene-{}-{}", std::process::id(), played.lines),
                             words: text.clone(),
                             who: None,
-                            called,
+                            called: Called {
+                                open: called,
+                                why: called.then_some(CalledWhy::Name),
+                            },
                             start_us: now_us,
                         };
                         match ask_mind(client, &request) {
