@@ -444,3 +444,235 @@ fn the_voices_thread_says_the_turn_and_the_line_under_its_own_name() {
     assert!(lines[1].called.open, "answered: said to the lamp");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// A face `id`, `height` of the frame tall, its mouth read as `state`.
+fn face(id: &str, height: f32, state: Option<pai_msgs::SpeakingState>) -> pai_msgs::Face {
+    pai_msgs::Face {
+        pitch: None,
+        looking: None,
+        id: id.to_owned(),
+        xmin: 0.2,
+        ymin: 0.2,
+        xmax: 0.4,
+        ymax: 0.2 + height,
+        confidence: 1.0,
+        yaw: None,
+        facing: None,
+        speaking: state.map(|state| pai_msgs::Speaking {
+            state,
+            score: 0.9,
+            from: None,
+        }),
+        follows: None,
+    }
+}
+
+fn faces(faces: Vec<pai_msgs::Face>) -> Faces {
+    Faces { faces }
+}
+
+/// The contract's `who`: as the world view numbers its people, nearest
+/// (tallest) first, at most its four; a face not in view, or one whose id is
+/// no code, is no slot.
+#[test]
+fn a_face_is_numbered_as_the_world_view_numbers_its_people() {
+    let seen = faces(vec![
+        face("f1", 0.10, None),
+        face("f2", 0.30, None),
+        face("??", 0.40, None),
+        face("f3", 0.20, None),
+        face("f4", 0.05, None),
+        face("f5", 0.01, None),
+    ]);
+    assert_eq!(slot_of(&seen, "f2"), Some(0));
+    assert_eq!(slot_of(&seen, "f3"), Some(1));
+    assert_eq!(slot_of(&seen, "f1"), Some(2));
+    assert_eq!(slot_of(&seen, "f4"), Some(3));
+    assert_eq!(slot_of(&seen, "f5"), None, "past the world view's four");
+    assert_eq!(slot_of(&seen, "f9"), None, "not in view");
+    // One face read speaking is placed; none, two, or no frame is nobody.
+    let one = [String::from("f3")];
+    assert_eq!(who_said(&one, Some(&seen)), Some(1));
+    assert_eq!(who_said(&[], Some(&seen)), None);
+    let two = [String::from("f2"), String::from("f3")];
+    assert_eq!(who_said(&two, Some(&seen)), None);
+    assert_eq!(who_said(&one, None), None);
+}
+
+/// The open line is said again, not final, as soon as it is placed, when its
+/// placement moves and when it is taken back, and once only for the same
+/// one; the final line keeps the last placement, answered or not.
+#[test]
+fn a_line_placed_while_open_is_said_again_and_its_final_keeps_who() {
+    for answered in [true, false] {
+        let mut hearing = Hearing::new("w");
+        hearing.activity(&activity(3, true, S), S);
+        hearing.seen(None);
+        hearing.seen(Some(0));
+        hearing.seen(Some(0));
+        hearing.seen(Some(1));
+        hearing.seen(None);
+        hearing.seen(Some(0));
+        let (_, lines) = hearing.take();
+        assert_eq!(
+            lines.iter().map(|line| line.who).collect::<Vec<_>>(),
+            [None, Some(0), Some(1), None, Some(0)],
+            "{lines:?}"
+        );
+        assert!(
+            lines
+                .iter()
+                .all(|line| !line.r#final && line.check().is_ok())
+        );
+        hearing.heard(
+            &Speech {
+                text: String::new(),
+                finished: true,
+                locale: None,
+                request: Some(3),
+            },
+            2 * S,
+        );
+        if answered {
+            hearing.verdict(
+                &VoiceTurn {
+                    request: 3,
+                    verdict: TurnVerdict::Answered,
+                },
+                2_100 * MS,
+            );
+        } else {
+            hearing.tick(2 * S + VERDICT_WAIT_US);
+        }
+        let (_, lines) = hearing.take();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].r#final && lines[0].who == Some(0), "{lines:?}");
+        assert_eq!(lines[0].called.open, answered);
+        // A line over is not placed again.
+        hearing.seen(Some(2));
+        assert!(hearing.take().1.is_empty());
+    }
+}
+
+/// The voice's ask of the mind carries the placement `hearing/line` last
+/// said of the same line, and nobody's for a line not said here.
+#[test]
+fn the_minds_ask_reads_the_lines_last_placement() {
+    let tag = format!("placed{}", std::process::id());
+    let said = |line: &str, who: Option<PersonSlot>| HearingLine {
+        line: line.to_owned(),
+        r#final: false,
+        called: not_called(),
+        who,
+        start_us: 1,
+    };
+    let (one, two) = (format!("{tag}-line-1"), format!("{tag}-line-2"));
+    keep_placed(&said(&one, Some(0)));
+    keep_placed(&said(&two, Some(1)));
+    keep_placed(&said(&one, None));
+    keep_placed(&said(&one, Some(2)));
+    assert_eq!(placed(&one), Some(2));
+    assert_eq!(placed(&two), Some(1));
+    keep_placed(&said(&two, None));
+    assert_eq!(placed(&two), None, "taken back");
+    assert_eq!(placed(&format!("{tag}-line-3")), None);
+}
+
+/// The voice's thread places a line on the person the eyes see saying it
+/// (`humans/faces/tracked`, their mouth read speaking through the line): the
+/// open line is said again with `who`, the final keeps it, and the mind's
+/// ask reads the same. The one face in view, not seen speaking, places it
+/// on nobody (the contract: never just the one face in view).
+#[test]
+fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
+    use pai_msgs::{HearingLine, SpeakingState, TurnVerdict, VoiceTurn};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    use std::time::{Duration, Instant};
+    for (state, who) in [(SpeakingState::Yes, Some(0)), (SpeakingState::No, None)] {
+        let root =
+            std::path::PathBuf::from(format!("/tmp/vhw-{}-{}", std::process::id(), who.is_some()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let mut heard_lines = bus.subscribe(HearingLine::TOPIC, "test_line").unwrap();
+        let mut activities = bus
+            .publisher_declared(
+                PersonActivity::TOPIC,
+                &PersonActivity::declaration(),
+                "voice",
+            )
+            .unwrap();
+        let mut verdicts = bus
+            .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
+            .unwrap();
+        let mut looks = bus
+            .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+            .unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let (bus, stop) = (bus.clone(), stop.clone());
+            std::thread::spawn(move || super::run(&bus, &stop))
+        };
+        let up_by = Instant::now() + Duration::from_secs(5);
+        while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
+            assert!(Instant::now() < up_by, "the thread never listened");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // A person nearest the lamp and one farther, only the nearest read
+        // speaking (or neither), every 100 ms through 1.5 s of speech.
+        let mut lines = Vec::new();
+        let until = Instant::now() + Duration::from_millis(1_500);
+        while Instant::now() < until {
+            let now = pai_bus::monotonic_us();
+            let mut said = activity(9, true, now);
+            said.stamp.at_us = now;
+            activities.publish_json(now, &said).unwrap();
+            let seen = faces(vec![
+                face("f7", 0.10, Some(SpeakingState::No)),
+                face("f3", 0.40, Some(state)),
+            ]);
+            looks.publish_json(now, &seen).unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            while let Some(message) = heard_lines.recv(Duration::ZERO).unwrap() {
+                lines.push(message.parse::<HearingLine>().unwrap());
+            }
+        }
+        verdicts
+            .publish_json(
+                pai_bus::monotonic_us(),
+                &VoiceTurn {
+                    request: 9,
+                    verdict: TurnVerdict::Answered,
+                },
+            )
+            .unwrap();
+        let until = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+            while let Some(message) = heard_lines.recv(Duration::ZERO).unwrap() {
+                lines.push(message.parse::<HearingLine>().unwrap());
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        thread.join().unwrap().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(
+            lines.iter().all(|line| line.line == lines[0].line),
+            "{lines:?}"
+        );
+        let last = lines.last().expect("a line");
+        assert!(last.r#final && last.called.open, "{lines:?}");
+        assert_eq!(last.who, who, "{lines:?}");
+        assert_eq!(placed(&last.line), who);
+        match who {
+            // Placed while open: said again, not final, before the end.
+            Some(_) => assert!(
+                lines.iter().any(|line| !line.r#final && line.who == who),
+                "{lines:?}"
+            ),
+            None => assert!(lines.iter().all(|line| line.who.is_none()), "{lines:?}"),
+        }
+    }
+}
