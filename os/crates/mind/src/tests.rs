@@ -5268,3 +5268,113 @@ async fn an_impulse_the_voice_never_answered_for_is_not_said_again() {
     assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
     assert!(stage.said.lock().unwrap().is_empty());
 }
+
+/// The stream's `talk` (the Dec 22 build): the talker words what the stream chose to say in one
+/// call with no tools, knowing what the stream is aware of, says it through the voice, and answers
+/// it taken by the talk's id. Its decision names the step's action.
+#[tokio::test]
+async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
+    let model = Scripted::new(vec![Turn::says(&[
+        "Your package came. ",
+        "It's by the door.",
+    ])]);
+    let kept = Arc::new(Kept::default());
+    let stage = Arc::new(Stage::default());
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Aware(Some(
+            "A courier left a box by the door; Dee just sat down.",
+        ))),
+        kept.clone(),
+        stage.clone(),
+    );
+    let talk = moment::Talk {
+        id: "s-7-1".into(),
+        what: "tell him the package came".into(),
+        answers: None,
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let by = std::time::Instant::now() + Duration::from_millis(3_000);
+    let decision = mind
+        .talk_by(talk.clone(), by, move |taken| tx.send(taken).unwrap())
+        .await;
+    assert_eq!(
+        rx.recv().unwrap(),
+        moment::Taken {
+            taken: vec!["s-7-1".into()],
+            said: true
+        }
+    );
+    let said: Vec<String> = stage
+        .said
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, t)| t.clone())
+        .collect();
+    assert_eq!(said, ["Your package came.", "It's by the door."]);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1, "one model call");
+    assert!(asked[0].tools.is_empty());
+    assert!(asked[0].words.starts_with(moment::TALK_ASK));
+    assert!(asked[0].words.ends_with("tell him the package came"));
+    assert!(asked[0].system.contains("A courier left a box by the door"));
+    assert_eq!(
+        (
+            decision.cause.as_str(),
+            decision.cause_id.as_str(),
+            decision.said
+        ),
+        ("step", "s-7-1", true)
+    );
+    assert_eq!(kept.all(), [decision]);
+    // Said once: asked again by the same id, nothing is said and it is answered taken.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let again = mind
+        .talk_by(talk, by, move |taken| tx.send(taken).unwrap())
+        .await;
+    assert_eq!(
+        rx.recv().unwrap(),
+        moment::Taken {
+            taken: vec!["s-7-1".into()],
+            said: false
+        }
+    );
+    assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
+    assert_eq!(model.asked().len(), 1);
+}
+
+/// A `talk` that answers a person's line: the model reads their words, and the decision names
+/// the line, so `pai-world` links the reply to it as for a line answered by `mind/hear`.
+#[tokio::test]
+async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
+    let model = Scripted::new(vec![Turn::says(&["It's on the shelf."])]);
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Aware(None)),
+        kept.clone(),
+        Arc::new(Stage::default()),
+    );
+    let talk = moment::Talk {
+        id: "s-9-2".into(),
+        what: "tell her where the keys are".into(),
+        answers: Some(moment::Answers {
+            line: "h-18d2a.1f3-7".into(),
+            words: "have you seen my keys?".into(),
+        }),
+    };
+    let by = std::time::Instant::now() + Duration::from_millis(3_000);
+    let decision = mind.talk_by(talk, by, |_| {}).await;
+    let asked = model.asked();
+    assert!(asked[0].words.contains("tell her where the keys are"));
+    assert!(asked[0].words.ends_with("\"have you seen my keys?\""));
+    assert!(
+        !asked[0].system.contains("stream of thought"),
+        "no awareness, none told"
+    );
+    assert_eq!(
+        (decision.cause.as_str(), decision.cause_id.as_str()),
+        ("line", "h-18d2a.1f3-7")
+    );
+}
