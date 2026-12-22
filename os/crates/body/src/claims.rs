@@ -525,8 +525,9 @@ impl SceneClock {
         self.reading.now().0
     }
 
-    /// `bus` on this clock and boot id.
-    fn bus(&self, bus: Bus) -> Bus {
+    /// `bus` on this clock and boot id: what the body publishes on a scene
+    /// (`robot/outcome`), and the clock its topic readers also judge by.
+    pub fn bus(&self, bus: Bus) -> Bus {
         let (wall, monotonic) = (Arc::clone(&self.reading), Arc::clone(&self.reading));
         bus.clocks(move || wall.now().1, move || monotonic.now().0)
             .boot_id(Some(&self.boot))

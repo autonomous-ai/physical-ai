@@ -206,6 +206,22 @@ fn run(args: Args) -> Result<(), String> {
 /// How often the world view is looked at for a talk beginning.
 const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
 
+/// Someone who came this recently may speak next.
+const CAME_US: u64 = 10_000_000;
+
+/// Whether a talk with the lamp is under way or may begin: someone just came, a conversation is
+/// open, or a line to the lamp is pausing. Only for warming the connection.
+fn talk_near(world: &serde_json::Value) -> bool {
+    let came = world["here"]["someone"] == true
+        && world["here"]["since_us"]
+            .as_u64()
+            .zip(world["at_ms"].as_u64())
+            .is_some_and(|(since, at)| (at * 1_000).saturating_sub(since) <= CAME_US);
+    came || world["conversation_open"] == true
+        || world["talking_to"] == "lamp"
+        || world["turn"]["state"] == "pausing"
+}
+
 /// Warms the model's connection as a talk begins, as the voice warms its chat at a line's start:
 /// when the world view turns to someone arriving, a talk with the lamp or its pause, and the
 /// connection has been idle past `WARM_AFTER`. The answer's first word then waits for no TLS.
@@ -215,19 +231,17 @@ async fn warm_ahead(bus: pai_bus::Bus, chat: ChatModel) {
         tokio::time::sleep(LOOK_EVERY).await;
         // A file read: off the runtime that streams the answers.
         let reading = bus.clone();
-        let open = tokio::task::spawn_blocking(move || {
+        let talk = tokio::task::spawn_blocking(move || {
             reading
                 .latest(pai_mind::WORLD_TOPIC)
                 .ok()
                 .flatten()
                 .filter(|message| !message.expired)
                 .and_then(|message| message.json().ok())
-                .and_then(|world| world["open"].as_str().map(str::to_owned))
+                .is_some_and(|world: serde_json::Value| talk_near(&world))
         })
         .await
-        .ok()
-        .flatten();
-        let talk = matches!(open.as_deref(), Some("to_me" | "paused" | "arrived"));
+        .unwrap_or(false);
         if talk && !was_talk && chat.cold() {
             chat.warm().await;
         }
@@ -238,6 +252,22 @@ async fn warm_ahead(bus: pai_bus::Bus, chat: ChatModel) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_connection_warms_as_someone_comes_or_a_talk_is_open() {
+        use serde_json::json;
+        let here = |since_us: u64| json!({"at_ms": 60_000, "here": {"someone": true, "since_us": since_us}});
+        assert!(talk_near(&here(55_000_000)), "just came");
+        assert!(!talk_near(&here(1)), "here a while");
+        assert!(!talk_near(
+            &json!({"at_ms": 60_000, "here": {"someone": false, "since_us": 55_000_000}})
+        ));
+        assert!(talk_near(&json!({"conversation_open": true})));
+        assert!(talk_near(
+            &json!({"turn": {"state": "pausing", "since_us": 1}})
+        ));
+        assert!(!talk_near(&json!({"conversation_open": false})));
+    }
 
     fn given(words: &[&str]) -> Result<Args, String> {
         args(words.iter().map(|word| (*word).to_owned()))

@@ -19,7 +19,9 @@
 //!
 //! **The scene file.** One event per line, `TIME WORD [TEXT]`, in order;
 //! `#` starts a comment. `TIME` is seconds (`90`, `2.5`) or `M:SS`. The words:
-//! - `arrive`: a face comes into view, at the desk (`room/activity` `at_desk`).
+//! - `arrive`: a face comes into view, at the desk (`room/activity` `at_desk`), in the middle of the picture.
+//!   `arrive left` and `arrive right`: it comes in at that side and is in the middle a second later, so the head has
+//!   somewhere to turn.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
@@ -84,6 +86,11 @@ pub const LOOK_EVERY: Duration = Duration::from_millis(200);
 /// The face's height as a share of the picture's, at the desk (`people.rs`'s
 /// fixed face).
 const FACE_SIZE: f32 = 0.6;
+/// How far to the side a face comes in (`arrive left`, `arrive right`), as a share of the picture's width: wholly in it.
+const SIDE: f32 = 0.25;
+/// How long a face that came in at the side stays there. The picture moves with the head, which has turned to it by then,
+/// so it is in the middle after.
+const COMES_IN_US: u64 = 1_000_000;
 /// The scene's boot id: never a kernel's, so only an attached reader takes
 /// its stamps.
 pub const BOOT_ID: &str = "pai-sim-scene";
@@ -217,10 +224,30 @@ impl Clock {
     }
 }
 
+/// Where in the picture a face comes into view.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ComesIn {
+    #[default]
+    Middle,
+    Left,
+    Right,
+}
+
+impl ComesIn {
+    /// How far from the middle, as a share of the picture's width.
+    fn side(self) -> f32 {
+        match self {
+            Self::Middle => 0.0,
+            Self::Left => -SIDE,
+            Self::Right => SIDE,
+        }
+    }
+}
+
 /// What the person does, or the lamp's own pose.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
-    Arrive,
+    Arrive(ComesIn),
     Sit,
     Say(String),
     /// Talking until this scene time.
@@ -259,7 +286,9 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
         let rest = rest.trim();
         let (word, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
         let act = match (word, text.trim()) {
-            ("arrive", "") => Act::Arrive,
+            ("arrive", "") => Act::Arrive(ComesIn::Middle),
+            ("arrive", "left") => Act::Arrive(ComesIn::Left),
+            ("arrive", "right") => Act::Arrive(ComesIn::Right),
             ("sit", "") => Act::Sit,
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
             ("talk", until) => match time_of(until) {
@@ -290,7 +319,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, remind AT TEXT and end",
                 ));
             }
         };
@@ -334,6 +363,8 @@ struct Person {
     in_view: bool,
     /// When they came into view, and when they sat, by the scene's monotonic clock (us).
     arrived_us: Option<u64>,
+    /// Where across the picture the face came in, for the first [`COMES_IN_US`].
+    came_in_at: ComesIn,
     sat_us: Option<u64>,
     /// When a face was last seen or a line last heard: what `room/presence` counts from.
     last_us: Option<u64>,
@@ -703,7 +734,8 @@ pub fn play_with(
         while let Some(event) = events.get(next).filter(|event| event.at <= elapsed) {
             next += 1;
             match &event.act {
-                Act::Arrive => {
+                Act::Arrive(side) => {
+                    person.came_in_at = *side;
                     person.in_view = true;
                     person.arrived_us = Some(now_us);
                 }
@@ -803,14 +835,18 @@ pub fn play_with(
             out.near
                 .publish_json(now_us, &EyesNear { size: FACE_SIZE })?;
         }
+        let side = person
+            .arrived_us
+            .filter(|at| now_us.saturating_sub(*at) < COMES_IN_US)
+            .map_or(0.0, |_| person.came_in_at.side());
         let faces = if person.in_view {
             vec![Face {
                 pitch: None,
                 looking: None,
                 id: "scene0".to_owned(),
-                xmin: 0.3,
+                xmin: 0.3 + side,
                 ymin: 0.2,
-                xmax: 0.7,
+                xmax: 0.7 + side,
                 ymax: 0.8,
                 confidence: 0.99,
                 // Turned away: about 45 degrees, past what the eyes call facing.
@@ -946,15 +982,30 @@ pub fn make_clock_at(
     dir: &Path,
     at: Option<(u16, &pai_local_time::LocalTime)>,
 ) -> io::Result<Clock> {
+    make_clock_when(dir, |now_ms| match at {
+        Some((minute, zone)) => wall_at(now_ms, minute, zone),
+        None => now_ms,
+    })
+}
+
+/// `pai-sim scene-clock DIR --at-last HH:MM`: as [`make_clock_at`], at the
+/// last time that hour came ([`wall_at_last`]), for a scene that sets a
+/// reminder.
+pub fn make_clock_at_last(
+    dir: &Path,
+    minute: u16,
+    zone: &pai_local_time::LocalTime,
+) -> io::Result<Clock> {
+    make_clock_when(dir, |now_ms| wall_at_last(now_ms, minute, zone))
+}
+
+/// The scene clock in `dir`, its wall time as `wall` puts it from the real one.
+fn make_clock_when(dir: &Path, wall: impl FnOnce(u64) -> u64) -> io::Result<Clock> {
     fs::create_dir_all(dir)?;
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |now| now.as_millis() as u64);
-    let wall_ms = match at {
-        Some((minute, zone)) => wall_at(now_ms, minute, zone),
-        None => now_ms,
-    };
-    Clock::create(&clock_path(dir), pai_ipc::monotonic_us(), wall_ms)
+    Clock::create(&clock_path(dir), pai_ipc::monotonic_us(), wall(now_ms))
 }
 
 /// `HH:MM` as a minute of the day (0 to 1439), or `None`.
@@ -982,6 +1033,20 @@ pub fn wall_at(now_ms: u64, minute: u16, zone: &pai_local_time::LocalTime) -> u6
     let mut at = goal - (local(now) - now);
     at = goal - (local(at) - at);
     at.max(0) as u64
+}
+
+/// The last time `minute` of the day came in `zone`: today's
+/// ([`wall_at`]), or yesterday's while today's has not come. For a scene
+/// that sets a reminder: `pai-schedule` stamps `schedule/due` in real time
+/// and names no clock, so a reader on the scene's wall judges it by that
+/// wall, and with the scene ahead of the real time takes it for hours old
+/// and drops it.
+pub fn wall_at_last(now_ms: u64, minute: u16, zone: &pai_local_time::LocalTime) -> u64 {
+    let today = wall_at(now_ms, minute, zone);
+    if today <= now_ms {
+        return today;
+    }
+    wall_at(wall_at(now_ms, 0, zone).saturating_sub(1), minute, zone)
 }
 
 /// Whether the scene sets a reminder (`remind`): it asks the schedule as the voice does.
@@ -1405,6 +1470,43 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// A face that comes in at a side is there for a second, wholly in the picture, then in the middle; a plain `arrive`
+    /// is in the middle from the start.
+    #[test]
+    fn a_face_comes_in_at_the_side_and_is_then_in_the_middle() {
+        assert!(parse("0 arrive behind").is_err());
+        let middles = |scene: &str, tag: &str| {
+            let dir = folder(tag);
+            let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+            let bus = clock.bus(&dir.join("bus")).unwrap();
+            let mut seen = Vec::new();
+            play(&parse(scene).unwrap(), &clock, &bus, |at| {
+                if [1_000, 1_800, 2_000, 3_000].contains(&at.as_millis()) {
+                    let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                    let face = faces.parse::<Faces>().unwrap().faces.remove(0);
+                    assert!(face.xmin >= 0.0 && face.xmax <= 1.0);
+                    seen.push(((face.xmin + face.xmax) * 50.0).round() as i32);
+                }
+                true
+            })
+            .unwrap();
+            let _ = fs::remove_dir_all(&dir);
+            seen
+        };
+        assert_eq!(
+            middles("0:01 arrive right\n0:03 end\n", "right"),
+            [75, 75, 50, 50]
+        );
+        assert_eq!(
+            middles("0:01 arrive left\n0:03 end\n", "left"),
+            [25, 25, 50, 50]
+        );
+        assert_eq!(
+            middles("0:01 arrive\n0:03 end\n", "middle"),
+            [50, 50, 50, 50]
+        );
+    }
+
     /// A span of talk is the face's `speaking`, yes for the span and no after;
     /// the lamp's pose is `pai-body`'s, standing then folded, with its limits.
     #[test]
@@ -1508,6 +1610,29 @@ mod tests {
         ] {
             assert_eq!(minute_of_day(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn an_hour_that_has_not_come_today_was_last_yesterdays() {
+        // 03:15 on 20 Dec in Vietnam: 10:00 last came on the 19th (03:00 UTC), 02:00 today.
+        let vietnam = pai_local_time::LocalTime::Offset(420);
+        let early = 1_797_711_300_000;
+        assert_eq!(wall_at_last(early, 600, &vietnam), 1_797_649_200_000);
+        assert_eq!(wall_at_last(early, 120, &vietnam), 1_797_706_800_000);
+        assert_eq!(
+            wall_at_last(early, 120, &vietnam),
+            wall_at(early, 120, &vietnam)
+        );
+        for minute in [0, 90, 195, 196, 600, 1_439] {
+            let at = wall_at_last(early, minute, &vietnam);
+            assert!(at <= early && early - at < 86_400_000, "{minute}");
+            assert_eq!(vietnam.minute_of_day(at), minute);
+        }
+        // The day after New York's 23-hour one (8 Mar 2026), at 00:30: 10:00 last came on that day.
+        let new_york = pai_local_time::LocalTime::zone("America/New_York").unwrap();
+        let after = 1_773_030_600_000;
+        assert_eq!(new_york.minute_of_day(after), 30);
+        assert_eq!(wall_at_last(after, 600, &new_york), 1_772_978_400_000);
     }
 
     #[test]

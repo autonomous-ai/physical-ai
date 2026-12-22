@@ -1,0 +1,150 @@
+# pai-thought: the stream
+
+`pai-thought` is Brain v3's own small loop, piece 2 of the Dec 22 build
+([#11876](https://github.com/autonomous-ai/physical-ai/issues/11876)). It holds one conversation
+with the model all day, takes a step at a time, and publishes each step's record on `thought/step`.
+It moves nothing itself: `pai-choice` carries out a step's actions.
+
+## Command line
+
+```
+pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--opening FILE]... [--clock-file FILE --boot-id ID]
+```
+
+- `--second-config`: the voice's `second.json`. The stream reads its `llm_base_url`,
+  `llm_credential_file` and `llm_extra` the way `pai-mind` reads them. The company relay's
+  `.../ai` base takes `/v1`. Without the file the stream runs, says once that it never steps,
+  and never asks the model.
+- `--model`: the stream's model, `qwen/qwen4-35b-a3b` by default. The settings' `llm_model` is
+  the voice's and isn't used.
+- `--opening`: the files of the conversation's opening, read once at start and joined in order.
+  With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`,
+  `manners.md`, `record.md`, joined by a blank line), built into the binary, so a lamp needs no
+  path for it. Its README gives the order and where each rule came from.
+- `--clock-file` with `--boot-id`: the virtual lamp's scene clock, as `pai-mind` takes it.
+
+Every request is a streamed OpenAI chat completion at `{base}/chat/completions`, sent by
+`pai-mind`'s client at temperature 0.3, with `reasoning_effort: "none"` to turn thinking off.
+The unit is `crates/thought/pai-thought.service`. It runs as root, because the settings and the key
+in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
+
+## A step
+
+**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for two pages
+through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
+"owner"}`) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+`pai-memory.service` alone. They go into the opening just before the record's first line, as
+"What you know of the person you live with:" and "Your page for yesterday, DAY:". No memory, no
+answer or no page leaves a part out, and the stream starts without it. The journal says which
+parts it holds, never their words (`src/day.rs`).
+
+**A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
+asks the pages again, which now finds none of what was forgotten, and starts the conversation
+afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
+and the history, the day so far and what waited for the next moment all go.
+
+The conversation is the opening, then one exchange per step. Each step's request appends a new
+moment, made of:
+- the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
+  mood, doing and the needs);
+- the `world/events` since the last whole step. The lamp's own `outcome` events (how its act went)
+  are told too, but they never start or cut a step, so a step's own nod doesn't start the next one;
+- each final `hearing/line` since then, told with all its fields except its times: the line's id,
+  the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
+  message.
+
+The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
+place for them (`Fresh::frames`).
+
+At most 12 of each are told; older ones are counted. After its step the moment stays in the
+history as one line, without the picture.
+
+A step runs:
+- at once on a change: an event of the world or a line heard. The step's `cause_id` is the change's
+  id: the line's id, or the event's ref;
+- otherwise on the clock while awake: every 5 s with someone in view and no conversation open,
+  10 s while a conversation is open, and 15 s with nobody in view.
+
+It runs only while awake (`stream::awake`). It never runs in any of these cases:
+- muted, or in quiet hours;
+- the privacy slide isn't read `open` (closed or unknown);
+- the gate holds the lamp's own acts (a `world/state` hold with scope `own`, as while it sleeps);
+- offline (`robot/online` says no);
+- `mood/state` says `asleep` (sleep is the mood's, by the clock);
+- there's no fresh `world/state` and fresh `mood/state`.
+
+What arrives while it isn't awake is dropped, never told later. Falling asleep also forgets
+what was waiting for the next moment, so a line said just before a mute is never told after it. "Hey Lamp" and a tap stay
+`pai-mind`'s, so the lamp still answers them asleep. A change cuts a step that started less than 1.5 s ago. Its request is dropped, its half answer
+goes nowhere, and the next moment holds everything since the last whole step. A step older than
+that finishes, and the change starts the next step at once, so a lively room can't cut every
+step before it lands. A step has 20 s to finish. At most 48 of each (events, lines, frames) wait
+between whole steps; older ones are let go and counted in the next moment.
+
+The journal says `pai-thought: its model answers (HTTP n)` or `pai-thought: its model can't be
+reached: why` at start. Then it gives one line per step:
+- `pai-thought: step <id>: <cause>, <n> actions, <ms> ms` when the step is published;
+- `refused: why` when the answer was no record;
+- `failed: why` when the call failed;
+- `cut by a new moment` when a change cut it.
+
+It never logs the moment or the answer's words.
+
+## The record
+
+The model answers each moment with nine short lines and the actions:
+
+```
+seeing: …
+listening: …
+people: …
+mood: …
+awareness: …
+thought: …
+habits: …
+action selection: …
+learning: …
+actions:
+- body: glance {"at": "face"}
+- light: warm
+```
+
+`record::parse` reads it (`crates/thought/src/record.rs`) into the contract's own types
+(`pai_msgs::StepAnswers`, `StepAction`). It allows small slips: any case, a bullet or number before
+a line, `action_selection` or `selection`, a missing answer, and `actions: none` or `actions: nothing`. Each answer is cut
+to the contract's 480 bytes on a character's edge. It refuses the whole record for an action kind
+not on the contract's list (body, light, skill, talk, task, note, intention; a `talk` is what to say,
+and the talker words it), args that are no object, an action with nothing to do, an action the
+contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
+checked by `ThoughtStep::check` before it goes out; one that fails is said as refused. A refused
+answer isn't kept in the history.
+
+A `note` written `- note: about them: <one fact>` (any case) goes out typed: `what` is the fact, and
+`args.about` is `"owner"` unless the model gave its own `about`, so `pai-memory` puts it on the owner's
+page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
+action with nothing to do. On any other kind the words stay as written.
+
+A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says it only once
+`pai-call` took that line as for the lamp:
+- the model may name it in the talk's args (`{"answers": "line-9"}`), and it must be a line this
+  moment told, or the record is refused;
+- with none named, a talk answers the line that started its step, or else the newest line the
+  moment told (a clock step after a failed one can tell a line again);
+- only a talk in a moment that told no line is the lamp's own and answers nobody.
+
+## The day so far
+
+When the history passes 24,000 characters, a second call writes the day so far from all but the
+newest 4 exchanges, starting from the previous summary. It's swapped in at a quiet moment, with no
+step running and no change waiting. A failed summary is asked again only once the history has
+grown by another exchange. After that, the opening is followed by "The day so far" and
+the 4 newest exchanges.
+
+## `thought/step`
+
+`pai-thought` alone writes `thought/step` (contract 0.33, `pai_msgs::ThoughtStep`), one message per
+step: `{id, at_us, cause: change|clock, cause_id?, answers: {seeing, listening, people, mood,
+awareness, thought, habits, selection, learning}, actions: [{kind, what, args, answers?}]}`. Its
+`id` is this start's mark (the boot's id, cut to 8 letters and digits, and the wall clock in
+milliseconds) and the step's number (`6b1d2c3a-1766500000000-3`), so ids stay unique across
+restarts, even before the clock is set. Its bus name is `thought`.
