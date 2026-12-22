@@ -4395,7 +4395,8 @@ fn a_dry_look_at_a_renamed_release_stops_before_its_product() {
     let parts = parts_files(&lamp);
     let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
     assert!(build.rollout_bps.is_some());
-    assert!(build.units.iter().any(|u| u.unit.starts_with("pai-")));
+    // Renamed, as `rollout::renamed` reads it: a part under its new name.
+    assert!(build.files.iter().any(|f| f.name.starts_with("pai-")));
     assert!(
         matches!(lamp.round(), Outcome::Climbs { .. }),
         "{:?}",
