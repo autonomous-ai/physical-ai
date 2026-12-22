@@ -134,7 +134,7 @@ v3 adds one kind of message and changes five that exist. Each message is created
 | The turn<br>`hearing/turn` | `voice/activity`, which cannot say "pausing" or "ended" | `pai-voice` | `pai-world`, `pai-expression` | It nods at your pause, looks away while it thinks, and stops talking when you cut in | 3 |
 | An impulse<br>`skills/impulses` | `skills/ask`, a single shout that can be lost | `pai-skills` | `pai-choice` | It starts things at a good moment, one at a time, and what it owes you is never lost | 4 and 5 |
 | A decision<br>`policy/decisions` | today's record of decisions, with the reason added | `pai-choice` | `pai-learn` | It can answer "why did it say that now?", and learning has something to learn from | 5 |
-| The heard line<br>`hearing/line` | `voice/heard` and `voice/line` | `pai-voice` | `pai-learn`, `pai-attention` | It knows which lines were meant for it, and what came after each thing it did | 6 |
+| The heard line<br>`hearing/line` | `voice/heard` and `voice/line` | `pai-voice` | `pai-thought`, `pai-learn`, `pai-attention`, `pai-memory` | It hears everything said in the room while it is awake, knows which lines were meant for it, and what came after each thing it did | 6 |
 
 ### When is a piece done?
 
