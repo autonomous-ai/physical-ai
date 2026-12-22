@@ -8945,7 +8945,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && !test_held
             && !(limits.presence && asked_now.held)
             // Kept still for someone (#7689): no shift at rest.
-            && !asked_now.quiet;
+            && !asked_now.quiet
+            // Nor as someone arrives: the gaze takes no sight while the head
+            // moves (`gaze::STILL_US`), so a shift under way would hold the
+            // turn to them past its second. It ends, as for a conversation
+            // beginning, and none begins in the arrival's moment (World on
+            // #12464: the turn 1.2 to 1.4 s late over a `settle`).
+            && !gaze
+                .as_ref()
+                .is_some_and(|gaze| gaze.arriving(now.as_micros().try_into().unwrap_or(u64::MAX)));
         if !quiet {
             idle_due = None;
             if idling {
