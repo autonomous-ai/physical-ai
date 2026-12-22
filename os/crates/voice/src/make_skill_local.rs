@@ -8327,6 +8327,8 @@ light = { dim = 1 }
             "room/presence",
             "\"when I sit down\"",
             "no other colour stands for a white",
+            // #10680 (Nova 22 Dec): "flash the light blue" is blue.
+            "\"the light\" is the lamp",
             "out = true turns it off",
             "never when it runs",
         ] {
