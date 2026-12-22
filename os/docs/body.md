@@ -1986,8 +1986,8 @@ between them:
   the lamp rises when it does, as before, and once it stands still the
   arrival's 1.5 s begin again from there: it turns to the person about 0.5 s
   later. Only within 10 s of the arrival (`gaze::OWED_US`: six sights, then a
-  rise of up to 6 s); after that, or once the arrival is ended (`quiet`,
-  `still`), nothing is owed. An arrival still raises nothing by itself (test
+  rise of up to 6 s); after that, once the arrival is ended (`quiet`,
+  `still`), or once presence says nobody is there, nothing is owed. An arrival still raises nothing by itself (test
   `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
