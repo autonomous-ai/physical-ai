@@ -637,6 +637,10 @@ fn say(
             cancelled.store(true, Ordering::SeqCst);
         });
     }
+    // A reminder due while someone talks waits for them to pause.
+    if asked["from"] == "schedule" {
+        wait_for_a_pause(bus, &cancelled);
+    }
     // A second line waits its turn (and is let go if it is cancelled waiting).
     let _turn = loop {
         match SPEAKING.try_lock() {
@@ -681,6 +685,31 @@ fn say(
         writeln!(stream, "{}", json!({"outcome": "spoken"}))?;
     }
     Ok(())
+}
+
+/// The longest a reminder waits for a pause, on the bus's clock: the real voice's own limit (`voice/src/reminders.rs`,
+/// `TALK_PAUSE_WAIT_US`).
+const PAUSE_WAIT_US: u64 = 3 * 60_000_000;
+
+/// Whether someone is talking, as `world/state` says now; no fresh view is nobody.
+fn someone_talks(bus: &Bus) -> bool {
+    bus.latest("world/state")
+        .ok()
+        .flatten()
+        .filter(|view| !view.expired)
+        .and_then(|view| view.parse::<Value>().ok())
+        .is_some_and(|view| view["someone_talking"] == true)
+}
+
+/// Waits until nobody talks, `cancelled`, or [`PAUSE_WAIT_US`] is over.
+fn wait_for_a_pause(bus: &Bus, cancelled: &AtomicBool) {
+    let began_us = bus.now().monotonic_us;
+    while someone_talks(bus)
+        && !cancelled.load(Ordering::SeqCst)
+        && bus.now().monotonic_us.saturating_sub(began_us) < PAUSE_WAIT_US
+    {
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// The program that completes a said reminder, a pai-sim of its own: `pai-sim reminder-said BUS`. Its own process because
@@ -1303,6 +1332,51 @@ mod tests {
         assert!(!state.due());
         clock.advance(Duration::from_millis(1)).unwrap();
         assert!(state.due(), "a second of the scene: said again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A reminder waits while the world view says someone talks: until they pause, it is cancelled, or three minutes of the
+    /// bus's clock are over. With no view it doesn't wait.
+    #[test]
+    fn a_reminder_waits_for_a_pause_and_no_longer_than_three_minutes() {
+        let dir = crate::test_root().join(format!("lsw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let now_us = Arc::new(std::sync::atomic::AtomicU64::new(1_000_000));
+        let clock = Arc::clone(&now_us);
+        let bus = Bus::new(dir.join("bus"))
+            .unwrap()
+            .clocks(|| 1_766_000_000_000, move || clock.load(Ordering::SeqCst));
+        let go = AtomicBool::new(false);
+        wait_for_a_pause(&bus, &go);
+        let mut world = bus
+            .publisher("world/state", pai_bus::Kind::Latest, "world")
+            .unwrap();
+        let mut talking = |talks: bool| {
+            world
+                .publish_json(
+                    now_us.load(Ordering::SeqCst),
+                    &json!({"someone_talking": talks}),
+                )
+                .unwrap();
+        };
+        talking(false);
+        wait_for_a_pause(&bus, &go);
+        talking(true);
+        let ends_after = |end: &mut dyn FnMut()| {
+            thread::scope(|scope| {
+                let waits = scope.spawn(|| wait_for_a_pause(&bus, &go));
+                thread::sleep(Duration::from_millis(100));
+                assert!(!waits.is_finished(), "it waits while they talk");
+                end();
+                waits.join().unwrap();
+            });
+        };
+        ends_after(&mut || talking(false));
+        talking(true);
+        ends_after(&mut || {
+            now_us.fetch_add(PAUSE_WAIT_US, Ordering::SeqCst);
+        });
+        ends_after(&mut || go.store(true, Ordering::SeqCst));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
