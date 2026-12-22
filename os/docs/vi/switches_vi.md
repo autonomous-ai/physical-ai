@@ -435,13 +435,8 @@ lời nhắc và định nghĩa công cụ (các tham số ngày và khoảng ng
   `PAI_MEMORY_HITS_TOLD`, và chốt chặn người hỏi không xác định của #4196
   giữ nguyên chỉ với công tắc đó.
 - `PAI_MEMORY_LOOKUP_FOCUS`: bỏ các quy tắc theo từ của nó. Lần tìm dòng đã
-  kể không còn bỏ từ nhắc lại hay từ chỉ thời gian khỏi câu nghe được; chỉ
-  lời gọi đèn ở đầu câu là không được hỏi (#10672:
-  `second_provider::past_the_name_heard_as`, cách đọc mà câu hỏi theo nghĩa
-  dùng; mọi câu trong ngày đều mở bằng «Hey Lamp», và từ của lời gọi cùng
-  «Hey», «Lamp» viết hoa, mà trí nhớ đọc là tên, khớp với tất cả các câu đó
-  và lấp đầy lần tìm; lời gọi không có dấu phẩy hay dấu chấm ngay sau,
-  «Hey Lamp what …» hay «Lamp ơi, …», vẫn được hỏi nguyên câu), không cụm thời gian nào («yesterday», «last night», «last week»)
+  kể không còn bỏ từ gọi, từ nhắc lại hay từ chỉ thời gian khỏi câu nghe
+  được, không cụm thời gian nào («yesterday», «last night», «last week»)
   thành khoảng ngày của lần tìm, và câu hỏi về hôm nay không còn tìm thêm
   «tomorrow» hay đọc «tomorrow» nói hôm trước thành tối nay. Những gì sản
   phẩm đã chạy cùng nó vẫn giữ, không cần công tắc: `alias` ở mọi lần recall
@@ -783,8 +778,8 @@ pai-voice của sản phẩm có đặt; của voice, chỉ truyền cho worker 
 có tác dụng cùng `PAI_MEMORY_HITS_MEANING`: lần tìm gộp của chính người đó
 trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở đầu, làm
 `"meaning_query"`, và pai-memory hỏi tìm theo nghĩa bằng câu đó thay cho
-`query` (từ #10672 là cùng câu đó, bỏ tên đèn ở đầu; với `recall_v2` trí nhớ bỏ các từ
-thông dụng của nó; từ #10529 nhóm 4 không còn chọn từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
+`query`. Từ #10672 `query` của lần tìm gộp đó là cùng câu ấy, không đọc lại từ lần thứ hai: mọi câu trong ngày đều mở bằng «Hey Lamp», và từ của lời gọi cùng «Hey», «Lamp» viết hoa, mà trí nhớ đọc là tên, khớp với tất cả các câu đó và lấp đầy danh sách theo từ và theo tên. Lần tìm của căn phòng, không bao giờ gộp, và lần tìm khi tắt công tắc vẫn hỏi cả câu nghe được như nó là (với `recall_v2` trí nhớ bỏ các từ
+thông dụng của nó; từ #10529 nhóm 4 không còn chọn từ trọng tâm); danh sách theo từ và theo tên đọc
 `query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng lần tìm. Trí nhớ từ chối
 trường này thì được hỏi lại không có nó (`remember::send_with_stem`). Lần tìm của
 căn phòng không bao giờ được gộp, nên không
