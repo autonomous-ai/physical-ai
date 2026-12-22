@@ -946,15 +946,30 @@ pub fn make_clock_at(
     dir: &Path,
     at: Option<(u16, &pai_local_time::LocalTime)>,
 ) -> io::Result<Clock> {
+    make_clock_when(dir, |now_ms| match at {
+        Some((minute, zone)) => wall_at(now_ms, minute, zone),
+        None => now_ms,
+    })
+}
+
+/// `pai-sim scene-clock DIR --at-last HH:MM`: as [`make_clock_at`], at the
+/// last time that hour came ([`wall_at_last`]), for a scene that sets a
+/// reminder.
+pub fn make_clock_at_last(
+    dir: &Path,
+    minute: u16,
+    zone: &pai_local_time::LocalTime,
+) -> io::Result<Clock> {
+    make_clock_when(dir, |now_ms| wall_at_last(now_ms, minute, zone))
+}
+
+/// The scene clock in `dir`, its wall time as `wall` puts it from the real one.
+fn make_clock_when(dir: &Path, wall: impl FnOnce(u64) -> u64) -> io::Result<Clock> {
     fs::create_dir_all(dir)?;
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |now| now.as_millis() as u64);
-    let wall_ms = match at {
-        Some((minute, zone)) => wall_at(now_ms, minute, zone),
-        None => now_ms,
-    };
-    Clock::create(&clock_path(dir), pai_ipc::monotonic_us(), wall_ms)
+    Clock::create(&clock_path(dir), pai_ipc::monotonic_us(), wall(now_ms))
 }
 
 /// `HH:MM` as a minute of the day (0 to 1439), or `None`.
@@ -982,6 +997,20 @@ pub fn wall_at(now_ms: u64, minute: u16, zone: &pai_local_time::LocalTime) -> u6
     let mut at = goal - (local(now) - now);
     at = goal - (local(at) - at);
     at.max(0) as u64
+}
+
+/// The last time `minute` of the day came in `zone`: today's
+/// ([`wall_at`]), or yesterday's while today's has not come. For a scene
+/// that sets a reminder: `pai-schedule` stamps `schedule/due` in real time
+/// and names no clock, so a reader on the scene's wall judges it by that
+/// wall, and with the scene ahead of the real time takes it for hours old
+/// and drops it.
+pub fn wall_at_last(now_ms: u64, minute: u16, zone: &pai_local_time::LocalTime) -> u64 {
+    let today = wall_at(now_ms, minute, zone);
+    if today <= now_ms {
+        return today;
+    }
+    wall_at(wall_at(now_ms, 0, zone).saturating_sub(1), minute, zone)
 }
 
 /// Whether the scene sets a reminder (`remind`): it asks the schedule as the voice does.
@@ -1508,6 +1537,29 @@ mod tests {
         ] {
             assert_eq!(minute_of_day(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn an_hour_that_has_not_come_today_was_last_yesterdays() {
+        // 03:15 on 20 Dec in Vietnam: 10:00 last came on the 19th (03:00 UTC), 02:00 today.
+        let vietnam = pai_local_time::LocalTime::Offset(420);
+        let early = 1_797_711_300_000;
+        assert_eq!(wall_at_last(early, 600, &vietnam), 1_797_649_200_000);
+        assert_eq!(wall_at_last(early, 120, &vietnam), 1_797_706_800_000);
+        assert_eq!(
+            wall_at_last(early, 120, &vietnam),
+            wall_at(early, 120, &vietnam)
+        );
+        for minute in [0, 90, 195, 196, 600, 1_439] {
+            let at = wall_at_last(early, minute, &vietnam);
+            assert!(at <= early && early - at < 86_400_000, "{minute}");
+            assert_eq!(vietnam.minute_of_day(at), minute);
+        }
+        // The day after New York's 23-hour one (8 Mar 2026), at 00:30: 10:00 last came on that day.
+        let new_york = pai_local_time::LocalTime::zone("America/New_York").unwrap();
+        let after = 1_773_030_600_000;
+        assert_eq!(new_york.minute_of_day(after), 30);
+        assert_eq!(wall_at_last(after, 600, &new_york), 1_772_978_400_000);
     }
 
     #[test]
