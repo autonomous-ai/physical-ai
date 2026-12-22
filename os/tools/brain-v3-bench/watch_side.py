@@ -52,9 +52,25 @@ def closed_word(kind, what):
     return w if w in CLOSED.get(kind, ()) else None
 
 
-def count(steps, outcomes, moods, journal, seconds):
+def asleep_share(moods, end):
+    """The share of time asleep, by time, not by message: `mood/state` may be said only when it
+    changes. Each state holds until the next, and the last until `end`. None with no state seen."""
+    seen = [(t, bool(m.get("asleep"))) for t, m in moods if isinstance(m, dict) and "asleep" in m]
+    if not seen:
+        return None
+    seen.sort(key=lambda x: x[0])
+    marks = [t for t, _ in seen[1:]] + [max(end, seen[-1][0])]
+    total = marks[-1] - seen[0][0]
+    if total <= 0:
+        return 1.0 if seen[-1][1] else 0.0
+    asleep = sum(b - t for (t, a), b in zip(seen, marks) if a)
+    return round(asleep / total, 2)
+
+
+def count(steps, outcomes, moods, journal, seconds, end=None):
     """The window's numbers. steps: [(t, payload)]; outcomes: [(t, payload)]; moods: [(t, payload)];
-    journal: pai-thought's lines; seconds: the window's length."""
+    journal: pai-thought's lines; seconds: the window's length; end: when the window ended, on the
+    same clock as the times (default: the last time seen)."""
     hours, minutes = seconds / 3600.0, seconds / 60.0
     out = {"seconds": seconds, "steps": len(steps)}
     causes = {}
@@ -91,8 +107,9 @@ def count(steps, outcomes, moods, journal, seconds):
         k = "%s:%s" % (o.get("who") or "?", o.get("outcome") or "?")
         done[k] = done.get(k, 0) + 1
     out["outcomes"] = dict(sorted(done.items()))
-    asleep = [bool(m.get("asleep")) for _, m in moods if isinstance(m, dict) and "asleep" in m]
-    out["asleep_share"] = round(sum(asleep) / len(asleep), 2) if asleep else None
+    if end is None:
+        end = max([t for t, _ in moods] or [0])
+    out["asleep_share"] = asleep_share(moods, end)
     took = [int(m.group(4)) for line in journal if (m := STEP.search(line))]
     out["step_ms"] = {"n": len(took), "p50": int(statistics.median(took)) if took else None,
                       "p90": int(sorted(took)[int(0.9 * (len(took) - 1))]) if took else None,
@@ -168,7 +185,7 @@ def main(argv):
         th.join()
     journal = subprocess.run(["journalctl", "-u", "pai-thought", "--since", "@%d" % start, "--until", "@%d" % (start + seconds + 5),
                               "--no-pager", "-o", "cat"], capture_output=True, text=True).stdout.splitlines()
-    out = count(got["thought/step"], got["robot/outcome"], got["mood/state"], journal, seconds)
+    out = count(got["thought/step"], got["robot/outcome"], got["mood/state"], journal, seconds, end=time.time())
     out["start_unix"] = start
     print(json.dumps(out))
     return 0

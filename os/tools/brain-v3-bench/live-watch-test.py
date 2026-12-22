@@ -62,7 +62,7 @@ class Counts(unittest.TestCase):
         outcomes = [(11, {"who": "body", "outcome": "did"}), (26, {"who": "light", "outcome": "did"}),
                     (27, {"who": "light", "outcome": "refused"})]
         moods = [(0, {"asleep": True}), (30, {"asleep": False}), (60, {"asleep": False}), (90, {"asleep": False})]
-        w = side.count(steps, outcomes, moods, JOURNAL, 1800)
+        w = side.count(steps, outcomes, moods, JOURNAL, 1800, end=120)
         self.assertEqual(w["steps"], 4)
         self.assertEqual(w["steps_per_min"], {"change": round(2 / 30, 2), "clock": round(2 / 30, 2)})
         self.assertEqual(w["acts_per_hour"], {"body": 2.0, "light": 2.0, "note": 2.0, "talk": 4.0})
@@ -70,9 +70,17 @@ class Counts(unittest.TestCase):
         self.assertEqual(w["talks_per_hour"], {"answering": 2.0, "own": 2.0})
         self.assertEqual((w["rests"], w["rest_share"]), (1, 0.25))
         self.assertEqual(w["outcomes"], {"body:did": 1, "light:did": 1, "light:refused": 1})
-        self.assertEqual(w["asleep_share"], 0.25)
+        self.assertEqual(w["asleep_share"], 0.25)  # asleep 0-30 s of 0-120 s
         self.assertEqual(w["step_ms"], {"n": 3, "p50": 2400, "p90": 2400, "max": 3100})
         self.assertEqual((w["refused"], w["failed"], w["cut"], w["not_published"]), (1, 1, 1, 1))
+
+    def test_asleep_is_weighed_by_time_not_messages(self):
+        # Said only on change: asleep from 0 to 600 s, then awake to the end at 1800 s.
+        self.assertEqual(side.asleep_share([(0, {"asleep": True}), (600, {"asleep": False})], 1800), 0.33)
+        # Said every second while awake, once while asleep: still a third asleep.
+        many = [(0, {"asleep": True})] + [(t, {"asleep": False}) for t in range(600, 1800)]
+        self.assertEqual(side.asleep_share(many, 1800), 0.33)
+        self.assertIsNone(side.asleep_share([], 1800))
 
     def test_no_free_words_come_out(self):
         steps = [(0, step("change", act("note", SECRET), act("talk", SECRET), act("body", SECRET)))]

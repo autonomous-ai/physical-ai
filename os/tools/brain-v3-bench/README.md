@@ -375,7 +375,7 @@ Item 3 of the PM's 03:05 on #11876: the stream on the main test lamp after each 
 - **Read:** each window runs `watch_side.py` on the lamp as root, with the code sent on stdin and nothing written on the lamp. It taps `thought/step`, `robot/outcome` and `mood/state` with `pai-bus tap` for the window, then reads `pai-thought`'s journal for the same time.
 - **The lock:** it takes none, and it plays nothing. It only reads, and joining.md says "Reads need no ask", so it never blocks a test that holds the lock.
 - **Each window's post:**
-  - steps a minute by cause (`change`, `clock`), and how long the lamp was asleep (`mood/state`);
+  - steps a minute by cause (`change`, `clock`), and the share of the window the lamp was asleep, by time: each `mood/state` holds until the next, since it may be said only on a change;
   - acts an hour by kind, and the body's and light's words (nod, glance, warm...);
   - talks an hour, answering a line or the lamp's own, and the steps that rest (no action);
   - a step's whole time from `pai-thought`'s journal (median, 90th percentile, longest), with refusals, failures, cuts and steps not published;
