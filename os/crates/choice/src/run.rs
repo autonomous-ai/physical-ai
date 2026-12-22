@@ -288,7 +288,13 @@ pub fn run_on(
         }
         while let Ok(Some(message)) = outcomes.recv(Duration::ZERO) {
             if let Ok(outcome) = serde_json::from_slice::<RobotOutcome>(&message.payload) {
-                steps.outcome(&outcome.ask);
+                let passed = steps.outcome(&outcome.ask, &outcome.outcome);
+                if passed > 0 {
+                    note(format!(
+                        "thought/step {}: the move went {:?}, the {passed} after it passed over",
+                        outcome.ask, outcome.outcome
+                    ));
+                }
                 choice.outcome(now, &outcome);
             }
         }
@@ -328,7 +334,7 @@ pub fn run_on(
                 Answer::Act { id, accepted, why } => {
                     if !accepted {
                         note(format!("thought/step {id}: refused ({why})"));
-                        steps.outcome(&id);
+                        steps.outcome(&id, &pai_msgs::Went::Dropped);
                     }
                 }
             }
@@ -403,7 +409,7 @@ pub fn run_on(
                     } => {
                         // An event the ring arbitrates: the newest light
                         // stands, so the light is free once it is sent.
-                        steps.outcome(&id);
+                        steps.outcome(&id, &pai_msgs::Went::Did);
                         if let Err(error) =
                             light_request(&id, &cause, light, back).and_then(|request| {
                                 lights.publish_json(pai_ipc::monotonic_us(), &request)
@@ -415,7 +421,7 @@ pub fn run_on(
                     crate::steps::Ask::Task { id, .. } => {
                         // Not yet carried here: a task is prepared and
                         // confirmed with `pai-tasks` first, agreed on #11876.
-                        steps.outcome(&id);
+                        steps.outcome(&id, &pai_msgs::Went::Did);
                         note(format!("thought/step {id}: a task, not carried yet"));
                     }
                     ask => {

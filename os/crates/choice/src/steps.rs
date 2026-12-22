@@ -29,7 +29,7 @@
 //! `gate/senses` is shut. The world view's holds and a person's kept rules
 //! hold them as they hold the lamp's own impulses. This module only decides:
 //! the bus is [`crate::run`]'s.
-use pai_msgs::{ActFor, ActionKind, GateHold, Output, StepAction, ThoughtStep};
+use pai_msgs::{ActFor, ActionKind, GateHold, Output, StepAction, ThoughtStep, Went};
 use serde_json::{Map, Value};
 
 /// How long an act holds its output with no outcome: its claim's length. An
@@ -189,9 +189,24 @@ impl Steps {
         Self::default()
     }
 
-    /// An act ended (`robot/outcome` names its ask): its output is free.
-    pub fn outcome(&mut self, ask: &str) {
+    /// An act ended (`robot/outcome` names its ask, and how it `went`): its
+    /// output is free. A move that didn't end done (a person's stop cut it,
+    /// its holder dropped it, it failed) ends its step's plan: the moves
+    /// still waiting after it are passed over, so the lamp never carries on
+    /// with a lean's look after being told to stop. Returns how many.
+    pub fn outcome(&mut self, ask: &str, went: &Went) -> usize {
+        let moved = self
+            .under_way
+            .iter()
+            .any(|(output, id, _)| *output == Output::Move && id == ask);
         self.under_way.retain(|(_, id, _)| id != ask);
+        if !moved || matches!(went, Went::Did) {
+            return 0;
+        }
+        self.follow_at = None;
+        let passed = self.following.len();
+        self.following.clear();
+        passed
     }
 
     /// The next move of the moving step, if one is due at `now_us`: the head
@@ -595,7 +610,7 @@ mod tests {
         );
         assert_eq!(passed(&second), vec![("body", "busy")]);
         assert_eq!(asked(&second).len(), 1, "the light isn't held by the head");
-        steps.outcome("s1-0");
+        steps.outcome("s1-0", &Went::Did);
         let third = steps.step(
             &step("s3", json!([{"kind": "body", "what": "look_left"}])),
             &open(),
@@ -619,21 +634,17 @@ mod tests {
     /// a hold that comes meanwhile passes what waits over.
     #[test]
     fn a_steps_moves_follow_one_another() {
-        let mut steps = Steps::new();
-        let taken = steps.step(
-            &step(
-                "s1",
-                json!([
-                    {"kind": "body", "what": "lean"},
-                    {"kind": "light", "what": "warm"},
-                    {"kind": "body", "what": "look"},
-                    {"kind": "body", "what": "nod"},
-                ]),
-            ),
-            &open(),
-            &no,
-            0,
+        let lean_then_look = step(
+            "s1",
+            json!([
+                {"kind": "body", "what": "lean"},
+                {"kind": "light", "what": "warm"},
+                {"kind": "body", "what": "look"},
+                {"kind": "body", "what": "nod"},
+            ]),
         );
+        let mut steps = Steps::new();
+        let taken = steps.step(&lean_then_look, &open(), &no, 0);
         assert!(matches!(asked(&taken)[0], Ask::Move { name, .. } if name == "lean"));
         let follows = taken
             .iter()
@@ -643,7 +654,7 @@ mod tests {
         assert!(passed(&taken).is_empty());
         // Nothing while the lean plays.
         assert_eq!(steps.due(&open(), 1_000_000), None);
-        steps.outcome("s1-0");
+        steps.outcome("s1-0", &Went::Did);
         // A beat after it ended, the look; then, after its own, the nod.
         assert_eq!(steps.due(&open(), 2_800_000), None);
         assert_eq!(steps.due(&open(), 2_800_000 + PAUSES_US[0] - 1), None);
@@ -652,14 +663,28 @@ mod tests {
             matches!(&look, Ask::Move { name, id, cause } if name == "look_at_face" && id == "s1-2" && cause == "s1")
         );
         assert_eq!(steps.due(&open(), 3_500_000), None, "the head is busy");
-        steps.outcome("s1-2");
+        steps.outcome("s1-2", &Went::Did);
         assert_eq!(steps.due(&open(), 4_000_000), None);
         assert_eq!(steps.due(&open(), 4_000_000 + PAUSES_US[1] - 1), None);
         let nod = steps.due(&open(), 4_000_000 + PAUSES_US[1]).unwrap();
         assert!(matches!(&nod, Ask::Move { name, .. } if name == "nod"));
         assert_ne!(PAUSES_US[0], PAUSES_US[1]);
-        steps.outcome("s1-3");
+        steps.outcome("s1-3", &Went::Did);
         assert_eq!(steps.due(&open(), 9_000_000), None, "nothing more waits");
+
+        // A person's stop cuts the lean, or its holder drops it: the look
+        // and the nod are passed over, never played after the stop.
+        for went in [Went::Cut, Went::Dropped, Went::Failed] {
+            let mut steps = Steps::new();
+            steps.step(&lean_then_look, &open(), &no, 0);
+            assert_eq!(steps.outcome("s1-0", &went), 2, "{went:?}");
+            assert_eq!(steps.due(&open(), 2_000_000), None, "{went:?}");
+            assert_eq!(steps.due(&open(), 9_000_000), None, "{went:?}");
+        }
+        // An act that isn't the moving one (the light) passes nothing over.
+        let mut steps = Steps::new();
+        steps.step(&lean_then_look, &open(), &no, 0);
+        assert_eq!(steps.outcome("s1-1", &Went::Cut), 0);
 
         // A newer step with moves replaces what waits; one without keeps it.
         let mut steps = Steps::new();
@@ -678,7 +703,7 @@ mod tests {
             &no,
             500_000,
         );
-        steps.outcome("s1-0");
+        steps.outcome("s1-0", &Went::Did);
         steps.due(&open(), 2_000_000);
         assert!(
             steps.due(&open(), 3_000_000).is_some(),
@@ -705,7 +730,7 @@ mod tests {
             vec![("body", "busy")],
             "another step's move is busy"
         );
-        steps.outcome("s1-0");
+        steps.outcome("s1-0", &Went::Did);
         steps.due(&open(), 2_000_000);
         assert_eq!(steps.due(&open(), 3_000_000), None, "replaced");
 
@@ -720,7 +745,7 @@ mod tests {
             &no,
             0,
         );
-        steps.outcome("s1-0");
+        steps.outcome("s1-0", &Went::Did);
         steps.due(&open(), 2_000_000);
         assert_eq!(steps.due(&holding(&["move"]), 3_000_000), None);
         assert_eq!(steps.due(&open(), 4_000_000), None);
@@ -736,7 +761,7 @@ mod tests {
             &no,
             0,
         );
-        steps.outcome("s1-0");
+        steps.outcome("s1-0", &Went::Did);
         let ruled = Gate {
             rule_holds_own: true,
             ..open()
@@ -1036,7 +1061,7 @@ mod tests {
             );
             match asked(&taken).first() {
                 Some(Ask::Light { light, back, .. }) => {
-                    steps.outcome(&format!("l{n}-0"));
+                    steps.outcome(&format!("l{n}-0"), &Went::Did);
                     Some((light["colour"].clone(), light["level"].clone(), *back))
                 }
                 _ => None,
