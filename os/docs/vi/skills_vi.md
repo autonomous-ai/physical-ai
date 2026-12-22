@@ -6215,7 +6215,9 @@ bằng lời nói:
   `~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-4ace-live-1221-170416`): `asks` liệt kê các cụm từ khởi động nó, nên kỹ năng có
   `asks` mà không có trigger làm đúng "when I say ..." và cụm từ phải đúng
   lời người dùng ("study time" cho "study hour" là không đúng yêu cầu); màu
-  của bước đèn phải đúng màu người dùng nêu, hoặc mã của nó, và không màu
+  của bước đèn phải đúng màu người dùng nêu ("the light" là chiếc đèn, không
+  bao giờ là một phần tên màu: ngày 22/12 trên Nova "flash the light blue"
+  bị đọc thành màu light blue và lần tạo bị từ chối hai lần), hoặc mã của nó, và không màu
   nào khác thay cho một màu trắng, và ghi chú `# written "..."` cạnh một
   màu là tên mà bên tạo đã viết; trigger `room/presence`
   hay `humans/faces/tracked` chạy khi có người ở bàn ("when I sit down");

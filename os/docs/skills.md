@@ -10555,7 +10555,9 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   `~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-4ace-live-1221-170416`): `asks` lists phrases that start it, so a skill with `asks`
   and no trigger does "when I say ..." and its phrase must be the person's
   own words ("study time" for "study hour" is not what was asked); a light
-  step's colour must be the one named, or a code for it, and no other
+  step's colour must be the one named ("the light" is the lamp, never part
+  of a colour's name: on Nova 22 Dec "flash the light blue" was read as
+  light blue and its make refused twice), or a code for it, and no other
   colour stands for a white, and a `# written "..."` note beside a colour
   is the name the maker wrote; a `room/presence` or
   `humans/faces/tracked` trigger runs when someone is at the desk ("when I
