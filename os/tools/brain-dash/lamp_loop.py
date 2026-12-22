@@ -499,6 +499,11 @@ STAMP = struct.Struct("qq").unpack_from
 CRED = struct.Struct("iII").unpack_from
 VOICE = ("resting", "listening", "thinking", "speaking")
 ACTORS = ("voice", "body", "light", "actions", "skills", "tasks")
+# world/events' kinds (pai_msgs::WorldEventKind)
+WORLD_EVENTS = ("arrived", "left", "paused", "touch", "outcome", "hand_on", "hand_off", "face_came", "face_gone",
+                "known", "facing", "facing_away", "near", "moved_back", "talking", "talking_over", "conversation",
+                "conversation_over", "room_quiet", "room_busy", "air", "task_began", "task_ended", "muted", "unmuted",
+                "slide_shut", "slide_open", "quiet_hours", "quiet_hours_over", "health")
 OPENINGS = ("away", "busy", "settled", "arrived", "paused", "to_me")
 
 
@@ -584,7 +589,8 @@ FIELDS = {
                     "tasks_running": _number(0, 65535, True), "privacy": _enum("open", "closed", "unknown"),
                     "muted": _boolean, "quiet_hours": _boolean, "room": _enum("unknown", "quiet", "busy"),
                     # Brain v3's world view (contract: "No words")
-                    "open": _enum(*OPENINGS),
+                    "here": _obj({"someone": _boolean, "since_us": _us}),
+                    "turn": _obj({"state": _enum("speaking", "pausing", "ended", "resumed"), "since_us": _us}),
                     "people": _list(4, _obj({"known": _boolean, "near": _boolean, "facing": _boolean,
                                              "speaking": _boolean, "here_s": _number(0, 10 ** 7, True)})),
                     "self": _obj({"posture": _obj({"stand": _enum("folded", "rising", "standing", "folding"),
@@ -605,7 +611,7 @@ FIELDS = {
                       "acts": _list(8, _obj({"actor": _enum(*ACTORS), "verb": _name, "setting": _code})),
                       "said": _boolean, "quiet": _code},
     "robot/outcome": OUTCOME,
-    "world/events": {"kind": _enum("arrived", "left", "paused", "touch", "outcome"), "at_us": _us, "ref": _id},
+    "world/events": {"kind": _enum(*WORLD_EVENTS), "at_us": _us, "ref": _id},
     "learn/notes": {"after": _id, "what": _enum("repeated", "corrected", "cut_in", "left", "thanked", "went_on"),
                     "within_ms": _number(0, 10 ** 8, True)},
 }

@@ -1,14 +1,16 @@
 //! pai-world (#9154, the core loop #9152, `docs/world.md`): the senses,
-//! merged into one snapshot of the moment, `world/state`. It decides nothing
-//! and moves nothing. Every input is read for counts, times and states only:
+//! merged into one snapshot of the moment, `world/state`, and each change in
+//! it, `world/events`. It decides nothing and moves nothing. Every input is read for counts, times and states only:
 //! a heard or said line's words are never kept, and no name, face id or
 //! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
+mod changes;
 pub mod contract;
 pub mod outcome;
 pub mod read;
 pub mod replay;
 mod view;
 
+pub use changes::{GONE_US, HELD_US, SLOW_US};
 pub use view::{
     AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE,
     TOUCH_US, ViewCadence, same_view,

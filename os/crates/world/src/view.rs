@@ -1,22 +1,25 @@
 //! Brain v3's world view (`docs/brain-v3-contract.md`, `world/state` and
 //! `world/events`): today's snapshot, and the lamp itself (its posture, what
-//! it is doing and how its last acts went), the newest touch, the air, and
-//! whether the person is open to a word. Each added part is left out while it
-//! is not known.
+//! it is doing and how its last acts went), the newest touch, the air, whether
+//! someone is here and where their line is. Each added part is left out while
+//! it is not known. Facts only: whether now is a good moment for anything is
+//! not said here.
+use crate::changes::Changes;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, MoodSeen, Opening,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, MoodSeen,
     RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
-    WorldFocus, WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldView, to_code,
+    WorldFocus, WorldHere, WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldTurn, WorldView,
+    to_code,
 };
 use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, ConsentState, DoingNow, Faces, Health, HumanDoingNow, Level,
-    SpeakingState, TalkingTo, TouchEvent, Voice, WorldDoing, WorldState, consent,
+    SpeakingState, TouchEvent, Voice, WorldDoing, WorldState, consent,
 };
 use std::collections::VecDeque;
 
-/// Someone who came this recently has `arrived`; then they are `settled`.
+/// Someone who comes again this soon after an arrival is the same arrival.
 pub const ARRIVED_US: u64 = 10_000_000;
 /// A touch is told this long after it.
 pub const TOUCH_US: u64 = 60_000_000;
@@ -68,11 +71,13 @@ pub(crate) struct Grown {
     touch: Option<(u64, pai_msgs::TouchGesture)>,
     air: Option<(u64, AirState)>,
     /// The newest turn, and when it was said.
-    turn: Option<(u64, TurnState)>,
-    /// Whether someone was at the lamp, by the newest presence.
-    someone: Option<bool>,
+    turn: Option<(u64, WorldTurn)>,
+    /// Whether someone was at the lamp, by the newest presence, and since
+    /// when it has said so.
+    here: Option<WorldHere>,
     arrived_at: Option<u64>,
     events: Vec<WorldEvent>,
+    changes: Changes,
     /// The faces in view, and when the eyes said them.
     faces: Option<(u64, Vec<FaceSeen>)>,
     /// Each face's passing id, the track it is kept as, and since when it
@@ -167,10 +172,18 @@ impl Grown {
     /// Whether someone is at the lamp, as presence says it now: a change
     /// is an arrival or a leaving. The first reading is neither.
     pub(crate) fn presence(&mut self, someone: bool, at_us: u64) {
-        match self.someone.replace(someone) {
-            Some(false) if someone => self.arrived(at_us),
-            Some(true) if !someone => self.event(WorldEventKind::Left, at_us, None),
-            _ => {}
+        let was = self.here.map(|here| here.someone);
+        if was == Some(someone) {
+            return;
+        }
+        self.here = Some(WorldHere {
+            someone,
+            since_us: at_us,
+        });
+        match was {
+            Some(false) => self.arrived(at_us),
+            Some(true) => self.event(WorldEventKind::Left, at_us, None),
+            None => {}
         }
     }
 
@@ -300,8 +313,8 @@ impl World {
     }
 
     /// `humans/doing_now` (contract 0.5, #10529): taken only while the
-    /// seen-activity yes holds. It sets `open` and `world/doing`, and no
-    /// field of `world/state` carries its kind.
+    /// seen-activity yes holds. It sets `world/doing` alone: nothing in
+    /// `world/state` or `world/events` comes of it.
     pub fn doing_now(&mut self, doing: &HumanDoingNow, at_us: u64) {
         if !self.seen_activity(at_us) || !(0.0..=1.0).contains(&doing.confidence) {
             self.drop_doing();
@@ -385,8 +398,14 @@ impl World {
 
     /// `hearing/turn`: a pause begun is news.
     pub fn hearing_turn(&mut self, turn: &HearingTurn, at_us: u64) {
-        let was = self.grown.turn.map(|(_, state)| state);
-        self.grown.turn = Some((at_us, turn.state));
+        let was = self.grown.turn.map(|(_, was)| was.state);
+        self.grown.turn = Some((
+            at_us,
+            WorldTurn {
+                state: turn.state,
+                since_us: turn.since_us,
+            },
+        ));
         if turn.state == TurnState::Pausing && was != Some(TurnState::Pausing) {
             self.grown.event(WorldEventKind::Paused, at_us, None);
         }
@@ -428,7 +447,8 @@ impl World {
         std::mem::take(&mut self.grown.events)
     }
 
-    /// The moment with Brain v3's parts, as of `now_us`.
+    /// The moment with Brain v3's parts, as of `now_us`. What changed in it
+    /// since the last one waits in [`World::take_events`].
     pub fn view(&mut self, now_us: u64, quiet_hours: bool) -> WorldView {
         let state = self.snapshot(now_us, quiet_hours);
         self.grown.outcomes.tick(now_us);
@@ -460,14 +480,16 @@ impl World {
                 feel: air.feel,
                 co2_ppm: air.co2_ppm,
             });
-        let paused = grown.turn.is_some_and(|(at, state)| {
-            state == TurnState::Pausing && fresh(at, crate::contract::TURN_US)
+        let turn = grown
+            .turn
+            .filter(|(at, turn)| {
+                turn.state != TurnState::Ended && fresh(*at, crate::contract::TURN_US)
+            })
+            .map(|(_, turn)| turn);
+        let here = grown.here.filter(|_| {
+            self.presence
+                .is_some_and(|(at, _)| fresh(at, crate::PRESENCE_US))
         });
-        // What the person is doing sets only this: on a call is busy.
-        let on_a_call = self
-            .doing_now_held(now_us)
-            .is_some_and(|(kind, _, _)| kind == DoingNow::OnACall);
-        let open = self.open(&state, paused, on_a_call, now_us);
         let people = self.people(&state, now_us);
         let waiting = self.waiting(now_us);
         let grown = &self.grown;
@@ -524,10 +546,11 @@ impl World {
                     why: focus.why?,
                 })
             });
-        WorldView {
+        let view = WorldView {
             state,
             people,
-            open,
+            here,
+            turn,
             lamp: Some(WorldSelf {
                 doing: grown.outcomes.doing(),
                 last: grown.last.iter().cloned().collect(),
@@ -542,7 +565,11 @@ impl World {
             air,
             hold,
             focus,
+        };
+        for (kind, about) in self.grown.changes.take(&view, now_us) {
+            self.grown.event(kind, now_us, about);
         }
+        view
     }
 
     /// The people in view, nearest first, at most four. The recognition
@@ -625,49 +652,14 @@ impl World {
         waiting.truncate(WorldSelf::LIST_MOST);
         waiting
     }
-
-    /// Whether the person is open to a word, from presence and the turn.
-    /// Not known with no presence, nobody in view and nobody heard.
-    fn open(
-        &self,
-        state: &WorldState,
-        paused: bool,
-        on_a_call: bool,
-        now_us: u64,
-    ) -> Option<Opening> {
-        let presence = self
-            .presence
-            .filter(|(at, _)| now_us.saturating_sub(*at) <= crate::PRESENCE_US)
-            .map(|(_, nobody_since)| nobody_since.is_none());
-        let here = state.people_in_view > 0 || presence == Some(true) || state.someone_talking;
-        if paused {
-            return Some(Opening::Paused);
-        }
-        if state.conversation_open || state.talking_to == TalkingTo::Lamp {
-            return Some(Opening::ToMe);
-        }
-        if !here {
-            return presence.map(|_| Opening::Away);
-        }
-        if state.talking_to == TalkingTo::EachOther || state.someone_talking || on_a_call {
-            return Some(Opening::Busy);
-        }
-        if self
-            .grown
-            .arrived_at
-            .is_some_and(|at| now_us.saturating_sub(at) <= ARRIVED_US)
-        {
-            return Some(Opening::Arrived);
-        }
-        Some(Opening::Settled)
-    }
 }
 
 /// Two views say the same moment: everything but when, which, how long ago
 /// the touch was, and how long each person has been there.
 pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
     same(&a.state, &b.state)
-        && a.open == b.open
+        && a.here == b.here
+        && a.turn == b.turn
         && a.lamp == b.lamp
         && a.hold == b.hold
         && people_same(&a.people, &b.people)
@@ -691,7 +683,8 @@ fn people_same(a: &[WorldPerson], b: &[WorldPerson]) -> bool {
 }
 
 /// When a view is said: at once when the moment changes, but at most
-/// once each [`MOST_OFTEN_US`], and once a second when it doesn't. Each
+/// once each [`MOST_OFTEN_US`], once a second when it doesn't, and with each
+/// event. Each
 /// one said is numbered from 1.
 #[derive(Debug, Default)]
 pub struct ViewCadence {
@@ -701,12 +694,15 @@ pub struct ViewCadence {
 
 impl ViewCadence {
     /// `view`, numbered, if it is to be said at `now_us`; else nothing. A
-    /// change held back for the limit is said at the next look after it.
-    pub fn take(&mut self, mut view: WorldView, now_us: u64) -> Option<WorldView> {
-        let due = self.last.as_ref().is_none_or(|(last, at)| {
-            let since = now_us.saturating_sub(*at);
-            since >= crate::HEARTBEAT_US || (since >= MOST_OFTEN_US && !same_view(last, &view))
-        });
+    /// change held back for the limit is said at the next look after it. With
+    /// `news` (an event is about to be said) it is said now, so a reader the
+    /// event wakes finds it in the state.
+    pub fn take(&mut self, mut view: WorldView, now_us: u64, news: bool) -> Option<WorldView> {
+        let due = news
+            || self.last.as_ref().is_none_or(|(last, at)| {
+                let since = now_us.saturating_sub(*at);
+                since >= crate::HEARTBEAT_US || (since >= MOST_OFTEN_US && !same_view(last, &view))
+            });
         if !due {
             return None;
         }

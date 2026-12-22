@@ -75,7 +75,8 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 
 | Trường | Ý nghĩa | Từ |
 |---|---|---|
-| `open` | `paused` (câu người đó nói với đèn đang ngừng; `hearing/turn` được gửi trong 0,5 s), `to_me` (đang nói chuyện với đèn: `conversation_open` hoặc `talking_to` = `lamp`), `busy` (có người đang nói nhưng không nói với đèn, hoặc đang nói với nhau, hoặc đang gọi điện theo mắt đọc: xem bên dưới), `arrived` (có người đến trong 10 s), `settled` (có người ở đó và đang im lặng), `away` (presence báo không có ai). Xét theo thứ tự đó. Bị bỏ ra khi chưa biết presence, không thấy ai và không nghe ai | `room/presence` (giữ 20 s), `hearing/turn` và các trường ở trên |
+| `here` | `{someone, since_us}`: có người ở đèn hay không, được giữ 20 s để một lần quay đi không bị coi là rời đi, và từ lúc nào. Bị bỏ ra khi presence không được gửi trong 3 s | `room/presence` |
+| `turn` | `{state, since_us}`: câu người đó đang nói đang ở đâu (`speaking`, `pausing`, `resumed`), được gửi trong 0,5 s. Bị bỏ ra khi không có câu nào đang mở | `hearing/turn` |
 | `self.doing[]` | `{who, what, since_us}`: giọng nói đang `listening`, `thinking` hoặc `speaking`, và cử chỉ thân đèn đang làm theo một yêu cầu | `voice/state`, `body/gesture` |
 | `self.last[]` | 8 kết quả mới nhất, cũ nhất trước: `{ask, cause, act, outcome, why}`. Một skill có thể kiểm tra việc nó còn nợ đã được nói chưa, bằng trạng thái được lưu lẫn bằng sự kiện (contract 0.1) | `robot/outcome` |
 | `self.posture` | `{stand, share}`, khi được gửi trong 3 s | `body/posture` |
@@ -89,13 +90,30 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `touch` | `{kind, ms_ago}`: lần chạm mới nhất, giữ 60 s, chỉ khi điều khiển chạm đang bật | `controls/touch` |
 | `air` | `{feel, co2_ppm}`, khi được gửi trong 15 s | `air/state` |
 
-`world/state` vẫn được gửi ngay khi có thay đổi và mỗi giây một lần, nhưng tối đa 10 lần mỗi giây. Riêng `touch.ms_ago` hay `here_s` của một người thay đổi thì không tính là thay đổi. Mỗi bản được kiểm bằng `WorldView::check` trước khi gửi.
+`world/state` vẫn được gửi ngay khi có thay đổi và mỗi giây một lần, nhưng tối đa 10 lần mỗi giây, và kèm mỗi sự kiện. Riêng `touch.ms_ago` hay `here_s` của một người thay đổi thì không tính là thay đổi. Mỗi bản được kiểm bằng `WorldView::check` trước khi gửi.
 
 **Việc một người đang làm gì** (contract 0.5, quyết định của người phụ trách vision trên #10529). pai-world là chương trình mới duy nhất đọc `humans/doing_now`, được ghi tên kèm lý do trong bộ kiểm `crates/msgs/tests/doing_now_stays_home.rs`. Nó cũng đọc `consent/state`, chỉ nhận từ giọng nói (`ConsentState::WRITERS`).
-- **Trong `world/state` không bao giờ có loại hoạt động.** Kết quả đọc chỉ đặt `open`: đang gọi điện là `busy`. Nó chỉ được tính khi cũ không quá 15 s và sự đồng ý seen-activity của chủ đèn còn hiệu lực (được nói là yes trong vòng 3 s). Kết quả đọc đến lúc sự đồng ý không còn hiệu lực thì không được nhận. Khi sự đồng ý hết hiệu lực (một lần no, hoặc không có tin trong 3 s), kết quả đọc bị bỏ ngay, và một lần yes sau đó không mang nó trở lại.
+- **Không có gì của nó trong `world/state` hay `world/events`.** Kết quả đọc chỉ được nhận khi sự đồng ý seen-activity của chủ đèn còn hiệu lực (được nói là yes trong vòng 3 s), và kéo dài tối đa 15 s. Khi sự đồng ý hết hiệu lực (một lần no, hoặc không có tin trong 3 s), kết quả đọc bị bỏ ngay, và một lần yes sau đó không mang nó trở lại.
 - **Loại hoạt động đi trên `world/doing`** (`pai_msgs::WorldDoing`), được giữ lại, chỉ cho `pai-mind`: `{track, kind, sure, since_s}`. `track` là của khuôn mặt gần nhất, `kind` là loại mắt đọc dưới dạng mã, `sure` từ 0 đến 1, và `since_s` là thời gian loại đó đã kéo dài. Nó được gửi ngay khi có thay đổi và mỗi giây khi còn hiệu lực, và bị xoá ngay (`kind` `none`, không có track) khi kết quả đọc hết hạn hoặc sự đồng ý hết hiệu lực. Nó ở lại trên đèn (`STAYS_ON_THE_LAMP`), và không skill nào đọc nó (`NEVER_READ` của pai-skills).
 
-`world/events` là topic sự kiện: `{kind, at_us, ref}`. `kind` là `arrived`, `left` (khi presence đã giữ báo không có ai), `paused`, `touch`, `outcome` (`ref` là id của yêu cầu), `hand_on` hoặc `hand_off` (một bàn tay bắt đầu đẩy thân đèn, hoặc buông ra, so với lần đọc trong vòng 1 s; sau một quãng im lặng chỉ việc đẩy được báo). Mọi sự kiện cũng có trong `world/state`, nên mất một sự kiện cũng không sao.
+**Điều gì đã thay đổi: `world/events`.** Một topic sự kiện, `{kind, at_us, ref}`: mỗi khi có gì trong bức tranh thay đổi thì có một sự kiện. Đó là thứ khiến dòng suy nghĩ (`pai-thought`) bước ngay.
+
+| Về | `kind` | `ref` |
+|---|---|---|
+| Có người | `arrived`, `left` (khi presence đã giữ báo không có ai) | không có |
+| Một khuôn mặt | `face_came`, `face_gone`, `known` (mắt nhận ra họ), `facing`, `facing_away`, `near`, `moved_back` | track của nó |
+| Lời nói | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused` | không có |
+| Bàn tay | `touch`; `hand_on`, `hand_off` (một bàn tay bắt đầu đẩy thân đèn, hoặc buông ra, so với lần đọc trong vòng 1 s; sau một quãng im lặng chỉ việc đẩy được báo) | không có |
+| Căn phòng | `room_quiet`, `room_busy`, `air` (`feel` của nó) | không có |
+| Task | `task_began`, `task_ended` | không có |
+| Chính đèn | `muted`, `unmuted`, `slide_shut`, `slide_open`, `quiet_hours`, `quiet_hours_over`, `health` | không có |
+| Một hành động kết thúc | `outcome` | id của yêu cầu |
+
+- **pai-world không cân nhắc gì.** Nó báo mọi thay đổi nó biết và không bao giờ nói lúc này có phải lúc thích hợp hay không: dòng suy nghĩ đánh giá điều đó. Đến ngày 23/12/2026 `world/state` có trường `open` (`settled`, `busy`, ...) do một quy tắc viết tay ở đây tính ra. Trường đó đã bỏ; `here` và `turn` là các dữ kiện nó che đi.
+- **Những gì không phải thay đổi:** một con số trôi dần (tâm trạng, CO2, thời gian), việc chính đèn đang làm, tình trạng lúc pai-world bắt đầu, và một dữ kiện trở nên biết hoặc không biết.
+- **Một thoáng chập chờn không phải thay đổi.** Dữ kiện của một khuôn mặt được báo khi đã giữ 0,5 s, khuôn mặt mất sau 2 s, không khí và sức khoẻ sau 5 s (`crates/world/src/changes.rs`). Phần còn lại được báo ngay.
+- **Trạng thái đi trước.** `world/state` được gửi ngay trước sự kiện của nó, nên chương trình được sự kiện đánh thức sẽ thấy thay đổi trong trạng thái đã lưu, và mất một sự kiện cũng không sao.
+- **`outcome` là của chính đèn** (`WorldEventKind::is_the_lamps_own`). Một suy nghĩ bắt đầu ngay vì nó có thể lại hành động và không bao giờ dừng, nên nó thuộc về khoảnh khắc sau.
 
 **`robot/outcome` trước khi các actor tự gửi.** pai-world dựng nó từ những gì các actor đang publish hiện nay, không actor nào phải sửa. Kết quả được publish với tên bus `world_outcomes`:
 
@@ -113,7 +131,7 @@ Id của một yêu cầu lấy từ thời điểm của tin đã bắt đầu 
 - Không bao giờ mang theo lời nói. Id của câu là thẻ khởi động của tiến trình này và một số đếm (`<tag>-line-<n>`), nên sau khi khởi động lại sẽ là id mới.
 - Tên và lần chạm được đọc từ `name/heard` và `controls/touch` (một lần chạm khi điều khiển chạm đang tắt không tính là gọi).
 
-pai-world đọc `hearing/turn` của giọng nói, nên `open` của world view nói `paused` từ đó.
+pai-world đọc `hearing/turn` của giọng nói, và `turn` của world view cho thấy điều đó.
 
 ## Chạy
 
