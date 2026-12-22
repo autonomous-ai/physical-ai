@@ -31,7 +31,10 @@ WORKFLOW = ".github/workflows/lampos-arm64.yml"
 # Bench's verdicts carry its harness marker: an unmarked line could come from
 # anyone and is not counted (verdicts carry the marker, as READ-OK does).
 BENCH_MARKER = re.compile(r"<!-- harness-tab:\S+ assignee:dee/bench-m2(?:-b)? -->")
-VERDICT = re.compile(r"^BRIDGE (PASS|FAIL) ([0-9a-f]{40})(?: build (\d+))?\s*$")
+# The word and the head's sha, then anything: a FAIL counts whatever reason
+# follows it on the line. A PASS takes its build from ` build N` right after.
+VERDICT = re.compile(r"^BRIDGE (PASS|FAIL) ([0-9a-f]{40})\b(.*)$")
+BUILD = re.compile(r"^ build (\d+)\b")
 
 _gate_path = pathlib.Path(__file__).with_name("bridge-gate.py")
 _spec = importlib.util.spec_from_file_location("bridge_gate", _gate_path)
@@ -83,7 +86,8 @@ def newest_verdict(comments, head):
         m = VERDICT.match(body.splitlines()[0] if body else "")
         if not m or not marked(body) or m.group(2) != head:
             continue
-        found = (m.group(1), m.group(3), c["html_url"])
+        build = BUILD.match(m.group(3))
+        found = (m.group(1), build.group(1) if build else None, c["html_url"])
     return found
 
 

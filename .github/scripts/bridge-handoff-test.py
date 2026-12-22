@@ -53,7 +53,7 @@ class Gate(unittest.TestCase):
         self.assertFalse(H.handoff_line(UPDATER, c, HEAD, lambda r: True)[1])
 
     def test_the_newest_verdict_wins(self):
-        c = [comment(f"BRIDGE FAIL {HEAD}\nmigrate: refused\n{BENCH}", "2026-12-22T16:00:00Z", 2),
+        c = [comment(f"BRIDGE FAIL {HEAD}: two startup owners for one part\n{BENCH}", "2026-12-22T16:00:00Z", 2),
              comment(f"BRIDGE PASS {HEAD} build 5\n{BENCH}", "2026-12-22T15:00:00Z", 1)]
         line, ok = H.handoff_line(UPDATER, c, HEAD, lambda r: True)
         self.assertFalse(ok)
@@ -61,6 +61,21 @@ class Gate(unittest.TestCase):
         c.append(comment(f"BRIDGE PASS {HEAD} build 6\n{BENCH}", "2026-12-22T17:00:00Z", 3))
         self.assertEqual(H.handoff_line(UPDATER, c, HEAD, lambda r: True),
                          ("Bridge gate: PASS https://example.invalid/c3", True))
+
+    def test_a_fail_counts_whatever_follows_it(self):
+        for first in (f"BRIDGE FAIL {HEAD}", f"BRIDGE FAIL {HEAD}: two startup owners for one part",
+                      f"BRIDGE FAIL {HEAD} build 6 — checker 3 FAIL"):
+            c = [comment(f"BRIDGE PASS {HEAD} build 5\n{BENCH}", "2026-12-22T15:00:00Z", 1),
+                 comment(f"{first}\nmigrate: refused\n{BENCH}", "2026-12-22T16:00:00Z", 2)]
+            line, ok = H.handoff_line(UPDATER, c, HEAD, lambda r: True)
+            self.assertFalse(ok, first)
+            self.assertIn("BRIDGE FAIL", line)
+
+    def test_a_pass_reads_its_build_with_text_after_it(self):
+        c = [comment(f"BRIDGE PASS {HEAD} build 51081303208 · bridge, migrate, checker\n{BENCH}", "2026-12-22T15:00:00Z")]
+        self.assertTrue(H.handoff_line(UPDATER, c, HEAD, lambda r: r == "51081303208")[1])
+        c = [comment(f"BRIDGE PASS {HEAD}0 build 5\n{BENCH}", "2026-12-22T15:00:00Z")]
+        self.assertFalse(H.handoff_line(UPDATER, c, HEAD, lambda r: True)[1])
 
     def test_a_pass_must_name_a_build_of_the_head(self):
         c = [comment(f"BRIDGE PASS {HEAD}\n{BENCH}", "2026-12-22T15:00:00Z")]
