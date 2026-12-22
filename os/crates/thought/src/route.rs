@@ -22,9 +22,15 @@ pub fn thinking_off() -> Map<String, Value> {
 /// An OpenAI-compatible base for `model`: on the relay, `.../ai` gains `/v1`, and a Qwen model
 /// goes on the relay's Qwen route, `.../ai/v1/qwen/v1`, where the desk trials asked it (its
 /// `.../ai/v1` is the voice's DeepSeek route, which refuses a Qwen model: every step's 400 on
-/// the main test lamp, 23 Dec 04:36, #11876 c7968912889). Any other base is taken as it is.
+/// the main test lamp, 23 Dec 04:36, #11876 c7968912889). The relay given as `.../ai/v1` is
+/// taken as its `.../ai`. Any other base is taken as it is.
 pub fn base(url: &str, model: &str) -> String {
     let base = url.trim_end_matches('/');
+    // The relay's `.../ai/v1`, as a settings file may already give it, is its `.../ai`.
+    let base = match base.strip_suffix("/v1") {
+        Some(ai) if base.contains(RELAY_HOST) && ai.ends_with("/ai") => ai,
+        _ => base,
+    };
     if base.contains(RELAY_HOST) && base.ends_with("/ai") {
         if model.starts_with("qwen/") {
             format!("{base}/v1/qwen/v1")

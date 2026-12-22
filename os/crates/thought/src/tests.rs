@@ -168,6 +168,15 @@ fn the_route_is_the_relays_qwen_route_with_thinking_off_and_none_of_the_voices_e
     assert_eq!(route.extra["temperature"], 0.3);
     // The voice's own model's fields never reach the stream's.
     assert_eq!(route.extra.len(), 2, "{:?}", route.extra);
+    // The relay given as `.../ai/v1` is its `.../ai`: the Qwen route still.
+    let mut given_v1 = settings.clone();
+    given_v1.llm_base_url = "https://campaign-api.autonomous.ai/ai/v1/".into();
+    assert_eq!(
+        route::route(&given_v1, route::DEFAULT_MODEL, None)
+            .unwrap()
+            .url,
+        "https://campaign-api.autonomous.ai/ai/v1/qwen/v1/chat/completions"
+    );
     // Another model on the relay keeps its `.../ai/v1`.
     assert_eq!(
         route::route(&settings, "deepseek/flash", None).unwrap().url,
