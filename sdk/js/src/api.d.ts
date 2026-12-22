@@ -57,6 +57,8 @@ export declare const topics: {
   readonly body_move_request: Topic<"body/move/request", BodyMoveRequest>;
   /** Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`… */
   readonly body_posture: Topic<"body/posture", BodyPosture>;
+  /** body/request */
+  readonly body_request: Topic<"body/request", unknown>;
   /** The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
   readonly body_stand_asked: Topic<"body/stand_asked", StandAsked>;
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */

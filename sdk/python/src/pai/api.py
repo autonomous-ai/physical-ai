@@ -64,6 +64,8 @@ class topics:
     """The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`…"""
     body_posture = Topic("body/posture")
     """Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`…"""
+    body_request = Topic("body/request")
+    """body/request"""
     body_stand_asked = Topic("body/stand_asked")
     """The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up."""
     body_unplug_cancel = Topic("body/unplug_cancel")
