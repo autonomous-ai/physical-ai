@@ -576,8 +576,19 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
     // asks' side (#11926); the shared teller's own start on the scene's
     // clock is tested in `pai-ipc` (`tests/robot_outcome_clock.rs`).
     let deadline = Instant::now() + Duration::from_secs(10);
-    let mut told = Vec::new();
-    while let Some(message) = outcomes.recv(Duration::from_secs(1)).unwrap() {
+    let mut told: Vec<(pai_bus::Header, Value)> = Vec::new();
+    loop {
+        let asked = told
+            .iter()
+            .any(|(_, outcome)| outcome["ask"] == "choice-s-1");
+        let wait = if asked {
+            Duration::from_secs(1)
+        } else {
+            deadline.saturating_duration_since(Instant::now())
+        };
+        let Some(message) = outcomes.recv(wait).unwrap() else {
+            break;
+        };
         let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
         if outcome["who"] == "skills" {
             told.push((message.header, outcome));
@@ -618,12 +629,12 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
     .unwrap();
     fs::write(
         two.join("skill.toml"),
-        "[[trigger]]\nname = \"yes\"\ntopic = \"fixture/state\"\nfield = \"step\"\nequals = \"yes\"\n\
-         [[trigger]]\nname = \"no\"\ntopic = \"fixture/state\"\nfield = \"step\"\nequals = \"no\"\n\
+        "[[trigger]]\nname = \"yes\"\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\n\
+         [[trigger]]\nname = \"no\"\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"speaking\"\n\
          [ask]\npolicy = \"nudge\"\n\
          [[do]]\non = \"yes\"\nbody = { gesture = \"nod\" }\n\
          [[do]]\non = \"no\"\nbody = { gesture = \"shake\" }\n\
-         [permissions]\ntopics = [\"fixture/state\"]\nbody = true\n",
+         [permissions]\ntopics = [\"voice/state\"]\nbody = true\n",
     )
     .unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
@@ -651,16 +662,16 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
 
     // Its trigger holds: its run is offered (told asked), and nothing runs.
     let mut state = bus
-        .publisher("fixture/state", Kind::Latest, "fixture")
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut said = false;
     let mut step = 0;
     while Instant::now() < deadline && !said {
         step += 1;
-        let which = if step % 2 == 0 { "yes" } else { "no" };
+        let which = if step % 2 == 0 { "speaking" } else { "resting" };
         state
-            .publish_json(pai_bus::monotonic_us(), &json!({"step": which}))
+            .publish_json(pai_bus::monotonic_us(), &json!({"state": which}))
             .unwrap();
         let until = Instant::now() + Duration::from_millis(300);
         while Instant::now() < until {
