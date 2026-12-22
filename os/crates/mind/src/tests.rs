@@ -5095,3 +5095,25 @@ async fn an_impulse_the_voice_never_answered_for_is_not_said_again() {
     assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
     assert!(stage.said.lock().unwrap().is_empty());
 }
+
+/// TEST ONLY: with a speaker set, the words recall asks in their memory and then the room's with
+/// what theirs left; without one, the ask is the one the mind always sent.
+#[test]
+fn a_test_speaker_scopes_the_words_recall_and_none_leaves_it_as_before() {
+    let before = json!({
+        "op": "recall",
+        "query": "tea",
+        "limit": bus_door::RECALL_ENTRIES,
+        "max_bytes": bus_door::RECALL_BYTES,
+    });
+    let unset = bus_door::words_ask("tea", None);
+    assert_eq!(unset.to_string(), before.to_string());
+    let theirs = bus_door::words_ask("tea", Some("p-0123456789abcdef"));
+    assert_eq!(theirs["person"], "p-0123456789abcdef");
+    let reply = json!({"ok": true, "entries": [{"kind": "kept", "text": "likes tea"}]});
+    let room = bus_door::room_after(&theirs, &reply).unwrap();
+    assert_eq!(room.get("person"), None);
+    assert_eq!(room["limit"], bus_door::RECALL_ENTRIES - 1);
+    assert_eq!(room["max_bytes"], bus_door::RECALL_BYTES - 9);
+    assert_eq!(bus_door::room_after(&theirs, &json!({"ok": false})), None);
+}

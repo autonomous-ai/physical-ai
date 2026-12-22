@@ -220,6 +220,54 @@ pub fn ahead_lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
+/// TEST ONLY (branch `memory-builder/test-who`, never merged, never on a product lamp): the
+/// speaker a test names for every line, as a `p-` id in `PAI_TEST_WHO` on pai-mind. Absent or not
+/// a person id: none, and the recall is asked exactly as without it.
+pub fn test_who() -> Option<String> {
+    std::env::var("PAI_TEST_WHO")
+        .ok()
+        .filter(|id| pai_msgs::known::is_person_id(id))
+}
+
+/// The recall for the line's own words; with `who`, in that person's own memory, as the voice's
+/// recall for someone known asks theirs first.
+pub fn words_ask(words: &str, who: Option<&str>) -> Value {
+    let mut ask = json!({
+        "op": "recall",
+        "query": words,
+        "limit": RECALL_ENTRIES,
+        "max_bytes": RECALL_BYTES,
+    });
+    if let Some(who) = who {
+        ask["person"] = json!(who);
+    }
+    ask
+}
+
+/// The room's recall after a person's `reply` to `ask`, with the entries and bytes of text theirs
+/// left, as the voice's `recall_both` asks it: none when theirs was refused or filled the answer.
+pub fn room_after(ask: &Value, reply: &Value) -> Option<Value> {
+    if reply["ok"] != true {
+        return None;
+    }
+    let entries = reply["entries"].as_array()?;
+    let used: u64 = entries
+        .iter()
+        .flat_map(|entry| ["heard", "said", "text"].map(|field| entry.get(field)))
+        .filter_map(|text| Some(text?.as_str()?.len() as u64))
+        .sum();
+    let limit = ask["limit"].as_u64()?.saturating_sub(entries.len() as u64);
+    let bytes = ask["max_bytes"].as_u64()?.saturating_sub(used);
+    if limit == 0 || bytes == 0 {
+        return None;
+    }
+    let mut room = ask.clone();
+    room.as_object_mut()?.remove("person");
+    room["limit"] = json!(limit);
+    room["max_bytes"] = json!(bytes);
+    Some(room)
+}
+
 impl BusSenses {
     /// Whether memory says it holds a recall for the line now ending.
     pub(crate) fn ahead_ready(&self) -> bool {
@@ -358,19 +406,22 @@ impl Senses for BusSenses {
             lines = ahead_lines(&reply);
         }
         let id = crate::new_id("recall");
-        let ask = json!({
-            "op": "recall",
-            "query": words,
-            "limit": RECALL_ENTRIES,
-            "max_bytes": RECALL_BYTES,
-        });
+        let who = test_who();
+        let ask = words_ask(words, who.as_deref());
+        let started = std::time::Instant::now();
         // Refused, away or late: answered without it.
-        lines.extend(
-            client
-                .call(&id, &ask, RECALL_LIMIT)
-                .map(|reply| recalled_lines(&reply))
-                .unwrap_or_default(),
-        );
+        let Ok(reply) = client.call(&id, &ask, RECALL_LIMIT) else {
+            return lines;
+        };
+        lines.extend(recalled_lines(&reply));
+        // TEST ONLY: with a speaker set, the room's after theirs, in what is left.
+        if who.is_some()
+            && let Some(room) = room_after(&ask, &reply)
+            && let Some(left) = RECALL_LIMIT.checked_sub(started.elapsed())
+            && let Ok(reply) = client.call(&crate::new_id("recall"), &room, left)
+        {
+            lines.extend(recalled_lines(&reply));
+        }
         lines
     }
 }
