@@ -27,7 +27,8 @@ import sys
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-summary", "thought-talk",
-          "first-arrival", "first-look", "first-hey", "first-stop", "first-unnamed", "first-rest")
+          "first-arrival", "first-look", "first-hey", "first-stop", "first-unnamed", "first-rest",
+          "sleep-hour")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -52,6 +53,12 @@ STOP_WITHIN_US = 1_000_000  # "stop": the voice stops within 1 s
 UNANSWERED_FOR_US = 10_000_000  # a line with no name: nothing said for 10 s after it
 QUIET_FOR_US = 120_000_000  # two minutes of silence
 REST_SHOWN_US = 30_000_000  # and the last 30 s of them with no act
+# The sleep hour (piece 21, docs/mood.md): 15 quiet minutes alone would put the lamp to sleep before 22:00 in this scene, so a
+# sleep this long after the person left is the clock's; and it must then sleep long enough to show the steps stopped.
+CLOCK_NOT_QUIET_US = 16 * 60_000_000
+ASLEEP_SHOWN_US = 120_000_000
+STEP_IN_HAND_US = 1_000_000  # a step already with the model as it falls asleep may still land, on real time
+NEEDS = ("company", "rest", "curiosity")
 ANSWER_MS = 3000  # decision 7: never past three seconds
 RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outcome
 # The lamp's own want for company (pai-mood, docs/mood.md): where its
@@ -1258,6 +1265,61 @@ def scene_first_rest(messages, report, args, requests):
         busy = [m for m in clock if m.payload.get("actions")]
         report.say("PASS" if len(busy) <= 2 else "WARN", "steps-rest",
                    f"{len(clock)} steps in the two minutes, {len(busy)} with actions")
+
+
+def picture_in(request):
+    """The picture in the moment a stream's request asks about: its last message's `The picture: {...}` line."""
+    said = (request.get("body", request).get("messages") or [{}])[-1].get("content") or ""
+    found = re.search(r"^The picture: (\{.*\})$", said if isinstance(said, str) else "", re.MULTILINE)
+    try:
+        return json.loads(found.group(1)) if found else {}
+    except ValueError:
+        return {}
+
+
+def scene_sleep_hour(messages, report, args, requests):
+    """Mood feeds the stream: its needs are in the stream's moments, the step's mood comes back as a feeling, the lamp sleeps
+    at the sleep hour and not on the quiet alone, no step comes while it sleeps, and "Hey Lamp" at night is answered."""
+    found = steps_well_made(messages, report)
+    states = on(messages, "mood/state")
+    left = events(messages, "left")
+    slept = next((m for m in states if m.payload.get("asleep")), None)
+    if not need(report, left, "left", "`world/events` left") or not report.check(
+            slept is not None, "asleep", f"asleep at n={slept.n}" if slept else "the lamp never slept"):
+        return
+    quiet = slept.at_us - left[0].at_us
+    report.check(quiet >= CLOCK_NOT_QUIET_US, "sleeps-by-the-clock", f"asleep {quiet / 60_000_000:.1f} min after the person left "
+                 f"(15 quiet minutes alone would be the quiet's, at least {CLOCK_NOT_QUIET_US // 60_000_000} is the clock's)")
+    awake = [m for m in found if left[0].at_us + 15 * 60_000_000 <= m.at_us < slept.at_us]
+    report.check(bool(awake), "steps-until-then", f"{len(awake)} step(s) in the quiet before the sleep hour" if awake
+                 else "no step after 15 quiet minutes, before the sleep hour")
+    woke = next((m for m in states if m.at_us > slept.at_us and not m.payload.get("asleep")), None)
+    until = woke.at_us if woke else messages[-1].at_us
+    report.check(until - slept.at_us >= ASLEEP_SHOWN_US, "asleep-a-while", f"asleep for {(until - slept.at_us) / 1_000_000:.0f} s")
+    during = [m for m in found if slept.at_us + STEP_IN_HAND_US * args.speed < m.at_us < until]
+    report.check(not during, "no-step-asleep", "no step while asleep" if not during
+                 else f"{len(during)} step(s) while asleep ({ns(during[:3])})")
+    lines = [m for m in heard_lines(messages) if m.at_us > slept.at_us]
+    if need(report, lines, "a-line-at-night", "a heard line after it fell asleep"):
+        report.check(woke is not None and woke.at_us >= slept.at_us, "its-name-wakes-it", f"awake at n={woke.n}" if woke
+                     else "still asleep after its name")
+        decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and m.at_us >= lines[0].at_us]
+        spoken = [m for m in voice_did(messages) if m.at_us >= lines[0].at_us]
+        report.check(bool(decided) and bool(spoken), "answered-at-night",
+                     f"decided at {ns(decided)}, spoken at {ns(spoken)}" if decided and spoken
+                     else f"{len(decided)} decision(s) on it and {len(spoken)} said")
+    felt = [m for m in states if m.payload.get("felt")]
+    kinds = {m.payload["felt"].get("kind") for m in felt}
+    report.check(kinds == {"glad"}, "the-steps-mood-is-felt", f"glad on {len(felt)} `mood/state`" if kinds == {"glad"}
+                 else f"felt {sorted(kinds)}, not the step's glad: pai-mood took no step, or another feeling")
+    short = [m for m in states if set(m.payload.get("needs") or {}) != set(NEEDS)]
+    report.check(not short, "needs-said", f"all three on {len(states)} `mood/state`" if not short else f"missing at {ns(short[:3])}")
+    # The first moment after a start may come before Mood's first word, so not every one is asked for.
+    asks = [picture_in(r) for r in args.thought_requests or []]
+    held = [p for p in asks if set(p.get("needs") or {}) == set(NEEDS)]
+    report.check(bool(held) and len(held) >= 0.9 * len(asks), "needs-in-the-moment",
+                 f"in {len(held)} of the stream's {len(asks)} requests")
+
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

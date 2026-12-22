@@ -121,9 +121,9 @@ class Table(unittest.TestCase):
         for name in ("line", "posture", "reminder", "reminder-stalled", "hello-stalled", "task"):
             self.assertEqual(runner.SCENES[name]["speed"], 1, name)
 
-    def test_only_the_asleep_scene_is_made_at_night(self):
+    def test_only_the_sleep_scenes_are_made_at_night(self):
         for name, spec in runner.SCENES.items():
-            self.assertEqual(spec["at"], "23:30" if name == "hello-asleep" else "10:00", name)
+            self.assertEqual(spec["at"], {"hello-asleep": "23:30", "sleep-hour": "21:40"}.get(name, "10:00"), name)
 
     def test_the_build_always_carries_the_sim_paths_features(self):
         build, skills = runner.build_commands("/x/target/release")

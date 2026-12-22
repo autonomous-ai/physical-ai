@@ -585,10 +585,57 @@ def first_minute_test():
     expect("thought-talk: not spoken fails", r.without("voice/state").run("thought-talk"), 1, "FAIL talk-spoken")
 
 
+def sleep_hour_scene(slept_min=20.0, step_asleep=False, woke=True, felt="glad", needs=True):
+    """Someone leaves at 1 min; the stream steps until the lamp sleeps, `slept_min` after; its name at 24 min wakes it."""
+    left, slept, line = 60.0, 60.0 + slept_min * 60, 24 * 60.0
+    counters = {"company": 0.1, "rest": 0.2, "curiosity": 0.3}
+    r = Recording().world(4.0)
+
+    def mood(at_s, asleep, kind=None):
+        r.add(at_s, "mood/state", {"asleep": asleep, "needs": counters if needs else {"rest": 0.2},
+                                   "felt": {"kind": kind, "since_us": int(at_s * S)} if kind else None})
+    mood(4.0, False)
+    r.add(5.0, "world/events", {"kind": "arrived", "at_us": 5 * S})
+    step(r, 5.4, "s0")
+    mood(5.6, False, felt)
+    r.add(left, "world/events", {"kind": "left", "at_us": int(left * S)})
+    for k in range(1, int((slept - left) // 60) + 1):
+        step(r, left + k * 60 - 5, f"s{k}", cause="clock")
+    mood(slept, True)
+    if step_asleep:
+        step(r, slept + 60, "late", cause="clock")
+    r.add(line, "voice/heard", {"text": "Hey Lamp, what time is it?", "finished": True})
+    if woke:
+        mood(line + 0.1, False)
+        r.add(line + 0.3, "mind/decision", {"id": "d0", "cause": "line", "cause_id": "l1", "acts": [], "said": True, "quiet": None})
+        r.outcome(line + 1.5, "a1", "d0", took_ms=800)
+    r.world(line + 10)
+    r.files = {"thought.jsonl": stream_asked(
+        [ask(4.0 + k, "A new moment (clock).\nThe picture: " + json.dumps({"room": "quiet", **({"needs": counters} if k else {})}) + "\n")
+         for k in range(20)])}
+    return r
+
+
+def sleep_hour_test():
+    asked_too = ("--thought-asked", "{dir}/thought.jsonl")
+    expect("sleep-hour: passes", sleep_hour_scene().run("sleep-hour", *asked_too), 0, "PASS needs-in-the-moment")
+    expect("sleep-hour: asleep on the quiet alone fails", sleep_hour_scene(slept_min=15.2).run("sleep-hour"), 1,
+           "FAIL sleeps-by-the-clock")
+    expect("sleep-hour: a step while asleep fails", sleep_hour_scene(step_asleep=True).run("sleep-hour"), 1, "FAIL no-step-asleep")
+    expect("sleep-hour: its name not answered fails", sleep_hour_scene(woke=False).run("sleep-hour"), 1, "FAIL answered-at-night")
+    expect("sleep-hour: the step's mood not felt fails", sleep_hour_scene(felt=None).run("sleep-hour"), 1,
+           "FAIL the-steps-mood-is-felt")
+    expect("sleep-hour: a need missing fails", sleep_hour_scene(needs=False).run("sleep-hour"), 1, "FAIL needs-said")
+    r = sleep_hour_scene()
+    r.files = {"thought.jsonl": stream_asked([ask(4.0, 'needs company rest curiosity\nThe picture: {"room": "quiet"}\n')] * 5)}
+    expect("sleep-hour: a moment without the needs fails", r.run("sleep-hour", *asked_too), 1, "FAIL needs-in-the-moment")
+
+
 def main():
     by_time_test()
     thought_test()
     first_minute_test()
+    sleep_hour_test()
     speed_test()
     step_test()
     unrecorded_test()

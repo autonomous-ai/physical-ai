@@ -1,0 +1,9 @@
+# The sleep hour (piece 21; docs/mood.md, "Sleep and wake"): made at 21:40. Someone comes, sits and leaves, and the room stays
+# quiet. Fifteen quiet minutes end before 22:00, so the lamp is still awake then and the stream still steps; it falls asleep at
+# 22:00, and no step comes until "Hey Lamp" wakes it, which is answered. Run it with `pai-sim run DIR --brain
+# --thought-script sleep-hour.thought.json`, at ten times.
+0:05 arrive
+0:08 sit
+0:30 leave
+25:00 say Hey Lamp, what time is it?
+25:40 end
