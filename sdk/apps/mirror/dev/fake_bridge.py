@@ -585,7 +585,7 @@ async def main() -> None:
     ask.add_argument("--light", help="hold the light: a colour and a level, e.g. warm,4 (level 0: off)")
     ask.add_argument("--camera-age", type=float, default=0.0, help="seconds every camera capture is older than now (default 0)")
     ask.add_argument("--without", action="append", default=[], help="a topic this bridge never has (again for more)")
-    ask.add_argument("--brain-demo", action="store_true", help="play the scripted Brain v3 story pai sim --brain-demo plays (self, open, impulses, decisions, outcomes)")
+    ask.add_argument("--brain-demo", action="store_true", help="play the scripted Brain v3 story pai sim --brain-demo plays (self, here, turn, impulses, decisions, outcomes)")
     ask.add_argument("--no-drawn", action="store_true", help="never say light/drawn (a page may still publish it)")
     ask.add_argument("--without-service", action="append", default=[], help="a service this bridge never has (again for more)")
     ask.add_argument("--refuse-subscribe", action="append", default=[], help="refuse the first two subscribes to this topic")
