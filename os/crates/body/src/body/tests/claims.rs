@@ -137,6 +137,7 @@ fn every_named_move_plays_and_reports_once() {
     let boot = pai_bus::kernel_boot_id().unwrap();
     for (id, name) in Request::NAMED
         .into_iter()
+        .chain(clips::ASKED.iter().map(|clip| clip.name))
         .map(|name| (name, name))
         .chain([("absent", "look_at_face")])
     {
@@ -322,7 +323,14 @@ fn a_drawn_move_is_held_to_the_bodys_own_checks_and_to_who_may_draw() {
     let why = |reply: BodyMoveReply| reply.why.unwrap_or_default();
     assert_eq!(why(f.draw("far", "wave", &far, json!({}))), "unplayable");
     // Never under a name the body plays itself.
-    for name in ["nod", "look_left", "look_at_face", "called", "settle"] {
+    for name in [
+        "nod",
+        "look_left",
+        "look_at_face",
+        "called",
+        "settle",
+        "lean",
+    ] {
         let reply = f.draw(name, name, &still, json!({}));
         assert_eq!(why(reply), "unplayable", "{name}");
     }
@@ -426,6 +434,19 @@ fn the_stream_s_choice_asks_by_name_up_to_conversation() {
     assert!(f.ask("step-1", "nod", Priority::Conversation, clock, until));
     assert!(f.door.borrow().take().is_some());
     assert!(f.ask("step-2", "nod", Priority::Skill, clock, until));
+    assert!(f.door.borrow().take().is_some());
+    // The stream's own words the body had no move for.
+    for word in ["lean", "settle"] {
+        assert!(
+            f.ask(word, word, Priority::Conversation, clock, until),
+            "{word}"
+        );
+        let (clip, _, _) = f.door.borrow().take().unwrap();
+        assert!(
+            clips::ASKED.contains(clip) && !idle::is_move(clip),
+            "{word}"
+        );
+    }
 }
 
 #[test]

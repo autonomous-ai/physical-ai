@@ -192,6 +192,7 @@ fn admitted(
         None => clips::LOOKS
             .iter()
             .find(|clip| clip.name == ask.r#move)
+            .or_else(|| clips::ASKED.iter().find(|clip| clip.name == ask.r#move))
             .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
             .or_else(|| clips::named(&ask.r#move))
             .or_else(|| moves.named(&ask.r#move))

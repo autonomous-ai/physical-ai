@@ -617,7 +617,10 @@ pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
             "{name:?} is not a name: 1 to 32 of a-z, 0-9, - and _"
         ));
     }
-    if clips::named(name).is_some() || name == clips::CALLED.name || crate::idle::is_move_name(name)
+    if clips::named(name).is_some()
+        || name == clips::CALLED.name
+        || crate::idle::is_move_name(name)
+        || clips::ASKED.iter().any(|clip| clip.name == name)
     {
         return Err(format!("{name:?} is one of the body's own gestures"));
     }

@@ -41,7 +41,7 @@ const OTHERS_WEIGH: u64 = 3;
 /// Whether this clip is one of the shifts at rest.
 pub fn is_move(clip: &Clip) -> bool {
     // The claimed look_up shares a name with the idle shift, never its identity.
-    is_move_name(clip.name) && !clips::LOOKS.contains(clip)
+    is_move_name(clip.name) && !clips::LOOKS.contains(clip) && !clips::ASKED.contains(clip)
 }
 
 /// Whether a move of this name is one of the shifts at rest.

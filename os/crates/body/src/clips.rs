@@ -411,6 +411,64 @@ const fn settle() -> [[i16; 5]; 25] {
     frames
 }
 
+/// Moves a step of the stream asks for by its words (`thought/step`'s body
+/// actions, which `pai-choice` asks of `body/move`) that the body had no
+/// move of that name for. Not in [`ALL`], so the socket's gestures stay as
+/// they were. `settle` shares its name with a shift at rest, which
+/// [`crate::idle::is_move`] tells apart by the clip, as for `look_up`.
+pub(crate) static ASKED: [Clip; 2] = [
+    // Toward the person: the arm reaches out a little, stays, and comes
+    // back. The frames the company-lean skill draws for the same move
+    // (`skills/company-lean/moves/company-lean.json`), so the lamp leans
+    // as it does for that skill.
+    Clip {
+        name: "lean",
+        step_ms: 250,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 0, 0, -4, -6],
+            [0, 0, 0, -14, -19],
+            [0, 0, 0, -27, -36],
+            [0, 0, 0, -38, -51],
+            [0, 0, 0, -44, -58],
+            [0, 0, 0, -45, -60],
+            [0, 0, 0, -45, -60],
+            [0, 0, 0, -45, -60],
+            [0, 0, 0, -45, -60],
+            [0, 0, 0, -45, -60],
+            [0, 0, 0, -45, -60],
+            [0, 0, 0, -45, -60],
+            [0, 0, 0, -44, -58],
+            [0, 0, 0, -38, -51],
+            [0, 0, 0, -27, -36],
+            [0, 0, 0, -14, -19],
+            [0, 0, 0, -4, -6],
+            [0, 0, 0, 0, 0],
+        ],
+    },
+    // At ease: the head lowers slowly as a breath let out, rests, and comes
+    // back up over 5 s. The head alone, as far as `look_down`: the arm's
+    // way to its fold differs from lamp to lamp, so it isn't moved.
+    Clip {
+        name: "settle",
+        step_ms: 250,
+        frames: &at_ease(),
+    },
+];
+
+const fn at_ease() -> [[i16; 5]; 21] {
+    const EASE: [i16; 21] = [
+        0, 8, 28, 52, 76, 92, 100, 100, 100, 100, 100, 100, 96, 86, 72, 56, 40, 24, 12, 4, 0,
+    ];
+    let mut frames = [[0i16; 5]; 21];
+    let mut index = 0;
+    while index < 21 {
+        frames[index][0] = 40 * EASE[index] / 100;
+        index += 1;
+    }
+    frames
+}
+
 /// Eased out, held and eased back: roll `side` times 25 counts, pitch `lift`.
 const fn tilt(side: i16, lift: i16) -> [[i16; 5]; 17] {
     const EASE: [i16; 17] = [
@@ -477,6 +535,49 @@ mod tests {
             }
         }
         assert_eq!(named("dance"), None);
+    }
+
+    /// The moves a step asks for by its words keep to what every clip
+    /// keeps, are none of the socket's, and aren't shifts at rest.
+    #[test]
+    fn the_moves_a_step_asks_for_keep_to_the_clips_bounds_and_are_no_shifts() {
+        assert_eq!(ASKED.map(|clip| clip.name), ["lean", "settle"]);
+        for clip in &ASKED {
+            assert_eq!(named(clip.name), None, "{}", clip.name);
+            assert!(!crate::idle::is_move(clip), "{}", clip.name);
+            assert_eq!(clip.frames[0], [0; 5], "{}", clip.name);
+            assert_eq!(clip.frames[clip.frames.len() - 1], [0; 5], "{}", clip.name);
+            assert!(
+                (1_500_000..=10_000_000).contains(&clip.duration_us()),
+                "{}",
+                clip.name
+            );
+            let step = f32::from(clip.step_ms) / 1_000.0;
+            for pair in clip.frames.windows(2) {
+                for joint in 0..5 {
+                    let speed =
+                        (f32::from(pair[1][joint]) - f32::from(pair[0][joint])).abs() / step;
+                    assert!(speed <= FASTEST[joint] + 2.0 / step, "{}", clip.name);
+                    assert!(pair[1][joint].abs() <= FARTHEST[joint], "{}", clip.name);
+                }
+            }
+        }
+        // The shift at rest of the same name is still one.
+        assert!(crate::idle::is_move(&SETTLE));
+        // The head alone, no farther than `look_down`.
+        let down = LOOKS.iter().find(|clip| clip.name == "look_down").unwrap();
+        let deepest = down.frames.iter().map(|frame| frame[0]).max().unwrap();
+        for frame in ASKED[1].frames {
+            assert!((0..=deepest).contains(&frame[0]) && frame[1..] == [0; 4]);
+        }
+        // The lean is the company-lean skill's own move, frame for frame.
+        let skill: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../skills/company-lean/moves/company-lean.json"
+        ))
+        .unwrap();
+        assert_eq!(skill["step_ms"], ASKED[0].step_ms);
+        let drawn: Vec<[i16; 5]> = serde_json::from_value(skill["frames"].clone()).unwrap();
+        assert_eq!(drawn, ASKED[0].frames);
     }
 
     #[test]
