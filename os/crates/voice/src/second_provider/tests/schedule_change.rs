@@ -409,6 +409,36 @@ fn a_set_held_before_its_cancel_changes_nothing_and_claims_nothing() {
     }
 }
 
+/// The cancel first and the set after it in the same round, under the rule
+/// alone: each call of a round is run and its answer taken before the next
+/// is judged, so the cancel has taken the timer away by the time the set is
+/// judged, and the set runs (the change runs whole, as across rounds). With
+/// the old Policy's hold gone (#12252) no set is held after its request's
+/// cancel took its one away, so the lamp never has "I cancelled the old one,
+/// but didn't set the new one." to say: one ten-minute timer, and the
+/// model's line about it.
+#[test]
+fn a_cancel_and_its_set_in_one_round_run_whole() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let heard = "Actually, make it ten.";
+    let schedule = Schedule::holding(&[five_minutes()]);
+    let said_lines = turn_on(
+        &rule(heard, false),
+        &schedule,
+        heard,
+        vec![
+            calling(vec![
+                call("c1", "cancel_reminder", json!({"id": 7})),
+                call("c2", "set_timer", ten_minutes()),
+            ]),
+            saying(SWAPPED),
+        ],
+    );
+    assert_eq!(schedule.ran(), ["cancel_reminder", "set_timer"]);
+    assert_eq!(schedule.kept(), [ten_minutes()], "one ten-minute timer");
+    assert_eq!(said_lines, said(&[SWAPPED]));
+}
+
 /// #1712's own line, "Yes, give me five minutes.", let out only as the
 /// conversation going on: no cancel or move in its request, so its set is
 /// held and nothing is set, as before. The request ends there in silence,
