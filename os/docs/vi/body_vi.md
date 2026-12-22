@@ -48,6 +48,10 @@ tên, `MOST_REPLACED_BYTES` cho các động tác đã đổi).
 Với `look_at_face`, Body dùng khuôn mặt đã được chọn trong luồng điều khiển
 hướng nhìn, với cùng hiệu chuẩn camera và giới hạn sáu giây như khi giữ
 quyền điều khiển. Nếu luồng báo không có mặt, Body bỏ ngay vị trí đã lưu.
+Một lần nhìn thấy khi đầu đang chuyển động (lúc quay về phía người vừa đến,
+hay một cử chỉ) không tạo hướng mới, nhưng cũng không xóa hướng đã lấy khi
+đầu đứng yên: hướng đó là chỗ khuôn mặt, nên `look_at_face` lúc đang quay vẫn
+quay về khuôn mặt chứ không báo `no_face`.
 Khi thiếu dữ liệu hợp lệ hoặc hiệu chuẩn, yêu cầu kết thúc một lần với
 `dropped` và lý do `no_face`. Body không quét tìm. Hướng được lấy một lần,
 làm tròn theo bước 20 đơn vị, tối đa 240 đơn vị xoay ngang và 200 đơn vị
