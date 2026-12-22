@@ -150,7 +150,10 @@ impl Requests {
             Some(held) => {
                 let clock_id = &self.clock_id;
                 let renewed = held.request.claim.holds_at(clock_id, now_us);
-                let ask = (held.asked_us, held.reached, held.ended);
+                // A renewal that changes the light asks for a light the ring
+                // has not shown yet (Reviewers 1 and 4 on #12231).
+                let reached = held.reached && held.request.light == request.light;
+                let ask = (held.asked_us, reached, held.ended);
                 (Some(ask), renewed.then_some(held))
             }
             None => (None, None),
@@ -811,6 +814,32 @@ mod tests {
         );
         assert_eq!(colour(&requests, 2 * S), Some("red"));
         assert_eq!(look(&mut requests, 20 * S), []);
+    }
+
+    /// Renewed under its `id` with another light, it asks for a light the
+    /// ring has not shown yet: the old light's `reached` doesn't count for
+    /// the new one.
+    #[test]
+    fn a_renewal_with_another_light_is_done_only_once_that_light_is_shown() {
+        let mut requests = Requests::new(BOOT);
+        requests.take(ask("skill:a", "a-1", 10 * S, "blue"), 0, false);
+        drew(&mut requests, "skill:a", "blue");
+        requests.take(ask("skill:a", "a-1", 10 * S, "red"), S, false);
+        assert_eq!(look(&mut requests, S), []);
+        assert_eq!(
+            look(&mut requests, 10 * S),
+            told("a-1", Went::Dropped, Some("not_shown"), None),
+            "blue was shown, red never was"
+        );
+        // Once the new light is shown, the ask was done.
+        requests.take(ask("skill:b", "b-1", 20 * S, "blue"), 11 * S, false);
+        drew(&mut requests, "skill:b", "blue");
+        requests.take(ask("skill:b", "b-1", 20 * S, "red"), 12 * S, false);
+        drew(&mut requests, "skill:b", "red");
+        assert_eq!(
+            look(&mut requests, 20 * S),
+            told("b-1", Went::Did, None, None)
+        );
     }
 
     /// The ring drew something of its own over it all the while, or
