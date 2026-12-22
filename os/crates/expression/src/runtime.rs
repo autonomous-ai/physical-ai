@@ -599,6 +599,9 @@ pub struct Service {
     gate: Option<(Bus, Option<u64>)>,
     /// The feeling in the ring, beside the head's (`glow.rs`).
     glow: Option<(Publisher, crate::glow::Glow)>,
+    /// The light's first answer to a person, on the glow's publisher
+    /// (`notice.rs`).
+    notice: crate::notice::Notice,
     /// The local minute of the day last told to the planner, while known.
     minute: Option<u16>,
     held: GateHeld,
@@ -675,6 +678,7 @@ impl Service {
             rest_refusal_said: None,
             gate: None,
             glow: None,
+            notice: crate::notice::Notice::default(),
             minute: None,
             held: GateHeld::default(),
             unplug: unplug
@@ -1051,6 +1055,30 @@ impl Service {
                 may,
                 self.engine.person_light(),
             ) {
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
+            // Someone comes into view, or looks at the lamp: the ring lifts
+            // at once, before the head turns (the Dec 22 design, #11876
+            // piece 11). Not paused, not while the gate holds the lamp's own
+            // light, not in shadow, not as the lamp is put down to unplug.
+            let may =
+                !paused && !self.held.own_light && self.engine.asks() && unplug_request.is_none();
+            if let Some((why, ask)) = self.notice.step(
+                at_us,
+                &self.clock,
+                self.engine.faces_seen(),
+                self.engine.face_confidence(),
+                may,
+                self.engine.person_light(),
+            ) {
+                eprintln!(
+                    "pai-expression: the light lifts for {} at {at_us} us, level {}",
+                    match why {
+                        crate::notice::Why::Arrival => "an arrival",
+                        crate::notice::Why::Look => "a look",
+                    },
+                    ask.light.level
+                );
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
         }
