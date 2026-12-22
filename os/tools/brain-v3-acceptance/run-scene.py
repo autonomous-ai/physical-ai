@@ -90,6 +90,7 @@ SCENES = {
     "thought-laugh": dict(file="thought-laugh.scene", at="10:00", speed=1, run=("--brain",)),
     # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.
     "first-arrival": dict(file="first-arrival.scene", at="10:00", speed=1, run=("--brain",)),
+    "first-arrival-awake": dict(file="first-arrival-awake.scene", at="10:00", speed=1, run=("--brain",)),
     "first-look": dict(file="first-look.scene", at="10:00", speed=1, run=("--brain",)),
     "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
     "first-stop": dict(file="first-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),

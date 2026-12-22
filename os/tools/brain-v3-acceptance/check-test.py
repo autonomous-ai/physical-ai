@@ -581,6 +581,31 @@ def first_minute_test():
     expect("first-arrival: the head before the light fails", arrival(light_s=5.7, head_s=5.2).run("first-arrival"), 1,
            "FAIL light-then-head")
     expect("first-arrival: no light fails", arrival(light_s=None).run("first-arrival"), 1, "FAIL light-within-1s")
+    def awake(stand="standing", head=True):
+        """He arrived at 5 s and left; he comes back at 42 s to a lamp that is `stand`, and the light and head answer."""
+        r = Recording().world(4.0, stand=stand)
+        r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
+        r.world(41.0, stand=stand)
+        r.add(42.0, "world/events", {"kind": "arrived", "at_us": int(42 * S)})
+        rad = lambda c: (c - 2048) * 2 * math.pi / 4096
+        t = 41.5
+        while t < 44.0:
+            yaw = 2048 + (40 if head and t >= 42.6 else 0)
+            r.add(t, "body/joint_states", {"name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
+                                           "position": [rad(yaw), 0.0, 0.0, 0.0, 0.0], "velocity": [0.0] * 5,
+                                           "effort": [0.0] * 5})
+            t = round(t + 0.1, 3)
+        r.outcome(42.4, "l2", "s2", who="light", what="light.warm", took_ms=100)
+        return r
+    expect("first-arrival-awake: light then head at the return passes", awake().run("first-arrival-awake"), 0,
+           "PASS light-then-head")
+    expect("first-arrival-awake: a folded lamp at the return fails", awake(stand="folded").run("first-arrival-awake"), 1,
+           "FAIL up-at-the-return")
+    expect("first-arrival-awake: no turn at the return fails", awake(head=False).run("first-arrival-awake"), 1,
+           "FAIL head-within-1s")
+    r = Recording().world(4.0)
+    r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
+    expect("first-arrival-awake: no return fails", r.run("first-arrival-awake"), 1, "FAIL came-back")
 
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})

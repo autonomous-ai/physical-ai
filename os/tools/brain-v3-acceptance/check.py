@@ -29,7 +29,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-summary", "thought-talk",
           "thought-laugh",
-          "first-arrival", "first-look", "first-hey", "first-stop", "first-unnamed", "first-rest")
+          "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-rest")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1281,12 +1281,14 @@ def head_turn_began(messages, after_us, until_us):
     return None
 
 
-def scene_first_arrival(messages, report, args, requests):
+def scene_first_arrival(messages, report, args, requests, which=0):
     """The first second belongs to the body: on an arrival the light lifts, then the head turns, each begun within 1 s.
-    The light's start is its `did`'s start (`at_us - took_ms`); the head's is its first move on `body/joint_states`."""
+    The light's start is its `did`'s start (`at_us - took_ms`); the head's is its first move on `body/joint_states`.
+    `which`: the arrival to judge, by its place among the scene's arrivals (-1 the last)."""
     came = events(messages, "arrived", "face_came")
     if not need(report, came, "arrived", "`world/events` arrival"):
         return
+    came = [came[which]]
     at = came[0].at_us
     within = BODY_FIRST_US * args.speed
     light = first_did(messages, "light", at, at + within)
@@ -1301,6 +1303,19 @@ def scene_first_arrival(messages, report, args, requests):
         light_us = light.recv_us - (light.payload.get("took_ms") or 0) * 1000
         report.check(light_us <= head.recv_us, "light-then-head", f"light at {(light_us - came[0].recv_us) / 1000:.0f} ms, "
                      f"head at {(head.recv_us - came[0].recv_us) / 1000:.0f} ms (host time)")
+
+
+def scene_first_arrival_awake(messages, report, args, requests):
+    """An arrival at a lamp already up (the bar's own case): he sat, left and came back while it still stood. The lamp is
+    standing at the return, and the light lifts, then the head turns, each begun within 1 s of it."""
+    came = events(messages, "arrived", "face_came")
+    if not need(report, came[1:], "came-back", "a second `world/events` arrival, the return"):
+        return
+    back = came[-1]
+    states = [m for m in on(messages, "world/state") if m.at_us <= back.at_us]
+    stand = ((states[-1].payload.get("self") or {}).get("posture") or {}).get("stand") if states else None
+    report.check(stand == "standing", "up-at-the-return", f"the lamp's posture at the return: {stand}")
+    scene_first_arrival(messages, report, args, requests, which=-1)
 
 def scene_first_look(messages, report, args, requests):
     """A look gives the light: they turn back to the lamp, and the light answers within 1 s."""
