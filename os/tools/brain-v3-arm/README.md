@@ -27,7 +27,7 @@ If one misses, post it as a CHECK with its numbers. The door then stays until th
   - keeps each stopped program down with a drop-in whose condition is never met. Their units are in `/etc`, which wins over a mask in `/run`;
   - writes the added units, and the voice's lines that hand a turn to the mind;
   - restarts every swapped and added program.
-- `barm-steps.sh check` exits 1 unless every program runs from B's binary and the voice has the mind's lines, by the way the script was made for. It also fails if a stopped program runs, if an earlier build's B is still on for a program this script doesn't name, if the mind is down, or its model can't be reached.
+- `barm-steps.sh check` exits 1 unless every program runs from B's binary and the voice has the mind's lines, by the way the script was made for. It also fails if a stopped program runs, if an earlier build's B is still on for a program this script doesn't name, if the mind is down, or its model can't be reached. Each failing line says why, on its own `B is not fully on: …` line. A lamp's journal keeps under an hour, so on a mind that has run longer the start's word on its model is gone. When that word is missing, `check` prints when the mind's unit came up and the mind's newest answer, and the missing word alone fails nothing.
 - `barm-steps.sh back` returns A and keeps `/opt/pai-brain-trial`. It takes off whatever B is on the lamp, an earlier build's too. It exits 1 and names any of A's programs that didn't start.
 
 Units and drop-ins are written under `/run/systemd/system`, so a reboot also returns A.
