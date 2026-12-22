@@ -1160,8 +1160,47 @@ fn ids_and_lists_are_bounded() {
         impulses: ids(MindMomentRequest::MOST),
         opening: Opening::Settled,
         deadline_ms: 1,
+        talk: None,
     };
     assert_eq!(moment.check(), Ok(()));
+    // The stream's talk (contract 0.33): no impulse needed, and its id is
+    // what the reply takes.
+    let talk = MindMomentRequest {
+        impulses: vec![],
+        talk: Some(MindTalk {
+            id: "s1-0".into(),
+            what: "greet him".into(),
+            answers: None,
+        }),
+        ..moment.clone()
+    };
+    assert_eq!(talk.check(), Ok(()));
+    let took = MindMomentReply {
+        taken: vec!["s1-0".into()],
+        said: true,
+    };
+    assert_eq!(took.check_answers(&talk), Ok(()));
+    assert!(took.check_answers(&moment).is_err());
+    for bad in [
+        MindTalk {
+            what: " ".into(),
+            ..talk.talk.clone().unwrap()
+        },
+        MindTalk {
+            what: "x".repeat(MindTalk::WHAT_MOST + 1),
+            ..talk.talk.clone().unwrap()
+        },
+        MindTalk {
+            id: "".into(),
+            ..talk.talk.clone().unwrap()
+        },
+    ] {
+        let asked = MindMomentRequest {
+            talk: Some(bad),
+            ..talk.clone()
+        };
+        assert!(asked.check().is_err(), "{asked:?}");
+    }
     let over = MindMomentRequest {
         impulses: ids(MindMomentRequest::MOST + 1),
         ..moment.clone()

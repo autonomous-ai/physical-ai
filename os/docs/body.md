@@ -4828,8 +4828,13 @@ validation is claimed yet.
 
 When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
 alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
-The seven contract names are `nod`, `headshake`, `look_left`, `look_right`,
-`look_up`, `look_down` and `look_at_face`. A claimed look takes precedence over a
+The eight contract names are `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face` and `lean` (contract 0.39). `lean` is a
+small lean toward the person: the shoulder and the elbow take the posture the
+lamp leans into while it speaks (`body::LEAN`, -45 and -60 counts), eased in
+over 0.8 s, held a second and eased back over one, with the head and the base
+left as they are (`clips::LEAN`). It's held to V1's anti-tip rule at every
+level, as the clips are. A claimed look takes precedence over a
 recording of the same name. A directional look turns the base up to 60 counts or pitches
 the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
 at nominal pace. The claimed `look_up` is separate from the idle shift.
@@ -4839,7 +4844,7 @@ A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
 send one. It is held to what the mood socket holds one to: this lamp's reach,
 the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
-name the body plays itself, the seven above included, is refused. A drawn move
+name the body plays itself, the eight above included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
 other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
@@ -4848,7 +4853,10 @@ own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 
 For `look_at_face`, Body uses the face already selected by the gaze feed,
 with the same camera calibration and six-second sight limit as the lease.
-An explicit empty sight clears it immediately. Without a usable sight or
+An explicit empty sight clears it immediately. A sight taken while the head
+moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
+the aim taken while still either: that aim is where the face is, so a look
+asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or
 calibration the claim ends once as `dropped` with reason `no_face`. Body
 never searches. It samples the direction once, rounds to 20-count steps
 within 240 counts of yaw and 200 of pitch, and checks the resulting clip

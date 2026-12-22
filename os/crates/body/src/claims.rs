@@ -187,6 +187,7 @@ fn admitted(
             .iter()
             .find(|clip| clip.name == ask.r#move)
             .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
+            .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| clips::named(&ask.r#move))
             .or_else(|| moves.named(&ask.r#move))
             .ok_or(REFUSED)?,
@@ -525,8 +526,9 @@ impl SceneClock {
         self.reading.now().0
     }
 
-    /// `bus` on this clock and boot id.
-    fn bus(&self, bus: Bus) -> Bus {
+    /// `bus` on this clock and boot id: what the body publishes on a scene
+    /// (`robot/outcome`), and the clock its topic readers also judge by.
+    pub fn bus(&self, bus: Bus) -> Bus {
         let (wall, monotonic) = (Arc::clone(&self.reading), Arc::clone(&self.reading));
         bus.clocks(move || wall.now().1, move || monotonic.now().0)
             .boot_id(Some(&self.boot))

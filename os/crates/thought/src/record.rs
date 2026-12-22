@@ -69,7 +69,7 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         return Ok(None);
     };
     let kind = kind(label.trim()).ok_or(Refused("an action of a kind not on the list"))?;
-    let (what, args) = match rest.find('{') {
+    let (what, mut args): (&str, std::collections::BTreeMap<String, Value>) = match rest.find('{') {
         Some(open) => {
             let args = serde_json::from_str::<Map<String, Value>>(rest[open..].trim())
                 .map_err(|_| Refused("an action's args are not an object"))?;
@@ -78,6 +78,16 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         None => (rest, Default::default()),
     };
     let what = cut(what);
+    // A note about the person themselves goes out typed, so `pai-memory` puts it on their page by
+    // the field, never by matching words (the PM's 02:04 on #11876).
+    let what = match about_them(&what) {
+        Some(fact) if kind == Kind::Note => {
+            args.entry("about".to_owned())
+                .or_insert_with(|| Value::from("owner"));
+            cut(fact)
+        }
+        _ => what,
+    };
     if what.is_empty() {
         return Err(Refused("an action with nothing to do"));
     }
@@ -91,6 +101,15 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         .check()
         .map_err(|_| Refused("an action the contract refuses"))?;
     Ok(Some(action))
+}
+
+/// How the opening asks for a note about the person: `- note: about them: <one fact>`.
+pub const ABOUT_THEM: &str = "about them:";
+
+/// The fact after [`ABOUT_THEM`], in any case, or `None` when the text doesn't start with it.
+fn about_them(text: &str) -> Option<&str> {
+    let (head, fact) = text.split_at_checked(ABOUT_THEM.len())?;
+    head.eq_ignore_ascii_case(ABOUT_THEM).then_some(fact.trim())
 }
 
 fn push(record: &mut Record, action: Action) -> Result<(), Refused> {
