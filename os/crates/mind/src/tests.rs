@@ -5111,6 +5111,51 @@ fn a_test_speaker_words_search_is_the_voice_turn_hits_search() {
             "person":"p-0123456789abcdef","fused":true,"meant":true,"meaning_query":"tea",
             "recall_v2":true,"stem":true,"alias":true,"follow_ms":u64::MAX,"changes":true})
     );
+    // Their own search asks the line past the lamp's call, as the voice's (PR #12354); the
+    // room's asks the line as heard.
+    let heard = "Hey Lamp, when is my dentist visit?";
+    let theirs = bus_door::words_ask(heard, Some("p-0123456789abcdef"));
+    assert_eq!(theirs["query"], "when is my dentist visit?");
+    assert_eq!(theirs["meaning_query"], "when is my dentist visit?");
+    assert_eq!(bus_door::words_ask(heard, None)["query"], heard);
+    assert_eq!(
+        bus_door::past_the_call("Hello. Hey Lamp, the tea?"),
+        Some("the tea?")
+    );
+    assert_eq!(bus_door::past_the_call("turn off the lamp"), None);
+}
+
+/// TEST ONLY: with a speaker set, the recall's entries are told as the voice's told lines, in
+/// rank, each with the day it was said in the lamp's zone; a noticed preference kept, a nightly
+/// fact left out, as the voice leaves it.
+#[test]
+fn a_test_speaker_recall_is_told_as_the_voice_told_lines_with_their_day() {
+    // 2026-12-22, a Tuesday, at noon UTC; the line a day before, one a year before.
+    const NOW: u64 = 1_797_940_800_000;
+    const DAY: u64 = 86_400_000;
+    let reply = json!({"entries": [
+        {"kind":"exchange","id":3,"at_unix_ms":NOW - DAY,
+            "heard":"Hey Lamp, my dentist visit is tomorrow","said":"Noted."},
+        {"kind":"observation","id":4,"at_unix_ms":NOW - 365 * DAY,"text":"Prefers tea.",
+            "category":"preference","active":true},
+        {"kind":"observation","id":5,"at_unix_ms":NOW,"text":"a fact","active":true,
+            "nightly":{"kind":"fact"}},
+        {"kind":"kept","id":6,"at_unix_ms":NOW,"text":"dentist on Wednesday"}
+    ]});
+    let zone = pai_local_time::LocalTime::Offset(0);
+    assert_eq!(
+        bus_door::told_lines(&reply, true, NOW, Some(&zone)),
+        [
+            "Hey Lamp, my dentist visit is tomorrow (they said earlier on Monday 21 December)",
+            "Noted. (you said earlier on Monday 21 December)",
+            "Prefers tea. (noticed about them earlier on Monday 22 December 2025)",
+            "kept: dentist on Wednesday",
+        ]
+    );
+    assert_eq!(
+        bus_door::told_lines(&reply, false, NOW, Some(&zone))[0],
+        "Hey Lamp, my dentist visit is tomorrow (someone here said earlier on Monday 21 December)"
+    );
 }
 
 /// TEST ONLY: with a speaker set, a talk's first line opens their note on memory's socket and

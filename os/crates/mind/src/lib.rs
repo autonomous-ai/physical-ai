@@ -332,7 +332,12 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
         text.push_str(time);
     }
     if !recalled.is_empty() {
-        text.push_str("\n\nWhat memory holds that may bear on this line, oldest first:");
+        // TEST ONLY: with `PAI_TEST_WHO` the lines come in the search's rank, each with its day.
+        if bus_door::test_who().is_some() {
+            text.push_str(bus_door::TEST_RECALLED_HEAD);
+        } else {
+            text.push_str("\n\nWhat memory holds that may bear on this line, oldest first:");
+        }
         for line in recalled {
             text.push_str("\n- ");
             text.push_str(line);

@@ -9,7 +9,7 @@ use pai_local_time::{LocalTime, civil};
 pub const TOLD_UNSET: &str = "\n\nThe time\nYour clock has not been set yet, so you do not know the time or the date. If someone asks, say plainly that you do not know the time right now; never guess one.";
 
 /// 1970-01-01 was a Thursday.
-const DAYS: [&str; 7] = [
+pub(crate) const DAYS: [&str; 7] = [
     "Thursday",
     "Friday",
     "Saturday",
@@ -18,7 +18,7 @@ const DAYS: [&str; 7] = [
     "Tuesday",
     "Wednesday",
 ];
-const MONTHS: [&str; 12] = [
+pub(crate) const MONTHS: [&str; 12] = [
     "January",
     "February",
     "March",

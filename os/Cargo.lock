@@ -3434,6 +3434,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "unicode-normalization",
  "webpki-roots 1.0.9",
 ]
 

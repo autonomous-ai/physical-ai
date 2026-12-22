@@ -30,6 +30,8 @@ serde_json.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
+# TEST ONLY: the voice's `past_greeting`, copied (`bus_door::past_the_call`); the version pai-voice builds.
+unicode-normalization = "0.1"
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
 [features]

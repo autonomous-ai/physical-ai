@@ -280,7 +280,11 @@ pub fn words_ask(words: &str, who: Option<&str>) -> Value {
     ask["person"] = json!(who);
     ask["fused"] = json!(true);
     ask["meant"] = json!(true);
-    ask["meaning_query"] = json!(words);
+    // As the voice's own search asks (PR #12354): the meaning question is the line past the
+    // lamp's call, and its fused `query` asks that same text.
+    let past = past_the_call(words).unwrap_or(words);
+    ask["query"] = json!(past);
+    ask["meaning_query"] = json!(past);
     ask["limit"] = json!(HITS_PLACES_ASKED);
     ask["max_bytes"] = json!(HITS_PLACES_BYTES);
     ask["alias"] = json!(true);
@@ -288,6 +292,183 @@ pub fn words_ask(words: &str, who: Option<&str>) -> Value {
     ask["changes"] = json!(true);
     ask
 }
+
+/// TEST ONLY: the line past the lamp's opening call, as the voice's meaning question reads it
+/// (`remember.rs` `hits_with_journal_told_by`: `past_the_name_heard_as(heard, false)`). A copy of
+/// `pai-voice` `second_provider.rs` `past_the_name_heard_as` (3331) with `named` false, which is
+/// `name_call_rest` (3421) on a lamp (no robot file: `call_name::robot()` is `None` for id "lamp"),
+/// with `past_greeting` (3387), `GREETINGS` (3370) and `first_word_set_off` (3219), since the mind
+/// has no dependency on the voice. `None` when the line opens with no such call, or the call is
+/// all there is.
+pub fn past_the_call(text: &str) -> Option<&str> {
+    let text = past_greeting(text);
+    let (start, end) = first_word_set_off(text)?;
+    let word = &text[start..end];
+    if !(word.eq_ignore_ascii_case("lamp") || word.eq_ignore_ascii_case("lamb")) {
+        return None;
+    }
+    let rest = text[end..].trim_start_matches(|c: char| !c.is_alphanumeric());
+    (!rest.is_empty()).then_some(rest)
+}
+
+/// TEST ONLY: a copy of `pai-voice` `second_provider.rs` `GREETINGS` (3370).
+const GREETINGS: &[&str] = &[
+    "hello",
+    "good morning",
+    "good afternoon",
+    "good evening",
+    "xin ch\u{e0}o",
+    "ch\u{e0}o",
+    "alo",
+];
+
+/// TEST ONLY: a copy of `pai-voice` `second_provider.rs` `past_greeting` (3387).
+fn past_greeting(text: &str) -> &str {
+    let lead = text.trim_start();
+    for greeting in GREETINGS {
+        let Some(cut) = lead
+            .char_indices()
+            .map(|(at, _)| at)
+            .chain([lead.len()])
+            .skip(1)
+            .take(2 * greeting.chars().count() + 2)
+            .find(|&at| {
+                unicode_normalization::UnicodeNormalization::nfc(&lead[..at])
+                    .collect::<String>()
+                    .to_lowercase()
+                    == *greeting
+                    && !lead[at..]
+                        .starts_with(|c: char| unicode_normalization::char::is_combining_mark(c))
+            })
+        else {
+            continue;
+        };
+        if !lead[cut..].starts_with([',', '.', '!', ';', ':']) {
+            continue;
+        }
+        let rest = lead[cut..].trim_start_matches(|c: char| !c.is_alphanumeric());
+        if !rest.is_empty() {
+            return rest;
+        }
+    }
+    text
+}
+
+/// TEST ONLY: a copy of `pai-voice` `second_provider.rs` `first_word_set_off` (3219).
+fn first_word_set_off(text: &str) -> Option<(usize, usize)> {
+    let word_at = |from: usize| {
+        let start = from + text[from..].find(|c: char| c.is_alphanumeric() || c == '\'')?;
+        let len = text[start..]
+            .find(|c: char| !(c.is_alphanumeric() || c == '\''))
+            .unwrap_or(text.len() - start);
+        Some((start, start + len))
+    };
+    let (mut start, mut end) = word_at(0)?;
+    if ["hey", "ok", "okay", "hi"]
+        .iter()
+        .any(|greeting| text[start..end].eq_ignore_ascii_case(greeting))
+    {
+        (start, end) = word_at(end)?;
+    }
+    let after = text[end..].trim_start();
+    (after.is_empty() || after.starts_with([',', '.', '!', '?', ';', ':'])).then_some((start, end))
+}
+
+/// TEST ONLY: a told line's most characters (`pai-voice` `remember.rs` `HIT_CHARS`).
+const HIT_CHARS: usize = 160;
+
+/// TEST ONLY: a search's entries as the voice tells a turn's told lines, with
+/// `PAI_MEMORY_HITS_TOLD=on` as the product unit sets (`remember.rs` `journal_told_traced`),
+/// in the search's rank: "{text} ({who} earlier on {day})", the day the line was said
+/// (`at_unix_ms`) in the lamp's `zone` ([`said_on`]). An exchange gives each side as its own line
+/// (the voice tells the one sharing more words: the mind tells both, as [`recalled_lines`]), the
+/// person's "they said" in their own search (`theirs`), "someone here said" in the room's, the
+/// lamp's "you said"; an active noticed promise, thread or preference as "noticed about them" or
+/// "noticed here", any other observation left out, as the voice leaves it. A kept thing as
+/// [`recalled_lines`] tells it. Not copied: the voice's shared-word, private and secret checks,
+/// its marks, its next and changed lines, and `PAI_TOLD_DATES`'s dates put in the text.
+pub fn told_lines(
+    reply: &Value,
+    theirs: bool,
+    now_ms: u64,
+    zone: Option<&pai_local_time::LocalTime>,
+) -> Vec<String> {
+    let Some(entries) = reply["entries"].as_array() else {
+        return Vec::new();
+    };
+    // `remember.rs` `local_day` (7718).
+    let local_day = |ms: u64| zone.map_or((ms / 86_400_000) as i64, |zone| zone.day(ms));
+    let today = local_day(now_ms);
+    let told = |text: &str, who: &str, at: u64| {
+        let text: String = text.trim().chars().take(HIT_CHARS).collect();
+        (!text.is_empty()).then(|| {
+            format!(
+                "{text} ({who} earlier on {})",
+                said_on(today, local_day(at))
+            )
+        })
+    };
+    let mut lines = Vec::new();
+    for entry in entries {
+        let at = entry["at_unix_ms"].as_u64();
+        match (entry["kind"].as_str(), at) {
+            (Some("kept"), _) => {
+                lines.extend(entry["text"].as_str().map(|text| format!("kept: {text}")))
+            }
+            (Some("exchange"), Some(at)) => {
+                let who = if theirs {
+                    "they said"
+                } else {
+                    "someone here said"
+                };
+                lines.extend(entry["heard"].as_str().and_then(|text| told(text, who, at)));
+                lines.extend(
+                    entry["said"]
+                        .as_str()
+                        .and_then(|text| told(text, "you said", at)),
+                );
+            }
+            (Some("observation"), Some(at))
+                if entry["active"] == true
+                    && matches!(
+                        entry["category"].as_str(),
+                        Some("promise" | "thread" | "preference")
+                    ) =>
+            {
+                let who = if theirs {
+                    "noticed about them"
+                } else {
+                    "noticed here"
+                };
+                lines.extend(entry["text"].as_str().and_then(|text| told(text, who, at)));
+            }
+            _ => {}
+        }
+    }
+    lines
+}
+
+/// TEST ONLY: a copy of `pai-voice` `remember.rs` `said_on` (12516) with `local_time::day_said`:
+/// "Tuesday 13 October", with its year when not this one.
+pub fn said_on(today: i64, day: i64) -> String {
+    let day = day.min(today);
+    let (year, month, date) = pai_local_time::civil(day);
+    let said = format!(
+        "{} {date} {}",
+        crate::time::DAYS[day.rem_euclid(7) as usize],
+        crate::time::MONTHS[month - 1]
+    );
+    if year == pai_local_time::civil(today).0 {
+        said
+    } else {
+        format!("{said} {year}")
+    }
+}
+
+/// TEST ONLY (as [`test_who`]): the recall's line before its lines: in the search's rank, as the
+/// voice's told lines are, with the said-day rule of its note (`remember.rs`
+/// `HITS_TOLD_FOCUS_SAID_DAY_NOTE`, `TOLD_SAID_DAY_TIME`).
+pub const TEST_RECALLED_HEAD: &str = "\n\nWhat memory holds that may bear on this line, best match first, each with who said it and the day it was said: a time in it (yesterday, tomorrow, last week) counts from the day it was said, not today.";
 
 /// TEST ONLY (as [`test_who`]): memory's own socket, where the voice opens its session notes
 /// (`pai-memory.service`'s `--socket`, the voice's `PAI_MEMORY_SOCKET`). `memory/recall` on the bus
@@ -552,13 +733,29 @@ impl Senses for BusSenses {
         let wait = words_wait();
         // Refused, away or late: answered without it.
         let own = socket_exchange(socket, &words_ask(words, who.as_deref()), wait);
-        let own_lines = own.as_ref().map(recalled_lines).unwrap_or_default();
+        // TEST ONLY: with a speaker set, told as the voice tells its told lines, each with its day.
+        let zone = pai_local_time::LocalTime::zone("system").ok();
+        let now_ms = crate::clock::wall_ms().unwrap_or(0);
+        let lines_of = |reply: &Value, theirs: bool| {
+            if who.is_some() {
+                told_lines(reply, theirs, now_ms, zone.as_ref())
+            } else {
+                recalled_lines(reply)
+            }
+        };
+        let own_lines = own
+            .as_ref()
+            .map(|reply| lines_of(reply, true))
+            .unwrap_or_default();
         // With a speaker set, the room's after theirs, in what is left.
         let room = who
             .as_ref()
             .and_then(|_| wait.checked_sub(started.elapsed()))
             .and_then(|left| socket_exchange(socket, &room_search(words), left));
-        let room_lines = room.as_ref().map(recalled_lines).unwrap_or_default();
+        let room_lines = room
+            .as_ref()
+            .map(|reply| lines_of(reply, false))
+            .unwrap_or_default();
         eprintln!(
             "pai-mind: TEST words search own={} room={} in {} ms",
             own.as_ref()
