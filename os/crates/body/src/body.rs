@@ -967,14 +967,13 @@ const OPENED_AFTER: Duration = Duration::from_secs(20);
 /// (`Asked::heard`) this soon before: the voice that transcribes a line
 /// only once it is called goes to thinking after the line has ended.
 const HEARD_WITHIN: Duration = Duration::from_secs(3);
-/// With nobody in view, a glance begins at most this often: Expression's
-/// rest glance, or the call's glance for a line opened from rest. One
-/// glance at a sound, then let it go (CLAUDE.md rule 8). The main test lamp,
-/// 23 Dec 05:43 to 06:13, in an empty office: 61 rest glances in 30 min,
-/// 7 s apart at the median and 10 in the busiest minute. Only with eyes that
-/// look (`Looking`): a lamp that can't see can't know nobody is there. A
-/// glance for its name still plays, and doesn't count: a name is a call.
-const ALONE_GLANCE_EVERY: Duration = Duration::from_secs(120);
+/// With eyes that look and nobody in view, a line opened from rest
+/// (`OPENED_AFTER`) is a call at most this often: in an empty office the
+/// voice opens a line at sounds without words, and a glance at each would
+/// read as a lamp turning at every noise (CLAUDE.md rule 8). The main test
+/// lamp, 23 Dec 05:35 to 05:58: 58 lines heard with nobody in view, most of
+/// 0 or 1 words. A glance for its name still plays, and doesn't count.
+const OPENED_ALONE_EVERY: Duration = Duration::from_secs(120);
 /// After a move it was asked for begins (a look, a gesture asked for: not
 /// the voice's small fills, a nod among them), no rest glance for this long: the lamp holds where it was
 /// asked to look, and doesn't wander off from it at once. The main test
@@ -7737,10 +7736,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut spoke_at: Option<Duration> = None;
     let mut heard_at: Option<Duration> = None;
     let mut read_at_rest = false;
-    // When a glance last began with nobody in view, and whether the rest
-    // glance asked now was let go for coming too soon (`ALONE_GLANCE_EVERY`).
+    // When a line opened from rest last glanced with nobody in view
+    // (`OPENED_ALONE_EVERY`).
     let mut alone_glanced_at: Option<Duration> = None;
-    let mut glance_let_go = false;
     // When a move it was asked for last began (`ASKED_MOVE_REST`).
     let mut asked_moved_at: Option<Duration> = None;
     // The last step's mood was a conversation's (listening, thinking or
@@ -8180,7 +8178,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             _ => {}
         }
         let company = faces_running >= COMPANY_SIGHTS;
-        // Nobody in view, by eyes that look (`ALONE_GLANCE_EVERY`).
+        // Nobody in view, by eyes that look (`OPENED_ALONE_EVERY`).
         let alone = looking.is_some() && !company;
         let (mood, level) = match (leaving, heard) {
             (None, Some((mood, level, at))) if now.saturating_sub(at) < MOOD_STALE => (mood, level),
@@ -8241,7 +8239,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // a line opened at every sound of an empty office is no call,
             // and moves nothing, not even the listening pose.
             && (!alone
-                || alone_glanced_at.is_none_or(|at| now.saturating_sub(at) >= ALONE_GLANCE_EVERY));
+                || alone_glanced_at.is_none_or(|at| now.saturating_sub(at) >= OPENED_ALONE_EVERY));
         if mood == Mood::Speaking {
             spoke_at = Some(now);
         }
@@ -8299,7 +8297,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Under `--rest-glance`, what Expression asks of a lamp at rest
         // takes its head out of rest for as long as it is asked.
         // Not while kept still for someone (#7689).
-        let asked_glance = limits.rest_glance
+        let glance = limits.rest_glance
             && mood == Mood::Resting
             && leaving.is_none()
             && !asked_now.quiet
@@ -8321,22 +8319,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && !(asked_now.held && asked_now.aim.is_some())
             // Nor just after a move it was asked for: it holds there.
             && asked_moved_at.is_none_or(|at| now.saturating_sub(at) >= ASKED_MOVE_REST);
-        // With nobody in view, a rest glance that would begin within the
-        // cap of the last glance is let go for as long as it is asked.
-        if asked_now.expression.is_none() {
-            glance_let_go = false;
-        }
-        if asked_glance
-            && !glanced
-            && alone
-            && alone_glanced_at.is_some_and(|at| now.saturating_sub(at) < ALONE_GLANCE_EVERY)
-        {
-            glance_let_go = true;
-        }
-        let glance = asked_glance && !glance_let_go;
-        if glance && !glanced && alone {
-            alone_glanced_at = Some(now);
-        }
         if glance {
             // Where it rests: a rest that has lasted, or, as a glance
             // begins, a head already still at rest that has not relaxed yet

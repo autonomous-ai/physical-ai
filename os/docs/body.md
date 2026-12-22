@@ -2462,11 +2462,11 @@ A glance does not begin until 2.5 s after the last talk, call or arrival (2026-1
 
 Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, any asked gesture but the voice's small fills (a nod is one of those). The lamp holds where it was asked to look and doesn't wander off from it at once. On the main test lamp on 23 Dec at 05:15, "look over here" turned it right, and two rest glances 9 and 13 s later read as a search (CLAUDE.md rule 8). Test: `after_an_asked_look_it_holds_there_before_any_rest_glance`.
 
-**With nobody in view, a glance begins at most every 2 minutes** (`ALONE_GLANCE_EVERY`):
-- **What it covers:** Expression's rest glance, and the call's glance for a line opened from rest. A rest glance asked within the cap is let go for as long as it's asked. A line opened from rest within the cap is no call at all: no glance, and no listening pose. A glance for the lamp's name still plays, and doesn't count.
-- **"Nobody in view"** means eyes that look (`Looking`) with no face in several looks running. A lamp with no eyes can't know nobody is there, and glances as before.
-- **Why:** the main test lamp on 23 Dec, 05:43 to 06:13, in an empty office. It made 61 rest glances in 30 min, 7 s apart at the median and 10 in the busiest minute, while the voice heard office sounds as lines of 0 or 1 words. One glance at a sound, then letting it go, is alive; a glance every few seconds at an empty room is a machine (CLAUDE.md rule 8).
-- Test: `alone_a_rest_glance_comes_at_most_every_two_minutes`.
+**With nobody in view, a line opened from rest is a call at most every 2 minutes** (`OPENED_ALONE_EVERY`):
+- **What it does:** a line the voice opens from rest within 2 minutes of the last such glance is no call at all: no glance, and no listening pose. A glance for the lamp's name still plays, and doesn't count. Expression's rest glances, breath and drift aren't touched.
+- **"Nobody in view"** means eyes that look (`Looking`) with no face in several looks running. A lamp with no eyes takes every such line as before.
+- **Why:** in an empty office the voice opens lines at sounds without words. The main test lamp heard 58 lines from 05:35 to 05:58 on 23 Dec, most of 0 or 1 words. A glance at each would read as a lamp turning at every noise (CLAUDE.md rule 8).
+- Test: `alone_a_line_opened_from_rest_is_a_call_at_most_every_two_minutes`.
 
 - **What is taken.** The head's pitch and roll only, cut first to 50 and
   25 counts (`REST_GLANCE_REACH`, about four and two degrees) and then to

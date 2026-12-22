@@ -39,12 +39,11 @@ tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầ
 Sau khi một động tác được yêu cầu bắt đầu (nhìn, hay cử chỉ được yêu cầu; không
 tính các cử chỉ đệm nhỏ của giọng nói, như gật đầu), đèn không liếc lúc nghỉ trong 15 s
 (`ASKED_MOVE_REST`): đèn giữ nguyên chỗ được bảo nhìn, không đảo mắt đi
-ngay như đang tìm kiếm. Khi có mắt nhìn mà không thấy ai, một cú liếc chỉ
-bắt đầu nhiều nhất mỗi 2 phút (`ALONE_GLANCE_EVERY`): cú liếc lúc nghỉ của
-Expression, và cú liếc cho một câu nói mở ra từ lúc nghỉ. Cú liếc đến sớm hơn
-bị bỏ qua; câu nói mở ra sớm hơn không được xem là lần gọi (không liếc, không
-tư thế lắng nghe). Cú liếc khi nghe tên vẫn có và không bị tính. Đèn không có
-mắt thì liếc như trước.
+ngay như đang tìm kiếm. Khi có mắt nhìn mà không thấy ai, một câu nói mở ra từ lúc
+nghỉ chỉ được xem là lần gọi nhiều nhất mỗi 2 phút (`OPENED_ALONE_EVERY`):
+câu mở ra sớm hơn không có cú liếc và không có tư thế lắng nghe. Cú liếc khi
+nghe tên vẫn có và không bị tính; cú liếc lúc nghỉ, hơi thở và độ trôi của
+Expression không đổi. Đèn không có mắt thì vẫn như trước.
 
 Động tác do skill tự soạn được gửi trọn vẹn trong `drawn` của yêu cầu
 (`step_ms`, `frames` và `hand_over_at_ms` nếu có), còn `move` là tên của nó. Chỉ
