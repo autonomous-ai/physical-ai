@@ -30,6 +30,19 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
 ## A step
 
+**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for two pages
+through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
+"owner"}`) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+`pai-memory.service` alone. They go into the opening just before the record's first line, as
+"What you know of the person you live with:" and "Your page for yesterday, DAY:". No memory, no
+answer or no page leaves a part out, and the stream starts without it. The journal says which
+parts it holds, never their words (`src/day.rs`).
+
+**A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
+asks the pages again, which now finds none of what was forgotten, and starts the conversation
+afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
+and the history, the day so far and what waited for the next moment all go.
+
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
