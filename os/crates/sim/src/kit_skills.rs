@@ -25,6 +25,22 @@ pub const SWITCHES: [&str; 7] = [
     "PAI_REQUESTED_AUDIO=on",
 ];
 
+/// The virtual lamp's own marker, given to the pai-skills pai-sim starts, never to the push path's unit and never in a product
+/// unit: here the lamp's parts run under no systemd unit, so pai-skills takes `skills/run` (the choice's and the mind's asks) and
+/// `consent/state` from this program's own user, as it does in the container, whose image sets the same (`LAMPOS_CONTAINER=1`).
+/// Off Linux no kernel names a caller and pai-skills takes its own user anyway; on a native Linux desktop, without this, the
+/// choice's call was refused.
+pub const VIRTUAL_LAMP: (&str, &str) = ("LAMPOS_CONTAINER", "1");
+
+/// The environment of the pai-skills pai-sim starts: [`SWITCHES`], and [`VIRTUAL_LAMP`].
+pub fn environment() -> Vec<(&'static str, &'static str)> {
+    SWITCHES
+        .iter()
+        .filter_map(|switch| switch.split_once('='))
+        .chain([VIRTUAL_LAMP])
+        .collect()
+}
+
 /// What `pai skill check|push|ls|rm` needs on this computer.
 pub struct Push {
     /// Where the bridge stages a package and the manage helper reads it (`asked --kit-dir`).
@@ -228,5 +244,36 @@ mod tests {
         assert!(given.contains("--actions-socket /l/actions/call.sock"));
         assert!(!given.contains("--tasks-socket"));
         assert!(SWITCHES.iter().all(|s| !s.starts_with("PAI_SKILLS_TASKS")));
+    }
+
+    /// The pai-skills pai-sim starts is the virtual lamp's, on Linux too: it gets the container's marker, so the choice's
+    /// `skills/run` is taken from this user, and every switch as before. The push path's unit never gets the marker.
+    #[test]
+    fn the_skills_pai_sim_starts_are_the_virtual_lamps_on_linux_too() {
+        let set = environment();
+        assert!(set.contains(&("LAMPOS_CONTAINER", "1")), "{set:?}");
+        for switch in SWITCHES {
+            let (name, value) = switch.split_once('=').unwrap();
+            assert!(set.contains(&(name, value)), "{switch} missing");
+        }
+        assert_eq!(set.len(), SWITCHES.len() + 1);
+        assert!(SWITCHES.iter().all(|s| !s.starts_with("LAMPOS_CONTAINER")));
+        // The same marker, and value, as the container's image sets for its own pai-skills.
+        let image = include_str!("../../../tools/virtual-lamp/Dockerfile");
+        assert!(
+            image
+                .lines()
+                .any(|line| line.starts_with("ENV ") && line.contains("LAMPOS_CONTAINER=1")),
+            "the image no longer sets LAMPOS_CONTAINER=1"
+        );
+        let temp =
+            std::env::temp_dir().join(format!("pai-sim-skills-marker-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp);
+        let dir = temp.join("lamp");
+        fs::create_dir_all(&dir).unwrap();
+        push(&temp, &dir).unwrap();
+        let unit = fs::read_to_string(dir.join("skills-units/pai-skills.service")).unwrap();
+        assert!(!unit.contains("LAMPOS_CONTAINER"), "{unit}");
+        fs::remove_dir_all(&temp).unwrap();
     }
 }
