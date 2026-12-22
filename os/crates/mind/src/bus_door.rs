@@ -78,7 +78,42 @@ pub struct BusSenses {
     briefs: Mutex<(Option<Client>, Briefs)>,
     /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
     verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
+    /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
+    /// step began.
+    steps: Mutex<(Option<pai_bus::Subscriber>, Option<Aware>)>,
 }
+
+/// The stream's newest awareness, with its step's `at_us` (the host's monotonic clock).
+type Aware = (u64, String);
+
+/// Whether a step that began at `at_us` is still current at `now_us`, both on the host's monotonic
+/// clock: younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
+pub fn fresh(at_us: u64, now_us: u64) -> bool {
+    u128::from(now_us.saturating_sub(at_us)) < AWARE_FRESH.as_micros()
+}
+
+/// `thought/step`, from its one writer (`pai-thought.service`), checked by the kernel on a lamp.
+#[cfg(target_os = "linux")]
+fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ThoughtStep;
+    bus.subscribe_from(
+        ThoughtStep::TOPIC,
+        "mind",
+        ThoughtStep::TYPE,
+        ThoughtStep::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a writer: typed only, as the mind's other topics there.
+#[cfg(not(target_os = "linux"))]
+fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ThoughtStep;
+    bus.subscribe_typed(ThoughtStep::TOPIC, "mind", ThoughtStep::TYPE)
+}
+
+/// How long the stream's newest awareness stays current: steps come every 5 to 15 s while the
+/// lamp is awake, and none while it sleeps, so an older one is no longer the moment.
+pub const AWARE_FRESH: Duration = Duration::from_secs(60);
 
 /// The voice's verdicts kept, newest last.
 const VERDICTS_KEPT: usize = 16;
@@ -90,6 +125,16 @@ impl BusSenses {
     /// Topics on `bus`, and asks on the same bus.
     pub fn new(bus: Bus) -> Self {
         Self::reading(bus.clone(), bus)
+    }
+
+    /// These senses reading the stream's steps from `steps`: the tests' seam, as a test names a
+    /// step's sender through `Bus::subscribe_from_naming` (no kernel names a test's process).
+    #[cfg(test)]
+    pub(crate) fn with_steps(self, steps: pai_bus::Subscriber) -> Self {
+        Self {
+            steps: Mutex::new((Some(steps), None)),
+            ..self
+        }
     }
 
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
@@ -104,6 +149,8 @@ impl BusSenses {
                 pai_msgs::VoiceTurn::TYPE,
             )
             .ok();
+        // Subscribed from the start too: a step is an event, which keeps no value to read later.
+        let steps = subscribe_steps(&bus).ok();
         Self {
             bus,
             asks,
@@ -112,6 +159,7 @@ impl BusSenses {
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, std::collections::HashMap::new())),
             verdicts: Mutex::new((verdicts, VecDeque::new())),
+            steps: Mutex::new((steps, None)),
         }
     }
 
@@ -266,6 +314,30 @@ impl Senses for BusSenses {
             return None;
         }
         message.json().ok()
+    }
+
+    fn aware(&self) -> Option<String> {
+        let mut held = self.steps.lock().ok()?;
+        let (subscriber, newest) = &mut *held;
+        if let Some(subscriber) = subscriber {
+            while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
+                // Held to the contract's checks, as every step a reader takes.
+                if let Some(step) = message
+                    .parse::<pai_msgs::ThoughtStep>()
+                    .ok()
+                    .filter(|step| step.check().is_ok())
+                    && let Some(aware) = crate::awareness(&step)
+                {
+                    *newest = Some((step.at_us, aware));
+                }
+            }
+        }
+        // Aged by the step's own time, not by when it was read: steps are read only as a line is
+        // answered, so one from before a quiet spell is read late (Reviewer 4 on #12365).
+        newest
+            .as_ref()
+            .filter(|(at_us, _)| fresh(*at_us, pai_bus::monotonic_us()))
+            .map(|(_, aware)| aware.clone())
     }
 
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {

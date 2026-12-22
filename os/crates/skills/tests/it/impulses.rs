@@ -40,8 +40,11 @@ fn hold(scope: &str) -> GateHold {
     }
 }
 
+/// The Dec 22 design: the stream picks when a skill runs, and a reminder the person set
+/// keeps its own clock. Said once when Schedule says it's due, in its own words (`from:
+/// schedule`), with no impulse raised, and never run on another part's word.
 #[test]
-fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
+fn a_due_reminder_is_said_when_due_and_raises_no_impulse() {
     let dir = tempfile::Builder::new()
         .prefix("im")
         .tempdir_in("/tmp")
@@ -105,31 +108,31 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
     assert_eq!(ScheduleDue::declaration().kind, Kind::Latest);
 
     let deadline = Instant::now() + Duration::from_secs(10);
-    let mut raised: Option<Value> = None;
+    let report = |sequence: u64, now: u64| ScheduleDue {
+        stamp: ClockStamp {
+            clock_id: "schedule".into(),
+            at_us: now,
+            sequence,
+        },
+        store_id: "0123456789abcdef0123456789abcdef".into(),
+        revision: 3,
+        enabled: true,
+        ready: true,
+        pending: 1,
+        waiting_for_clock: 0,
+        oldest: Some(ScheduleNotice {
+            id: 188,
+            delivery: 1,
+            due_unix_ms: 1_792_130_400_000,
+            late_by_ms: None,
+            late: false,
+        }),
+    };
     let mut sequence = 0;
-    while Instant::now() < deadline && raised.is_none() {
+    let mut raised = Vec::new();
+    while Instant::now() < deadline && says.lock().unwrap().is_empty() {
         sequence += 1;
         let now = pai_bus::monotonic_us();
-        let report = ScheduleDue {
-            stamp: ClockStamp {
-                clock_id: "schedule".into(),
-                at_us: now,
-                sequence,
-            },
-            store_id: "0123456789abcdef0123456789abcdef".into(),
-            revision: 3,
-            enabled: true,
-            ready: true,
-            pending: 1,
-            waiting_for_clock: 0,
-            oldest: Some(ScheduleNotice {
-                id: 188,
-                delivery: 1,
-                due_unix_ms: 1_792_130_400_000,
-                late_by_ms: None,
-                late: false,
-            }),
-        };
         faces
             .publish_json(
                 now,
@@ -139,7 +142,7 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
         voice
             .publish_json(now, &json!({"state": "resting"}))
             .unwrap();
-        due.publish_json(now, &report).unwrap();
+        due.publish_json(now, &report(sequence, now)).unwrap();
         let wait_until = Instant::now() + Duration::from_millis(500);
         while Instant::now() < wait_until {
             if let Ok(Some(message)) = impulses.recv(Duration::from_millis(50)) {
@@ -148,117 +151,21 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
                     .as_array()
                     .is_some_and(|list| !list.is_empty())
                 {
-                    raised = Some(value);
-                    break;
+                    raised.push(value);
                 }
             }
         }
     }
-    let raised = raised.expect("an impulse on skills/impulses");
-    let impulse = &raised["impulses"][0];
-    assert_eq!(impulse["skill"], "reminders");
-    assert_eq!(impulse["kind"], "owed");
-    assert_eq!(impulse["words"], true);
-    // No words on the topic (contract 0.3): plain is a bool.
-    assert_eq!(impulse["plain"], true);
-    // Renewed each second while raised.
-    let again = impulses
-        .recv(Duration::from_millis(1_500))
-        .unwrap()
-        .expect("renewed");
-    let again: Value = serde_json::from_slice(&again.payload).unwrap();
-    assert_eq!(again["impulses"][0]["id"], impulse["id"]);
-    // Nothing said by its own timer.
-    thread::sleep(Duration::from_millis(500));
-    assert!(
-        says.lock().unwrap().is_empty(),
-        "{:?}",
-        says.lock().unwrap()
-    );
-
-    // The choice's go for its plain way: the skill's own run, the look and
-    // the voice's own reminder (`from: schedule`), so the voice is its one
-    // speaker; then its outcome, the impulse as its cause, and the impulse
-    // let go once said.
-    let id = impulse["id"].as_str().unwrap().to_owned();
-    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
-    let mut dids = bus.subscribe("robot/did", "check").unwrap();
-    let mut client =
-        pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+    // The same notice again starts nothing more: said once.
+    for _ in 0..3 {
+        sequence += 1;
+        let now = pai_bus::monotonic_us();
+        voice
+            .publish_json(now, &json!({"state": "resting"}))
             .unwrap();
-    let claim = |until_us: u64| {
-        json!({"source": "policy", "priority": "skill",
-               "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"), "until_us": until_us})
-    };
-    let ask = |client: &mut pai_bus::service::Client, call: &str, claim: Value| {
-        client
-            .call(
-                call,
-                &json!({"id": call, "cause": id, "claim": claim, "skill": "reminders",
-                        "impulse": id, "args": {"plain": true}}),
-                Duration::from_secs(3),
-            )
-            .unwrap()
-    };
-    // A lapsed claim runs nothing.
-    let refused = ask(&mut client, "choice-t-1", claim(1));
-    assert_eq!(refused["accepted"], false, "{refused}");
-    assert_eq!(refused["why"], "claim_lapsed");
-    // The gate holds all of the lamp's own: what is owed still goes.
-    let mut gate = bus
-        .publisher_declared(GateHold::TOPIC, &GateHold::declaration(), "gate")
-        .unwrap();
-    gate.publish_json(pai_bus::monotonic_us(), &hold("all"))
-        .unwrap();
-    let asked_at = Instant::now();
-    let answer = ask(
-        &mut client,
-        "choice-t-2",
-        claim(pai_bus::monotonic_us() + 10_000_000),
-    );
-    assert_eq!(answer["accepted"], true, "{answer}");
-    // Answered at once: the ask wakes the program's loop (on a lamp the
-    // loop otherwise looks every 250 ms at most).
-    let took = asked_at.elapsed();
-    eprintln!("skills/run answered in {took:?}");
-    assert!(took < Duration::from_millis(200), "{took:?}");
-    // A second ask while its run is under way starts nothing.
-    let again = ask(
-        &mut client,
-        "choice-t-3",
-        claim(pai_bus::monotonic_us() + 10_000_000),
-    );
-    assert_eq!(again["why"], "under_way", "{again}");
-    // Each refused ask ends at once, `dropped`, under its own id (the
-    // contract: "an ask that cannot be taken reports `dropped`"); the run
-    // let through ends with its own.
-    let mut refused = Vec::new();
-    let outcome = loop {
-        let message = outcomes
-            .recv(Duration::from_secs(5))
-            .unwrap()
-            .expect("an outcome");
-        let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
-        if outcome["who"] != "skills" {
-            continue;
-        }
-        if outcome["ask"] == "choice-t-2" {
-            break outcome;
-        }
-        assert_eq!(outcome["outcome"], "dropped", "{outcome}");
-        refused.push((outcome["ask"].clone(), outcome["why"].clone()));
-    };
-    assert_eq!(
-        refused,
-        [
-            (json!("choice-t-1"), json!("claim_lapsed")),
-            (json!("choice-t-3"), json!("under_way"))
-        ]
-    );
-    assert_eq!(outcome["ask"], "choice-t-2");
-    assert_eq!(outcome["cause"], id.as_str());
-    assert_eq!(outcome["what"], "say");
-    assert_eq!(outcome["outcome"], "did");
+        due.publish_json(now, &report(sequence, now)).unwrap();
+        thread::sleep(Duration::from_millis(300));
+    }
     let asked: Vec<Value> = says
         .lock()
         .unwrap()
@@ -267,39 +174,25 @@ fn a_due_reminder_raises_an_owed_impulse_and_says_nothing_by_itself() {
         .collect();
     assert_eq!(asked.len(), 1, "{asked:?}");
     assert_eq!(asked[0]["from"], "schedule");
-    // Said: the impulse is let go.
-    let deadline = Instant::now() + Duration::from_secs(3);
-    loop {
-        let message = impulses
-            .recv(Duration::from_millis(500))
-            .unwrap()
-            .expect("impulses");
-        let value: Value = serde_json::from_slice(&message.payload).unwrap();
-        if value["impulses"]
-            .as_array()
-            .is_some_and(|list| list.is_empty())
-        {
-            break;
-        }
-        assert!(Instant::now() < deadline, "still raised: {value}");
-    }
-    // Exactly one outcome for the act: the run let through is told by the
-    // impulse side under its ask, and its dids are not told again as
-    // outcomes of their own (the did teller is on here too), so every
-    // `skills` outcome is counted, whatever its ask.
-    let mut more = Vec::new();
-    let until = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < until {
-        if let Some(message) = outcomes.recv(Duration::from_millis(200)).unwrap() {
-            let told: Value = serde_json::from_slice(&message.payload).unwrap();
-            if told["who"] == "skills" {
-                more.push(told);
-            }
-        }
-    }
-    assert!(more.is_empty(), "a second outcome for the act: {more:?}");
-    // `robot/did` is no longer said: `robot/outcome` carries each act.
-    assert!(dids.recv(Duration::from_millis(50)).unwrap().is_none());
+    assert!(raised.is_empty(), "an impulse raised: {raised:?}");
+
+    // Never on another part's word: the stream's `skills/run` of it is refused.
+    let mut client =
+        pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+            .unwrap();
+    let claim = json!({"source": "policy", "priority": "skill",
+        "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+        "until_us": pai_bus::monotonic_us() + 10_000_000});
+    let answer = client
+        .call(
+            "stream-t-1",
+            &json!({"id": "stream-t-1", "cause": null, "claim": claim, "skill": "reminders",
+                    "impulse": null, "args": {}}),
+            Duration::from_secs(3),
+        )
+        .unwrap();
+    assert_eq!(answer["accepted"], false, "{answer}");
+    assert_eq!(answer["why"], "gone");
 }
 
 /// `skills/run` asks the gate before it takes an ask: the lamp's own is
@@ -428,7 +321,8 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     let written = manifest["brief"].as_str().unwrap().to_owned();
     assert!(
         pai_msgs::SkillsBriefReply {
-            brief: Some(written.clone())
+            brief: Some(written.clone()),
+            skills: Vec::new(),
         }
         .check()
         .is_ok()
@@ -501,6 +395,27 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     // Not the contract's shape: refused.
     assert!(ask(&mut client, "b3", json!({"skill": "Not A Skill"})).is_err());
     assert!(ask(&mut client, "b4", json!({"name": "seen-drink"})).is_err());
+    // The stream's list for its opening (contract 0.36): every skill but Reminders (said when
+    // due, never asked), what it does in one line, and its steps by name when it has several;
+    // a list that names a skill is refused.
+    let listed = ask(&mut client, "b5", json!({"skill": "", "all": true})).unwrap();
+    let list: pai_msgs::SkillsBriefReply = serde_json::from_value(listed.clone()).unwrap();
+    assert_eq!(list.check(), Ok(()));
+    assert_eq!(list.brief, None);
+    let mut names: Vec<&str> = list.skills.iter().map(|one| one.skill.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["seen-drink"], "{listed}");
+    for one in &list.skills {
+        assert!(!one.does.is_empty() && !one.does.contains('\n'), "{listed}");
+    }
+    assert!(
+        ask(
+            &mut client,
+            "b6",
+            json!({"skill": "seen-drink", "all": true})
+        )
+        .is_err()
+    );
 }
 
 /// A manifest's `brief` is one line of 1 to 300 bytes: a longer one, or one
@@ -533,22 +448,33 @@ fn a_brief_longer_than_300_bytes_or_of_two_lines_is_refused() {
 }
 
 /// On a scene's clock (`--clock-file`, `--clock-boot-id`, the virtual
-/// lamp's `pai-sim scene-clock`): what the scene says, stamped minutes
-/// behind the host's clock, raises the impulse all the same, and
-/// `skills/impulses` and the run's `robot/outcome` are stamped on the
-/// scene's clock and boot. `skills/run` stays on the host's clock: the
-/// choice asks it there (`docs/brain-v3-contract.md`, "On a scene's
-/// clock").
+/// lamp's `pai-sim scene-clock`): a run `skills/run` asks is told on
+/// `robot/outcome` stamped on the scene's clock and boot, minutes behind the
+/// host's. `skills/run` stays on the host's clock: the stream's actor asks it
+/// there (`docs/brain-v3-contract.md`, "On a scene's clock").
 #[test]
-fn on_a_scene_clock_the_impulse_and_its_outcome_are_the_scenes_and_the_ask_the_hosts() {
+fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() {
     let dir = tempfile::Builder::new()
         .prefix("is")
         .tempdir_in("/tmp")
         .unwrap();
     let root = dir.path();
     let skills = root.join("skills");
-    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/reminders");
-    copy(&shipped, &skills.join("reminders"));
+    let wave = skills.join("small-wave");
+    fs::create_dir_all(&wave).unwrap();
+    fs::write(
+        wave.join("SKILL.md"),
+        "---\nname: small-wave\ndescription: A small nod.\n---\n",
+    )
+    .unwrap();
+    fs::write(
+        wave.join("skill.toml"),
+        "[trigger]\ntopic = \"fixture/state\"\nfield = \"ready\"\nequals = true\n\
+         [ask]\npolicy = \"nudge\"\n\
+         [[do]]\nbody = { gesture = \"nod\" }\n\
+         [permissions]\ntopics = [\"fixture/state\"]\nbody = true\n",
+    )
+    .unwrap();
     let listener = UnixListener::bind(root.join("say.sock")).unwrap();
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -597,7 +523,6 @@ fn on_a_scene_clock_the_impulse_and_its_outcome_are_the_scenes_and_the_ask_the_h
         .clocks(move || scene_now().1, move || scene_now().0)
         .boot_id(Some("scene-test"));
     let host = Bus::new(root.join("bus")).unwrap();
-    let mut impulses = bus.subscribe("skills/impulses", "check").unwrap();
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env_remove("PAI_LIGHT_REQUESTS");
@@ -623,111 +548,48 @@ fn on_a_scene_clock_the_impulse_and_its_outcome_are_the_scenes_and_the_ask_the_h
     let _running = Running(command.spawn().unwrap());
     thread::sleep(Duration::from_millis(500));
 
-    let mut due = bus
-        .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
-        .unwrap();
-    let mut voice = bus
-        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
-        .unwrap();
-    let mut faces = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-        .unwrap();
-    for publisher in [&mut due, &mut voice, &mut faces] {
-        publisher.stamp_monotonic_clock();
-    }
+    // The stream's actor asks on the host's clock, and is answered there,
+    // once the program has bound the service.
     let deadline = Instant::now() + Duration::from_secs(10);
-    let mut raised = None;
-    let mut sequence = 0;
-    while Instant::now() < deadline && raised.is_none() {
-        sequence += 1;
-        let now = scene_now().0;
-        let report = ScheduleDue {
-            stamp: ClockStamp {
-                clock_id: "schedule".into(),
-                at_us: now,
-                sequence,
-            },
-            store_id: "0123456789abcdef0123456789abcdef".into(),
-            revision: 3,
-            enabled: true,
-            ready: true,
-            pending: 1,
-            waiting_for_clock: 0,
-            oldest: Some(ScheduleNotice {
-                id: 188,
-                delivery: 1,
-                due_unix_ms: 1_792_130_400_000,
-                late_by_ms: None,
-                late: false,
-            }),
-        };
-        faces
-            .publish_json(
-                now,
-                &json!({"faces": [{"id": "a1", "xmin": 0.25, "ymin": 0.25, "xmax": 0.75, "ymax": 0.5, "confidence": 0.9}]}),
-            )
-            .unwrap();
-        voice
-            .publish_json(now, &json!({"state": "resting"}))
-            .unwrap();
-        due.publish_json(now, &report).unwrap();
-        let wait_until = Instant::now() + Duration::from_millis(500);
-        while Instant::now() < wait_until {
-            if let Ok(Some(message)) = impulses.recv(Duration::from_millis(50)) {
-                let value: Value = serde_json::from_slice(&message.payload).unwrap();
-                if value["impulses"]
-                    .as_array()
-                    .is_some_and(|list| !list.is_empty())
-                {
-                    raised = Some((message.header, value));
-                    break;
-                }
-            }
-        }
-    }
-    let (header, raised) = raised.expect("an impulse on skills/impulses from the scene's senses");
-    // On the scene's clock and boot, minutes behind the host's.
-    assert_eq!(header.clock.as_deref(), Some("scene-test"));
-    let host_now = pai_bus::monotonic_us();
-    assert!(
-        header.at_us < host_now - behind_us / 2,
-        "stamped on the host's clock: {} against {host_now}",
-        header.at_us
-    );
-    let impulse = &raised["impulses"][0];
-    assert_eq!(impulse["skill"], "reminders");
-    // Owed for its time from the scene's now, not the host's.
-    let until_us = impulse["until_us"].as_u64().unwrap();
-    let raised_at = until_us - pai_skills::impulses::OWED_FOR_US;
-    assert!(
-        raised_at <= header.at_us && raised_at < host_now - behind_us / 2,
-        "until_us {until_us} is not on the scene's clock"
-    );
-
-    // The choice asks on the host's clock, and is answered there.
-    let id = impulse["id"].as_str().unwrap().to_owned();
-    let mut client =
-        pai_bus::service::Client::new_private(&host, "skills/run", "pai_msgs/SkillsRun", "test")
-            .unwrap();
-    let answer = client
-        .call(
-            "choice-s-1",
-            &json!({"id": "choice-s-1", "cause": id, "skill": "reminders", "impulse": id,
-                    "claim": {"source": "policy", "priority": "skill",
-                              "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
-                              "until_us": pai_bus::monotonic_us() + 10_000_000},
-                    "args": {"plain": true}}),
-            Duration::from_secs(3),
+    let answer = loop {
+        let body = json!({"id": "choice-s-1", "cause": "step-1", "skill": "small-wave",
+                "impulse": null,
+                "claim": {"source": "policy", "priority": "skill",
+                          "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                          "until_us": pai_bus::monotonic_us() + 10_000_000},
+                "args": {}});
+        let answer: Result<Value, _> = pai_bus::service::Client::new_private(
+            &host,
+            "skills/run",
+            "pai_msgs/SkillsRun",
+            "test",
         )
-        .unwrap();
+        .and_then(|mut client| client.call("choice-s-1", &body, Duration::from_secs(3)));
+        match answer {
+            Ok(answer) => break answer,
+            Err(error) => assert!(Instant::now() < deadline, "{error}"),
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
     assert_eq!(answer["accepted"], true, "{answer}");
     // Every outcome the run gives, until a quiet second, on the scene's
     // clock and boot. A run `skills/run` let through is told once, by the
-    // impulse side (#11926); the shared teller's own start on the scene's
+    // asks' side (#11926); the shared teller's own start on the scene's
     // clock is tested in `pai-ipc` (`tests/robot_outcome_clock.rs`).
     let deadline = Instant::now() + Duration::from_secs(10);
-    let mut told = Vec::new();
-    while let Some(message) = outcomes.recv(Duration::from_secs(1)).unwrap() {
+    let mut told: Vec<(pai_bus::Header, Value)> = Vec::new();
+    loop {
+        let asked = told
+            .iter()
+            .any(|(_, outcome)| outcome["ask"] == "choice-s-1");
+        let wait = if asked {
+            Duration::from_secs(1)
+        } else {
+            deadline.saturating_duration_since(Instant::now())
+        };
+        let Some(message) = outcomes.recv(wait).unwrap() else {
+            break;
+        };
         let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
         if outcome["who"] == "skills" {
             told.push((message.header, outcome));
@@ -746,4 +608,124 @@ fn on_a_scene_clock_the_impulse_and_its_outcome_are_the_scenes_and_the_ask_the_h
         let at_us = outcome["at_us"].as_u64().unwrap();
         assert!(at_us < host_now - behind_us / 2, "{outcome}");
     }
+}
+
+/// The Dec 22 design (piece 12): the stream picks when a skill runs. In the program a
+/// skill whose trigger holds starts nothing: its run is offered; `skills/run` runs it, with
+/// `args.on` naming which of its steps for a skill with several.
+#[test]
+fn a_skill_runs_only_when_asked_and_its_step_by_name() {
+    let dir = tempfile::Builder::new()
+        .prefix("iw")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    let skills = root.join("skills");
+    let two = skills.join("two-steps");
+    fs::create_dir_all(&two).unwrap();
+    fs::write(
+        two.join("SKILL.md"),
+        "---\nname: two-steps\ndescription: A nod or a shake, by the step asked.\n---\n",
+    )
+    .unwrap();
+    fs::write(
+        two.join("skill.toml"),
+        "[[trigger]]\nname = \"yes\"\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\n\
+         [[trigger]]\nname = \"no\"\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"speaking\"\n\
+         [ask]\npolicy = \"nudge\"\n\
+         [[do]]\non = \"yes\"\nbody = { gesture = \"nod\" }\n\
+         [[do]]\non = \"no\"\nbody = { gesture = \"headshake\" }\n\
+         [permissions]\ntopics = [\"voice/state\"]\nbody = true\n",
+    )
+    .unwrap();
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut events = bus.subscribe("skills/events", "check").unwrap();
+    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env_remove("PAI_LIGHT_REQUESTS");
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-when".as_ref(),
+        "--dir".as_ref(),
+        skills.as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--mood-socket".as_ref(),
+        root.join("mood.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    thread::sleep(Duration::from_millis(500));
+
+    // Its trigger holds: its run is offered (told asked), and nothing runs.
+    let mut state = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut said = false;
+    let mut step = 0;
+    while Instant::now() < deadline && !said {
+        step += 1;
+        let which = if step % 2 == 0 { "speaking" } else { "resting" };
+        state
+            .publish_json(pai_bus::monotonic_us(), &json!({"state": which}))
+            .unwrap();
+        let until = Instant::now() + Duration::from_millis(300);
+        while Instant::now() < until {
+            if let Ok(Some(message)) = events.recv(Duration::from_millis(50)) {
+                let event: Value = serde_json::from_slice(&message.payload).unwrap();
+                if event["skill"] == "two-steps" {
+                    // Its trigger's run is offered, never answered or run by itself.
+                    assert!(
+                        event["stage"] == "triggered" || event["stage"] == "asked",
+                        "run by its trigger: {event}"
+                    );
+                    said |= event["stage"] == "asked";
+                }
+            }
+        }
+    }
+    assert!(said, "its trigger's run was never offered");
+    while let Some(message) = outcomes.recv(Duration::from_millis(200)).unwrap() {
+        let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
+        assert_ne!(outcome["who"], "skills", "an act by its trigger: {outcome}");
+    }
+
+    // Asked: by its step's name. A name it doesn't have runs nothing.
+    let mut client =
+        pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+            .unwrap();
+    let ask = |client: &mut pai_bus::service::Client, id: &str, args: Value| {
+        let claim = json!({"source": "policy", "priority": "skill",
+            "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+            "until_us": pai_bus::monotonic_us() + 10_000_000});
+        client
+            .call(
+                id,
+                &json!({"id": id, "cause": "step-1", "claim": claim, "skill": "two-steps",
+                        "impulse": null, "args": args}),
+                Duration::from_secs(3),
+            )
+            .unwrap()
+    };
+    let answer = ask(&mut client, "w-2", json!({"on": "maybe"}));
+    assert_eq!(answer["accepted"], false, "{answer}");
+    assert_eq!(answer["why"], "not_runnable", "{answer}");
+    let answer = ask(&mut client, "w-3", json!({"on": "yes"}));
+    assert_eq!(answer["accepted"], true, "{answer}");
+    let outcome = loop {
+        let message = outcomes
+            .recv(Duration::from_secs(10))
+            .unwrap()
+            .expect("the asked run ends with its outcome");
+        let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
+        if outcome["ask"] == "w-3" {
+            break outcome;
+        }
+    };
+    assert_eq!(outcome["cause"], "step-1", "{outcome}");
 }

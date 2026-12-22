@@ -1980,6 +1980,21 @@ between them:
   moves it then: those end the arrival's turn. A change of the gaze's turn wakes a head that a lasting rest had
   relaxed, as a held look does; and no rest glance starts within 2.5 s of an
   arrival. Then it lets go as after talk. Not yet run on a lamp.
+- An arrival at a folded lamp is owed that turn (World's (a) on #11876, run 7's
+  `first-arrival`). A folded or folding lamp looks at nobody, and by the time
+  it has risen the 1.5 s are over, so it used to stand up facing ahead. Now
+  the lamp rises when it does, as before, and once it stands still the
+  arrival's 1.5 s begin again from there: it turns to the person about 0.5 s
+  later. It waits for the rise to have moved the lamp first, since the
+  body's still count is a step late and the rise's first step still reads
+  the fold's stillness. Only within 10 s of the arrival (`gaze::OWED_US`: six sights, then a
+  rise of up to 6 s); after that, once the arrival is ended (`quiet`,
+  `still`), or once presence says nobody is there, nothing is owed. An
+  arrival at a lamp already awake and moving is owed the same: a rise a tap
+  or a voice began, or a face taken up again after presence lost it for
+  3.5 s mid-rise (ten's two cases on #12434). Each arrival is judged once,
+  so the turn its restarted moment makes owes no other. An arrival still raises nothing by itself (test
+  `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. Not yet run on a lamp.

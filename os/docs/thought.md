@@ -8,23 +8,35 @@ It moves nothing itself: `pai-choice` carries out a step's actions.
 ## Command line
 
 ```
-pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--opening FILE]... [--clock-file FILE --boot-id ID]
+pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]
 ```
 
-- `--second-config`: the voice's `second.json`. The stream reads its `llm_base_url`,
-  `llm_credential_file` and `llm_extra` the way `pai-mind` reads them. The company relay's
-  `.../ai` base takes `/v1`. Without the file the stream runs, says once that it never steps,
-  and never asks the model.
+- `--second-config`: the voice's `second.json`. The stream reads its `llm_base_url` and
+  `llm_credential_file` the way `pai-mind` reads them. On the company relay a Qwen model
+  (`qwen/...`) goes on the relay's Qwen route, `.../ai/v1/qwen/v1`, where the desk trials asked
+  it; any other model on `.../ai/v1`. The voice's `llm_extra` belongs to the voice's model
+  (DeepSeek's `thinking`, say) and is never sent. Without the file the stream runs, says once
+  that it never steps, and never asks the model.
 - `--model`: the stream's model, `qwen/qwen4-35b-a3b` by default. The settings' `llm_model` is
   the voice's and isn't used.
+- `--model-base`: the model's OpenAI-compatible base, taken as it is in place of the relay's
+  route for it (https, or plain http on loopback).
 - `--opening`: the files of the conversation's opening, read once at start and joined in order.
-  With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`,
-  `manners.md`, `record.md`, joined by a blank line), built into the binary, so a lamp needs no
-  path for it. Its README gives the order and where each rule came from.
+  With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`
+  and `steps.md` as one part, `manners.md`, `record.md`, a blank line between the parts), built
+  into the binary, so a lamp needs no path for it. `character.md` is who the lamp is, and
+  `pai-mind` speaks from the same file ([mind.md](mind.md)). Its README gives the order and where each rule came from.
 - `--clock-file` with `--boot-id`: the virtual lamp's scene clock, as `pai-mind` takes it.
 
 Every request is a streamed OpenAI chat completion at `{base}/chat/completions`, sent by
-`pai-mind`'s client at temperature 0.3, with `reasoning_effort: "none"` to turn thinking off.
+`pai-mind`'s client at temperature 0.3, with `reasoning_effort: "none"` to turn thinking off, and
+no other field. **At start** the stream asks the route a one-line chat ("Say ok."), so a route
+or a field the service refuses shows in the journal before any step: "its model answers (HTTP
+200): a chat in N ms", or "its model can't be reached: " and why. **A refusal says why:** a
+status the service gives is journaled with the service's reason, its error's `type`, `code`,
+`param` and `message` (printable, 300 bytes at most), never the request's words. (Until 23 Dec the
+start asked only `GET .../models`, and every step went to the voice's DeepSeek route with the
+voice's `llm_extra`: every step on the main test lamp failed 400, #11876.)
 The unit is `crates/thought/pai-thought.service`. It runs as root, because the settings and the key
 in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
@@ -88,12 +100,18 @@ that finishes, and the change starts the next step at once, so a lively room can
 step before it lands. A step has 20 s to finish. At most 48 of each (events, lines, frames) wait
 between whole steps; older ones are let go and counted in the next moment.
 
-The journal says `pai-thought: its model answers (HTTP n)` or `pai-thought: its model can't be
-reached: why` at start. Then it gives one line per step:
+The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:
+its model can't be reached: why` at start. Then it gives one line per step:
 - `pai-thought: step <id>: <cause>, <n> actions, <ms> ms` when the step is published;
 - `refused: why` when the answer was no record;
-- `failed: why` when the call failed;
+- `failed: why` when the call failed, a refusal with the service's reason (`failed: status 400:
+  type=... message=...`);
 - `cut by a new moment` when a change cut it.
+
+A cut, refused or failed step adds nothing to the history, so no request ever carries a half or
+empty turn. A step the service refuses (a 4xx but 408 and 429) lets its moment go, as a whole step
+does, so the next step never sends what was refused again; a step that failed on the way (no
+answer in time, a 5xx, the connection) keeps its moment for the next.
 
 It never logs the moment or the answer's words.
 

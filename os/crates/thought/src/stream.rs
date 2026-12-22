@@ -48,11 +48,14 @@ pub const MOST_KEPT: usize = 4 * MOST_PER_MOMENT;
 pub const CUT_WITHIN: Duration = Duration::from_millis(1_500);
 
 /// The opening used when no opening file is given: the robot's own files
-/// (`os/deploy/robots/lamp/thought/`), in their order, joined by a blank line: who it is, its
-/// manners, then the record it answers with. The day's parts (the person, yesterday's page and
+/// (`os/deploy/robots/lamp/thought/`), in their order: who it is, its days in steps, its
+/// manners, then the record it answers with, a blank line between them but for the first two,
+/// which are one part. Who it is, `character.md`, is `pai-mind`'s too, so the lamp's thoughts and
+/// its words come from one character. The day's parts (the person, yesterday's page and
 /// the skills) go between the manners and the record once their pieces give them.
 pub const DEFAULT_OPENING: &str = concat!(
     include_str!("../../../deploy/robots/lamp/thought/character.md"),
+    include_str!("../../../deploy/robots/lamp/thought/steps.md"),
     "\n",
     include_str!("../../../deploy/robots/lamp/thought/manners.md"),
     "\n",
@@ -575,15 +578,7 @@ impl Stream {
             let took = running.began.elapsed();
             match said {
                 Ok(text) => {
-                    let (events, lines, frames) = running.took;
-                    self.events.drain(..events.min(self.events.len()));
-                    self.lines.drain(..lines.min(self.lines.len()));
-                    self.line_ids.drain(..lines.min(self.line_ids.len()));
-                    self.frames.drain(..frames.min(self.frames.len()));
-                    self.let_go = 0;
-                    if !self.pending {
-                        self.cause_id = None;
-                    }
+                    self.taken(running.took);
                     match record::parse(&text).and_then(|record| {
                         answered(record, &running.line_ids, running.cause, &running.cause_id)
                     }) {
@@ -609,7 +604,15 @@ impl Stream {
                         Err(why) => out.push(Out::Refused(running.id, why)),
                     }
                 }
-                Err(why) => out.push(Out::Failed(running.id, why)),
+                Err(why) => {
+                    // A request the service refuses (a 4xx) is let go with its moment, so the
+                    // next step never sends it again; a step that failed on the way (no answer,
+                    // a 5xx) keeps its moment for the next. Neither touches the history.
+                    if refused(&why) {
+                        self.taken(running.took);
+                    }
+                    out.push(Out::Failed(running.id, why));
+                }
             }
             self.due_us = Some(now_us + pace(view).as_micros() as u64);
         }
@@ -623,6 +626,20 @@ impl Stream {
         }
         self.summarise(changed, &mut out);
         out
+    }
+
+    /// Lets go of what a moment took (`took`: its events, lines and frames), once it was
+    /// answered or refused.
+    fn taken(&mut self, took: (usize, usize, usize)) {
+        let (events, lines, frames) = took;
+        self.events.drain(..events.min(self.events.len()));
+        self.lines.drain(..lines.min(self.lines.len()));
+        self.line_ids.drain(..lines.min(self.line_ids.len()));
+        self.frames.drain(..frames.min(self.frames.len()));
+        self.let_go = 0;
+        if !self.pending {
+            self.cause_id = None;
+        }
     }
 
     fn summarise(&mut self, changed: bool, out: &mut Vec<Out>) {
@@ -659,6 +676,18 @@ impl Stream {
             });
         }
     }
+}
+
+/// Whether a step's failure is the service refusing the request itself (`status 4xx`), not a
+/// failure on the way: a timeout (408) or too many requests (429) is the way, not the request.
+pub fn refused(why: &str) -> bool {
+    let code: String = why
+        .strip_prefix("status ")
+        .unwrap_or("")
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    code.len() == 3 && code.starts_with('4') && code != "408" && code != "429"
 }
 
 /// A talk names the line it answers (contract 0.33, `StepAction::answers`), so `pai-choice`
