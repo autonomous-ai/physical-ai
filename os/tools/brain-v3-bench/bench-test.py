@@ -91,7 +91,10 @@ class RecordedRound(unittest.TestCase):
         jr = [json.dumps({"__REALTIME_TIMESTAMP": "2100000", "_SYSTEMD_UNIT": side.VOICE, "_PID": "7",
                           "MESSAGE": "pai-voice second: request 12 heard 4 words, the last 100 ms after the line ended"})]
         out = side.analyze(rec, jr, played, spec)["lines"][0]
-        self.assertEqual((out["request"], out["said_n"], out["said_pieces_n"], out["said_other_request_n"]), (12, 0, 1, 1))
+        # With nothing under the turn's own request, the answer under the other is the line's, and says so.
+        self.assertEqual((out["request"], out["said_n"], out["said_pieces_n"], out["said_other_request_n"]), (12, 1, 1, 1))
+        self.assertIs(out["said_under_other_request"], True)
+        self.assertNotIn("said_under_other_request", r)  # the fixture's answers are under the turn's own
 
     def test_the_light_change_is_read_on_light_state(self):
         r = self.by["light"]

@@ -561,6 +561,12 @@ def analyze(recording_lines, journal_rows, played, spec):
         # none (a mind's words), every finished thing said before the next played line.
         said = answers(messages, lambda ms, pl: p["end_ms"] <= ms < nxt
                        and (pl.get("request") is None or r["request"] is None or pl.get("request") == r["request"]))
+        if not said and r["request"] is not None:
+            # A line heard in two parts ("Hey Lamp," then the question) is answered under the second
+            # request. With nothing under the turn's own, the answers under another request in this
+            # line's window are this line's (Hearing (Dec 22), #11876 c7969335099).
+            said = answers(messages, lambda ms, pl: p["end_ms"] <= ms < nxt and pl.get("request") is not None)
+            r["said_under_other_request"] = bool(said)
         r["said_n"] = len(said)
         # Beside said_n, counts only: every voice/said piece in the window whatever its request, and the
         # finished answers left out because they carry another request (a reply's id the turn didn't log).

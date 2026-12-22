@@ -89,7 +89,7 @@ def verdict(doc, sc, r, mac):
     heard = bool(r.get("heard_line")) or r.get("outcome") not in (None, "not taken")
     said_n = r.get("said_n") or 0
     out["said_n"] = said_n
-    for k in ("said_pieces_n", "said_other_request_n"):
+    for k in ("said_pieces_n", "said_other_request_n", "said_under_other_request"):
         if r.get(k):
             out[k] = r[k]
     if r.get("first_sound_ms") and mac.get("end_ms"):
