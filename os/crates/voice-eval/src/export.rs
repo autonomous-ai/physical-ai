@@ -795,6 +795,7 @@ const BUS_TOPICS: &[&str] = &[
     "humans/posture",
     "humans/seems",
     "learn/notes",
+    "learn/lessons",
     "memory/ahead",
     "mind/decision",
     "mind/hear/reply",
