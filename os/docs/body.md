@@ -1980,7 +1980,7 @@ between them:
   moves it then: those end the arrival's turn. **A folded lamp**, which
   looks at nobody, owes the arrival its turn (`gaze::OWED_US`, World's (a)
   on #11876). It rises when it would anyway, on the face's own sights, and
-  once it stands still the arrival's 1.5 s starts then: the light at about
+  once its rise has moved it and it then stands still, the arrival's 1.5 s starts (the still count is a step late, so the fold's own stillness never counts): the light at about
   0.1 s, the head about a second after the lamp stands (test
   `a_folded_lamp_owes_an_arrival_its_turn_until_it_stands`: 0.4 to 1.2 s after it stands). The
   person leaving, `quiet`, `still`, or no rise within 10 s of the arrival

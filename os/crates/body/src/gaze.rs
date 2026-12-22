@@ -201,8 +201,9 @@ pub struct Gaze {
     attended_at: Option<u64>,
     /// When someone last arrived ([`Gaze::arrive`]).
     arrived_at: Option<u64>,
-    /// An arrival met folded, its turn still owed ([`OWED_US`]).
-    owed: bool,
+    /// An arrival met folded, its turn still owed ([`OWED_US`]); `true`
+    /// once the lamp has been seen moving since it woke (its rise).
+    owed: Option<bool>,
 }
 
 impl Gaze {
@@ -217,7 +218,7 @@ impl Gaze {
             last_us: None,
             attended_at: None,
             arrived_at: None,
-            owed: false,
+            owed: None,
         }
     }
 
@@ -259,18 +260,23 @@ impl Gaze {
         }
         // An arrival met folded is owed its turn: it starts once the lamp
         // has risen and stands still, as an arrival then would ([`OWED_US`]).
+        // The still count is the body's last step's, so the first awake step
+        // can still read the fold's stillness: the turn waits for the rise to
+        // have moved the lamp, and then for it to stand still.
         if !awake && self.arriving(now_us) {
-            self.owed = true;
+            self.owed = Some(false);
         }
-        if self.owed {
+        if let Some(rose) = self.owed {
             if self
                 .arrived_at
                 .is_none_or(|at| now_us.saturating_sub(at) > OWED_US)
             {
-                self.owed = false;
-            } else if awake && still {
+                self.owed = None;
+            } else if awake && !still {
+                self.owed = Some(true);
+            } else if awake && still && rose {
                 self.arrived_at = Some(now_us);
-                self.owed = false;
+                self.owed = None;
             }
         }
         // Someone arriving at a lamp at rest is turned to as someone
@@ -339,7 +345,7 @@ impl Gaze {
     /// talk, and a turn owed to a folded lamp is owed no more.
     pub fn end_arrival(&mut self) {
         self.arrived_at = None;
-        self.owed = false;
+        self.owed = None;
     }
 
     /// Whether someone arrived within [`ARRIVAL_US`] of `now_us`.
@@ -570,7 +576,11 @@ mod tests {
                 gaze.arrive(now);
             }
             let awake = t >= rises;
-            let still_us = if t < stands && awake {
+            // The body's still count is a step late: the first awake step
+            // still reads the fold's stillness.
+            let still_us = if awake && t - 0.02 < rises {
+                10_000_000
+            } else if t < stands && awake {
                 0
             } else if awake {
                 ((t - stands) * 1e6) as u64
