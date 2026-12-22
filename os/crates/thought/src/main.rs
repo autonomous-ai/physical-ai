@@ -146,7 +146,7 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
 }
 
 /// The view from the newest world state, the online word and the mood's sleep (sleep is the
-/// mood's, by the clock: Quiet's piece 21, #11876 c7960090523).
+/// mood's, by the clock: Quiet's piece 21, #11876 c7960174355).
 fn view(bus: &Bus) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
     let online = bus
