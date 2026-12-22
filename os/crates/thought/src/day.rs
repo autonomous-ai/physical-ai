@@ -8,6 +8,7 @@
 //! about people, so it is never logged.
 use pai_bus::service::Client;
 use pai_bus::{Bus, Writer};
+use pai_msgs::MemoryForgot;
 use pai_msgs::memory_page::{self, Answer, Page};
 use std::time::Duration;
 
@@ -17,6 +18,23 @@ pub const WAIT: Duration = Duration::from_millis(500);
 pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 /// `memory/forgot`'s one writer: a forget is taken from memory alone.
 pub const FORGOT_WRITERS: &[Writer] = &[MEMORY];
+/// `memory/forgot`'s reader: on Linux it takes a forget only from memory.
+#[cfg(target_os = "linux")]
+pub fn forgets(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_from(
+        MemoryForgot::TOPIC,
+        name,
+        MemoryForgot::TYPE,
+        FORGOT_WRITERS,
+    )
+}
+
+/// Off Linux no sender is named, so a writer list would take nothing.
+#[cfg(not(target_os = "linux"))]
+pub fn forgets(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(MemoryForgot::TOPIC, name, MemoryForgot::TYPE)
+}
+
 /// Whose page the opening holds: the owner, as memory names them.
 pub const PERSON: &str = "owner";
 
