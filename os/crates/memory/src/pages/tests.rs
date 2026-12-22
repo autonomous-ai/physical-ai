@@ -269,6 +269,135 @@ fn only_a_steps_note_actions_are_taken_and_each_becomes_one_short_line() {
 }
 
 #[test]
+fn a_note_about_a_person_goes_on_their_page_and_the_rest_on_todays() {
+    let scratch = Scratch::new("about");
+    let pages = scratch.pages();
+    let one = step(json!([
+        {"kind": "note", "what": "she drinks tea, not coffee", "args": {"about": "owner"}},
+        {"kind": "note", "what": "the window was open"},
+        {"kind": "note", "what": "a bad name", "args": {"about": "../place"}},
+    ]));
+    assert_eq!(
+        notes_about(&one),
+        [
+            (
+                Some("owner".to_owned()),
+                "she drinks tea, not coffee".to_owned()
+            ),
+            (None, "the window was open".to_owned()),
+            (None, "a bad name".to_owned()),
+        ]
+    );
+    assert_eq!(notes(&one), ["the window was open", "a bad name"]);
+    assert!(
+        pages
+            .note_about("owner", MORNING, "she drinks tea, not coffee")
+            .unwrap()
+    );
+    assert!(
+        pages
+            .note_about("owner", MORNING + DAY_MS, "she starts at nine")
+            .unwrap()
+    );
+    assert!(!pages.note_about("../place", MORNING, "x").unwrap());
+    assert!(
+        !pages
+            .note_about("owner", 5_000, "before the clock")
+            .unwrap()
+    );
+    assert_eq!(
+        pages
+            .answer(&Page::Person("owner".into()), MORNING)
+            .unwrap()
+            .text,
+        "# owner\n\n- 2026-12-22 she drinks tea, not coffee\n- 2026-12-23 she starts at nine\n"
+    );
+    // A forget of the owner takes their page.
+    pages.forget_person("owner").unwrap();
+    assert_eq!(
+        pages
+            .answer(&Page::Person("owner".into()), MORNING)
+            .unwrap()
+            .text,
+        ""
+    );
+}
+
+#[test]
+fn the_owners_name_is_never_written_on_a_page() {
+    assert_eq!(
+        without("Mai likes tea; Mai's mug is blue", "Mai"),
+        "the person likes tea; the person's mug is blue"
+    );
+    // Only as a whole word, as typed or with a capital first letter, and in
+    // capitals only past two letters: "AN" may be the article.
+    assert_eq!(
+        without("an apple, An said, Anna came, AN", "An"),
+        "an apple, the person said, Anna came, AN"
+    );
+    assert_eq!(
+        without("MAI waved at Mai", "Mai"),
+        "the person waved at the person"
+    );
+    // A name's parts too, of two letters or more; the whole name is one.
+    assert_eq!(
+        without("Thảo Nguyen called", "Thảo Nguyen"),
+        "the person called"
+    );
+    assert_eq!(
+        without(
+            "Thảo likes tea; NGUYEN on the door; Le came",
+            "Thảo Nguyen Le"
+        ),
+        "the person likes tea; the person on the door; the person came"
+    );
+    assert_eq!(without("a cat", "Thảo A"), "a cat");
+    let scratch = Scratch::new("name");
+    let file = scratch.0.join("owner");
+    fs::write(&file, "Mai\n").unwrap();
+    let pages = scratch.pages().owner_file(Some(file.clone()));
+    pages
+        .note(MORNING, "Mai said the interview is Friday")
+        .unwrap();
+    pages
+        .note_about("owner", MORNING, "Mai drinks tea")
+        .unwrap();
+    let day = pages.answer(&Page::Today, MORNING).unwrap().text;
+    let owner = pages
+        .answer(&Page::Person("owner".into()), MORNING)
+        .unwrap()
+        .text;
+    assert!(
+        day.ends_with("- 09:05 the person said the interview is Friday\n"),
+        "{day}"
+    );
+    assert!(
+        owner.ends_with("- 2026-12-22 the person drinks tea\n"),
+        "{owner}"
+    );
+    assert!(!day.contains("Mai") && !owner.contains("Mai"));
+    // The name is read at each note: a name set later is kept off too, and none takes nothing out.
+    fs::write(&file, "Lan").unwrap();
+    pages.note(MORNING, "Lan and Mai met").unwrap();
+    assert!(
+        pages
+            .answer(&Page::Today, MORNING)
+            .unwrap()
+            .text
+            .ends_with("- 09:05 the person and Mai met\n")
+    );
+    fs::remove_file(&file).unwrap();
+    pages.note(MORNING, "Lan left").unwrap();
+    assert!(
+        pages
+            .answer(&Page::Today, MORNING)
+            .unwrap()
+            .text
+            .ends_with("- 09:05 Lan left\n")
+    );
+}
+
+#[test]
 fn a_line_loses_its_breaks_controls_and_direction_marks() {
     assert_eq!(
         one_line("a\u{202e}b\r\nc\u{7}d\u{2028}e").as_deref(),
