@@ -1231,7 +1231,7 @@ def head_joints(state):
     return yaw, pitch
 
 
-def head_turn_began(messages, after_us, until_us):
+def head_turn_began(messages, after_us, until_us, yaw_only=False):
     """When the head began to turn after `after_us` (host time, `recv_us`: `body/joint_states` is stamped on the host's
     clock, Peter-actor c7964770415): the first sample by `until_us` whose yaw is
     `TURN_BEGUN_COUNTS` or more from the last sample at or before `after_us`, or whose pitch is more than `IDLE_PITCH_RAD`
@@ -1251,13 +1251,28 @@ def head_turn_began(messages, after_us, until_us):
         if len(now) <= max(yaw, pitch):
             continue
         if abs(now[yaw] - start[yaw]) * COUNTS_A_RADIAN >= TURN_BEGUN_COUNTS - 1e-6 \
-                or abs(now[pitch] - start[pitch]) > IDLE_PITCH_RAD:
+                or (not yaw_only and abs(now[pitch] - start[pitch]) > IDLE_PITCH_RAD):
             return m
     return None
 
 
+# A folded lamp at an arrival (the PM's 04:04 ruling (a), Peter-actor's #12434): the arrival is owed its turn while the
+# person stays, and once the lamp has risen it turns to them. The owed turn ends 10 s after the arrival (`gaze::OWED_US`);
+# the turn begins about 0.5 s after the rise ends, so a turn begun within that plus a grace counts.
+OWED_US = 10_000_000
+OWED_GRACE_US = 2_000_000
+
+
+def posture_at(messages, at_us):
+    """The lamp's `world/state` posture (`stand`) last said at or before `at_us`, on the scene's clock."""
+    states = [m for m in on(messages, "world/state") if m.at_us <= at_us]
+    return ((states[-1].payload.get("self") or {}).get("posture") or {}).get("stand") if states else None
+
+
 def scene_first_arrival(messages, report, args, requests, which=0):
-    """The first second belongs to the body: on an arrival the light lifts, then the head turns, each begun within 1 s.
+    """The first second belongs to the body: on an arrival the light lifts within 1 s. At a lamp that is up, the head turns
+    within 1 s too, after the light. At a folded lamp (ruling (a)), the head turns once the lamp has risen: the lamp is
+    standing within 10 s of the arrival, and its yaw turns after that, within the owed 10 s and a grace.
     The light's start is its `did`'s start (`at_us - took_ms`); the head's is its first move on `body/joint_states`.
     `which`: the arrival to judge, by its place among the scene's arrivals (-1 the last)."""
     came = events(messages, "arrived", "face_came")
@@ -1267,9 +1282,23 @@ def scene_first_arrival(messages, report, args, requests, which=0):
     at = came[0].at_us
     within = BODY_FIRST_US * args.speed
     light = first_did(messages, "light", at, at + within)
-    head = head_turn_began(messages, came[0].recv_us, came[0].recv_us + within)
     report.check(light is not None, "light-within-1s", f"the light's `did` begun {(began(light) - at) / 1000:.0f} ms after "
                  "the arrival" if light else "no light begun within 1 s of the arrival")
+    stand = posture_at(messages, at)
+    if stand in ("folded", "folding"):
+        report.say("INFO", "folded-at-the-arrival", f"the lamp was {stand}: its head is owed the turn until it rises")
+        risen = next((m for m in on(messages, "world/state") if at < m.at_us <= at + OWED_US
+                      and ((m.payload.get("self") or {}).get("posture") or {}).get("stand") == "standing"), None)
+        if not report.check(risen is not None, "risen-for-them", f"standing {(risen.at_us - at) / 1000:.0f} ms after the "
+                            "arrival" if risen else "the lamp didn't stand within 10 s of the arrival"):
+            return
+        # The rise moves the arm and the head's pitch; the turn to the face is the yaw's, from where the rise left it.
+        head = head_turn_began(messages, risen.recv_us, came[0].recv_us + OWED_US + OWED_GRACE_US, yaw_only=True)
+        report.check(head is not None, "head-after-the-rise", f"the head turned {(head.recv_us - came[0].recv_us) / 1000:.0f} "
+                     f"ms after the arrival, {(head.recv_us - risen.recv_us) / 1000:.0f} ms after it stood (n={head.n})"
+                     if head else f"no turn of {TURN_BEGUN_COUNTS}+ yaw counts after the rise, within the owed 10 s")
+        return
+    head = head_turn_began(messages, came[0].recv_us, came[0].recv_us + within)
     report.check(head is not None, "head-within-1s", f"the head began to turn {(head.recv_us - came[0].recv_us) / 1000:.0f} ms after the "
                  f"arrival (n={head.n})" if head
                  else f"the head didn't turn (yaw {TURN_BEGUN_COUNTS}+ counts, or pitch past the idle band) within 1 s of the arrival")
@@ -1279,7 +1308,6 @@ def scene_first_arrival(messages, report, args, requests, which=0):
         report.check(light_us <= head.recv_us, "light-then-head", f"light at {(light_us - came[0].recv_us) / 1000:.0f} ms, "
                      f"head at {(head.recv_us - came[0].recv_us) / 1000:.0f} ms (host time)")
 
-
 def scene_first_arrival_awake(messages, report, args, requests):
     """An arrival at a lamp already up (the bar's own case): he sat, left and came back while it still stood. The lamp is
     standing at the return, and the light lifts, then the head turns, each begun within 1 s of it."""
@@ -1287,9 +1315,9 @@ def scene_first_arrival_awake(messages, report, args, requests):
     if not need(report, came[1:], "came-back", "a second `world/events` arrival, the return"):
         return
     back = came[-1]
-    states = [m for m in on(messages, "world/state") if m.at_us <= back.at_us]
-    stand = ((states[-1].payload.get("self") or {}).get("posture") or {}).get("stand") if states else None
-    report.check(stand == "standing", "up-at-the-return", f"the lamp's posture at the return: {stand}")
+    stand = posture_at(messages, back.at_us)
+    if not report.check(stand == "standing", "up-at-the-return", f"the lamp's posture at the return: {stand}"):
+        return
     scene_first_arrival(messages, report, args, requests, which=-1)
 
 def scene_first_look(messages, report, args, requests):
