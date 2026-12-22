@@ -55,11 +55,9 @@ from 0, which means nothing learned yet. It carries the model's words, so its
 one reader is `pai-thought`. `pai-choice` and `pai-mood` read `learn/notes`, as
 before.
 
-The contract's `learn/lessons` row goes in once `pai-thought` is in its table of
-programs, with `thought/step` (contract 0.33). Until that type is merged,
-`pai-learn` reads the step untyped. The id is `id` (or `step`), and the answer is `answers.learning` (or
-`learning`). A step without both, or with an id that is not an id, is counted
-as unreadable.
+A step is taken only from `pai-thought.service`, which the kernel checks
+(`ThoughtStep::WRITERS`): a lesson goes back into the model's context, so nobody
+else may write one. A step that doesn't check is counted as unreadable.
 
 ## Running it
 

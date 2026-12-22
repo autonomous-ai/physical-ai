@@ -8,3 +8,4 @@
 search/ask	server	pai-search (voice-removals-b, #11876 21 Dec 12:21)
 policy/decisions	reader	pai-learn, the contract's reader (its old reader, the voice's progress news, went with PAI_PROGRESS_NEWS, #12266)
 call/verdict	publisher	pai-call on the lamp, its unit (Hear; pai-choice reads it for a step's talk that answers a line, Dec 22 piece 3)
+learn/lessons	reader	pai-thought, read into the stream's moment (piece 15's seams, #11876 c7959735790)

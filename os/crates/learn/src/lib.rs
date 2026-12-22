@@ -26,8 +26,8 @@
 //! for that act, and says them on `learn/lessons` for the stream to read
 //! at its next step (the Dec 22 build, piece 15).
 use pai_msgs::{
-    Actor, HearingLine, LearnLessons, LearnNote, Lesson, NoteWhat, RobotOutcome, Went, WorldEvent,
-    WorldEventKind,
+    Actor, HearingLine, LearnLessons, LearnNote, Lesson, NoteWhat, RobotOutcome, ThoughtStep, Went,
+    WorldEvent, WorldEventKind,
 };
 use std::collections::VecDeque;
 
@@ -39,27 +39,6 @@ pub const SUBSCRIBER: &str = "learn";
 /// each.
 pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
-
-/// The stream's steps (`thought/step`, contract 0.33), from `pai-thought`.
-pub const STEP_TOPIC: &str = "thought/step";
-
-/// A step's id and its learning answer, from the step as the bus carries
-/// it. Read untyped until the step's type is merged: the id is `id` (or
-/// `step`), and the answer `answers.learning` (or `learning`). None when
-/// either is missing or the id is no id; an empty answer is an answer.
-pub fn step_learning(step: &serde_json::Value) -> Option<(String, String)> {
-    let id = step
-        .get("id")
-        .or_else(|| step.get("step"))
-        .and_then(serde_json::Value::as_str)
-        .filter(|id| pai_msgs::is_id(id))?;
-    let learning = step
-        .get("answers")
-        .and_then(|answers| answers.get("learning"))
-        .or_else(|| step.get("learning"))
-        .and_then(serde_json::Value::as_str)?;
-    Some((id.to_string(), learning.to_string()))
-}
 
 /// How long after an act ends what the person does is taken as their
 /// answer to it.
@@ -292,12 +271,12 @@ impl Learn {
         self.watched.len()
     }
 
-    /// A step of the stream, `step` its id, with its learning answer, taken
-    /// at `at_us`. It is kept as a lesson beside the newest act before it,
-    /// unless it says nothing, says what the newest lesson says, or is a
-    /// step already kept.
-    pub fn step(&mut self, step: &str, learning: &str, at_us: u64) {
+    /// A step of the stream, taken at `at_us`: its learning answer is kept
+    /// as a lesson beside the newest act before it, unless it says nothing,
+    /// says what the newest lesson says, or the step is already kept.
+    pub fn step(&mut self, step: &ThoughtStep, at_us: u64) {
         self.steps += 1;
+        let (step, learning) = (step.id.as_str(), step.answers.learning.as_str());
         let Some(learned) = learned(learning) else {
             return;
         };

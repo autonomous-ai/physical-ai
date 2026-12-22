@@ -5,8 +5,9 @@
 //! SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_learn::{Learn, PUBLISHER, SUBSCRIBER};
-use pai_learn::{STEP_TOPIC, step_learning};
-use pai_msgs::{Diagnostic, HearingLine, LearnLessons, LearnNote, Level, RobotOutcome, WorldEvent};
+use pai_msgs::{
+    Diagnostic, HearingLine, LearnLessons, LearnNote, Level, RobotOutcome, ThoughtStep, WorldEvent,
+};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -155,9 +156,15 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     let mut events = bus.subscribe_typed(WorldEvent::TOPIC, SUBSCRIBER, WorldEvent::TYPE)?;
-    // Read untyped until contract 0.33's `thought/step` type is merged: only
-    // its id and its learning answer are taken (`step_learning`).
-    let mut steps = bus.subscribe(STEP_TOPIC, SUBSCRIBER)?;
+    // Taken from `pai-thought.service` alone, checked by the kernel: a
+    // lesson goes back into the model's context, so nobody else may write
+    // one (contract 0.33; bus.md, "Writers checked").
+    let mut steps = bus.subscribe_from(
+        ThoughtStep::TOPIC,
+        SUBSCRIBER,
+        ThoughtStep::TYPE,
+        ThoughtStep::WRITERS,
+    )?;
     let mut out = bus.publisher_declared(LearnNote::TOPIC, &LearnNote::declaration(), PUBLISHER)?;
     let mut lessons_out =
         bus.publisher_declared(LearnLessons::TOPIC, &LearnLessons::declaration(), PUBLISHER)?;
@@ -221,17 +228,12 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         });
         // Steps last: a step finds the outcome said just before it.
         any |= take(&mut steps, &mut counts, |message| {
-            match message
-                .parse::<serde_json::Value>()
-                .ok()
-                .as_ref()
-                .and_then(step_learning)
-            {
-                Some((step, learning)) => {
-                    learn.step(&step, &learning, clock_now());
+            match message.parse::<ThoughtStep>() {
+                Ok(step) if step.check().is_ok() => {
+                    learn.step(&step, clock_now());
                     true
                 }
-                None => false,
+                _ => false,
             }
         });
         let now = clock_now();
