@@ -38,7 +38,8 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag. `pai-body` takes it for its
 /// `robot/outcome` alone: its door, claims, pose and joints stay on the host's clock. So does `pai-light`: every claim on a light
 /// stays on the host's. `pai-memory` (with `--full`) takes it for
-/// its watcher and `memory/ahead`: its store, its services and `memory/forgot` stay on the host's clock.
+/// its watcher and `memory/ahead`: its store, its services and `memory/forgot` stay on the host's clock. `pai-expression` takes
+/// it for all it reads and says (the arrival, faces and presence its light answers); only its light's asks stay on the host's.
 pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
     "pai-posture",
@@ -50,6 +51,7 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-body",
     "pai-light",
     "pai-memory",
+    "pai-expression",
 ];
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
@@ -654,7 +656,24 @@ mod tests {
                 "pai-sim-scene"
             ]
         );
-        for refusing in ["pai-expression", "pai-learn"] {
+        // pai-expression: what it reads and says follows the scene, its light's asks the host's (piece 11's light).
+        let mut expression = words(&["serve", "--bus-root", "/b"]);
+        on_scene_clock("pai-expression", &mut expression, Some(clock));
+        assert_eq!(
+            expression,
+            [
+                "serve",
+                "--bus-root",
+                "/b",
+                "--clock-file",
+                "/l/scene-clock",
+                "--boot-id",
+                "pai-sim-scene"
+            ]
+        );
+        let source = include_str!("../../expression/src/main.rs");
+        assert!(source.contains("\"--clock-file\"") && source.contains("\"--boot-id\""));
+        for refusing in ["pai-learn"] {
             let mut args = words(&["--bus-root", "/b"]);
             on_scene_clock(refusing, &mut args, Some(clock));
             assert_eq!(args, ["--bus-root", "/b"], "{refusing} takes no clock yet");
