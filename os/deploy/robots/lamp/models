@@ -1,0 +1,9 @@
+# The door (the PM's 05:05 and 06:36 on #12464): which model each program asks, and where.
+# One line a program: PROGRAM MODEL [BASE]. BASE is the model's OpenAI-compatible base (https,
+# or plain http on loopback); with none, the program asks the base its settings name. The
+# owner's /etc/pai/models overrides these line by line, so one line swaps a program's model.
+# The key is never here: each program keeps its own credential.
+#
+# The stream: Qwen 4 on the company relay's Qwen route, where the desk trials asked it. The
+# relay's .../ai/v1 is the voice's DeepSeek route, which refuses a Qwen model (#11876 c7968944048).
+pai-thought qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/ai/v1/qwen/v1
