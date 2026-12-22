@@ -416,14 +416,12 @@ pub struct HeardSound {
     pub over_room_db: Option<u8>,
 }
 
-/// A heard line (`hearing/line`; its `words` and `sound` are on the lamp
-/// only, never sent to an SDK program): every one heard while the lamp is
-/// awake, said to it or not. Written by `pai-voice`; read by `pai-thought` (its
+/// A heard line (`hearing/line`): every one heard while the lamp is awake,
+/// said to it or not. Written by `pai-voice`; read by `pai-thought` (its
 /// words), `pai-attention`, `pai-world`, `pai-learn` and `pai-memory` (never
 /// them). `who` is null unless the eyes saw that person saying the line:
-/// never just the one face in view. What a person said and how it sounded
-/// are taken out before the message leaves the lamp
-/// ([`crate::FIELDS_STAY_ON_THE_LAMP`]), and no skill reads the topic.
+/// never just the one face in view. It never leaves the lamp
+/// ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingLine {
     /// The line's id.
@@ -435,11 +433,11 @@ pub struct HearingLine {
     pub who: Option<PersonSlot>,
     /// When the person began it.
     pub start_us: u64,
-    /// On the lamp only: never sent to an SDK program. What was said, only once the line is final; absent when no words were
+    /// What was said, only once the line is final; absent when no words were
     /// heard in it, or a mute or the privacy slide came before it was said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
-    /// On the lamp only: never sent to an SDK program. How it sounded, with
+    /// How it sounded, with
     /// the final line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
@@ -448,9 +446,6 @@ pub struct HearingLine {
 impl HearingLine {
     /// The most bytes of words, as `mind/hear` takes them.
     pub const WORDS_MOST: usize = crate::MindHearRequest::WORDS_MOST;
-    /// The fields that never leave the lamp.
-    pub const WORDS: &str = "words";
-    pub const SOUND: &str = "sound";
     pub const TYPE: &str = "pai_msgs/HearingLine";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "hearing/line";

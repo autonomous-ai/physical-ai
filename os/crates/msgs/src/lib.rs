@@ -109,7 +109,8 @@ pub use brain_thought::*;
 /// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
 /// person's microphone, for the ring alone), and the stream's steps
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
-/// words).
+/// words), and every line heard (`hearing/line`, contract 0.39: what each
+/// person in the room said, who and when).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -123,12 +124,12 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     FacesGaze::TOPIC,
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
+    HearingLine::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
 /// felt (`mood/state`'s `felt`), which a face read starts (glad at a smile,
-/// low beside someone low), and what a person said and how it sounded
-/// (`hearing/line`'s `words` and `sound`). A part that carries the bus off the lamp sends
+/// low beside someone low). A part that carries the bus off the lamp sends
 /// each such message as [`leaving_the_lamp`] makes it.
 /// A field inside another is named by its dotted path: Brain v3's world
 /// view holds the feeling as `self.mood.felt`. A path walks into every item
@@ -136,8 +137,6 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (MoodState::TOPIC, MoodState::FELT),
     (WorldView::TOPIC, WorldView::FELT),
-    (HearingLine::TOPIC, HearingLine::WORDS),
-    (HearingLine::TOPIC, HearingLine::SOUND),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -3328,7 +3327,8 @@ mod tests {
                 super::FacesSpeaking::TOPIC,
                 super::FacesGaze::TOPIC,
                 super::VoiceLevel::TOPIC,
-                super::ThoughtStep::TOPIC
+                super::ThoughtStep::TOPIC,
+                super::HearingLine::TOPIC
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3336,6 +3336,7 @@ mod tests {
         assert_eq!(super::WorldDoing::TOPIC, "world/doing");
         assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
         assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
+        assert_eq!(super::HearingLine::TOPIC, "hearing/line");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state
@@ -3346,17 +3347,8 @@ mod tests {
     fn what_mood_felt_stays_on_the_lamp_and_the_rest_of_its_state_leaves() {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
-            [
-                ("mood/state", "felt"),
-                ("world/state", "self.mood.felt"),
-                ("hearing/line", "words"),
-                ("hearing/line", "sound")
-            ]
+            [("mood/state", "felt"), ("world/state", "self.mood.felt")]
         );
-        let line = br#"{"line":"l","words":"the door code","sound":{"for_ms":9}}"#;
-        let left: Value =
-            serde_json::from_slice(&super::leaving_the_lamp("hearing/line", line)).unwrap();
-        assert_eq!(left, json!({"line": "l"}), "what was said stays");
         let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
         let left: Value =
             serde_json::from_slice(&super::leaving_the_lamp("mood/state", felt)).unwrap();

@@ -145,8 +145,6 @@ export declare const topics: {
   readonly gate_hold: Topic<"gate/hold", GateHold>;
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
-  /** A heard line (`words` and `sound` are on the lamp only, never sent to an SDK program), every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly whe… */
-  readonly hearing_line: Topic<"hearing/line", HearingLine>;
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
   readonly hearing_turn: Topic<"hearing/turn", HearingTurn>;
   /** The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… */
@@ -803,12 +801,6 @@ export type Health = { level: Level; message: string; items: Array<HealthItem>; 
 
 /** One part's place in the lamp's health. */
 export type HealthItem = { name: string; level: Level; message: string; age_ms: number };
-
-/** How a line sounded, as numbers: never the sound. */
-export type HeardSound = { for_ms: number; over_room_db?: number | null };
-
-/** A heard line (`hearing/line`; its `words` and `sound` are on the lamp only, never sent to an SDK program): every one heard while the lamp is awake, said to it or not. */
-export type HearingLine = { line: string; final: boolean; called: Called; who?: unknown | null; start_us: number; words?: string | null; sound?: HeardSound | null };
 
 /** The turn (`hearing/turn`): where the line a person is saying is, so the body can nod at a pause and stop at a cut-in. */
 export type HearingTurn = { line: string; state: TurnState; since_us: number; request?: number | null };
