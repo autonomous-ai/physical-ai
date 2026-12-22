@@ -561,7 +561,7 @@ mod tests {
     fn an_early_hat_v2_lamp_qualifies_only_with_the_kits_exact_drop_in() {
         use crate::hatv2_buttons as v2;
         use std::os::unix::fs::PermissionsExt;
-        let kit = include_str!("../../../tests/fixtures/zz-hatv2-dev.conf");
+        let kit = include_str!("../../tests/fixtures/zz-hatv2-dev.conf");
         let pins = r#"{
   "chip": "/dev/gpiochip0",
   "buttons": [],
