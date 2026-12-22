@@ -308,7 +308,11 @@ pai-sim scene scenes/desk-10min.scene DIR
   `--zone system`), so the scene plays at a waking hour whatever the hour
   outside: `pai-mood` on the scene's clock sleeps at night and builds no need
   (`company-unanswered.scene` at 23:00 kept company at 0.0 for its 3 h 45
-  min). Only the wall time moves; the monotonic time is the real time now. It moves a look at a time, as fast as it can go. Every
+  min). `--at-last HH:MM` is the last time that hour came, today's or
+  yesterday's, for a scene with `remind` (`run-scene.py` picks it):
+  `pai-schedule` stamps in real time, so on a scene whose wall is ahead of it
+  every `schedule/due` reads as hours old and the reminder is never said.
+  Only the wall time moves; the monotonic time is the real time now. It moves a look at a time, as fast as it can go. Every
   message's header says the scene's clock (`clock`: `pai-sim-scene`). A process
   of the virtual lamp that attaches to it (`pai_sim::scene::Clock::attach`,
   then `Clock::bus`) stamps and judges messages by it, with the scene's own
