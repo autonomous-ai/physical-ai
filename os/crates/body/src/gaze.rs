@@ -201,8 +201,9 @@ pub struct Gaze {
     /// When someone last arrived ([`Gaze::arrive`]).
     arrived_at: Option<u64>,
     /// An arrival that found the lamp folded or folding: when it was said
-    /// ([`OWED_US`]).
-    owed: Option<u64>,
+    /// ([`OWED_US`]), and whether the lamp has been seen moving since it
+    /// woke (its rise).
+    owed: Option<(u64, bool)>,
 }
 
 impl Gaze {
@@ -260,15 +261,21 @@ impl Gaze {
         // Someone arriving at a folded lamp is owed the turn: a folded lamp
         // looks at nobody, and by the time it has risen the arrival's moment
         // is over. Once it stands still, the moment begins again.
+        // The still count is the body's last step's, so the first awake
+        // step can still read the fold's stillness: the turn waits for the
+        // rise to have moved the lamp, and then for it to stand still.
         if !awake && self.arriving(now_us) && self.owed.is_none() {
-            self.owed = self.arrived_at;
+            self.owed = self.arrived_at.map(|at| (at, false));
         }
-        if awake
-            && still
-            && let Some(at) = self.owed.take()
-            && now_us.saturating_sub(at) <= OWED_US
-        {
-            self.arrived_at = Some(now_us);
+        if let Some((at, rose)) = self.owed {
+            if now_us.saturating_sub(at) > OWED_US {
+                self.owed = None;
+            } else if awake && !still {
+                self.owed = Some((at, true));
+            } else if awake && still && rose {
+                self.arrived_at = Some(now_us);
+                self.owed = None;
+            }
         }
         // Someone arriving at a lamp at rest is turned to as someone
         // talking is, for a moment.
@@ -572,7 +579,11 @@ mod tests {
                 let awake = t >= rise;
                 let since = (stood * 1e6) as u64;
                 let since = moved_at.map_or(since, |at| since.max(at + 500_000));
-                let still_us = if awake {
+                // The body's still count is a step late: the first awake step
+                // still reads the fold's stillness.
+                let still_us = if awake && t - 0.02 < rise {
+                    10_000_000
+                } else if awake {
                     now.saturating_sub(since)
                 } else {
                     10_000_000
