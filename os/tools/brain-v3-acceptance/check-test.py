@@ -581,10 +581,18 @@ def first_minute_test():
     expect("first-arrival: the head before the light fails", arrival(light_s=5.7, head_s=5.2).run("first-arrival"), 1,
            "FAIL light-then-head")
     expect("first-arrival: no light fails", arrival(light_s=None).run("first-arrival"), 1, "FAIL light-within-1s")
-    def folded(rise_s=8.0, turn_s=8.6, pitch_only=False):
+    def folded(rise_s=8.0, turn_s=8.6, pitch_only=False, aim_x=None, posture=True):
         """A folded lamp: he arrives at 5 s, the light lifts at once, the lamp stands at `rise_s` (its pitch moving as it
-        rises), and its yaw turns to him at `turn_s`."""
-        r = Recording().world(4.0, stand="folded")
+        rises), and its yaw turns to him at `turn_s`. `aim_x`: pai-attention's aim at the face when it stood. `posture`
+        False: `world/state` says no posture at all."""
+        r = Recording()
+        if posture:
+            r.world(4.0, stand="folded")
+        else:
+            r.add(4.0, "world/state", {"people": [{"track": 1, "speaking": False}], **facts("settled")})
+        if aim_x is not None and rise_s is not None:
+            r.add(rise_s - 0.2, "body/gaze_command", {"face": {"x": aim_x, "y": 0.0, "size": 0.3, "turned": 0.0}},
+                  source="attention")
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         r.outcome(5.2, "l1", "s1", who="light", what="light.warm", took_ms=100)
         if rise_s is not None:
@@ -608,6 +616,12 @@ def first_minute_test():
            "FAIL head-after-the-rise")
     expect("first-arrival, folded: the rise's pitch alone isn't the turn", folded(pitch_only=True).run("first-arrival"), 1,
            "FAIL head-after-the-rise")
+    expect("first-arrival, folded: no turn, the face already centred when it stood, passes",
+           folded(turn_s=None, aim_x=0.0).run("first-arrival"), 0, "INFO head-after-the-rise: no turn to see")
+    expect("first-arrival, folded: no turn, the face to the side when it stood, fails",
+           folded(turn_s=None, aim_x=0.5).run("first-arrival"), 1, "FAIL head-after-the-rise")
+    expect("first-arrival: no posture said fails, and says so", folded(posture=False).run("first-arrival"), 1,
+           "FAIL posture-known")
     expect("first-arrival, folded: a turn past the owed 10 s and grace fails", folded(rise_s=8.0, turn_s=17.5)
            .run("first-arrival"), 1, "FAIL head-after-the-rise")
     def awake(stand="standing", head=True):
