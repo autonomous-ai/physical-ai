@@ -746,7 +746,10 @@ pub fn play_with(
                             why: named.then_some(CalledWhy::Name),
                         };
                         let line = crate::brain::heard_line(id, text, called, now_us);
-                        if let Some(hearing) = &mut out.hearing {
+                        // As the voice: no line is heard while the privacy slide is closed.
+                        if let Some(hearing) = &mut out.hearing
+                            && !matches!(clock.slide(), Slide::Closed)
+                        {
                             hearing.publish_json(now_us, &line)?;
                         }
                         let request = MindHearRequest {
