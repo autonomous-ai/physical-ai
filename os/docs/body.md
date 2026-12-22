@@ -4848,7 +4848,10 @@ own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 
 For `look_at_face`, Body uses the face already selected by the gaze feed,
 with the same camera calibration and six-second sight limit as the lease.
-An explicit empty sight clears it immediately. Without a usable sight or
+An explicit empty sight clears it immediately. A sight taken while the head
+moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
+the aim taken while still either: that aim is where the face is, so a look
+asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or
 calibration the claim ends once as `dropped` with reason `no_face`. Body
 never searches. It samples the direction once, rounds to 20-count steps
 within 240 counts of yaw and 200 of pitch, and checks the resulting clip
