@@ -40,6 +40,20 @@ pub const LINE_MOST: usize = 4_096;
 pub const KEY_MOST: usize = 512;
 /// How long one check may take, its connection included.
 pub const CHECK_WITHIN: Duration = Duration::from_secs(5);
+/// How long HeyGen's check may take: its first sound for "Hi." comes
+/// 2.4 to 3.9 s after the ask from a lamp, and a new connection's handshake
+/// adds up to 3 s more, so [`CHECK_WITHIN`] ran out on a working key. Still
+/// under `lamp-cloud`'s 15 s wait (HeyGen has no tool check).
+pub const HEYGEN_CHECK_WITHIN: Duration = Duration::from_secs(12);
+
+/// How long `service`'s check may take: [`HEYGEN_CHECK_WITHIN`] for
+/// HeyGen, [`CHECK_WITHIN`] for every other.
+pub fn check_within(service: Service) -> Duration {
+    match service {
+        Service::HeyGen => HEYGEN_CHECK_WITHIN,
+        _ => CHECK_WITHIN,
+    }
+}
 /// DeepSeek's own API, when the person names no endpoint.
 pub const DEEPSEEK_BASE_URL: &str = pai_msgs::own_model::DEEPSEEK_API;
 /// Deepgram's call that answers 200 for a key it takes, and nothing more.
@@ -997,12 +1011,12 @@ impl HttpCheck {
         }
     }
 
-    fn client(&self) -> Option<reqwest::Client> {
+    fn client(&self, within: Duration) -> Option<reqwest::Client> {
         reqwest::Client::builder()
             .tls_backend_preconfigured(tls()?)
             .https_only(self.https_only)
             .redirect(reqwest::redirect::Policy::none())
-            .timeout(CHECK_WITHIN)
+            .timeout(within)
             .build()
             .ok()
     }
@@ -1012,7 +1026,7 @@ impl HttpCheck {
     async fn calls_tools(&self, given: &Given) -> Option<bool> {
         let (url, body) = tools_asked(given);
         let response = self
-            .client()?
+            .client(CHECK_WITHIN)?
             .post(url)
             .bearer_auth(&given.key)
             .header("content-type", "application/json")
@@ -1033,7 +1047,8 @@ impl HttpCheck {
     }
 
     async fn ask(&self, given: &Given) -> Option<Verdict> {
-        let client = self.client()?;
+        let within = check_within(given.service);
+        let client = self.client(within)?;
         let request = match given.service {
             // OpenRouter's model list is public: `/key` alone refuses a key.
             Service::OpenRouter => client
@@ -1126,7 +1141,7 @@ impl HttpCheck {
                 ),
         };
         // The error is dropped whole: reqwest's names the URL.
-        let response = tokio::time::timeout(CHECK_WITHIN, request.send())
+        let response = tokio::time::timeout(within, request.send())
             .await
             .ok()?
             .ok()?;
@@ -1312,7 +1327,9 @@ impl Check for HttpCheck {
         };
         // The whole check within the bound, however many requests it asks.
         let verdict = runtime
-            .block_on(async { tokio::time::timeout(CHECK_WITHIN, self.ask(given)).await })
+            .block_on(async {
+                tokio::time::timeout(check_within(given.service), self.ask(given)).await
+            })
             .ok()
             .flatten()
             .unwrap_or(Verdict::Unreached);
@@ -2942,6 +2959,17 @@ fn answer_agents(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// HeyGen's check has the time a lamp's ask to it takes; every other
+    /// service keeps the five seconds, and all stay under lamp-cloud's 15.
+    #[test]
+    fn heygens_check_has_longer_than_the_others() {
+        assert_eq!(check_within(Service::HeyGen), Duration::from_secs(12));
+        for service in [Service::Gradium, Service::ElevenLabs, Service::DeepSeek] {
+            assert_eq!(check_within(service), CHECK_WITHIN);
+        }
+        assert!(HEYGEN_CHECK_WITHIN < Duration::from_secs(15));
+    }
     use std::io::{Read, Write};
 
     /// The model in use is the one the voice and pai-cloud's forwarder

@@ -1195,6 +1195,13 @@ impl Voice {
                         Err(net::Error::Status(status @ (401 | 403))) => {
                             lost.refused_by(status, own.name());
                         }
+                        // The service's own limit held this piece past its
+                        // wait: the lamp's own voice says this one, with no
+                        // notice, and the next piece tries the person's
+                        // voice again; never a failure that gives way.
+                        Err(net::Error::Timeout(net::LIMITED)) => {
+                            return Box::pin(lamps.first(text, turn)).await;
+                        }
                         spoken => return spoken,
                     }
                 }
@@ -1335,6 +1342,20 @@ impl Voice {
         }
     }
 
+    /// How long a piece has for its first sound: [`HEYGEN_START_WITHIN`]
+    /// while the person's own HeyGen voice speaks, [`START_WITHIN`] else.
+    fn start_within(&self) -> std::time::Duration {
+        match self {
+            Self::OwnPcm(own, _, lost)
+                if !lost.is_lost()
+                    && own.provider() == crate::second_config::PcmProvider::HeyGen =>
+            {
+                HEYGEN_START_WITHIN
+            }
+            _ => START_WITHIN,
+        }
+    }
+
     /// The person's own voice gives way to the lamp's own, `why` its second
     /// failure ([`net::Tts::give_way`]); nothing for any other voice.
     fn give_way(&self, why: &net::Error) {
@@ -1361,6 +1382,11 @@ pub(crate) fn unsaid(error: &net::Error) -> bool {
 /// (#1844's C): a host that never answers costs 4 s, not the connection's
 /// 10 s plus its response's.
 const START_WITHIN: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// How long the person's own HeyGen voice has for a piece's first sound:
+/// from a lamp it comes 2.4 to 3.9 s after the ask (the first real-key run,
+/// 21 Dec 2026), so [`START_WITHIN`] would drop a working voice.
+const HEYGEN_START_WITHIN: std::time::Duration = std::time::Duration::from_secs(7);
 
 /// How long Phonon has for a piece's first sound once its turn comes: its
 /// own first-sound bound ([`net::PHONON_FIRST_WITHIN`]) and the connection,
@@ -1412,7 +1438,7 @@ fn in_one_voice_near(
                 if voice.times_itself() {
                     return voice.first(&text, turn).await;
                 }
-                tokio::time::timeout(START_WITHIN, voice.first(&text, turn))
+                tokio::time::timeout(voice.start_within(), voice.first(&text, turn))
                     .await
                     .unwrap_or(Err(net::Error::Timeout("speech's first sound")))
             }
@@ -1421,7 +1447,7 @@ fn in_one_voice_near(
             let text = text.clone();
             let voice = voice.clone();
             async move {
-                tokio::time::timeout(START_WITHIN, voice.first_fresh(&text, turn))
+                tokio::time::timeout(voice.start_within(), voice.first_fresh(&text, turn))
                     .await
                     .unwrap_or(Err(net::Error::Timeout("speech's first sound")))
             }
@@ -1777,6 +1803,14 @@ impl Services for Net {
             && !phonon_speaks
             && !self.speaks_the_persons_pcm())
         .then(|| self.turn_tts());
+        // The person's own HeyGen voice while it speaks: its connection
+        // opened ahead, so only a first reply pays the handshake (the PM's
+        // yes on #11258, c7937292821).
+        let own_pcm = self
+            .own_pcm
+            .as_ref()
+            .filter(|_| self.speaks_the_persons_pcm())
+            .map(|(own, _)| own.clone());
         let provider = self.config.tts_provider.name();
         Box::pin(async move {
             let speech = async {
@@ -1809,7 +1843,18 @@ impl Services for Net {
                     );
                 }
             };
-            tokio::join!(speech, chatting, configured_speech);
+            let own_speech = async {
+                if let Some(own) = own_pcm
+                    && let Some((status, took)) = own.warm().await
+                {
+                    eprintln!(
+                        "pai-voice second: {}: the person's speech connection opened ahead in {} ms (HTTP {status})",
+                        own.name(),
+                        took.as_millis()
+                    );
+                }
+            };
+            tokio::join!(speech, chatting, configured_speech, own_speech);
         })
     }
 }
@@ -2600,11 +2645,13 @@ pub(crate) mod tests {
     /// The person's own Gradium or HeyGen voice says each sentence while the
     /// service takes it, the lamp's voice never asked. A refusal of their key
     /// (401, 403) gives way at once, with no second asking; any other
-    /// failure (a plain 400, an empty credit 402, a limit 429, a 5xx) is
-    /// asked once more and then gives way, as ElevenLabs' does. Either way
-    /// the sentence and every one after are said in the lamp's own voice,
-    /// after the one notice that names the service; the journal names
-    /// neither the key nor the voice.
+    /// failure (a plain 400, an empty credit 402, a 5xx) is asked once more
+    /// and then gives way, as ElevenLabs' does. Either way the sentence and
+    /// every one after are said in the lamp's own voice, after the one
+    /// notice that names the service; the journal names neither the key nor
+    /// the voice. A limit (429) that holds is not a failure: that sentence
+    /// alone is said in the lamp's own voice, with no notice, and the
+    /// person's voice stays.
     #[tokio::test]
     async fn the_persons_gradium_or_heygen_voice_failing_twice_or_refused_gives_way_to_the_lamps_own()
      {
@@ -2643,7 +2690,6 @@ pub(crate) mod tests {
                 (403, 1, true),
                 (400, 2, false),
                 (402, 2, false),
-                (429, 2, false),
                 (503, 2, false),
             ] {
                 let (own_url, own_asked) = recording(
@@ -2716,6 +2762,47 @@ pub(crate) mod tests {
                     );
                 }
             }
+
+            let (own_url, own_asked) = recording(
+                answer_head(429, 0),
+                Vec::new(),
+                PERSONS_PCM_KEY,
+                std::time::Duration::ZERO,
+            )
+            .await;
+            let (lamps_url, lamps_asked) = recording(
+                answer_head(200, 4),
+                bytes(&[5, 6]),
+                LAMPS_KEY,
+                std::time::Duration::ZERO,
+            )
+            .await;
+            let lost = Arc::new(net::OwnVoiceLost::default());
+            let voice = persons_pcm_voice(provider, &own_url, &lamps_url, &lost);
+            assert_eq!(
+                spoken(in_one_voice(
+                    voice.clone(),
+                    "Hello there.".into(),
+                    turn_of(8754)
+                ))
+                .await,
+                Ok(vec![10, 12]),
+                "{name} HTTP 429 held: said in the lamp's own voice"
+            );
+            assert!(
+                voice.speaks_the_persons(),
+                "{name}: a limit keeps the person's voice"
+            );
+            assert!(
+                own_asked.lock().unwrap().len() >= 2,
+                "{name}: asked again on its limit"
+            );
+            assert_eq!(
+                texts(&lamps_asked),
+                ["Hello there.".to_owned()],
+                "{name}: no notice"
+            );
+            assert!(lost.said().is_empty(), "{name}: {:?}", lost.said());
         }
         assert_eq!(
             net::own_voice_lost_line("HeyGen"),

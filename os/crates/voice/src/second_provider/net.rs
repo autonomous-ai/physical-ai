@@ -27,7 +27,7 @@ pub use chat::{
     Narrow, ToolCall, cache_counts,
 };
 pub use gemini_tts::{GeminiSpeech, GeminiTts};
-pub use pcm_tts::{PcmSpeech, PcmTts};
+pub use pcm_tts::{LIMITED, PcmSpeech, PcmTts};
 pub use phonon_tts::{
     FIRST_WITHIN as PHONON_FIRST_WITHIN, PhononTts, TURN_LEAST as PHONON_TURN_LEAST,
     Turn as PhononTurn,
