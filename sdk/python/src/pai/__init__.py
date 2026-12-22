@@ -42,7 +42,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, NoReturn
 
-from . import client
+from . import client, env, robot, skill
 from ._version import __version__
 from .client import (
     COLOURS,
@@ -62,6 +62,7 @@ from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout,
 from .jpeg import thumbnail
 
 __all__ = [
+    "robot", "program", "skill", "env",
     "now",
     "sleep",
     "COLOURS",
@@ -115,8 +116,8 @@ _default: Lamp | None = None
 
 
 def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
-    """Connect to the bridge on the robot at ``host`` (ws://host:8765), or use ROBOT,
-    the saved robot, then the only running local pai sim, in that order. A program deployed to a
+    """Connect by registered name or address. With no argument, try ROBOT, then
+    the selected robot, in that order. A program deployed to a
     lamp that has not migrated is given its address as LAMP (beside its app's name), read when ROBOT is unset.
 
     The first connection open becomes the default one, which robot.listen(), pai.call() and the
@@ -126,6 +127,13 @@ def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float
     Raises NotConnected when the robot can't be reached or doesn't answer as a bridge.
     """
     global _default
+    if host is not None:
+        from .robots import named_address
+
+        try:
+            host = named_address(host)
+        except ValueError as error:
+            raise NotConnected(str(error)) from error
     if host is None and not os.environ.get("ROBOT", "").strip() and (os.environ.get("PAI_APP") or os.environ.get("LAMP_APP")):
         host = os.environ.get("LAMP", "").strip() or None
     if host is None:
@@ -137,6 +145,8 @@ def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float
             raise NotConnected(str(error)) from error
         if not host:
             raise NotConnected('which robot? pai.connect("lamp-xxxx.local"), or set ROBOT=lamp-xxxx.local')
+    if timeout == 5.0 and os.environ.get("PAI_ENV_PRACTICE") == "1" and host == os.environ.get("ROBOT"):
+        timeout = 12.0
     connection = client.connect(host, port, timeout=timeout)
     with client._this_process().default_lock:  # this process's own: never one a parent held as it forked
         if _default is None or _default.closed:  # a parent's is closed here, untouched
@@ -204,6 +214,9 @@ def light(
 
 def say(text: str, *, retries: int = 1, timeout: float | None = client._SAY_WITHIN) -> Any:
     return _the_lamp().say(text, retries=retries, timeout=timeout)
+
+
+program = client.Program(_the_lamp)
 
 
 def think_fast(

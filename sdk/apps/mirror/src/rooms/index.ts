@@ -1,5 +1,5 @@
 // Every room Mirror can show, in gallery order. A room's id is the simulator's place id (sdk/scenes/<id>.json),
-// so `pai sim scene <id>` and the gallery agree. Each room but the built-in morning office is its own lazy pack:
+// so `python -m pai.sim_worker scene <id>` and the gallery agree. Each room but the built-in morning office is its own lazy pack:
 // load() imports the room's module and its art only when someone goes there, so the first page stays light.
 //
 // A room is built for any robot: it supplies a work surface at y = 0 (metres, x right, z towards the viewer),
@@ -43,10 +43,17 @@ export type RoomBuild = {
   /** Background colour behind everything. */
   sky?: string;
   exposure?: number;
+  /** A room with more to see than the lamp's desk: the camera stands `back` times as far off, and looks `up` metres higher.
+      Whichever way round the people make it go, it keeps the place `see` ([x, z]) in the picture. */
+  view?: { back: number; up: number; see?: [number, number]; overview?: { x: number; z: number; azimuth: number } };
   /** An equirectangular .hdr for reflections, served beside index.html. */
   environment?: { url: string; intensity?: number; rotation?: number };
   /** Called every frame with seconds since the room opened (0 under reduced motion) and the frame's seconds. */
   update?(t: number, dt: number): void;
+  /** Bus topics the room reacts to while it is shown (a moment's events: the cat's state, a doorbell, a scene). */
+  topics?: string[];
+  /** Each message on one of `topics`, while the room is shown. */
+  onTopic?(topic: string, message: unknown): void;
   /** The stage changed its quality level: drop or restore costly parts. */
   quality?(level: Quality): void;
   dispose(): void;

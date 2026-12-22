@@ -47,6 +47,11 @@ struct Envelope {
 }
 
 pub const ASSET: &str = "lampos-rollout.json";
+/// No grant could be read: the feed was out of reach, said no, or had none.
+pub(crate) const NO_GRANT: &str = "waiting for a signed rollout grant";
+/// A grant was read, but not for this release or not now: another build's,
+/// another envelope's, or outside its window.
+pub(crate) const NOT_THIS: &str = "rollout grant does not authorize this release or time";
 pub const FORMAT: &str = "lampos-rollout/1";
 pub const MAX_GRANT: usize = 8192;
 
@@ -211,7 +216,7 @@ impl Lease<'_> {
             || now < grant.not_before
             || now >= grant.expires_at
         {
-            return Err("rollout grant does not authorize this release or time");
+            return Err(NOT_THIS);
         }
         let allowed = match grant.audience {
             Audience::Stable if grant.gate_ids.is_empty() => {
@@ -325,7 +330,7 @@ pub(crate) fn authorize_for(
             MAX_GRANT as u64,
             &mut bytes,
         )
-        .map_err(|_| "waiting for a signed rollout grant")?;
+        .map_err(|_| NO_GRANT)?;
     let prior = previous.as_ref().map(|s| &s.receipt);
     let admission = admit(
         release,
@@ -338,14 +343,14 @@ pub(crate) fn authorize_for(
     )?;
     // Manual inspection never advances the revision. Applying checks must
     // remember even a pause before returning, so an older mirror cannot
-    // resume a wave. Never advance the record for the wrong audience.
+    // resume a wave. Never advance the record for the wrong audience. The
+    // stable switch takes either audience: a gate grant moves only the
+    // lamps it lists (`admit`), so one guest can move on the stable feed by
+    // its own rounds before a wave's stable grant (#12192).
     match purpose {
         Purpose::GateCheck => return admission.gate(),
         Purpose::GateSwitch if admission.audience != Audience::Gate => {
             return Err("a gate grant is required");
-        }
-        Purpose::StableSwitch if admission.audience != Audience::Stable => {
-            return Err("a stable rollout is required");
         }
         _ => {}
     }
@@ -374,6 +379,44 @@ mod tests {
         rand::SystemRandom,
         signature::{Ed25519KeyPair, KeyPair},
     };
+
+    /// The members `.github/scripts/lampos-rollout-members.py` names for a
+    /// 10% share (its own test pins the same list), so the list a person
+    /// works out before a stable wave is the one the lamps take.
+    #[test]
+    fn the_members_script_names_the_lamps_a_share_takes() {
+        let envelope = "ab".repeat(32);
+        let taken: Vec<String> = (0..256)
+            .map(|i| format!("lamp-{i:04x}"))
+            .filter(|host| member(host, &envelope, FIRST_WAVE))
+            .collect();
+        assert_eq!(
+            taken,
+            [
+                "lamp-002e",
+                "lamp-004d",
+                "lamp-005b",
+                "lamp-006b",
+                "lamp-0071",
+                "lamp-007b",
+                "lamp-007d",
+                "lamp-0084",
+                "lamp-008b",
+                "lamp-0093",
+                "lamp-009f",
+                "lamp-00b4",
+                "lamp-00b6",
+                "lamp-00b7",
+                "lamp-00bb",
+                "lamp-00bf",
+                "lamp-00c3",
+                "lamp-00d0",
+                "lamp-00e8",
+            ]
+        );
+        assert!((0..256).all(|i| member(&format!("lamp-{i:04x}"), &envelope, ALL)));
+        assert!((0..256).all(|i| !member(&format!("lamp-{i:04x}"), &envelope, 0)));
+    }
 
     fn release(key: &Ed25519KeyPair, host: &str) -> Vec<u8> {
         let file = |name: &str| manifest::File {
@@ -420,9 +463,12 @@ mod tests {
         let cdn = release(&key, "cdn.test");
         let host = "lamp-7071";
         let now = crate::records::unix_ms() / 1000;
+        // A gate grant listing this lamp authorizes the stable switch too
+        // (#12192): it has no wrong switch.
         for (gate, purpose, wrong) in [
-            (false, Purpose::StableSwitch, Purpose::GateSwitch),
-            (true, Purpose::GateSwitch, Purpose::StableSwitch),
+            (false, Purpose::StableSwitch, Some(Purpose::GateSwitch)),
+            (true, Purpose::GateSwitch, None),
+            (true, Purpose::StableSwitch, None),
         ] {
             let dir = tempfile::tempdir().unwrap();
             std::fs::create_dir(dir.path().join("etc")).unwrap();
@@ -486,13 +532,17 @@ mod tests {
                 );
                 authorize_for(&config, dir.path(), &mut feed, release, mode)
             };
-            assert!(attempt(wrong, &github, 1, ALL).is_err());
+            if let Some(wrong) = wrong {
+                assert!(attempt(wrong, &github, 1, ALL).is_err());
+            }
             assert_eq!(attempt(Purpose::GateCheck, &github, 1, ALL).is_ok(), gate);
             assert!(!path.exists());
             attempt(purpose, &github, 1, ALL).unwrap();
             let first = std::fs::read(&path).unwrap();
             assert!(attempt(Purpose::GateCheck, &cdn, 2, 0).is_err());
-            assert!(attempt(wrong, &cdn, 2, 0).is_err());
+            if let Some(wrong) = wrong {
+                assert!(attempt(wrong, &cdn, 2, 0).is_err());
+            }
             assert_eq!(std::fs::read(&path).unwrap(), first);
             assert_eq!(
                 attempt(purpose, &cdn, 2, 0),

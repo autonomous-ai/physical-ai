@@ -6,6 +6,23 @@ Giữ nguyên Debian 13 arm64, NetworkManager, dịch vụ và bộ điều khi�
 của Pollen. Không ghi ảnh hệ điều hành lên robot. Chạy trình cài trên robot
 với quyền root. Trình cài dùng môi trường Python riêng.
 
+## Ghi lại trạng thái ban đầu
+
+Từ thư mục này trên máy tính tin cậy, dùng bí danh SSH đã xác minh.
+Lưu kết quả trên máy tính trước khi cài đặt hoặc mượn thiết bị.
+
+```sh
+ssh -o BatchMode=yes "$REACHY" 'python3 -I -B -' < reachy/inventory.py > before.json
+```
+
+Lệnh chỉ đọc trạng thái hệ thống và dịch vụ, không mở luồng âm thanh,
+hình ảnh hay điều khiển động cơ. Giá trị null nghĩa là chưa xác định.
+Có thiết bị video chưa đủ để xác nhận camera hoạt động. Dừng nếu còn
+dưới 2048 MiB, dịch vụ Pollen không chạy, hoặc thiết bị âm thanh và hình
+ảnh không khả dụng hay đã được nhả. Xác nhận bên đang dùng thiết bị
+trước khi đổi trạng thái. Sau khi thử, chạy lại và lưu vào tệp khác để
+đối chiếu với trạng thái ban đầu.
+
 ## Chuẩn bị
 
 Dùng mã nguồn tin cậy có `robot.toml`, `ROBOT.md`, `body/main.py` và `body/motion.py`.
@@ -22,7 +39,7 @@ và trình điều khiển rpicam. Không dùng bản chỉ dành cho Lamp.
   Trên máy Debian 13 arm64 tương ứng, từ thư mục gốc của kho mã, chạy
   `python3 -m pip wheel -w wheels reachy-mini==1.16.0 numpy scipy`.
   Lấy khóa công khai từ nguồn độc lập.
-- Để dùng cử chỉ ghi sẵn, kể cả cái gật đầu của `pai hello`, lưu thư viện
+- Để dùng cử chỉ ghi sẵn, kể cả cái gật đầu của `pai robot use NAME`, lưu thư viện
   cảm xúc Pollen vào bộ nhớ đệm Hugging Face tại
   `/opt/pai/robots/reachy-mini/huggingface` cho tài khoản `pai` đọc. Phần thân
   đọc thư viện này khi không có mạng. Robot từng chạy ứng dụng của Pollen đã có
@@ -84,7 +101,7 @@ chờ Pollen xác nhận bàn giao. Để trả thiết bị, chạy
 
 Thứ Năm 17/12/2026, Reachy Mini Wireless ở văn phòng nhận bản có chữ ký 21827,
 thiết lập trên mạng sẵn có và các bản sửa trong #11440. Sau đó `pai say` nói
-và `pai hello` gật đầu từ máy tính. Các bước theo thứ tự:
+và `pai robot use NAME` gật đầu từ máy tính. Các bước theo thứ tự:
 
 1. **Dung lượng.** Trình cài cần trống 2 GiB. Robot từng chạy thế hệ đầu có
    thể thiếu. Chỉ xóa bộ nhớ đệm tạo lại được: bộ nhớ đệm uv của HAL cũ, bộ
@@ -124,15 +141,15 @@ và `pai hello` gật đầu từ máy tính. Các bước theo thứ tự:
 8. **Từ máy tính**, ghi cùng một robot trong cả hai lệnh:
 
    ```sh
-   pai hello <robot>
-   pai say --robot <robot> "Hello, I am Reachy Mini, now on the new OS."
+   pai robot add reachy reachy.local
+   pai robot use reachy
+   pai say --robot reachy "Hello, I am Reachy Mini, now on the new OS."
    ```
 
    Robot gật đầu rồi nói. Nếu không ghi tên, `pai` có thể chọn trình mô phỏng
    hoặc một robot khác đã lưu. Máy Mac có thể chặn Python của agent truy cập
    mạng nội bộ: chuyển tiếp cổng của bridge qua SSH
-   (`ssh -N -L 8765:127.0.0.1:8765 <user>@<robot>`) và dùng `127.0.0.1:8765`
-   làm `<robot>` trong cả hai lệnh.
+   (`ssh -N -L 8765:127.0.0.1:8765 <user>@<robot>`) và dùng `127.0.0.1:8765` thay cho `reachy.local` khi thêm robot.
 
 Các bản sửa trong #11440, đo trên robot đó:
 

@@ -3,7 +3,7 @@ app, read its review, and ask for it to go public (#7415; Backend3's spec of
 20 Nov). Every host, path and error code the SDK knows is in this file's
 constants, so a change on the Store's side is a change here only.
 
-    store = Store.signed_in()               # the token `pai login` kept
+    store = Store.signed_in()               # the token kept by `pai skill publish`
     app = store.submit(package.data, title="Gym coach")
     store.app(app["id"])["review_status"]   # pending, approved or rejected
 
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import secrets
 import struct
 import urllib.error
@@ -77,9 +78,9 @@ MOST_DESCRIPTION = 1000
 
 # Every error code the Store's spec lists, with what the developer can do.
 ERRORS: dict[str, str] = {
-    "authentication_error": "not signed in, or the sign-in ran out: run `pai login` again",
-    "device_key_refused": "that is a robot's key, not a developer's sign-in: run `pai login` with your Autonomous account",
-    "developer_app_only": "this is a skill (format 1): a skill goes on through the robot (`pai skill push`), not the Store's app upload",
+    "authentication_error": "not signed in, or the sign-in ran out: run `pai logout` and retry `pai skill publish`",
+    "device_key_refused": "that is a robot's key, not a developer's sign-in: use your Store account with `pai skill publish`",
+    "developer_app_only": "Use `pai skill deploy` for a robot skill. Store packages require app.json.",
     "lampos_package_invalid": "the Store's check refused the package",
     "skill_name_exists": "that app name belongs to another account: change `name` in app.json",
     "skill_version_exists": "that version is in the Store with other bytes: raise `version` in app.json",
@@ -104,7 +105,7 @@ def home() -> Path:
     return Path(os.environ.get(chosen) or Path.home() / ".config" / "lampos")
 
 
-NOT_SIGNED_IN_TEXT = "not signed in to the Store: run `pai login` (or set PAI_STORE_TOKEN)"
+NOT_SIGNED_IN_TEXT = "not signed in to the Store: run `pai skill publish` (or set PAI_STORE_TOKEN)"
 
 
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
@@ -149,6 +150,22 @@ def _token_path() -> Path:
     return home() / TOKEN_FILE
 
 
+def read_upload_file(path: Path) -> bytes:
+    with path.open("rb") as stream:
+        check_upload_file(stream.fileno())
+        return stream.read()
+
+
+def check_upload_file(fd: int) -> None:
+    """Refuse the active sign-in file, including aliases, before reading any bytes."""
+    try:
+        saved = _token_path().stat()
+    except FileNotFoundError:
+        return
+    if os.path.samestat(saved, os.fstat(fd)):
+        raise ValueError("The upload includes your pai sign-in file. Keep PAI_HOME outside the project.")
+
+
 def _tokens() -> dict[str, Any]:
     try:
         kept = json.loads(_token_path().read_text("utf-8"))
@@ -161,12 +178,15 @@ def _write(kept: dict[str, Any]) -> Path:
     """The kept tokens, written whole to a 0600 file in a 0700 folder."""
     path = _token_path()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temporary = path.with_suffix(".tmp")
-    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as out:
-        json.dump(kept, out, indent=2)
-    os.chmod(temporary, 0o600)
-    os.replace(temporary, path)
+    descriptor, name = tempfile.mkstemp(dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as out:
+            json.dump(kept, out, indent=2)
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
     return path
 
 
@@ -191,12 +211,17 @@ def forget_token(where: Endpoints) -> bool:
 
 def kept_token(where: Endpoints) -> tuple[str | None, str | None]:
     """The token for `where` and the email it is for: PAI_STORE_TOKEN, or
-    the one `pai login` kept for that account host."""
+    the one `pai skill publish` kept for this account and Store."""
     token, _ = env_value(TOKEN_SETTING)
     if token:
         return token, None
+    return saved_token(where)
+
+
+def saved_token(where: Endpoints) -> tuple[str | None, str | None]:
+    """Read this account's stored sign-in without a Store environment override."""
     entry = _tokens().get(where.account)
-    if isinstance(entry, dict) and isinstance(entry.get("token"), str):
+    if isinstance(entry, dict) and entry.get("store") == where.store and isinstance(entry.get("token"), str):
         return entry["token"], entry.get("email")
     return None, None
 

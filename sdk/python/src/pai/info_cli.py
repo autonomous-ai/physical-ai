@@ -1,4 +1,4 @@
-"""`pai info <name>`: what the reference says of one topic or service (catalog.json), with no robot."""
+"""`pai topic info <name>`: what the reference says of one topic or service (catalog.json), with no robot."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ from ._version import DISTRIBUTION, __version__
 
 
 def add(command: Callable[[str, Callable[[argparse.Namespace], int], str], argparse.ArgumentParser]) -> None:
-    """Add `pai info` to pai: ``command`` is pai's own maker of a command."""
+    """Add `pai topic info` to pai: ``command`` is pai's own maker of a command."""
     info = command("info", _info, "what a topic or a service is: its type, fields and an example (no robot needed)")
-    info.add_argument("name", help="its whole name, such as body/joint_states or voice/say")
+    info.add_argument("name", help="full topic or service name, such as body/joint_states or voice/say")
 
 
 def _info(args: argparse.Namespace) -> int:
@@ -23,7 +23,18 @@ def _info(args: argparse.Namespace) -> int:
 
     name = current(args.name.strip("/"))
     topics, services = catalog()["topics"], catalog()["services"]
-    if name in topics:
+    if name == "body/capabilities":
+        from . import robots
+        from .reachy_body import CAPABILITIES, KIND, LAMP
+        db = robots.read()
+        example = CAPABILITIES if db and db["robots"][db["current"]]["model"] == KIND else LAMP
+        entry = dict(group="Body", type="JSON", kind="latest",
+                     summary="The simulator reports the robot model and its available controls.",
+                     fields=[dict(name=k, type="string" if isinstance(v, str) else "boolean",
+                                  meaning="Robot model" if isinstance(v, str) else "Available when true")
+                             for k, v in example.items()], example=example)
+        kind, lines = "topic", _topic(name, entry)
+    elif name in topics:
         kind, entry, lines = "topic", topics[name], _topic(name, topics[name])
     elif name in services:
         kind, entry, lines = "service", services[name], _service(name, services[name])
@@ -32,7 +43,8 @@ def _info(args: argparse.Namespace) -> int:
         return _fail(
             FAILED,
             f"no topic or service named {name} in the reference of {DISTRIBUTION} {__version__}"
-            + (f"; did you mean {', '.join(close)}?" if close else "; pai ls lists what your robot has"),
+            + (f"; did you mean {', '.join(close)}?" if close else "")
+            + " Live environments can add topics. Check TOPICS.md or run pai topic ls and pai topic sub TOPIC --once.",
             args.json,
         )
     if args.json:

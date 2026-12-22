@@ -226,6 +226,21 @@ class Verdicts(unittest.TestCase):
         why = self.check([note(1, f"READ-OK {HEAD}\n{THEIRS}"), note(2, f"HOLD\nREAD-OK {HEAD} was the old read\n{THIRD}")])
         self.assertIn("HOLD", why)
 
+    def test_one_pm_comment_lifts_each_hold_on_its_own_token_line(self):
+        # #12264 (15:05Z): the PM lifted two HOLDs in one comment, a token per line; the gate took only the first.
+        first = note(1, f"HOLD {HEAD}", login="lead", association="COLLABORATOR", id=7914128134)
+        second = note(2, f"HOLD {HEAD}", login="other", association="COLLABORATOR", id=7914482526)
+        read = note(3, f"READ-OK {HEAD}\n{THEIRS}")
+        both = f"PM-LIFT c7914128134\nPM-LIFT c7914482526\n{PM}"
+        self.assertIsNone(self.check([first, second, read, note(4, both)]))
+        # A token after a sentence is talk, so the second HOLD stands.
+        talk = f"PM-LIFT c7914128134\nAnd then:\nPM-LIFT c7914482526\n{PM}"
+        self.assertIn("HOLD (c7914482526)", self.check([first, second, read, note(4, talk)]))
+        # A retraction on its own line after a lift takes back only the HOLD it names.
+        mixed = f"PM-LIFT c7914128134\nPM-HOLD-STANDS c7914482526\n{PM}"
+        lifted = note(4, f"PM-LIFT c7914482526\n{PM}")
+        self.assertIn("HOLD (c7914482526)", self.check([first, second, read, lifted, note(5, mixed)]))
+
     def test_a_pm_lift_naming_another_hold_lifts_nothing(self):
         notes = [note(1, f"HOLD {OLD}", login="lead", association="COLLABORATOR", id=7610898239),
                  note(2, f"READ-OK {HEAD}\n{THEIRS}"),
@@ -449,6 +464,36 @@ class FailsClosed(unittest.TestCase):
     def test_without_a_status_flag_nothing_is_posted(self):
         code, calls = self.run_main(["--pr", "1"], ValueError("x"))
         self.assertEqual((code, calls), (2, []))
+
+
+class BrainBase(unittest.TestCase):
+    """A pull request into Brain v3's branch is turned away by its base, draft or ready (the product owner, 21 Dec)."""
+
+    def judge(self, request):
+        saved = (G.api, G.comments)
+        try:
+            G.api = lambda path: request if path.endswith("/pulls/7") else self.fail(f"no call past the base: {path}")
+            G.comments = lambda number: self.fail("no comments read past the base")
+            return G.gate(7)
+        finally:
+            G.api, G.comments = saved
+
+    def test_a_ready_pull_request_into_the_brain_branch_is_not_judged(self):
+        request = pr(body=MINE)
+        request["base"]["ref"] = "first/brain-v3"
+        passes, why, head = self.judge(request)
+        self.assertEqual((passes, head), (False, HEAD))
+        self.assertIn("first/brain-v3", why)
+
+    def test_a_draft_into_the_brain_branch_is_turned_away_by_its_base_too(self):
+        request = pr(draft=True)
+        request["base"]["ref"] = "first/brain-v3"
+        self.assertIn("first/brain-v3", self.judge(request)[1])
+
+    def test_a_draft_into_main_is_still_a_draft(self):
+        request = pr(draft=True)
+        request["base"]["ref"] = "main"
+        self.assertIn("is a draft", self.judge(request)[1])
 
 
 class Judged(unittest.TestCase):

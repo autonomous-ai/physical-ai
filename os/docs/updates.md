@@ -4841,10 +4841,50 @@ round. A subsequent attempt requires fresh authorization.
 
 After the switch the updater checks the feed, grant, installed baseline
 and service health again before scheduling a separate systemd migration
-job. Stable requires a live stable allocation. A pinned GitHub gate feed
+job. Stable requires a live stable allocation, or a gate grant naming the lamp (the gate before a wave). A pinned GitHub gate feed
 requires the exact confirmed sequence and a live grant naming the lamp.
 A clean gate baseline without step-up intent still needs the manual
 gate procedure. The manual commands never accept a stable grant.
+
+While the old product runs, the updater-only loop is the lamp's only
+teller of `update/status` (#12192), from its start: the self-confirm a
+climb ends with is said as the last end, so the old product's update
+alerts tell `self-confirmed`. Each try of the automatic migration is said
+too, by fixed values only, never the deferral's text, which may name
+paths. A try that starts the job says `switching`, with the build it goes
+to. A deferred try ends `refused` for the feed's build (its `sequence`,
+once the envelope was read), and its `reason` is the step it reached
+(`job::Said`):
+
+| `reason` | Where the try stopped |
+|---|---|
+| `checking` | the lamp's own checks (Auto update and the setup walk, the settled old product, the confirmed updater) or reading the feed |
+| `fetching` | the rollout grant: none yet, or the lamp is outside its share |
+| `switching` | after the grant, up to starting the job |
+
+A lamp below 21233 that installs the signed 21233 step goes through the
+checks again after it, so a try that stops there says `checking`.
+
+The same deferral every 900 s is the same end, so the old product's alerts
+tell it once, and again only when the step changes. With Auto update off
+the try still ends `not-quiet`, its build waiting for Update now. The
+deferral's own text stays in lamp-update's journal, as `automatic
+migration deferred: …`.
+
+The setup walk holds a try of the automatic migration as it holds an
+ordinary round (#3689): at most `walk::MOST_HELD` tries, counted in the
+same `walk-held` file, then the try goes on. With Auto update off, the
+owner's Update now is counted the same way. The updater-only loop runs
+no ordinary round, so the migration counts its own tries; without that, a
+walk left unfinished would hold it for good (#12192).
+
+The check of the reviewed `/run` entries reads the host's mount table,
+PID 1's, not the updater's own. On the old product, the updater service's
+sandbox binds the old product's bus folder onto itself (`ReadWritePaths`),
+so in the updater's own table the bus is a mount point on every lamp. That refused
+every automatic try with `unverified product runtime path`. The job and a
+person's `migrate --check` run in the host's namespace, where both tables
+agree (#12192).
 
 A kept switch (`migration-kept.json`), a pending updater (`self.json`) or
 a reversal after the fence (`migration-reversed.json` from Stopping, Graph,
@@ -5109,6 +5149,35 @@ a separate signed `lampos-rollout.json` for the exact release. The grant binds
 both mirror hashes and one revision. Both feeds use the same assignment.
 A missing or expired grant, a pause, a changed identity or an older revision
 leaves the product waiting. Admission is checked again before switching.
+The last of those checks comes after the fence, once the old OS is stopped
+and the stores have moved, where a reversal is never tried again. There, a
+grant that can't be read (Wi-Fi back after a drop, the feed's 5xx, the
+signer swapping the grant) or one not yet this release's is asked again
+every 20 s, 30 times: about 10 to 20 minutes, as each unanswered fetch
+spends its own retries too (`switch::approved_after_fence`, #12192).
+A pause or another refusal stands at once.
+
+### Which lamps a stable share takes
+
+A lamp on the stable feed takes a Stable grant: it names no lamps, and its
+`share_bps` is 0, 1,000 (10%) or 10,000 (all) (`rollout.rs` `admit`). It
+also takes a gate grant, which moves only the lamps it lists: that is how one
+guest moves on the stable feed by its own rounds before a wave (#12192, the
+gate before a wave, below). Which lamps a 10%
+share takes is fixed by each lamp's hostname and the release envelope's
+SHA-256 (`member`), so it is known once the envelope is signed, before the
+grant is published:
+
+    python3 -IB .github/scripts/lampos-rollout-members.py \
+        --envelope-sha256 <github_envelope_sha256> [--share-bps 1000] < hosts.txt
+
+It reads hostnames (`lamp-xxxx`) on standard input and prints the members and
+their count (a line no lamp can have, as the updater takes a grant only on a
+`lamp-xxxx` hostname, is counted as refused); nothing is fetched or sent, so the customer list stays on the
+machine that runs it. Its test and `rollout.rs`'s
+`the_members_script_names_the_lamps_a_share_takes` pin the same list, so the
+two cannot drift. The lamps cannot be chosen this way: to name them, point each
+one at the pinned release folder and give it a gate grant (below).
 
 ### A single Gate authorization for a pinned build
 
@@ -5145,6 +5214,69 @@ dispatch a later grant only while no listed lamp is mid-switch: each phase of
 the migration job checks its admission again. If upload verification fails,
 inspect the pinned asset before any further action. Expiry closes admission.
 This workflow cannot renew a grant, start migration or promote a release.
+
+### A stable wave grant for the promoted build
+
+`lampos-stable-grant.yml` signs the grant that opens a promoted build to
+stable lamps, with the same protected environment and key as the Gate grant.
+Dispatch it on `main` **after** the promotion and its CDN mirror. The grant
+binds both envelopes' hashes, and a lamp keeps the first grant it reads for a
+build: it refuses a later one that names other hashes. A grant signed before
+the CDN envelope exists would stop every lamp that read it. Between the
+promotion and the grant, lamps take the level-17 updater alone and wait.
+
+Give the build's sequence, the share (`1000` for the first wave, `10000` for
+every lamp, `0` to pause), the SHA-256 of GitHub stable's
+`lampos-manifest.json` bytes and of the CDN's, and an absolute Unix expiry
+within 30 days. A stable lamp may be offline for weeks, so the lease is long.
+A pause is a later grant with share 0, and every lamp takes a later revision
+over the one it holds. Before signing it checks:
+
+- GitHub stable's envelope is byte for byte the pinned build's own
+  (`lampos-lamp-voice-<seq>`), and carries level 17, `lamp-update` and 1,000 bps;
+- the CDN's envelope verifies with the same key and is its mirror: the same
+  manifest but for the files and model URLs, with its files under
+  `lampos/stable/<seq>/files/`;
+- both given hashes match what the two feeds serve;
+- the two feeds serve the same live grant, if any.
+
+The live grant must be stable or gate, for this build or an older one. For
+this build it must bind the same hashes, and the new grant takes its next
+revision.
+
+**The gate before a wave (#12192).** Before any stable wave, one stable-like
+21233 guest moves by its own rounds on the stable feed. Give `gate_ids`, the
+guest's rollout identity hashes (`sha256("lampos-rollout/1\0<hostname>")`,
+1 to 32, never a customer's), with share `10000` and an expiry within 6
+hours. The grant is `audience: gate` on both stable feeds: only the lamps it
+lists move, and every other lamp waits, `outside gate`. Once the guest's
+switch has passed, the wave is the next run without `gate_ids`, a stable
+grant at the next revision. Nothing checks the guest for you, so check it
+first: its `update/status` names the build as installed. A guest still
+between its rounds' checks when the wave opens falls under the wave's share
+like any lamp. The run's summary says so whenever a stable grant follows a
+gate grant. A gate grant never follows the build's stable
+grant, because it would take the wave's admission from every lamp it doesn't
+list, a lamp mid-switch too. A later gate grant keeps every lamp the live one
+lists. The
+membership is the updater's own `member()` of GitHub's envelope hash and the
+lamp's hostname, so a wave's lamps can be named from that hash before it
+opens.
+
+It writes GitHub first, then the CDN, and reads each back. On GitHub the new
+grant goes up as `lampos-rollout-<seq>-r<N>.json`, the live one is renamed
+aside to its own kept name (kept, never deleted), and the new one is renamed
+to `lampos-rollout.json`. On the CDN each revision is put once at
+`lampos/stable/lampos-rollout-<seq>-r<N>.json`, never rewritten, then at
+`lampos/stable/lampos-rollout.json` with `no-cache`. The publish job runs in
+the CDN mirror's concurrency group, never beside a mirror. If a later run
+finds the two feeds serving different grants, it signs nothing. That happens
+when the CDN write fails after GitHub's. Finish it by hand: copy the bytes of
+GitHub's live `lampos-rollout.json` to the CDN's
+`lampos/stable/lampos-rollout-<seq>-r<N>.json` and
+`lampos/stable/lampos-rollout.json` (with `no-cache`), then read both back.
+Until then, a pause reaches only the lamps reading GitHub.
+Reruns are refused. This workflow cannot promote a release or mirror it.
 
 ### The development lamps' feed
 
@@ -5230,6 +5362,19 @@ move, the updater rewrites absolute Tasks paths before starting Tasks.
 Even a version probe can rewrite the launcher. Undo restores its saved bytes
 before sealing the reverse inventory and restores the original link. Other
 Tasks writes survive and a deleted launcher stays absent.
+Harness's own records of the old home move with it (#11635, 20 Dec): after the move
+the updater rewrites the original home to `/var/lib/pai-tasks` in
+`.harness/runtime/current-node`, `current-grid` and `current-tmux`,
+`.harness/hook-routes/*.json`, `.harness/dsh/installed.json`, the agents'
+hook settings (`.claude/settings.json`, `.codex/config.toml`) and
+`.config/autostart/harnessd.desktop`, and a return puts the old bytes back
+(`migration/host/texts.rs`). A `current-node` left on the old home made
+Harness's daemon start from a folder that isn't there, so `harness start`
+never bound. A lamp moved before this build gets its three `current-*`
+records repaired by Tasks itself when it starts after the next update
+(`crates/tasks/src/moved_home.rs`): forward only, only a record of one path
+whose twin under the new home exists. The other files keep resolving
+through the old home's link to the new one, which stays.
 Factory reset keeps the Harness executable because it is installed software.
 The Tasks home moves as a unit, so the old launcher target and the new one
 refer to the same program. The reset plan wipes the owner's authentication,

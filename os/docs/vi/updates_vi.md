@@ -208,10 +208,52 @@ Lượt tiếp theo phải xác minh lại quyền cập nhật.
 
 Sau khi chuyển bản, trình cập nhật kiểm tra lại kênh, quyền, bản đã cài
 và tình trạng dịch vụ trước khi chạy tác vụ chuyển đổi riêng qua systemd.
-Kênh ổn định cần quyền còn hiệu lực cho đèn trên kênh đó. Kênh thử nghiệm
+Kênh ổn định cần quyền còn hiệu lực cho đèn trên kênh đó, hoặc quyền gate
+ghi rõ đèn (gate trước một đợt). Kênh thử nghiệm
 GitHub cố định phải khớp số thứ tự đã xác nhận và có quyền còn hiệu lực
 ghi rõ đèn. Đèn thử nghiệm ở bản gốc không có ý định cập nhật trung gian
 vẫn cần quy trình thủ công. Lệnh thủ công không nhận quyền kênh ổn định.
+
+Khi sản phẩm cũ còn chạy, vòng lặp chỉ dành cho trình cập nhật là nơi duy
+nhất báo `update/status` (#12192), ngay từ khi bắt đầu: lần tự xác nhận
+sau khi trình cập nhật được nâng cấp được báo là kết quả gần nhất, nên cảnh
+báo cập nhật của sản phẩm cũ gửi `self-confirmed`. Mỗi lần thử chuyển đổi
+tự động cũng được báo, chỉ bằng các giá trị cố định, không bao giờ kèm nội
+dung lý do hoãn vì nội dung đó có thể chứa đường dẫn. Lần thử khởi động
+được tác vụ báo `switching` kèm bản sẽ chuyển sang. Lần thử bị hoãn kết
+thúc `refused` cho bản trên kênh (`sequence` của bản đó, khi đã đọc bản
+kê), và `reason` là bước nó đã tới (`job::Said`):
+
+| `reason` | Lần thử dừng ở đâu |
+|---|---|
+| `checking` | các bước tự kiểm của đèn (Auto update và quy trình thiết lập, sản phẩm cũ đã ổn định, trình cập nhật đã xác nhận) hoặc khi đọc kênh |
+| `fetching` | quyền cập nhật theo đợt: chưa có, hoặc đèn nằm ngoài phần được cấp |
+| `switching` | sau khi có quyền, cho đến lúc khởi động tác vụ |
+
+Đèn dưới 21233 cài bước 21233 đã ký rồi đi lại các bước kiểm tra, nên lần
+thử dừng ở đó báo `checking`.
+
+Cùng một lý do hoãn lặp lại mỗi 900 giây được coi là cùng một kết quả,
+nên cảnh báo của sản phẩm cũ chỉ gửi một lần, và gửi lại khi bước dừng
+thay đổi. Khi Auto update tắt, lần thử vẫn kết thúc `not-quiet`, với bản
+đang chờ người dùng bấm Update now. Nội dung lý do hoãn vẫn chỉ nằm trong
+nhật ký của lamp-update, dạng `automatic migration deferred: …`.
+
+Quy trình thiết lập giữ lại một lần thử chuyển đổi tự động như cách nó giữ
+một vòng cập nhật thường (#3689): tối đa `walk::MOST_HELD` lần thử, đếm
+trong cùng tệp `walk-held`, sau đó lần thử tiếp tục. Khi Auto update tắt,
+mỗi lần người dùng bấm Update now cũng được đếm như vậy. Vòng lặp chỉ dành cho
+trình cập nhật không chạy vòng thường nào, nên việc chuyển đổi tự đếm số
+lần thử của mình; nếu không, một quy trình thiết lập bỏ dở sẽ giữ việc
+chuyển đổi mãi mãi (#12192).
+
+Bước kiểm tra các mục `/run` đã duyệt đọc bảng mount của máy chủ (của
+PID 1), không phải của chính trình cập nhật. Trên sản phẩm cũ, sandbox của
+dịch vụ cập nhật bind thư mục bus của sản phẩm cũ lên chính nó (`ReadWritePaths`),
+nên trong bảng của trình cập nhật, bus luôn là một điểm mount trên mọi đèn.
+Điều đó khiến mọi lần thử tự động bị từ chối với `unverified product runtime
+path`. Tác vụ chuyển đổi và lệnh `migrate --check` chạy trong namespace của
+máy chủ, nơi hai bảng giống nhau (#12192).
 
 Lần chuyển đã giữ (`migration-kept.json`), trình cập nhật đang chờ
 (`self.json`) hoặc lần hoàn tác sau rào chắn (`migration-reversed.json` ở
@@ -512,6 +554,35 @@ Quyền cài sản phẩm nằm trong `lampos-rollout.json` có chữ ký riêng
 mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết hạn, tạm dừng,
 đổi danh tính hoặc dùng phiên bản quyền cũ đều phải chờ. Trình cập nhật kiểm
 tra lại quyền trước khi chuyển bản.
+Lần kiểm tra cuối cùng diễn ra sau rào chắn, khi sản phẩm cũ đã dừng và các
+kho dữ liệu đã được chuyển, nơi một lần hoàn tác không bao giờ được thử lại.
+Ở đó, nếu không đọc được quyền (Wi-Fi vừa có lại sau khi mất, nguồn trả lỗi
+5xx, trình ký đang thay quyền) hoặc quyền chưa dành cho bản phát hành này,
+trình cập nhật hỏi lại mỗi 20 giây, 30 lần: khoảng 10 đến 20 phút, vì mỗi
+lần tải không có phản hồi cũng tự thử lại (`switch::approved_after_fence`, #12192). Lệnh tạm dừng hoặc lý do từ chối
+khác có hiệu lực ngay.
+
+### Một tỷ lệ stable nhận những đèn nào
+
+Đèn đọc nguồn stable nhận quyền Stable: quyền này không ghi tên đèn nào, và
+`share_bps` chỉ là 0, 1.000 (10%) hoặc 10.000 (tất cả) (`rollout.rs`
+`admit`). Nó cũng nhận quyền gate, quyền chỉ cho phép các đèn có tên trong
+danh sách chuyển: đó là cách một đèn khách chuyển trên nguồn stable bằng chính
+các vòng cập nhật của nó trước một đợt (#12192, gate trước một đợt, bên dưới). Những
+đèn mà tỷ lệ 10% nhận được cố định theo tên máy của từng đèn và SHA-256 của
+phong bì bản phát hành (`member`), nên biết được ngay khi phong bì đã ký,
+trước khi công bố quyền:
+
+    python3 -IB .github/scripts/lampos-rollout-members.py \
+        --envelope-sha256 <github_envelope_sha256> [--share-bps 1000] < hosts.txt
+
+Nó đọc tên máy (`lamp-xxxx`) từ đầu vào chuẩn, in ra các đèn được nhận và số
+lượng (dòng không phải tên đèn nào có thể có, vì trình cập nhật chỉ nhận quyền
+trên tên máy `lamp-xxxx`, được đếm là bị từ chối); không tải hay gửi gì, nên danh sách khách hàng ở yên trên máy chạy nó.
+Bài kiểm tra của nó và `the_members_script_names_the_lamps_a_share_takes`
+trong `rollout.rs` ghim cùng một danh sách, nên hai bên không lệch nhau. Cách
+này không chọn được đèn: muốn ghi tên, hãy trỏ từng đèn tới thư mục bản phát
+hành cố định và cấp quyền gate cho nó (bên dưới).
 
 ### Cấp quyền Gate cho một bản dựng cố định
 
@@ -552,6 +623,69 @@ lại quyền. Nếu không xác minh được tệp sau khi tải lên, kiểm 
 dựng đó trước khi làm tiếp.
 Hết hạn thì ngừng nhận. Tác vụ không gia hạn quyền, khởi động chuyển đổi
 hay đưa bản dựng lên Stable.
+
+### Quyền theo đợt Stable cho bản dựng đã đưa lên
+
+`lampos-stable-grant.yml` ký quyền mở một bản dựng đã đưa lên Stable cho các
+đèn Stable, với cùng môi trường bảo vệ và khóa như quyền Gate. Chạy thủ công
+trên `main` **sau** khi đưa bản dựng lên Stable và sau khi CDN sao chép nó.
+Quyền gắn với mã băm của cả hai bản kê, và đèn giữ quyền đầu tiên nó đọc cho
+một bản dựng: nó từ chối quyền sau mang mã băm khác. Quyền ký trước khi bản kê
+trên CDN tồn tại sẽ chặn mọi đèn đã đọc nó. Giữa lúc đưa lên Stable và lúc có
+quyền, đèn chỉ nhận trình cập nhật cấp 17 và chờ.
+
+Nhập số bản dựng, tỷ lệ (`1000` cho đợt đầu, `10000` cho mọi đèn, `0` để tạm
+dừng), SHA-256 của toàn bộ `lampos-manifest.json` trên GitHub Stable và trên
+CDN, và thời điểm hết hạn tính bằng giây Unix trong vòng 30 ngày. Đèn Stable
+có thể ngoại tuyến nhiều tuần, nên hạn dùng dài. Tạm dừng là một quyền sau với
+tỷ lệ 0, và mọi đèn nhận phiên bản sau thay cho quyền đang giữ. Trước khi ký,
+tác vụ kiểm tra:
+
+- bản kê trên GitHub Stable giống từng byte bản kê của chính bản dựng cố định
+  (`lampos-lamp-voice-<seq>`), và mang cấp 17, `lamp-update` và 1.000 điểm cơ bản;
+- bản kê trên CDN xác minh được bằng cùng khóa và là bản sao của nó: cùng nội
+  dung, chỉ khác địa chỉ tệp và mô hình, với tệp nằm dưới
+  `lampos/stable/<seq>/files/`;
+- hai mã băm được nhập khớp với những gì hai nguồn đang phục vụ;
+- hai nguồn phục vụ cùng một quyền đang dùng, nếu có.
+
+Quyền đang dùng phải là quyền Stable hoặc gate, cho bản dựng này hoặc bản cũ
+hơn. Với bản dựng này, nó phải gắn cùng mã băm, và quyền mới mang phiên bản
+tiếp theo.
+
+**Gate trước một đợt (#12192).** Trước mọi đợt Stable, một đèn khách 21233
+giống đèn Stable chuyển bằng chính các vòng cập nhật của nó trên nguồn stable.
+Nhập `gate_ids`, mã băm danh tính rollout của đèn khách
+(`sha256("lampos-rollout/1\0<hostname>")`, từ 1 đến 32, không bao giờ là của
+khách hàng), với tỷ lệ `10000` và hạn trong vòng 6 giờ. Quyền là
+`audience: gate` trên cả hai nguồn stable: chỉ các đèn có tên trong danh sách
+được chuyển, mọi đèn khác chờ với `outside gate`. Khi lần chuyển của đèn khách
+đã đạt, đợt cập nhật là lần chạy tiếp theo không có `gate_ids`, một quyền
+Stable với phiên bản tiếp theo. Không có gì tự kiểm tra đèn khách, nên hãy
+kiểm tra trước: `update/status` của nó ghi bản dựng đã được cài. Đèn khách
+còn ở giữa các bước kiểm tra khi đợt mở sẽ thuộc tỷ lệ của đợt như mọi đèn
+khác. Bản tóm tắt của lần chạy nhắc điều này mỗi khi quyền Stable đi sau một
+quyền gate. Quyền gate không bao giờ đi sau quyền Stable
+của cùng bản dựng, vì nó sẽ lấy quyền của đợt khỏi mọi đèn không có tên trong
+danh sách, kể cả đèn đang chuyển. Quyền gate sau phải giữ mọi đèn mà quyền
+đang dùng có.
+Việc chọn đèn dùng hàm `member()` của trình cập nhật trên mã băm bản kê GitHub
+và tên máy của đèn, nên có thể biết các đèn của một đợt từ mã băm đó trước khi mở.
+
+Tác vụ ghi lên GitHub trước, rồi CDN, và đọc lại từng nơi. Trên GitHub, quyền
+mới được tải lên với tên `lampos-rollout-<seq>-r<N>.json`, quyền đang dùng được
+đổi về tên lưu của nó (giữ lại, không xóa), rồi quyền mới được đổi tên thành
+`lampos-rollout.json`. Trên CDN, mỗi phiên bản được ghi một lần vào
+`lampos/stable/lampos-rollout-<seq>-r<N>.json`, không bao giờ ghi đè, rồi vào
+`lampos/stable/lampos-rollout.json` với `no-cache`. Tác vụ phát hành chạy
+trong nhóm đồng thời của tác vụ sao chép CDN, không bao giờ chạy cùng lúc với
+nó. Nếu lần chạy sau thấy hai nguồn phục vụ hai quyền khác nhau, nó không ký
+gì. Điều đó xảy ra khi ghi lên CDN lỗi sau khi đã ghi lên GitHub. Hoàn tất
+bằng tay: chép các byte của `lampos-rollout.json` đang dùng trên GitHub vào
+`lampos/stable/lampos-rollout-<seq>-r<N>.json` và
+`lampos/stable/lampos-rollout.json` trên CDN (với `no-cache`), rồi đọc lại cả
+hai. Trước đó, lệnh tạm dừng chỉ đến các đèn đọc GitHub. Tác vụ từ chối chạy
+lại, và không đưa bản dựng lên Stable hay sao chép nó.
 
 ### Nguồn cập nhật của đèn phát triển
 
@@ -645,6 +779,20 @@ lệnh kiểm tra phiên bản cũng có thể ghi lại tập lệnh. Khi hoàn
 cập nhật khôi phục nội dung gốc trước khi chốt danh sách dữ liệu để chuyển
 về và khôi phục liên kết ban đầu. Dữ liệu khác do Tasks ghi vẫn được giữ.
 Tập lệnh đã xóa sẽ không được tạo lại.
+Các bản ghi riêng của Harness về thư mục cũ cũng đi theo (#11635, 20 Dec):
+sau khi di chuyển, trình cập nhật đổi thư mục gốc ban đầu thành
+`/var/lib/pai-tasks` trong `.harness/runtime/current-node`, `current-grid` và
+`current-tmux`, `.harness/hook-routes/*.json`, `.harness/dsh/installed.json`,
+thiết lập hook của các tác tử (`.claude/settings.json`, `.codex/config.toml`)
+và `.config/autostart/harnessd.desktop`; khi chuyển về, nội dung cũ được trả
+lại nguyên từng byte (`migration/host/texts.rs`). Một `current-node` còn trỏ
+vào thư mục cũ khiến tiến trình nền của Harness khởi động từ một thư mục
+không tồn tại, nên `harness start` không bao giờ gắn được cổng. Đèn đã di
+chuyển trước bản dựng này được chính Tasks sửa ba bản ghi `current-*` khi
+khởi động sau lần cập nhật kế tiếp (`crates/tasks/src/moved_home.rs`): chỉ
+theo chiều tiến, chỉ với bản ghi là một đường dẫn có bản tương ứng dưới thư
+mục mới. Các tệp còn lại vẫn truy cập được qua liên kết từ thư mục cũ sang
+thư mục mới, liên kết này được giữ nguyên.
 Đặt lại về trạng thái xuất xưởng giữ tệp thực thi Harness vì đây là phần
 mềm đã cài. Tác vụ di chuyển cả thư mục Tasks nên hai đường dẫn cũ và mới
 trỏ đến cùng chương trình. Kế hoạch đặt lại xóa dữ liệu xác thực, kết nối,

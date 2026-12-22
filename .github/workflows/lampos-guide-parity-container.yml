@@ -6,9 +6,10 @@ name: lampOS guide parity (container)
 # Actions cache is full of the ARM64 build's, and this image's compile layers would push it out. The
 # nightly run takes the image the nightly of `lampOS virtual lamp image` published (nightly-<10 of the sha>).
 # --strict: a row that differs fails the job, as does a program that errors or changed (run.py).
-# lampos-guide-parity.yml runs the same programs on `pai sim`, in minutes.
+# lampos-guide-parity.yml runs the same programs on the SDK's virtual lamp, in minutes.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [lamp-voice, main]
     paths:
       - 'sdk/guide/tutorials/**'
@@ -49,7 +50,9 @@ concurrency:
 jobs:
   container:
     name: lampOS guide parity — the guide's programs on the container
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'schedule')
+    if: >-
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3') &&
+      (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'schedule'))
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
