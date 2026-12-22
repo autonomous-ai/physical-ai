@@ -30,8 +30,8 @@ pub const WITHIN_DAYS: i64 = 60;
 
 /// What `remember`'s description gains with the switch.
 pub const DESCRIBED: &str = " When what they ask you to keep is about a day they name in their own words \
-     (\"my sister's wedding is on Saturday\", \"the dentist tomorrow\", \"on 24 October\"), also give that day \
-     as on, YYYY-MM-DD, worked out from today's date. Leave on out when they name no day, and never guess one.";
+     (\"my sister's wedding is on Saturday\", \"on 24 October\", \"a week tomorrow\": 8 days on), also give that \
+     day as on, YYYY-MM-DD, worked out from today's date. Leave on out when they name no day, and never guess one.";
 
 /// Said after [`DESCRIBED`] with `PAI_NEXT_WEEKDAY_NEXT_WEEK`
 /// ([`super::dates::next_week_on`]): the rule [`names_the_day`] then
@@ -257,7 +257,7 @@ pub fn call_as_heard<'a>(call: &'a ToolCall, heard: Option<&str>) -> Cow<'a, Too
 }
 
 /// [`call_as_heard`] with today's day from `today`.
-fn call_as_heard_on<'a>(
+pub(super) fn call_as_heard_on<'a>(
     call: &'a ToolCall,
     heard: Option<&str>,
     today: impl FnOnce() -> i64,
@@ -282,8 +282,10 @@ fn call_as_heard_on<'a>(
         return Cow::Owned(call);
     };
     let day = on.as_str().and_then(crate::local_time::day_of);
+    // A line with a unit longer than a day ("a week tomorrow") keeps the
+    // model's own well-formed day: the words are not read for it (#9959).
     if let (Some(heard), Some(day)) = (heard, day)
-        && names_the_day(heard, day, today())
+        && (super::dates::says_longer_unit(heard) || names_the_day(heard, day, today()))
     {
         return Cow::Borrowed(call);
     }
@@ -353,6 +355,10 @@ fn day_to_fill(text: &str, heard: &str, today: i64) -> Option<i64> {
             .map(str::to_owned)
             .collect()
     };
+    // A line with a unit longer than a day is the model's to date (#9959).
+    if super::dates::says_longer_unit(text) || super::dates::says_longer_unit(heard) {
+        return None;
+    }
     let (text_words, heard_words) = (words(text), words(heard));
     let undated = |word: &String| {
         PAST.contains(&word.as_str())
