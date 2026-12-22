@@ -553,8 +553,8 @@ mod tests {
     }
 
     /// An early HAT v2 lamp moves only with the kit's dev drop-in exactly,
-    /// at the old unit's folder, and the kit's privacy reader or none
-    /// (#11461). The drop-in under the renamed unit, a changed one or
+    /// at the old unit's folder, and the kit's privacy reader or none, with
+    /// the kit's own stand-in beside them or none (#11461). The drop-in under the renamed unit, a changed one or
     /// another reader keep it on its product, and the preflight changes
     /// nothing.
     #[test]
@@ -572,6 +572,8 @@ mod tests {
 "#;
         let renamed = "/etc/systemd/system/pai-controls.service.d/zz-hatv2-dev.conf";
         let mine = format!("{kit}# mine\n");
+        let stand_in = fs::read_to_string("tests/fixtures/lamp-hatv2-reset.service").unwrap();
+        let person = stand_in.replace("lamp-hatv2-reset.py", "my-reset.py");
         // (case, files beside the lamp's pins, whether it qualifies)
         for (case, files, qualifies) in [
             ("the kit's drop-in", vec![(v2::KIT_DROP_IN, kit)], true),
@@ -589,6 +591,20 @@ mod tests {
                     (v2::KIT_DROP_IN, kit),
                     (v2::DEV_PRIVACY_PATH, "[Service]\n"),
                 ],
+                false,
+            ),
+            (
+                "both kits: the drop-in, the reader and the stand-in",
+                vec![
+                    (v2::KIT_DROP_IN, kit),
+                    (v2::DEV_PRIVACY_PATH, v2::TEST_DEV_PRIVACY),
+                    (v2::STAND_IN_PATH, stand_in.as_str()),
+                ],
+                true,
+            ),
+            (
+                "the drop-in and a person's unit at the stand-in's path",
+                vec![(v2::KIT_DROP_IN, kit), (v2::STAND_IN_PATH, person.as_str())],
                 false,
             ),
             (

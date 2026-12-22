@@ -910,8 +910,10 @@ pin của bộ công cụ đè lên pin của Controls và bắt Controls cũ đ
 trượt qua trình đọc của bộ công cụ, `lamp-dev-privacy.service`. Máy như vậy
 được qua khi drop-in trong `lamp-controls.service.d` đúng từng byte của bộ
 công cụ (SHA-256 `314ae6d5…`), trình đọc là của bộ công cụ hoặc không có, và
-không có dịch vụ thay thế. Khi đó lần chuyển cất drop-in cùng các drop-in
-khác của unit cũ, dừng trình đọc và đặt unit của nó sang bên theo digest,
+unit ở đường dẫn của dịch vụ thay thế là của bộ công cụ hoặc không có (máy có
+cả hai bộ thì chuyển cùng lúc). Khi đó lần chuyển cất drop-in cùng các
+drop-in khác của unit cũ, dừng trình đọc và đặt unit của nó sang bên theo
+digest, như với dịch vụ thay thế,
 rồi mang pin của máy theo, có thêm phần công tắc trượt của v2 và
 `button_chip` (BT_2 là nút chính, BT_3 là nút reset), để Controls mới tự đọc
 cả hai. Khi quay lại, drop-in và trình đọc được trả về đúng từng byte và

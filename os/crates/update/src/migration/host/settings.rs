@@ -148,8 +148,11 @@ fn own_controls(root: &Path) -> Result<OwnControls, String> {
         };
         own.insert(new.to_owned(), given.unwrap_or(text));
     }
+    // With the kit's stand-in too (both kits on one lamp), it is set aside
+    // below as on any HAT v2 lamp; a person's unit there keeps the lamp's
+    // pins as they are, so it does not move.
     let early = early_kit
-        && unit.is_none()
+        && free
         && own
             .get(OWN_CONTROLS[1].1)
             .is_some_and(|pins| v2::reads_bt3(pins) && v2::reads_v2_slide(pins));
@@ -1200,7 +1203,8 @@ mod tests {
     }
 
     /// An early HAT v2 lamp (#11461): the kit's dev drop-in exactly, and
-    /// its privacy reader the kit's or none. The drop-in is parked, the
+    /// its privacy reader the kit's or none, with the kit's reset stand-in
+    /// beside them or none (both kits on one lamp). The drop-in is parked, the
     /// reader set aside, and the carried pins read v2's slide and both
     /// buttons; a return gives every file back byte for byte, the lamp's
     /// old pins untouched. A reader that isn't the kit's, or a changed
@@ -1223,24 +1227,36 @@ mod tests {
         });
         let pins_text = serde_json::to_string_pretty(&kit_pins).unwrap() + "\n";
         let unknown = "[Service]\nExecStart=/usr/local/bin/my-privacy\n";
-        // (drop-in, unit at the reader's path, whether the lamp moves)
-        for (case, dropped, reader, moves) in [
-            ("kit, no reader", drop_in.to_owned(), None, true),
+        // Both kits on one lamp: the reset stand-in beside the early kit.
+        let kit_stand_in = fs::read_to_string("tests/fixtures/lamp-hatv2-reset.service").unwrap();
+        // (drop-in, unit at the reader's path, the stand-in, whether it moves)
+        for (case, dropped, reader, stand_in, moves) in [
+            ("kit, no reader", drop_in.to_owned(), None, None, true),
             (
                 "kit and its reader",
                 drop_in.to_owned(),
                 Some(v2::TEST_DEV_PRIVACY),
+                None,
+                true,
+            ),
+            (
+                "both kits",
+                drop_in.to_owned(),
+                Some(v2::TEST_DEV_PRIVACY),
+                Some(kit_stand_in.as_str()),
                 true,
             ),
             (
                 "kit, another reader",
                 drop_in.to_owned(),
                 Some(unknown),
+                None,
                 false,
             ),
             (
                 "a changed drop-in",
                 format!("{drop_in}# mine\n"),
+                None,
                 None,
                 false,
             ),
@@ -1262,6 +1278,9 @@ mod tests {
             if let Some(reader) = reader {
                 put(v2::DEV_PRIVACY_PATH, reader.as_bytes());
             }
+            if let Some(unit) = stand_in {
+                put(v2::STAND_IN_PATH, unit.as_bytes());
+            }
             assert_eq!(host::moves_early_lamp(&root).unwrap(), moves, "{case}");
             if !moves {
                 // The preflight holds it, so the switch never captures it;
@@ -1274,7 +1293,7 @@ mod tests {
             let baseline: host::Baseline =
                 serde_json::from_slice(&serde_json::to_vec(&baseline).unwrap()).unwrap();
             assert_eq!(baseline.dev_privacy_aside(), reader.is_some(), "{case}");
-            assert!(!baseline.stand_in_aside(), "{case}");
+            assert_eq!(baseline.stand_in_aside(), stand_in.is_some(), "{case}");
             let mut parents = host::Parents::capture(&root).unwrap();
             let mut manager = Manager::default();
             let graph = baseline.graph(&root, build.sequence).unwrap();
@@ -1296,6 +1315,7 @@ mod tests {
             // Neither kit file is live beside the renamed Controls.
             assert!(!at(v2::KIT_DROP_IN).exists(), "{case}");
             assert!(!at(v2::DEV_PRIVACY_PATH).exists(), "{case}");
+            assert!(!at(v2::STAND_IN_PATH).exists(), "{case}");
             // A return gives both back byte for byte, and the lamp's old
             // pins were never touched.
             baseline.restore(&root, &build).unwrap();
@@ -1309,7 +1329,12 @@ mod tests {
                 fs::read_to_string(root.join("etc/lampOS/controls/controls-pins.json")).unwrap(),
                 pins_text
             );
-            for name in [v2::KIT_DROP_IN, v2::DEV_PRIVACY_PATH] {
+            assert_eq!(
+                fs::read_to_string(at(v2::STAND_IN_PATH)).ok().as_deref(),
+                stand_in,
+                "{case}"
+            );
+            for name in [v2::KIT_DROP_IN, v2::DEV_PRIVACY_PATH, v2::STAND_IN_PATH] {
                 assert!(!at(&format!("{name}.before-pai")).exists(), "{case}");
             }
         }

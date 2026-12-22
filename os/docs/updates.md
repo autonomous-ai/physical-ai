@@ -5462,9 +5462,11 @@ That dev drop-in is on the seven early HAT v2 lamps. It copies the kit's
 pins over Controls' at each start and has the old Controls read the slide
 from the kit's reader, `lamp-dev-privacy.service`. Such a lamp passes when
 the drop-in in `lamp-controls.service.d` is the kit's bytes (SHA-256
-`314ae6d5…`), the reader is the kit's own or absent, and no stand-in is
-there. The switch then parks the drop-in with the old units' other drop-ins,
-stops the reader and sets its unit aside by digest, and carries the lamp's
+`314ae6d5…`), the reader is the kit's own or absent, and the unit at the
+stand-in's path is the kit's own or absent (both kits on one lamp move
+together). The switch then parks the drop-in with the old units' other
+drop-ins, stops the reader and sets its unit aside by digest, as it does the
+stand-in, and carries the lamp's
 pins with v2's slide section and `button_chip` (BT_2 the primary, BT_3 the
 reset), so the renamed Controls reads both itself. A return puts the
 drop-in and the reader back byte for byte and starts the reader; the
