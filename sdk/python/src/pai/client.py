@@ -30,7 +30,6 @@ import threading
 import time
 import unicodedata
 import warnings
-from functools import wraps
 import weakref
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
@@ -207,13 +206,13 @@ def _this_process_only(cls: _Class) -> _Class:
     return cls
 
 
-def _warn(message: str, category: type[Warning] = LampWarning) -> None:
-    """A warning, said at the program's own line: the first frame outside this library."""
+def _warn(message: str) -> None:
+    """A LampWarning, said at the program's own line: the first frame outside this library."""
     frame, level = sys._getframe(1), 2  # the caller's frame is stacklevel 2 from here
     package = os.path.dirname(os.path.abspath(__file__))
     while frame is not None and os.path.dirname(os.path.abspath(frame.f_code.co_filename)) == package:
         frame, level = frame.f_back, level + 1
-    warnings.warn(message, category, stacklevel=level)
+    warnings.warn(message, LampWarning, stacklevel=level)
 
 
 def _not_here(what: str, pid: int) -> NotConnected:
@@ -272,14 +271,6 @@ def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0, trust:
     return Lamp(_url(host, port), timeout=timeout, trust=trust)
 
 
-def _deprecated(function, replacement):
-    @wraps(function)
-    def legacy(*args, **kwargs):
-        _warn(f"{function.__name__} is deprecated. Use {replacement} instead.", DeprecationWarning)
-        return function(*args, **kwargs)
-    return legacy
-
-
 class Program:
     """Manage programs on one connection, or resolve the default at call time."""
 
@@ -292,22 +283,22 @@ class Program:
         return link
 
     def deploy(self, path, name=None, entry=None, *, timeout=60.0, always=False):
-        return self._connection()._program_deploy(path, name, entry, timeout=timeout, always=always)
+        return self._connection().deploy(path, name, entry, timeout=timeout, always=always)
 
     def ls(self, *, timeout=30.0):
-        return self._connection()._program_ls(timeout=timeout)
+        return self._connection().apps(timeout=timeout)
 
     def logs(self, name, *, follow=False, timeout=None):
-        return self._connection()._program_logs(name, follow=follow, timeout=timeout)
+        return self._connection().logs(name, follow=follow, timeout=timeout)
 
     def start(self, name, *, timeout=30.0):
-        return self._connection()._program_start(name, timeout=timeout)
+        return self._connection().start_app(name, timeout=timeout)
 
     def stop(self, name, *, timeout=30.0):
-        return self._connection()._program_stop(name, timeout=timeout)
+        return self._connection().stop_app(name, timeout=timeout)
 
     def rm(self, name, *, timeout=30.0):
-        return self._connection()._program_rm(name, timeout=timeout)
+        return self._connection().remove_app(name, timeout=timeout)
 
 
 @_this_process_only
@@ -1514,9 +1505,6 @@ class Lamp:
             raise ValueError(f"an app's name is 1 to 32 of a-z, 0-9 and -, not {name!r}")
         return self._deploy(name, entry, files, size, timeout=timeout, always=always)
 
-    _program_deploy = deploy
-    deploy = _deprecated(deploy, "pai.program.deploy")
-
     def _deploy(
         self, name: str, entry: str, files: dict[str, str], size: int, *, timeout: float | None, always: bool = False
     ) -> dict[str, Any]:
@@ -1572,9 +1560,6 @@ class Lamp:
         waits for a start) or stopped."""
         return self.call("apps/list", {}, timeout=timeout)
 
-    _program_ls = apps
-    apps = _deprecated(apps, "pai.program.ls")
-
     def logs(self, name: str, *, follow: bool = False, timeout: float | None = None) -> Listener:
         """A program's output, oldest first, a line a message: {"stream": "stdout", "stderr" or
         "bridge" (the bridge's own: started, exited, restarting), "line", "ts"} (seconds since 1970,
@@ -1614,9 +1599,6 @@ class Lamp:
         inbox.put_first(kept)
         return Listener(self, inbox, timeout)
 
-    _program_logs = logs
-    logs = _deprecated(logs, "pai.program.logs")
-
     def _kept_lines(self, name: str, follow: bool) -> list[Any]:
         """The lines the bridge keeps of a program (apps/logs); none from a bridge before it, when
         following."""
@@ -1639,22 +1621,13 @@ class Lamp:
         """Start a program deployed on the robot (apps/start): a stopped one, or one finished."""
         return self.call("apps/start", {"name": _named(name)}, timeout=timeout)
 
-    _program_start = start_app
-    start_app = _deprecated(start_app, "pai.program.start")
-
     def stop_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
         """Stop a program on the robot; it stays deployed (apps/stop)."""
         return self.call("apps/stop", {"name": _named(name)}, timeout=timeout)
 
-    _program_stop = stop_app
-    stop_app = _deprecated(stop_app, "pai.program.stop")
-
     def remove_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
         """Stop a program on the robot and remove it, files and all (apps/remove)."""
         return self.call("apps/remove", {"name": _named(name)}, timeout=timeout)
-
-    _program_rm = remove_app
-    remove_app = _deprecated(remove_app, "pai.program.rm")
 
     def close(self) -> None:
         """End the connection, after what was published has gone out. Listeners end; calls fail.

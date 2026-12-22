@@ -77,9 +77,9 @@ def check(data):
                 raise SystemExit(f"CLI and Python names disagree: {row}")
     compare("CLI", set(commands(cli._parser())), {r["cli"] for r in rows if r["cli"]})
     py = {r["python"].split("(")[0].removeprefix("pai.") for r in rows if r["python"]}
-    legacy = set(data["deprecated_python"])
+    legacy = set(data["python_aliases"])
     compare("Python", python_names(), py | legacy)
-    compare("Deprecated replacements", set(data["deprecated_python"].values()) - py, set())
+    compare("Alias targets", set(data["python_aliases"].values()) - py, set())
     js = {r["javascript"].split("(")[0].removeprefix("await ") for r in rows if r["javascript"]}
     shared = {n for n in py if n in ("say", "gesture", "move", "light")}
     js.update("robot." + name for name in shared)
@@ -97,9 +97,9 @@ def render(data):
         cells = [("`" + ("pai " if key == "cli" else "") + row[key] + "`") if row[key] else "—"
                  for key in ("cli", "python", "javascript")]
         lines.append("| " + " | ".join(cells + [row["note"]]) + " |")
-    lines += ["", "## Migration", "", "These Python calls warn for one release. Existing wire topic and service names stay unchanged.", "",
+    lines += ["", "## Migration", "", "Both Python spellings work without warnings. Existing wire topic and service names stay unchanged.", "",
               "| Previous | Current |", "|---|---|"]
-    for old, new in data["deprecated_python"].items():
+    for old, new in data["python_aliases"].items():
         lines.append(f"| `pai.{old}` | `pai.{new}` |")
     return "\n".join(lines) + "\n"
 

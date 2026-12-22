@@ -282,39 +282,27 @@ def deploy(
     timeout: float | None = 60.0,
     always: bool = False,
 ) -> dict[str, Any]:
-    return program.deploy(path, name, entry, timeout=timeout, always=always)
-
-deploy = client._deprecated(deploy, "pai.program.deploy")
+    return _the_lamp().deploy(path, name, entry, timeout=timeout, always=always)
 
 
 def apps(*, timeout: float | None = 30.0) -> Any:
-    return program.ls(timeout=timeout)
-
-apps = client._deprecated(apps, "pai.program.ls")
+    return _the_lamp().apps(timeout=timeout)
 
 
 def logs(name: str, *, follow: bool = False, timeout: float | None = None) -> Listener:
-    return program.logs(name, follow=follow, timeout=timeout)
-
-logs = client._deprecated(logs, "pai.program.logs")
+    return _the_lamp().logs(name, follow=follow, timeout=timeout)
 
 
 def start_app(name: str, *, timeout: float | None = 30.0) -> Any:
-    return program.start(name, timeout=timeout)
-
-start_app = client._deprecated(start_app, "pai.program.start")
+    return _the_lamp().start_app(name, timeout=timeout)
 
 
 def stop_app(name: str, *, timeout: float | None = 30.0) -> Any:
-    return program.stop(name, timeout=timeout)
-
-stop_app = client._deprecated(stop_app, "pai.program.stop")
+    return _the_lamp().stop_app(name, timeout=timeout)
 
 
 def remove_app(name: str, *, timeout: float | None = 30.0) -> Any:
-    return program.rm(name, timeout=timeout)
-
-remove_app = client._deprecated(remove_app, "pai.program.rm")
+    return _the_lamp().remove_app(name, timeout=timeout)
 
 
 def close() -> None:

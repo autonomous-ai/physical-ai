@@ -1,4 +1,4 @@
-"""Operation names use the existing transport and warn only on old calls."""
+"""Operation names use the existing transport and keep existing calls silent."""
 import warnings
 
 import pytest
@@ -15,10 +15,8 @@ def test_names_use_the_same_bridge(bridge, conn):
         assert pai.think_fast("Hi") == conn.think_fast("Hi")
         assert pai.program.ls() == conn.program.ls() == [{"name": "hello"}]
         assert pai.skill.ls() == []
-    with pytest.warns(DeprecationWarning, match="pai.program.ls"):
-        pai.apps()
-    with pytest.warns(DeprecationWarning, match="pai.skill.ls"):
-        skills.list_skills()
+        assert pai.apps() == conn.apps() == pai.program.ls()
+        assert skills.list_skills() == pai.skill.ls()
 
 
 def test_registry_and_working_folder_are_isolated(tmp_path, monkeypatch):
@@ -30,23 +28,22 @@ def test_registry_and_working_folder_are_isolated(tmp_path, monkeypatch):
         pai.env.test(tmp_path)
 
 
-@pytest.mark.parametrize("name, internal, replacement, args", [
-    ("deploy", "_program_deploy", "pai.program.deploy", ("hello.py",)),
-    ("apps", "_program_ls", "pai.program.ls", ()),
-    ("logs", "_program_logs", "pai.program.logs", ("hello",)),
-    ("start_app", "_program_start", "pai.program.start", ("hello",)),
-    ("stop_app", "_program_stop", "pai.program.stop", ("hello",)),
-    ("remove_app", "_program_rm", "pai.program.rm", ("hello",)),
+@pytest.mark.parametrize("old, new, args", [
+    ("deploy", "deploy", ("hello.py",)),
+    ("apps", "ls", ()),
+    ("logs", "logs", ("hello",)),
+    ("start_app", "start", ("hello",)),
+    ("stop_app", "stop", ("hello",)),
+    ("remove_app", "rm", ("hello",)),
 ])
-def test_legacy_module_warning_points_to_caller(monkeypatch, conn, name, internal, replacement, args):
-    import inspect
+@pytest.mark.filterwarnings("error::DeprecationWarning")
+def test_program_names_share_the_same_connection(monkeypatch, conn, old, new, args):
+    monkeypatch.setattr(conn, old, lambda *a, **kw: "ok")
+    assert getattr(pai, old)(*args) == getattr(pai.program, new)(*args) == "ok"
 
-    monkeypatch.setattr(conn, internal, lambda *a, **kw: "ok")
-    with warnings.catch_warnings(record=True) as seen:
-        warnings.simplefilter("always", DeprecationWarning)
-        caller = inspect.currentframe().f_lineno + 1
-        assert getattr(pai, name)(*args) == "ok"
-    warning, = seen
-    assert warning.category is DeprecationWarning
-    assert (warning.filename, warning.lineno) == (__file__, caller)
-    assert replacement in str(warning.message)
+
+def test_skill_names_are_aliases():
+    assert skills.push_skill is pai.skill.deploy
+    assert skills.list_skills is pai.skill.ls
+    assert skills.check_skill is pai.skill.check
+    assert skills.remove_skill is pai.skill.rm

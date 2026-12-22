@@ -367,7 +367,7 @@
       "note": "JavaScript runtime helper."
     }
   ],
-  "deprecated_python": {
+  "python_aliases": {
     "apps": "program.ls",
     "deploy": "program.deploy",
     "logs": "program.logs",

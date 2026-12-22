@@ -70,7 +70,7 @@ Use a running robot. A name selects one connection without changing the default.
 
 ## Migration
 
-These Python calls warn for one release. Existing wire topic and service names stay unchanged.
+Both Python spellings work without warnings. Existing wire topic and service names stay unchanged.
 
 | Previous | Current |
 |---|---|
