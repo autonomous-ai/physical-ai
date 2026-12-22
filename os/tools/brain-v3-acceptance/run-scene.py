@@ -54,6 +54,8 @@ STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
+THOUGHT_TALK = os.path.join(SCENE_FILES, "thought-talk.thought.json")
+FIRST_STOP = os.path.join(SCENE_FILES, "first-stop.model.json")
 SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 
 # Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour, the lamp asleep for
@@ -81,7 +83,18 @@ SCENES = {
     "thought-cancel": dict(file="thought-cancel.scene", at="10:00", speed=1,
                            run=("--brain", "--thought-script", THOUGHT_CANCEL)),
     "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=10, run=("--brain",)),
+    "thought-talk": dict(file="thought-talk.scene", at="10:00", speed=1,
+                         run=("--brain", "--thought-script", THOUGHT_TALK)),
+    # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.
+    "first-arrival": dict(file="first-arrival.scene", at="10:00", speed=1, run=("--brain",)),
+    "first-look": dict(file="first-look.scene", at="10:00", speed=1, run=("--brain",)),
+    "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
+    "first-stop": dict(file="first-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
+    "first-unnamed": dict(file="first-unnamed.scene", at="10:00", speed=1, run=("--brain",)),
+    "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
 }
+# The scenes of the stream: their checks read its scripted model's requests too.
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-")))
 # A Unix socket's name holds 103 bytes, and the lamp adds up to 57 to the folder's (the bus's
 # `/bus/humans/faces/tracked/subs/attention.PID.N.sock`: 104 bytes at a 49-byte folder, 8x5090, 21 Dec).
 LONGEST_FOLDER = 44
@@ -303,11 +316,14 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
         raise Failed("the recorder wrote no file")
     command = (arguments.check_with.split() if arguments.check_with else [sys.executable, "-I", CHECK]) \
         + [scene, recording, "--speed", f"{speed:g}"]
-    asked = os.path.join(folder, "model.asked.jsonl")
+    # The mind's scripted model writes its requests in the lamp's `brain` folder (sim brain.rs `model`).
+    asked = next((path for path in (os.path.join(folder, "brain", "model.asked.jsonl"),
+                                    os.path.join(folder, "model.asked.jsonl")) if os.path.isfile(path)),
+                 os.path.join(folder, "model.asked.jsonl"))
     if os.path.isfile(asked):
         command += ["--asked", asked]
     thought_asked = os.path.join(folder, "brain", "thought.asked.jsonl")
-    if scene.startswith("thought-"):
+    if scene in STREAM_SCENES:
         command += ["--thought-asked", thought_asked]
     done = subprocess.run(command, capture_output=True, text=True)
     report = done.stdout + done.stderr
