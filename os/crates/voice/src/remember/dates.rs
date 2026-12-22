@@ -404,18 +404,6 @@ fn says_other_unit<S: AsRef<str>>(words: &[S]) -> bool {
         .any(|word| OTHER_UNITS.contains(&word.as_ref()))
 }
 
-/// Whether `text` says a unit longer than a day ([`says_other_unit`]):
-/// a line whose day only the model dates, from the `on` it gives (#9959,
-/// `remember::kept_text`, `on::call_as_heard`).
-pub fn says_longer_unit(text: &str) -> bool {
-    let lower = text.to_lowercase();
-    let words: Vec<&str> = lower
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect();
-    says_other_unit(&words)
-}
-
 /// Time units longer than a day, singular and plural.
 const OTHER_UNITS: &[&str] = &[
     "week",

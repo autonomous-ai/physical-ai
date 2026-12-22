@@ -7437,25 +7437,6 @@ fn run_for_guarded(
     }
 }
 
-/// A keep's text as it is sent: its relative day words dated
-/// ([`dates::keep_text`]), but for a line with a unit longer than a day
-/// ("a week tomorrow", [`dates::says_longer_unit`]) whose call gives a
-/// day the memory takes ([`on::day_within`]): that `on` is the model's
-/// date for it, and the text goes as said (#9959).
-fn kept_text<'a>(
-    text: &'a str,
-    call: &ToolCall,
-    now_unix_ms: u64,
-    zone: Option<&LocalTime>,
-) -> std::borrow::Cow<'a, str> {
-    if dates::says_longer_unit(text)
-        && on::day_within(call.args.get("on"), now_unix_ms, zone).is_some()
-    {
-        return std::borrow::Cow::Borrowed(text);
-    }
-    dates::keep_text(text, now_unix_ms, zone, dates::rules())
-}
-
 /// The memory's request for a call, or nothing when it asks to keep nothing.
 fn request(call: &ToolCall, now_unix_ms: u64, zone: Option<&LocalTime>) -> Option<Value> {
     Some(match call.name.as_str() {
@@ -7464,7 +7445,7 @@ fn request(call: &ToolCall, now_unix_ms: u64, zone: Option<&LocalTime>) -> Optio
             if !text.chars().any(char::is_alphanumeric) {
                 return None;
             }
-            let text = kept_text(text, call, now_unix_ms, zone);
+            let text = dates::keep_text(text, now_unix_ms, zone, dates::rules());
             json!({"op":"remember","at_unix_ms":now_unix_ms,"text":text})
         }
         FORGET => json!({"op":"forget_last","kind":"kept"}),
@@ -15133,14 +15114,20 @@ impl DaysClient {
         if call.name == REMEMBER && self.remember_once.load(Ordering::Acquire) {
             request["once"] = json!(true);
         }
-        // #1693: the day it is about, from the person's own words (the
-        // caller drops an `on` they did not name, [`on::call_as_heard`]),
-        // from today to 60 days on; anything else is not sent.
+        // #1693: the day it is about, the model's own (the caller drops an
+        // `on` that is not a real day from today on, [`on::call_as_heard`]),
+        // from today to 60 days on; anything else is not sent. Sent, it is
+        // the keep's date: the text goes as the model gave it, its day
+        // words not dated by code (#9959: "a week tomorrow" was dated as
+        // tomorrow beside the model's right day).
         if call.name == REMEMBER
             && self.events.load(Ordering::Acquire)
             && let Some(day) = on::day_within(call.args.get("on"), now, zone)
         {
             request["on"] = json!(day);
+            if let Some(text) = call.args.get("text").and_then(Value::as_str) {
+                request["text"] = json!(text.trim());
+            }
         }
         // #2510: a correction, with what this session was shown of this
         // scope; the store checks it. An id that is no id is not sent.
@@ -15204,7 +15191,14 @@ impl DaysClient {
             // sent sentences include date digits the speaker never said.
             let heard_agrees = heard.is_none_or(|heard| {
                 numbers(&heard).is_empty()
-                    || same_numbers(&kept_text(&heard, call, now, zone), &text)
+                    || same_numbers(
+                        &if request.get("on").is_some() {
+                            std::borrow::Cow::Borrowed(heard.as_str())
+                        } else {
+                            dates::keep_text(&heard, now, zone, dates::rules())
+                        },
+                        &text,
+                    )
             });
             if same_numbers(sent, &text) && heard_agrees {
                 eprintln!("pai-voice provider: remember: said again, kept id {old} (C81)");
@@ -41449,17 +41443,17 @@ mod tests {
         assert_eq!(save("Dentist soon")["text"], "Dentist soon");
     }
 
-    /// #9959: a line with a unit longer than a day is dated by the model's
-    /// own `on`, kept as it gives it and its text sent as said; a malformed
-    /// or out-of-range `on`, or none, leaves the line as base dates it.
-    /// Said on Wednesday 14 October 2026 at UTC+7.
+    /// #9959: the model's own `on`, well-formed and from today to 60 days
+    /// on, is kept as it gives it and sent, and the keep's text goes as
+    /// said, its day words not dated by code; a malformed or past `on` is
+    /// dropped and the text dated as before. With no `on`, a day is filled
+    /// from the words as before ([`on::call_as_heard`], #3987). Said on
+    /// Wednesday 14 October 2026 at UTC+7, with the events switch.
     #[test]
-    fn a_week_phrase_keeps_the_models_own_day() {
-        let early = NOW + 4 * 3_600_000;
-        let wednesday = || crate::local_time::day_of("2026-10-14").unwrap();
-        // (said, the model's `on`, the `on` kept, the text sent)
+    fn the_models_own_day_is_kept_and_dates_the_keep() {
+        // (said, the model's `on`, the `on` sent, the text sent)
         let table: &[(&str, Option<&str>, Option<&str>, &str)] = &[
-            // +8, +15, +14 and the coming Friday and fourteen.
+            // Week phrases: +8, +15, +14 and the coming Friday and fourteen.
             (
                 "Eye test a week tomorrow",
                 Some("2026-10-22"),
@@ -41484,43 +41478,50 @@ mod tests {
                 Some("2026-10-30"),
                 "Gig a fortnight on Friday",
             ),
-            // Malformed: dropped, and the text dated as base dates it.
+            // A plain day word: the model's day, +1 or another, as given.
+            (
+                "Dentist is tomorrow",
+                Some("2026-10-15"),
+                Some("2026-10-15"),
+                "Dentist is tomorrow",
+            ),
+            (
+                "Dentist is tomorrow",
+                Some("2026-10-17"),
+                Some("2026-10-17"),
+                "Dentist is tomorrow",
+            ),
+            // Malformed, or past: dropped, and the text dated as before.
             (
                 "Eye test a week tomorrow",
                 Some("next Thursday"),
                 None,
                 "Eye test a week tomorrow (Thu 15 Oct)",
             ),
-            // Well-formed but past: kept by the call, never sent
-            // (`on::day_within`), so the text is dated as base dates it.
             (
                 "Eye test a week tomorrow",
                 Some("2026-10-01"),
-                Some("2026-10-01"),
+                None,
                 "Eye test a week tomorrow (Thu 15 Oct)",
             ),
-            // None given: none filled from the words, and base's text.
+            // None given: filled from the words as before (#3987; here
+            // still its "tomorrow"), and sent, the text as said.
             (
                 "Eye test is a week tomorrow",
                 None,
-                None,
-                "Eye test is a week tomorrow (Thu 15 Oct)",
-            ),
-            // A line with no longer unit: as base, the words checked.
-            (
-                "Dentist is tomorrow",
                 Some("2026-10-15"),
-                Some("2026-10-15"),
-                "Dentist is tomorrow (Thu 15 Oct)",
+                "Eye test is a week tomorrow",
             ),
-            (
-                "Dentist is tomorrow",
-                Some("2026-10-22"),
-                None,
-                "Dentist is tomorrow (Thu 15 Oct)",
-            ),
+            // None given and none filled: dated as before.
+            ("Dentist soon", None, None, "Dentist soon"),
         ];
-        for &(said, given, kept, sent) in table {
+        let (socket, served) =
+            memory_lines("models-day", table.len(), |_| json!({"ok":true,"id":25}));
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.events.store(true, Ordering::Release);
+        let early = NOW + 4 * 3_600_000;
+        let wednesday = || crate::local_time::day_of("2026-10-14").unwrap();
+        for &(said, given, _, _) in table {
             let mut args = json!({"text": said});
             if let Some(given) = given {
                 args["on"] = json!(given);
@@ -41528,16 +41529,19 @@ mod tests {
             let model = call(REMEMBER, args);
             let heard = on::call_as_heard_on(&model, Some(said), wednesday);
             assert_eq!(
-                heard.args.get("on").and_then(Value::as_str),
-                kept,
-                "{said} {given:?}"
-            );
-            assert_eq!(
-                request(&heard, early, Some(&EAST)).unwrap()["text"],
-                sent,
+                client.run_at(&heard, FIRST_READ, early, Some(&EAST), None),
+                (json!({"remembered": true}), true),
                 "{said} {given:?}"
             );
         }
+        let read = served.join().unwrap();
+        for (line, &(said, given, on, text)) in read.iter().zip(table) {
+            let sent: Value = serde_json::from_str(line).unwrap();
+            assert_eq!(sent["on"].as_str(), on, "{said} {given:?}");
+            assert_eq!(sent["text"], text, "{said} {given:?}");
+        }
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
     }
 
     #[test]

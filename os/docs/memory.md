@@ -3016,8 +3016,8 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     (`remember::dates::tests::a_week_phrase_reads_as_lamp_voice_reads_it`).
     When enabled, these rules also apply to saved memories (`dates::rules`).
     The event rule `on::names_the_day` (`PAI_MEMORY_EVENTS`) is unchanged
-    by it; a kept line with a longer unit takes the model's own `on`
-    instead (#9959, "A kept fact with its day").
+    by it; a keep sent with the model's own `on` is not dated by these
+    rules at all (#9959, "A kept fact with its day").
     Off, every consumer is byte for byte as before, but for a keep's "the
     day before yesterday", two days back either way (it was dated as
     yesterday).
@@ -4605,10 +4605,22 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   **A kept fact with its day** ("remember my sister's wedding is
   Saturday"): with the switch, `remember` is declared with an optional
   `on`, `YYYY-MM-DD`, which the model gives only when they named the day,
-  worked out from today's date (`remember::on::DESCRIBED`). The voice keeps
-  it only when the words heard in that line name that same day, against
-  the lamp's local today (`remember::on::names_the_day`, lower-cased whole
-  words; one naming that agrees is enough): a weekday (or its plural)
+  worked out from today's date (`remember::on::DESCRIBED`, which gives
+  "a week tomorrow": 8 days on). The voice keeps the model's `on` as it
+  gives it when it is a real `YYYY-MM-DD` from the lamp's local today to
+  60 days on, in a line heard at the lamp (`remember::on::call_as_heard`;
+  #9959, the Lead's ruling: code checks only the date's form and range,
+  never the words: "a week tomorrow" with the model's +8 had its `on`
+  dropped); a malformed one, one out of range or one with nothing heard
+  is dropped. Sent, that `on` is the keep's date: the keep's text goes as
+  the model gave it, its day words not dated by code (`dates::keep_text`
+  dates the text only of a keep sent with no `on`; "a week tomorrow" was
+  dated as tomorrow beside the model's right day).
+  `remember::tests::the_models_own_day_is_kept_and_dates_the_keep`,
+  `remember::on::tests::on_is_kept_when_it_is_a_real_day_in_range_from_a_heard_line`.
+  A day filled from the words (below) agrees with them by
+  `remember::on::names_the_day` (lower-cased whole words; one naming that
+  agrees is enough): a weekday (or its plural)
   that `on` falls on, within the next 7 days, or 8 to 14 days on after
   "next" (with `PAI_NEXT_WEEKDAY_NEXT_WEEK=on`, on in the product: that
   weekday in the coming Monday-to-Sunday week, 1 to 13 days on, and
@@ -4625,18 +4637,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   ngày kia (+2), tuần sau/tới (next week), tuần này (this week), cuối
   tuần (weekend), chủ nhật and thứ hai to thứ bảy (or thứ 2 to 7) for
   `on`'s weekday within 7 days (14 with tuần sau/tới), and tháng N with a
-  day number for `on`'s month and day. "Dentist on Friday" with `on` a
-  Thursday loses its `on`. A heard line with a unit longer than a day
-  (week, fortnight, month, quarter, year, decade,
-  `remember::dates::says_longer_unit`, #9959) is not read for its day:
-  the model's well-formed `on` is kept as it gives it ("a week tomorrow"
-  said on Wednesday 14 October keeps Thursday 22 October), and the
-  description asks for the whole phrase ("a week tomorrow": 8 days on).
-  With such an `on` the memory takes (`on::day_within`), the keep's
-  text goes as said, undated (`remember::kept_text`): the `on` is its
-  date. A malformed `on` is dropped as before, and with none, or one the
-  memory does not take, the text is dated as before.
-  `remember::tests::a_week_phrase_keeps_the_models_own_day`.
+  day number for `on`'s month and day.
   **A day the model left out** (#3987: on the tester's onboarding day,
   28 Oct, a dental appointment on Friday was later spoken of as today):
   the voice gives `on` itself only when the call's own text names exactly
@@ -4646,8 +4647,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   "went", "had", "did", "saw", "met", "used"), and one of them says a
   coming event ("is", "are", "will", "have", "has", "appointment",
   "booked", "starts", "begins", "due", "remind", "tomorrow", "next",
-  "coming" …) (`remember::on::day_to_fill`); never for a line with a unit
-  longer than a day (#9959: "a week tomorrow" was filled as tomorrow). "My dentist appointment is on
+  "coming" …) (`remember::on::day_to_fill`). "My dentist appointment is on
   Friday" said on Wednesday 28 October keeps Friday 30 October,
   "tomorrow" the 29th, "next Tuesday" 10 November (8 to 14 days on, as
   above), or with `PAI_NEXT_WEEKDAY_NEXT_WEEK=on` 3 November, the Tuesday

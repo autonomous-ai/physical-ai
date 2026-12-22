@@ -1798,7 +1798,8 @@ sớm hơn trong tuần: nói vào thứ Năm, "next Wednesday" là 6 ngày sau 
 "next Thursday" 7 ngày (tắt: 14), còn "next Friday" vẫn 8 ngày; nói vào Chủ
 nhật, "next Monday" là ngày hôm sau. Một quy tắc cho mọi nơi đọc nó: ngày ghi vào
 dòng đã kể (`PAI_TOLD_DATES`), vào điều được giữ và ngày
-`on` của sự việc được giữ (`remember::on::names_the_day`, `PAI_MEMORY_EVENTS`); mô tả của `remember`
+ngày được điền cho sự việc được giữ (`remember::on::day_to_fill` qua `names_the_day`,
+`PAI_MEMORY_EVENTS`; `on` của mô hình, đúng dạng và từ hôm nay đến 60 ngày sau, được giữ như mô hình đưa, #9959); mô tả của `remember`
 cũng nói quy tắc này (`remember::on::NEXT_WEEK_DESCRIBED`) để ngày mô hình đưa
 khớp với phần kiểm tra. Với những dòng đó, `on` của sự việc, và các dòng hỏi
 lại và dòng sự việc của nó, sớm lên một tuần. Nhắc việc và hẹn giờ không dùng
