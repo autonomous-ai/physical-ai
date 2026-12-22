@@ -955,8 +955,8 @@ const CALLED_FOR: Duration = Duration::from_secs(2);
 /// pose by then, and the glance takes its rest from there.
 const GLANCE_AFTER_TALK: Duration = Duration::from_millis(2_500);
 const CALLED_EVERY: Duration = Duration::from_secs(10);
-/// After a move it was asked for begins (a look, a nod: not the voice's
-/// small fills), no rest glance for this long: the lamp holds where it was
+/// After a move it was asked for begins (a look, a gesture asked for: not
+/// the voice's small fills, a nod among them), no rest glance for this long: the lamp holds where it was
 /// asked to look, and doesn't wander off from it at once. The main test
 /// lamp, 23 Dec 05:15: "look over here" turned it right, and two rest
 /// glances 9 and 13 s later read as a search (CLAUDE.md rule 8).

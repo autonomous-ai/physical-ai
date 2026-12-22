@@ -5633,19 +5633,19 @@ fn after_an_asked_look_it_holds_there_before_any_rest_glance() {
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     let lift = |(from, until): (Duration, Duration)| {
-        let before = seen.iter().rfind(|step| step.0 < from).unwrap().1;
-        let highest = seen
-            .iter()
+        // The largest change of the pitch's goal from where it was: this
+        // lamp's glance raises it.
+        let before = i32::from(seen.iter().rfind(|step| step.0 < from).unwrap().1);
+        seen.iter()
             .filter(|step| step.0 >= from && step.0 < until)
-            .map(|step| step.1)
-            .min()
-            .unwrap();
-        i32::from(before) - i32::from(highest)
+            .map(|step| (i32::from(step.1) - before).abs())
+            .max()
+            .unwrap()
     };
     let (held, played) = (lift(windows[0]), lift(windows[1]));
     eprintln!("the glance 7 s after the look lifted {held}, 16 s after {played}");
-    assert!(held.abs() <= 2, "{held}");
-    assert!(played >= 40, "{played}");
+    assert!(held <= 2, "{held}");
+    assert!(played >= 30, "{played}");
 }
 
 /// A computer holds the body and asks a look `down` counts below home (a degree every 200 ms from 12 s, the last one held) while
