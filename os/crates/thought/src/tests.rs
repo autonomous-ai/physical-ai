@@ -302,6 +302,21 @@ async fn a_new_moment_cuts_a_step_and_drops_its_half_answer() {
     );
 }
 
+/// Memory's pages that come later go into the opening in place: the history stays.
+#[tokio::test]
+async fn a_later_opening_takes_the_place_of_the_first_and_the_history_stays() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000, &awake(), heard("good morning"));
+    let out = until_said(&mut stream, 2_000, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Step(..)]), "{out:?}");
+    stream.set_opening("opening with yesterday's page".into());
+    let next = stream.conversation().ask("now");
+    assert_eq!(next.messages[0]["content"], "opening with yesterday's page");
+    assert_eq!(stream.conversation().exchanges(), 1);
+    assert_eq!(next.messages.len(), 4);
+}
+
 /// After memory forgot, the conversation starts afresh: the step under way is cut, the history
 /// and what waited go, and the next step is asked on the new opening alone.
 #[tokio::test]

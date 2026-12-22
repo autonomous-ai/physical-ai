@@ -427,6 +427,12 @@ impl Stream {
         &self.conversation
     }
 
+    /// Put `opening` in the place of the conversation's opening, keeping its history and the day so
+    /// far: memory's pages came later, or changed (`day::Refresh`).
+    pub fn set_opening(&mut self, opening: String) {
+        self.conversation.opening = opening;
+    }
+
     /// Start the conversation afresh on `opening`, after memory forgot (`memory/forgot`): a step
     /// under way is cut and its half answer dropped, a summary asked or waiting is dropped, and
     /// nothing told before is kept, not the history, the day so far or what waits for the next
