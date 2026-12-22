@@ -1337,7 +1337,7 @@ impl Life {
                 if self.asleep() {
                     self.called();
                 } else {
-                    self.looking_until_us = Some(stamp_us + LOOK_UP_FOR_US);
+                    self.look_up_until(stamp_us);
                 }
             }
         }
