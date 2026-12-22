@@ -562,6 +562,12 @@ def analyze(recording_lines, journal_rows, played, spec):
         said = answers(messages, lambda ms, pl: p["end_ms"] <= ms < nxt
                        and (pl.get("request") is None or r["request"] is None or pl.get("request") == r["request"]))
         r["said_n"] = len(said)
+        # Beside said_n, counts only: every voice/said piece in the window whatever its request, and the
+        # finished answers left out because they carry another request (a reply's id the turn didn't log).
+        in_window = [pl for ms, t, pl in messages if t == "voice/said" and p["end_ms"] <= ms < nxt]
+        r["said_pieces_n"] = len(in_window)
+        r["said_other_request_n"] = sum(1 for pl in in_window if pl.get("finished") and pl.get("request") is not None
+                                        and r["request"] is not None and pl.get("request") != r["request"])
         # Heard on hearing/line at all (B's route; A's voice logs its turn instead), named or not.
         r["heard_line"] = line_of(messages, p["end_ms"]) is not None
         r["said_ok"] = said_matches(expect, said, p["end_ms"], p.get("tz_min", 0))

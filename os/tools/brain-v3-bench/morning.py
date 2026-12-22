@@ -89,6 +89,9 @@ def verdict(doc, sc, r, mac):
     heard = bool(r.get("heard_line")) or r.get("outcome") not in (None, "not taken")
     said_n = r.get("said_n") or 0
     out["said_n"] = said_n
+    for k in ("said_pieces_n", "said_other_request_n"):
+        if r.get(k):
+            out[k] = r[k]
     if r.get("first_sound_ms") and mac.get("end_ms"):
         out["first_sound_s"] = round((r["first_sound_ms"] - mac["end_ms"]) / 1000.0, 2)
     if e.get("silent"):
@@ -120,6 +123,8 @@ def verdict(doc, sc, r, mac):
         return fail("not heard", "hearing")
     if e.get("said_time") or e.get("said_any"):
         if not said_n:
+            if r.get("said_other_request_n"):
+                return fail("heard, its answer said under another request id")
             return fail("heard, no answer said")
         if r.get("said_ok") is not True:
             return fail("the answer misses what was asked")
