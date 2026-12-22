@@ -902,8 +902,23 @@ present; rename held for its handoff", khi:
 - có một unit khác ở đường dẫn đó;
 - pin không đọc BT_3, chẳng hạn pin không có phần công tắc trượt của v2;
 - hoặc có drop-in dev cũ `zz-hatv2-dev.conf` của bộ công cụ trong
-  `lamp-controls.service.d` hay `pai-controls.service.d`. Drop-in đó chép
-  pin của bộ công cụ đè lên pin của Controls mỗi lần khởi động.
+  `pai-controls.service.d`, hoặc trong `lamp-controls.service.d` nhưng không
+  đúng như bộ công cụ đã ghi.
+
+Drop-in dev đó nằm trên bảy máy HAT v2 đời đầu. Mỗi lần khởi động, nó chép
+pin của bộ công cụ đè lên pin của Controls và bắt Controls cũ đọc công tắc
+trượt qua trình đọc của bộ công cụ, `lamp-dev-privacy.service`. Máy như vậy
+được qua khi drop-in trong `lamp-controls.service.d` đúng từng byte của bộ
+công cụ (SHA-256 `314ae6d5…`), trình đọc là của bộ công cụ hoặc không có, và
+không có dịch vụ thay thế. Khi đó lần chuyển cất drop-in cùng các drop-in
+khác của unit cũ, dừng trình đọc và đặt unit của nó sang bên theo digest,
+rồi mang pin của máy theo, có thêm phần công tắc trượt của v2 và
+`button_chip` (BT_2 là nút chính, BT_3 là nút reset), để Controls mới tự đọc
+cả hai. Khi quay lại, drop-in và trình đọc được trả về đúng từng byte và
+trình đọc được khởi động lại; pin cũ của máy không hề bị đổi. Chừng nào
+trình đọc của bộ công cụ chưa được ghi nhận
+(`hatv2_buttons::DEV_PRIVACY_SHA256`), máy có bất kỳ unit nào ở đường dẫn
+đó vẫn bị từ chối.
 
 Công tắc trượt của HAT v2 nằm trên cùng đường của v1 nhưng theo chiều ngược
 lại, và lần chuyển mang theo pin riêng của máy đúng như đang có. Vì vậy máy

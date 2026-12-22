@@ -35,9 +35,57 @@ const KIT_DROP_INS: [&str; 2] = [
 /// The stand-in's command, as the kit's unit runs it.
 const STAND_IN_COMMAND: &str = "ExecStart=/usr/bin/python3 /usr/local/libexec/lamp-hatv2-reset.py";
 
+/// The kit's older dev drop-in on the seven early HAT v2 lamps, at the old
+/// unit's folder, where `hatv2-setup.sh` wrote it (#11461).
+pub const KIT_DROP_IN: &str = "/etc/systemd/system/lamp-controls.service.d/zz-hatv2-dev.conf";
+/// That drop-in's bytes as the kit wrote them on every early lamp
+/// (`head_touch`'s `KIT_DROP_IN`, comments included).
+pub const KIT_DROP_IN_SHA256: &str =
+    "314ae6d58e2c0e919d54d30a46e245a07ecaf4adfd334a8c780a829046629cec";
+/// The kit's privacy reader beside that drop-in: it reads the slide for
+/// the old Controls (`--privacy-from /run/lamp-dev/privacy`).
+pub const DEV_PRIVACY: &str = "lamp-dev-privacy.service";
+/// Its unit's SHA-256 as the kit wrote it. Empty until the kit's own bytes
+/// are recorded here: until then a lamp with any unit at
+/// [`DEV_PRIVACY_PATH`] keeps its product.
+const DEV_PRIVACY_SHA256: [&str; 0] = [];
+
+/// A test's stand-in for the kit's privacy reader's unit, so the switch's
+/// setting aside and giving back is proven before the kit's bytes are here.
+#[cfg(test)]
+pub(crate) const TEST_DEV_PRIVACY: &str = "[Unit]\nDescription=a test's stand-in for the kit's privacy reader\n\
+    [Service]\nExecStart=/bin/true\n";
+
+/// Whether `sha256` is the kit's privacy reader's unit.
+pub fn is_dev_privacy(sha256: &str) -> bool {
+    #[cfg(test)]
+    let test = sha256 == crate::manifest::sha256_hex(TEST_DEV_PRIVACY.as_bytes());
+    #[cfg(not(test))]
+    let test = false;
+    test || DEV_PRIVACY_SHA256.contains(&sha256)
+}
+
+/// An early lamp's pins as the renamed Controls reads them, with no kit
+/// drop-in before it: v2's slide section in place of the kit's, and
+/// [`button_chip`] given. `None` when `text` is no JSON object or would not
+/// take the buttons (a button or a reset already, or its hand inputs on
+/// the buttons' chip).
+pub fn early_pins(text: &str) -> Option<String> {
+    let Ok(Value::Object(mut pins)) = serde_json::from_str::<Value>(text) else {
+        return None;
+    };
+    if !give(&mut pins, true) {
+        return None;
+    }
+    pins.insert("privacy".into(), v2_privacy());
+    let mut text = serde_json::to_string_pretty(&Value::Object(pins)).ok()?;
+    text.push('\n');
+    Some(text)
+}
+
 /// The slide as HAT v2's pins name it, and no other board's: v1's slide on
 /// the same line is active-low (`docs/privacy-switch.md`, #9865).
-fn v2_privacy() -> Value {
+pub fn v2_privacy() -> Value {
     json!({"chip": "/dev/gpiochip1", "line": 9, "active_low": false, "pull": "up"})
 }
 
@@ -114,7 +162,8 @@ pub fn stand_in_allows(root: &Path) -> bool {
 }
 
 /// The kit's privacy reader: it holds chip 1 line 9 (the slide) for the old
-/// Controls' `--privacy-from`, and nothing in this switch sets it aside.
+/// Controls' `--privacy-from`. The switch sets it aside only on an early
+/// lamp it moves ([`is_dev_privacy`]); anywhere else it holds the lamp.
 pub const DEV_PRIVACY_PATH: &str = "/etc/systemd/system/lamp-dev-privacy.service";
 
 /// Whether the pins file `text` reads HAT v2's slide the right way round:

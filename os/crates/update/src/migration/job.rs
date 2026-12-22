@@ -97,16 +97,18 @@ fn ready(root: &Path, records: &Records) -> Result<State, String> {
     {
         return Err("need a settled old product with completed setup".into());
     }
-    // HAT v2 (#9865, #11461): the kit's older dev way copies its own pins
-    // over Controls' at each start through a drop-in, under either unit
-    // name. That handoff is not this switch's, so such a lamp keeps its
-    // working product.
-    if [
-        "lamp-controls.service.d/zz-hatv2-dev.conf",
-        "pai-controls.service.d/zz-hatv2-dev.conf",
-    ]
-    .iter()
-    .any(|unit| !absent(&dir.join(unit)))
+    // HAT v2 (#9865, #11461): the kit's older dev way, on the early lamps
+    // (the factory kit's first way, 9-11 Dec), copies its own pins over Controls' at each start through a
+    // drop-in and has it read the slide from the kit's privacy reader. The
+    // switch parks the old unit's drop-in and sets the reader aside, and
+    // the carried pins read v2's slide and BT_3 themselves, only when the
+    // drop-in and the reader are the kit's exactly. Under the renamed unit
+    // nothing would park it, and it would copy the kit's pins over the
+    // carried ones at each start. Anything else keeps the lamp's product.
+    let early = !absent(&dir.join("lamp-controls.service.d/zz-hatv2-dev.conf"))
+        && super::host::moves_early_lamp(root)?;
+    if !absent(&dir.join("pai-controls.service.d/zz-hatv2-dev.conf"))
+        || (!absent(&dir.join("lamp-controls.service.d/zz-hatv2-dev.conf")) && !early)
     {
         return Err(HATV2_HELD.into());
     }
@@ -126,15 +128,19 @@ fn ready(root: &Path, records: &Records) -> Result<State, String> {
     // whose pins read v1's slide, or that has none (the build's are v1's),
     // would have the renamed Controls read privacy ON as open and allow the
     // microphones. A lamp the kit marked as HAT v2 moves only when its own
-    // pins read v2's slide (the PM on #12192, c7941594993).
-    if v2_board(root) && !own_pins_read_v2_slide(root) {
+    // pins read v2's slide (the PM on #12192, c7941594993). An early lamp
+    // the switch moves is past this: its pins on disk are the kit's, with
+    // v1's slide, but the switch carries them with v2's
+    // (`hatv2_buttons::early_pins`), and its preflight above read them so.
+    if !early && v2_board(root) && !own_pins_read_v2_slide(root) {
         return Err(HATV2_SLIDE_HELD.into());
     }
     // The kit's privacy reader holds the slide's line for the old Controls
-    // and stays live after the dev drop-in is taken off by hand. Nothing
-    // here sets it aside, and the renamed Controls could not take the line
-    // beside it, so such a lamp keeps its product.
-    if !absent(&root.join(&v2::DEV_PRIVACY_PATH[1..])) {
+    // and stays live after the dev drop-in is taken off by hand. The switch
+    // sets it aside only on an early lamp it moves, and the renamed
+    // Controls could not take the line beside it, so any other lamp with it
+    // keeps its product.
+    if !early && !absent(&root.join(&v2::DEV_PRIVACY_PATH[1..])) {
         return Err(HATV2_HELD.into());
     }
     let state = records.legacy_state()?;
@@ -543,6 +549,104 @@ mod tests {
             for (name, text) in files {
                 assert_eq!(fs::read_to_string(root.join(name)).unwrap(), text, "{case}");
             }
+        }
+    }
+
+    /// An early HAT v2 lamp moves only with the kit's dev drop-in exactly,
+    /// at the old unit's folder, and the kit's privacy reader or none
+    /// (#11461). The drop-in under the renamed unit, a changed one or
+    /// another reader keep it on its product, and the preflight changes
+    /// nothing.
+    #[test]
+    fn an_early_hat_v2_lamp_qualifies_only_with_the_kits_exact_drop_in() {
+        use crate::hatv2_buttons as v2;
+        use std::os::unix::fs::PermissionsExt;
+        let kit = include_str!("../../../tests/fixtures/zz-hatv2-dev.conf");
+        let pins = r#"{
+  "chip": "/dev/gpiochip0",
+  "buttons": [],
+  "head_pads": [{"name": "head-4", "line": 98, "active_low": true, "pull": "up"}],
+  "every_ms": 5,
+  "privacy": {"chip": "/dev/gpiochip1", "line": 9, "active_low": true, "pull": "up"}
+}
+"#;
+        let renamed = "/etc/systemd/system/pai-controls.service.d/zz-hatv2-dev.conf";
+        let mine = format!("{kit}# mine\n");
+        // (case, files beside the lamp's pins, whether it qualifies)
+        for (case, files, qualifies) in [
+            ("the kit's drop-in", vec![(v2::KIT_DROP_IN, kit)], true),
+            (
+                "and the kit's reader",
+                vec![
+                    (v2::KIT_DROP_IN, kit),
+                    (v2::DEV_PRIVACY_PATH, v2::TEST_DEV_PRIVACY),
+                ],
+                true,
+            ),
+            (
+                "and another reader",
+                vec![
+                    (v2::KIT_DROP_IN, kit),
+                    (v2::DEV_PRIVACY_PATH, "[Service]\n"),
+                ],
+                false,
+            ),
+            (
+                "a changed drop-in",
+                vec![(v2::KIT_DROP_IN, mine.as_str())],
+                false,
+            ),
+            ("under the renamed unit", vec![(renamed, kit)], false),
+            (
+                "under both units",
+                vec![(v2::KIT_DROP_IN, kit), (renamed, kit)],
+                false,
+            ),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().canonicalize().unwrap();
+            let put = |name: &str, text: &[u8]| {
+                let file = root.join(name.trim_start_matches('/'));
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::set_permissions(file.parent().unwrap(), fs::Permissions::from_mode(0o755))
+                    .unwrap();
+                crate::records::write_whole(&file, text, 0o644).unwrap();
+            };
+            let records = Records::new(root.join("var/lib/lampos-update"));
+            fs::create_dir_all(records.folder()).unwrap();
+            put("etc/systemd/system/lampos.target", b"old");
+            put("var/lib/lampos-setup/done", b"");
+            records
+                .save_state(&State {
+                    installed: Some(Build {
+                        sequence: 21233,
+                        commit: "a".repeat(40),
+                    }),
+                    ..State::default()
+                })
+                .unwrap();
+            put("etc/lampOS/controls/controls-pins.json", pins.as_bytes());
+            for (name, text) in &files {
+                put(name, text.as_bytes());
+            }
+            match ready(&root, &records) {
+                Ok(_) => assert!(qualifies, "{case}: qualified"),
+                Err(why) => {
+                    assert!(!qualifies, "{case}: {why}");
+                    assert_eq!(why, HATV2_HELD, "{case}");
+                }
+            }
+            for (name, text) in files {
+                assert_eq!(
+                    fs::read_to_string(root.join(name.trim_start_matches('/'))).unwrap(),
+                    text,
+                    "{case}: left as it was"
+                );
+            }
+            assert_eq!(
+                fs::read_to_string(root.join("etc/lampOS/controls/controls-pins.json")).unwrap(),
+                pins
+            );
         }
     }
 }

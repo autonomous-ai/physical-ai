@@ -5455,8 +5455,22 @@ its handoff", when:
 - any other unit is at that path;
 - the pins would not read BT_3, such as pins without v2's slide section;
 - or the kit's older dev drop-in `zz-hatv2-dev.conf` is in
-  `lamp-controls.service.d` or `pai-controls.service.d`. That drop-in copies
-  the kit's pins over Controls' at each start.
+  `pai-controls.service.d`, or in `lamp-controls.service.d` but not as the
+  kit wrote it.
+
+That dev drop-in is on the seven early HAT v2 lamps. It copies the kit's
+pins over Controls' at each start and has the old Controls read the slide
+from the kit's reader, `lamp-dev-privacy.service`. Such a lamp passes when
+the drop-in in `lamp-controls.service.d` is the kit's bytes (SHA-256
+`314ae6d5…`), the reader is the kit's own or absent, and no stand-in is
+there. The switch then parks the drop-in with the old units' other drop-ins,
+stops the reader and sets its unit aside by digest, and carries the lamp's
+pins with v2's slide section and `button_chip` (BT_2 the primary, BT_3 the
+reset), so the renamed Controls reads both itself. A return puts the
+drop-in and the reader back byte for byte and starts the reader; the
+lamp's old pins were never changed. Until the kit's reader is recorded
+(`hatv2_buttons::DEV_PRIVACY_SHA256`), a lamp with any unit at its path is
+still refused.
 
 HAT v2's slide is on v1's line, the other way round, and the switch carries
 the lamp's own pins as they are. So a lamp the kit marked as HAT v2 (its
