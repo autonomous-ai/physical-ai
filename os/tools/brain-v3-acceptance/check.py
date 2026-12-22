@@ -25,13 +25,26 @@ import re
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
-          "hello-asleep", "hello-stalled", "hello-slide-closed", "task")
+          "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
+          "thought-step", "thought-hey", "thought-cancel", "thought-summary")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
     "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "world/state",
     "world/events", "learn/notes", "gate/senses", "gate/hold", "world/doing", "memory/ahead",
 )
+# The stream (the Dec 22 design, contract 0.35): `pai-thought` writes one `thought/step` a step, with its nine answers and
+# its actions. The actors a step's actions reach say each act's `robot/outcome` as they always have.
+STEP_TOPIC = "thought/step"
+STEP_ANSWERS = ("seeing", "listening", "people", "mood", "awareness", "thought", "habits", "action_selection", "learning")
+STEP_KINDS = ("body", "light", "voice", "skill", "talk", "task", "note", "intention")
+# The actors of the three kinds the virtual lamp shows, as their outcomes name them (`who`).
+ACTORS = {"body": "body", "light": "light", "voice": "voice"}
+# A change is stepped on at once: the step that answers it comes within this of the change, on real time (`--speed`
+# times longer on a played scene's clock): the stand-in's record plus the step's own work.
+STEP_AFTER_CHANGE_US = 3_000_000
+# An actor's outcome for a step's act comes within this of the step, on real time.
+ACT_AFTER_STEP_US = 3_000_000
 ANSWER_MS = 3000  # decision 7: never past three seconds
 RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outcome
 # The lamp's own want for company (pai-mood, docs/mood.md): where its
@@ -945,11 +958,172 @@ def scene_task(messages, report, args, requests):
                  f" (wanted exactly one: `did`, an act of {decision.get('id')}, cause {yes_line})")
 
 
+# The stream (Dec 22 design): `thought/step` and what reaches the actors.
+
+def step_id(m):
+    return m.payload.get("step") or m.payload.get("id")
+
+
+def step_cause(m):
+    """`change` or `clock`, as the step says why it ran (a word, or an object with a `kind`)."""
+    cause = m.payload.get("cause")
+    return (cause.get("kind") if isinstance(cause, dict) else cause) or ""
+
+
+def steps(messages):
+    return on(messages, STEP_TOPIC)
+
+
+def steps_well_made(messages, report):
+    """Every step has its id, its cause, the nine answers as short text and only the listed kinds of action."""
+    found = steps(messages)
+    if not report.check(bool(found), "steps", f"{len(found)} `{STEP_TOPIC}` ({ns(found[:3])}...)" if found
+                        else f"no `{STEP_TOPIC}` in the recording"):
+        return found
+    bad = []
+    for m in found:
+        answers = m.payload.get("answers") or {}
+        actions = m.payload.get("actions")
+        if not step_id(m) or step_cause(m) not in ("change", "clock") or not isinstance(actions, list):
+            bad.append((m.n, "id, cause or actions"))
+        elif any(not isinstance(answers.get(name), str) for name in STEP_ANSWERS):
+            bad.append((m.n, "an answer missing"))
+        elif any(a.get("kind") not in STEP_KINDS for a in actions):
+            bad.append((m.n, f"a kind not listed: {[a.get('kind') for a in actions]}"))
+    report.check(not bad, "steps-well-made", f"all {len(found)} have an id, a cause, nine answers and listed kinds" if not bad
+                 else f"{len(bad)} don't: {bad[:3]}")
+    ids = [step_id(m) for m in found]
+    report.check(len(ids) == len(set(ids)), "one-step-each", "each step id said once" if len(ids) == len(set(ids))
+                 else f"{len(ids) - len(set(ids))} step ids said twice")
+    return found
+
+
+def arrivals(messages):
+    return [m for m in on(messages, "world/events") if m.payload.get("kind") in ("arrived", "came_back")
+            or m.payload.get("event") in ("arrived", "came_back")]
+
+
+def step_on_change(messages, report, after, speed, name):
+    """The first step caused by a change that comes after the message `after`, within the bound."""
+    within = STEP_AFTER_CHANGE_US * speed
+    found = [m for m in steps(messages) if m.at_us >= after.at_us and step_cause(m) == "change"]
+    first = found[0] if found else None
+    ok = first is not None and first.at_us - after.at_us <= within
+    report.check(ok, name, f"step {step_id(first)} at n={first.n}, {(first.at_us - after.at_us) / 1000:.0f} ms after n={after.n}"
+                 if first else f"no step caused by a change after n={after.n}")
+    return first if ok else None
+
+
+def acts_reach_actors(messages, report, step, speed):
+    """Each body, light or voice action of `step` is done by its actor: a `robot/outcome` `did` from it after the step,
+    naming the step when the outcome names a cause, within the bound."""
+    within = ACT_AFTER_STEP_US * speed
+    ident = step_id(step)
+    for kind in ACTORS:
+        wanted = [a for a in step.payload.get("actions") or [] if a.get("kind") == kind]
+        if not wanted:
+            report.say("WARN", f"{kind}-reached", f"step {ident} asks nothing of the {kind}")
+            continue
+        outcomes = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == ACTORS[kind]
+                    and step.at_us <= m.at_us <= step.at_us + within + (m.payload.get("took_ms") or 0) * 1000
+                    and m.payload.get("outcome") == "did"]
+        named = [m for m in outcomes if ident in (m.payload.get("cause"), m.payload.get("ask"))
+                 or str(ident) in str(m.payload.get("cause") or "")]
+        report.check(bool(named), f"{kind}-reached", f"the {kind}'s `did` at n={named[0].n} names step {ident}" if named
+                     else f"{len(outcomes)} `did` from the {kind} after step {ident}, none naming it")
+
+
+def scene_thought_step(messages, report, args, requests):
+    """A person arrives: the stream steps at once on the change, and its body, light and voice actions reach the actors."""
+    steps_well_made(messages, report)
+    came = arrivals(messages)
+    if not report.check(bool(came), "arrived", f"`world/events` arrival at n={came[0].n}" if came else "no arrival on `world/events`"):
+        return
+    step = step_on_change(messages, report, came[0], args.speed, "step-on-arrival")
+    if step:
+        acts_reach_actors(messages, report, step, args.speed)
+    sent = args.thought_requests
+    if sent is not None:
+        report.check(bool(sent), "stream-asked", f"the stream's model was asked {len(sent)} time(s)")
+
+
+def scene_thought_hey(messages, report, args, requests):
+    """"Hey Lamp, ..." still goes to the talker and is answered, and the stream hears the same line."""
+    steps_well_made(messages, report)
+    found = answered_line(messages, report, args.line, requests)
+    if not found:
+        return
+    line = found[0]
+    heard = [m for m in on(messages, "hearing/line") if m.at_us >= line.at_us - 5_000_000]
+    report.check(bool(heard), "hearing-line", f"`hearing/line` at n={heard[0].n}" if heard else "no `hearing/line` for the line")
+    sent = args.thought_requests
+    if report.check(sent is not None, "stream-asked", "the stream's requests were kept" if sent is not None
+                    else "no thought.asked.jsonl"):
+        words = line.payload["text"].lower()
+        with_line = [r for r in sent if words in request_text(r)]
+        report.check(bool(with_line), "stream-heard", f"{len(with_line)} of the stream's {len(sent)} requests carry the line"
+                     if with_line else f"none of the stream's {len(sent)} requests carries the line")
+
+
+def request_us(request):
+    return request.get("scene_us") or request.get("at_us") or 0
+
+
+def scene_thought_cancel(messages, report, args, requests):
+    """A new moment while a step's answer is still coming: that answer is dropped (no step from it), and the new moment is
+    stepped on. The scene's script answers the first moment slowly; the second fast."""
+    steps_well_made(messages, report)
+    sent = args.thought_requests or []
+    if not report.check(len(sent) >= 2, "two-asks", f"the stream asked {len(sent)} time(s)"):
+        return
+    first, second = sent[0], sent[1]
+    cut = [m for m in steps(messages) if request_us(first) <= m.at_us < request_us(second)]
+    report.check(not cut, "half-answer-dropped", "no step between the slow ask and the new one" if not cut
+                 else f"{len(cut)} step(s) from the cut answer ({ns(cut)})")
+    after = [m for m in steps(messages) if m.at_us >= request_us(second)]
+    report.check(bool(after), "new-moment-stepped", f"step {step_id(after[0])} at n={after[0].n}" if after
+                 else "no step after the new moment's ask")
+    if after:
+        texts = [a.get("what") for a in after[0].payload.get("actions") or []]
+        report.check("cut" not in " ".join(str(t) for t in texts).lower(), "not-the-cut-record",
+                     f"the step's actions are the new record's: {texts}")
+
+
+SUMMARY_WORDS = ("summary", "summar", "the day so far")
+
+
+def is_summary(request):
+    messages = request.get("body", request).get("messages") or []
+    last = json.dumps(messages[-1:], ensure_ascii=False).lower() if messages else ""
+    return any(word in last for word in SUMMARY_WORDS)
+
+
+def scene_thought_summary(messages, report, args, requests):
+    """A long run: the history grows, a second call writes the day so far, the session swaps to it at a quiet moment,
+    and the stream steps on after the swap with a shorter conversation."""
+    steps_well_made(messages, report)
+    sent = args.thought_requests or []
+    summaries = [r for r in sent if is_summary(r)]
+    if not report.check(bool(summaries), "summary-written", f"{len(summaries)} summary call(s) of {len(sent)}"):
+        return
+    at = request_us(summaries[0])
+    size = lambda r: len(r.get("body", r).get("messages") or [])
+    before = [r for r in sent if request_us(r) < at and not is_summary(r)]
+    after = [r for r in sent if request_us(r) > at and not is_summary(r)]
+    if report.check(bool(before) and bool(after), "asks-around-it", f"{len(before)} asks before, {len(after)} after"):
+        report.check(size(after[-1]) < size(before[-1]) or size(after[0]) < size(before[-1]), "swapped",
+                     f"the conversation went from {size(before[-1])} messages to {size(after[0])} after the swap")
+    stepped = [m for m in steps(messages) if m.at_us > at]
+    report.check(bool(stepped), "steps-after-swap", f"{len(stepped)} step(s) after the summary" if stepped
+                 else "no step after the summary")
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("scene", choices=SCENES)
     parser.add_argument("recording")
     parser.add_argument("--asked", help="the scripted model's model.asked.jsonl")
+    parser.add_argument("--thought-asked", help="the stream's scripted model's thought.asked.jsonl")
     parser.add_argument("--line", help="the line the scene says (default: the first heard)")
     parser.add_argument("--stand", default="standing", help="the posture the posture scene expects")
     parser.add_argument("--yes", help=f"the words of the task scene's yes (default: {TASK_YES!r})")
@@ -958,6 +1132,7 @@ def main(argv):
     args = parser.parse_args(argv)
     if not args.speed > 0:
         parser.error("--speed must be more than 0")
+    args.thought_requests = asked(args.thought_asked)
     messages = read(args.recording)
     report = Report()
     common(messages, report, args.speed)

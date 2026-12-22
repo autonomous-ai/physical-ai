@@ -45,10 +45,15 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
             "pai-mind", "pai-mood", "pai-choice", "pai-learn", "pai-memory", "pai-bus", "pai-update")
+# The stream (the Dec 22 design): built once its crate is on the branch, so the scenes before it still build.
+if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
+    PACKAGES += ("pai-thought",)
 MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
+THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
+THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
 SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 
 # Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour, the lamp asleep for
@@ -69,6 +74,13 @@ SCENES = {
     "hello-slide-closed": dict(file="hello-slide-closed.scene", at="10:00", speed=10, run=LOOP),
     "task": dict(file="task.scene", at="10:00", speed=1,
                  run=("--brain", "--tasks", "--mind-script", TASK_MODEL)),
+    # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
+    "thought-step": dict(file="thought-step.scene", at="10:00", speed=1,
+                         run=("--brain", "--thought-script", THOUGHT_STEP)),
+    "thought-hey": dict(file="thought-hey.scene", at="10:00", speed=1, run=("--brain",)),
+    "thought-cancel": dict(file="thought-cancel.scene", at="10:00", speed=1,
+                           run=("--brain", "--thought-script", THOUGHT_CANCEL)),
+    "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=10, run=("--brain",)),
 }
 # A Unix socket's name holds 103 bytes, and the lamp adds up to 57 to the folder's (the bus's
 # `/bus/humans/faces/tracked/subs/attention.PID.N.sock`: 104 bytes at a 49-byte folder, 8x5090, 21 Dec).
@@ -294,6 +306,9 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     asked = os.path.join(folder, "model.asked.jsonl")
     if os.path.isfile(asked):
         command += ["--asked", asked]
+    thought_asked = os.path.join(folder, "brain", "thought.asked.jsonl")
+    if scene.startswith("thought-"):
+        command += ["--thought-asked", thought_asked]
     done = subprocess.run(command, capture_output=True, text=True)
     report = done.stdout + done.stderr
     with open(os.path.join(folder, "check.log"), "w") as out:

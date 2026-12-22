@@ -431,8 +431,83 @@ def step_test():
            "FAIL aims-the-focus: 1 aims")
 
 
+ANSWERS = {name: "nothing" for name in check.STEP_ANSWERS}
+
+
+def step(r, at_s, ident, cause="change", actions=()):
+    return r.add(at_s, "thought/step", {"step": ident, "at_us": int(at_s * S), "cause": cause, "answers": ANSWERS,
+                                        "actions": [{"kind": k, "what": w, "args": {}} for k, w in actions]})
+
+
+def thought_step_scene(late_s=0.5, named=True, kinds=("body", "light", "voice"), bad_kind=False):
+    """A person arrives at 5 s; the stream steps on it, and each actor's act names the step."""
+    r = Recording().world(4.0)
+    r.add(5.0, "world/events", {"kind": "arrived", "track": 1, "at_us": int(5 * S)})
+    step(r, 2.0, "s1", cause="clock")
+    acts = [(k, {"body": "move.look", "light": "light.warm", "voice": "say"}[k]) for k in kinds]
+    if bad_kind:
+        acts.append(("dance", "spin"))
+    step(r, 5.0 + late_s, "s2", actions=acts)
+    for i, (kind, what) in enumerate(acts[:len(kinds)]):
+        r.outcome(5.0 + late_s + 0.5 + i * 0.1, f"s2-a{i}", "s2" if named else "x9", who=kind, what=what, took_ms=100)
+    return r
+
+
+def stream_asked(requests):
+    return "".join(json.dumps(x) + "\n" for x in requests)
+
+
+def ask(at_s, text, messages=2):
+    return {"scene_us": int(at_s * S), "body": {"messages": [{"role": "user", "content": "x"}] * (messages - 1)
+                                                + [{"role": "user", "content": text}]}}
+
+
+def thought_test():
+    expect("thought-step: passes", thought_step_scene().run("thought-step"), 0, "PASS voice-reached")
+    expect("thought-step: a late step fails", thought_step_scene(late_s=4.0).run("thought-step"), 1, "FAIL step-on-arrival")
+    expect("thought-step: an outcome not naming the step fails", thought_step_scene(named=False).run("thought-step"), 1,
+           "FAIL body-reached")
+    expect("thought-step: a kind not on the list fails", thought_step_scene(bad_kind=True).run("thought-step"), 1,
+           "FAIL steps-well-made")
+    expect("thought-step: no step at all fails", thought_step_scene().without("thought/step").run("thought-step"), 1,
+           "FAIL steps")
+    r = thought_step_scene()
+    step(r, 9.0, "s2")
+    expect("thought-step: a step id said twice fails", r.run("thought-step"), 1, "FAIL one-step-each")
+
+    r = line_scene()
+    step(r, 0.5, "s1", cause="clock")
+    r.add(1.0, "hearing/line", {"line": "l1", "final": True, "called": {"open": True, "why": "name"}, "start_us": S})
+    r.files = {"thought.jsonl": stream_asked([ask(0.5, "a moment"), ask(1.2, "heard: hey lamp, what time is it?")])}
+    expect("thought-hey: passes", r.run("thought-hey", "--thought-asked", "{dir}/thought.jsonl"), 0, "PASS stream-heard")
+    r.files = {"thought.jsonl": stream_asked([ask(0.5, "a moment")])}
+    expect("thought-hey: a stream that never hears the line fails",
+           r.run("thought-hey", "--thought-asked", "{dir}/thought.jsonl"), 1, "FAIL stream-heard")
+
+    r = Recording().world(1.0)
+    step(r, 9.5, "s2")
+    r.files = {"thought.jsonl": stream_asked([ask(5.0, "arrived"), ask(7.0, "he says")])}
+    expect("thought-cancel: passes", r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"), 0,
+           "PASS half-answer-dropped")
+    step(r, 6.0, "s1", actions=[("light", "light cut")])
+    expect("thought-cancel: a step from the cut answer fails",
+           r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"), 1, "FAIL half-answer-dropped")
+
+    r = Recording().world(1.0)
+    step(r, 2.0, "s1", cause="clock")
+    step(r, 200.0, "s9", cause="clock")
+    asks = [ask(10.0 * i, "a moment", messages=2 + i) for i in range(1, 10)]
+    asks += [ask(100.0, "write the day so far as a summary"), ask(150.0, "a moment", messages=3)]
+    r.files = {"thought.jsonl": stream_asked(asks)}
+    expect("thought-summary: passes", r.run("thought-summary", "--thought-asked", "{dir}/thought.jsonl"), 0, "PASS swapped")
+    r.files = {"thought.jsonl": stream_asked(asks[:9])}
+    expect("thought-summary: no summary call fails",
+           r.run("thought-summary", "--thought-asked", "{dir}/thought.jsonl"), 1, "FAIL summary-written")
+
+
 def main():
     by_time_test()
+    thought_test()
     speed_test()
     step_test()
     unrecorded_test()
