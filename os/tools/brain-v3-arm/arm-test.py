@@ -313,11 +313,15 @@ class OnTheLamp(unittest.TestCase):
         """A lamp's journal keeps under an hour: on a mind up longer, its start's word on the
         model is gone. The check reads the unit and the newest answer, and does not fail."""
         self.assertEqual(self.run_script("on").returncode, 0)
-        answered = "pai-mind: line 4: said; first words 812 ms, the end 2140 ms after it came; 1 acts"
+        answered = "pai-mind: line h-18d2a.1f3-7: said; first words 812 ms, the end 2140 ms after it came; 1 acts"
         self.journal("pai-mind: decision 7 for pai-voice: said 1, quiet 0", answered)
         checked = self.run_script("check")
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
-        self.assertIn("pai-mind: up since Tue 2026-12-22 20:00:00 +07; its start's word", checked.stdout)
+        self.assertIn("pai-mind: up since Tue 2026-12-22 20:00:00 +07; no word on its model in the journal\n", checked.stdout)
+        # The voice's own lines carry their ids too.
+        made = "pai-mind: line voice-18d2b.1f3-2: said; first words none, the end 90 ms after it came; 0 acts"
+        self.journal(answered, made)
+        self.assertIn(made + "\n", self.run_script("check").stdout)
         self.assertIn(answered + "\n", checked.stdout)
         self.assertNotIn("has not answered", checked.stdout)
         self.journal()

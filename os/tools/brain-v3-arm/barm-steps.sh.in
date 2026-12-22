@@ -142,6 +142,7 @@ check)
   # second B round never quotes the first. Quoted, so a failed check says why. A lamp's journal keeps
   # under an hour, so on a mind that has run longer its start's word is gone: then the unit's own
   # state and the mind's newest answer are read instead, and nothing fails for the missing word.
+  # A line's id is the voice's (h-<ms>.<pid>-<n>, voice-<ms>.<pid>-<n>): hex, dots and dashes.
   inv=$(systemctl show -p InvocationID --value pai-mind)
   if [ -n "$inv" ]; then mj() { journalctl _SYSTEMD_INVOCATION_ID="$inv" -o cat --no-pager 2>/dev/null; }
   else mj() { journalctl -u pai-mind -b -o cat --no-pager 2>/dev/null; }; fi
@@ -153,12 +154,12 @@ check)
     if [ -n "$model" ]; then echo "$model"
     else
       since=$(systemctl show -p ActiveEnterTimestamp --value pai-mind)
-      echo "pai-mind: up since ${since:-a time not read}; its start's word on its model is no longer in the journal"
+      echo "pai-mind: up since ${since:-a time not read}; no word on its model in the journal"
     fi
     case "$model" in
       *"can't be reached"*) why "the mind can't reach its model";;
     esac
-    last=$(mj | grep '^pai-mind: line [0-9]*: ' | tail -1)
+    last=$(mj | grep '^pai-mind: line [^ :]*: ' | tail -1)
     echo "${last:-pai-mind: no answer in the journal yet}"
   fi
   [ $bad = 0 ] && echo "B is on: all from $BIN" || exit 1
