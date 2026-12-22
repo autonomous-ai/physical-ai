@@ -2205,10 +2205,11 @@ struct ImpulseSide {
     /// impulse.
     minds: Subscriber,
     decided: HashMap<String, String>,
-    /// The newest run each skill's own trigger made, by skill: offered to the stream, never
-    /// started by itself ([`dispatch`]). `skills/run` runs it while its moment still holds,
-    /// with the moment's details ([`Engine::still`]), when the ask names its step or none.
-    offered: HashMap<String, Run>,
+    /// The runs each skill's own trigger made, by skill, oldest first, the newest for each
+    /// item (one for a skill without items): offered to the stream, never started by itself
+    /// ([`dispatch`]). `skills/run` runs the oldest whose step the ask names, or any, while
+    /// its moment still holds, with the moment's details ([`Engine::still`]).
+    offered: HashMap<String, VecDeque<Run>>,
     /// The due reminders started, by Schedule's id and delivery
     /// ([`pai_skills::impulses::said_again`]).
     reminders_said: Vec<pai_skills::impulses::Due>,
@@ -2559,15 +2560,39 @@ impl ImpulseSide {
         // The run its own trigger offered, while its moment still holds, with the moment's
         // details: when the ask names that step (`args.on`), or none.
         let on = body["args"]["on"].as_str();
-        let offered = self
-            .offered
-            .get(skill)
-            .filter(|run| on.is_none_or(|on| step_of(engine, run) == Some(on)))
-            .and_then(|run| engine.still(run, now_us));
-        let was_offered = offered.as_ref().is_some_and(|calls| !calls.is_empty());
-        let made = match offered {
-            Some(calls) if was_offered => {
+        let mut offered = None;
+        let mut item_left = false;
+        if let Some(queue) = self.offered.get_mut(skill) {
+            if let Some(at) = queue
+                .iter()
+                .position(|run| on.is_none_or(|on| step_of(engine, run) == Some(on)))
+                && let Some(run) = queue.remove(at)
+            {
+                match engine.still(&run, now_us) {
+                    Some(calls) if !calls.is_empty() => offered = Some(calls),
+                    // An item that left before its turn: let go, as a queued item's was.
+                    _ => item_left = run.from.as_ref().is_some_and(|(_, item)| item.is_some()),
+                }
+            }
+            if queue.is_empty() {
                 self.offered.remove(skill);
+            }
+        }
+        if item_left {
+            publish(
+                out,
+                SkillEvent {
+                    skill: skill.to_owned(),
+                    stage: SkillStage::Done,
+                    why: "not made: its item no longer holds as its turn came".into(),
+                    allowed: None,
+                },
+            );
+            return refuse("no_longer_holds");
+        }
+        let was_offered = offered.is_some();
+        let made = match offered {
+            Some(calls) => {
                 // Its answer, as the Policy's was told: the stream asked for it.
                 let answered = SkillEvent {
                     skill: skill.to_owned(),
@@ -3243,7 +3268,19 @@ fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runne
             );
             IMPULSES.with(|slot| {
                 if let Some(side) = slot.borrow_mut().as_mut() {
-                    side.offered.insert(run.skill.clone(), run);
+                    let item = run.from.as_ref().and_then(|(_, item)| item.clone());
+                    let queue = side.offered.entry(run.skill.clone()).or_default();
+                    match &item {
+                        // Each item keeps its own, the newest for it.
+                        Some(_) => queue.retain(|kept| {
+                            kept.from.as_ref().and_then(|(_, item)| item.as_ref()) != item.as_ref()
+                        }),
+                        None => queue.clear(),
+                    }
+                    queue.push_back(run);
+                    while queue.len() > 16 {
+                        queue.pop_front();
+                    }
                 }
             });
             continue;

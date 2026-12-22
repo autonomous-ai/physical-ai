@@ -1,7 +1,8 @@
 //! A stand-in for the stream (`pai-thought`, through `pai-choice`) in the program's tests:
-//! each run a skill's own trigger offered (told `asked` on `skills/events`, as a trigger's
-//! run with a question is) is asked for on `skills/run` as soon as nothing else is under way,
-//! one at a time, so a test of what a skill does still sees it done. Since the Dec 22 design a skill's
+//! each run a skill's own trigger offered (told `triggered` then `asked` on `skills/events`,
+//! as a trigger's run with a question is) is asked for on `skills/run` as soon as nothing else
+//! is under way, one at a time, once for each moment (its `triggered` line: an item's names
+//! the item), so a test of what a skill does still sees it done. Since the Dec 22 design a skill's
 //! trigger starts nothing by itself: without this, a triggered run only waits.
 //!
 //! The program it asks for runs with `LAMPOS_CONTAINER=1` ([`ENV`]):
@@ -45,17 +46,29 @@ pub fn let_through(bus_root: &Path) -> Choice {
         let mut events = bus.subscribe("skills/events", "choice").unwrap();
         let mut outcomes = bus.subscribe("robot/outcome", "choice").unwrap();
         let mut client = None;
-        let mut offered: Vec<String> = Vec::new();
+        // Each offer by its skill and its trigger's line, oldest first.
+        let mut offered: Vec<(String, String)> = Vec::new();
+        let mut triggered: std::collections::HashMap<String, String> = Default::default();
         let mut under_way: Option<(String, Instant)> = None;
         let mut calls = 0u64;
         while !stopping.load(Ordering::SeqCst) {
             while let Ok(Some(message)) = events.recv(Duration::from_millis(20)) {
-                if let Ok(said) = serde_json::from_slice::<Value>(&message.payload)
-                    && said["stage"] == "asked"
-                    && let Some(skill) = said["skill"].as_str()
-                {
-                    offered.retain(|waiting| waiting != skill);
-                    offered.push(skill.to_owned());
+                let Ok(said) = serde_json::from_slice::<Value>(&message.payload) else {
+                    continue;
+                };
+                let (Some(skill), Some(why)) = (said["skill"].as_str(), said["why"].as_str())
+                else {
+                    continue;
+                };
+                if said["stage"] == "triggered" {
+                    triggered.insert(skill.to_owned(), why.to_owned());
+                } else if said["stage"] == "asked" {
+                    let offer = (
+                        skill.to_owned(),
+                        triggered.get(skill).cloned().unwrap_or_default(),
+                    );
+                    offered.retain(|waiting| *waiting != offer);
+                    offered.push(offer);
                 }
             }
             while let Ok(Some(message)) = outcomes.recv(Duration::ZERO) {
@@ -76,7 +89,7 @@ pub fn let_through(bus_root: &Path) -> Choice {
             if under_way.is_some() || offered.is_empty() {
                 continue;
             }
-            let skill = offered.remove(0);
+            let (skill, _) = offered.remove(0);
             if client.is_none() {
                 client = pai_bus::service::Client::new_private(
                     &bus,
