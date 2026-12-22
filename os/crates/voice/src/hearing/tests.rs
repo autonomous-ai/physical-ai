@@ -379,7 +379,7 @@ fn the_voices_thread_says_the_turn_and_the_line_under_its_own_name() {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || super::run(&bus, false, &stop))
+        std::thread::spawn(move || super::run(&bus, false, &Told::default(), &stop))
     };
     // The thread subscribes as it starts.
     let up_by = Instant::now() + Duration::from_secs(5);
@@ -632,7 +632,7 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
             let (bus, stop) = (bus.clone(), stop.clone());
-            std::thread::spawn(move || super::run(&bus, false, &stop))
+            std::thread::spawn(move || super::run(&bus, false, &Told::default(), &stop))
         };
         let up_by = Instant::now() + Duration::from_secs(5);
         while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
@@ -917,7 +917,7 @@ fn a_mute_and_a_line_back_to_back_never_let_its_words_out() {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || super::run(&bus, false, &stop))
+        std::thread::spawn(move || super::run(&bus, false, &Told::default(), &stop))
     };
     let up_by = Instant::now() + Duration::from_secs(5);
     while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
@@ -991,7 +991,7 @@ fn the_voices_thread_says_every_line_and_none_while_muted() {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || super::run(&bus, false, &stop))
+        std::thread::spawn(move || super::run(&bus, false, &Told::default(), &stop))
     };
     let up_by = Instant::now() + Duration::from_secs(5);
     while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
@@ -1032,4 +1032,54 @@ fn the_voices_thread_says_every_line_and_none_while_muted() {
     }
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(words, ["pass the salt", "good night"]);
+}
+
+/// The next line began before this one's words were back (`voice/heard`
+/// numbers them by the input begun last): they are still this line's, with
+/// its own sound, and the next line keeps its own.
+#[test]
+fn words_back_after_the_next_line_began_are_their_own_lines() {
+    let mut hearing = Hearing::new("t");
+    hearing.activity(&activity(80, true, S), S);
+    hearing.activity(&activity(81, true, 2 * S), 2 * S);
+    hearing.words(80, "shall we eat?", true, 2 * S);
+    hearing.heard_on_the_bus(&speech(81, "shall we eat?", true), 2 * S);
+    hearing.verdict(&told(80, TurnVerdict::HeldBack), 2 * S);
+    hearing.words(81, "at eight.", true, 3 * S);
+    hearing.heard_on_the_bus(&speech(81, "at eight.", true), 3 * S);
+    hearing.verdict(&told(81, TurnVerdict::HeldBack), 3 * S);
+    let lines = finals(&mut hearing);
+    let said: Vec<_> = lines
+        .iter()
+        .map(|line| (line.start_us, line.words.as_deref()))
+        .collect();
+    assert_eq!(
+        said,
+        [(S, Some("shall we eat?")), (2 * S, Some("at eight."))]
+    );
+    assert!(lines.iter().all(|line| line.sound.is_some()), "{lines:?}");
+    // The Live route tells no words by number: the bus's are taken.
+    hearing.heard_on_the_bus(&speech(82, "at eight.", true), 4 * S);
+    hearing.verdict(&told(82, TurnVerdict::HeldBack), 4 * S);
+    assert_eq!(finals(&mut hearing).len(), 1);
+}
+
+/// A line whose turn was over before its words were in has no verdict to
+/// wait for: it is said as they come, and not while the microphones are shut.
+#[test]
+fn a_line_heard_out_is_said_as_its_words_come() {
+    let mut hearing = Hearing::new("t");
+    hearing.activity(&activity(83, true, S), S);
+    hearing.activity(&activity(84, true, 2 * S), 2 * S);
+    hearing.words(83, "pass the salt", false, 2 * S);
+    let lines = finals(&mut hearing);
+    assert_eq!(lines.len(), 1);
+    assert!(!lines[0].called.open);
+    assert_eq!(lines[0].words.as_deref(), Some("pass the salt"));
+    hearing.shut(true, 3 * S);
+    let _ = hearing.take();
+    hearing.words(84, "a secret", false, 3 * S);
+    hearing.shut(false, 4 * S);
+    hearing.words(84, "a secret", false, 4 * S);
+    assert!(finals(&mut hearing).is_empty());
 }
