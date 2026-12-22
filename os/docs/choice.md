@@ -64,9 +64,11 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
     included;
   - a talk also waits while `gate/senses` is shut;
   - `world/state`'s `hold[]` holds its scope;
-  - a person's kept rule against the lamp's own ideas (`memory/rules`) holds
-    every act. No word list reads the stream's text: what a step's talk is
-    for is the stream's to judge, with the rules in its opening.
+  - a person's kept rule (`memory/rules`: "don't say hello", "no news before
+    nine", quiet hours) is about the lamp speaking first. So it holds a talk
+    that answers nobody and a skill, which may speak. A nod, a light and a
+    talk answering a line said to the lamp still go. It reads only the
+    step's typed `kind` and `answers`: no word list reads the stream's text.
 - A step the stream says again asks nothing twice, and at most six actions a
   step are taken. Each one passed over is a journal line with its short code
   (`busy`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
@@ -75,6 +77,13 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   clock.
 
 ## What it decides
+
+**Since the Dec 22 design, only what is owed to a person goes this way**
+(`kind: owed`: a reminder, a timer, a task's news). The lamp's own impulses
+and the hello are still read, from `skills/impulses` and `mood/impulses`,
+and never let through: the stream decides when the lamp acts by itself, and
+its steps are carried out as above. What follows is the rule for what is
+let through.
 
 What the lamp would start by itself is raised as an impulse (`skills/impulses` from pai-skills, `mood/impulses` from pai-mood), and one function, `pai_choice::decide`, says go, wait or dropped on `policy/decisions` (today's `pai_msgs/Decision` with `about: "impulse"`, the contract's fields added: `impulse`, `verdict`, `why`, `to`, `opening`, `deadline_ms`, `skill`). It runs on its own thread in this process from its start, with no flag, and only listens while nothing is raised (`docs/brain-v3.md`, piece 5).
 

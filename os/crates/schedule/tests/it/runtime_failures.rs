@@ -52,6 +52,7 @@ fn config(root: &Path) -> Config {
         // it waits a fraction of a second (#1806).
         report_every: Duration::from_millis(50),
         request_deadline: pai_schedule::runtime::REQUEST_DEADLINE,
+        topics_clock: None,
     }
 }
 

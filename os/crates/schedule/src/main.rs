@@ -8,7 +8,7 @@ use std::{
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() != Some("serve") {
-        return Err("usage: pai-schedule serve --dir ABS --socket ABS --zone IANA|system|environment [--bus-root ABS] [--boot-id ID] [--trust-clock] [--kernel-clock] [--run-for-ms N] [--enable]".into());
+        return Err("usage: pai-schedule serve --dir ABS --socket ABS --zone IANA|system|environment [--bus-root ABS] [--boot-id ID] [--trust-clock] [--kernel-clock] [--clock-file FILE --clock-boot-id ID (a scene's clock for the topics: the virtual lamp's)] [--run-for-ms N] [--enable]".into());
     }
     let mut dir = None;
     let mut socket = None;
@@ -19,6 +19,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut kernel_clock = false;
     let mut enabled = false;
     let mut run_for = None;
+    let (mut clock_file, mut clock_boot) = (None, None);
     let mut seen = std::collections::BTreeSet::new();
     while let Some(arg) = args.next() {
         if !seen.insert(arg.clone()) {
@@ -33,6 +34,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             "--zone" => zone = Some(args.next().ok_or("--zone needs an IANA name")?),
             "--bus-root" => bus_root = PathBuf::from(args.next().ok_or("--bus-root needs a path")?),
             "--boot-id" => boot_id = Some(args.next().ok_or("--boot-id needs an identity")?),
+            "--clock-file" => {
+                clock_file = Some(PathBuf::from(
+                    args.next().ok_or("--clock-file needs a path")?,
+                ));
+            }
+            "--clock-boot-id" => {
+                clock_boot = Some(args.next().ok_or("--clock-boot-id needs an identity")?);
+            }
             "--run-for-ms" => {
                 let ms = args
                     .next()
@@ -52,6 +61,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         );
         return Ok(());
     }
+    // A scene's clock for the topics alone (`pai_schedule::scene`).
+    let topics_clock = match (clock_file, clock_boot) {
+        (None, None) => None,
+        (Some(file), Some(boot)) => Some(pai_schedule::scene::SceneClock::attach(&file, &boot)?),
+        _ => return Err("--clock-file and --clock-boot-id go together".into()),
+    };
     let config = Config {
         enabled,
         dir: dir.ok_or("--dir is required")?,
@@ -68,6 +83,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         run_for,
         report_every: pai_schedule::runtime::REPORT_EVERY,
         request_deadline: pai_schedule::runtime::REQUEST_DEADLINE,
+        topics_clock,
     };
     let clock = SystemClock::new(boot_id.as_deref(), trust_clock)?.with_kernel_clock(kernel_clock);
     let stop = Arc::new(AtomicBool::new(false));

@@ -476,9 +476,10 @@ impl BodyMoveRequest {
     /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
     /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
     /// the largest face in view, as a skill's `look_at = "face"`; with none in view, its outcome
-    /// says so). A body's own recorded moves may add more, but none of these is refused for its
+    /// says so), and a small lean toward the person (`lean`, contract 0.39: how it looks is the
+    /// body's). A body's own recorded moves may add more, but none of these is refused for its
     /// name.
-    pub const NAMED: [&str; 7] = [
+    pub const NAMED: [&str; 8] = [
         "nod",
         "headshake",
         "look_left",
@@ -486,6 +487,7 @@ impl BodyMoveRequest {
         "look_up",
         "look_down",
         "look_at_face",
+        "lean",
     ];
 
     pub fn declaration() -> Declaration {
