@@ -4,5 +4,6 @@ pub mod delivery;
 pub mod engine;
 pub mod protocol;
 pub mod runtime;
+pub mod scene;
 pub mod store;
 pub mod time;

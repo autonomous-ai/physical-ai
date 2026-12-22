@@ -79,8 +79,9 @@ struct Arguments {
     /// `--sleep-from FILE`: the lamp put to sleep from a test input (`hold_in::SleepTestIn`), for a lamp's ROW of a fold for
     /// safety with no person there; no product unit passes it.
     sleep_from: Option<PathBuf>,
-    /// `--clock-file FILE --boot-id ID`: a virtual lamp's scene clock (`pai-sim scene-clock`). Only the body's
-    /// `robot/outcome` follows it (`claims::SceneClock`); its door, claims, pose and joints stay the host's. Refused
+    /// `--clock-file FILE --boot-id ID`: a virtual lamp's scene clock (`pai-sim scene-clock`). The body's
+    /// `robot/outcome` follows it (`claims::SceneClock`), and the aims and moods it reads are judged by it too
+    /// (`Targets::on_scene`); its door, claims, pose and joints stay the host's. Refused
     /// on a real port, so no product unit can carry it.
     scene_clock: Option<(PathBuf, String)>,
 }
@@ -1781,7 +1782,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         }
         Some((file, boot)) => {
             eprintln!(
-                "pai-body: robot/outcome on the scene's clock {} ({boot}); its door, pose and joints on the host's",
+                "pai-body: robot/outcome on the scene's clock {} ({boot}), and its aims and moods judged by it too; its door, pose and joints on the host's",
                 file.display()
             );
             Some(pai_body::claims::SceneClock::new(file, boot)?)
@@ -2006,8 +2007,16 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // Subscribe independently: a missing or conflicting topic must leave
     // both sockets and the other command path available.
     use pai_body::targets::Targets;
+    // On a scene, what its parts stamp on its clock is judged by it too.
+    let scene_bus = || {
+        scene
+            .as_ref()
+            .map(|scene| pai_bus::Bus::from_environment().map(|bus| scene.bus(bus)))
+            .transpose()
+    };
     let mut mood_targets = pai_bus::Bus::from_environment()
         .and_then(|bus| Targets::moods(&bus))
+        .and_then(|targets| targets.on_scene(scene_bus()?.as_ref()))
         .inspect_err(|error| eprintln!("pai-body: mood command topic unavailable: {error}"))
         .ok();
     let news = || {
@@ -2754,6 +2763,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let mut gaze_targets = sights.as_ref().and_then(|_| {
         pai_bus::Bus::from_environment()
             .and_then(|bus| Targets::gaze(&bus))
+            .and_then(|targets| targets.on_scene(scene_bus()?.as_ref()))
             .inspect_err(|error| eprintln!("pai-body: gaze command topic unavailable: {error}"))
             .ok()
     });

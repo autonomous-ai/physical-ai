@@ -714,6 +714,7 @@ fn ipc_checks(root: &Path, warm: usize, cleanup_safe: Arc<AtomicBool>) -> io::Re
         run_for: None,
         report_every: pai_schedule::runtime::REPORT_EVERY,
         request_deadline: pai_schedule::runtime::REQUEST_DEADLINE,
+        topics_clock: None,
     };
     let mut running = Running::start(config, clock.clone(), cleanup_safe)
         .map_err(|error| context("runtime startup", error))?;

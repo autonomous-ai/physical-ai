@@ -58,8 +58,18 @@ impl FaceTarget {
             .is_none_or(|old| (0..2).all(|i| (head[i] - old[i]).abs() < 1.));
         let Some(seen) = seen else { return };
         self.last = match (seen.face, looking) {
-            (Some(face), Some(lens)) if still && face.x.is_finite() && face.y.is_finite() => {
-                Some((now, face_target(head, lens.turn, face.x, face.y)))
+            (Some(face), Some(lens)) if face.x.is_finite() && face.y.is_finite() => {
+                if still {
+                    Some((now, face_target(head, lens.turn, face.x, face.y)))
+                } else {
+                    // A sight taken while the head moves is blurred by the
+                    // move and is no new aim, but the face is still there:
+                    // the aim taken still stands (it is where the face is,
+                    // not where the head was), until its sight limit. So a
+                    // look asked during the arrival's turn or a gesture
+                    // turns to the face, not "no face in view".
+                    self.last
+                }
             }
             _ => None,
         };
@@ -441,6 +451,50 @@ mod tests {
             offset = next;
         }
         (first, offset, moves)
+    }
+
+    /// A look asked while the head moves (the arrival's turn, a gesture)
+    /// still finds the face: a sight in motion keeps the aim taken still; an
+    /// empty sight clears it; the aim lapses after its sight limit.
+    #[test]
+    fn a_face_seen_while_the_head_moves_keeps_the_aim_taken_still() {
+        use std::time::Duration;
+        let lens = Looking::new([600, 450], [400, 150]).unwrap();
+        let face = |x| Seen {
+            face: Some(Sight {
+                x,
+                y: 0.0,
+                size: 0.2,
+                turned: 0.0,
+            }),
+        };
+        let mut target = FaceTarget::default();
+        let ms = Duration::from_millis;
+        // Still: two sights at the same head, an aim taken.
+        target.observe(ms(0), Some(face(0.5)), Some(lens), [0.0, 0.0]);
+        target.observe(ms(100), Some(face(0.5)), Some(lens), [0.0, 0.0]);
+        let aim = target.turn(ms(100), lens, [0.0, 0.0]).unwrap();
+        assert_eq!(aim, [300.0, 0.0]);
+        // The head turns toward it: sights in motion keep the aim, which is
+        // where the face is, so less is left to turn.
+        target.observe(ms(200), Some(face(0.3)), Some(lens), [60.0, 0.0]);
+        target.observe(ms(300), Some(face(0.1)), Some(lens), [150.0, 0.0]);
+        assert_eq!(target.turn(ms(300), lens, [150.0, 0.0]), Some([150.0, 0.0]));
+        // An empty sight clears it, moving or not.
+        target.observe(ms(400), Some(Seen { face: None }), Some(lens), [200.0, 0.0]);
+        assert_eq!(target.turn(ms(400), lens, [200.0, 0.0]), None);
+        // Kept only through motion, never past the sight limit.
+        let mut target = FaceTarget::default();
+        target.observe(ms(0), Some(face(0.5)), Some(lens), [0.0, 0.0]);
+        target.observe(ms(100), Some(face(0.5)), Some(lens), [0.0, 0.0]);
+        let mut head = 0.0;
+        let mut at = ms(100);
+        while at < crate::lease::FACE_IN_VIEW + ms(500) {
+            at += ms(100);
+            head += 5.0;
+            target.observe(at, Some(face(0.4)), Some(lens), [head, 0.0]);
+        }
+        assert_eq!(target.turn(at, lens, [head, 0.0]), None);
     }
 
     #[test]
