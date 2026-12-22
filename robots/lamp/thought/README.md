@@ -15,7 +15,7 @@ Join the parts with one blank line. The files don't change during the day, so th
 
 Nine lines, each `label: text`, in this order: `seeing`, `listening`, `the people`, `the mood`, `awareness`, `thought`, `habits`, `action selection`, `learning`. Then `actions: nothing`, or `actions:` followed by one `- kind: what` line per action.
 
-The kinds are contract 0.33's eight: `body`, `light`, `voice`, `skill`, `talk`, `task`, `note`, `intention`. A `voice` line is said exactly as written and answers nobody. A `talk` line goes to the talker only when `pai-call` says the person's line was for the lamp.
+The kinds are contract 0.33's seven: `body`, `light`, `skill`, `talk`, `task`, `note`, `intention`. The stream never words a line: a `talk` action says what to say ("greet them", "tell them the package came"), and `pai-mind` words it through `mind/moment`, so the lamp has one voice. A `talk` that answers a person's line goes only when `pai-call` says the line was for the lamp.
 
 ## Where they come from
 
