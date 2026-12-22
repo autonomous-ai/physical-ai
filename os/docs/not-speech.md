@@ -666,13 +666,17 @@ one is chosen) and kept in the thread as the lamp's:
   one line: 22:46 that night, request 491's answer was cut by 492, 309 ms of
   sound, which went on into 493, and was dropped as not the line just
   before; `kept_round::answer_goes_on`), as it ends with no words (none on the way
-  either) or is judged held back with words (someone in the room, not
+  either; words heard before a final that came back empty, and thrown
+  away there, count as none: 22 Dec 02:06, request 611's answer was let go
+  so, silently) or is judged held back with words (someone in the room, not
   talking to the lamp: pass 29's "look", 250 dropping 249), that line says
   the answer in its place once it is judged, piece by piece as it comes,
   within 20 s of its asking, and the agent is never asked again (it already
   did what its answer says: a timer it set is not set twice). A held line
   that says stop or never mind lets it go. A line the voice answers lets it
-  go too, and is answered as before; the mind asks none of the old answer's
+  go too, and is answered as before, and the journal says so ("request N's
+  kept answer from the agent, none of it heard, is let go: this line is
+  answered with its own"; 22 Dec 01:45, request 593); the mind asks none of the old answer's
   acts meanwhile, as it waits on any newer line still under way and on the
   voice's verdict on it (`hearing/turn`, `voice/turn`, contract 0.20,
   [mind.md](mind.md) "A newer line under way holds the acts"), so a person
