@@ -26,11 +26,22 @@ Three commands, run on a laptop or the office Mac, never on the lamp:
         --windows (candidate 3, #11876): wake data folders `wake_inputs.py` wrote from the recording
         day's windows (`wake_windows.py`: 1.5 s before a name event to 3 s after, 16 kHz mono).
         positives.tsv's windows are calls (a person's, or the bench's "Hey Lamp"), labelled as a played
-        call is, from their first hearing 1.5 s into the window; negatives.tsv's are not calls (lines the
+        call is, the call taken to begin --window-lag (1.2 s, WINDOW_LAG_S) before its first hearing,
+        which is 1.5 s into the window. The model's first score is 2.03 s into any sound, so from the
+        WAV alone a call has no step of its own: --window-parts STARTS.tsv... takes each window's sound
+        from the room's parts kept whole (#12302), --window-pre (3 s) before its hearing, where one
+        part holds it; with --window-pad, a window no part holds has its own start mirrored in front of
+        it to the same lead. --window-sources person,bench: only windows of those sources
+        (wake_inputs.py's; all by default), e.g. `person` to keep the live test's played voices out.
+        negatives.tsv's are not calls (lines the
         lamp held, a cough, the room), every step a negative; unsure.tsv's are left out. People's
-        windows are held out in --folds groups, as voices are.
+        windows are held out in --folds groups, as voices are, by the hour of their hearing.
         --office: `wake_windows.py`'s starts.tsv (the room's sound kept whole, the office hours), every
-        step a negative but within 10 s of a positive or unsure window's hearing, which is cut out.
+        step a negative but within 10 s of a positive or unsure window's hearing, which is cut out. A
+        call neither heard nor near leaves no window, so it stays in as a negative: the calls the model
+        most needs are the ones this can't cut.
+        --office-exclusions EX.json...: `wake_exclude.py --json`'s stretches cut too, every line the
+        voice knew as a call among them, as the wake gate cuts them.
         Give only the parts the wake gate (`wake_gate.py --office`) won't score: what is trained on is
         no measure of false wakes. --office-most-min: at most this many minutes of it, the parts in
         their order.
@@ -88,6 +99,21 @@ LEASTS = (0.5, 0.9, 0.98)
 RESCUE_STEPS = 13
 # --windows: a window's sound begins this long before its first hearing (wake_windows.py PRE_S).
 WINDOW_PRE_S = 1.5
+# --window-lag: how long after a call began pai-name dates its hearing (said.rs: the score time of its
+# first step at the bar, already partway into the call). Measured on sitting 2 (21 Dec, the installed
+# model, played calls on the lamp's clock): "Hey Lamp" a median 1.20 s at the 0.9 bar (6 calls) and
+# 1.17 s at the 0.5 near bar (17); a window's call is labelled from its hearing less this (Reviewer 1's
+# HOLD on #12309).
+WINDOW_LAG_S = 1.2
+# --window-parts: a window's sound taken from the room's parts kept whole, this long before its
+# hearing. The model's first score is 2.03 s into any sound (`features.score_time(0)`), so a
+# WAV's 1.5 s before the hearing ends before a call's own steps (0.35 s to 1.6 s after it began, the
+# call 1.2 s before the hearing): from a WAV alone a call has no step to learn.
+WINDOW_PART_PRE_S = 3.0
+# People's windows are held out by the hour of their hearing (the lamp's clock), each hour wholly in
+# one fold, so a missed call and its second try seconds later are never on both sides (hear-m2's P2
+# on #12309).
+FOLD_BLOCK_S = 3600.0
 # --office: the room's sound this near a positive or unsure window's hearing is cut out, and a piece
 # left shorter than this is dropped.
 OFFICE_EXCLUDE_S, OFFICE_PIECE_S = 10.0, 30.0
@@ -230,27 +256,95 @@ def rows(path: Path) -> list[dict[str, str]]:
     return [dict(zip(head, line.split("\t"))) for line in lines[1:] if len(line.split("\t")) == len(head)]
 
 
-def windows(folders: list[str]) -> tuple[list[tuple[Path, bool]], list[float]]:
-    """--windows: each listed window's WAV and whether it is a call (positives.tsv) or not
-    (negatives.tsv); and the hearing times (the lamp's clock, seconds) of every positive and unsure
-    one, which --office cuts out."""
+def windows(folders: list[str], sources: set[str] | None = None) -> tuple[list[tuple[Path, bool, float]], list[float]]:
+    """--windows: each listed window's WAV, whether it is a call (positives.tsv) or not
+    (negatives.tsv), and its first hearing (the lamp's clock, seconds), of the `sources` given
+    (wake_inputs.py's `person` and `bench`; all when none); and the hearing times of every positive
+    and unsure one, whatever its source, which --office cuts out."""
     out, near = [], []
     for folder in map(Path, folders):
         for name, positive in (("positives", True), ("negatives", False), ("unsure", None)):
             for row in rows(folder / f"{name}.tsv"):
-                if positive is not False and row.get("began_ms", "").isdigit():
-                    near.append(int(row["began_ms"]) / 1000.0)
-                if positive is not None:
-                    out.append((folder / row["file"], positive))
+                began = int(row["began_ms"]) / 1000.0 if row.get("began_ms", "").isdigit() else None
+                if positive is not False and began is not None:
+                    near.append(began)
+                if positive is not None and (sources is None or row.get("source") in sources):
+                    out.append((folder / row["file"], positive, began))
     return out, near
 
 
-def office(starts: list[str], near: list[float], most_min: float | None) -> list[np.ndarray]:
+def parts(starts: list[str]) -> list[tuple[Path, float, float]]:
+    """The room's parts kept whole that `starts` (starts.tsv) list: each WAV, its first and last
+    sample's time (the lamp's clock, seconds; the WAV's length where the last is left out)."""
+    out = []
+    for path in map(Path, starts):
+        for row in [line.split("\t") for line in path.read_text(encoding="utf-8").splitlines()
+                    if line.strip() and not line.startswith("#")]:
+            first = float(row[1]) / 1000.0
+            last = float(row[2]) / 1000.0 if len(row) > 2 and row[2] else None
+            if last is None:
+                import wave
+
+                with wave.open(str(path.parent / row[0]), "rb") as source:
+                    last = first + source.getnframes() / RATE
+            out.append((path.parent / row[0], first, last))
+    return out
+
+
+def window_sound(path: Path, began: float | None, kept: list[tuple[Path, float, float]], pre: float,
+                 loaded: dict) -> tuple[np.ndarray, float]:
+    """A window's sound and how long before its hearing it begins: from a part kept whole, `pre`
+    before the hearing to as long after it as the window's own WAV runs, when one part holds all of
+    that; else the WAV itself (WINDOW_PRE_S before)."""
+    own = wav(path)
+    after = len(own) / RATE - WINDOW_PRE_S
+    if began is not None:
+        for part, first, last in kept:
+            if first <= began - pre and began + after <= last:
+                if part not in loaded:
+                    loaded.clear()
+                    loaded[part] = wav(part)
+                a = int(round((began - pre - first) * RATE))
+                return loaded[part][a : a + int(round((pre + after) * RATE))], pre
+    return own, WINDOW_PRE_S
+
+
+def padded(sound: np.ndarray, pre: float, to: float) -> tuple[np.ndarray, float]:
+    """--window-pad: a window's sound with its start mirrored in front of it, so its hearing is `to`
+    seconds in (the room's own sound for context, never silence); as it is when `pre` already is."""
+    more = int(round((to - pre) * RATE))
+    if more <= 0 or len(sound) < 2:
+        return sound, pre
+    # Sample -k is sample k, reflected again off the far end for a window shorter than the lead.
+    period = 2 * (len(sound) - 1)
+    back = np.arange(more, 0, -1) % period
+    return np.concatenate([sound[np.where(back < len(sound), back, period - back)], sound]), to
+
+
+def window_labels(times: np.ndarray, lag: float, pre: float = WINDOW_PRE_S) -> tuple[np.ndarray, np.ndarray]:
+    """A positive window's steps (`times`, seconds into the window) labelled as a played call's,
+    the call taken to begin `lag` before its first hearing, `pre` into the window."""
+    return label(times, [(pre - lag, "", "hey")])
+
+
+def left_out(paths: list[str]) -> list[tuple[float, float]]:
+    """--office-exclusions: `wake_exclude.py --json`'s `left_out` stretches (the lamp's clock, ms),
+    in seconds: every hearing at 0.5 or over and every line the voice knew as a call, which a call
+    under 0.5 leaves with no window (hear-m2's P1 on #12309). The wake gate scores against the same."""
+    out = []
+    for path in paths:
+        for a, b, *_ in json.loads(Path(path).read_text(encoding="utf-8"))["left_out"]:
+            out.append((float(a) / 1000.0, float(b) / 1000.0))
+    return out
+
+
+def office(starts: list[str], near: list[float], most_min: float | None,
+           stretches: list[tuple[float, float]] = ()) -> list[np.ndarray]:
     """--office: the room's sound kept whole (starts.tsv: FILE, first_ms, last_ms, lost_ms), as
-    pieces of at least OFFICE_PIECE_S with OFFICE_EXCLUDE_S around each of `near` cut out, in the
-    parts' order, up to `most_min` minutes."""
+    pieces of at least OFFICE_PIECE_S, with OFFICE_EXCLUDE_S around each of `near` and every one of
+    `stretches` (--office-exclusions) cut out, in the parts' order, up to `most_min` minutes."""
     pieces, left = [], (most_min * 60.0 if most_min is not None else float("inf"))
-    near = np.array(sorted(near))
+    spans = [(at - OFFICE_EXCLUDE_S, at + OFFICE_EXCLUDE_S) for at in near] + list(stretches)
     for path in map(Path, starts):
         # wake_windows.py writes a `#` head, then FILE, first_ms, last_ms, lost_ms by position.
         listed = [line.split("\t") for line in path.read_text(encoding="utf-8").splitlines()
@@ -261,10 +355,11 @@ def office(starts: list[str], near: list[float], most_min: float | None) -> list
             samples = wav(path.parent / row[0])
             first = float(row[1]) / 1000.0
             cut = np.zeros(len(samples), bool)
-            for at in near[(near > first - OFFICE_EXCLUDE_S) & (near < first + len(samples) / RATE + OFFICE_EXCLUDE_S)]:
-                a = max(0, int((at - first - OFFICE_EXCLUDE_S) * RATE))
-                b = min(len(samples), int((at - first + OFFICE_EXCLUDE_S) * RATE))
-                cut[a:b] = True
+            for start, end in spans:
+                a = max(0, int((start - first) * RATE))
+                b = min(len(samples), int((end - first) * RATE))
+                if a < b:
+                    cut[a:b] = True
             edges = np.flatnonzero(np.diff(np.concatenate([[True], cut, [True]]).astype(np.int8)))
             for a, b in zip(edges[::2], edges[1::2]):
                 if b - a >= OFFICE_PIECE_S * RATE and left > 0:
@@ -396,12 +491,22 @@ def train(args) -> None:
         sources.append(np.array([plays[i][2] + " lines" if i >= 0 else "gaps (the lamp, the room)" for i in which], object))
     # --windows: each a recording of its own, a call's anchored at its first hearing; people's calls
     # held out in --folds groups, as voices are.
-    listed, near = windows(args.windows)
-    for n, (path, positive) in enumerate(listed):
-        x, times = steps_of(front, wav(path), 0.0)
+    listed, near = windows(args.windows, set(args.window_sources.split(",")) if args.window_sources else None)
+    kept, loaded, from_parts, pads = parts(args.window_parts), {}, 0, 0
+    # Sorted by hearing, so each part is read once.
+    order = sorted(range(len(listed)), key=lambda n: listed[n][2] or 0.0)
+    for n in order:
+        path, positive, began = listed[n]
+        sound, pre = window_sound(path, began, kept, args.window_pre, loaded)
+        from_parts += pre != WINDOW_PRE_S
+        if args.window_pad and pre < args.window_pre:
+            sound, pre = padded(sound, pre, args.window_pre)
+            pads += 1
+        x, times = steps_of(front, sound, 0.0)
         if positive:
-            plays.append((WINDOW_PRE_S, f"people {n % args.folds}", "hey"))
-            y, which = label(times, plays[-1:])
+            block = int(began // FOLD_BLOCK_S) if began is not None else n
+            plays.append((pre - args.window_lag, f"people {block % args.folds}", "hey"))
+            y, which = window_labels(times, args.window_lag, pre)
             which = np.where(which >= 0, len(plays) - 1, -1)
             source = "people's calls, before the call"
         else:
@@ -410,8 +515,14 @@ def train(args) -> None:
         xs.append(x), ys.append(y), whichs.append(which)
         segments.append(np.full(len(x), len(args.records) + n))
         sources.append(np.full(len(x), source, object))
+    loaded.clear()
     if listed:
-        print(f"--windows: {sum(p for _, p in listed)} calls and {sum(not p for _, p in listed)} other windows")
+        print(f"--windows: {sum(p for _, p, _ in listed)} calls and {sum(not p for _, p, _ in listed)} other windows, "
+              f"{from_parts} from the parts kept whole ({args.window_pre:.1f} s before the hearing), "
+              f"{len(listed) - from_parts} from their own WAV, {pads} of them padded to {args.window_pre:.1f} s by "
+              f"their own start mirrored (unpadded, 1.5 s: a call there has no step to learn); "
+              f"a call taken to begin {args.window_lag:.2f} s before its hearing. The `people` groups are by "
+              "the hour of the hearing, not by person: a person's calls in another hour may be in a group's training.")
     x, y, which, segment = np.concatenate(xs), np.concatenate(ys), np.concatenate(whichs), np.concatenate(segments)
     source = np.concatenate(sources)
     neg_x, neg_segments, neg_from = [x[(y == 0)]], [], []
@@ -420,14 +531,15 @@ def train(args) -> None:
         neg_x.append(steps_of(front, samples, start)[0])
         neg_segments.append(np.full(len(neg_x[-1]), n))
         neg_from.append(np.full(len(neg_x[-1]), "the quiet recording", object))
-    pieces = office(args.office, near, args.office_most_min)
+    pieces = office(args.office, near, args.office_most_min, left_out(args.office_exclusions))
     for n, piece in enumerate(pieces):
         neg_x.append(steps_of(front, piece, 0.0)[0])
         neg_segments.append(np.full(len(neg_x[-1]), len(args.negatives) + n))
         neg_from.append(np.full(len(neg_x[-1]), "office hours", object))
     if args.office:
         print(f"--office: {len(pieces)} pieces, {sum(len(p) for p in pieces) / RATE / 60:.1f} min, "
-              f"{OFFICE_EXCLUDE_S:.0f} s cut around each of {len(near)} positive or unsure windows' hearings")
+              f"{OFFICE_EXCLUDE_S:.0f} s cut around each of {len(near)} positive or unsure windows' hearings, "
+              f"and {len(left_out(args.office_exclusions))} stretches of --office-exclusions")
     extra = np.concatenate(neg_x[1:]) if len(neg_x) > 1 else np.zeros((0, 16, 96), np.float32)
     extra_segment = np.concatenate(neg_segments) if neg_segments else np.zeros(0, int)
     extra_from = np.concatenate(neg_from) if neg_from else np.zeros(0, object)
@@ -505,7 +617,10 @@ def dry_run(args) -> None:
                 out.write(json.dumps({"header": {"at_unix_ms": at_ms}, "payload_b64": block}) + "\n")
                 sequence += 1
     train(argparse.Namespace(front=args.front, plays=str(played_tsv), records=[str(record)], negatives=[],
-                             windows=args.windows, office=args.office, office_most_min=None, hidden=args.hidden,
+                             windows=args.windows, window_lag=WINDOW_LAG_S, window_parts=args.office,
+                             window_pre=WINDOW_PART_PRE_S, window_pad=True, window_sources="",
+                             office=args.office, office_exclusions=[], office_most_min=None,
+                             hidden=args.hidden,
                              compare=args.compare, rescue=args.rescue, gates=args.gates, folds=3, out=str(folder / "name.onnx"),
                              seed=0))
     print(f"(dry run in {folder})")
@@ -530,6 +645,12 @@ def main() -> None:
     s.add_argument("records", nargs="+")
     s.add_argument("--negatives", nargs="*", default=[])
     s.add_argument("--windows", nargs="*", default=[])
+    s.add_argument("--window-lag", type=float, default=WINDOW_LAG_S)
+    s.add_argument("--window-parts", nargs="*", default=[])
+    s.add_argument("--window-pre", type=float, default=WINDOW_PART_PRE_S)
+    s.add_argument("--window-pad", action="store_true")
+    s.add_argument("--window-sources", default="")
+    s.add_argument("--office-exclusions", nargs="*", default=[])
     s.add_argument("--office", nargs="*", default=[])
     s.add_argument("--office-most-min", type=float, default=None)
     s.add_argument("--hidden", type=hidden_sizes, default=(64, 64))

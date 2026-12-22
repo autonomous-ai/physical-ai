@@ -3,6 +3,7 @@ sound: no recording, no person, no download. Skipped where lamp.py's own imports
 
 import argparse
 import importlib.util
+import json
 import tempfile
 import unittest
 import wave
@@ -35,10 +36,49 @@ class LampTests(unittest.TestCase):
             (folder / "negatives.tsv").write_text(HEAD + "w-2000.wav\t2000\tnear\t0.6\tnot_called\tperson\t\n")
             (folder / "unsure.tsv").write_text(HEAD + "w-3000.wav\t3000\tnear\t0.7\tnot_called\tperson\tretry\n")
             listed, near = lamp.windows([str(folder)])
-            self.assertEqual(listed, [(folder / "w-1000.wav", True), (folder / "w-2000.wav", False)])
+            self.assertEqual(listed, [(folder / "w-1000.wav", True, 1.0), (folder / "w-2000.wav", False, 2.0)])
             # A positive's and an unsure window's hearing are cut from the office hours; a negative's isn't.
             self.assertEqual(near, [1.0, 3.0])
             self.assertEqual(lamp.windows([str(folder / "none")]), ([], []))
+
+    def test_a_windows_call_is_labelled_from_its_start_not_its_hearing(self):
+        # Steps every 80 ms through a 4.5 s window; the hearing 1.5 s in, the call 0.5 s before it.
+        times = np.arange(0, 4.5, 0.08)
+        y, which = lamp.window_labels(times, 0.5)
+        start = lamp.WINDOW_PRE_S - 0.5
+        own = times[y == 1]
+        self.assertAlmostEqual(float(own.min()), start + lamp.CALL_FROM, delta=0.08)
+        self.assertAlmostEqual(float(own.max()), start + lamp.CALL_TO, delta=0.08)
+        # Nothing from 0.3 s before the call to its end is a negative; before it, every step is.
+        self.assertTrue((y[(times >= start - 0.3) & (times < start + lamp.CALL_AFTER)] != 0).all())
+        self.assertTrue((y[times < start - 0.3] == 0).all())
+        self.assertTrue(((which >= 0) == (y != 0)).all())
+
+    def test_a_window_held_whole_in_a_part_is_cut_from_it_with_the_longer_lead(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            rate, first_ms = 16_000, 1_700_000_000_000
+            # 100 s of room numbered by its tenth of a second; a window's own WAV, 4.5 s, all -1.
+            write_wav(folder / "part-a.wav", np.repeat(np.arange(1000, dtype=np.int16), rate // 10))
+            (folder / "starts.tsv").write_text(f"# file\tfirst_ms\tlast_ms\tlost_ms\npart-a.wav\t{first_ms}\t\t0\n")
+            write_wav(folder / "w.wav", np.full(int(4.5 * rate), -1, np.int16))
+            kept = lamp.parts([str(folder / "starts.tsv")])
+            self.assertEqual(kept, [(folder / "part-a.wav", first_ms / 1000, first_ms / 1000 + 100.0)])
+            loaded = {}
+            # Heard 50 s in: 3 s before it to 3 s after (the WAV's 4.5 s less its 1.5 s lead).
+            sound, pre = lamp.window_sound(folder / "w.wav", first_ms / 1000 + 50, kept, 3.0, loaded)
+            self.assertEqual(pre, 3.0)
+            self.assertEqual(len(sound), 6 * rate)
+            self.assertEqual((int(sound[0]), int(sound[-1])), (470, 529))
+            # Heard 1 s in, or with no part: the WAV as it is, 1.5 s before its hearing.
+            for began, parts in ((first_ms / 1000 + 1, kept), (first_ms / 1000 + 50, [])):
+                sound, pre = lamp.window_sound(folder / "w.wav", began, parts, 3.0, loaded)
+                self.assertEqual((pre, len(sound), int(sound[0])), (lamp.WINDOW_PRE_S, int(4.5 * rate), -1))
+
+    def test_from_a_wav_alone_a_call_has_no_step_of_its_own_and_from_a_part_it_does(self):
+        times = 2.03 + 0.08 * np.arange(40)
+        self.assertFalse((lamp.window_labels(times[times < 4.5], lamp.WINDOW_LAG_S)[0] == 1).any())
+        self.assertGreater(int((lamp.window_labels(times[times < 6.0], lamp.WINDOW_LAG_S, 3.0)[0] == 1).sum()), 10)
 
     def test_office_hours_cut_10_s_around_each_hearing_and_drop_short_pieces(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -60,6 +100,44 @@ class LampTests(unittest.TestCase):
             # A piece left under 30 s is dropped: hearings at 25 s and 55 s leave 0-15 s and 65-200 s.
             pieces = lamp.office([str(folder / "starts.tsv")], [first_ms / 1000 + 25, first_ms / 1000 + 55], None)
             self.assertEqual([(int(p[0]), int(p[-1]) + 1) for p in pieces], [(65, 200)])
+
+    def test_a_call_with_no_window_is_cut_from_the_office_by_the_exclusions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            rate, first_ms = 16_000, 1_700_000_000_000
+            write_wav(folder / "part-a.wav", np.repeat(np.arange(200, dtype=np.int16), rate))
+            (folder / "starts.tsv").write_text(f"# file\tfirst_ms\tlast_ms\tlost_ms\npart-a.wav\t{first_ms}\t\t0\n")
+            # A line the voice called at 100 s scored under 0.5, so no window: only wake_exclude.py's
+            # stretch (60 to 110 s) knows it.
+            (folder / "ex.json").write_text(json.dumps({"left_out": [[first_ms + 60_000, first_ms + 110_000, {"called": 1}]]}))
+            stretches = lamp.left_out([str(folder / "ex.json")])
+            self.assertEqual(stretches, [(first_ms / 1000 + 60, first_ms / 1000 + 110)])
+            pieces = lamp.office([str(folder / "starts.tsv")], [], None, stretches)
+            self.assertEqual([(int(p[0]), int(p[-1]) + 1) for p in pieces], [(0, 60), (110, 200)])
+            # Without it, the called line's sound would be trained as not the name.
+            self.assertEqual(len(lamp.office([str(folder / "starts.tsv")], [], None)), 1)
+
+    def test_people_are_held_out_by_the_hour_and_sources_can_be_chosen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            rows = "".join(f"w-{b}.wav\t{b}\theard\t0.95\tcalled\t{src}\t\n"
+                           for b, src in ((3_600_000, "person"), (3_620_000, "bench"), (7_300_000, "person")))
+            (folder / "positives.tsv").write_text(HEAD + rows)
+            listed, near = lamp.windows([str(folder)], {"person"})
+            self.assertEqual([b for _, _, b in listed], [3600.0, 7300.0])
+            self.assertEqual(len(near), 3, "a bench window's hearing is still cut from the office")
+            # Within an hour, one fold: the call and its second try 20 s later never on both sides.
+            self.assertEqual([int(b // lamp.FOLD_BLOCK_S) % 3 for b in (3600.0, 3620.0, 7300.0)], [1, 1, 2])
+
+    def test_a_short_window_is_padded_with_its_own_start_mirrored(self):
+        sound = np.arange(1, 6, dtype=np.int16)
+        out, pre = lamp.padded(sound, 1.5, 1.5 + 3 / 16_000)
+        self.assertEqual(out.tolist(), [4, 3, 2, 1, 2, 3, 4, 5])
+        self.assertAlmostEqual(pre, 1.5 + 3 / 16_000)
+        # Longer than the window: reflected again off its far end; already long enough: as it is.
+        out, _ = lamp.padded(sound, 1.5, 1.5 + 6 / 16_000)
+        self.assertEqual(out.tolist(), [3, 4, 5, 4, 3, 2, 1, 2, 3, 4, 5])
+        self.assertEqual(lamp.padded(sound, 3.0, 3.0)[0].tolist(), sound.tolist())
 
     def test_hidden_sizes_are_read_and_bounded(self):
         self.assertEqual(lamp.hidden_sizes("64,64"), (64, 64))

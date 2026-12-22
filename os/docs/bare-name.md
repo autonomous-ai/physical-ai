@@ -477,18 +477,35 @@ judges a model only on voices it never heard:
   installed one half heard. The table is what `pai-name` would say running
   both models on each step with `said.rs`'s rule on that score.
 - `--windows WAKE_DATA_DIR…` (candidate 3): the recording day's windows as
-  `wake_inputs.py` sorted them (1.5 s before a name event to 3 s after, from
-  `wake_windows.py`). `positives.tsv`'s are calls, labelled as a played call
-  is, from their first hearing 1.5 s into the window; `negatives.tsv`'s (lines
+  `wake_inputs.py` sorted them (from `wake_windows.py`). `positives.tsv`'s are
+  calls, labelled as a played call is, the call taken to begin `--window-lag`
+  (1.2 s) before its first hearing: `pai-name` dates a hearing from its first
+  step at the bar, partway into the call, and on sitting 2 the installed
+  model's "Hey Lamp" hearings came a median 1.20 s after the call began at
+  0.9 (6 calls) and 1.17 s at the 0.5 near bar (17). `negatives.tsv`'s (lines
   the lamp held, near hearings, a cough, the room) are negatives at every
   step; `unsure.tsv`'s are left out. People's calls are held out in the same
-  folds as voices, as `people 0` to `people 2`.
+  folds as voices, by the hour of their hearing, so a missed call and its
+  second try stay on one side. `--window-sources person` keeps the live
+  test's played voices (`bench`) out.
+  - **A window's own WAV is too short to teach a call.** It holds 1.5 s
+    before the hearing, and the model's first score comes 2.03 s into any
+    sound, after a call's own steps (0.35 s to 1.6 s after it began).
+    `--window-parts STARTS.tsv…` takes each window's sound from the room's
+    parts kept whole (#12302), `--window-pre` (3 s) before its hearing, when
+    a part holds it. For windows no part holds (21 Dec's), `--window-pad`
+    puts the window's own start, mirrored, in front of it to the same lead.
+    It's the room's own sound, but made up, so it's off unless asked for.
 - `--office STARTS.tsv…` (`wake_windows.py`'s room sound kept whole): every
   step a negative, except 10 s around each positive or unsure window's
-  hearing, which is cut out; pieces under 30 s are dropped.
-  `--office-most-min M` takes at most M minutes, in the parts' order. Give it
-  only the parts the wake gate won't score (`wake_gate.py --office`), since
-  what a model trained on is no measure of its false wakes.
+  hearing and every stretch of `--office-exclusions EX.json…`
+  (`wake_exclude.py --json`: every hearing at 0.5 or over and every line the
+  voice knew as a call), which are cut out, as the wake gate cuts them. A
+  call that scored under 0.5 has no window, so only the exclusions cut it.
+  Pieces under 30 s are dropped. `--office-most-min M` takes at most M
+  minutes, in the parts' order. Give it only the parts the wake gate won't
+  score (`wake_gate.py --office`), since what a model trained on is no
+  measure of its false wakes.
 - `--hidden 64,64`: the hidden layers, as before by default; a larger one
   (`128,128`, `256,128,64`) for the room's sound, which hear-m2's NO-GO on
   candidate 2 asked for (21 Dec). The lamp's cost is the front end's: a
