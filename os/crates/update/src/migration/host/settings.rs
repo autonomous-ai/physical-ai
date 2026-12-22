@@ -50,6 +50,11 @@ pub(super) struct Settings {
     // slide itself (#11461). Its dev drop-in is parked with the others.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     dev_privacy: Option<String>,
+    // An early HAT v2 lamp with no hardware profile is given HAT v2's at
+    // the switch, as its own-way lamps have it, and a return takes it
+    // away again unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    kit_profile: bool,
     // Lamp body v2 exactly as the hardware kit put it on (body_v2.rs): its
     // drop-in is set aside with the others on lamp-body (`retired`), and the
     // lamp's own lamp.env is given the kit's stand and `--body v2` once the
@@ -523,6 +528,11 @@ impl Settings {
         if retired.contains_key(crate::hatv2_buttons::KIT_DROP_IN) && !early {
             return Err(format!("{BAD} {}", crate::hatv2_buttons::KIT_DROP_IN));
         }
+        // A profile the lamp has, whatever it says, is the lamp's own.
+        let kit_profile = early
+            && bytes(root, crate::image::PROFILE)
+                .map_err(|why| format!("{why} {}", crate::image::PROFILE))?
+                .is_none();
         for kept in [backup(body_v2::DROP_IN), backup(body_v2::NEW_ENV)] {
             if bytes(root, &kept)
                 .map_err(|why| format!("{why} {kept}"))?
@@ -549,6 +559,7 @@ impl Settings {
             own_controls,
             stand_in,
             dev_privacy,
+            kit_profile,
             kit_body,
         };
         for dir in parents(this.files()?) {
@@ -572,6 +583,12 @@ impl Settings {
         }
         if self.kit_off {
             files.insert(pai_msgs::kit::FLAG.into(), pai_msgs::kit::OFF.into());
+        }
+        if self.kit_profile {
+            files.insert(
+                crate::image::PROFILE.into(),
+                crate::hatv2_buttons::PROFILE_TEXT.into(),
+            );
         }
         Ok(files)
     }
@@ -1229,13 +1246,17 @@ mod tests {
         let unknown = "[Service]\nExecStart=/usr/local/bin/my-privacy\n";
         // Both kits on one lamp: the reset stand-in beside the early kit.
         let kit_stand_in = fs::read_to_string("tests/fixtures/lamp-hatv2-reset.service").unwrap();
-        // (drop-in, unit at the reader's path, the stand-in, whether it moves)
-        for (case, dropped, reader, stand_in, moves) in [
-            ("kit, no reader", drop_in.to_owned(), None, None, true),
+        // A profile the lamp already has is its own.
+        let own_profile = "pro\n";
+        // (drop-in, unit at the reader's path, the stand-in, the lamp's
+        // profile, whether it moves)
+        for (case, dropped, reader, stand_in, profile, moves) in [
+            ("kit, no reader", drop_in.to_owned(), None, None, None, true),
             (
                 "kit and its reader",
                 drop_in.to_owned(),
                 Some(v2::TEST_DEV_PRIVACY),
+                None,
                 None,
                 true,
             ),
@@ -1244,6 +1265,15 @@ mod tests {
                 drop_in.to_owned(),
                 Some(v2::TEST_DEV_PRIVACY),
                 Some(kit_stand_in.as_str()),
+                None,
+                true,
+            ),
+            (
+                "kit, a profile of the lamp's own",
+                drop_in.to_owned(),
+                None,
+                None,
+                Some(own_profile),
                 true,
             ),
             (
@@ -1251,11 +1281,13 @@ mod tests {
                 drop_in.to_owned(),
                 Some(unknown),
                 None,
+                None,
                 false,
             ),
             (
                 "a changed drop-in",
                 format!("{drop_in}# mine\n"),
+                None,
                 None,
                 None,
                 false,
@@ -1280,6 +1312,9 @@ mod tests {
             }
             if let Some(unit) = stand_in {
                 put(v2::STAND_IN_PATH, unit.as_bytes());
+            }
+            if let Some(text) = profile {
+                put(crate::image::PROFILE, text.as_bytes());
             }
             assert_eq!(host::moves_early_lamp(&root).unwrap(), moves, "{case}");
             if !moves {
@@ -1316,6 +1351,12 @@ mod tests {
             assert!(!at(v2::KIT_DROP_IN).exists(), "{case}");
             assert!(!at(v2::DEV_PRIVACY_PATH).exists(), "{case}");
             assert!(!at(v2::STAND_IN_PATH).exists(), "{case}");
+            // HAT v2's profile where the lamp had none; its own kept.
+            assert_eq!(
+                fs::read_to_string(at(crate::image::PROFILE)).unwrap(),
+                profile.unwrap_or(v2::PROFILE_TEXT),
+                "{case}"
+            );
             // A return gives both back byte for byte, and the lamp's old
             // pins were never touched.
             baseline.restore(&root, &build).unwrap();
@@ -1332,6 +1373,14 @@ mod tests {
             assert_eq!(
                 fs::read_to_string(at(v2::STAND_IN_PATH)).ok().as_deref(),
                 stand_in,
+                "{case}"
+            );
+            // A profile the switch gave is taken away; the lamp's own stays.
+            assert_eq!(
+                fs::read_to_string(at(crate::image::PROFILE))
+                    .ok()
+                    .as_deref(),
+                profile,
                 "{case}"
             );
             for name in [v2::KIT_DROP_IN, v2::DEV_PRIVACY_PATH, v2::STAND_IN_PATH] {

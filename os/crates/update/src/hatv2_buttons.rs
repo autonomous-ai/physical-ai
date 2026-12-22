@@ -56,6 +56,12 @@ const DEV_PRIVACY_SHA256: [&str; 0] = [];
 pub(crate) const TEST_DEV_PRIVACY: &str = "[Unit]\nDescription=a test's stand-in for the kit's privacy reader\n\
     [Service]\nExecStart=/bin/true\n";
 
+/// The hardware profile every HAT v2 lamp set up lampOS's own way carries
+/// (`crate::image::PROFILE`), so its image files are ReSpeaker's. The kit's
+/// dev setup never wrote one; an early lamp the switch moves is given it
+/// where it has none (#11461).
+pub const PROFILE_TEXT: &str = "pro-respeaker-lite\n";
+
 /// Whether `sha256` is the kit's privacy reader's unit.
 pub fn is_dev_privacy(sha256: &str) -> bool {
     #[cfg(test)]

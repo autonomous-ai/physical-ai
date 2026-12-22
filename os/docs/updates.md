@@ -5458,7 +5458,8 @@ its handoff", when:
   `pai-controls.service.d`, or in `lamp-controls.service.d` but not as the
   kit wrote it.
 
-That dev drop-in is on the seven early HAT v2 lamps. It copies the kit's
+That dev drop-in is on the HAT v2 lamps the factory kit set up its first
+way (9–11 Dec), whatever their names. It copies the kit's
 pins over Controls' at each start and has the old Controls read the slide
 from the kit's reader, `lamp-dev-privacy.service`. Such a lamp passes when
 the drop-in in `lamp-controls.service.d` is the kit's bytes (SHA-256
@@ -5468,9 +5469,13 @@ together). The switch then parks the drop-in with the old units' other
 drop-ins, stops the reader and sets its unit aside by digest, as it does the
 stand-in, and carries the lamp's
 pins with v2's slide section and `button_chip` (BT_2 the primary, BT_3 the
-reset), so the renamed Controls reads both itself. A return puts the
-drop-in and the reader back byte for byte and starts the reader; the
-lamp's old pins were never changed. Until the kit's reader is recorded
+reset), so the renamed Controls reads both itself. The kit's pins hold v1's
+slide section, so they are never carried as they are. A lamp with no
+`/etc/autonomous/hardware-profile` is given `pro-respeaker-lite`, as every
+HAT v2 lamp set up lampOS's own way has, so the new OS writes ReSpeaker's
+image files; a profile the lamp has is its own. A return puts the drop-in
+and the reader back byte for byte and starts the reader, and takes away a
+profile the switch gave, unchanged; the lamp's old pins were never changed. Until the kit's reader is recorded
 (`hatv2_buttons::DEV_PRIVACY_SHA256`), a lamp with any unit at its path is
 still refused.
 

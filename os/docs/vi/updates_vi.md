@@ -905,7 +905,8 @@ present; rename held for its handoff", khi:
   `pai-controls.service.d`, hoặc trong `lamp-controls.service.d` nhưng không
   đúng như bộ công cụ đã ghi.
 
-Drop-in dev đó nằm trên bảy máy HAT v2 đời đầu. Mỗi lần khởi động, nó chép
+Drop-in dev đó nằm trên các máy HAT v2 mà bộ công cụ nhà máy thiết lập theo
+cách đầu tiên (9–11/12), dù máy tên gì. Mỗi lần khởi động, nó chép
 pin của bộ công cụ đè lên pin của Controls và bắt Controls cũ đọc công tắc
 trượt qua trình đọc của bộ công cụ, `lamp-dev-privacy.service`. Máy như vậy
 được qua khi drop-in trong `lamp-controls.service.d` đúng từng byte của bộ
@@ -916,8 +917,13 @@ drop-in khác của unit cũ, dừng trình đọc và đặt unit của nó san
 digest, như với dịch vụ thay thế,
 rồi mang pin của máy theo, có thêm phần công tắc trượt của v2 và
 `button_chip` (BT_2 là nút chính, BT_3 là nút reset), để Controls mới tự đọc
-cả hai. Khi quay lại, drop-in và trình đọc được trả về đúng từng byte và
-trình đọc được khởi động lại; pin cũ của máy không hề bị đổi. Chừng nào
+cả hai. Pin của bộ công cụ mang phần công tắc trượt của v1, nên không bao giờ
+được mang theo nguyên trạng. Máy chưa có `/etc/autonomous/hardware-profile`
+được ghi `pro-respeaker-lite`, như mọi máy HAT v2 thiết lập theo cách riêng
+của lampOS, để OS mới ghi các tệp image của ReSpeaker; profile máy đã có là
+của máy. Khi quay lại, drop-in và trình đọc được trả về đúng từng byte và
+trình đọc được khởi động lại, profile do lần chuyển ghi được gỡ đi nếu chưa
+bị đổi; pin cũ của máy không hề bị đổi. Chừng nào
 trình đọc của bộ công cụ chưa được ghi nhận
 (`hatv2_buttons::DEV_PRIVACY_SHA256`), máy có bất kỳ unit nào ở đường dẫn
 đó vẫn bị từ chối.
