@@ -189,7 +189,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `voice/level` is the nineteenth (contract 0.23): how loud the person is,
 /// drawn from their microphone, for the ring of light alone. `thought/step`
 /// is the twentieth (contract 0.33): the stream's steps, in words, for the
-/// choice and the call alone.
+/// readers its row names alone.
 pub const NEVER_READ: [&str; 20] = [
     "tasks/step",
     "voice/decision",

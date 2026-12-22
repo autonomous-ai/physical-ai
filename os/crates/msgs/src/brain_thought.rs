@@ -100,6 +100,11 @@ pub struct StepAction {
     pub kind: ActionKind,
     /// What: a name, or short text, as [`ActionKind`] says for each kind.
     pub what: String,
+    /// For a [`ActionKind::Talk`] only: the line it answers (`hearing/line`'s
+    /// `line`). Such a talk goes only once `pai-call` says that line was for
+    /// the lamp; a talk with none is the lamp's own, answering nobody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<String>,
     /// The action's settings, by short code: what its actor's ask takes
     /// (a light's `colour` and `level`, a skill's arguments).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -109,6 +114,12 @@ pub struct StepAction {
 impl StepAction {
     pub fn check(&self) -> Result<(), Invalid> {
         check_text("what", &self.what, ThoughtStep::TEXT_MOST, false)?;
+        if let Some(line) = &self.answers {
+            if self.kind != ActionKind::Talk {
+                return invalid("only a talk answers a line".into());
+            }
+            check_id("answers", line)?;
+        }
         if self.args.len() > ThoughtStep::ARGS_MOST {
             return invalid(format!(
                 "{} args: at most {}",
