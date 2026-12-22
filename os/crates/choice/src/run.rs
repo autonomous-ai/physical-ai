@@ -288,10 +288,18 @@ pub fn run_on(
         }
         while let Ok(Some(message)) = outcomes.recv(Duration::ZERO) {
             if let Ok(outcome) = serde_json::from_slice::<RobotOutcome>(&message.payload) {
-                let passed = steps.outcome(&outcome.ask, &outcome.outcome);
+                // The contract's four (`pai_msgs::Went`); one not known is
+                // taken as done, as before it was read.
+                let went = match outcome.outcome.as_str() {
+                    "dropped" => pai_msgs::Went::Dropped,
+                    "failed" => pai_msgs::Went::Failed,
+                    "cut" => pai_msgs::Went::Cut,
+                    _ => pai_msgs::Went::Did,
+                };
+                let passed = steps.outcome(&outcome.ask, &went);
                 if passed > 0 {
                     note(format!(
-                        "thought/step {}: the move went {:?}, the {passed} after it passed over",
+                        "thought/step {}: the move went {}, the {passed} after it passed over",
                         outcome.ask, outcome.outcome
                     ));
                 }

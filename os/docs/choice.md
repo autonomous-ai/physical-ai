@@ -66,7 +66,7 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   that ended `did` lets the next go: one `cut` (a person's stop), `dropped`
   (its holder refused it) or `failed` passes over what waits after it, so
   the lamp never carries on with its plan after being told to stop
-  (`the move went Cut, the 2 after it passed over` in the journal). A person's kept
+  (`the move went cut, the 2 after it passed over` in the journal). A person's kept
   rules hold no move (they hold only what speaks on its own).
   A newer step with moves of its own replaces what still waits; a move from
   another step while the head moves is still passed over (`busy`).
