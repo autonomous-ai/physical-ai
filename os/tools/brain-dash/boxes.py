@@ -18,6 +18,7 @@ PLACED = {
     "S": ["pai-name", "pai-call", "pai-posture", "pai-eyes", "pai-ears", "pai-controls", "pai-air"],
     "A": ["pai-attention", "pai-mood", "pai-expression", "pai-gate"],
     "C": ["pai-policy"],
+    "M": ["pai-thought"],
 }
 # (program, the topics or asks of it that belong to another box, that box): the first match wins.
 SPLIT = [
