@@ -5566,6 +5566,7 @@ fn rest_glances_watched(
             present: false,
             someone: None,
             quiet: false,
+            heard: false,
         },
         |glimpse| {
             let at = seen_at.get();
@@ -5644,6 +5645,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 present: false,
                 someone: None,
                 quiet: false,
+                heard: false,
             }
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals[0], glimpse.positions[0])),
