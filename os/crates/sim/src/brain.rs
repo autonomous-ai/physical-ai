@@ -417,6 +417,18 @@ fn words(list: &[&str]) -> Vec<String> {
     list.iter().map(|word| (*word).to_owned()).collect()
 }
 
+/// How long after the lamp's own words a line with no name is still for the lamp: the conversation's window, as the voice's
+/// rule keeps it (`voice/src/second_provider/name_rule.rs`, `STEPS_KEPT_US`; the PM's 23:48 on #11876: its name, a tap, and the
+/// 20 s after its own words).
+pub const WINDOW_AFTER_WORDS_US: u64 = 20_000_000;
+
+/// Whether a heard line is for the lamp, as the product answers lines: it calls the lamp by name, or it comes inside the window
+/// after the lamp's own words. Any other line is heard (`hearing/line`, `voice/heard`) and answered by nobody.
+pub fn for_the_lamp(words: &str, now_us: u64, words_ended_us: Option<u64>) -> bool {
+    crate::scene::calls_the_lamp(words)
+        || words_ended_us.is_some_and(|ended| now_us.saturating_sub(ended) <= WINDOW_AFTER_WORDS_US)
+}
+
 /// The stand-in voice's hand-over, for a lamp with no voice key: each finished line heard on `voice/heard` (`pai-sim hear TEXT
 /// DIR`, the page's phrase, a scene's `say` when `bus` is on the scene's clock) goes to the mind as the real voice sends it, and the
 /// mind's answer is said on the lamp's say socket, which the stand-in voice speaks. As the real voice does around a reply, the
@@ -432,6 +444,8 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     said.stamp_monotonic_clock();
     lines.stamp_monotonic_clock();
     let mut request: u64 = 0;
+    // When the lamp's own words last ended, on the topics' clock: a line inside the window after them is for the lamp.
+    let mut words_ended_us: Option<u64> = None;
     loop {
         let Some(message) = heard.recv(Duration::from_secs(1))? else {
             continue;
@@ -440,6 +454,12 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             continue;
         };
         if !line.finished || line.text.trim().is_empty() {
+            continue;
+        }
+        if !for_the_lamp(line.text.trim(), bus.now().monotonic_us, words_ended_us) {
+            eprintln!(
+                "pai-sim: a line heard, not for the lamp (no name, outside the window): not handed to the mind"
+            );
             continue;
         }
         let asked = Instant::now();
@@ -479,6 +499,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 };
                 let _ = lines
                     .publish_json(bus.now().monotonic_us, &reply_line(words, request, !spoken));
+                words_ended_us = Some(bus.now().monotonic_us);
             }
             Err(error) => eprintln!(
                 "pai-sim: the mind did not answer ({error}){}",
@@ -658,6 +679,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_line_with_no_name_goes_to_the_mind_only_inside_the_window_after_the_lamps_words() {
+        assert!(for_the_lamp("Hey Lamp, what time is it?", 5_000_000, None));
+        assert!(!for_the_lamp("where did I put that file", 5_000_000, None));
+        assert!(for_the_lamp("and green tea?", 30_000_000, Some(15_000_000)));
+        assert!(!for_the_lamp(
+            "and green tea?",
+            40_000_001,
+            Some(20_000_000)
+        ));
     }
 
     #[test]
