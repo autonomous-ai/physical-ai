@@ -3704,13 +3704,13 @@ fn a_line_over_the_story(h: &mut Harness, blocks: usize) -> bool {
 /// What the speech-to-text writes of everything heard over the lamp, as the
 /// kept answer's stop listener hears it (`heard-always`): `said`, once it
 /// is asked for at a pause after speech. How many blocks it was sent.
-struct KeptEars {
+struct KeptAnswerEars {
     said: &'static str,
     flushed: bool,
     heard: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
-impl crate::stop_words::Ears for KeptEars {
+impl crate::stop_words::Ears for KeptAnswerEars {
     fn ready(&mut self) {}
     fn hear(&mut self, _: u64, _: &[i16]) {
         self.heard
@@ -3735,7 +3735,7 @@ impl crate::stop_words::Ears for KeptEars {
 /// speech-to-text.
 fn said_over_a_kept_answer(said: &'static str, after_us: u64) -> (Option<u64>, usize) {
     let heard = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let mut words = crate::stop_words::StopWords::always(Box::new(KeptEars {
+    let mut words = crate::stop_words::StopWords::always(Box::new(KeptAnswerEars {
         said,
         flushed: false,
         heard: std::sync::Arc::clone(&heard),
