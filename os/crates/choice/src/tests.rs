@@ -175,6 +175,29 @@ fn expired_is_dropped_and_a_hold_or_no_world_waits() {
     );
 }
 
+/// Contract 0.35: the world says facts and no `open`. A person's pause, a
+/// face lost for a moment and an arrival are still told apart.
+#[test]
+fn the_opening_is_the_choices_own_reading_of_the_worlds_facts() {
+    let world = |in_view: u8, facts: Value| {
+        let mut world = json!({"people_in_view": in_view, "someone_talking": false,
+            "talking_to": "unknown", "conversation_open": false, "at_ms": 60_000});
+        let facts = facts.as_object().unwrap().clone();
+        world.as_object_mut().unwrap().extend(facts);
+        Opening::from_world(&world).open
+    };
+    let pausing = json!({"turn": {"state": "pausing", "since_us": 59_000_000},
+        "conversation_open": true});
+    assert_eq!(world(1, pausing), Some(Open::Paused));
+    // The face is lost, and the held presence still says someone.
+    let here = |someone: bool, since_s: u64| json!({"here": {"someone": someone, "since_us": since_s * 1_000_000}});
+    assert_eq!(world(0, here(true, 5)), Some(Open::Settled));
+    assert_eq!(world(0, here(false, 55)), Some(Open::Away));
+    assert_eq!(world(1, here(true, 50)), Some(Open::Arrived));
+    assert_eq!(world(1, here(true, 49)), Some(Open::Settled));
+    assert_eq!(Opening::from_world(&json!({})).open, None);
+}
+
 #[test]
 fn the_opening_is_read_from_the_grown_world_view_or_from_todays_fields() {
     let grown = json!({"open": "paused", "hold": []});

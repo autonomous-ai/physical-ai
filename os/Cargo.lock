@@ -3932,6 +3932,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-thought"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-mind",
+ "pai-model-standin",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "pai-turn-end"
 version = "0.1.0"
 dependencies = [
