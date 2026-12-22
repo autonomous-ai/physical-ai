@@ -8,8 +8,12 @@
 # Usage: barm-steps.sh on DIR   (DIR holds the @COUNT@ binaries from the artifact)
 #        barm-steps.sh back
 #        barm-steps.sh check
+#        barm-steps.sh previous [SCRIPT DIR]   (one step back to the B before this one, never to A)
 set -eu
 BIN=/opt/pai-brain-trial/bin
+# Which B is on, and the one before it: each `on` keeps its script and its DIR here, outside /run, so
+# `previous` can put the one before back in one step.
+RUNS=/opt/pai-brain-trial/runs
 A=/opt/pai   # A's parts, each in A/<part>/current/
 U=/run/systemd/system
 SWAP="@SWAP@"   # A's, run from B's binaries while B is on
@@ -69,6 +73,17 @@ strangers() {   # those of them this script's lists don't name
   for b in $(on_lamp_added); do among "$b" "$NEW" || echo "$b"; done
   # An earlier script kept the voice's own lines in a file of this name.
   for b in $(on_lamp_held); do among "$b" "$SWAP $STOP pai-voice" || echo "$b"; done
+}
+# This script and the DIR it was given, kept as the B that is on; the one kept before moves to previous.
+# The script is copied first: the previous B's own `on` runs from the record it then moves.
+record_current() {
+  me=$(cd "$(dirname "$0")" && pwd)/$(basename "$0"); dir=$(cd "$1" && pwd)
+  keep=$(mktemp); cp "$me" "$keep"
+  install -d -m 0755 "$RUNS"
+  if [ -f "$RUNS/current/barm-steps.sh" ] && ! cmp -s "$RUNS/current/barm-steps.sh" "$keep"; then
+    rm -rf "$RUNS/previous"; mv "$RUNS/current" "$RUNS/previous"
+  fi
+  install -d -m 0755 "$RUNS/current"; mv "$keep" "$RUNS/current/barm-steps.sh"; echo "$dir" > "$RUNS/current/dir"
 }
 case "${1:-}" in
 on)
@@ -131,6 +146,7 @@ SUMS
   # restart, not start: on a second `on` the running units take the new binaries too.
   systemctl restart $NEW
   swapped pai-voice || systemctl restart pai-voice
+  record_current "$SRC"
   echo "B is on: post PLAYING on the lamp's issue"
   ;;
 back)
@@ -164,6 +180,21 @@ back)
   # The bench scores the next round as A on this exit code.
   [ -z "$down" ] || { echo "A is not fully back: did not start:$down" >&2; exit 1; }
   echo "A is back: post QUIET on the lamp's issue"
+  ;;
+previous)
+  # One step back to the B before this one, never to A (the PM's 05:58 on #12464): this B off, then that
+  # B's own `on` with its DIR, so its own sums, units and drop-ins are the ones put on. From the record
+  # each `on` keeps, or named (`previous SCRIPT DIR`) for a script from before the record was kept.
+  if [ $# -ge 3 ]; then prev=$2; pdir=$3
+  else prev=$RUNS/previous/barm-steps.sh; pdir=$(cat "$RUNS/previous/dir" 2>/dev/null || true); fi
+  if [ ! -f "$prev" ] || [ ! -d "$pdir" ]; then
+    echo "no previous B to go back to (script ${prev:-none}, DIR ${pdir:-none}): nothing changed" >&2; exit 1
+  fi
+  keep=$(mktemp); cp "$prev" "$keep"
+  # A starting again in between is no failure here: the previous B takes its programs over at once.
+  sh "$0" back || echo "this B is off, but A did not fully start again; going on to the previous B" >&2
+  if sh "$keep" on "$pdir"; then rm -f "$keep"; echo "the previous B is on: post PLAYING on the lamp's issue"
+  else rc=$?; rm -f "$keep"; echo "the previous B did not come on: run its check, or its back for A" >&2; exit $rc; fi
   ;;
 check)
   # Exits 1 unless each of B's programs is active and running from $BIN, none in STOP runs, and the voice
@@ -208,5 +239,5 @@ check)
   else echo "mute: $(mute_now) (B's start noted none)"; fi
   [ $bad = 0 ] && echo "B is on: all from $BIN" || exit 1
   ;;
-*) echo "usage: $0 on DIR | back | check" >&2; exit 2;;
+*) echo "usage: $0 on DIR | back | check | previous [SCRIPT DIR]" >&2; exit 2;;
 esac

@@ -955,6 +955,18 @@ const CALLED_FOR: Duration = Duration::from_secs(2);
 /// pose by then, and the glance takes its rest from there.
 const GLANCE_AFTER_TALK: Duration = Duration::from_millis(2_500);
 const CALLED_EVERY: Duration = Duration::from_secs(10);
+/// Under `Limits::look_at_name`: a line the voice opens from rest is taken
+/// as a call too, when the name's own hearing (`name/heard`) missed it, as
+/// long as the lamp hasn't spoken for this long (the conversation's window
+/// after its words): someone who speaks up to it with nobody in view gets
+/// the same one glance, and a follow-up in a conversation doesn't (the
+/// morning check, 23 Dec: `pai-name` scored 11 of 12 played names under its
+/// bar, and the lamp heard each line but never turned to one).
+const OPENED_AFTER: Duration = Duration::from_secs(20);
+/// A line opened from rest is one from sound when a person's line was heard
+/// (`Asked::heard`) this soon before: the voice that transcribes a line
+/// only once it is called goes to thinking after the line has ended.
+const HEARD_WITHIN: Duration = Duration::from_secs(3);
 /// After a move it was asked for begins (a look, a gesture asked for: not
 /// the voice's small fills, a nod among them), no rest glance for this long: the lamp holds where it was
 /// asked to look, and doesn't wander off from it at once. The main test
@@ -1004,6 +1016,11 @@ pub struct Asked {
     /// The lamp's name was heard since the last step (`name/heard`), and
     /// was fresh when it came. Taken only under `Limits::look_at_name`.
     pub called: bool,
+    /// A person's line was heard since the last step (`hearing/turn`, said
+    /// every 100 ms while one is open): what tells a line opened from sound
+    /// from the lamp's own written line (`OPENED_AFTER`). Taken only under
+    /// `Limits::look_at_name`.
+    pub heard: bool,
     /// Stillness is asked: Expression holds the lamp still for someone
     /// working under it, or the lamp is paused. No shift at rest.
     pub still: bool,
@@ -1146,6 +1163,7 @@ impl Asked {
         present: false,
         someone: None,
         quiet: false,
+        heard: false,
     };
 
     /// What a lamp a hand put to sleep is asked (#1362): as paused, it sees
@@ -1180,6 +1198,7 @@ impl Asked {
         present: false,
         someone: None,
         quiet: false,
+        heard: false,
     };
 }
 
@@ -5895,6 +5914,7 @@ pub(crate) fn run_looking(
         present: false,
         someone: None,
         quiet: false,
+        heard: false,
     };
     run_alive(
         io, runtime, limits, home, standing, looking, news, asked, watch,
@@ -7703,6 +7723,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut heard: Option<(Mood, u8, Duration)> = None;
     // Under `Limits::look_at_name`: when the last call was taken.
     let mut called_at: Option<Duration> = None;
+    // When the voice last said it speaks, when a person's line was last
+    // heard, and whether the body has itself read the voice at rest
+    // (`OPENED_AFTER`).
+    let mut spoke_at: Option<Duration> = None;
+    let mut heard_at: Option<Duration> = None;
+    let mut read_at_rest = false;
     // When a move it was asked for last began (`ASKED_MOVE_REST`).
     let mut asked_moved_at: Option<Duration> = None;
     // The last step's mood was a conversation's (listening, thinking or
@@ -8180,8 +8206,31 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // With nobody in view it also glances, once it stands: as long as
         // rising takes is added to the wait for it.
         let mut answered_name = false;
+        // A line opened from rest, out of any conversation, is spoken to it
+        // even when the name's hearing missed it (`OPENED_AFTER`).
+        // Listening, or straight to thinking when the voice transcribes a
+        // line only once it is called; the lamp's own talk goes from rest to
+        // speaking and is no line.
+        // Only a line heard from a person (`hearing/turn`), never the lamp's
+        // own written one, which the voice opens the same way; and only once
+        // the body has read the voice at rest itself, so a body started in
+        // the middle of someone's line doesn't take it as opened.
+        if asked_now.heard {
+            heard_at = Some(now);
+        }
+        let opened = matches!(mood, Mood::Listening | Mood::Thinking)
+            && mood_before == Mood::Resting
+            && read_at_rest
+            && heard_at.is_some_and(|at| now.saturating_sub(at) <= HEARD_WITHIN)
+            && spoke_at.is_none_or(|at| now.saturating_sub(at) >= OPENED_AFTER);
+        if mood == Mood::Speaking {
+            spoke_at = Some(now);
+        }
+        if matches!(heard, Some((Mood::Resting, _, at)) if now.saturating_sub(at) < MOOD_STALE) {
+            read_at_rest = true;
+        }
         if limits.look_at_name
-            && asked_now.called
+            && (asked_now.called || opened)
             && leaving.is_none()
             && mood != Mood::Speaking
             && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)

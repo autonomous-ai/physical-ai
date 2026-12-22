@@ -195,6 +195,10 @@ none before them) and when it was done, all counted from when the line came. The
 ask is done, so a slow answer says whether the time went before the first ask, in the model, or in the
 acts between one ask's end and the next. An ask's time includes opening a connection when none is warm.
 
+A second journal line, `reads for <the line's id>`, says how long each read before the first ask took:
+the world view, the time, memory's recall, the settings and the stream's awareness. They run at once,
+so the slowest one is the wait. It holds times only, never what was read.
+
 ## The model
 
 The fast model the voice's second route asks, from the same settings file (`--second-config`, the

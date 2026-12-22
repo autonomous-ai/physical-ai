@@ -1989,7 +1989,11 @@ between them:
   body's still count is a step late and the rise's first step still reads
   the fold's stillness. Only within 10 s of the arrival (`gaze::OWED_US`: six sights, then a
   rise of up to 6 s); after that, once the arrival is ended (`quiet`,
-  `still`), or once presence says nobody is there, nothing is owed. An arrival still raises nothing by itself (test
+  `still`), or once presence says nobody is there, nothing is owed. An
+  arrival at a lamp already awake and moving is owed the same: a rise a tap
+  or a voice began, or a face taken up again after presence lost it for
+  3.5 s mid-rise (ten's two cases on #12434). Each arrival is judged once,
+  so the turn its restarted moment makes owes no other. An arrival still raises nothing by itself (test
   `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
@@ -2100,6 +2104,20 @@ log and no call is taken. On unless given `off` (the product passes
   It waits as long as rising takes; a face
   seen before or during it ends it, and the gaze has them. It takes the place
   of a shift at rest, never of another gesture.
+- **A line opened from rest is a call too** (`OPENED_AFTER`). When the
+  voice takes a line from rest (listening, or straight to thinking), a
+  person's line was heard on `hearing/turn` within the 3 s before
+  (`HEARD_WITHIN`), and the lamp hasn't spoken for 20 s, it is taken as a
+  call even if no `name/heard` came, so it gets the same one glance with nobody in view.
+  The morning check on 23 Dec showed why: `pai-name` scored 11 of 12
+  played "Hey Lamp"s under its bar, the voice heard each line by its words,
+  and the lamp never turned to one. A follow-up within 20 s of the lamp's
+  words is no call. Nor is the lamp's own line, written or spoken, though
+  the voice opens it the same way: no person's line is heard for it. A body
+  that starts in the middle of someone's line doesn't take it as opened: it
+  counts only once it has read the voice at rest itself. The same once in ten seconds holds, so a name heard as
+  well isn't a second glance (test
+  `a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance`).
 - It never searches: one glance, then it lets it go.
 - The body accepts a valid name signal up to 1.5 seconds old on its next
   20 ms control step. It does not wait for the voice service to start listening.

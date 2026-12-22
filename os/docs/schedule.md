@@ -1631,8 +1631,14 @@ besides the lamp not answering and the room quiet as for any reminder, or
 repeat (`Offer::again`: a line cut an attempt after some of its audio) waits
 for that pause too, on time or not, so it does not come back into the talk
 that cut it (#9784: scene D's water timer on Jade, 12 Dec, cut and back at
-the next 1 s quiet, cut again). One said on time waits for neither the first
-time and joins nothing. A line heard after a
+the next 1 s quiet, cut again). A reminder said on time waits the first time
+for the talk's first pause, no line said and no speech heard for
+`ON_TIME_PAUSE_US` (5 s, the news's own `LONG_PAUSE_US`), the same
+`TALK_PAUSE_WAIT_US` at most (the PM, #11876, 23 Dec 04:04: what it owes
+you is always said, but not over you); a timer on time rings at once, a
+bell set for that moment. One on time joins nothing. Test:
+`an_on_time_one_waits_for_the_first_pause_and_is_said_then`
+(`reminders/tests.rs`). A line heard after a
 reminder was said is the person's answer: the voice tells the consumer
 (`ToWorker::Noticed`), which tells Schedule (`noticed`, above) once every
 completed one is acknowledged. Tests:

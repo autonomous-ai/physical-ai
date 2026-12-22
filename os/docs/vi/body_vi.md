@@ -106,7 +106,16 @@ người vừa đến cú quay đầu đó (`gaze::OWED_US`): đèn vẫn đứn
 và khi đã đứng dậy xong và đứng yên thì 1,5 s quay đầu mới bắt đầu, khoảng
 0,5 s sau đèn quay về phía họ. Chỉ trong 10 s sau khi người đến; người rời
 đi, `quiet` hoặc `still` thì không còn nợ, và người đi ngang không làm đèn
-đứng dậy. Cú liếc khi được gọi mà không thấy ai
+đứng dậy. Người đến khi đèn đã thức và đang chuyển động (đang đứng dậy vì
+được chạm hay gọi, hoặc thấy lại mặt sau khi mất mặt giữa lúc đứng dậy)
+cũng được nợ như vậy. Một câu nói mà giọng nói mở ra từ lúc nghỉ (đang
+nghe, hoặc chuyển thẳng sang nghĩ) cũng được xem là một lần gọi khi có câu
+nói của người được nghe trên `hearing/turn` trong 3 s trước đó
+(`HEARD_WITHIN`) và đèn chưa nói gì trong 20 s (`OPENED_AFTER`), dù
+`name/heard` không đến: không thấy ai thì đèn cũng liếc một lần. Câu nói
+tiếp trong vòng 20 s sau lời của đèn, hay câu của chính đèn (không có câu
+nói của người), thì không; Body khởi động giữa câu của ai đó cũng không
+tính câu ấy. Cú liếc khi được gọi mà không thấy ai
 thay đổi nhẹ kích thước và nhịp mỗi lần (`vary::CALLS`), không lặp lại
 đúng lần trước.
 
