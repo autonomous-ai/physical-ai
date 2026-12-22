@@ -38,7 +38,8 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag. `pai-body` takes it for its
 /// `robot/outcome` alone: its door, claims, pose and joints stay on the host's clock. So does `pai-light`: every claim on a light
 /// stays on the host's. `pai-memory` (with `--full`) takes it for
-/// its watcher and `memory/ahead`: its store, its services and `memory/forgot` stay on the host's clock.
+/// its watcher and `memory/ahead`: its store, its services and `memory/forgot` stay on the host's clock. `pai-thought` takes it for
+/// its steps: it reads `world/events` and the world view on the scene's clock, so without it a scene's stream never stepped.
 pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
     "pai-posture",
