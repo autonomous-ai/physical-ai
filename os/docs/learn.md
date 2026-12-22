@@ -52,7 +52,9 @@ it thought beside what the person did.
 `learn/lessons` is kept: it is said at once on a change (a new lesson, or a
 lesson's note filled in) and every 10 s, and lasts 30 s. `seq` counts the changes
 from 0, which means nothing learned yet. It carries the model's words, so its
-one reader is `pai-thought`. `pai-choice` and `pai-mood` read `learn/notes`, as
+one reader is `pai-thought`. `pai-thought` takes it only from `pai-learn.service`
+(`LearnLessons::WRITERS`), and tells each new lesson once in its next moment
+([thought.md](thought.md#a-step)). `pai-choice` and `pai-mood` read `learn/notes`, as
 before.
 
 A step is taken only from `pai-thought.service`, which the kernel checks

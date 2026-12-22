@@ -5,8 +5,10 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::{
-    HearingLine, MoodState, Online, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+    HearingLine, LearnLessons, MoodState, Online, ThoughtStep, WorldEvent, WorldEventKind,
+    WorldState,
 };
+use pai_thought::lessons::Lessons;
 use pai_thought::route::{self, DEFAULT_MODEL};
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use serde_json::Value;
@@ -343,6 +345,16 @@ fn run(args: Args) -> Result<(), String> {
     };
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
+    // What the stream learned, from pai-learn alone (`LearnLessons::WRITERS`, checked by the
+    // kernel): its words go into the model's context.
+    let mut learned = bus
+        .subscribe_from(
+            LearnLessons::TOPIC,
+            SOURCE,
+            LearnLessons::TYPE,
+            LearnLessons::WRITERS,
+        )
+        .map_err(|error| format!("{}: {error}", LearnLessons::TOPIC))?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -374,6 +386,7 @@ fn run(args: Args) -> Result<(), String> {
             pai_mind::clock::wall_ms().unwrap_or_default(),
         );
         let mut stream = Stream::new(Arc::clone(&model), opening).marked(&run);
+        let mut lessons = Lessons::new();
         let mut alive_us: Option<u64> = None;
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
@@ -393,6 +406,14 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         fresh.events.push(event_told(&event));
                     }
+                }
+            }
+            // A lesson is the lamp's own news: told in the next moment, starting no step.
+            for message in take(&mut learned) {
+                if let Ok(kept) = message.parse::<LearnLessons>()
+                    && kept.check().is_ok()
+                {
+                    fresh.own.extend(lessons.news(&kept));
                 }
             }
             for (id, told) in take(&mut lines).iter().filter_map(line_told) {

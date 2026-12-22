@@ -57,6 +57,11 @@ moment, made of:
   mood, doing and the needs);
 - the `world/events` since the last whole step. The lamp's own `outcome` events (how its act went)
   are told too, but they never start or cut a step, so a step's own nod doesn't start the next one;
+- what it learned: each new lesson on `learn/lessons`, from `pai-learn` alone
+  (`LearnLessons::WRITERS`, `pai-learn.service` as `pai`), told once as the lamp's own news, such as
+  `learned (after say, cut; the person cut in): keep answers short`. When the person's answer to
+  that act comes after the lesson, it is told once more (`after say: the person cut in`). Like the
+  outcomes, a lesson never starts or cuts a step ([learn.md](learn.md#the-lessons));
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
   message.

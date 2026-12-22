@@ -551,6 +551,10 @@ impl LearnLessons {
     pub const MOST: usize = 8;
     /// The most characters of one learning answer.
     pub const LEARNED_MOST: usize = 200;
+    /// The one unit a reader takes it from: `pai-learn.service`, as `pai`
+    /// (`pai_bus::Bus::subscribe_from`): a lesson goes into the model's
+    /// context, so nobody else may write one.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-learn.service", "pai")];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
