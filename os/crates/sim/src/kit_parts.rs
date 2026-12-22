@@ -329,6 +329,10 @@ pub fn parts(
     if !cfg!(target_os = "linux") {
         schedule.push("--trust-clock".to_owned());
     }
+    // On a scene's clock its topics follow the scene, as pai-skills' do, by the same pair (`--clock-file`,
+    // `--clock-boot-id`): every reader of `schedule/due` runs on that clock and passes over a value stamped on
+    // another boot, so a due reminder raised nothing. Its store, due times and `schedule/call` stay on the host's.
+    crate::brain::skills_on_scene_clock(&mut schedule, crate::brain::scene_clock(dir).as_deref());
     add(
         SCHEDULE_PROGRAM,
         "timers and reminders are",
@@ -446,6 +450,30 @@ mod tests {
         // `--controls` or a real voice already runs one.
         let (without, _) = parts(&dir, &dir.join("bus"), &dir, "boot", false).unwrap();
         assert_eq!(without.len(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// On a scene's clock the schedule's topics follow it (`schedule/due`, for the owed reminder), by the pair pai-skills
+    /// takes; on real time it is given none.
+    #[test]
+    fn the_schedule_s_topics_follow_a_scene_s_clock_when_the_lamp_has_one() {
+        let dir = folder("schedule-clock");
+        std::fs::write(dir.join("pai-schedule"), "#!/bin/sh\n").unwrap();
+        let schedule = |dir: &Path| {
+            let (all, _) = parts(dir, &dir.join("bus"), dir, "boot", false).unwrap();
+            all.into_iter()
+                .find(|part| part.name == "pai-schedule")
+                .unwrap()
+                .args
+        };
+        assert!(!schedule(&dir).iter().any(|arg| arg == "--clock-file"));
+        let clock = crate::scene::clock_path(&dir);
+        std::fs::write(&clock, "5000000 1797966000000\n").unwrap();
+        let args = schedule(&dir);
+        let at = args.iter().position(|arg| arg == "--clock-file").unwrap();
+        assert_eq!(args[at + 1], clock.display().to_string());
+        assert_eq!(args[at + 2], "--clock-boot-id");
+        assert_eq!(args[at + 3], crate::scene::BOOT_ID);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

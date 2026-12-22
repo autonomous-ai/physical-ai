@@ -26,8 +26,12 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 
 Khi bật bus, `body/move` nhận tên động tác, hoặc cả một động tác do skill tự
 soạn, song song với socket hiện có.
-Bảy tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
-`look_up`, `look_down` và `look_at_face`. Trên dịch vụ này, động tác nhìn được ưu tiên
+Tám tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face` và `lean` (hợp đồng 0.39). `lean` là một
+cái nghiêng nhẹ về phía người: vai và khuỷu tay vào đúng tư thế đèn nghiêng khi
+nói (`body::LEAN`, -45 và -60 đơn vị), vào trong 0,8 giây, giữ một giây rồi trở
+về trong một giây; đầu và đế giữ nguyên (`clips::LEAN`). Động tác này qua quy
+tắc chống đổ của V1 ở mọi mức, như các clip khác. Trên dịch vụ này, động tác nhìn được ưu tiên
 hơn bản ghi cùng tên. Khi nhìn theo hướng, đế xoay tối đa 60 đơn vị hoặc đầu ngẩng hay cúi
 tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầu trong tổng cộng
 1,2 giây ở tốc độ chuẩn. Động tác `look_up` theo yêu cầu tách biệt với
