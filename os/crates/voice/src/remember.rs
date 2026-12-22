@@ -11791,11 +11791,15 @@ fn hits_with_journal_told(
         return (None, HitsCount::default(), ToldIds::default());
     }
     let today = local_day(now_unix_ms, zone);
-    // The words heard as they are, no span: the memory ranks them (with
-    // `recall_v2` it leaves out its common words), and a day the model
-    // wants is its `recall`'s `days_ago` (#10529 group 4).
+    // The words heard past the lamp's call, no span: the memory ranks them
+    // (with `recall_v2` it leaves out its common words), and a day the model
+    // wants is its `recall`'s `days_ago` (#10529 group 4). Never the call
+    // itself (#10672): every line of the day opens "Hey Lamp", so its words
+    // and its capitalised "Hey" and "Lamp" (the memory's names) matched
+    // every one of them, and they filled the search.
     // Role aliases belong to the person's search, never the room's.
-    let mut search = json!({"op":"search","query":heard,"recall_v2":true,
+    let asked = crate::second_provider::past_the_name_heard_as(heard, false).unwrap_or(heard);
+    let mut search = json!({"op":"search","query":asked,"recall_v2":true,
         "limit":HITS_JOURNAL_ASKED,"max_bytes":HITS_JOURNAL_BYTES});
     // Always without the conversation going on (`not_ids`, with or
     // without stemmed recall): its own lines are the newest of
@@ -11840,12 +11844,10 @@ fn hits_with_journal_told(
     } else {
         // Their own search only: the room's is never fused (#9681).
         let mut own = hits_meaning_fields(for_person(search.clone(), person));
-        // the sentence meaning question: the line heard for the
-        // fused search's meaning question.
+        // the sentence meaning question: the line heard past the call, as
+        // the words asked, for the fused search's meaning question.
         if own["fused"] == true {
-            own["meaning_query"] = json!(
-                crate::second_provider::past_the_name_heard_as(heard, false).unwrap_or(heard)
-            );
+            own["meaning_query"] = json!(asked);
         }
         // Their search's size bound ([`HITS_PLACES_ASKED`]): theirs only
         // (the room's below asks `search` as it is).
@@ -37703,19 +37705,23 @@ mod tests {
 
     /// #10529 group 4 (#9633's word focus removed): a turn's told search
     /// asks the words heard as they are, with `recall_v2` and `alias`: no
-    /// call or recall word left out, no span read from a time phrase
-    /// ("yesterday"), and no "tomorrow" added to an ask about tonight. A day
-    /// is the model's to ask, with `recall`'s `days_ago`.
+    /// recall word left out, no span read from a time phrase ("yesterday"),
+    /// and no "tomorrow" added to an ask about tonight. A day is the model's
+    /// to ask, with `recall`'s `days_ago`. Only an opening call of the lamp
+    /// is not asked, as the meaning question leaves it out (#10672,
+    /// [`crate::second_provider::past_the_name_heard_as`]).
     #[test]
     fn the_told_search_asks_the_heard_words_with_no_span() {
         const NOW: u64 = 1_792_000_000_000;
-        for (name, heard) in [
+        for (name, heard, asked) in [
             (
                 "told-request-past",
                 "Hey Lamp, what did I say about the kayak yesterday?",
+                "what did I say about the kayak yesterday?",
             ),
             (
                 "told-request-today",
+                "what's on at the pottery class tonight?",
                 "what's on at the pottery class tonight?",
             ),
         ] {
@@ -37726,7 +37732,7 @@ mod tests {
             let _ = std::fs::remove_file(&socket);
             assert_eq!(
                 served.join().unwrap().remove(1),
-                json!({"op":"search","query":heard,"limit":HITS_PLACES_ASKED,
+                json!({"op":"search","query":asked,"limit":HITS_PLACES_ASKED,
                     "max_bytes":HITS_PLACES_BYTES,"recall_v2":true,"person":"p-1",
                     "stem":true,"alias":true,"follow_ms":FOLLOW_ANY_MS,"changes":true}),
                 "{heard}"
@@ -38704,6 +38710,100 @@ mod tests {
         ] {
             assert!(!secret_line(plain), "{plain}");
         }
+    }
+
+    /// #10672: the turn's told search asks the words past the lamp's call.
+    /// Every line of the day opens "Hey Lamp", so the call's words, and its
+    /// capitalised "Hey" and "Lamp" as the memory's names, matched each of
+    /// them: the search filled with today's lines that share nothing else
+    /// with the ask, and the agent's older news came among them. Against
+    /// the real store, with fused recall as the lamp runs it.
+    #[test]
+    fn the_told_search_asks_past_the_lamps_call() {
+        use pai_memory::{Server, days::Days, store};
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        let dir = std::env::temp_dir().join(format!("lamp-told-past-call-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut days = Days::open(
+            store::Options {
+                dir: dir.join("store"),
+                keep_days: 30,
+                local: store::LocalTime::Offset(0),
+            },
+            NOW,
+        )
+        .unwrap();
+        days.enable_recall_fused();
+        let mut append = |at: u64, heard: &str, said: &str| {
+            let line =
+                json!({"op":"append","person":"p-1","at_unix_ms":at,"heard":heard,"said":said});
+            let answer =
+                pai_memory::days_protocol::answer(&mut days, line.to_string().as_bytes(), NOW);
+            let answer: Value = serde_json::from_str(answer.line.trim()).unwrap();
+            answer["id"].as_u64().unwrap()
+        };
+        // The agent's news three days ago: a said-only line.
+        let news = append(NOW - 3 * DAY, "", "Hermes finished the bird feeder list.");
+        // Its next line, which a told line may bring along (`follow_ms`).
+        append(NOW - 3 * DAY + 60_000, "Thanks.", "You're welcome.");
+        // Today's lines: each opens with the call, and shares no other
+        // word with the ask.
+        let today: Vec<u64> = [
+            "the pasta",
+            "the tea",
+            "the oven",
+            "the laundry",
+            "the bread",
+            "the eggs",
+            "the rice",
+            "the plants",
+            "the nap",
+            "the call",
+            "the stretch",
+            "the soup",
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(n, what)| {
+            append(
+                NOW - 4 * 3_600_000 + n as u64 * 120_000,
+                &format!("Hey Lamp, set a timer for {what}."),
+                "Okay, the timer is set.",
+            )
+        })
+        .collect();
+        let socket = dir.join("m.sock");
+        let server = Server::bind(&socket).unwrap();
+        let stop = server.stopper();
+        let worker = std::thread::spawn(move || {
+            server.run(&mut days, &mut || NOW, &mut |_| {}).unwrap();
+        });
+        set_hits_told_for_test(true);
+        set_hits_meaning_for_test(true);
+        let (note, _, ids) = hits_with_journal_told(
+            &socket,
+            Some("p-1"),
+            "Hey Lamp, did Hermes finish the bird feeder list",
+            NOW,
+            None,
+            &[],
+            None,
+        );
+        set_hits_meaning_for_test(false);
+        set_hits_told_for_test(false);
+        stop.stop();
+        worker.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ids.journal.contains(&news), "{ids:?} {note:?}");
+        assert!(!today.iter().any(|id| ids.journal.contains(id)), "{ids:?}");
+        let (note, _) = note.unwrap();
+        assert!(
+            note.contains("Hermes finished the bird feeder list."),
+            "{note}"
+        );
+        assert!(!note.contains("timer"), "{note}");
     }
 
     /// #9390 F1, privacy against the real store: a told line forgotten is
