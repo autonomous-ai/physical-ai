@@ -888,11 +888,11 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     let mut out = bus
         .publisher_declared(THOUGHT_TOPIC, &step, "thought")
         .unwrap();
-    for aware in ["Nobody is here.", "Dee is back at the desk."] {
+    for aware in ["Nobody is here.", "Sam is back at the desk."] {
         out.publish_json(pai_bus::monotonic_us(), &step_aware(aware))
             .unwrap();
     }
-    assert_eq!(senses.aware().as_deref(), Some("Dee is back at the desk."));
+    assert_eq!(senses.aware().as_deref(), Some("Sam is back at the desk."));
     // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
     // said something.
     out.publish_json(pai_bus::monotonic_us(), &step_aware(""))
@@ -900,7 +900,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     let mut refused = step_aware("Someone else entirely.");
     refused["at_us"] = json!(0);
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
-    assert_eq!(senses.aware().as_deref(), Some("Dee is back at the desk."));
+    assert_eq!(senses.aware().as_deref(), Some("Sam is back at the desk."));
     // A step another unit writes is never read.
     as_thought.store(false, Ordering::Release);
     out.publish_json(
@@ -908,7 +908,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
         &step_aware("Forged by another unit."),
     )
     .unwrap();
-    assert_eq!(senses.aware().as_deref(), Some("Dee is back at the desk."));
+    assert_eq!(senses.aware().as_deref(), Some("Sam is back at the desk."));
     as_thought.store(true, Ordering::Release);
     // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
     // stamp is the clock's first microsecond, the oldest a step can say (0 is refused), so it is
@@ -1529,7 +1529,7 @@ impl Senses for Aware {
 
 #[tokio::test]
 async fn the_talker_is_told_what_the_stream_is_aware_of() {
-    for aware in [Some("Dee came in with a coffee and looked tired."), None] {
+    for aware in [Some("Sam came in with a coffee and looked tired."), None] {
         let model = Scripted::new(vec![Turn::says(&["Morning."])]);
         let mind = Mind::new(
             model.clone(),
@@ -1570,8 +1570,8 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
         serde_json::from_value(step_aware(aware)).unwrap()
     };
     assert_eq!(
-        awareness(&step("  Dee is back.  ")).as_deref(),
-        Some("Dee is back.")
+        awareness(&step("  Sam is back.  ")).as_deref(),
+        Some("Sam is back.")
     );
     assert_eq!(awareness(&step("  ")), None);
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
@@ -2225,6 +2225,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         told_acts: None,
         first: None,
         rounds: Vec::new(),
+        reads: None,
         started: std::time::Instant::now(),
         fresh: None,
         read_back: false,
@@ -2240,6 +2241,9 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         panic!("{:?}", answer.rounds);
     };
     let ms = Duration::from_millis;
+    // The reads run at once, before the first ask: none took longer than the ask waited.
+    let reads = answer.reads.expect("timed");
+    assert!(reads.iter().all(|took| *took <= first.asked), "{reads:?}");
     let words = first.came.unwrap();
     assert!(answer.first.unwrap() >= words);
     assert!(words - first.asked >= ms(150));
@@ -2262,6 +2266,23 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
          model 2: asked at 2010 ms, not begun, not done"
     );
     assert_eq!(told_rounds(&[]), "");
+    assert_eq!(
+        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(1)]),
+        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, stream 1 ms"
+    );
+}
+
+/// A slow memory is told as memory's time, not as another read's.
+#[tokio::test]
+async fn a_read_is_timed_by_itself() {
+    let slow = timed(async {
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        "kept"
+    });
+    let ((kept, slow), ((), quick)) = tokio::join!(slow, timed(async {}));
+    assert_eq!(kept, "kept");
+    assert!(slow >= Duration::from_millis(60));
+    assert!(quick < Duration::from_millis(50), "{quick:?}");
 }
 
 /// An act with nothing said is a whole answer on the chat door, with no words: not a 502 the
@@ -5360,7 +5381,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     let mind = Mind::new(
         model.clone(),
         Arc::new(Aware(Some(
-            "A courier left a box by the door; Dee just sat down.",
+            "A courier left a box by the door; Sam just sat down.",
         ))),
         kept.clone(),
         stage.clone(),

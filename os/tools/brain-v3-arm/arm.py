@@ -34,8 +34,10 @@ SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
+# pai-call is the one writer of call/verdict (contract 0.17): without it every talk the stream asks that
+# answers a line is held as not for the lamp (the PM's 05:05, item 2).
 NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn", "pai-light",
-       "pai-thought"]
+       "pai-thought", "pai-call"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
 # only pai-choice says `policy/decisions`.
 STOP = ["pai-policy"]
