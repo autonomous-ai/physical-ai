@@ -1158,7 +1158,6 @@ impl Asked {
         someone: None,
         quiet: false,
         heard: false,
-        heard: false,
     };
 
     /// What a lamp a hand put to sleep is asked (#1362): as paused, it sees
