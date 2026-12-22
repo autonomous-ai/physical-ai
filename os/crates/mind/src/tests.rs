@@ -2210,6 +2210,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         told_acts: None,
         first: None,
         rounds: Vec::new(),
+        reads: None,
         started: std::time::Instant::now(),
         fresh: None,
         read_back: false,
@@ -2225,6 +2226,9 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         panic!("{:?}", answer.rounds);
     };
     let ms = Duration::from_millis;
+    // The reads run at once, before the first ask: none took longer than the ask waited.
+    let reads = answer.reads.expect("timed");
+    assert!(reads.iter().all(|took| *took <= first.asked), "{reads:?}");
     let words = first.came.unwrap();
     assert!(answer.first.unwrap() >= words);
     assert!(words - first.asked >= ms(150));
@@ -2247,6 +2251,23 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
          model 2: asked at 2010 ms, not begun, not done"
     );
     assert_eq!(told_rounds(&[]), "");
+    assert_eq!(
+        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(1)]),
+        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, stream 1 ms"
+    );
+}
+
+/// A slow memory is told as memory's time, not as another read's.
+#[tokio::test]
+async fn a_read_is_timed_by_itself() {
+    let slow = timed(async {
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        "kept"
+    });
+    let ((kept, slow), ((), quick)) = tokio::join!(slow, timed(async {}));
+    assert_eq!(kept, "kept");
+    assert!(slow >= Duration::from_millis(60));
+    assert!(quick < Duration::from_millis(50), "{quick:?}");
 }
 
 /// An act with nothing said is a whole answer on the chat door, with no words: not a 502 the
