@@ -13385,10 +13385,14 @@ async fn spoken(
         // of room sound; pass 29's "look", 250 dropping 249, held with
         // words: Scholes's P2-a on #12151). Only a line the voice answers
         // replaces it, and a stop or a never mind lets it go. A line with no
-        // words that has words on the way, or words heard before its final,
-        // is answered from them, and lets it go too.
+        // words that has words on the way (begun over the lamp's voice: a
+        // person may be trying to cut in) lets it go too. Words heard before
+        // a final that came back empty, and thrown away there (#6840), are
+        // no answer: the line is not answered, and says it (the main test
+        // lamp, 22 Dec 02:06: request 611's answer dropped by request 612,
+        // its words on the way thrown away, and the journal said nothing).
         let says_kept = if empty {
-            heeded.is_none() && on_the_way.is_none() && line_words.is_none()
+            heeded.is_none() && on_the_way.is_none()
         } else {
             !says_stop(&text)
         };
@@ -13404,8 +13408,13 @@ async fn spoken(
                 ),
                 Err(_) => {}
             }
-        } else if let Ok(mut kept) = shared.kept_answer.lock() {
-            kept.take_if(|kept| kept.request() < request);
+        } else if let Ok(mut kept) = shared.kept_answer.lock()
+            && let Some(kept) = kept.take_if(|kept| kept.request() < request)
+        {
+            eprintln!(
+                "pai-voice second: request {request}: request {}'s kept answer from the agent is let go: this line said stop, or had words on the way",
+                kept.request()
+            );
         }
         // A held agent turn neither runs a local tool nor replays a
         // previous request. Replaying could perform the same action twice.

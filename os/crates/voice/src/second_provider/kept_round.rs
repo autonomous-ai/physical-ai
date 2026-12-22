@@ -441,7 +441,19 @@ pub(super) fn start_answer(
     };
     match shared.kept_answer.lock() {
         Ok(mut slot) => {
-            // The older one, dropped here, stops.
+            // The older one, dropped here, stops. One never heard is told
+            // in the journal: a newer line answered with its own words took
+            // its place (barge-in, as built; the main test lamp, 22 Dec
+            // 01:45: request 593's answer went so, and nothing said why).
+            if let Some(older) = slot
+                .as_ref()
+                .filter(|older| older.request < request && !older.sounded.load(Ordering::Acquire))
+            {
+                eprintln!(
+                    "pai-voice second: request {request}: request {}'s kept answer from the agent, none of it heard, is let go: this line is answered with its own",
+                    older.request
+                );
+            }
             *slot = Some(kept);
             let guard = Guard::OwnAnswer {
                 abort,
