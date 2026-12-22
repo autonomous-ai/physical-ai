@@ -233,6 +233,13 @@ impl Last {
 }
 
 /// What the stand-in shares between its connections.
+/// Where one answer's waits count from ([`Shared::since`]).
+struct Since {
+    /// The scene's clock and its time then, when the stand-in follows one.
+    scene: Option<(PathBuf, u64)>,
+    real: Instant,
+}
+
 struct Shared {
     script: Script,
     used: Mutex<Vec<bool>>,
@@ -272,20 +279,36 @@ impl Shared {
     /// time (a scene played fast moves it faster; one that has ended stops
     /// it). Otherwise `span` of real time.
     fn wait(&self, span: Duration) {
-        if span.is_zero() {
-            return;
+        self.until(&self.since(), span);
+    }
+
+    /// Now, as the waits of one answer count from it: on the scene's clock
+    /// when the stand-in follows one, and on the host's.
+    fn since(&self) -> Since {
+        Since {
+            scene: self
+                .clock()
+                .and_then(|path| scene_us(&path).map(|at| (path, at))),
+            real: Instant::now(),
         }
-        let start = self
-            .clock()
-            .and_then(|path| scene_us(&path).map(|at| (path, at)));
-        let Some((path, start)) = start else {
-            std::thread::sleep(span);
+    }
+
+    /// Until `at` after `since`: on the scene's clock when the stand-in
+    /// follows one, never later than `at` of real time after it; otherwise
+    /// `at` of real time after it. An answer's words each wait until their
+    /// own time from its start, not a span after the word before: a scene
+    /// clock moves a look at a time (`pai-sim`'s 200 ms), so a span shorter
+    /// than a look, chained, would wait a whole look for every word, and a
+    /// sentence's 30 ms between words would take seconds of the scene.
+    fn until(&self, since: &Since, at: Duration) {
+        let latest = since.real + at;
+        let Some((path, start)) = &since.scene else {
+            std::thread::sleep(latest.saturating_duration_since(Instant::now()));
             return;
         };
-        let goal = start.saturating_add(u64::try_from(span.as_micros()).unwrap_or(u64::MAX));
-        let latest = Instant::now() + span;
+        let goal = start.saturating_add(u64::try_from(at.as_micros()).unwrap_or(u64::MAX));
         loop {
-            if scene_us(&path).is_some_and(|now| now >= goal) {
+            if scene_us(path).is_some_and(|now| now >= goal) {
                 return;
             }
             let left = latest.saturating_duration_since(Instant::now());
@@ -618,12 +641,16 @@ fn reply(
         chunk(json!({}), Some(finish(turn))).to_string(),
     ));
     events.push((Duration::ZERO, "[DONE]".to_owned()));
+    // Each event at its own time from the answer's start (`Shared::until`).
+    let since = shared.since();
+    let mut at = Duration::ZERO;
     for (sent, (wait, data)) in events.into_iter().enumerate() {
         if turn.cut_after == Some(sent) {
             // Ends as a dropped connection does: no closing chunk.
             return stream.shutdown(std::net::Shutdown::Both);
         }
-        shared.wait(wait);
+        at += wait;
+        shared.until(&since, at);
         let event = format!("data: {data}\n\n");
         write!(stream, "{:x}\r\n{event}\r\n", event.len())?;
         stream.flush()?;

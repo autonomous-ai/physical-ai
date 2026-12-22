@@ -281,6 +281,9 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // setup's kept `setup/language` (#10709's A41); with no bus, English.
     if let Some(bus) = &bus {
         door = door.with_language_bus(bus.clone());
+        // A skill push kept for the manage helper, said on
+        // `skills/push_kept` (#10709).
+        door = door.with_push_bus(bus.clone());
     }
     let watch = Arc::new(Mutex::new(pai_control::watch::Watch::new()));
     let light: Option<Box<dyn parts::LightOut>> = match &bus {

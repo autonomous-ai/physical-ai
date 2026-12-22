@@ -1644,6 +1644,50 @@ before another's write never leaves the older value kept.
   (`the_folder_is_said_when_it_changed_and_only_then`), and the voice's
   `skill_words::tests::the_skills_folder_is_the_one_skills_folder_says`.
 
+### The skill push on the bus (`skills/push_kept`, #10709)
+
+Once `pai-control` has kept a push's `push/package.tar` and `push/push.json`
+in its state folder (control.md, "Skills pushed from a computer"), it says
+the push on the bus's kept `skills/push_kept` (`SkillPush`,
+[msgs.md](msgs.md)): the push folder's path (`/var/lib/pai-control/push`)
+and the package's SHA-256, and only then asks the manage helper
+`{"install_pushed": SHA256}`. The files stay on disk: the package may be
+signed and up to 1 MiB, and `push.json` holds the computer's grants, which
+only `pai-control` (root) writes.
+
+- **Writer.** `pai-control` with `--bus-root` (`push::say_kept`), once per
+  push kept. A say that fails refuses the push as a keep that fails does
+  ("the lamp could not keep the package"), its files removed, so the
+  helper is never asked with an older push said.
+- **Reader.** The manage helper reads the latest `skills/push_kept` for
+  each `install_pushed` (`package::push_said`, `PAI_BUS_ROOT` or the
+  lamp's bus). Said for its own `--push-dir`, a push of another SHA-256 is
+  refused before a file is read ("the push said on skills/push_kept is not
+  that SHA-256"). A value said for another folder is passed over, never
+  read.
+- **Not said** (a `pai-control` from before the topic, or none with no
+  `--bus-root`): the kept files alone say which push it is, as before.
+  A bus that can't be read, or a kept value that isn't a `SkillPush`, is
+  taken the same way, and the journal says `pai-skills: asked:
+  skills/push_kept not read, the kept files used: WHY`. That fallback is
+  not counted as on the bus.
+- **Not writer-checked.** A writer-checked subscriber never reads the kept
+  value, and the helper runs once per request, so the topic is read as any
+  kept value is. The check is a consistency signal, not a security gain:
+  it can only make a push refuse, and the SHA-256 is still hashed against
+  `package.tar`. Any writer on the bus can make pushes refuse. It is safe: the grants, the computer and the time still
+  come from `push.json`, the package's bytes are hashed again against the
+  SHA-256 asked, and a said path is never read. A forged value can only
+  make the helper refuse a push (another SHA-256 said for its folder),
+  never install another one.
+- Tests: `crates/skills/tests/it/pushed.rs`
+  (`the_push_said_on_the_bus_for_its_folder_is_the_one_installed`,
+  `the_manage_helper_reads_the_push_said_on_the_bus`),
+  `crates/control/tests/door.rs`
+  (`a_push_kept_for_the_helper_is_said_on_the_bus_first`), and
+  `crates/msgs/tests/it/skills.rs`
+  (`the_push_kept_is_a_kept_value_of_its_folder_and_sha256`).
+
 ### A skill asked for by its name runs in code (#6772)
 
 With `PAI_SKILL_NAMED=on` (off unless set to `on` exactly; passed to the
@@ -10555,7 +10599,9 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   `~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-4ace-live-1221-170416`): `asks` lists phrases that start it, so a skill with `asks`
   and no trigger does "when I say ..." and its phrase must be the person's
   own words ("study time" for "study hour" is not what was asked); a light
-  step's colour must be the one named, or a code for it, and no other
+  step's colour must be the one named ("the light" is the lamp, never part
+  of a colour's name: on Nova 22 Dec "flash the light blue" was read as
+  light blue and its make refused twice), or a code for it, and no other
   colour stands for a white, and a `# written "..."` note beside a colour
   is the name the maker wrote; a `room/presence` or
   `humans/faces/tracked` trigger runs when someone is at the desk ("when I

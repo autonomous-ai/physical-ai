@@ -6215,7 +6215,9 @@ bằng lời nói:
   `~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-4ace-live-1221-170416`): `asks` liệt kê các cụm từ khởi động nó, nên kỹ năng có
   `asks` mà không có trigger làm đúng "when I say ..." và cụm từ phải đúng
   lời người dùng ("study time" cho "study hour" là không đúng yêu cầu); màu
-  của bước đèn phải đúng màu người dùng nêu, hoặc mã của nó, và không màu
+  của bước đèn phải đúng màu người dùng nêu ("the light" là chiếc đèn, không
+  bao giờ là một phần tên màu: ngày 22/12 trên Nova "flash the light blue"
+  bị đọc thành màu light blue và lần tạo bị từ chối hai lần), hoặc mã của nó, và không màu
   nào khác thay cho một màu trắng, và ghi chú `# written "..."` cạnh một
   màu là tên mà bên tạo đã viết; trigger `room/presence`
   hay `humans/faces/tracked` chạy khi có người ở bàn ("when I sit down");
@@ -7608,6 +7610,47 @@ thành `root:root` và `pai-skills` không đọc được.
   (`the_folder_is_said_when_it_changed_and_only_then`) và kiểm thử
   `skill_words` của giọng nói. Bản đầy đủ ở [skills.md](../skills.md),
   "The skills folder on the bus".
+
+### Lần đẩy skill trên bus (`skills/push_kept`, #10709)
+
+Khi `pai-control` đã giữ `push/package.tar` và `push/push.json` của một lần
+đẩy trong thư mục trạng thái của nó (control.md, "Skills pushed from a
+computer"), nó báo lần đẩy đó trên topic được giữ `skills/push_kept` của bus
+(`SkillPush`, [msgs.md](../msgs.md)): đường dẫn thư mục đẩy
+(`/var/lib/pai-control/push`) và SHA-256 của gói, rồi mới hỏi manage helper
+`{"install_pushed": SHA256}`. Các tệp vẫn nằm trên đĩa: gói có thể được ký
+và tới 1 MiB, còn `push.json` giữ các quyền của máy tính, chỉ `pai-control`
+(root) ghi.
+
+- **Bên ghi.** `pai-control` có `--bus-root` (`push::say_kept`), một lần cho
+  mỗi lần đẩy được giữ. Báo thất bại thì lần đẩy bị từ chối như khi giữ thất
+  bại ("the lamp could not keep the package"), các tệp bị xoá, nên helper
+  không bao giờ được hỏi khi bus còn báo một lần đẩy cũ.
+- **Bên đọc.** Manage helper đọc giá trị mới nhất của `skills/push_kept` cho
+  mỗi `install_pushed` (`package::push_said`, `PAI_BUS_ROOT` hoặc bus của
+  đèn). Nếu được báo cho đúng `--push-dir` của nó, lần đẩy có SHA-256 khác
+  bị từ chối trước khi đọc tệp nào ("the push said on skills/push_kept is not
+  that SHA-256"). Giá trị báo cho thư mục khác thì bị bỏ qua, không bao giờ
+  được đọc.
+- **Chưa báo** (`pai-control` từ trước khi có topic, hoặc không có
+  `--bus-root`): chỉ các tệp được giữ cho biết đó là lần đẩy nào, như trước.
+  Bus không đọc được, hoặc giá trị được giữ không phải `SkillPush`, cũng được
+  xử lý như vậy, và journal ghi `pai-skills: asked: skills/push_kept not
+  read, the kept files used: WHY`. Đường dự phòng này không được tính là đã
+  lên bus.
+- **Không kiểm tra bên ghi.** Subscriber có kiểm tra bên ghi không bao giờ
+  đọc giá trị được giữ, và helper chạy một lần cho mỗi yêu cầu, nên topic
+  được đọc như mọi giá trị được giữ khác. Đây là tín hiệu nhất quán, không
+  phải lợi ích bảo mật: nó chỉ có thể làm lần đẩy bị từ chối, và SHA-256 vẫn
+  được băm lại so với `package.tar`. Bất kỳ bên ghi nào trên bus cũng có thể
+  làm lần đẩy bị từ chối. Điều đó an toàn: quyền, máy tính
+  và thời điểm vẫn lấy từ `push.json`, byte của gói được băm lại so với
+  SHA-256 được hỏi, và đường dẫn được báo không bao giờ được đọc. Một giá trị
+  giả chỉ có thể làm helper từ chối một lần đẩy, không bao giờ cài một lần
+  đẩy khác.
+- Kiểm thử: `crates/skills/tests/it/pushed.rs`,
+  `crates/control/tests/door.rs` và `crates/msgs/tests/it/skills.rs`. Bản
+  đầy đủ ở [skills.md](../skills.md), "The skill push on the bus".
 
 ## Tác vụ của kỹ năng (`do.task`, #6305)
 
