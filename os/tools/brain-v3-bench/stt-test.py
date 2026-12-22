@@ -158,6 +158,44 @@ class Tests(unittest.TestCase):
             self.assertIn("keyterm=Lamp", fake.seen["path"])
             self.assertNotIn("secret-key", out.read_text())
 
+    def test_deepgram_reads_the_key_from_an_env_file_by_its_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = Path(d) / "relay.env"
+            env.write_text("BASE=https://relay.invalid\nexport THE_KEY='made-up'\n")
+            self.assertEqual(stt_arm_deepgram.read_key(env, "THE_KEY"), "made-up")
+            # Without the name, a file of lines is refused, and the refusal never shows the file.
+            with self.assertRaises(SystemExit) as no_name:
+                stt_arm_deepgram.read_key(env)
+            self.assertNotIn("made-up", str(no_name.exception))
+            self.assertNotIn("relay.invalid", str(no_name.exception))
+            with self.assertRaises(SystemExit):
+                stt_arm_deepgram.read_key(env, "MISSING")
+            spaced = Path(d) / "spaced"
+            spaced.write_text("made up\n")
+            with self.assertRaises(SystemExit):
+                stt_arm_deepgram.read_key(spaced)
+
+    def test_deepgram_keeps_the_rows_done_before_a_clip_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for name in ("l000.wav", "l001.wav"):
+                with wave.open(str(d / name), "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(16000)
+                    w.writeframes(b"\x00\x00" * 3200)
+            (d / "manifest.tsv").write_text("file\tvoice\tkind\ttext\tspeech_end_s\n"
+                                            "l000.wav\tv\they\tHey Lamp, what time is it?\t0.2\n"
+                                            "l001.wav\tv\they\tHey Lamp, what time is it?\t0.2\n")
+            (d / "key").write_text("secret-key\n")
+            fake = Fake("secret-key")  # one connection: the second clip finds nobody listening
+            out = d / "out.tsv"
+            with self.assertRaises(SystemExit):
+                stt_arm_deepgram.main([str(d), str(out), "--url", f"ws://127.0.0.1:{fake.port}/v1/listen",
+                                       "--key-file", str(d / "key")])
+            rows = list(csv.DictReader(open(out, encoding="utf-8"), delimiter="\t"))
+            self.assertEqual([r["file"] for r in rows], ["l000.wav"])
+
 
 if __name__ == "__main__":
     unittest.main()
