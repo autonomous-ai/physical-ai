@@ -1800,6 +1800,14 @@ impl Services for Net {
             && !phonon_speaks
             && !self.speaks_the_persons_pcm())
         .then(|| self.turn_tts());
+        // The person's own HeyGen voice while it speaks: its connection
+        // opened ahead, so only a first reply pays the handshake (the PM's
+        // yes on #11258, c7937292821).
+        let own_pcm = self
+            .own_pcm
+            .as_ref()
+            .filter(|_| self.speaks_the_persons_pcm())
+            .map(|(own, _)| own.clone());
         let provider = self.config.tts_provider.name();
         Box::pin(async move {
             let speech = async {
@@ -1832,7 +1840,18 @@ impl Services for Net {
                     );
                 }
             };
-            tokio::join!(speech, chatting, configured_speech);
+            let own_speech = async {
+                if let Some(own) = own_pcm
+                    && let Some((status, took)) = own.warm().await
+                {
+                    eprintln!(
+                        "lamp-voice second: {}: the person's speech connection opened ahead in {} ms (HTTP {status})",
+                        own.name(),
+                        took.as_millis()
+                    );
+                }
+            };
+            tokio::join!(speech, chatting, configured_speech, own_speech);
         })
     }
 }
