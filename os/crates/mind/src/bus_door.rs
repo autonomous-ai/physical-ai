@@ -239,6 +239,21 @@ pub const HITS_JOURNAL_BYTES: u64 = 4_096;
 pub const HITS_PLACES_ASKED: u64 = 20;
 pub const HITS_PLACES_BYTES: u64 = 8_192;
 
+/// TEST ONLY: with a speaker set, the words search waits as long as the voice's turn hits do
+/// (`pai-voice` `second_provider.rs` `BEGIN_WITHIN`, 3 s, `remember.rs` `hits_deadline`); without
+/// one, [`RECALL_LIMIT`] as before.
+pub const TEST_HITS_WITHIN: Duration = Duration::from_secs(3);
+
+/// TEST ONLY: how long the words search may take: [`TEST_HITS_WITHIN`] with [`test_who`] set,
+/// else [`RECALL_LIMIT`].
+pub fn words_wait() -> Duration {
+    if test_who().is_some() {
+        TEST_HITS_WITHIN
+    } else {
+        RECALL_LIMIT
+    }
+}
+
 /// TEST ONLY: the room's search a spoken turn's hits send, as the voice sends it
 /// (`remember.rs` `hits_with_journal_told_by`'s `search` with `stem_fields`). No `not_ids`: the
 /// mind holds no ids of the talk's exchanges (the voice journals them).
@@ -534,13 +549,14 @@ impl Senses for BusSenses {
         let socket = std::path::Path::new(TEST_MEMORY_SOCKET);
         let who = test_who();
         let started = std::time::Instant::now();
+        let wait = words_wait();
         // Refused, away or late: answered without it.
-        let own = socket_exchange(socket, &words_ask(words, who.as_deref()), RECALL_LIMIT);
+        let own = socket_exchange(socket, &words_ask(words, who.as_deref()), wait);
         let own_lines = own.as_ref().map(recalled_lines).unwrap_or_default();
         // With a speaker set, the room's after theirs, in what is left.
         let room = who
             .as_ref()
-            .and_then(|_| RECALL_LIMIT.checked_sub(started.elapsed()))
+            .and_then(|_| wait.checked_sub(started.elapsed()))
             .and_then(|left| socket_exchange(socket, &room_search(words), left));
         let room_lines = room.as_ref().map(recalled_lines).unwrap_or_default();
         eprintln!(

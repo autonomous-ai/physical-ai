@@ -1092,7 +1092,9 @@ impl Mind {
         let senses = self.senses.clone();
         let (line, words) = (line.to_owned(), words.to_owned());
         let asked = tokio::task::spawn_blocking(move || senses.recall(&line, &words));
-        match tokio::time::timeout(RECALL_WITHIN, asked).await {
+        // TEST ONLY: with PAI_TEST_WHO, the words search's own wait plus this bound's margin.
+        let within = RECALL_WITHIN + bus_door::words_wait() - bus_door::RECALL_LIMIT;
+        match tokio::time::timeout(within, asked).await {
             Ok(Ok(lines)) => lines,
             _ => Vec::new(),
         }
