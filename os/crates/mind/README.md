@@ -235,7 +235,7 @@ line fails at once, saying so. The settings and the key are read as the voice re
 files: not a link, owned by this user or root, written by their owner alone, and small; a file that
 doesn't parse is named by where, never with its contents. An answer's body is read to its end after
 `[DONE]`, so its connection is kept for the next line, and as a talk begins (the world view
-shows someone just come, a conversation open or a line pausing) a connection idle 20 s is opened again ahead of the line, as
+shows someone just come, a conversation open or a line being said) a connection idle 20 s is opened again ahead of the line, as
 the voice warms its chat.
 
 ## Running it
