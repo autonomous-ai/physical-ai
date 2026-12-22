@@ -274,12 +274,7 @@ impl World {
     /// own voice in it, or not known to be clear of it, is no laugh: the
     /// lamp would hear itself. A laugh after none for [`LAUGH_APART_US`] is
     /// a `laughed` event.
-    pub fn laughter(
-        &mut self,
-        score: f32,
-        own_voice: pai_msgs::OwnVoiceEvidence,
-        at_us: u64,
-    ) {
+    pub fn laughter(&mut self, score: f32, own_voice: pai_msgs::OwnVoiceEvidence, at_us: u64) {
         if score <= LAUGHTER_ABOVE || own_voice != pai_msgs::OwnVoiceEvidence::Clear {
             return;
         }
