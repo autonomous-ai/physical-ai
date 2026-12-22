@@ -305,6 +305,9 @@ fn run(args: Args) -> Result<(), String> {
     };
     let stepping = chat.is_some();
     let mut bus = Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
+    // Asks stay on the host's clock, on a scene's clock too (the contract's "On a scene's clock"):
+    // `memory/page` is asked on this bus, never on `bus`, which may follow the scene.
+    let asks = bus.clone();
     // The skills' list (piece 12), asked on the host's clock as every ask is, before a scene's
     // clock is taken: it closes the opening, after the record, and a forget keeps it.
     let skills = skills_listed(&bus);
@@ -327,7 +330,7 @@ fn run(args: Args) -> Result<(), String> {
         Some(skills) => format!("{opening}\n\n{skills}"),
         None => opening,
     };
-    let (opening, first_day) = opening_with_day(&bus, &base_opening);
+    let (opening, first_day) = opening_with_day(&asks, &base_opening);
     // Memory is asked again in the background: until it answers (it may start after this does),
     // then each hour, so the opening gets its pages late rather than never, and yesterday's page
     // follows the day's turn (`day::Refresh`).
@@ -402,7 +405,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             if !take(&mut forgets).is_empty() {
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
-                let (opening, day) = opening_with_day(&bus, &base_opening);
+                let (opening, day) = opening_with_day(&asks, &base_opening);
                 refresh.forgot(&day, std::time::Instant::now());
                 // An ask under way began before the forget: its answer is never used.
                 if let Some(old) = asking.take() {
@@ -418,7 +421,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             let at = std::time::Instant::now();
             if asking.is_none() && refresh.due(at) {
-                let on = bus.clone();
+                let on = asks.clone();
                 asking = Some(tokio::task::spawn_blocking(move || {
                     pai_thought::day::ask(&on, SOURCE, &mut |line| eprintln!("pai-thought: {line}"))
                 }));
