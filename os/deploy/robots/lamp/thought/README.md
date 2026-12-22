@@ -6,12 +6,13 @@
 
 ## Load order
 
-1. `character.md`: who it is.
-2. `manners.md`: rest is the default; ask with the body, speak when met; write only what the moment says; when they look back, say what you were keeping.
-3. The day's own parts, which `pai-thought` adds once pieces 12 and 13 give them: the person's file, yesterday's page and the skills list (from `skills/brief`).
-4. `record.md`: the record it answers with. Last, so the form is the nearest instruction to the moments that follow.
+1. `character.md`: who it is. `pai-mind` is built with this file too, and speaks from it, so nothing about the stream's own form belongs in it.
+2. `steps.md`: its days in short steps, which only the stream has.
+3. `manners.md`: rest is the default; ask with the body, speak when met; write only what the moment says; when they look back, say what you were keeping.
+4. The day's own parts, which `pai-thought` adds once pieces 12 and 13 give them: the person's file, yesterday's page and the skills list (from `skills/brief`).
+5. `record.md`: the record it answers with. Last, so the form is the nearest instruction to the moments that follow.
 
-Join the parts with one blank line. The files don't change during the day, so the model server reads the opening once.
+Join the parts with one blank line, but `character.md` and `steps.md` with none: they are one part. The files don't change during the day, so the model server reads the opening once.
 
 ## The record
 

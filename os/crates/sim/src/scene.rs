@@ -21,7 +21,8 @@
 //! `#` starts a comment. `TIME` is seconds (`90`, `2.5`) or `M:SS`. The words:
 //! - `arrive`: a face comes into view, at the desk (`room/activity` `at_desk`), in the middle of the picture.
 //!   `arrive left` and `arrive right`: it comes in at that side and is in the middle a second later, so the head has
-//!   somewhere to turn.
+//!   somewhere to turn. `arrive left stays` and `arrive right stays`: it stays at that side until they leave, as someone
+//!   who sits down there, so a lamp that has to rise first still has somewhere to turn.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
@@ -231,6 +232,10 @@ pub enum ComesIn {
     Middle,
     Left,
     Right,
+    /// In at the left, and there until they leave.
+    StaysLeft,
+    /// In at the right, and there until they leave.
+    StaysRight,
 }
 
 impl ComesIn {
@@ -238,9 +243,14 @@ impl ComesIn {
     fn side(self) -> f32 {
         match self {
             Self::Middle => 0.0,
-            Self::Left => -SIDE,
-            Self::Right => SIDE,
+            Self::Left | Self::StaysLeft => -SIDE,
+            Self::Right | Self::StaysRight => SIDE,
         }
+    }
+
+    /// Whether the face stays where it came in.
+    fn stays(self) -> bool {
+        matches!(self, Self::StaysLeft | Self::StaysRight)
     }
 }
 
@@ -289,6 +299,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("arrive", "") => Act::Arrive(ComesIn::Middle),
             ("arrive", "left") => Act::Arrive(ComesIn::Left),
             ("arrive", "right") => Act::Arrive(ComesIn::Right),
+            ("arrive", "left stays") => Act::Arrive(ComesIn::StaysLeft),
+            ("arrive", "right stays") => Act::Arrive(ComesIn::StaysRight),
             ("sit", "") => Act::Sit,
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
             ("talk", until) => match time_of(until) {
@@ -319,7 +331,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, sit, say TEXT, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, remind AT TEXT and end",
                 ));
             }
         };
@@ -363,7 +375,7 @@ struct Person {
     in_view: bool,
     /// When they came into view, and when they sat, by the scene's monotonic clock (us).
     arrived_us: Option<u64>,
-    /// Where across the picture the face came in, for the first [`COMES_IN_US`].
+    /// Where across the picture the face came in, for the first [`COMES_IN_US`], or for good ([`ComesIn::stays`]).
     came_in_at: ComesIn,
     sat_us: Option<u64>,
     /// When a face was last seen or a line last heard: what `room/presence` counts from.
@@ -858,7 +870,7 @@ pub fn play_with(
         }
         let side = person
             .arrived_us
-            .filter(|at| now_us.saturating_sub(*at) < COMES_IN_US)
+            .filter(|at| person.came_in_at.stays() || now_us.saturating_sub(*at) < COMES_IN_US)
             .map_or(0.0, |_| person.came_in_at.side());
         let faces = if person.in_view {
             vec![Face {
@@ -1528,6 +1540,14 @@ mod tests {
         assert_eq!(
             middles("0:01 arrive left\n0:03 end\n", "left"),
             [25, 25, 50, 50]
+        );
+        assert_eq!(
+            middles("0:01 arrive right stays\n0:03 end\n", "right-stays"),
+            [75, 75, 75, 75]
+        );
+        assert_eq!(
+            middles("0:01 arrive left stays\n0:03 end\n", "left-stays"),
+            [25, 25, 25, 25]
         );
         assert_eq!(
             middles("0:01 arrive\n0:03 end\n", "middle"),

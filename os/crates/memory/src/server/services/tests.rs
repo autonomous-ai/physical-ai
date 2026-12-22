@@ -599,11 +599,14 @@ fn the_owners_name_is_memorys_credential_and_only_skills_asks_it() {
 #[test]
 fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
     let _turn = one_store_at_a_time();
-    for (unit, answered) in [(THOUGHT.unit, true), (VOICE.unit, false)] {
+    // The stream and the voice, as a lamp's kernel names them. The library itself refuses another
+    // uid for the stream; on the virtual lamp it admits the part pai-sim's table names (`sim-paths`).
+    for (unit, uid, answered) in [(THOUGHT.unit, 0, true), (VOICE.unit, 0, false)] {
         let root = PathBuf::from(format!(
-            "/tmp/lmg{}{}",
+            "/tmp/lmg{}{}{}",
             std::process::id(),
-            u8::from(answered)
+            u8::from(answered),
+            uid
         ));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir(&root).unwrap();
@@ -622,7 +625,7 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
                 let (name, ty, allowed) = op.descriptor();
                 let caller = Caller {
                     pid: std::process::id(),
-                    uid: 0,
+                    uid,
                     unit: Some(unit.into()),
                 };
                 service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)

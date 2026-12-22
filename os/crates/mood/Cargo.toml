@@ -16,6 +16,8 @@ rustix = { version = "1", features = ["time"] }
 signal-hook = "0.4"
 
 [dev-dependencies]
+# A test names a step's sender itself (`subscribe_from_naming`).
+pai-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"
 
 [lints]

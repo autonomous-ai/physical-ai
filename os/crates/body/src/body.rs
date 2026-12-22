@@ -10238,7 +10238,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         someone_was = asked_now.someone;
         if let Some(gaze) = gaze.as_mut() {
             let now_us = now.as_micros().try_into().unwrap_or(u64::MAX);
-            if asked_now.quiet || asked_now.still {
+            // Nobody there any more ends it too: a turn owed to someone
+            // who came while the lamp was folded is not made once they've
+            // gone (`gaze::OWED_US`).
+            if asked_now.quiet || asked_now.still || asked_now.someone == Some(false) {
                 gaze.end_arrival();
             } else if arrived {
                 gaze.arrive(now_us);
