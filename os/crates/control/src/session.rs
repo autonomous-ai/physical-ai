@@ -334,6 +334,9 @@ pub struct Door {
     /// (setup's kept `setup/language`, #10709's A41); none, as in tests,
     /// says English.
     language_bus: Option<pai_bus::Bus>,
+    /// The bus a skill push kept for the manage helper is said on
+    /// (`skills/push_kept`, #10709); none, as in tests, says nothing.
+    push_bus: Option<pai_bus::Bus>,
     /// The lamp's build, said in the hello's `lamp` when known, never in the
     /// welcome (`crate::build`): the welcome goes to any connection before it
     /// is known, and the hello's answer only after the signature check.
@@ -493,6 +496,7 @@ impl Door {
         Self {
             lamp: json!({"id": id, "name": name, "v": VERSION}),
             language_bus: None,
+            push_bus: None,
             build: None,
             codes: Codes::new(),
             code_grants: BTreeSet::new(),
@@ -590,6 +594,13 @@ impl Door {
     /// is `en` without it.
     pub fn with_language_bus(mut self, bus: pai_bus::Bus) -> Self {
         self.language_bus = Some(bus);
+        self
+    }
+
+    /// `bus` for each skill push kept for the manage helper, said on its
+    /// `skills/push_kept` (#10709) before the helper is asked.
+    pub fn with_push_bus(mut self, bus: pai_bus::Bus) -> Self {
+        self.push_bus = Some(bus);
         self
     }
 
@@ -1516,13 +1527,32 @@ impl Door {
                     .part(&client, &part, now_us, Some((&folder, &about)))
                 {
                     Ok(Step::Got(got)) => ok(re, json!({"got": got})),
-                    Ok(Step::Whole { sha256 }) => Outcome {
-                        ask: Some(Ask {
-                            rev: self.rev_of(&client),
-                            ..Ask::install(re, &client, &sha256)
-                        }),
-                        ..Outcome::default()
-                    },
+                    Ok(Step::Whole { sha256 }) => {
+                        // Said on the bus before the helper is asked, as the
+                        // helper refuses a push the bus says is another's.
+                        if let Some(bus) = &self.push_bus
+                            && let Err(error) = push::say_kept(bus, &folder, &sha256)
+                        {
+                            eprintln!(
+                                "pai-control: skill.push: skills/push_kept not said: {error}"
+                            );
+                            self.pushes.installed(Some(folder.as_path()));
+                            return reply_refused(
+                                Some(re),
+                                Error::new(
+                                    ErrorCode::Refused,
+                                    "the lamp could not keep the package",
+                                ),
+                            );
+                        }
+                        Outcome {
+                            ask: Some(Ask {
+                                rev: self.rev_of(&client),
+                                ..Ask::install(re, &client, &sha256)
+                            }),
+                            ..Outcome::default()
+                        }
+                    }
                     Err(error) => reply_refused(Some(re), error),
                 };
             }
