@@ -30,10 +30,23 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
 ## A step
 
+**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for two pages
+through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
+"owner"}`) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+`pai-memory.service` alone. They go into the opening just before the record's first line, as
+"What you know of the person you live with:" and "Your page for yesterday, DAY:". No memory, no
+answer or no page leaves a part out, and the stream starts without it. The journal says which
+parts it holds, never their words (`src/day.rs`).
+
+**A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
+asks the pages again, which now finds none of what was forgotten, and starts the conversation
+afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
+and the history, the day so far and what waited for the next moment all go.
+
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
-  mood and doing);
+  mood, doing and the needs);
 - the `world/events` since the last whole step. The lamp's own `outcome` events (how its act went)
   are told too, but they never start or cut a step, so a step's own nod doesn't start the next one;
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
@@ -60,7 +73,8 @@ It runs only while awake (`stream::awake`). It never runs in any of these cases:
 - `mood/state` says `asleep` (sleep is the mood's, by the clock);
 - there's no fresh `world/state` and fresh `mood/state`.
 
-What arrives while it isn't awake is dropped, never told later. "Hey Lamp" and a tap stay
+What arrives while it isn't awake is dropped, never told later. Falling asleep also forgets
+what was waiting for the next moment, so a line said just before a mute is never told after it. "Hey Lamp" and a tap stay
 `pai-mind`'s, so the lamp still answers them asleep. A change cuts a step that started less than 1.5 s ago. Its request is dropped, its half answer
 goes nowhere, and the next moment holds everything since the last whole step. A step older than
 that finishes, and the change starts the next step at once, so a lively room can't cut every
@@ -109,8 +123,9 @@ A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says
 `pai-call` took that line as for the lamp:
 - the model may name it in the talk's args (`{"answers": "line-9"}`), and it must be a line this
   moment told, or the record is refused;
-- with none named, a talk in a step a heard line started answers that line;
-- a talk in any other step is the lamp's own and answers nobody.
+- with none named, a talk answers the line that started its step, or else the newest line the
+  moment told (a clock step after a failed one can tell a line again);
+- only a talk in a moment that told no line is the lamp's own and answers nobody.
 
 ## The day so far
 
@@ -125,5 +140,6 @@ the 4 newest exchanges.
 `pai-thought` alone writes `thought/step` (contract 0.33, `pai_msgs::ThoughtStep`), one message per
 step: `{id, at_us, cause: change|clock, cause_id?, answers: {seeing, listening, people, mood,
 awareness, thought, habits, selection, learning}, actions: [{kind, what, args, answers?}]}`. Its
-`id` is this start's wall clock in milliseconds and the step's number (`1766500000000-3`), so ids
-stay unique across restarts. Its bus name is `thought`.
+`id` is this start's mark (the boot's id, cut to 8 letters and digits, and the wall clock in
+milliseconds) and the step's number (`6b1d2c3a-1766500000000-3`), so ids stay unique across
+restarts, even before the clock is set. Its bus name is `thought`.

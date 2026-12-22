@@ -92,6 +92,22 @@ fn opening(files: &[PathBuf]) -> Result<String, String> {
     Ok(parts.join("\n\n"))
 }
 
+/// `opening` with the day's parts memory gives now (piece 13), said in the journal by which
+/// parts it holds, never their words.
+fn opening_with_day(bus: &Bus, opening: &str) -> String {
+    let day = pai_thought::day::ask(bus, SOURCE, &mut |line| eprintln!("pai-thought: {line}"));
+    eprintln!(
+        "pai-thought: the opening holds the person's page: {}; yesterday's page: {}",
+        if day.person.trim().is_empty() {
+            "no"
+        } else {
+            "yes"
+        },
+        day.yesterday.as_ref().map_or("no", |(day, _)| day.as_str()),
+    );
+    pai_thought::day::with_day(opening, day.told().as_deref())
+}
+
 /// What is waiting on `subscriber`, without waiting.
 fn take(subscriber: &mut Subscriber) -> Vec<Message> {
     let mut taken = Vec::new();
@@ -146,7 +162,7 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
 }
 
 /// The view from the newest world state, the online word and the mood's sleep (sleep is the
-/// mood's, by the clock: Quiet's piece 21, #11876 c7960090523).
+/// mood's, by the clock: Quiet's piece 21, #11876 c7960174355).
 fn view(bus: &Bus) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
     let online = bus
@@ -157,6 +173,21 @@ fn view(bus: &Bus) -> View {
         .and_then(|online| online.online);
     let mood_asleep = fresh_latest(bus, MoodState::TOPIC).and_then(|mood| mood["asleep"].as_bool());
     stream::view(world.as_ref(), online, mood_asleep)
+}
+
+/// This start's mark in every step's id: the boot's id, short, and the wall clock in
+/// milliseconds, so ids don't repeat across restarts even before the clock is set.
+fn run_mark(boot: &str, wall_ms: u64) -> String {
+    let boot: String = boot
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
+        .collect();
+    if boot.is_empty() {
+        wall_ms.to_string()
+    } else {
+        format!("{boot}-{wall_ms}")
+    }
 }
 
 fn main() -> ExitCode {
@@ -210,6 +241,14 @@ fn run(args: Args) -> Result<(), String> {
             file.display()
         );
     }
+    // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
+    // manners and the record. None is an opening without them.
+    let base_opening = opening;
+    let opening = opening_with_day(&bus, &base_opening);
+    // A forget in memory (`memory/forgot`, from `pai-memory` alone): the pages are asked again,
+    // which now finds none of what was forgotten, and the conversation starts afresh.
+    let mut forgets = pai_thought::day::forgets(&bus, SOURCE)
+        .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgot::TOPIC))?;
     let subscribe = |topic: &str, kind: &str| {
         bus.subscribe_typed(topic, SOURCE, kind)
             .map_err(|error| format!("{topic}: {error}"))
@@ -242,9 +281,11 @@ fn run(args: Args) -> Result<(), String> {
                 Err(why) => eprintln!("pai-thought: its model can't be reached: {why}"),
             }
         }
-        // This start's mark in every step's id: its wall clock in milliseconds.
-        let run = pai_mind::clock::wall_ms().unwrap_or_default().to_string();
-        let mut stream = Stream::new(model, opening).marked(&run);
+        let run = run_mark(
+            &pai_mind::clock::boot_id(),
+            pai_mind::clock::wall_ms().unwrap_or_default(),
+        );
+        let mut stream = Stream::new(Arc::clone(&model), opening).marked(&run);
         let mut alive_us: Option<u64> = None;
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
@@ -270,6 +311,16 @@ fn run(args: Args) -> Result<(), String> {
                 fresh.cause_id = Some(id.clone());
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
+            }
+            if !take(&mut forgets).is_empty() {
+                eprintln!("pai-thought: memory forgot: the conversation starts afresh");
+                if let Some(Out::Cut(id)) = stream.afresh(opening_with_day(&bus, &base_opening)) {
+                    eprintln!("pai-thought: step {id}: cut by a forget");
+                }
+                // What was said before the forget goes too: this look's, and what is still queued.
+                fresh = Fresh::default();
+                while !take(&mut events).is_empty() {}
+                while !take(&mut lines).is_empty() {}
             }
             let mut view = view(&bus);
             view.awake &= stepping;
@@ -358,6 +409,19 @@ mod tests {
                 .unwrap_err()
                 .contains("unknown")
         );
+    }
+
+    #[test]
+    fn the_run_mark_holds_the_boot_and_the_clock() {
+        assert_eq!(
+            run_mark("6b1d2c3a-0f9e-4e1b-9a7d-2c5b8e4f1a3d", 1_766_500_000_000),
+            "6b1d2c3a-1766500000000"
+        );
+        // An unset clock still differs from one boot to the next.
+        assert_ne!(run_mark("aaaa1111-x", 0), run_mark("bbbb2222-x", 0));
+        assert_eq!(run_mark("", 5), "5");
+        let id = pai_thought::stream::step_id(&run_mark("6b1d2c3a-0f9e", u64::MAX), u64::MAX);
+        assert!(id.len() <= 64, "{id}");
     }
 
     #[test]
