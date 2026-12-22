@@ -93,8 +93,10 @@ SCENE_CLOCK = "pai-sim-scene"
 
 
 class Message:
-    def __init__(self, n, at_us, topic, payload, gap, clock, source=None, seq=None, boot=None):
+    def __init__(self, n, at_us, topic, payload, gap, clock, source=None, seq=None, boot=None, recv_us=None):
         self.n, self.at_us, self.topic, self.payload, self.gap, self.clock = n, at_us, topic, payload, gap, clock
+        # When the recorder took it, on the host's clock: the one clock every message shares, scene or not.
+        self.recv_us = recv_us or at_us
         # The publisher's own count of what it said (`seq`), under its `boot`: a number skipped was said and isn't here.
         self.source, self.seq, self.boot = source, seq, boot
 
@@ -116,7 +118,7 @@ def read(path):
                 continue
             at = header.get("at_us") or row.get("recv_us") or 0
             messages.append(Message(row.get("n"), at, header.get("topic"), payload, row.get("gap", 0), header.get("clock"),
-                                    header.get("source"), header.get("seq"), header.get("boot")))
+                                    header.get("source"), header.get("seq"), header.get("boot"), row.get("recv_us")))
     messages.sort(key=lambda m: (m.at_us, m.n or 0))
     return messages
 
@@ -1063,12 +1065,14 @@ def acts_reach_actors(messages, report, step, speed):
         mine = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who and m.at_us >= step.at_us]
         named = [m for m in mine if names_step(m, ident)]
         if kind == "light":
-            shown = [m for m in on(messages, "light/show") if step.at_us <= m.at_us <= step.at_us + ACT_AFTER_STEP_US
+            # `light/show` is stamped on the host's clock, not the scene's (Peter-actor, c7964770415): both are placed by
+            # when the recorder took them.
+            shown = [m for m in on(messages, "light/show") if step.recv_us <= m.recv_us <= step.recv_us + ACT_AFTER_STEP_US
                      and light_shown(m, ident)]
-            window = [m for m in on(messages, "light/show") if step.at_us <= m.at_us <= step.at_us + ACT_AFTER_STEP_US]
+            window = [m for m in on(messages, "light/show") if step.recv_us <= m.recv_us <= step.recv_us + ACT_AFTER_STEP_US]
             seen = sorted({str((m.payload.get("request") or {}).get("id")) for m in window})
             report.check(bool(shown), "light-reached", f"`light/show` at n={shown[0].n} shows step {ident}'s light, "
-                         f"{(shown[0].at_us - step.at_us) / 1000:.0f} ms after the step" if shown
+                         f"{(shown[0].recv_us - step.recv_us) / 1000:.0f} ms after the step" if shown
                          else f"no `light/show` showing step {ident}'s light within {ACT_AFTER_STEP_US // 1_000_000} s "
                          f"({len(window)} `light/show` in that window, showing requests {seen[:6]}; "
                          f"{len(on(messages, 'light/show'))} in the recording)")
@@ -1228,11 +1232,12 @@ def head_joints(state):
 
 
 def head_turn_began(messages, after_us, until_us):
-    """When the head began to turn after `after_us`: the first `body/joint_states` sample by `until_us` whose yaw is
+    """When the head began to turn after `after_us` (host time, `recv_us`: `body/joint_states` is stamped on the host's
+    clock, Peter-actor c7964770415): the first sample by `until_us` whose yaw is
     `TURN_BEGUN_COUNTS` or more from the last sample at or before `after_us`, or whose pitch is more than `IDLE_PITCH_RAD`
     from it. None if it didn't."""
-    states = on(messages, "body/joint_states")
-    before = [m for m in states if m.at_us <= after_us]
+    states = sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us)
+    before = [m for m in states if m.recv_us <= after_us]
     if not before:
         return None
     yaw, pitch = head_joints(before[-1].payload)
@@ -1240,7 +1245,7 @@ def head_turn_began(messages, after_us, until_us):
     if len(start) <= max(yaw, pitch):
         return None
     for m in states:
-        if not after_us < m.at_us <= until_us:
+        if not after_us < m.recv_us <= until_us:
             continue
         now = m.payload.get("position") or []
         if len(now) <= max(yaw, pitch):
@@ -1259,15 +1264,18 @@ def scene_first_arrival(messages, report, args, requests):
         return
     at = came[0].at_us
     within = BODY_FIRST_US * args.speed
-    light, head = first_did(messages, "light", at, at + within), head_turn_began(messages, at, at + within)
+    light = first_did(messages, "light", at, at + within)
+    head = head_turn_began(messages, came[0].recv_us, came[0].recv_us + within)
     report.check(light is not None, "light-within-1s", f"the light's `did` begun {(began(light) - at) / 1000:.0f} ms after "
                  "the arrival" if light else "no light begun within 1 s of the arrival")
-    report.check(head is not None, "head-within-1s", f"the head began to turn {(head.at_us - at) / 1000:.0f} ms after the "
+    report.check(head is not None, "head-within-1s", f"the head began to turn {(head.recv_us - came[0].recv_us) / 1000:.0f} ms after the "
                  f"arrival (n={head.n})" if head
                  else f"the head didn't turn (yaw {TURN_BEGUN_COUNTS}+ counts, or pitch past the idle band) within 1 s of the arrival")
     if light and head:
-        report.check(began(light) <= head.at_us, "light-then-head", f"light at {(began(light) - at) / 1000:.0f} ms, "
-                     f"head at {(head.at_us - at) / 1000:.0f} ms")
+        # Both on the host's clock: the light's start is its outcome's arrival less how long it took.
+        light_us = light.recv_us - (light.payload.get("took_ms") or 0) * 1000
+        report.check(light_us <= head.recv_us, "light-then-head", f"light at {(light_us - came[0].recv_us) / 1000:.0f} ms, "
+                     f"head at {(head.recv_us - came[0].recv_us) / 1000:.0f} ms (host time)")
 
 def scene_first_look(messages, report, args, requests):
     """A look gives the light: they turn back to the lamp, and the light answers within 1 s."""

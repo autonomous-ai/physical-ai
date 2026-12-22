@@ -449,7 +449,7 @@ def step(r, at_s, ident, cause="change", actions=()):
 
 
 def thought_step_scene(late_s=0.5, named=True, kinds=("body", "light"), bad_kind=False, shown=True, light_went="did",
-                       end_s=25.0):
+                       end_s=25.0, host_ahead_s=0.0):
     """A person arrives at 5 s; the stream steps on it. The body's move ends within a second, naming the step; the light
     shows the step's ask at once (`light/show`) and ends it with one outcome when its 10 s claim lapses."""
     r = Recording().world(4.0)
@@ -466,8 +466,10 @@ def thought_step_scene(late_s=0.5, named=True, kinds=("body", "light"), bad_kind
             r.outcome(at + 0.5 + i * 0.1, ident, cause, who=kind, what=what, took_ms=100)
             continue
         if shown:
-            r.add(at + 0.3, "light/show", {"request": {"id": ident, "cause": cause, "light": {"on": True, "colour": "warm"}},
-                                           "taken_at_us": int((at + 0.3) * S)})
+            # Stamped on the host's clock, `host_ahead_s` off the scene's; the recorder took it at the scene's moment.
+            r.add(at + 0.3 + host_ahead_s, "light/show", {"request": {"id": ident, "cause": cause,
+                                                                      "light": {"on": True, "colour": "warm"}},
+                                                          "taken_at_us": int((at + 0.3) * S)}, recv_us=int((at + 0.3) * S))
         if light_went:
             r.outcome(at + 10.2, ident, cause, who=kind, what=what, took_ms=10_000, outcome=light_went)
     r.world(end_s)
@@ -484,6 +486,8 @@ def ask(at_s, text, messages=2):
 
 def thought_test():
     expect("thought-step: passes", thought_step_scene().run("thought-step"), 0, "PASS light-reached")
+    expect("thought-step: light/show on the host's clock, 7 s off the scene's, is placed by its receipt",
+           thought_step_scene(host_ahead_s=7.0).run("thought-step"), 0, "PASS light-reached")
     expect("thought-step: the light not shown within 3 s fails", thought_step_scene(shown=False).run("thought-step"), 1,
            "FAIL light-reached")
     expect("thought-step: the light's ask never ended fails", thought_step_scene(light_went=None).run("thought-step"), 1,
@@ -546,7 +550,7 @@ def thought_test():
 
 def first_minute_test():
     def arrival(light_s=5.3, head_s=5.6, counts=40, names=("base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"),
-                breath=False):
+                breath=False, host_ahead_s=0.0):
         """The body's own turn shows only on `body/joint_states`: yaw `counts` off from 2048 from `head_s` on. `breath`:
         pitch follows the idle layer's breath throughout (a 0.03 rad dip every 5.2 s), with yaw flat."""
         r = Recording().world(4.0)
@@ -558,7 +562,7 @@ def first_minute_test():
         while t < 8.0:
             moved = head_s is not None and t >= head_s
             pitch = -0.015 * (1 - math.cos(2 * math.pi * t / 5.2)) if breath else 0.0
-            r.add(t, "body/joint_states", joints(2048 + (counts if moved else 0), pitch))
+            r.add(t + host_ahead_s, "body/joint_states", joints(2048 + (counts if moved else 0), pitch), recv_us=int(t * S))
             t = round(t + 0.1, 3)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         if light_s is not None:
@@ -567,6 +571,8 @@ def first_minute_test():
     expect("first-arrival: light then head within 1 s passes", arrival().run("first-arrival"), 0, "PASS light-then-head")
     expect("first-arrival: pai-body's joint order (pitch 0, yaw 2) passes",
            arrival(names=("pitch", "roll", "yaw", "shoulder", "elbow")).run("first-arrival"), 0, "PASS head-within-1s")
+    expect("first-arrival: joint states on the host's clock, 7 s off, are placed by their receipt",
+           arrival(host_ahead_s=7.0).run("first-arrival"), 0, "PASS light-then-head")
     expect("first-arrival: a head at 1.5 s fails", arrival(head_s=6.5).run("first-arrival"), 1, "FAIL head-within-1s")
     expect("first-arrival: breathing alone, yaw flat, isn't a turn",
            arrival(head_s=None, breath=True).run("first-arrival"), 1, "FAIL head-within-1s")
