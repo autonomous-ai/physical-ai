@@ -634,7 +634,7 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
          [[trigger]]\nname = \"no\"\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"speaking\"\n\
          [ask]\npolicy = \"nudge\"\n\
          [[do]]\non = \"yes\"\nbody = { gesture = \"nod\" }\n\
-         [[do]]\non = \"no\"\nbody = { gesture = \"shake\" }\n\
+         [[do]]\non = \"no\"\nbody = { gesture = \"headshake\" }\n\
          [permissions]\ntopics = [\"voice/state\"]\nbody = true\n",
     )
     .unwrap();

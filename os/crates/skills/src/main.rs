@@ -1723,7 +1723,7 @@ fn serve(
         pai_skills::routine::ClaimClock::default(),
     ));
     eprintln!(
-        "pai-skills: skills from {}, what a skill starts by itself raised on skills/impulses for the choice, a skill's light {}",
+        "pai-skills: skills from {}, a skill's own trigger offered to the stream, run on skills/run, a skill's light {}",
         dir.display(),
         if runner.glows.is_some() {
             "asked of the ring on light/request"
