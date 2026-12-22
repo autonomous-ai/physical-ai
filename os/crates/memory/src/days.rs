@@ -2059,18 +2059,24 @@ impl Days {
             )? {
                 let (id, text) = line?;
                 eligible.insert(id);
-                let count = search::names_in(&names, &text);
-                if count > 0 {
-                    named.push((id, count));
+                if search::names_in(&names, &text) > 0 {
+                    named.push(id);
                 }
             }
-            named.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+            // #10672: the keyword hits' order, then the other naming lines
+            // newest first. By name count (newest first at a tie), today's
+            // lines naming only the agent ("Hermes") outranked an older
+            // line the keyword search put first.
+            named.sort_by_cached_key(|&id| {
+                ids.iter()
+                    .position(|kept| *kept == id)
+                    .unwrap_or(usize::MAX)
+            });
             let meant: Vec<u64> = meant
                 .iter()
                 .copied()
                 .filter(|id| eligible.contains(id))
                 .collect();
-            let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
             let fused_ids = search::fused(&[&ids, &meant, &named]);
             let keyword = std::mem::replace(&mut ids, fused_ids);
             meant_only = ids

@@ -736,7 +736,9 @@ Luôn chạy khi bộ nhớ Days đang dùng. Một lần `search` của chính 
 `"fused":true` (điều mà truy xuất có từ của giọng nói gửi) xếp ba danh sách
 cùng nhau bằng reciprocal-rank fusion (k = 60): kết quả theo từ, kết quả tìm
 theo nghĩa (`PAI_MEMORY_SEMANTIC`, dưới đây) và các dòng có một từ viết hoa của
-câu hỏi ("Gull and Lantern"). Mỗi danh sách chỉ giữ những dòng mà tìm theo từ
+câu hỏi ("Gull and Lantern"; #10672: theo thứ tự của kết quả theo từ, rồi các
+dòng như vậy khác, mới nhất trước, không theo số tên một dòng có). Mỗi danh
+sách chỉ giữ những dòng mà tìm theo từ
 có thể trả: cùng người, ngày, loại, và không bao giờ là cuộc trò chuyện đang
 diễn ra (`not_ids`). Gợi ý của một lượt chỉ gửi `fused` khi có
 `PAI_MEMORY_HITS_MEANING` (dưới đây). Tìm theo nghĩa tắt hay lỗi thì không

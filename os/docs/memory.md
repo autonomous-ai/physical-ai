@@ -1842,7 +1842,9 @@ own `search` that asks `"fused":true` (what the voice's recall with words
 sends) ranks three lists together by
 reciprocal-rank fusion (k = 60): its keyword hits, their meaning search's
 (`PAI_MEMORY_SEMANTIC`, above) and their lines that name a capitalised word
-of the question, such as "Gull and Lantern". A question that shares no word
+of the question, such as "Gull and Lantern" (#10672: in the keyword hits'
+order, then the other such lines newest first, not by how many names a line
+holds). A question that shares no word
 with the line kept ("best dish yesterday cooking dinner meal" against "the
 crab salad at the Gull and Lantern was lovely") is still answered when
 meaning finds it. Each list holds only what the keyword search could give,
