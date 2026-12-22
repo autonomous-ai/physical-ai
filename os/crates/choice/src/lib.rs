@@ -24,6 +24,7 @@
 pub mod clock;
 pub mod rules;
 pub mod run;
+pub mod steps;
 #[cfg(test)]
 mod tests;
 
