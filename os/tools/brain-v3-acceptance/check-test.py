@@ -8,6 +8,7 @@ import base64
 import contextlib
 import io
 import json
+import math
 import os
 import sys
 import tempfile
@@ -536,16 +537,26 @@ def thought_test():
 
 
 def first_minute_test():
-    def arrival(light_s=5.3, head_s=5.6):
+    def arrival(light_s=5.3, head_s=5.6, counts=40, names=("base_yaw", "shoulder", "elbow", "head_roll", "head_pitch")):
+        """The body's own turn shows only on `body/joint_states`: yaw `counts` off from 2048 from `head_s` on."""
         r = Recording().world(4.0)
+        rad = lambda c: (c - 2048) * 2 * math.pi / 4096
+        joints = lambda yaw: {"name": list(names), "position": [rad(yaw), 0.0, 0.0, 0.0, 0.0] if names[0].endswith("yaw")
+                              else [0.0, 0.0, rad(yaw), 0.0, 0.0], "velocity": [0.0] * 5, "effort": [0.0] * 5}
+        t = 4.5
+        while t < 8.0:
+            moved = head_s is not None and t >= head_s
+            r.add(t, "body/joint_states", joints(2048 + (counts if moved else 0)))
+            t = round(t + 0.1, 3)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         if light_s is not None:
             r.outcome(light_s + 0.1, "l1", "s1", who="light", what="light.warm", took_ms=100)
-        if head_s is not None:
-            r.outcome(head_s + 0.1, "b1", "s1", who="body", what="move.look", took_ms=100)
         return r
     expect("first-arrival: light then head within 1 s passes", arrival().run("first-arrival"), 0, "PASS light-then-head")
+    expect("first-arrival: pai-body's joint order (pitch 0, yaw 2) passes",
+           arrival(names=("pitch", "roll", "yaw", "shoulder", "elbow")).run("first-arrival"), 0, "PASS head-within-1s")
     expect("first-arrival: a head at 1.5 s fails", arrival(head_s=6.5).run("first-arrival"), 1, "FAIL head-within-1s")
+    expect("first-arrival: a 4-count twitch isn't a turn", arrival(counts=4).run("first-arrival"), 1, "FAIL head-within-1s")
     expect("first-arrival: the head before the light fails", arrival(light_s=5.7, head_s=5.2).run("first-arrival"), 1,
            "FAIL light-then-head")
     expect("first-arrival: no light fails", arrival(light_s=None).run("first-arrival"), 1, "FAIL light-within-1s")

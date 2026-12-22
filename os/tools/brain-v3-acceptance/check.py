@@ -20,6 +20,7 @@ import argparse
 import base64
 import bisect
 import json
+import math
 import os
 import re
 import sys
@@ -1188,22 +1189,60 @@ def first_did(messages, who, after_us, until_us=float("inf")):
     return min(found, key=began) if found else None
 
 
+# A head turn begun, from `body/joint_states` (Builder 4, c7963899744): the arrival's turn is the body's own, asked by
+# nobody, so it has no `robot/outcome`. It began at the first sample where yaw or pitch is 5 or more servo counts from where
+# it was at the arrival.
+TURN_BEGUN_COUNTS = 5
+COUNTS_A_RADIAN = 4096 / (2 * math.pi)
+
+
+def head_joints(state):
+    """The positions of yaw and pitch in a `JointState`, by name (`yaw`/`base_yaw`, `pitch`/`head_pitch`), else by
+    pai-body's order (pitch 0, yaw 2)."""
+    names = [str(n).lower() for n in state.get("name") or []]
+    yaw = next((i for i, n in enumerate(names) if n.endswith("yaw")), 2)
+    pitch = next((i for i, n in enumerate(names) if n.endswith("pitch")), 0)
+    return yaw, pitch
+
+
+def head_turn_began(messages, after_us, until_us):
+    """When the head began to turn after `after_us`: the first `body/joint_states` sample by `until_us` whose yaw or pitch
+    is `TURN_BEGUN_COUNTS` or more from the last sample at or before `after_us`. None if it didn't."""
+    states = on(messages, "body/joint_states")
+    before = [m for m in states if m.at_us <= after_us]
+    if not before:
+        return None
+    yaw, pitch = head_joints(before[-1].payload)
+    start = before[-1].payload.get("position") or []
+    if len(start) <= max(yaw, pitch):
+        return None
+    for m in states:
+        if not after_us < m.at_us <= until_us:
+            continue
+        now = m.payload.get("position") or []
+        if len(now) > max(yaw, pitch) and max(abs(now[j] - start[j]) for j in (yaw, pitch)) * COUNTS_A_RADIAN \
+                >= TURN_BEGUN_COUNTS - 1e-6:
+            return m
+    return None
+
+
 def scene_first_arrival(messages, report, args, requests):
-    """The first second belongs to the body: on an arrival the light lifts, then the head turns, each begun within 1 s."""
+    """The first second belongs to the body: on an arrival the light lifts, then the head turns, each begun within 1 s.
+    The light's start is its `did`'s start (`at_us - took_ms`); the head's is its first move on `body/joint_states`."""
     came = events(messages, "arrived", "face_came")
     if not need(report, came, "arrived", "`world/events` arrival"):
         return
     at = came[0].at_us
     within = BODY_FIRST_US * args.speed
-    light, head = first_did(messages, "light", at, at + within), first_did(messages, "body", at, at + within)
+    light, head = first_did(messages, "light", at, at + within), head_turn_began(messages, at, at + within)
     report.check(light is not None, "light-within-1s", f"the light's `did` begun {(began(light) - at) / 1000:.0f} ms after "
                  "the arrival" if light else "no light begun within 1 s of the arrival")
-    report.check(head is not None, "head-within-1s", f"the head's `did` begun {(began(head) - at) / 1000:.0f} ms after "
-                 "the arrival" if head else "no head move begun within 1 s of the arrival")
+    report.check(head is not None, "head-within-1s", f"the head began to turn {(head.at_us - at) / 1000:.0f} ms after the "
+                 f"arrival (n={head.n}, yaw or pitch {TURN_BEGUN_COUNTS}+ counts)" if head
+                 else f"the head didn't turn {TURN_BEGUN_COUNTS}+ counts within 1 s of the arrival")
     if light and head:
-        report.check(began(light) <= began(head), "light-then-head", f"light at {(began(light) - at) / 1000:.0f} ms, "
-                     f"head at {(began(head) - at) / 1000:.0f} ms")
-
+        report.check(began(light) <= head.at_us, "light-then-head", f"light at {(began(light) - at) / 1000:.0f} ms, "
+                     f"head at {(head.at_us - at) / 1000:.0f} ms")
 
 def scene_first_look(messages, report, args, requests):
     """A look gives the light: they turn back to the lamp, and the light answers within 1 s."""
