@@ -127,6 +127,16 @@ impl BusSenses {
         Self::reading(bus.clone(), bus)
     }
 
+    /// These senses reading the stream's steps from `steps`: the tests' seam, as a test names a
+    /// step's sender through `Bus::subscribe_from_naming` (no kernel names a test's process).
+    #[cfg(test)]
+    pub(crate) fn with_steps(self, steps: pai_bus::Subscriber) -> Self {
+        Self {
+            steps: Mutex::new((Some(steps), None)),
+            ..self
+        }
+    }
+
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
     /// a request stamped on another boot's clock is dropped by its server unseen.
     pub fn reading(bus: Bus, asks: Bus) -> Self {

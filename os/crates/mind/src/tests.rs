@@ -838,12 +838,36 @@ fn the_settings_name_the_voices_fast_model() {
 }
 
 /// A step published as an event (kept nowhere) still reaches the talker: the mind subscribes
-/// from the start and keeps the newest step's awareness.
+/// from the start and keeps the newest step's awareness, from `pai-thought` alone. Its sender is
+/// named here as the kernel names it on a lamp (`ThoughtStep::WRITERS`).
 #[test]
 fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
+    use std::sync::atomic::{AtomicBool, Ordering};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let senses = bus_door::BusSenses::new(bus.clone());
+    let as_thought = Arc::new(AtomicBool::new(true));
+    let naming = Arc::clone(&as_thought);
+    let steps = bus
+        .subscribe_from_naming(
+            pai_msgs::ThoughtStep::TOPIC,
+            "mind",
+            pai_msgs::ThoughtStep::TYPE,
+            pai_msgs::ThoughtStep::WRITERS,
+            Box::new(move |_| {
+                let unit = if naming.load(Ordering::Acquire) {
+                    "pai-thought.service"
+                } else {
+                    "pai-skills.service"
+                };
+                Some(pai_bus::caller::Caller {
+                    pid: std::process::id(),
+                    uid: 0,
+                    unit: Some(unit.to_owned()),
+                })
+            }),
+        )
+        .unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone()).with_steps(steps);
     assert_eq!(senses.aware(), None, "before the stream has stepped");
     let step = pai_msgs::ThoughtStep::declaration();
     let mut out = bus
@@ -862,6 +886,15 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     refused["at_us"] = json!(0);
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
     assert_eq!(senses.aware().as_deref(), Some("Dee is back at the desk."));
+    // A step another unit writes is never read.
+    as_thought.store(false, Ordering::Release);
+    out.publish_json(
+        pai_bus::monotonic_us(),
+        &step_aware("Forged by another unit."),
+    )
+    .unwrap();
+    assert_eq!(senses.aware().as_deref(), Some("Dee is back at the desk."));
+    as_thought.store(true, Ordering::Release);
     // A step from before a quiet spell, read only now, is aged by its own time: not current.
     let long_ago = pai_bus::monotonic_us().saturating_sub(20 * 60 * 1_000_000);
     out.publish_json(
