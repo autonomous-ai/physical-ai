@@ -264,7 +264,9 @@ impl Gaze {
         // The still count is the body's last step's, so the first awake
         // step can still read the fold's stillness: the turn waits for the
         // rise to have moved the lamp, and then for it to stand still.
-        if !awake && self.arriving(now_us) && self.owed.is_none() {
+        // A newer arrival while it is owed is the one owed (Reviewer 1):
+        // `rose` is only set awake, so nothing is lost before the rise.
+        if !awake && self.arriving(now_us) {
             self.owed = self.arrived_at.map(|at| (at, false));
         }
         if let Some((at, rose)) = self.owed {
@@ -558,19 +560,25 @@ mod tests {
     /// after the arrival, over 6 s), and once it stands still it turns to
     /// them as a lamp at rest does, within a second. One that rises too long
     /// after the arrival ([`OWED_US`]) owes nothing, and an arrival ended
-    /// (kept quiet or still) is not owed.
+    /// (kept quiet or still) is not owed. A second arrival while the first's
+    /// turn is owed is owed from its own time: here the lamp stands 15 s
+    /// after the first, 7 s after the second, and turns.
     #[test]
     fn a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen() {
-        let arrives = 2.0;
-        for (rise, ended, turns) in [(3.5, false, true), (10.0, false, false), (3.5, true, false)] {
+        for (arrivals, rise, ended, turns) in [
+            (&[2.0][..], 3.5, false, true),
+            (&[2.0], 10.0, false, false),
+            (&[2.0], 3.5, true, false),
+            (&[2.0, 10.0], 11.0, false, true),
+        ] {
             let stood = rise + 6.0;
             let mut gaze = Gaze::new(LOOKING);
             let mut offset = [0.0; 2];
             let (mut moved_at, mut first) = (None::<u64>, None::<f32>);
-            for step in 1..=(18.0 * 50.0) as u64 {
+            for step in 1..=(20.0 * 50.0) as u64 {
                 let now = step * 20_000;
                 let t = now as f32 / 1e6;
-                if t >= arrives && t - 0.02 < arrives {
+                if arrivals.iter().any(|&at| t >= at && t - 0.02 < at) {
                     gaze.arrive(now);
                     if ended {
                         gaze.end_arrival();
