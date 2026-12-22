@@ -626,8 +626,25 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
                 service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
             })
             .unwrap();
-        let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0)).unwrap();
-        server.keeping_pages(&bus_root, pages, |_| {}).unwrap();
+        let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+        // The steps' sender named as the stream, as the kernel names it on a lamp.
+        let steps = Bus::new(&bus_root)
+            .unwrap()
+            .subscribe_from_naming(
+                pai_msgs::ThoughtStep::TOPIC,
+                "memory",
+                pai_msgs::ThoughtStep::TYPE,
+                pai_msgs::ThoughtStep::WRITERS,
+                Box::new(|_| {
+                    Some(pai_bus::caller::Caller {
+                        pid: std::process::id(),
+                        uid: 0,
+                        unit: Some("pai-thought.service".to_owned()),
+                    })
+                }),
+            )
+            .unwrap();
+        server.keeping_pages_on(steps, pages, |_| {}).unwrap();
         let stop = server.stopper();
         let options = Options {
             dir: store_dir.clone(),
