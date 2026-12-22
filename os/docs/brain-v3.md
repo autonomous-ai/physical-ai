@@ -2,7 +2,7 @@
 
 The lamp's brain, modelled on a person's: what each part of a human brain does, which program does that job in the lamp, how the programs work together, and the order we build it in.
 
-**Status, 23 Dec 2026, 05:3x.** The Dec 22 build, started on the product owner's go on 22 Dec: one stream that thinks all day, below in §0. It changes who decides: §1 to §6 are the 20 Dec design, and §0 says where the Dec 22 build replaces it. It is built on this branch, in pull requests that merge once marked ready, green and read at their head, and it goes on the main test lamp by 06:30 for the product owner to try: its first build went on at 04:30, and the next at about 05:50. Nothing here is in the product yet.
+**Status, 23 Dec 2026, 05:3x.** The Dec 22 build, started on the product owner's go on 22 Dec: one stream that thinks all day, below in §0. It changes who decides: §1 to §6 are the 20 Dec design, and §0 says where the Dec 22 build replaces it. It is built on this branch, in pull requests that merge once marked ready, green and read at their head, and it goes on the main test lamp by 06:30 for the product owner to try: its first build went on at 04:30, the second goes on at about 06:30 from the 05:50 build, and the last by 09:00. The talk about it is on #12464, continued from #11876. Nothing here is in the product yet.
 
 **For a team building its own program on it:** [brain-v3-teams.md](brain-v3-teams.md) lists every rule a program meets, and [brain-v3-first-program.md](brain-v3-first-program.md) walks through one.
 
