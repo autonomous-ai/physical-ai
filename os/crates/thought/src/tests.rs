@@ -66,6 +66,11 @@ fn openings_example() -> &'static str {
 fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     let opening = crate::stream::DEFAULT_OPENING;
     assert!(opening.starts_with("You are Lamp"));
+    // Who it is comes first, whole: the same file `pai-mind` speaks from.
+    assert!(opening.starts_with(concat!(
+        include_str!("../../../deploy/robots/lamp/thought/character.md"),
+        "You think all day in short steps."
+    )));
     let (manners, record) = (
         opening.find("Manners:").unwrap(),
         opening.find("At every step").unwrap(),
@@ -149,33 +154,62 @@ fn a_kind_not_on_the_list_refuses_the_record() {
 }
 
 #[test]
-fn the_route_is_the_relays_with_the_streams_model_and_thinking_off() {
+fn the_route_is_the_relays_qwen_route_with_thinking_off_and_none_of_the_voices_extras() {
     let settings: Settings = serde_json::from_value(json!({
         "llm_base_url": "https://campaign-api.autonomous.ai/ai",
         "llm_model": "the-voices-own",
         "llm_credential_file": "/etc/pai/voice/key",
-        "llm_extra": {"top_p": 0.9, "stream": false},
+        "llm_extra": {"thinking": {"type": "disabled"}, "top_p": 0.9, "stream": false},
     }))
     .unwrap();
-    let route = route::route(&settings, route::DEFAULT_MODEL).unwrap();
+    let route = route::route(&settings, route::DEFAULT_MODEL, None).unwrap();
+    // The relay's Qwen route, not the voice's DeepSeek one at `.../ai/v1` (#11876 c7968944048).
     assert_eq!(
         route.url,
-        "https://campaign-api.autonomous.ai/ai/v1/chat/completions"
+        "https://campaign-api.autonomous.ai/ai/v1/qwen/v1/chat/completions"
     );
     assert_eq!(route.model, "qwen/qwen4-35b-a3b");
     assert_eq!(route.extra["reasoning_effort"], "none");
     assert_eq!(route.extra["temperature"], 0.3);
-    assert_eq!(route.extra["top_p"], 0.9);
-    assert!(!route.extra.contains_key("stream"));
+    // The voice's own model's fields never reach the stream's.
+    assert_eq!(route.extra.len(), 2, "{:?}", route.extra);
+    // The relay given as `.../ai/v1` is its `.../ai`: the Qwen route still.
+    let mut given_v1 = settings.clone();
+    given_v1.llm_base_url = "https://campaign-api.autonomous.ai/ai/v1/".into();
+    assert_eq!(
+        route::route(&given_v1, route::DEFAULT_MODEL, None)
+            .unwrap()
+            .url,
+        "https://campaign-api.autonomous.ai/ai/v1/qwen/v1/chat/completions"
+    );
+    // Another model on the relay keeps its `.../ai/v1`.
+    assert_eq!(
+        route::route(&settings, "deepseek/flash", None).unwrap().url,
+        "https://campaign-api.autonomous.ai/ai/v1/chat/completions"
+    );
+    // `--model-base` is taken as it is, and must still be https.
+    assert_eq!(
+        route::route(
+            &settings,
+            "m",
+            Some("https://campaign-api.autonomous.ai/ai/v1/other/v1/")
+        )
+        .unwrap()
+        .url,
+        "https://campaign-api.autonomous.ai/ai/v1/other/v1/chat/completions"
+    );
+    assert!(route::route(&settings, "m", Some("http://example.com/v1")).is_err());
     // A stand-in on loopback is taken; plain http elsewhere is not.
     let mut local = settings.clone();
     local.llm_base_url = "http://127.0.0.1:9/v1".into();
     assert_eq!(
-        route::route(&local, "m").unwrap().url,
+        route::route(&local, "qwen/qwen4-35b-a3b", None)
+            .unwrap()
+            .url,
         "http://127.0.0.1:9/v1/chat/completions"
     );
     local.llm_base_url = "http://example.com/v1".into();
-    assert!(route::route(&local, "m").is_err());
+    assert!(route::route(&local, "m", None).is_err());
 }
 
 #[test]
@@ -753,4 +787,117 @@ async fn a_talk_in_a_clock_step_that_told_a_line_answers_it() {
     assert_eq!(step.cause, Cause::Clock);
     assert!(model.asked()[1].words.contains("what time is it?"));
     assert_eq!(step.actions[0].answers.as_deref(), Some("line-3"));
+}
+
+/// The main test lamp's 400s (23 Dec 04:36, #11876 c7968912889), on a request shaped like the
+/// lamp's, through the real client on the stand-in: a moment with frames and a line is cut, the
+/// next is refused 400, and the step after it goes through. The refusal says the service's
+/// reason, no request ever carries a half or refused turn, and the refused moment isn't sent
+/// again.
+#[tokio::test]
+async fn a_refused_step_says_why_and_never_stops_the_stream() {
+    let script = pai_model_standin::Script::parse(
+        &json!({"turns": [
+            {"first_ms": 50, "every_ms": 100, "say": "seeing: a desk and more"},
+            {"status": 400},
+            {"again": true, "first_ms": 10, "every_ms": 1, "say": RECORD},
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let chat = pai_mind::model::ChatModel::new(
+        pai_mind::model::Route {
+            url: format!("{}/chat/completions", standin.base_url()),
+            model: route::DEFAULT_MODEL.into(),
+            extra: route::thinking_off(),
+            deepseek: false,
+        },
+        standin.token(),
+    )
+    .unwrap()
+    .telling_refusals();
+    let mut stream = Stream::new(std::sync::Arc::new(chat), "opening".into());
+    let first = Fresh {
+        frames: vec!["a frame: a man at the desk".into()],
+        ..heard("hello")
+    };
+    stream.poll(1_000, &awake(), first);
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(
+        stream.poll(2_000, &awake(), heard("what time is it?")),
+        [Out::Cut(1)]
+    );
+    let out = until_said(&mut stream, 3_000, &awake()).await;
+    let [Out::Failed(2, why)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(why, "status 400: message=a scripted failure");
+    // The next step, on the clock: through, with nothing of the refused moment.
+    let out = until_said(&mut stream, 3_000 + 6_000_000, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!((step.id.as_str(), step.cause), ("3", Cause::Clock));
+    let asked = standin.asked();
+    assert_eq!(asked.len(), 3, "{asked:?}");
+    let messages = |at: usize| asked[at].body["messages"].as_array().unwrap().clone();
+    // The cut and refused steps left the history as it was: each request is the opening and
+    // its moment, every content a word or more.
+    for request in &asked {
+        let messages = request.body["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 2, "{messages:?}");
+        assert_eq!(messages[0]["role"], "system");
+        assert_eq!(messages[1]["role"], "user");
+        assert!(
+            messages
+                .iter()
+                .all(|m| !m["content"].as_str().unwrap().is_empty())
+        );
+        assert_eq!(request.body["reasoning_effort"], "none");
+        assert_eq!(request.body["model"], "qwen/qwen4-35b-a3b");
+    }
+    let refused = messages(1)[1]["content"].as_str().unwrap().to_owned();
+    assert!(refused.contains("Frames:") && refused.contains("what time is it?"));
+    let next = messages(2)[1]["content"].as_str().unwrap().to_owned();
+    assert!(
+        !next.contains("Frames:") && !next.contains("what time is it?"),
+        "{next}"
+    );
+    // Only the whole step is kept.
+    assert_eq!(stream.conversation().ask("now").messages.len(), 4);
+}
+
+/// A step the service refuses (4xx) is let go with its moment; one that failed on the way keeps
+/// it for the next step.
+#[test]
+fn only_a_refusal_lets_its_moment_go() {
+    use crate::stream::refused;
+    assert!(refused("status 400"));
+    assert!(refused("status 422: message=bad field"));
+    assert!(!refused("status 429"));
+    assert!(!refused("status 408"));
+    assert!(!refused("status 502"));
+    assert!(!refused("transport"));
+    assert!(!refused("no whole answer in time"));
+    assert!(!refused("status 4"));
+}
+
+/// A refusal's reason is the service's error fields, printable and short; never more.
+#[test]
+fn a_refusals_reason_is_its_error_fields_and_short() {
+    use pai_mind::model::{REFUSAL_MOST, refusal};
+    let body = json!({"error": {"message": "unknown field thinking", "type": "invalid_request_error", "param": "thinking", "code": null}});
+    assert_eq!(
+        refusal(body.to_string().as_bytes()),
+        "type=invalid_request_error param=thinking message=unknown field thinking"
+    );
+    assert_eq!(refusal(b"{\"detail\":\"Not Found\"}"), "detail=Not Found");
+    assert_eq!(
+        refusal(b"{\"error\":\"model not found\"}"),
+        "message=model not found"
+    );
+    assert_eq!(refusal(b"Bad\r\n  Request\x01"), "Bad Request");
+    assert_eq!(refusal(&[b'x'; 1000]).len(), REFUSAL_MOST);
+    assert_eq!(refusal(b""), "");
 }

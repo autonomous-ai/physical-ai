@@ -180,7 +180,10 @@ const ARRIVAL_US: u64 = 1_500_000;
 /// lamp rises when it does (after six sights of a face, about 1.5 s, then a
 /// rise of up to 6 s, `energy::stand_seconds`), and once it stands still the
 /// arrival's moment ([`ARRIVAL_US`]) begins again from there, if that comes
-/// within this long of the arrival. Later, and the turn is not owed.
+/// within this long of the arrival. Later, and the turn is not owed. So is
+/// one that finds the lamp awake and moving (a rise a tap or a voice began,
+/// or a face taken up again after presence lost it mid-rise): its moment
+/// begins again once the lamp stands still.
 const OWED_US: u64 = 10_000_000;
 
 #[derive(Clone, Debug)]
@@ -204,6 +207,12 @@ pub struct Gaze {
     /// ([`OWED_US`]), and whether the lamp has been seen moving since it
     /// woke (its rise).
     owed: Option<(u64, bool)>,
+    /// The arrival whose owing has been judged ([`Gaze::step`]): each one
+    /// once, so the turn a restarted moment makes owes no other.
+    judged: Option<u64>,
+    /// Whether the last step was awake: the first awake step still reads
+    /// the fold's stillness.
+    was_awake: bool,
 }
 
 impl Gaze {
@@ -219,6 +228,8 @@ impl Gaze {
             attended_at: None,
             arrived_at: None,
             owed: None,
+            judged: None,
+            was_awake: false,
         }
     }
 
@@ -269,6 +280,22 @@ impl Gaze {
         if !awake && self.arriving(now_us) {
             self.owed = self.arrived_at.map(|at| (at, false));
         }
+        // An arrival at a lamp already awake and moving (ten on #12434): its
+        // moment would end before the lamp stands still, so it is owed the
+        // same, and the lamp has moved already. One said on the first awake
+        // step is owed as at a folded lamp, since that step still reads the
+        // fold's stillness.
+        if let Some(at) = self.arrived_at
+            && self.judged != Some(at)
+        {
+            self.judged = Some(at);
+            if awake && !self.was_awake {
+                self.owed = Some((at, false));
+            } else if awake && !still {
+                self.owed = Some((at, true));
+            }
+        }
+        self.was_awake = awake;
         if let Some((at, rose)) = self.owed {
             if now_us.saturating_sub(at) > OWED_US {
                 self.owed = None;
@@ -276,6 +303,7 @@ impl Gaze {
                 self.owed = Some((at, true));
             } else if awake && still && rose {
                 self.arrived_at = Some(now_us);
+                self.judged = self.arrived_at;
                 self.owed = None;
             }
         }
@@ -562,7 +590,9 @@ mod tests {
     /// after the arrival ([`OWED_US`]) owes nothing, and an arrival ended
     /// (kept quiet or still) is not owed. A second arrival while the first's
     /// turn is owed is owed from its own time: here the lamp stands 15 s
-    /// after the first, 7 s after the second, and turns.
+    /// after the first, 7 s after the second, and turns. An arrival while
+    /// the lamp rises (woken by something else), or on its first awake step,
+    /// is owed too.
     #[test]
     fn a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen() {
         for (arrivals, rise, ended, turns) in [
@@ -570,6 +600,8 @@ mod tests {
             (&[2.0], 10.0, false, false),
             (&[2.0], 3.5, true, false),
             (&[2.0, 10.0], 11.0, false, true),
+            (&[3.0], 1.0, false, true),
+            (&[3.5], 3.5, false, true),
         ] {
             let stood = rise + 6.0;
             let mut gaze = Gaze::new(LOOKING);
@@ -610,7 +642,9 @@ mod tests {
                     assert!((0.3..=1.2).contains(&after), "rise {rise}: {after}");
                 }
                 None if !turns => {}
-                _ => panic!("rise {rise}, ended {ended}: turned at {first:?}"),
+                _ => {
+                    panic!("arrivals {arrivals:?}, rise {rise}, ended {ended}: turned at {first:?}")
+                }
             }
         }
     }

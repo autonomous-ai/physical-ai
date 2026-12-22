@@ -43,6 +43,18 @@ pub const MOST_ACTS: usize = 4;
 /// The most bytes of a setting the decision names.
 const MOST_SETTING: usize = 32;
 
+/// Whether every act of a round did what was asked, so nothing in their results is left to word
+/// (the Dec 22 build, piece 14): each was taken (`ok`), its outcome says it did (`state: done`,
+/// [`crate::outcomes::told`]), and it changed something (not `already`). A read (a list, a
+/// search) or a task's prepare has no outcome, so it is never done here, and is worded; so is an
+/// act refused, failed, cut, dropped, still under way, or one that found it already so.
+pub fn all_did(results: &[Value]) -> bool {
+    !results.is_empty()
+        && results.iter().all(|result| {
+            result["ok"] == true && result["state"] == "done" && result["result"]["already"] != true
+        })
+}
+
 /// The Pose skill (`skills/pose`): a person's stand is asked of it (contract 0.15). Its function's
 /// name and the heights its choice takes, as its `skill.toml` says them.
 pub const POSE_SKILL: &str = "pose";

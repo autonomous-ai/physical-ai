@@ -70,9 +70,12 @@ impl NameIn {
             let Ok(Some(message)) = lines.recv(Duration::ZERO) else {
                 break;
             };
-            heard |= message
-                .parse::<HearingTurn>()
-                .is_ok_and(|turn| turn.check().is_ok());
+            // `recv` passes an expired turn over already; said again here
+            // so that a turn kept from before the body started never counts.
+            heard |= !message.expired
+                && message
+                    .parse::<HearingTurn>()
+                    .is_ok_and(|turn| turn.check().is_ok());
         }
         heard
     }

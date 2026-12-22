@@ -226,7 +226,8 @@ Each lamp folder has its own lamp name, `virtual-` and six hex digits of the fol
 Brain v3's rig, part 1 (`docs/brain-v3.md`, "The test rig"). A scene file is a
 scripted person: one event per line, `TIME WORD [TEXT]`, with `TIME` in seconds
 or `M:SS`, and the words `arrive` (`arrive left` and `arrive right`: the face comes in at that side of the
-picture and is in the middle a second later, so the head has somewhere to turn), `sit`, `say TEXT`, `talk UNTIL` (talking
+picture and is in the middle a second later, so the head has somewhere to turn; `arrive left stays` and
+`arrive right stays`: it stays at that side until they leave), `sit`, `say TEXT`, `talk UNTIL` (talking
 until that scene time: the face's `speaking`, and the ears' speech score on
 `ears/classes`, which `pai-world` reads as someone talking), `look away` and `look back`
 (the face turns from the lamp, `facing` false, and back), `stand`, `leave`, `lamp stands`
@@ -289,6 +290,11 @@ pai-sim scene scenes/desk-10min.scene DIR
   the scene player through (on a Mac, the two lines `pai-mind`'s door has,
   `bus_door.rs` `CALLERS`: the schedule owner's call). Only its test, against
   a stand-in schedule, runs it now.
+  The stand-in voice says it (a say with `from: schedule`) once nobody talks
+  (`world/state`'s `someone_talking`), waiting three minutes at most. It then
+  completes it in the schedule (`{"op":"ack"}`, by `pai-sim reminder-said`,
+  in the parts' table as `pai-voice`), as the real voice does, so its skill
+  doesn't ask for it again.
   The schedule keeps the host's time and refuses requests stamped on another
   clock, so it's asked on real time, and a scene with a `remind` plays at
   real time: `--speed 1`, never faster.
