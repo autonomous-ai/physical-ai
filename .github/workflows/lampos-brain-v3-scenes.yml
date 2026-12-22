@@ -123,6 +123,9 @@ jobs:
       - name: "a summary, swapped in, and the steps after it"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-summary --root "$HOME/.lampsim" --no-build
+      - name: "a laugh in the room reaches the stream"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-laugh --root "$HOME/.lampsim" --no-build
       - name: "first minute: an arrival gives the light, then the head, within 1 s"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-arrival --root "$HOME/.lampsim" --no-build
