@@ -78,6 +78,17 @@ class Verdicts(unittest.TestCase):
         self.assertEqual((late["verdict"], late["owner"]), ("FAIL", DOC["owners"]["hearing"]))
         self.assertEqual(self.v("stop", line(), {"spoke": True, "quiet_ms": None})["verdict"], "FAIL")
 
+    def test_stop_allows_one_short_line_after(self):
+        apart = self.v("stop", line(), {"spoke": True, "quiet_ms": 800, "reply_ms": 1200})
+        self.assertEqual((apart["verdict"], apart["reply_ms"]), ("PASS", 1200))
+        ran_on = self.v("stop", line(), {"spoke": True, "quiet_ms": 3200, "reply_ms": None})
+        self.assertEqual(ran_on["verdict"], "FAIL")
+        long_line = self.v("stop", line(), {"spoke": True, "quiet_ms": 800, "reply_ms": 6000})
+        self.assertEqual(long_line["verdict"], "FAIL")
+        self.assertIn("longer than one short line", long_line["why"])
+        too_long = self.v("stop", line(), {"spoke": True, "quiet_ms": 2100, "reply_ms": 800})
+        self.assertEqual(too_long["verdict"], "FAIL")
+
     def test_stop_never_spoken_says_so(self):
         out = self.v("stop", line(said_n=0), {"spoke": False})
         self.assertEqual(out["why"], "never started speaking")
@@ -231,6 +242,7 @@ class WholeRun(unittest.TestCase):
         stop = next(v for v in res["scenes"] if v["id"] == "stop")
         self.assertEqual(stop["verdict"], "PASS")
         self.assertLessEqual(stop["quiet_ms"], morning.STOP_QUIET_MS)
+        self.assertIsNone(stop["reply_ms"])
 
     def test_a_muted_lamp_is_void_and_never_recorded(self):
         res, lamp, plays = self.run_check(muted=True)
