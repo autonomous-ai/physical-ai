@@ -165,7 +165,8 @@ the prompt and the tool definitions (recall's day and range parameters).
   `HITS_JOURNAL_NOTE`) is gone. A spoken turn's told lines come only with
   `PAI_MEMORY_HITS_TOLD`, and #4196's unplaced guard holds with it alone.
 - `PAI_MEMORY_LOOKUP_FOCUS`: its word rules are gone. The told search no
-  longer drops call, recall or time words from the heard line, no time
+  longer drops recall or time words from the heard line (their own fused
+  search asks its meaning question's text, past the lamp's call, #10672), no time
   phrase ("yesterday", "last night", "last week") becomes its day span,
   and an ask about today no longer also searches "tomorrow" nor reads a
   "tomorrow" said the day before as tonight. What the product ran with it
