@@ -18,9 +18,10 @@ pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--opening FILE
 - `--model`: the stream's model, `qwen/qwen4-35b-a3b` by default. The settings' `llm_model` is
   the voice's and isn't used.
 - `--opening`: the files of the conversation's opening, read once at start and joined in order.
-  With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`,
-  `manners.md`, `record.md`, joined by a blank line), built into the binary, so a lamp needs no
-  path for it. Its README gives the order and where each rule came from.
+  With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`
+  and `steps.md` as one part, `manners.md`, `record.md`, a blank line between the parts), built
+  into the binary, so a lamp needs no path for it. `character.md` is who the lamp is, and
+  `pai-mind` speaks from the same file ([mind.md](mind.md)). Its README gives the order and where each rule came from.
 - `--clock-file` with `--boot-id`: the virtual lamp's scene clock, as `pai-mind` takes it.
 
 Every request is a streamed OpenAI chat completion at `{base}/chat/completions`, sent by
@@ -37,6 +38,13 @@ through its private `memory/page` (contract 0.40): the owner's page (`{"page": "
 "What you know of the person you live with:" and "Your page for yesterday, DAY:". No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
+
+**Asked again.** `pai-thought` may start before `pai-memory` answers (its unit starts after
+`pai-world` only, and memory opens its store first). So memory is asked again in the background:
+every 30 s until it has answered, then every hour. When the pages it gives differ from the
+opening's, they take the opening's place, and the conversation, its history and the day so far
+stay (`Stream::set_opening`). An hour's ask also brings the new yesterday after midnight. No
+answer changes nothing, so a memory down for a moment never takes the pages out (`day::Refresh`).
 
 **A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
 asks the pages again, which now finds none of what was forgotten, and starts the conversation

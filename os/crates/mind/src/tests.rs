@@ -373,6 +373,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
     assert_eq!(asked.len(), 1, "one model call a line");
     assert_eq!(asked[0].words, "Are you standing?");
     assert!(asked[0].system.starts_with(PERSONA));
+    assert!(asked[0].system.starts_with(CHARACTER));
     assert!(
         asked[0].system.contains(r#""stand":"standing""#),
         "{}",
@@ -527,6 +528,20 @@ async fn a_slow_memory_is_not_waited_for_past_its_time() {
     let system = &model.asked()[0].system;
     assert!(system.contains("world view is not available"));
     assert!(!system.contains("never told"));
+}
+
+/// Who the lamp is comes from the robot's own file, whole and first, and only from there. That
+/// file is the stream's too, but nothing in it asks for the stream's form: the voice says every
+/// word the talker writes.
+#[test]
+fn the_talker_is_the_streams_one_character_without_the_streams_form() {
+    assert!(CHARACTER.starts_with("You are Lamp: "));
+    let speaking = PERSONA.strip_prefix(CHARACTER).unwrap();
+    assert!(!speaking.contains("You are "), "no second character");
+    for form in ["record", "step", "actions", "label"] {
+        assert!(!PERSONA.contains(form), "{form}");
+    }
+    assert!(prompt(None, None, &[]).starts_with(PERSONA));
 }
 
 #[test]
@@ -2493,6 +2508,7 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
         "an owed impulse isn't worded by the mind"
     );
     assert!(asked[0].tools.is_empty());
+    assert!(asked[0].system.starts_with(CHARACTER));
     assert_eq!(
         kept.all(),
         [Decision {
@@ -5378,6 +5394,10 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     assert_eq!(asked.len(), 1, "one model call");
     assert!(asked[0].tools.is_empty());
     assert!(asked[0].words.starts_with(moment::TALK_ASK));
+    assert!(
+        asked[0].system.starts_with(CHARACTER),
+        "a talk is the same one"
+    );
     assert!(asked[0].words.ends_with("tell him the package came"));
     assert!(asked[0].system.contains("A courier left a box by the door"));
     assert_eq!(

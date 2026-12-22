@@ -94,8 +94,17 @@ fn opening(files: &[PathBuf]) -> Result<String, String> {
 
 /// `opening` with the day's parts memory gives now (piece 13), said in the journal by which
 /// parts it holds, never their words.
-fn opening_with_day(bus: &Bus, opening: &str) -> String {
+fn opening_with_day(bus: &Bus, opening: &str) -> (String, pai_thought::day::Day) {
     let day = pai_thought::day::ask(bus, SOURCE, &mut |line| eprintln!("pai-thought: {line}"));
+    told_day(&day);
+    (
+        pai_thought::day::with_day(opening, day.told().as_deref()),
+        day,
+    )
+}
+
+/// Which day's parts the opening holds, in the journal: never their words.
+fn told_day(day: &pai_thought::day::Day) {
     eprintln!(
         "pai-thought: the opening holds the person's page: {}; yesterday's page: {}",
         if day.person.trim().is_empty() {
@@ -105,7 +114,6 @@ fn opening_with_day(bus: &Bus, opening: &str) -> String {
         },
         day.yesterday.as_ref().map_or("no", |(day, _)| day.as_str()),
     );
-    pai_thought::day::with_day(opening, day.told().as_deref())
 }
 
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
@@ -319,7 +327,12 @@ fn run(args: Args) -> Result<(), String> {
         Some(skills) => format!("{opening}\n\n{skills}"),
         None => opening,
     };
-    let opening = opening_with_day(&bus, &base_opening);
+    let (opening, first_day) = opening_with_day(&bus, &base_opening);
+    // Memory is asked again in the background: until it answers (it may start after this does),
+    // then each hour, so the opening gets its pages late rather than never, and yesterday's page
+    // follows the day's turn (`day::Refresh`).
+    let mut refresh = pai_thought::day::Refresh::new(&first_day, std::time::Instant::now());
+    let mut asking: Option<tokio::task::JoinHandle<pai_thought::day::Day>> = None;
     // A forget in memory (`memory/forgot`, from `pai-memory` alone): the pages are asked again,
     // which now finds none of what was forgotten, and the conversation starts afresh.
     let mut forgets = pai_thought::day::forgets(&bus, SOURCE)
@@ -389,13 +402,36 @@ fn run(args: Args) -> Result<(), String> {
             }
             if !take(&mut forgets).is_empty() {
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
-                if let Some(Out::Cut(id)) = stream.afresh(opening_with_day(&bus, &base_opening)) {
+                let (opening, day) = opening_with_day(&bus, &base_opening);
+                refresh.forgot(&day, std::time::Instant::now());
+                // An ask under way began before the forget: its answer is never used.
+                if let Some(old) = asking.take() {
+                    old.abort();
+                }
+                if let Some(Out::Cut(id)) = stream.afresh(opening) {
                     eprintln!("pai-thought: step {id}: cut by a forget");
                 }
                 // What was said before the forget goes too: this look's, and what is still queued.
                 fresh = Fresh::default();
                 while !take(&mut events).is_empty() {}
                 while !take(&mut lines).is_empty() {}
+            }
+            let at = std::time::Instant::now();
+            if asking.is_none() && refresh.due(at) {
+                let on = bus.clone();
+                asking = Some(tokio::task::spawn_blocking(move || {
+                    pai_thought::day::ask(&on, SOURCE, &mut |line| eprintln!("pai-thought: {line}"))
+                }));
+            }
+            if asking.as_ref().is_some_and(|ask| ask.is_finished()) {
+                let finished = asking.take().expect("an ask was under way");
+                if let Ok(day) = finished.await
+                    && let Some(told) = refresh.took(&day, at)
+                {
+                    told_day(&day);
+                    stream.set_opening(pai_thought::day::with_day(&base_opening, told.as_deref()));
+                    eprintln!("pai-thought: the opening takes memory's newer pages");
+                }
             }
             let mut view = view(&bus);
             view.awake &= stepping;

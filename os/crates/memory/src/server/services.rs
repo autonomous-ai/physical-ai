@@ -216,9 +216,11 @@ impl Server {
         // A page (piece 13): only to `pai-thought`, from the pages, never
         // the store. No page is an empty text, not an error.
         if op == Operation::Page {
-            // The whole writer: its unit and its user, root.
-            let stream =
-                request.caller.unit.as_deref() == Some(THOUGHT.unit) && request.caller.uid == 0;
+            // The library took the call only from `THOUGHT`, unit and user: on a lamp by the
+            // kernel's names (its uid, root's), on the virtual lamp by pai-sim's table, where a part
+            // runs as the developer's own uid. So the unit is checked again here, as for a person's
+            // name, and never a uid of its own.
+            let stream = request.caller.unit.as_deref() == Some(THOUGHT.unit);
             let result = match (
                 stream,
                 pai_msgs::memory_page::Page::asked(&request.body),
