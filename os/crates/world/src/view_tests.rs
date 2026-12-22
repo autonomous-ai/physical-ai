@@ -710,6 +710,40 @@ fn sound(at: u64, laughter: f32, own_voice: pai_msgs::OwnVoiceEvidence) -> Value
     .unwrap()
 }
 
+/// `pai-ears` marks a window the lamp spoke into `present` and any other
+/// `unknown`, never `clear` (`classes.rs`): an unknown one is a laugh only
+/// while the world knows the lamp was quiet through it (Reviewer 4's HOLD on
+/// #12369).
+#[test]
+fn a_laugh_not_known_clear_of_the_lamp_counts_only_while_the_lamp_was_quiet() {
+    use pai_msgs::OwnVoiceEvidence::Unknown;
+    let mut run = Replay::new();
+    let laugh = |run: &mut Replay, at: u64| {
+        run.feed(Input::Sound, "ears", at, sound(at, 0.3, Unknown));
+    };
+    // The voice's state not known: no laugh.
+    laugh(&mut run, T0);
+    assert_eq!(laughs(&mut run), 0);
+    // Speaking: no laugh.
+    run.voice(T0 + S, "speaking");
+    laugh(&mut run, T0 + 2 * S);
+    assert_eq!(laughs(&mut run), 0);
+    // Its words ended inside the window, or within half a second before it:
+    // still its own.
+    run.voice(T0 + 3 * S, "resting");
+    laugh(&mut run, T0 + 4 * S);
+    laugh(&mut run, T0 + 4 * S + 400 * MS);
+    assert_eq!(laughs(&mut run), 0);
+    // Resting, the words well before the window: a laugh.
+    laugh(&mut run, T0 + 5 * S);
+    assert_eq!(laughs(&mut run), 1);
+    assert!(run.world.view(T0 + 5 * S, false).heard.is_some());
+    // The voice's state gone stale is not known again.
+    let late = T0 + 20 * S;
+    laugh(&mut run, late);
+    assert_eq!(laughs(&mut run), 0);
+}
+
 /// The `laughed` events said since the last look.
 fn laughs(run: &mut Replay) -> usize {
     run.world
@@ -724,14 +758,13 @@ fn laughs(run: &mut Replay) -> usize {
 /// stream steps on.
 #[test]
 fn a_laugh_is_told_once_and_shows_in_the_picture_for_a_minute() {
-    use pai_msgs::OwnVoiceEvidence::{Clear, Present, Unknown};
+    use pai_msgs::OwnVoiceEvidence::{Clear, Present};
     let mut run = Replay::new();
     assert!(run.world.view(T0, false).heard.is_none(), "nothing heard");
-    // Under the bar, with the lamp's own voice in it, or not known clear of
-    // it: no laugh, since the lamp could be hearing itself.
+    // Under the bar, or with the lamp's own voice in it: no laugh, since the
+    // lamp could be hearing itself.
     run.feed(Input::Sound, "ears", T0, sound(T0, 0.04, Clear));
     run.feed(Input::Sound, "ears", T0, sound(T0, 0.9, Present));
-    run.feed(Input::Sound, "ears", T0, sound(T0, 0.9, Unknown));
     assert!(run.world.view(T0, false).heard.is_none());
     assert_eq!(laughs(&mut run), 0);
     // A laugh over three windows is one event, and its age shows.

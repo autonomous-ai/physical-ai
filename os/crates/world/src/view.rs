@@ -271,11 +271,23 @@ impl World {
     }
 
     /// A window's laughter score (`ears/classes`). A window with the lamp's
-    /// own voice in it, or not known to be clear of it, is no laugh: the
-    /// lamp would hear itself. A laugh after none for [`LAUGH_APART_US`] is
-    /// a `laughed` event.
-    pub fn laughter(&mut self, score: f32, own_voice: pai_msgs::OwnVoiceEvidence, at_us: u64) {
-        if score <= LAUGHTER_ABOVE || own_voice != pai_msgs::OwnVoiceEvidence::Clear {
+    /// own voice in it is no laugh, and one not known clear of it is one only
+    /// when the lamp was quiet through it (`lamp_quiet`): the lamp would
+    /// hear itself. A laugh after none for [`LAUGH_APART_US`] is a `laughed`
+    /// event.
+    pub fn laughter(
+        &mut self,
+        score: f32,
+        own_voice: pai_msgs::OwnVoiceEvidence,
+        lamp_quiet: bool,
+        at_us: u64,
+    ) {
+        let own = match own_voice {
+            pai_msgs::OwnVoiceEvidence::Clear => false,
+            pai_msgs::OwnVoiceEvidence::Present => true,
+            pai_msgs::OwnVoiceEvidence::Unknown => !lamp_quiet,
+        };
+        if score <= LAUGHTER_ABOVE || own {
             return;
         }
         let apart = self

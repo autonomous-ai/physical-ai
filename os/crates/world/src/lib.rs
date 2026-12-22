@@ -60,6 +60,9 @@ pub const ANSWER_WAIT_US: u64 = 10_000_000;
 pub const DUE_US: u64 = 60_000_000;
 /// A speech score this high in a fresh window is someone talking.
 pub const SPEECH_SCORE: f32 = 0.6;
+/// The lamp's own sound is still in the room this long after its words:
+/// `pai-ears`' own half second, in which nothing is sudden.
+pub const OWN_VOICE_TAIL_US: u64 = 500_000;
 /// The voice says its state on each change and once a second
 /// (`VoiceState::declaration`): a state not said again in three periods is
 /// not known, and a voice last said to be speaking is not speaking still.
@@ -301,14 +304,32 @@ impl World {
     /// laughter a laugh ([`view`]).
     pub fn sound(&mut self, sound: &SoundClasses, at_us: u64) {
         if let SoundClasses::Scored {
-            scores, own_voice, ..
+            scores,
+            own_voice,
+            window,
+            ..
         } = sound
         {
             if scores.speech >= SPEECH_SCORE {
                 self.speech_score_at = Some(at_us);
             }
-            self.laughter(scores.laughter, *own_voice, at_us);
+            let quiet =
+                self.lamp_quiet_through(window.end_us.saturating_sub(window.start_us), at_us);
+            self.laughter(scores.laughter, *own_voice, quiet, at_us);
         }
+    }
+
+    /// The lamp said nothing through a window `length_us` long that ended
+    /// by `at_us`, as far as this world knows: the voice's fresh state isn't
+    /// speaking, and its newest words ended at least [`OWN_VOICE_TAIL_US`]
+    /// before the window began. `pai-ears` marks a window the lamp spoke
+    /// into as its own, and any other as not known (`classes.rs`), so this
+    /// is what tells a quiet lamp.
+    fn lamp_quiet_through(&self, length_us: u64, at_us: u64) -> bool {
+        let began = at_us.saturating_sub(length_us + OWN_VOICE_TAIL_US);
+        self.voice.is_some_and(|(said, voice)| {
+            voice != Voice::Speaking && at_us.saturating_sub(said) <= VOICE_STATE_US
+        }) && self.words_end_at.is_none_or(|end| end < began)
     }
 
     /// The moment, as of `now_us` on the lamp's monotonic clock, with the
