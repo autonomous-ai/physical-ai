@@ -110,7 +110,7 @@ browser cannot send that header, so Mirror takes both.
   replace STAND's for those two.
 - `light/drawn` and `light/state` (both `pai_msgs/Light`): `on`, `colour` (ten names, RGB from `Light::TINTS`),
   `level` 1 to 5. `light/drawn` is the voice's ring saying what it drew at rest, when it changes and once a second,
-  each lasting 3 s (`crates/voice/src/ring_light.rs` `DRAWN_TOPIC`, `drew`); with a computer's pixels it names the
+  each lasting 3 s (`crates/ring-loop/src/ring_light.rs` `DRAWN_TOPIC`, `drew`); with a computer's pixels it names the
   nearest colour and level (`crates/msgs` `LightRequest.pixels`), which is what Mirror draws.
 - `mic1/audio`, `mic2/audio` (`pai_msgs/Audio`, json+pcm): `{"audio": {sample_rate, channels, sample_format:
   "S16LE", sequence}, "pcm_b64": "..."}` as DESIGN.md says. A topic counts as sound when its `schemaName` is
