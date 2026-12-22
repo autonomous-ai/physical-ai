@@ -1980,6 +1980,21 @@ between them:
   moves it then: those end the arrival's turn. A change of the gaze's turn wakes a head that a lasting rest had
   relaxed, as a held look does; and no rest glance starts within 2.5 s of an
   arrival. Then it lets go as after talk. Not yet run on a lamp.
+- An arrival at a folded lamp is owed that turn (World's (a) on #11876, run 7's
+  `first-arrival`). A folded or folding lamp looks at nobody, and by the time
+  it has risen the 1.5 s are over, so it used to stand up facing ahead. Now
+  the lamp rises when it does, as before, and once it stands still the
+  arrival's 1.5 s begin again from there: it turns to the person about 0.5 s
+  later. It waits for the rise to have moved the lamp first, since the
+  body's still count is a step late and the rise's first step still reads
+  the fold's stillness. Only within 10 s of the arrival (`gaze::OWED_US`: six sights, then a
+  rise of up to 6 s); after that, once the arrival is ended (`quiet`,
+  `still`), or once presence says nobody is there, nothing is owed. An
+  arrival at a lamp already awake and moving is owed the same: a rise a tap
+  or a voice began, or a face taken up again after presence lost it for
+  3.5 s mid-rise (ten's two cases on #12434). Each arrival is judged once,
+  so the turn its restarted moment makes owes no other. An arrival still raises nothing by itself (test
+  `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. Not yet run on a lamp.
@@ -4828,8 +4843,13 @@ validation is claimed yet.
 
 When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
 alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
-The seven contract names are `nod`, `headshake`, `look_left`, `look_right`,
-`look_up`, `look_down` and `look_at_face`. A claimed look takes precedence over a
+The eight contract names are `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face` and `lean` (contract 0.39). `lean` is a
+small lean toward the person: the shoulder and the elbow take the posture the
+lamp leans into while it speaks (`body::LEAN`, -45 and -60 counts), eased in
+over 0.8 s, held a second and eased back over one, with the head and the base
+left as they are (`clips::LEAN`). It's held to V1's anti-tip rule at every
+level, as the clips are. A claimed look takes precedence over a
 recording of the same name. A directional look turns the base up to 60 counts or pitches
 the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
 at nominal pace. The claimed `look_up` is separate from the idle shift.
@@ -4839,7 +4859,7 @@ A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
 send one. It is held to what the mood socket holds one to: this lamp's reach,
 the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
-name the body plays itself, the seven above included, is refused. A drawn move
+name the body plays itself, the eight above included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
 other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.

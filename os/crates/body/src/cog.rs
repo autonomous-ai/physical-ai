@@ -329,10 +329,25 @@ mod tests {
                 }
             }
         }
-        assert!(failed.is_empty(), "{failed:?}");
-        // Every variant a repeat may play (`crate::vary`), the largest too.
+        // The named lean (`body/move`'s `lean`) at every level, as a clip is
+        // played; it is the speaking lean's posture, eased in and out.
         for (lamp, stand, _) in LAMPS {
-            for clip in clips::ALL {
+            for level in 1..=5 {
+                let played = crate::energy::livelier(&clips::LEAN, level);
+                let (frame, mm) = worst_frame(stand, played.frames);
+                let (_, back) = back_frame(stand, played.frames);
+                if mm > L5_MM || back > LOOK_MM {
+                    failed.push(format!(
+                        "{lamp} lean level {level} frame {frame}: {mm} back {back}"
+                    ));
+                }
+            }
+        }
+        assert!(failed.is_empty(), "{failed:?}");
+        // Every variant a repeat may play (`crate::vary`), the largest too,
+        // and the named lean's, as `body/move` varies it as it does these.
+        for (lamp, stand, _) in LAMPS {
+            for clip in clips::ALL.into_iter().chain([&clips::LEAN]) {
                 for level in 1..=5 {
                     for variant in 0..4 {
                         let base = crate::energy::livelier(clip, level);
