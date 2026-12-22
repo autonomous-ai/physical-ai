@@ -307,6 +307,35 @@ The PM's 20:04 on #12233 (21 Dec): one run scores each model on three sets at on
   - **go:** neither.
 - **A model already scored:** `--scored NAME:SET=FILE` reads its `pai-name check` output, and `--given NAME:SET=HEARD/OF` takes calls as numbers. Candidate 2's NO-GO (#11876 c7905422140) comes back this way.
 
+## The morning check (`morning.py`)
+
+Item 22 on #11876: after each switch, twelve played scenes on the main test lamp, PASS or FAIL each, with an owner for each fail. Pipeline plays it from the iMac under the lamp's lock:
+
+    os/tools/lamp-lock.sh lamp-XXXX run <you> <session> "morning check" -- \
+      python3 -I os/tools/brain-v3-bench/morning.py run --lamp lamp-XXXX --volume 0.35 --out morning-out
+    python3 -I os/tools/brain-v3-bench/morning.py table morning-out/morning-<stamp>.json
+
+- **Played:** `say` renders each line to a file, and `afplay -v` plays it at `--volume`, the lamp's quiet volume. The iMac's own volume is never changed. `--voice`, `--rate` and `--call` are the bench's.
+- **The scenes** (`morning.json`, in order):
+  - a "Hey Lamp" question (the time);
+  - a fact;
+  - a follow-up with no name, played at once after that answer, inside the 20 s window;
+  - a line with no name, played 5 s after that window closes: heard, not answered;
+  - a look;
+  - a light change;
+  - the posture;
+  - a sum;
+  - "stop": a long story, then "Stop." 3 s into its speech, timed from this Mac by `voice/state` (quiet within 2 s passes);
+  - a one-minute timer and a one-minute reminder, each set, come due and said once;
+  - 2 minutes of silence: it rests, saying nothing. Its small body acts are counted beside.
+- **Read:** one `record-all` for the whole check, read by `lamp_side.py analyze` with the lamp's journal, as a bench round is. A line counts as heard when the voice took it as a turn or it is on `hearing/line` (the analyzer's `heard_line`).
+- **The owner of a fail:** a line the lamp didn't hear goes to hearing. A line it heard goes to the scene's owner in `morning.json` (the talker, the skills, the body, or the opening for the rest).
+- **Kept:** `morning-out/morning-<stamp>.json` holds the verdicts, the analyzer's counts and times, and this Mac's own times. No words the lamp heard or said are printed or kept.
+- **Forgotten:** the lamp's recording holds what anyone in the room said, so it is removed from the lamp once the check is read, even if the reading fails, as `bench.py`'s `forget()` does. `--keep` keeps it (root's, 0700) to read again.
+- **A person's mute stands:** if the lamp is muted or private at the start, the check is void and nothing is played or recorded. If it is muted during the check, the result says so.
+
+`morning-test.py` checks each scene's verdict and owner, the table, and a whole run against a stand-in lamp and speaker: the follow-up inside its window, the unnamed line after it, the stop timed, a muted lamp left alone, and the recording forgotten after the check and after a failed reading.
+
 ## Its test
 
 `bench-test.py` reads a recorded round: `fixtures/round`, a `record-all` file and the journal's JSON rows, in the lamp's own formats. It checks each line's verdict:
