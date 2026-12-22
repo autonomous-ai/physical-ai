@@ -910,8 +910,10 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     .unwrap();
     assert_eq!(senses.aware().as_deref(), Some("Dee is back at the desk."));
     as_thought.store(true, Ordering::Release);
-    // A step from before a quiet spell, read only now, is aged by its own time: not current.
-    let long_ago = pai_bus::monotonic_us().saturating_sub(20 * 60 * 1_000_000);
+    // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
+    // stamp is the clock's first microsecond, the oldest a step can say (0 is refused), so it is
+    // old on any computer up longer than `AWARE_FRESH`, however soon after boot the test runs.
+    let long_ago = 1;
     out.publish_json(
         pai_bus::monotonic_us(),
         &step_at("Morning light.", long_ago),
