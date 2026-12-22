@@ -50,6 +50,36 @@ const HATV2_HELD: &str = "HAT v2 reset kit present; rename held for its handoff"
 /// product.
 const HATV2_SLIDE_HELD: &str = "HAT v2 board whose pins read v1's slide; rename held";
 
+/// What the factory kit leaves only on a HAT v2 board (#9865, #11461): its
+/// reset stand-in, its privacy reader, and the lamp's own pins kept aside
+/// by its dev way (`*.before-hatv2-dev.json`). Each stays after the dev way
+/// is taken off by hand, so a lamp with any of them is HAT v2 whatever its
+/// pins now say. The pins can't tell: v1's slide is the same line.
+const V2_TRACES: [&str; 3] = [
+    crate::hatv2_buttons::STAND_IN_PATH,
+    crate::hatv2_buttons::DEV_PRIVACY_PATH,
+    "/etc/lampOS/controls/controls-pins.before-hatv2-dev.json",
+];
+/// The lamp's own pins, which the switch carries for the renamed Controls.
+const OWN_PINS: &str = "/etc/lampOS/controls/controls-pins.json";
+
+/// Whether the lamp under `root` has a trace of the HAT v2 kit
+/// ([`V2_TRACES`]). Anything at a trace's path counts, a link included.
+fn v2_board(root: &Path) -> bool {
+    V2_TRACES
+        .iter()
+        .any(|path| fs::symlink_metadata(root.join(&path[1..])).is_ok())
+}
+
+/// Whether the lamp's own pins, a regular file, read v2's slide
+/// (`hatv2_buttons::reads_v2_slide`). With none, the renamed Controls takes
+/// the build's pins, which are v1's.
+fn own_pins_read_v2_slide(root: &Path) -> bool {
+    let pins = root.join(&OWN_PINS[1..]);
+    fs::symlink_metadata(&pins).is_ok_and(|m| m.is_file())
+        && fs::read_to_string(&pins).is_ok_and(|text| crate::hatv2_buttons::reads_v2_slide(&text))
+}
+
 fn ready(root: &Path, records: &Records) -> Result<State, String> {
     admission::settled(root)?;
     let kept = root.join("var/lib/lamp-journal");
@@ -97,7 +127,7 @@ fn ready(root: &Path, records: &Records) -> Result<State, String> {
     // would have the renamed Controls read privacy ON as open and allow the
     // microphones. A lamp the kit marked as HAT v2 moves only when its own
     // pins read v2's slide (the PM on #12192, c7941594993).
-    if v2::v2_board(root) && !v2::own_pins_read_v2_slide(root) {
+    if v2_board(root) && !own_pins_read_v2_slide(root) {
         return Err(HATV2_SLIDE_HELD.into());
     }
     // The kit's privacy reader holds the slide's line for the old Controls

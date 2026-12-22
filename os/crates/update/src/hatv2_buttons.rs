@@ -113,29 +113,9 @@ pub fn stand_in_allows(root: &Path) -> bool {
     }
 }
 
-/// What the factory kit leaves only on a HAT v2 board (#9865, #11461): its
-/// reset stand-in, its privacy reader, and the lamp's own pins kept aside
-/// by its dev way (`*.before-hatv2-dev.json`). Each stays after the dev way
-/// is taken off by hand, so a lamp with any of them is HAT v2 whatever its
-/// pins now say. The pins can't tell: v1's slide is the same line.
-const V2_TRACES: [&str; 3] = [
-    STAND_IN_PATH,
-    DEV_PRIVACY_PATH,
-    "/etc/lampOS/controls/controls-pins.before-hatv2-dev.json",
-];
 /// The kit's privacy reader: it holds chip 1 line 9 (the slide) for the old
 /// Controls' `--privacy-from`, and nothing in this switch sets it aside.
 pub const DEV_PRIVACY_PATH: &str = "/etc/systemd/system/lamp-dev-privacy.service";
-/// The lamp's own pins, which the switch carries for the renamed Controls.
-const OWN_PINS: &str = "/etc/lampOS/controls/controls-pins.json";
-
-/// Whether the lamp under `root` has a trace of the HAT v2 kit
-/// ([`V2_TRACES`]). Anything at a trace's path counts, a link included.
-pub fn v2_board(root: &Path) -> bool {
-    V2_TRACES
-        .iter()
-        .any(|path| fs::symlink_metadata(root.join(&path[1..])).is_ok())
-}
 
 /// Whether the pins file `text` reads HAT v2's slide the right way round:
 /// chip 1 line 9, high is private (`active_low: false`). A file that isn't
@@ -145,15 +125,6 @@ pub fn reads_v2_slide(text: &str) -> bool {
         let slide = &pins["privacy"];
         slide["chip"] == "/dev/gpiochip1" && slide["line"] == 9 && slide["active_low"] == false
     })
-}
-
-/// Whether the lamp's own pins, a regular file, read v2's slide
-/// ([`reads_v2_slide`]). With none, the renamed Controls takes the build's
-/// pins, which are v1's.
-pub fn own_pins_read_v2_slide(root: &Path) -> bool {
-    let pins = root.join(&OWN_PINS[1..]);
-    fs::symlink_metadata(&pins).is_ok_and(|m| m.is_file())
-        && fs::read_to_string(&pins).is_ok_and(|text| reads_v2_slide(&text))
 }
 
 /// Whether the pins file `text` has Controls read BT_3 as its reset: a
