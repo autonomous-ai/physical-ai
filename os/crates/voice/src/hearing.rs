@@ -860,13 +860,13 @@ pub fn run(
     // newest frame, which numbers its faces.
     let eyes = crate::speaking_faces::SpeakingFaces::default();
     let mut faces_now: Option<Faces> = None;
+    let mut faces_at: Option<std::time::Instant> = None;
     let mut microphones = Microphones {
         leased,
         ..Microphones::default()
     };
     eprintln!("pai-voice: hearing/turn and hearing/line said by the voice");
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-        let mut looked = false;
         // What shuts the microphones is read before what they heard, and
         // again before anything is told.
         microphones.read(&mut mute, &mut lease);
@@ -885,7 +885,7 @@ pub fn run(
                             let frame = (message.header.boot.as_str(), message.header.seq);
                             eyes.look(std::time::Instant::now(), Some((frame, &faces)));
                             faces_now = Some(faces);
-                            looked = true;
+                            faces_at = Some(std::time::Instant::now());
                         }
                     }
                     RoomSound::TOPIC => {
@@ -931,9 +931,13 @@ pub fn run(
         }
         let now = pai_bus::monotonic_us();
         let instant = std::time::Instant::now();
-        if !looked {
-            // Nothing fresh from the eyes: counted as no face speaking, at
-            // most once each of their periods.
+        if faces_at.is_none_or(|at| {
+            instant.saturating_duration_since(at) >= crate::speaking_faces::IN_VIEW_BEFORE
+        }) {
+            // Nothing from the eyes for two of their slowest frames: counted
+            // as no face speaking, at most once each of their periods. Sooner
+            // is only between two frames: this thread looks far more often,
+            // and an empty look after each frame would be half of them all.
             eyes.look(instant, None);
         }
         if let Some(since) = hearing.open_since() {

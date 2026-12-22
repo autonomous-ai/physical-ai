@@ -643,7 +643,15 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         // speaking (or neither), every 100 ms through 1.5 s of speech.
         let mut lines = Vec::new();
         let until = Instant::now() + Duration::from_millis(1_500);
+        let mut frames = 0;
         while Instant::now() < until {
+            // Read not speaking in one look of four, between two words.
+            frames += 1;
+            let state = if frames % 4 == 0 {
+                SpeakingState::No
+            } else {
+                state
+            };
             let now = pai_bus::monotonic_us();
             let mut said = activity(9, true, now);
             said.stamp.at_us = now;
@@ -687,10 +695,13 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         assert_eq!(placed(&last.line), who);
         match who {
             // Placed while open: said again, not final, before the end.
-            Some(_) => assert!(
-                lines.iter().any(|line| !line.r#final && line.who == who),
-                "{lines:?}"
-            ),
+            // And kept: the thread looks more often than the eyes do, and a
+            // look with nothing new from them is not a face gone.
+            Some(_) => {
+                let placed = lines.iter().skip_while(|line| line.who.is_none());
+                assert!(placed.clone().any(|line| !line.r#final), "{lines:?}");
+                assert!(placed.clone().all(|line| line.who == who), "{lines:?}");
+            }
             None => assert!(lines.iter().all(|line| line.who.is_none()), "{lines:?}"),
         }
     }
