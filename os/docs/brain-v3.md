@@ -2,9 +2,37 @@
 
 The lamp's brain, modelled on a person's: what each part of a human brain does, which program does that job in the lamp, how the programs work together, and the order we build it in.
 
-**Status, 20 Dec 2026.** The design is decided (the nine decisions are at the end). It is built on this branch, in draft pull requests, after the migration is released, and it blocks nothing else. Nothing here is in the product yet.
+**Status, 22 Dec 2026, 23:5x.** The Dec 22 build starts tonight, on the product owner's go: one stream that thinks all day, below in §0. It changes who decides: §1 to §6 are the 20 Dec design, and §0 says where the Dec 22 build replaces it. It is built on this branch, in pull requests that merge once marked ready, green and read at their head, and it goes on the main test lamp by 06:30 for the product owner to try. Nothing here is in the product yet.
 
 **For a team building its own program on it:** [brain-v3-teams.md](brain-v3-teams.md) lists every rule a program meets, and [brain-v3-first-program.md](brain-v3-first-program.md) walks through one.
+
+## 0. The Dec 22 build: one stream
+
+**Not yet on the branch.** This section is the build the PM set out on 22 Dec at 23:46 and 23:48, with the product owner's change at 23:57 ([#11876](https://github.com/autonomous-ai/physical-ai/issues/11876)). Each line says **not yet** until the code that does it is merged here, and then names its pull request.
+
+**The idea in one line:** one stream on Qwen 4 thinks all day, the body answers first, and each step of the stream ends in a set of actions. **The stream never words a line:** the talker, `pai-mind`, words every line, so the lamp has one voice. Glue first: the contract, thin programs talking, and every flow working on the virtual lamp, then on the main test lamp. Depth comes after.
+
+**The stream, `pai-thought`** (new: a crate and a unit). One conversation with Qwen 4 through the door, kept open, with thinking off. It opens with a fixed opening: the character file, the person's file, yesterday's page and the skills list. Each step adds the new moment: the picture, the events, the lines heard since the last step, and a few frames; a frame becomes one line after its step. A step runs at once on a change, otherwise every 5 to 15 s while the lamp is awake. It is busiest when the lamp is alone, and never runs asleep or offline. A new moment cancels a step under way and drops its half answer. When the history grows long, a second call writes the day so far, and it is swapped in at a quiet moment. **Not yet.**
+
+**One step, one message: `thought/step`,** with one writer, `pai-thought` (contract 0.33). It carries the step's id, its time, its cause (a change or the clock), nine short answers (seeing, listening, the people, the mood, awareness, thought, habits, action selection, learning), and `actions`: a list of `{kind, what, args}`, where `kind` is one of `body`, `light`, `skill`, `talk`, `task`, `note` or `intention`. There is no `voice` kind: a `talk` carries what to say, such as "greet him" or "tell him the package came", never the words. Its inputs are topics and asks that already exist: `world/state`, `world/events`, `hearing/line`, `camera/decoded` and `camera/ring`, the mood, `memory/ahead` and `memory/recall`. The owner's name (`memory/person`) stays `pai-skills`' alone and never reaches the stream. **Not yet.**
+
+**What each program does in the Dec 22 build**
+
+| Program | In the Dec 22 build | On the branch |
+|---|---|---|
+| `pai-thought` (new) | The stream above. Its record parser reads the nine answers and the actions from the model's text, takes small format slips, and refuses any kind not on the list | not yet |
+| `pai-choice` | **Carries out the step's actions; it no longer decides when.** It reads `actions` from `thought/step` and asks each actor: `body/move`, `light/request`, `skills/run`, `pai-mind` for a `talk` (as `mind/moment`: the lamp's own line, or the answer to the line it names in `answers`), `pai-tasks` for a task, `pai-memory` for a note. An intention goes back to the stream. One act at a time for each of the head, the light and the voice, with every gate hold kept. Its own impulse firing goes. A `talk` action that answers a person's line goes only when `pai-call` says the line was for the lamp | not yet |
+| `pai-voice` | **It hears the way it sees:** every line heard while awake reaches the stream (what was said, who said it, how it sounded), not only lines for the lamp; how its words travel is settled with piece 4, as `hearing/line` carries no words today. Mute and the privacy slide stop it. **What gets answered doesn't change:** its name, a tap, and the 20 s after its own words, as today. "Hey Lamp" and a tap still go straight to `pai-mind` | not yet |
+| `pai-call` | Its verdict stays on today's rule. The step's listening answer is published and logged, and answers nothing: answering without its name needs a session with a real person first | not yet |
+| `pai-world` | **Decides nothing:** one picture of now, and a `world/events` change each time something changes, which is the stream's "at once" trigger. Its hand-written good-moment rule goes | not yet |
+| `pai-skills` | **Keeps each skill's how; the stream picks when.** Each skill's own triggers, caps and waits go. The opening's skills list comes from `skills/brief` | not yet |
+| `pai-mind`, the talker | **Words every line.** It words the stream's `talk` in the lamp's character, with the step's awareness from `thought/step`, in one call, and says it; its decisions go back to the stream as moments. When every act worked and its words were already said, the second model call is skipped. Later it becomes `pai-talk`, in one pull request, with the old names linking | not yet |
+| `pai-memory` | **Plain files:** each person, the place, the lamp itself, and a page for each day, written from the stream's notes and the talk. Yesterday's page goes into the morning's opening. `pai-tasks` tidies it at night | not yet |
+| `pai-learn` | Takes the step's learning answer, how the last act landed, into notes the stream reads | not yet |
+| `pai-ears` | **First version:** laughter and a voice's feeling, as facts in the picture. If it isn't steady by 05:00, the stream ships without it | not yet |
+| `pai-body`, `pai-expression`, `pai-light` | **The first second belongs to the body.** On arrival the light lifts, then the head turns, within 1 s. A look gets the light. The name and a touch vary a little each time. Yielding fades when a person starts to speak | not yet |
+
+**Rules kept:** every arrow is a topic with one writer, and nothing is switched on or off. **Tested on:** the virtual lamp, with `pai-thought` in the scene and `model-standin` answering records (a moment becomes a step and its actions reach the body, the light and the voice; "Hey Lamp" goes to `pai-mind` and the stream hears it; a cancel; a summary), then a preflight and a two-hour soak on the M2 guest, then the main test lamp, switched under its lock by the arm script with the voice resting.
 
 ## 1. The brain's parts, and the lamp's programs
 
