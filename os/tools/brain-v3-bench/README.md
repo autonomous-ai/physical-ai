@@ -331,9 +331,10 @@ Item 22 on #11876: after each switch, twelve played scenes on the main test lamp
 - **Read:** one `record-all` for the whole check, read by `lamp_side.py analyze` with the lamp's journal, as a bench round is. A line counts as heard when the voice took it as a turn or it is on `hearing/line` (the analyzer's `heard_line`).
 - **The owner of a fail:** a line the lamp didn't hear goes to hearing. A line it heard goes to the scene's owner in `morning.json` (the talker, the skills, the body, or the opening for the rest).
 - **Kept:** `morning-out/morning-<stamp>.json` holds the verdicts, the analyzer's counts and times, and this Mac's own times. No words the lamp heard or said are printed or kept.
+- **Forgotten:** the lamp's recording holds what anyone in the room said, so it is removed from the lamp once the check is read, even if the reading fails, as `bench.py`'s `forget()` does. `--keep` keeps it (root's, 0700) to read again.
 - **A person's mute stands:** if the lamp is muted or private at the start, the check is void and nothing is played or recorded. If it is muted during the check, the result says so.
 
-`morning-test.py` checks each scene's verdict and owner, the table, and a whole run against a stand-in lamp and speaker: the follow-up inside its window, the unnamed line after it, the stop timed, and a muted lamp left alone.
+`morning-test.py` checks each scene's verdict and owner, the table, and a whole run against a stand-in lamp and speaker: the follow-up inside its window, the unnamed line after it, the stop timed, a muted lamp left alone, and the recording forgotten after the check and after a failed reading.
 
 ## Its test
 

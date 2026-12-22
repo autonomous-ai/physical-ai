@@ -64,6 +64,10 @@ class Verdicts(unittest.TestCase):
         out = self.v("unnamed", line())
         self.assertEqual((out["verdict"], out["why"]), ("FAIL", "answered a line with no name"))
 
+    def test_a_line_with_no_name_the_mac_heard_answered_fails(self):
+        out = self.v("unnamed", line(outcome="not taken", said_n=0), {"spoke": True})
+        self.assertEqual(out["why"], "answered a line with no name")
+
     def test_a_line_with_no_name_not_heard_fails_to_hearing(self):
         out = self.v("unnamed", line(heard_line=False, outcome="not taken", said_n=0))
         self.assertEqual((out["verdict"], out["owner"]), ("FAIL", DOC["owners"]["hearing"]))
@@ -150,6 +154,8 @@ class FakeLamp:
         if args[0] == "record":
             return "4242"
         if args[0] == "analyze":
+            if getattr(self, "analyze_fails", False):
+                raise RuntimeError("lamp_side analyze: exit 1")
             spec = json.loads(base64.b64decode(args[2]))
             played = json.loads(base64.b64decode(args[3]))
             self.analyzed = (spec, played)
@@ -167,9 +173,11 @@ class FakeLamp:
 
 
 class WholeRun(unittest.TestCase):
-    def run_check(self, muted=False):
+    def run_check(self, muted=False, keep=False, analyze_fails=False):
         clock = Clock()
         lamp = FakeLamp(clock, muted)
+        lamp.analyze_fails = analyze_fails
+        self.last_lamp = lamp
         plays = []
 
         class FakePlayer:
@@ -191,11 +199,11 @@ class WholeRun(unittest.TestCase):
 
         fake = types.SimpleNamespace(Lamp=lambda ssh: lamp, lock_held=lambda a: True, in_nap=lambda: False,
                                      tz_minutes=bench.tz_minutes, with_call=bench.with_call, wait_done=wait_done,
-                                     QUIET_FOR_S=bench.QUIET_FOR_S, GAP_S=bench.GAP_S)
+                                     QUIET_FOR_S=bench.QUIET_FOR_S, GAP_S=bench.GAP_S, forget=bench.forget)
         out = tempfile.mkdtemp()
         args = argparse.Namespace(
             lamp="lamp-x", ssh="ssh x", pai_bus="/opt/pai-brain-trial/pai-bus", scenes=os.path.join(HERE, "morning.json"),
-            out=out, voice="Karen", rate=150, volume=0.35, call=None, no_lock_check=False)
+            out=out, voice="Karen", rate=150, volume=0.35, call=None, no_lock_check=False, keep=keep)
         with mock.patch.object(morning, "load", lambda name: fake), mock.patch.object(morning, "Player", FakePlayer), \
                 mock.patch.object(morning.time, "time", clock.time), mock.patch.object(morning.time, "sleep", clock.sleep), \
                 mock.patch("builtins.print"):
@@ -208,7 +216,7 @@ class WholeRun(unittest.TestCase):
         res, lamp, plays = self.run_check()
         self.assertEqual([v["id"] for v in res["scenes"]], [sc["id"] for sc in DOC["scenes"]])
         self.assertIn("Stop.", [t for t, _ in plays])
-        self.assertEqual(lamp.sides[-1], "analyze")
+        self.assertEqual(lamp.sides[-2:], ["analyze", "forget"])
         spec, played = lamp.analyzed
         self.assertEqual(len(played), 12)
 
@@ -229,6 +237,17 @@ class WholeRun(unittest.TestCase):
         self.assertIn("never undone", res["void"])
         self.assertNotIn("record", lamp.sides)
         self.assertEqual(plays, [])
+
+    def test_the_recording_is_forgotten_after_the_check(self):
+        _, lamp, _ = self.run_check()
+        self.assertEqual(lamp.sides[-1], "forget")
+        _, kept, _ = self.run_check(keep=True)
+        self.assertNotIn("forget", kept.sides)
+
+    def test_the_recording_is_forgotten_when_the_reading_fails(self):
+        with self.assertRaises(RuntimeError):
+            self.run_check(analyze_fails=True)
+        self.assertEqual(self.last_lamp.sides[-1], "forget")
 
     def test_nothing_kept_holds_the_lamps_words(self):
         res, _, _ = self.run_check()

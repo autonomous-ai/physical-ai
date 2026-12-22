@@ -95,7 +95,7 @@ def verdict(doc, sc, r, mac):
             return fail("said %d thing(s) in %d s of quiet" % (said_n, sc.get("rest_s", 120)))
         return out
     if e.get("unanswered"):
-        if said_n or r.get("outcome") in ("played", "cut"):
+        if said_n or r.get("outcome") in ("played", "cut") or mac.get("spoke"):
             return fail("answered a line with no name")
         if not heard:
             return fail("not heard", "hearing")
@@ -175,6 +175,52 @@ def quiet_after(lamp, within_s):
     return None
 
 
+def play_scenes(lamp, bench, player, scenes, call, tz_min):
+    """Plays the scenes in order, with their waits. Returns (played, mac): what was played, on the
+    lamp's clock, and what this Mac measured itself."""
+    played, mac, last_quiet = [], {}, time.time()
+    for i, sc in enumerate(scenes):
+        how = sc.get("how", "line")
+        _, off = lamp.now_ms()
+        m = mac.setdefault(sc["id"], {})
+        if how == "silence":
+            start = time.time() * 1000 + off
+            time.sleep(sc.get("rest_s", 120))
+            played.append({"id": sc["id"], "start_ms": start, "end_ms": start, "said": "", "tz_min": tz_min})
+            m["end_ms"] = start
+            continue
+        if how == "unnamed":
+            time.sleep(max(0.0, last_quiet + FOLLOW_S + FOLLOW_CLEAR_S - time.time()))
+        text = bench.with_call(sc["say"], call)
+        if how == "followup":
+            m["after_answer_s"] = round(time.time() - last_quiet, 1)
+        s, e = player.play(text)
+        played.append({"id": sc["id"], "start_ms": s * 1000 + off, "end_ms": e * 1000 + off, "said": text, "tz_min": tz_min})
+        m["end_ms"] = e * 1000 + off
+        if how == "stop":
+            m["spoke"] = wait_speaking(lamp, SPEAK_WAIT_S)
+            if m["spoke"]:
+                time.sleep(sc.get("stop_after_s", 3))
+                _, stop_end = player.play("Stop.")
+                played[-1]["then_ms"] = stop_end * 1000 + off
+                m["quiet_ms"] = quiet_after(lamp, SPEAK_WAIT_S)
+            bench.wait_done(lamp)
+        elif how == "unnamed":
+            m["spoke"] = wait_speaking(lamp, UNNAMED_WATCH_S)
+            if m["spoke"]:
+                bench.wait_done(lamp)
+        else:
+            bench.wait_done(lamp)
+        last_quiet = time.time() - bench.QUIET_FOR_S
+        due = sc.get("expect", {}).get("due_within_s")
+        if due:
+            time.sleep(max(0.0, due - (time.time() * 1000 + off - m["end_ms"]) / 1000))
+        nxt = scenes[i + 1] if i + 1 < len(scenes) else None
+        if not (nxt and nxt.get("how") == "followup"):
+            time.sleep(bench.GAP_S)
+    return played, mac
+
+
 def cmd_run(args):
     bench = load("bench")
     lamp = bench.Lamp(args.ssh)
@@ -207,54 +253,19 @@ def cmd_run(args):
     time.sleep(3)
     tz_min = bench.tz_minutes(lamp.sh("date +%z")[1].strip())
     player = Player(args.voice, args.rate, args.volume)
-    played, mac, last_quiet = [], {}, time.time()
     try:
-        for i, sc in enumerate(scenes):
-            how = sc.get("how", "line")
-            _, off = lamp.now_ms()
-            m = mac.setdefault(sc["id"], {})
-            if how == "silence":
-                start = time.time() * 1000 + off
-                time.sleep(sc.get("rest_s", 120))
-                played.append({"id": sc["id"], "start_ms": start, "end_ms": start, "said": "", "tz_min": tz_min})
-                m["end_ms"] = start
-                continue
-            if how == "unnamed":
-                time.sleep(max(0.0, last_quiet + FOLLOW_S + FOLLOW_CLEAR_S - time.time()))
-            text = bench.with_call(sc["say"], args.call)
-            if how == "followup":
-                m["after_answer_s"] = round(time.time() - last_quiet, 1)
-            s, e = player.play(text)
-            played.append({"id": sc["id"], "start_ms": s * 1000 + off, "end_ms": e * 1000 + off, "said": text, "tz_min": tz_min})
-            m["end_ms"] = e * 1000 + off
-            if how == "stop":
-                m["spoke"] = wait_speaking(lamp, SPEAK_WAIT_S)
-                if m["spoke"]:
-                    time.sleep(sc.get("stop_after_s", 3))
-                    _, stop_end = player.play("Stop.")
-                    played[-1]["then_ms"] = stop_end * 1000 + off
-                    m["quiet_ms"] = quiet_after(lamp, SPEAK_WAIT_S)
-                bench.wait_done(lamp)
-            elif how == "unnamed":
-                m["spoke"] = wait_speaking(lamp, UNNAMED_WATCH_S)
-                if m["spoke"]:
-                    bench.wait_done(lamp)
-            else:
-                bench.wait_done(lamp)
-            last_quiet = time.time() - bench.QUIET_FOR_S
-            due = sc.get("expect", {}).get("due_within_s")
-            if due:
-                time.sleep(max(0.0, due - (time.time() * 1000 + off - m["end_ms"]) / 1000))
-            nxt = scenes[i + 1] if i + 1 < len(scenes) else None
-            if not (nxt and nxt.get("how") == "followup"):
-                time.sleep(bench.GAP_S)
+        try:
+            played, mac = play_scenes(lamp, bench, player, scenes, args.call, tz_min)
+        finally:
+            time.sleep(3)
+            lamp.side("stop", pid)
+        after = json.loads(lamp.side("can-hear"))
+        spec_b64 = base64.b64encode(json.dumps(the_spec(scenes)).encode()).decode()
+        played_b64 = base64.b64encode(json.dumps(played).encode()).decode()
+        lines = json.loads(lamp.side("analyze", rec, spec_b64, played_b64))["lines"]
     finally:
-        time.sleep(3)
-        lamp.side("stop", pid)
-    after = json.loads(lamp.side("can-hear"))
-    spec_b64 = base64.b64encode(json.dumps(the_spec(scenes)).encode()).decode()
-    played_b64 = base64.b64encode(json.dumps(played).encode()).decode()
-    lines = json.loads(lamp.side("analyze", rec, spec_b64, played_b64))["lines"]
+        # The recording holds what anyone in the room said: it goes with the check, even a failed one.
+        bench.forget(lamp, args, run_dir)
     by_id = {r["id"]: r for r in lines}
     result["scenes"] = [verdict(doc, sc, by_id.get(sc["id"]), mac.get(sc["id"])) for sc in scenes]
     if after.get("muted") is not False or after.get("permitted") is not True:
@@ -290,6 +301,7 @@ def main(argv):
     r.add_argument("--volume", type=float, default=0.35, help="afplay's volume, 0 to 1: set it to the lamp's quiet volume")
     r.add_argument("--call", help="the lamp's call word, in place of \"Hey Lamp\"")
     r.add_argument("--no-lock-check", action="store_true")
+    r.add_argument("--keep", action="store_true", help="keep the check's recording on the lamp (root's, 0700) to read again")
     t = sub.add_parser("table")
     t.add_argument("file")
     args = p.parse_args(argv)
