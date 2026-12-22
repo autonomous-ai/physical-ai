@@ -28,9 +28,10 @@ BIN = "/opt/pai-brain-trial/bin"
 # The set the main test lamp runs (#11876): today's programs on B's
 # binaries, Brain v3's own parts added, and the recorder carried.
 # Every program that takes pai-mind.service as a caller is swapped or added:
-# today's build refuses the mind's asks (arm-test.py, TheRepo).
+# today's build refuses the mind's asks (arm-test.py, TheRepo). pai-eyes is swapped
+# so the build's own look pace reaches the lamp (#12388; #11876, the PM's 04:16).
 SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
-        "pai-voice", "pai-actions", "pai-body", "pai-memory"]
+        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
 NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn", "pai-light",
