@@ -2205,6 +2205,8 @@ const LOGGED_IDS: usize = 32;
 /// ` ids=12,34,56` for an answer's entries, in answer order, so a kit can
 /// score which lines a recall returned (#10740). Ids only, never a word;
 /// past `LOGGED_IDS`, `,+N` counts the rest. Nothing when no entry has an id.
+/// An entry without a u64 id is skipped, so `entries=N` may then name fewer
+/// ids; no answer mixes the two today.
 fn entry_ids_field(entries: &[Value]) -> String {
     let ids: Vec<u64> = entries.iter().filter_map(|e| e["id"].as_u64()).collect();
     if ids.is_empty() {
@@ -3555,7 +3557,7 @@ mod tests {
         let field = entry_ids_field(&many);
         assert!(field.starts_with(" ids=1,2,3,"), "{field}");
         assert!(field.ends_with(",31,32,+2"), "{field}");
-        assert_eq!(entry_ids_field(&[json!({"text":"a note"})]), "");
+        assert_eq!(entry_ids_field(&[json!({"text":"no id"})]), "");
     }
 
     /// #2176, `PAI_MEMORY_REMEMBER_ONCE`: with `once`, what this person
