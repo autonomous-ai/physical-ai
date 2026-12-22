@@ -5947,7 +5947,7 @@ Topics no group above takes.
 | [`consent/state`](#topic-consent-state) | `pai_msgs/ConsentState` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… |
 | [`gate/hold`](#topic-gate-hold) | `pai_msgs/GateHold` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… |
 | [`gate/senses`](#topic-gate-senses) | `pai_msgs/GateSenses` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the senses may take anything in: `open`, `why` (always when shut) |
-| [`hearing/line`](#topic-hearing-line) | `pai_msgs/HearingLine` | event | as it happens | not seen on the lamp read | A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`… |
+| [`hearing/line`](#topic-hearing-line) | `pai_msgs/HearingLine` | event | as it happens | not seen on the lamp read | A heard line (`words` and `sound` are on the lamp only, never sent to an SDK program), every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly whe… |
 | [`hearing/turn`](#topic-hearing-turn) | `pai_msgs/HearingTurn` | latest | each good for 500 ms | not seen on the lamp read | Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. |
 | [`learn/notes`](#topic-learn-notes) | `pai_msgs/LearnNote` | event | as it happens | not seen on the lamp read | What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms` |
 | [`mind/decision`](#topic-mind-decision) | `pai_msgs/MindDecision` | event | as it happens | not seen on the lamp read | What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says ``… |
@@ -6416,7 +6416,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HearingLine` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`; and on the final one only, `words` (1 to 4,000 bytes; absent when none were heard or a mute came over it) and `sound` (`for_ms`, first speech to last; `over_room_db`, its loudest 100 ms over the room's quiet, 0 to 120, absent when the ears said no level). `words` and `sound` stay on the lamp (`FIELDS_STAY_ON_THE_LAMP`), and no skill reads the topic (`NEVER_READ`)
+A heard line (`words` and `sound` are on the lamp only, never sent to an SDK program), every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`; and on the final one only, `words` (1 to 4,000 bytes; absent when none were heard or a mute came over it) and `sound` (`for_ms`, first speech to last; `over_room_db`, its loudest 100 ms over the room's quiet, 0 to 120, absent when the ears said no level). `words` and `sound` stay on the lamp (`FIELDS_STAY_ON_THE_LAMP`), and no skill reads the topic (`NEVER_READ`)
 
 Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 
@@ -6427,8 +6427,8 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `called` | object, see [`Called`](#type-called) | — | — |
 | `who` | integer (may be absent) | — | — |
 | `start_us` | integer | µs | When the person began it. |
-| `words` | string (may be absent) | — | What was said, only once the line is final; absent when no words were heard in it, or a mute or the privacy slide came before it was said. |
-| `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | How it sounded, with the final line. |
+| `words` | string (may be absent) | — | On the lamp only: never sent to an SDK program. |
+| `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | On the lamp only: never sent to an SDK program. |
 
 Example values (made up from the type, not from a lamp):
 

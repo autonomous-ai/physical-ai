@@ -150,7 +150,7 @@ export const topics = Object.freeze({
   gate_hold: new Topic("gate/hold"),
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   gate_senses: new Topic("gate/senses"),
-  /** A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`… */
+  /** A heard line (`words` and `sound` are on the lamp only, never sent to an SDK program), every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly whe… */
   hearing_line: new Topic("hearing/line"),
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
   hearing_turn: new Topic("hearing/turn"),

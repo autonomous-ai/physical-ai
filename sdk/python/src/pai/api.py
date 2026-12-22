@@ -153,7 +153,7 @@ class topics:
     gate_senses = Topic("gate/senses")
     """Whether the senses may take anything in: `open`, `why` (always when shut)"""
     hearing_line = Topic("hearing/line")
-    """A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`…"""
+    """A heard line (`words` and `sound` are on the lamp only, never sent to an SDK program), every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly whe…"""
     hearing_turn = Topic("hearing/turn")
     """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known."""
     humans_bodies_tracked = Topic("humans/bodies/tracked")
