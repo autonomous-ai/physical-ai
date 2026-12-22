@@ -126,6 +126,9 @@ jobs:
       - name: "first minute: an arrival gives the light, then the head, within 1 s"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-arrival --root "$HOME/.lampsim" --no-build
+      - name: "first minute: an arrival at a lamp already up gives the light, then the head, within 1 s"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-arrival-awake --root "$HOME/.lampsim" --no-build
       - name: "first minute: a look gives the light"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-look --root "$HOME/.lampsim" --no-build
