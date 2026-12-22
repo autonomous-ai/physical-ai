@@ -11321,6 +11321,9 @@ async fn spoken(
             shared
                 .stages(request, &Times::new(begun, shared.measure_stages))
                 .await;
+            if marks.heard_out() {
+                return;
+            }
             return shared.fail(request, FailedStage::InputOpen, &error).await;
         }
     };
@@ -11439,6 +11442,9 @@ async fn spoken(
                     }
                     if let Err(error) = listener.send(&samples) {
                         shared.stages(request, &Times::new(begun, shared.measure_stages)).await;
+                        if marks.heard_out() {
+                            return;
+                        }
                         return shared.fail(request, FailedStage::InputOpen, &error).await;
                     }
                 }
