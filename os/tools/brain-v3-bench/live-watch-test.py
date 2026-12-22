@@ -124,6 +124,22 @@ class Flags(unittest.TestCase):
         self.assertEqual(side.count(alive, [], [], [], 1800)["flags"], [])
 
 
+class BodyMoves(unittest.TestCase):
+    def test_the_body_moves_are_counted_by_name_with_the_busiest_minute(self):
+        outcomes = [(0, {"who": "body", "outcome": "did", "what": "glance"}),
+                    (20, {"who": "body", "outcome": "did", "what": "called"}),
+                    (50, {"who": "body", "outcome": "did", "what": "glance"}),
+                    (55, {"who": "body", "outcome": "dropped", "what": "lean"}),
+                    (300, {"who": "body", "outcome": "did", "what": "Some Words here"}),
+                    (310, {"who": "voice", "outcome": "did", "what": "glance"})]
+        w = side.count([], outcomes, [], [], 1800, end=400)
+        self.assertEqual(w["body_moves"], {"glance": 2, "called": 1, "unnamed": 1})
+        self.assertEqual(w["body_busiest_minute"], 3)
+        text = watch.post(dict(w, start_unix=0), "lamp-x")
+        self.assertIn("by name:** glance 2, called 1, unnamed 1. Busiest minute: 3.", text)
+        self.assertNotIn("Words", text)
+
+
 class Follow(unittest.TestCase):
     def test_a_followed_command_is_read_as_it_writes_until_stopped(self):
         lines = []
