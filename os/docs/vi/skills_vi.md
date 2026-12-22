@@ -1552,6 +1552,9 @@ sau:
      một danh sách thứ hai viết tay; field chỉ được kiểm trên các topic của
      `READABLE`, và một topic đã khai báo nằm ngoài đó (`body/hand`,
      `expression/state`) giữ đường nới lỏng, được nói bằng lời chung.
+     Vậy một skill tự tạo cũng có thể nêu các topic lệnh của chính body,
+     `body/gaze_command`, `body/mood_command` và `body/request` (khai báo
+     từ #10709): không gì ở đây từ chối chúng.
      System prompt liệt kê `READABLE` (`readable_named`), và khi hết lượt sửa, người dùng
      nghe "the lamp has nothing that reads that" (`NOTHING_READS`). Trên lamp-74ff, 17:39 ngày
      10/11, một lần tạo từ ứng dụng "glow green when I come back to my

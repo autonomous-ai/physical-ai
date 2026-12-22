@@ -1904,4 +1904,42 @@ mod tests {
             ourselves(caller);
         }
     }
+
+    /// The typed half of `subscribe_typed_passing_callers`: a topic declared
+    /// as another type is refused, the declared type comes through with its
+    /// caller, and a message naming another type is passed over and counted.
+    #[test]
+    fn a_typed_subscriber_passing_callers_takes_only_its_type() {
+        let root = DeadlineRoot::new();
+        let bus = root.bus();
+        let request = Declaration::new("pai_msgs/BodyRequest", 1, Kind::Event);
+        let mut skills = bus
+            .publisher_declared("body/request", &request, "skills")
+            .unwrap();
+        let error = bus
+            .subscribe_typed_passing_callers("body/request", "body", "pai_msgs/Faces")
+            .err()
+            .expect("refused");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        let mut body = bus
+            .subscribe_typed_passing_callers("body/request", "body", "pai_msgs/BodyRequest")
+            .unwrap();
+        assert_eq!(skills.publish_json(1, &1u64).unwrap().delivered, 1);
+        let (message, caller) = body.recv_from(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(message.header.seq, 1);
+        #[cfg(target_os = "linux")]
+        ourselves(caller);
+        #[cfg(not(target_os = "linux"))]
+        assert_eq!(caller, None);
+
+        // A topic nobody has declared yet: another type is passed over.
+        let mut early = bus
+            .subscribe_typed_passing_callers("body/early", "body", "pai_msgs/BodyRequest")
+            .unwrap();
+        let faces = Declaration::new("pai_msgs/Faces", 1, Kind::Event);
+        let mut eyes = bus.publisher_declared("body/early", &faces, "eyes").unwrap();
+        eyes.publish_json(1, &1u64).unwrap();
+        assert!(early.recv_from(Duration::from_millis(200)).unwrap().is_none());
+        assert_eq!(early.wrong_type(), 1);
+    }
 }

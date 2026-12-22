@@ -5217,7 +5217,9 @@ gone ([switches.md](switches.md)). What happens:
      (`made_skill::lamp_has`), not a second list by hand; the fields are
      checked only on `READABLE`'s topics, and a declared topic outside
      them (`body/hand`, `expression/state`) keeps its loosened path, said
-     in general words. The system prompt lists `READABLE`
+     in general words. So a made skill may name the body's own
+     command topics too, `body/gaze_command`, `body/mood_command` and
+     `body/request` (declared since #10709): nothing here refuses them. The system prompt lists `READABLE`
      (`readable_named`), and the
      repairs used up, the person hears "the lamp has nothing that reads
      that" (`NOTHING_READS`). On lamp-74ff, 10 Nov 17:39, an app make of "glow green
