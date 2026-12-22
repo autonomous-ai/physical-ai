@@ -231,9 +231,12 @@ the light answers first (`crates/expression/src/notice.rs`).
   0.6 s (its eyes where they were read, else its head turned to it) after 4 s
   or more of looking elsewhere, or of no face in view, lifts it the same way
   for 1 s. Someone who sits facing the lamp is answered once, never again
-  while they keep looking. Looks are answered at most once every 20 s, an
-  arrival's lift counting; one that comes sooner is passed over, never
-  answered later. A glance away and back is no look.
+  while they keep looking. After each lift, an arrival's too, a look waits a
+  rest that doubles while they stay: 20 s, then 40, 80 and 160, up to 5
+  minutes, starting again when they leave. Someone glancing up from their
+  work every half minute is answered about five times in ten minutes, not
+  twenty. A look that comes sooner is passed over, never answered later. A
+  glance away and back is no look.
 - **Small, and theirs first:** one level up; at the brightest, white goes one
   step warm and a colour they chose has none. Before anyone set a light (a
   lamp untouched since it started, and the virtual lamp, which never says

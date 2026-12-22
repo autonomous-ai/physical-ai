@@ -17,9 +17,11 @@
 //! **A look** is a person turning back to the lamp: a face that looks at it
 //! for [`LOOKED_US`] after [`AWAY_US`] or more of looking elsewhere (or of no
 //! face in view). Someone who sits facing the lamp is answered once, never
-//! again while they keep looking, and looks are answered at most once each
-//! [`LOOK_REST_US`], an arrival's lift counting, so a person glancing back
-//! and forth is not blinked at (rule 8).
+//! again while they keep looking. After each lift (an arrival's too) a look
+//! waits a rest that doubles while they stay, [`LOOK_REST_US`], then twice
+//! that and so on up to [`LOOK_REST_MOST_US`], and starts again when they
+//! leave: a pet looks up when it first meets your eyes, then less, not at
+//! every glance up from the page (rule 8).
 //!
 //! What it never does: show over a light the person put out, show while the
 //! gate holds the lamp's own light, or show late what it couldn't show then.
@@ -43,8 +45,11 @@ pub const LOOKED_US: u64 = 600_000;
 /// A look follows at least this long of looking elsewhere: a turn back to
 /// the lamp, not a glance away and back.
 pub const AWAY_US: u64 = 4_000_000;
-/// After a lift, a look is answered again only this long after.
+/// After a stay's first lift, a look is answered again only this long after;
+/// each lift after doubles it.
 pub const LOOK_REST_US: u64 = 20_000_000;
+/// The longest the rest grows to while a person stays.
+pub const LOOK_REST_MOST_US: u64 = 300_000_000;
 /// Faces older than this say nothing about now: the eyes report every 250
 /// to 600 ms (`docs/eyes.md`).
 pub const FACES_STALE_US: u64 = 1_500_000;
@@ -134,6 +139,8 @@ pub struct Notice {
     turned_back: bool,
     /// When the last lift was due (shown or not).
     lifted_at: Option<u64>,
+    /// Lifts due in this stay, since presence last said nobody.
+    lifts: u32,
     /// The lift asked now, until its end: asked once, never renewed.
     lit_until: Option<u64>,
 }
@@ -157,6 +164,10 @@ impl Notice {
     ) -> Option<(Why, LightRequest)> {
         let arrived = someone == Some(true) && self.someone == Some(false);
         self.someone = someone;
+        if someone == Some(false) {
+            // They left: the next stay's looks start from the shortest rest.
+            self.lifts = 0;
+        }
         let fresh = faces.filter(|(at, _)| now_us.saturating_sub(*at) <= FACES_STALE_US);
         let looking = fresh.is_some_and(|(_, faces)| {
             faces
@@ -185,9 +196,12 @@ impl Notice {
             && self
                 .looking_since
                 .is_some_and(|since| now_us.saturating_sub(since) >= LOOKED_US);
+        let rest = LOOK_REST_US
+            .saturating_mul(1 << self.lifts.saturating_sub(1).min(8))
+            .min(LOOK_REST_MOST_US);
         let rested = self
             .lifted_at
-            .is_none_or(|at| now_us.saturating_sub(at) >= LOOK_REST_US);
+            .is_none_or(|at| now_us.saturating_sub(at) >= rest);
         if look_due && !rested {
             // Too soon after the last lift: this look is passed over, never
             // answered later while it lasts.
@@ -205,6 +219,7 @@ impl Notice {
         // shown late, and the look under way has had its answer.
         self.turned_back = false;
         self.lifted_at = Some(now_us);
+        self.lifts = self.lifts.saturating_add(1);
         if !may {
             return None;
         }
@@ -473,6 +488,86 @@ mod tests {
             &person,
         );
         assert_eq!(asks.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Look]);
+    }
+
+    /// Someone at work, face down over the page, glancing up every 30 s for
+    /// 10 minutes: answered a few times at first, then rarely, as the rest
+    /// doubles (20 s, 40, 80, 160, then 300); never 20 times. Back after
+    /// leaving, the rest starts short again.
+    #[test]
+    fn glances_up_from_work_are_answered_less_and_less() {
+        let mut notice = Notice::default();
+        let person = white(3);
+        let nobody = seen(vec![]);
+        let looking = seen(vec![face(Some(true), None)]);
+        let mut lifts = Vec::new();
+        for n in 0..20 {
+            let at = n * 30 * S;
+            run(
+                &mut notice,
+                at,
+                at + 28 * S,
+                Some(true),
+                &nobody,
+                true,
+                &person,
+            );
+            lifts.extend(run(
+                &mut notice,
+                at + 28 * S,
+                at + 30 * S,
+                Some(true),
+                &looking,
+                true,
+                &person,
+            ));
+        }
+        let times: Vec<u64> = lifts.iter().map(|(at, _, _)| at / S).collect();
+        assert_eq!(times.len(), 5, "{times:?}");
+        assert!(lifts.iter().all(|(_, why, _)| *why == Why::Look));
+        for pair in times.windows(2) {
+            assert!(pair[1] - pair[0] >= 20, "{times:?}");
+        }
+        // They leave and come back: met, and their first look back after
+        // 20 s answered again.
+        run(
+            &mut notice,
+            600 * S,
+            640 * S,
+            Some(false),
+            &nobody,
+            true,
+            &person,
+        );
+        let back = run(
+            &mut notice,
+            640 * S,
+            650 * S,
+            Some(true),
+            &nobody,
+            true,
+            &person,
+        );
+        assert_eq!(back.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Arrival]);
+        run(
+            &mut notice,
+            650 * S,
+            668 * S,
+            Some(true),
+            &nobody,
+            true,
+            &person,
+        );
+        let look = run(
+            &mut notice,
+            668 * S,
+            670 * S,
+            Some(true),
+            &looking,
+            true,
+            &person,
+        );
+        assert_eq!(look.iter().map(|a| a.1).collect::<Vec<_>>(), [Why::Look]);
     }
 
     /// The virtual lamp's `first-look`: they arrive, sit, look away and look
