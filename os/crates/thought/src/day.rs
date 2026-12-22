@@ -1,0 +1,266 @@
+//! The day's parts of the opening (the Dec 22 build's piece 13, #12380): what the lamp remembers
+//! of the person, and yesterday's page, asked of `pai-memory` through its private `memory/page`
+//! (`pai_msgs::memory_page`, contract 0.40) when the stream starts. They go between the manners
+//! and the record ([`with_day`]), so the record's instructions stay last.
+//!
+//! Memory answers `pai-thought.service` alone. No memory, no answer within [`WAIT`], or no page
+//! yet: the part is left out and the stream starts without it. A page is the lamp's own words
+//! about people, so it is never logged.
+use pai_bus::service::Client;
+use pai_bus::{Bus, Writer};
+use pai_msgs::memory_page::{self, Answer, Page};
+use std::time::Duration;
+
+/// How long memory is waited for, for each page: it answers from files.
+pub const WAIT: Duration = Duration::from_millis(500);
+/// `memory/page`'s server: the reply is taken only from it, as `pai-mind` asks memory.
+pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
+/// Whose page the opening holds: the owner, as memory names them.
+pub const PERSON: &str = "owner";
+
+/// The record's first line: the day's parts go just before it.
+pub fn record_starts() -> &'static str {
+    include_str!("../../../deploy/robots/lamp/thought/record.md")
+        .lines()
+        .next()
+        .unwrap_or_default()
+}
+
+/// What memory gave for the opening.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Day {
+    /// The person's page, empty for none.
+    pub person: String,
+    /// Yesterday's page, with its day, empty for none.
+    pub yesterday: Option<(String, String)>,
+}
+
+impl Day {
+    /// The day's parts as text for the opening, or none when memory gave nothing.
+    pub fn told(&self) -> Option<String> {
+        let mut parts = Vec::new();
+        let person = self.person.trim();
+        if !person.is_empty() {
+            parts.push(format!(
+                "What you know of the person you live with:\n{person}"
+            ));
+        }
+        if let Some((day, page)) = &self.yesterday
+            && !page.trim().is_empty()
+        {
+            parts.push(format!("Your page for yesterday, {day}:\n{}", page.trim()));
+        }
+        (!parts.is_empty()).then(|| parts.join("\n\n"))
+    }
+}
+
+/// `opening` with the day's parts just before the record, or at its end when the opening has no
+/// record line. No parts: the opening as it is.
+pub fn with_day(opening: &str, day: Option<&str>) -> String {
+    let Some(day) = day.map(str::trim).filter(|day| !day.is_empty()) else {
+        return opening.to_owned();
+    };
+    let starts = record_starts();
+    match (!starts.is_empty()).then(|| opening.find(starts)).flatten() {
+        Some(at) => format!(
+            "{}\n\n{day}\n\n{}",
+            opening[..at].trim_end(),
+            &opening[at..]
+        ),
+        None => format!("{}\n\n{day}", opening.trim_end()),
+    }
+}
+
+/// One page's text from an answer, if it is the page asked for and one the server may give.
+pub fn page_of(asked: &Page, answer: &serde_json::Value) -> Option<Answer> {
+    let answer: Answer = serde_json::from_value(answer.clone()).ok()?;
+    (answer.page == asked.name() && answer.check().is_ok()).then_some(answer)
+}
+
+/// Ask memory for the day's parts on `bus`, as `source`. Whatever fails is left out, and said
+/// as which page, never its words.
+pub fn ask(bus: &Bus, source: &str, log: &mut dyn FnMut(&str)) -> Day {
+    match Client::new_private_from(
+        bus,
+        memory_page::SERVICE,
+        memory_page::TYPE,
+        source,
+        &[MEMORY],
+    ) {
+        Ok(client) => ask_on(client, log),
+        Err(_) => {
+            log("memory/page can't be asked: the opening has no day's parts");
+            Day::default()
+        }
+    }
+}
+
+/// [`ask`] on a client already open: a test names its server.
+pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
+    let mut one = |page: Page, id: &str| -> Option<Answer> {
+        match client.call(id, &page.ask(), WAIT) {
+            Ok(answer) => {
+                let got = page_of(&page, &answer);
+                if got.is_none() {
+                    log(&format!("memory/page gave no {} page", page.name()));
+                }
+                got
+            }
+            Err(_) => {
+                log(&format!(
+                    "memory/page didn't answer for the {} page",
+                    page.name()
+                ));
+                None
+            }
+        }
+    };
+    let stamp = std::process::id();
+    let person = one(
+        Page::Person(PERSON.to_owned()),
+        &format!("opening-person-{stamp}"),
+    )
+    .map(|answer| answer.text)
+    .unwrap_or_default();
+    let yesterday = one(Page::Yesterday, &format!("opening-yesterday-{stamp}"))
+        .and_then(|answer| answer.day.map(|day| (day, answer.text)));
+    Day { person, yesterday }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_days_parts_go_before_the_record_and_nothing_is_added_for_none() {
+        let opening = format!("character\nmanners\n{}\nseeing: ...", record_starts());
+        let day = Day {
+            person: "Mai. Tea, not coffee.\n".into(),
+            yesterday: Some((
+                "2026-12-21".into(),
+                "# 2026-12-21\n\n- 09:05 a note\n".into(),
+            )),
+        };
+        let told = day.told().unwrap();
+        assert_eq!(
+            told,
+            "What you know of the person you live with:\nMai. Tea, not coffee.\n\n\
+             Your page for yesterday, 2026-12-21:\n# 2026-12-21\n\n- 09:05 a note"
+        );
+        let with = with_day(&opening, Some(&told));
+        assert!(with.starts_with("character\nmanners\n\nWhat you know of the person"));
+        assert!(with.ends_with(&format!(
+            "- 09:05 a note\n\n{}\nseeing: ...",
+            record_starts()
+        )));
+        assert_eq!(with_day(&opening, None), opening);
+        assert_eq!(with_day(&opening, Some("  ")), opening);
+        assert_eq!(Day::default().told(), None);
+        let empty = Day {
+            person: " \n".into(),
+            yesterday: Some(("2026-12-21".into(), String::new())),
+        };
+        assert_eq!(empty.told(), None);
+        // An opening with no record line takes the parts at its end.
+        assert_eq!(with_day("character", Some("day")), "character\n\nday");
+    }
+
+    #[test]
+    fn the_shipped_opening_has_the_record_line() {
+        assert!(crate::stream::DEFAULT_OPENING.contains(record_starts()));
+        assert!(!record_starts().is_empty());
+    }
+
+    /// Through a real bus: memory's two answers become the opening's parts, asked as
+    /// `pai-thought`, and taken from memory alone.
+    #[test]
+    fn the_opening_asks_memory_for_the_persons_page_and_yesterdays() {
+        use pai_bus::caller::Caller;
+        use pai_bus::service::Server;
+        let root = std::path::PathBuf::from(format!("/tmp/ltd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
+        const NAMED: &[Writer] = &[Writer::new("pai-memory.service", "root")];
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            memory_page::SERVICE,
+            memory_page::TYPE,
+            "memory",
+            &[THOUGHT],
+            Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(THOUGHT.unit.into()),
+            },
+        )
+        .unwrap();
+        let memory = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            while asked.len() < 2 {
+                let Ok(Some(request)) = server.recv(Duration::from_secs(5)) else {
+                    break;
+                };
+                let answer = match request.body["page"].as_str() {
+                    Some("person") => json!({"page": "person", "day": null, "text": "Mai.\n"}),
+                    _ => {
+                        json!({"page": "yesterday", "day": "2026-12-21", "text": "- 09:05 a note\n"})
+                    }
+                };
+                asked.push(request.body.clone());
+                server.reply(request, Ok(answer)).unwrap();
+            }
+            asked
+        });
+        let client = Client::new_private_from_naming(
+            &bus,
+            memory_page::SERVICE,
+            memory_page::TYPE,
+            "thought",
+            NAMED,
+            Box::new(|_| {
+                Some(Caller {
+                    pid: std::process::id(),
+                    uid: 0,
+                    unit: Some("pai-memory.service".to_owned()),
+                })
+            }),
+        )
+        .unwrap();
+        let mut logged = Vec::new();
+        let day = ask_on(client, &mut |line| logged.push(line.to_owned()));
+        let asked = memory.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(
+            asked,
+            [Page::Person("owner".into()).ask(), Page::Yesterday.ask()]
+        );
+        assert_eq!(
+            day,
+            Day {
+                person: "Mai.\n".into(),
+                yesterday: Some(("2026-12-21".into(), "- 09:05 a note\n".into())),
+            }
+        );
+        assert!(logged.is_empty(), "{logged:?}");
+    }
+
+    #[test]
+    fn only_the_page_asked_for_and_a_fit_answer_is_taken() {
+        let yesterday = Page::Yesterday;
+        let good = json!({"page": "yesterday", "day": "2026-12-21", "text": "x"});
+        assert_eq!(page_of(&yesterday, &good).unwrap().text, "x");
+        assert!(
+            page_of(
+                &yesterday,
+                &json!({"page": "today", "day": null, "text": "x"})
+            )
+            .is_none()
+        );
+        let long = json!({"page": "yesterday", "day": null, "text": "a".repeat(memory_page::MOST_BYTES + 1)});
+        assert!(page_of(&yesterday, &long).is_none());
+        assert!(page_of(&yesterday, &json!({"text": 3})).is_none());
+    }
+}
