@@ -176,6 +176,12 @@ const LET_GO_US: u64 = 2_500_000;
 /// light has lifted. Then it lets go as after talk ([`LET_GO_US`]): one
 /// turn toward the person, never a search, and no stare.
 const ARRIVAL_US: u64 = 1_500_000;
+/// An arrival that finds the lamp folded or folding is owed its turn: the
+/// lamp rises when it does (after six sights of a face, about 1.5 s, then a
+/// rise of up to 6 s, `energy::stand_seconds`), and once it stands still the
+/// arrival's moment ([`ARRIVAL_US`]) begins again from there, if that comes
+/// within this long of the arrival. Later, and the turn is not owed.
+const OWED_US: u64 = 10_000_000;
 
 #[derive(Clone, Debug)]
 pub struct Gaze {
@@ -194,6 +200,10 @@ pub struct Gaze {
     attended_at: Option<u64>,
     /// When someone last arrived ([`Gaze::arrive`]).
     arrived_at: Option<u64>,
+    /// An arrival that found the lamp folded or folding: when it was said
+    /// ([`OWED_US`]), and whether the lamp has been seen moving since it
+    /// woke (its rise).
+    owed: Option<(u64, bool)>,
 }
 
 impl Gaze {
@@ -208,6 +218,7 @@ impl Gaze {
             last_us: None,
             attended_at: None,
             arrived_at: None,
+            owed: None,
         }
     }
 
@@ -246,6 +257,27 @@ impl Gaze {
             }
             Some(Seen { face: None }) => self.forget(),
             None => {}
+        }
+        // Someone arriving at a folded lamp is owed the turn: a folded lamp
+        // looks at nobody, and by the time it has risen the arrival's moment
+        // is over. Once it stands still, the moment begins again.
+        // The still count is the body's last step's, so the first awake
+        // step can still read the fold's stillness: the turn waits for the
+        // rise to have moved the lamp, and then for it to stand still.
+        // A newer arrival while it is owed is the one owed (Reviewer 1):
+        // `rose` is only set awake, so nothing is lost before the rise.
+        if !awake && self.arriving(now_us) {
+            self.owed = self.arrived_at.map(|at| (at, false));
+        }
+        if let Some((at, rose)) = self.owed {
+            if now_us.saturating_sub(at) > OWED_US {
+                self.owed = None;
+            } else if awake && !still {
+                self.owed = Some((at, true));
+            } else if awake && still && rose {
+                self.arrived_at = Some(now_us);
+                self.owed = None;
+            }
         }
         // Someone arriving at a lamp at rest is turned to as someone
         // talking is, for a moment.
@@ -312,6 +344,7 @@ impl Gaze {
     /// someone. What it turned already goes back as after talk.
     pub fn end_arrival(&mut self) {
         self.arrived_at = None;
+        self.owed = None;
     }
 
     /// Whether someone arrived within [`ARRIVAL_US`] of `now_us`.
@@ -521,6 +554,65 @@ mod tests {
         // Then it lets go, as after talk, the person still there: no stare.
         let (_, offset, _) = at_rest(&mut gaze, |_| Some([200.0, -80.0]), None, 13.6, 8.0);
         assert!(offset[0].abs() < 1.0, "{offset:?}");
+    }
+
+    /// Someone arriving at a folded lamp: it rises when it does (here 1.5 s
+    /// after the arrival, over 6 s), and once it stands still it turns to
+    /// them as a lamp at rest does, within a second. One that rises too long
+    /// after the arrival ([`OWED_US`]) owes nothing, and an arrival ended
+    /// (kept quiet or still) is not owed. A second arrival while the first's
+    /// turn is owed is owed from its own time: here the lamp stands 15 s
+    /// after the first, 7 s after the second, and turns.
+    #[test]
+    fn a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen() {
+        for (arrivals, rise, ended, turns) in [
+            (&[2.0][..], 3.5, false, true),
+            (&[2.0], 10.0, false, false),
+            (&[2.0], 3.5, true, false),
+            (&[2.0, 10.0], 11.0, false, true),
+        ] {
+            let stood = rise + 6.0;
+            let mut gaze = Gaze::new(LOOKING);
+            let mut offset = [0.0; 2];
+            let (mut moved_at, mut first) = (None::<u64>, None::<f32>);
+            for step in 1..=(20.0 * 50.0) as u64 {
+                let now = step * 20_000;
+                let t = now as f32 / 1e6;
+                if arrivals.iter().any(|&at| t >= at && t - 0.02 < at) {
+                    gaze.arrive(now);
+                    if ended {
+                        gaze.end_arrival();
+                    }
+                }
+                let awake = t >= rise;
+                let since = (stood * 1e6) as u64;
+                let since = moved_at.map_or(since, |at| since.max(at + 500_000));
+                // The body's still count is a step late: the first awake step
+                // still reads the fold's stillness.
+                let still_us = if awake && t - 0.02 < rise {
+                    10_000_000
+                } else if awake {
+                    now.saturating_sub(since)
+                } else {
+                    10_000_000
+                };
+                let seen = (step % 12 == 0).then(|| shown([200.0, -80.0], offset).unwrap());
+                let next = gaze.step(seen, Mood::Resting, awake, still_us, now);
+                if next != offset {
+                    moved_at = Some(now);
+                    first.get_or_insert(t);
+                }
+                offset = next;
+            }
+            match first {
+                Some(at) if turns => {
+                    let after = at - stood;
+                    assert!((0.3..=1.2).contains(&after), "rise {rise}: {after}");
+                }
+                None if !turns => {}
+                _ => panic!("rise {rise}, ended {ended}: turned at {first:?}"),
+            }
+        }
     }
 
     #[test]
