@@ -955,6 +955,14 @@ const CALLED_FOR: Duration = Duration::from_secs(2);
 /// pose by then, and the glance takes its rest from there.
 const GLANCE_AFTER_TALK: Duration = Duration::from_millis(2_500);
 const CALLED_EVERY: Duration = Duration::from_secs(10);
+/// Under `Limits::look_at_name`: a line the voice opens from rest is taken
+/// as a call too, when the name's own hearing (`name/heard`) missed it, as
+/// long as the lamp hasn't spoken for this long (the conversation's window
+/// after its words): someone who speaks up to it with nobody in view gets
+/// the same one glance, and a follow-up in a conversation doesn't (the
+/// morning check, 23 Dec: `pai-name` scored 11 of 12 played names under its
+/// bar, and the lamp heard each line but never turned to one).
+const OPENED_AFTER: Duration = Duration::from_secs(20);
 /// Under presence (#7301): someone at the lamp keeps a
 /// standing lamp up only this long after the last talk or arrival. After
 /// it the lamp folds calmly at the end of its window, the person still
@@ -7697,6 +7705,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut heard: Option<(Mood, u8, Duration)> = None;
     // Under `Limits::look_at_name`: when the last call was taken.
     let mut called_at: Option<Duration> = None;
+    // When the voice last said it speaks (`OPENED_AFTER`).
+    let mut spoke_at: Option<Duration> = None;
     // The last step's mood was a conversation's (listening, thinking or
     // speaking): one beginning ends an unprompted gesture.
     let mut talked = false;
@@ -8172,8 +8182,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // With nobody in view it also glances, once it stands: as long as
         // rising takes is added to the wait for it.
         let mut answered_name = false;
+        // A line opened from rest, out of any conversation, is spoken to it
+        // even when the name's hearing missed it (`OPENED_AFTER`).
+        // Listening, or straight to thinking when the voice transcribes a
+        // line only once it is called; the lamp's own talk goes from rest to
+        // speaking and is no line.
+        let opened = matches!(mood, Mood::Listening | Mood::Thinking)
+            && mood_before == Mood::Resting
+            && spoke_at.is_none_or(|at| now.saturating_sub(at) >= OPENED_AFTER);
+        if mood == Mood::Speaking {
+            spoke_at = Some(now);
+        }
         if limits.look_at_name
-            && asked_now.called
+            && (asked_now.called || opened)
             && leaving.is_none()
             && mood != Mood::Speaking
             && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)

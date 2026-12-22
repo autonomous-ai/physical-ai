@@ -2100,6 +2100,17 @@ log and no call is taken. On unless given `off` (the product passes
   It waits as long as rising takes; a face
   seen before or during it ends it, and the gaze has them. It takes the place
   of a shift at rest, never of another gesture.
+- **A line opened from rest is a call too** (`OPENED_AFTER`). When the
+  voice takes a line from rest (listening, or straight to thinking) and the
+  lamp hasn't spoken for 20 s, it is taken as a call even if no
+  `name/heard` came, so it gets the same one glance with nobody in view.
+  The morning check on 23 Dec showed why: `pai-name` scored 11 of 12
+  played "Hey Lamp"s under its bar, the voice heard each line by its words,
+  and the lamp never turned to one. A follow-up within 20 s of the lamp's
+  words is no call, and neither is the lamp's own talk, which goes from
+  rest to speaking. The same once in ten seconds holds, so a name heard as
+  well isn't a second glance (test
+  `a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance`).
 - It never searches: one glance, then it lets it go.
 - The body accepts a valid name signal up to 1.5 seconds old on its next
   20 ms control step. It does not wait for the voice service to start listening.

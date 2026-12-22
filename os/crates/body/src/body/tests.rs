@@ -10650,6 +10650,17 @@ fn called_run(
     calls: &'static [u64],
     face_from: Option<u64>,
 ) -> (BodyReport, Lamp, Vec<CalledStep>) {
+    called_run_by(look_at_name, idle, move |_| mood, calls, face_from)
+}
+
+/// What `called_run` does, with the voice's mood given by the time.
+fn called_run_by(
+    look_at_name: bool,
+    idle: bool,
+    moods: impl Fn(Duration) -> Mood + 'static,
+    calls: &'static [u64],
+    face_from: Option<u64>,
+) -> (BodyReport, Lamp, Vec<CalledStep>) {
     let (run_for, awake) = match calls.last() {
         Some(last) if idle => (20 + last, 3_600),
         _ => (20, 30),
@@ -10668,6 +10679,7 @@ fn called_run(
         .unwrap()
     };
     let time = clock.time.clone();
+    let mood_time = clock.time.clone();
     let watched = clock.time.clone();
     let mut answered = 0;
     let mut last = Duration::ZERO;
@@ -10679,7 +10691,7 @@ fn called_run(
         Some(HOME),
         Some(standing(100, awake).idling(idle)),
         Some(Looking::new([342, 200], [250, 120]).unwrap()),
-        move || Some((mood, 0)),
+        move || Some((moods(mood_time.get()), 0)),
         move || {
             let now = time.get();
             let called = calls
@@ -10949,6 +10961,50 @@ fn called_twice_with_nobody_in_view_it_glances_a_little_differently() {
         first.0.abs_diff(second.0) >= 3 || first.1.abs_diff(second.1) >= Duration::from_millis(40),
         "{first:?} {second:?}"
     );
+}
+
+/// Spoken to from rest with nobody in view, when the name's hearing
+/// missed the name (`OPENED_AFTER`): the voice opens the line, and the lamp
+/// glances once, as for a call. Not for a follow-up within 20 s of its own
+/// words, and not with a face in view.
+#[test]
+fn a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance() {
+    let glances = |seen: &[CalledStep]| seen.iter().filter(|step| step.1 == Some("called")).count();
+    let opened = |at: Duration| {
+        if (3..6).contains(&at.as_secs()) {
+            Mood::Listening
+        } else {
+            Mood::Resting
+        }
+    };
+    let (report, _, seen) = called_run_by(true, false, opened, &[], None);
+    assert_eq!((report.calls, report.gestures), (1, 1), "{report:?}");
+    assert!(glances(&seen) > 0);
+    // A follow-up: the lamp spoke until 4 s, the line opens at 8 s.
+    let follow_up = |at: Duration| match at.as_secs() {
+        1..4 => Mood::Speaking,
+        8..10 => Mood::Listening,
+        _ => Mood::Resting,
+    };
+    let (report, _, seen) = called_run_by(true, false, follow_up, &[], None);
+    assert_eq!((report.calls, glances(&seen)), (0, 0), "{report:?}");
+    // Someone in view: the gaze has them, no glance.
+    let (report, _, seen) = called_run_by(true, false, opened, &[], Some(0));
+    assert_eq!((report.calls, glances(&seen)), (1, 0), "{report:?}");
+    // A voice that goes from rest straight to thinking opens it too.
+    let thought = |at: Duration| {
+        if (3..6).contains(&at.as_secs()) {
+            Mood::Thinking
+        } else {
+            Mood::Resting
+        }
+    };
+    let (report, _, seen) = called_run_by(true, false, thought, &[], None);
+    assert_eq!(report.calls, 1, "{report:?}");
+    assert!(glances(&seen) > 0);
+    // Off: nothing.
+    let (report, _, _) = called_run_by(false, false, opened, &[], None);
+    assert_eq!(report.calls, 0);
 }
 
 /// Called with somebody in view: no glance; the gaze has them. Called
