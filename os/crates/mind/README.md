@@ -10,8 +10,9 @@ One handler, `Mind::hear`, serves two doors:
 - **The voice's hand-over** ([second-voice.md](../../docs/second-voice.md), "Local agent as the
   mind"): a loopback chat-completions endpoint, `POST /v1/chat/completions` on `--listen`
   (default `127.0.0.1:18454`). The voice sends the final line as one user message with model
-  `lamp-mind`, streaming on, and speaks the answer as it streams back. Point the voice at it with
-  `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`. It takes a line from
+  `lamp-mind`, streaming on, and speaks the answer as it streams back. The voice itself no longer
+  uses it: it hands every line by `mind/hear` (`PAI_SECOND_AGENT_URL=bus:mind/hear`, its only way);
+  the eval (`pai-mind-eval`) and the virtual lamp's stand-in voice still do. It takes a line from
   the voice alone: on Linux a caller inside any other systemd service (an agent's task, an app) gets
   a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
   cgroup), because the mind acts at the person's priority. A caller in no service (a login

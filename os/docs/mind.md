@@ -11,7 +11,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 
 | What | From | When | Into the prompt? |
 |---|---|---|---|
-| The person's line | the voice: the loopback chat door, or `mind/hear` | each line | yes: the user message |
+| The person's line | the voice, by `mind/hear` | each line | yes: the user message |
 | The world view (`world/state`, kept) | `pai-world` | each line and each moment; a stale one reads as absent | yes, as JSON, at most 3,000 bytes (counts and states only: no words, no names) |
 | The lamp's local time and date | the system's zone (`pai_local_time`) and the wall clock the mind runs on: the host's, or the scene's on the virtual lamp's scene clock (`--clock-file`); the kernel says if the host's clock is set | each line and each moment, as it is asked | yes: the time exactly, the date and how it is said, as today's voice tells its second route (`time.rs`); a clock not set is told so, never a time. So "what time is it?" is answered with no round for a tool. A line's call that offers `list_reminders` is also told to call it first for the person's own timers and reminders; a moment's call has no tools, so it isn't |
 | What memory recalls for the line's words, or a moment's | `memory/recall` (private) | each line, by its words, and each moment, by its taken impulses' skills and state facts (`recall_words`); at most 400 ms, then answered without it | yes, at most 6 entries, 1,500 bytes |
@@ -62,8 +62,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 
 ## What it answers
 
-- **The chat door** (`--listen`, default `127.0.0.1:18454`; the voice's `PAI_SECOND_CHAT=agent` and
-  `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`): `POST /v1/chat/completions`, model `lamp-mind`,
+- **The chat door** (`--listen`, default `127.0.0.1:18454`; no longer the voice's, which asks only by
+  `mind/hear`: the eval and the virtual lamp's stand-in voice use it): `POST /v1/chat/completions`, model `lamp-mind`,
   streamed. The model's text goes on piece by piece as written, so the voice cuts its own first
   words. A whole answer ends with `[DONE]` (one that only acted, with no words, too); a cut one
   doesn't; a line with nothing said and nothing done gets a 502.
@@ -207,8 +207,6 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 ## Not yet
 
 - `memory/ahead` in the call (waits for memory to confirm the line's person at hand-over) and `world/doing` (waits for #11858; on the lamp only).
-- The voice's set address is still the chat door. It goes once `bus:mind/hear` is proven on a lamp: both of
-  the virtual lamp's voices, real and stand-in, already ask this way.
 - `mind/thread` (memory's side of the talk), and `repair` decisions: one of the mind's own when a
   cut-in leaves no words in a quiet room (test 120). Where the words were cut isn't told: the
   voice doesn't say it on `robot/outcome`.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the B arm's switch script for a test lamp from one ARM64 artifact.
 
-    python3 -I os/tools/brain-v3-arm/arm.py ARTIFACT_DIR [--swap ...] [--new ...] [--stop ...] [--tools ...] [--hear bus] [--out FILE]
+    python3 -I os/tools/brain-v3-arm/arm.py ARTIFACT_DIR [--swap ...] [--new ...] [--stop ...] [--tools ...] [--out FILE]
 
 ARTIFACT_DIR is a downloaded `lampos-arm64-<sha>` artifact (its binaries,
 `SHA256SUMS` and `TREE`). The script switches the named programs to that
@@ -36,9 +36,9 @@ NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pa
 # only pai-choice says `policy/decisions`.
 STOP = ["pai-policy"]
 TOOLS = ["pai-bus"]
-# How the voice hands a line to the mind (its PAI_SECOND_AGENT_URL): the mind's
-# chat door, or the bus ask mind/hear (#12011).
-HEAR = {"door": "http://127.0.0.1:18454/v1", "bus": "bus:mind/hear"}
+# How the voice hands a line to the mind (its PAI_SECOND_AGENT_URL): the bus
+# ask mind/hear (#12011), the only way since the chat door went.
+HEAR = "bus:mind/hear"
 NAME = re.compile(r"pai-[a-z0-9-]+")
 WORDS = {n: w for n, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
@@ -104,10 +104,10 @@ def unit_text(root, name):
     return "\n".join(lines).strip("\n")
 
 
-def make(artifact, root, swap, new, tools, stop=(), hear="door"):
+def make(artifact, root, swap, new, tools, stop=()):
     stop = list(stop)
-    if hear == "bus" and "pai-voice" not in swap:
-        raise Refused("--hear bus needs pai-voice swapped: the voice on the lamp may not know the bus way")
+    if "pai-mind" in new and "pai-voice" not in swap:
+        raise Refused("pai-mind needs pai-voice swapped: the voice on the lamp may not know the bus way")
     for name in swap + new + tools + stop:
         if not NAME.fullmatch(name):
             raise Refused("not a program's name: %r" % name)
@@ -131,7 +131,7 @@ def make(artifact, root, swap, new, tools, stop=(), hear="door"):
         "@NEW@": " ".join(new),
         "@STOP@": " ".join(stop),
         "@TOOLS@": " ".join(tools),
-        "@HEAR@": HEAR[hear],
+        "@HEAR@": HEAR,
         "@SUMS@": "\n".join(sums(artifact, names)),
         "@UNITS@": "\n".join(units),
     }
@@ -149,13 +149,11 @@ def main(argv):
     p.add_argument("--new", nargs="*", default=NEW, help="Brain v3's own parts, added with their units")
     p.add_argument("--stop", nargs="*", default=STOP, help="today's programs kept down while B is on")
     p.add_argument("--tools", nargs="*", default=TOOLS, help="carried with no unit")
-    p.add_argument("--hear", choices=sorted(HEAR), default="door",
-                   help="how the voice hands a line to the mind: its chat door (default), or the bus's mind/hear")
     p.add_argument("--root", default=ROOT, help="the repo at the artifact's commit (default: this one)")
     p.add_argument("--out", help="write here (default: standard output)")
     args = p.parse_args(argv)
     try:
-        text = make(args.artifact, args.root, args.swap, args.new, args.tools, args.stop, args.hear)
+        text = make(args.artifact, args.root, args.swap, args.new, args.tools, args.stop)
     except (Refused, OSError) as error:
         print("arm.py: %s" % error, file=sys.stderr)
         return 1

@@ -17,7 +17,7 @@ swapped() { among "$1" "$SWAP"; }
 NEW="@NEW@"   # B's own, added
 STOP="@STOP@"   # A's, not run while B is on: B has no such program, or another does its job
 TOOLS="@TOOLS@"   # carried, no unit (pai-bus: `record-all` records the bench)
-HEAR="@HEAR@"   # how the voice hands a line to the mind: its chat door, or bus:mind/hear
+HEAR="@HEAR@"   # how the voice hands a line to the mind: bus:mind/hear
 # What a B arm left on the lamp, whatever its lists were: the units it added, and the programs it
 # swapped or stopped. An earlier build's set can differ from this one's.
 on_lamp_added() { for f in "$U"/*.service; do if grep -qs "^ExecStart=$BIN/" "$f"; then basename "$f" .service; fi; done; }

@@ -198,8 +198,6 @@ impl Listener for SttStream {
 /// How this lamp's mind is reached (`PAI_SECOND_AGENT_URL`).
 #[derive(Clone)]
 enum Agent {
-    /// The loopback chat door.
-    Door(net::AgentChat),
     /// The bus, once [`Net::asking_the_mind_on`] has said where it is.
     Mind(MindAsk),
 }
@@ -534,7 +532,6 @@ impl Net {
             .as_ref()
             .ok_or(net::Error::Protocol("agent requires PAI_SECOND_AGENT_URL"))?;
         let agent = match url {
-            AgentUrl::Door(url) => Agent::Door(net::AgentChat::new(url)?),
             AgentUrl::Mind => Agent::Mind(MindAsk::default()),
         };
         let mut net = Self::new(config, Arc::new(Vec::new))?;
@@ -1500,23 +1497,10 @@ impl Services for Net {
     }
 
     fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
-        let agent = match self.agent.clone() {
-            Some(Agent::Door(agent)) => agent,
-            Some(Agent::Mind(mind)) => return mind.send(line),
-            None => return handed_on(Err(net::Error::Protocol("no agent route"))),
-        };
-        stream::once(async move { agent.send(line.words).await })
-            .map_ok(|answer| {
-                stream::try_unfold(answer, |mut answer| async move {
-                    let event = answer.next().await?;
-                    if answer.stopped_at_length() {
-                        return Err(net::Error::Protocol("incomplete agent reply"));
-                    }
-                    Ok(event.map(|event| (event, answer)))
-                })
-            })
-            .try_flatten()
-            .boxed()
+        match self.agent.clone() {
+            Some(Agent::Mind(mind)) => mind.send(line),
+            None => handed_on(Err(net::Error::Protocol("no agent route"))),
+        }
     }
 
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
@@ -3916,7 +3900,7 @@ pub(crate) mod tests {
         let mut own = route
             .with_environment(|key| {
                 (key == crate::second_config::AGENT_URL_ENV)
-                    .then(|| "http://127.0.0.1:9876/v1".into())
+                    .then(|| crate::second_config::MIND_ON_THE_BUS.into())
             })
             .unwrap();
         own.hosted.own_deepseek = Some(own.llm_key.clone());
@@ -3927,84 +3911,6 @@ pub(crate) mod tests {
         own.hosted.own_deepseek = None;
         own.hosted.own_chat = Some(OwnChat::OpenAiCompatible);
         assert!(matches!(Net::with_agent(own), Err(net::Error::Protocol(_))));
-    }
-
-    #[tokio::test]
-    async fn agent_posts_only_one_user_line_without_tools_or_auth_and_never_falls_back() {
-        for status in [200, 307, 503] {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let base = format!("http://{}/v1", listener.local_addr().unwrap());
-            let config = config_at("agent-post", "relay-secret", &base, &base)
-                .with_environment(|key| {
-                    (key == crate::second_config::AGENT_URL_ENV).then(|| base.clone().into())
-                })
-                .unwrap();
-            let net = Net::with_agent(config).unwrap().warming_the_chat(true);
-            assert!(net.agent_route());
-            assert!(!net.warm_chat);
-            assert!(net.chat_client().is_none());
-            assert!(matches!(
-                net.chat(vec![]).next().await,
-                Some(Err(net::Error::Protocol(_)))
-            ));
-            assert!(matches!(
-                net.chat_without(vec![], &[]).next().await,
-                Some(Err(net::Error::Protocol(_)))
-            ));
-            let server = async {
-                let (mut socket, _) = listener.accept().await.unwrap();
-                let bytes = head_of(&mut socket).await.unwrap();
-                let split = bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
-                let headers = std::str::from_utf8(&bytes[..split])
-                    .unwrap()
-                    .to_ascii_lowercase();
-                assert!(headers.starts_with("post /v1/chat/completions http/1.1\r\n"));
-                assert!(!headers.contains("authorization") && !headers.contains("relay-secret"));
-                let size = headers
-                    .lines()
-                    .find_map(|line| line.strip_prefix("content-length: "))
-                    .unwrap()
-                    .parse::<usize>()
-                    .unwrap();
-                let mut data = bytes[split..].to_vec();
-                let have = data.len();
-                data.resize(size, 0);
-                socket.read_exact(&mut data[have..]).await.unwrap();
-                assert_eq!(
-                    serde_json::from_slice::<serde_json::Value>(&data).unwrap(),
-                    serde_json::json!({"model":"lamp-mind","stream":true,"messages":[{"role":"user","content":"One line."}]})
-                );
-                let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Reply.\"}}]}\n\ndata: [DONE]\n\n";
-                let response = format!(
-                    "HTTP/1.1 {status} Test\r\nlocation: {base}/other\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-                socket.write_all(response.as_bytes()).await.unwrap();
-            };
-            let client = async {
-                let mut events = net.agent_chat(AgentLine {
-                    request: 1,
-                    words: "One line.".into(),
-                    why: pai_msgs::CalledWhy::Name,
-                });
-                if status == 200 {
-                    assert!(
-                        matches!(events.next().await, Some(Ok(ChatEvent::Text(t))) if t == "Reply.")
-                    );
-                    assert!(matches!(events.next().await, Some(Ok(ChatEvent::Done))));
-                } else {
-                    assert!(
-                        matches!(events.next().await, Some(Err(net::Error::Status(code))) if code == status)
-                    );
-                }
-                assert!(events.next().await.is_none());
-            };
-            tokio::time::timeout(std::time::Duration::from_secs(3), async {
-                tokio::join!(server, client)
-            })
-            .await
-            .unwrap();
-        }
     }
 
     const EVERY: Routable = Routable {
