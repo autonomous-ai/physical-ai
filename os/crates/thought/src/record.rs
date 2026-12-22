@@ -81,7 +81,12 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     if what.is_empty() {
         return Err(Refused("an action with nothing to do"));
     }
-    let action = Action { kind, what, args };
+    let action = Action {
+        kind,
+        what,
+        args,
+        answers: None,
+    };
     action
         .check()
         .map_err(|_| Refused("an action the contract refuses"))?;

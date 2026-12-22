@@ -136,43 +136,27 @@ fn line_told(message: &Message) -> Option<(String, String)> {
     Some((line.line, told.to_string()))
 }
 
-/// Whether the newest `mood/state` is fresh and says the lamp is awake: sleep is the mood's, by
-/// the clock (Quiet's piece 21, #11876 c7960090523). No fresh mood, no step.
-fn mood_awake(bus: &Bus) -> bool {
-    bus.latest(MoodState::TOPIC)
+/// The newest kept value on `topic`, while it hasn't run out.
+fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
+    bus.latest(topic)
         .ok()
         .flatten()
         .filter(|message| !message.expired)
         .and_then(|message| message.json().ok())
-        .and_then(|mood| mood["asleep"].as_bool())
-        .is_some_and(|asleep| !asleep)
 }
 
-/// The view from the newest world state, the mood's sleep and the online word.
+/// The view from the newest world state, the online word and the mood's sleep (sleep is the
+/// mood's, by the clock: Quiet's piece 21, #11876 c7960090523).
 fn view(bus: &Bus) -> View {
-    let world = bus
-        .latest(WorldState::TOPIC)
-        .ok()
-        .flatten()
-        .filter(|message| !message.expired)
-        .and_then(|message| message.json().ok());
+    let world = fresh_latest(bus, WorldState::TOPIC);
     let online = bus
         .latest(Online::TOPIC)
         .ok()
         .flatten()
         .and_then(|message| message.parse::<Online>().ok())
         .and_then(|online| online.online);
-    let Some(world) = world else {
-        // No picture yet: nothing to step on.
-        return View::default();
-    };
-    let flag = |field: &str| world[field].as_bool().unwrap_or(false);
-    View {
-        awake: !flag("muted") && !flag("quiet_hours") && online != Some(false) && mood_awake(bus),
-        people: world["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
-        conversation_open: flag("conversation_open"),
-        picture: stream::picture(&world),
-    }
+    let mood_asleep = fresh_latest(bus, MoodState::TOPIC).and_then(|mood| mood["asleep"].as_bool());
+    stream::view(world.as_ref(), online, mood_asleep)
 }
 
 fn main() -> ExitCode {
@@ -258,7 +242,9 @@ fn run(args: Args) -> Result<(), String> {
                 Err(why) => eprintln!("pai-thought: its model can't be reached: {why}"),
             }
         }
-        let mut stream = Stream::new(model, opening);
+        // This start's mark in every step's id: its wall clock in milliseconds.
+        let run = pai_mind::clock::wall_ms().unwrap_or_default().to_string();
+        let mut stream = Stream::new(model, opening).marked(&run);
         let mut alive_us: Option<u64> = None;
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
@@ -281,8 +267,9 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
             for (id, told) in take(&mut lines).iter().filter_map(line_told) {
-                fresh.cause_id = Some(id);
+                fresh.cause_id = Some(id.clone());
                 fresh.lines.push(told);
+                fresh.line_ids.push(id);
             }
             let mut view = view(&bus);
             view.awake &= stepping;

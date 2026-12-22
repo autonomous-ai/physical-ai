@@ -52,11 +52,20 @@ A step runs:
 - otherwise on the clock while awake: every 5 s with someone in view and no conversation open,
   10 s while a conversation is open, and 15 s with nobody in view.
 
-It never runs while muted, in quiet hours, offline (`robot/online` says no), while `mood/state`
-says `asleep` (sleep is the mood's, by the clock), or without a fresh `world/state` and a fresh
-`mood/state`. "Hey Lamp" and a tap stay `pai-mind`'s, so the lamp still answers them asleep. A change while a step runs cuts that step. Its request is dropped, its half answer
-goes nowhere, and the next moment holds everything since the last whole step. A step has
-20 s to finish.
+It runs only while awake (`stream::awake`). It never runs in any of these cases:
+- muted, or in quiet hours;
+- the privacy slide isn't read `open` (closed or unknown);
+- the gate holds the lamp's own acts (a `world/state` hold with scope `own`, as while it sleeps);
+- offline (`robot/online` says no);
+- `mood/state` says `asleep` (sleep is the mood's, by the clock);
+- there's no fresh `world/state` and fresh `mood/state`.
+
+What arrives while it isn't awake is dropped, never told later. "Hey Lamp" and a tap stay
+`pai-mind`'s, so the lamp still answers them asleep. A change cuts a step that started less than 1.5 s ago. Its request is dropped, its half answer
+goes nowhere, and the next moment holds everything since the last whole step. A step older than
+that finishes, and the change starts the next step at once, so a lively room can't cut every
+step before it lands. A step has 20 s to finish. At most 48 of each (events, lines, frames) wait
+between whole steps; older ones are let go and counted in the next moment.
 
 The journal says `pai-thought: its model answers (HTTP n)` or `pai-thought: its model can't be
 reached: why` at start. Then it gives one line per step:
@@ -93,18 +102,28 @@ to the contract's 480 bytes on a character's edge. It refuses the whole record f
 not on the contract's list (body, light, skill, talk, task, note, intention; a `talk` is what to say,
 and the talker words it), args that are no object, an action with nothing to do, an action the
 contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
-checked by `ThoughtStep::check` before it goes out; one that fails is said as refused.
+checked by `ThoughtStep::check` before it goes out; one that fails is said as refused. A refused
+answer isn't kept in the history.
+
+A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says it only once
+`pai-call` took that line as for the lamp:
+- the model may name it in the talk's args (`{"answers": "line-9"}`), and it must be a line this
+  moment told, or the record is refused;
+- with none named, a talk in a step a heard line started answers that line;
+- a talk in any other step is the lamp's own and answers nobody.
 
 ## The day so far
 
 When the history passes 24,000 characters, a second call writes the day so far from all but the
 newest 4 exchanges, starting from the previous summary. It's swapped in at a quiet moment, with no
-step running and no change waiting. After that, the opening is followed by "The day so far" and
+step running and no change waiting. A failed summary is asked again only once the history has
+grown by another exchange. After that, the opening is followed by "The day so far" and
 the 4 newest exchanges.
 
 ## `thought/step`
 
 `pai-thought` alone writes `thought/step` (contract 0.33, `pai_msgs::ThoughtStep`), one message per
 step: `{id, at_us, cause: change|clock, cause_id?, answers: {seeing, listening, people, mood,
-awareness, thought, habits, selection, learning}, actions: [{kind, what, args}]}`. Its `id` is the
-step's number since `pai-thought` started. Its bus name is `thought`.
+awareness, thought, habits, selection, learning}, actions: [{kind, what, args, answers?}]}`. Its
+`id` is this start's wall clock in milliseconds and the step's number (`1766500000000-3`), so ids
+stay unique across restarts. Its bus name is `thought`.

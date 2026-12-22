@@ -40,6 +40,12 @@ pub const KEEP_EXCHANGES: usize = 4;
 pub const MOST_PER_MOMENT: usize = 12;
 /// The most characters of a moment's line in the history.
 pub const MOST_LINE_CHARS: usize = 300;
+/// The most of each (events, lines, frames) kept between whole steps: while every step fails
+/// (the relay at its limit all night), older ones are let go and counted, never kept without end.
+pub const MOST_KEPT: usize = 4 * MOST_PER_MOMENT;
+/// A change cuts a running step only this young. Older, the step finishes and the change starts
+/// the next one at once, so a lively room can't cut every step before it lands.
+pub const CUT_WITHIN: Duration = Duration::from_millis(1_500);
 
 /// The opening used when no opening file is given: the robot's own files
 /// (`os/deploy/robots/lamp/thought/`), in their order, joined by a blank line: who it is, its
@@ -76,15 +82,49 @@ pub fn pace(view: &View) -> Duration {
     }
 }
 
-/// The lamp as the newest `world/state` and `robot/online` have it.
+/// The lamp as the newest `world/state`, `mood/state` and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
 pub struct View {
-    /// Not muted, not in quiet hours, and online.
+    /// Awake ([`awake`]): only then does the stream step or keep what arrives.
     pub awake: bool,
     pub people: u8,
     pub conversation_open: bool,
     /// The picture of now, as text (the world view, compact).
     pub picture: String,
+}
+
+/// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
+/// `robot/online` word (`online`) and the newest fresh `mood/state`'s `asleep` (`mood_asleep`):
+/// not muted, not in quiet hours, the privacy slide read open, no gate hold on the lamp's own
+/// acts (`own`, held while it sleeps), online, and the mood fresh and awake. No fresh world or
+/// mood is asleep.
+pub fn awake(world: Option<&Value>, online: Option<bool>, mood_asleep: Option<bool>) -> bool {
+    let Some(world) = world else {
+        return false;
+    };
+    let flag = |field: &str| world[field].as_bool().unwrap_or(false);
+    let own_held = world["hold"]
+        .as_array()
+        .is_some_and(|holds| holds.iter().any(|hold| hold["scope"] == "own"));
+    !flag("muted")
+        && !flag("quiet_hours")
+        && world["privacy"] == "open"
+        && !own_held
+        && online != Some(false)
+        && mood_asleep == Some(false)
+}
+
+/// The view from the newest fresh `world/state`, `robot/online` and `mood/state`'s `asleep`.
+pub fn view(world: Option<&Value>, online: Option<bool>, mood_asleep: Option<bool>) -> View {
+    let Some(state) = world else {
+        return View::default();
+    };
+    View {
+        awake: awake(world, online, mood_asleep),
+        people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
+        conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
+        picture: picture(state),
+    }
 }
 
 /// What arrived since the last poll.
@@ -95,7 +135,9 @@ pub struct Fresh {
     /// The lamp's own events (how its act went): told in the next moment, never a change, so a
     /// step's own nod doesn't start the next step.
     pub own: Vec<String>,
+    /// Each heard line as told, and beside it, in the same order, its `hearing/line` id.
     pub lines: Vec<String>,
+    pub line_ids: Vec<String>,
     pub frames: Vec<String>,
     /// The id of the newest change among these: a line's id, or an event's ref.
     pub cause_id: Option<String>,
@@ -107,9 +149,14 @@ impl Fresh {
     }
 }
 
-/// A step's id on the bus: its number.
-pub fn step_id(n: u64) -> String {
-    n.to_string()
+/// A step's id on the bus: this run's mark (when it started) and the step's number, so ids
+/// stay unique across restarts as the contract asks; the number alone with no mark (tests).
+pub fn step_id(run: &str, n: u64) -> String {
+    if run.is_empty() {
+        n.to_string()
+    } else {
+        format!("{run}-{n}")
+    }
 }
 
 /// What a poll gave, for the bus and the journal.
@@ -272,6 +319,8 @@ struct Running {
     id: u64,
     cause: Cause,
     cause_id: Option<String>,
+    /// The ids of the lines this moment told: a talk may answer only one of them.
+    line_ids: Vec<String>,
     at_us: u64,
     began: Instant,
     line: String,
@@ -294,14 +343,31 @@ pub struct Stream {
     /// A summary come back, waiting for a quiet moment: its text and how many exchanges it holds.
     ready: Option<(String, usize)>,
     next_id: u64,
+    /// This run's mark in every step's id.
+    run: String,
     /// When the clock's next step is due; none before the first poll awake.
     due_us: Option<u64>,
+    /// A change came while a step too old to cut ran: the next step starts at once.
+    pending: bool,
+    /// The history's length when a summary last failed: tried again only once it grows.
+    summary_failed_at: Option<usize>,
     /// Since the last whole step.
     events: Vec<String>,
     lines: Vec<String>,
+    line_ids: Vec<String>,
     frames: Vec<String>,
+    /// How many were let go past [`MOST_KEPT`] since the last whole step.
+    let_go: usize,
     /// The newest change's id since the last whole step.
     cause_id: Option<String>,
+}
+
+/// Lets the oldest go past [`MOST_KEPT`], and says how many, so a running step's count of what
+/// it took moves with them.
+fn keep_newest(items: &mut Vec<String>) -> usize {
+    let over = items.len().saturating_sub(MOST_KEPT);
+    items.drain(..over);
+    over
 }
 
 fn told(items: &[String]) -> String {
@@ -327,12 +393,23 @@ impl Stream {
             summarising: None,
             ready: None,
             next_id: 1,
+            run: String::new(),
             due_us: None,
+            pending: false,
+            summary_failed_at: None,
             events: Vec::new(),
             lines: Vec::new(),
+            line_ids: Vec::new(),
             frames: Vec::new(),
+            let_go: 0,
             cause_id: None,
         }
+    }
+
+    /// Marks every step's id with `run` (this start's time), so ids stay unique across restarts.
+    pub fn marked(mut self, run: &str) -> Self {
+        self.run = run.to_owned();
+        self
     }
 
     pub fn conversation(&self) -> &Conversation {
@@ -362,6 +439,12 @@ impl Stream {
             text.push_str("Frames:\n");
             text.push_str(&told(&self.frames));
         }
+        if self.let_go > 0 {
+            text.push_str(&format!(
+                "({} more since the last moment, not kept)\n",
+                self.let_go
+            ));
+        }
         text
     }
 
@@ -388,10 +471,12 @@ impl Stream {
             Cause::Change => self.cause_id.clone(),
             Cause::Clock => None,
         };
+        self.pending = false;
         self.running = Some(Running {
             id,
             cause,
             cause_id,
+            line_ids: self.line_ids.clone(),
             at_us: now_us,
             began: Instant::now(),
             line: self.line(cause),
@@ -404,6 +489,14 @@ impl Stream {
     /// 50 ms or so), on the runtime that runs the model's calls.
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
         let mut out = Vec::new();
+        if !view.awake {
+            // Asleep or offline: no step, and what arrives now is never told, not even later.
+            if let Some(running) = self.running.take() {
+                out.push(Out::Cut(running.id));
+            }
+            self.due_us = None;
+            return out;
+        }
         let changed = fresh.changed();
         if changed && fresh.cause_id.is_some() {
             self.cause_id = fresh.cause_id;
@@ -411,17 +504,29 @@ impl Stream {
         self.events.extend(fresh.events);
         self.events.extend(fresh.own);
         self.lines.extend(fresh.lines);
+        self.line_ids.extend(fresh.line_ids);
         self.frames.extend(fresh.frames);
-        if !view.awake {
-            // Asleep or offline: no step, and what was heard while awake stays for the next.
-            if let Some(running) = self.running.take() {
-                out.push(Out::Cut(running.id));
-            }
-            self.due_us = None;
-            return out;
+        let let_go = (
+            keep_newest(&mut self.events),
+            keep_newest(&mut self.lines),
+            keep_newest(&mut self.frames),
+        );
+        keep_newest(&mut self.line_ids);
+        self.let_go += let_go.0 + let_go.1 + let_go.2;
+        if let Some(running) = self.running.as_mut() {
+            running.took.0 = running.took.0.saturating_sub(let_go.0);
+            running.took.1 = running.took.1.saturating_sub(let_go.1);
+            running.took.2 = running.took.2.saturating_sub(let_go.2);
         }
-        if changed && let Some(running) = self.running.take() {
-            out.push(Out::Cut(running.id));
+        if changed {
+            match &self.running {
+                Some(running) if running.began.elapsed() < CUT_WITHIN => {
+                    let running = self.running.take().expect("a step is running");
+                    out.push(Out::Cut(running.id));
+                }
+                Some(_) => self.pending = true,
+                None => {}
+            }
         }
         if let Some(running) = self.running.as_mut()
             && let Some(said) = running.call.taken()
@@ -433,12 +538,18 @@ impl Stream {
                     let (events, lines, frames) = running.took;
                     self.events.drain(..events.min(self.events.len()));
                     self.lines.drain(..lines.min(self.lines.len()));
+                    self.line_ids.drain(..lines.min(self.line_ids.len()));
                     self.frames.drain(..frames.min(self.frames.len()));
-                    self.cause_id = None;
-                    match record::parse(&text) {
+                    self.let_go = 0;
+                    if !self.pending {
+                        self.cause_id = None;
+                    }
+                    match record::parse(&text).and_then(|record| {
+                        answered(record, &running.line_ids, running.cause, &running.cause_id)
+                    }) {
                         Ok(record) => {
                             let step = ThoughtStep {
-                                id: step_id(running.id),
+                                id: step_id(&self.run, running.id),
                                 at_us: running.at_us,
                                 cause: running.cause,
                                 cause_id: running.cause_id,
@@ -452,10 +563,11 @@ impl Stream {
                                     Refused("a step the contract refuses"),
                                 )),
                             }
+                            self.conversation.keep(running.line, text);
                         }
+                        // A refused answer is not kept: the model isn't shown it as its own turn.
                         Err(why) => out.push(Out::Refused(running.id, why)),
                     }
-                    self.conversation.keep(running.line, text);
                 }
                 Err(why) => out.push(Out::Failed(running.id, why)),
             }
@@ -463,7 +575,7 @@ impl Stream {
         }
         if self.running.is_none() {
             let due = self.due_us.is_none_or(|due| now_us >= due);
-            if changed {
+            if changed || self.pending {
                 self.begin(Cause::Change, view, now_us);
             } else if due {
                 self.begin(Cause::Clock, view, now_us);
@@ -479,11 +591,10 @@ impl Stream {
         {
             let older = summarising.older;
             self.summarising = None;
-            if let Ok(text) = said {
-                let text = text.trim().to_owned();
-                if !text.is_empty() {
-                    self.ready = Some((text, older));
-                }
+            match said.map(|text| text.trim().to_owned()) {
+                Ok(text) if !text.is_empty() => self.ready = Some((text, older)),
+                // Failed or empty: tried again only once the history has grown, never each poll.
+                _ => self.summary_failed_at = Some(self.conversation.exchanges()),
             }
         }
         if self.ready.is_some() && self.running.is_none() && !changed {
@@ -493,17 +604,49 @@ impl Stream {
         }
         if self.summarising.is_none()
             && self.ready.is_none()
+            && self
+                .summary_failed_at
+                .is_none_or(|at| self.conversation.exchanges() > at)
             && self.conversation.chars() > LONG_CHARS
             && self.conversation.exchanges() > KEEP_EXCHANGES
         {
             let older = self.conversation.exchanges() - KEEP_EXCHANGES;
             let ask = self.conversation.summary_ask(older);
+            self.summary_failed_at = None;
             self.summarising = Some(Summarising {
                 older,
                 call: Call::start(&self.model, ask),
             });
         }
     }
+}
+
+/// A talk names the line it answers (contract 0.33, `StepAction::answers`), so `pai-choice`
+/// says it only once `pai-call` took that line as for the lamp. The model may name it in the
+/// talk's args (`{"answers": "line-9"}`), and it must be a line this moment told. With none
+/// named, a talk in a step a heard line started answers that line. A talk in any other step is
+/// the lamp's own, answering nobody.
+fn answered(
+    mut record: record::Record,
+    told: &[String],
+    cause: Cause,
+    cause_id: &Option<String>,
+) -> Result<record::Record, Refused> {
+    let started_by_a_line = match (cause, cause_id) {
+        (Cause::Change, Some(id)) if told.contains(id) => Some(id.clone()),
+        _ => None,
+    };
+    for action in &mut record.actions {
+        if action.kind != record::Kind::Talk {
+            continue;
+        }
+        match action.args.remove("answers") {
+            Some(Value::String(line)) if told.contains(&line) => action.answers = Some(line),
+            Some(_) => return Err(Refused("a talk answering a line the moment didn't tell")),
+            None => action.answers = started_by_a_line.clone(),
+        }
+    }
+    Ok(record)
 }
 
 /// The picture of now, compact, from `world/state`'s JSON: the fields that say who is here and
@@ -519,7 +662,6 @@ pub fn picture(world: &Value) -> String {
         "conversation_open",
         "room",
         "people",
-        "open",
         "here",
         "turn",
         "focus",

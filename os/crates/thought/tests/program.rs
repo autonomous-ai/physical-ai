@@ -107,7 +107,9 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
         .unwrap();
     // pai-world's picture and pai-mood's state, said again and again as they say them: kept
     // states that run out. The stream steps only on a fresh mood that is awake.
-    let picture = serde_json::json!({"people_in_view": 1, "muted": false, "quiet_hours": false});
+    let picture = serde_json::json!({
+        "people_in_view": 1, "muted": false, "quiet_hours": false, "privacy": "open"
+    });
     let awake = serde_json::json!({"asleep": false});
     world.publish_json(monotonic_us(), &picture).unwrap();
     mood.publish_json(monotonic_us(), &awake).unwrap();
@@ -138,7 +140,8 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
 
     // The first step comes on the clock, once there is a picture.
     let first = next_step(&mut steps, &mut program);
-    assert_eq!((first.id.as_str(), first.cause), ("1", Cause::Clock));
+    assert!(first.id.ends_with("-1"), "{}", first.id);
+    assert_eq!(first.cause, Cause::Clock);
     assert_eq!(first.cause_id, None);
     assert_eq!(first.answers.thought, "let him work");
     assert_eq!(first.actions.len(), 1);
@@ -162,7 +165,8 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
         .unwrap();
     let heard_at = Instant::now();
     let second = next_step(&mut steps, &mut program);
-    assert_eq!((second.id.as_str(), second.cause), ("2", Cause::Change));
+    assert!(second.id.ends_with("-2"), "{}", second.id);
+    assert_eq!(second.cause, Cause::Change);
     // The change names what caused it: the line's id.
     assert_eq!(second.cause_id.as_deref(), Some("line-7"));
     assert!(
@@ -212,11 +216,17 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
         "{stderr}"
     );
     assert!(
-        stderr.contains("pai-thought: step 1: clock, 1 actions, "),
+        stderr.contains(&format!(
+            "pai-thought: step {}: clock, 1 actions, ",
+            first.id
+        )),
         "{stderr}"
     );
     assert!(
-        stderr.contains("pai-thought: step 2: change, 1 actions, "),
+        stderr.contains(&format!(
+            "pai-thought: step {}: change, 1 actions, ",
+            second.id
+        )),
         "{stderr}"
     );
     assert!(stderr.contains("stopped on purpose"), "{stderr}");
