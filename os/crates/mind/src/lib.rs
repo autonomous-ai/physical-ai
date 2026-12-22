@@ -171,6 +171,11 @@ pub trait Senses: Send + Sync + 'static {
     /// What memory recalls for these words, one line each for the model; empty when memory is
     /// away or refuses.
     fn recall(&self, line: &str, words: &str) -> Vec<String>;
+    /// TEST ONLY (`PAI_TEST_WHO`, [`bus_door::talk_note`]): the named speaker's habits note at a
+    /// talk's open, as the voice tells it; empty by default and without the test's speaker.
+    fn talk_note(&self) -> String {
+        String::new()
+    }
     /// The impulses standing now (`skills/impulses` and `mood/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()
@@ -499,11 +504,12 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
-        let (world, time, recalled, offered) = tokio::join!(
+        let (world, time, recalled, offered, habits) = tokio::join!(
             self.world(),
             self.time(),
             self.recall(&line.line, &line.words),
-            self.settings()
+            self.settings(),
+            self.talk_note()
         );
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let settings = rules::settings(&offered);
@@ -512,6 +518,8 @@ impl Mind {
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        // TEST ONLY: the test's speaker's habits at a talk's open; empty otherwise.
+        system.push_str(&habits);
         // The person cut in on the last words: this line is answered knowing it, once.
         if let Some(cut) = self.actors.cut(&self.spoken.recent()) {
             self.spoken.told(&cut);
@@ -1068,6 +1076,16 @@ impl Mind {
             told["why"].as_str().unwrap_or("found")
         );
         told
+    }
+
+    /// TEST ONLY: [`Senses::talk_note`] within [`RECALL_WITHIN`]; empty when late.
+    async fn talk_note(&self) -> String {
+        let senses = self.senses.clone();
+        let asked = tokio::task::spawn_blocking(move || senses.talk_note());
+        match tokio::time::timeout(RECALL_WITHIN, asked).await {
+            Ok(Ok(told)) => told,
+            _ => String::new(),
+        }
     }
 
     async fn recall(&self, line: &str, words: &str) -> Vec<String> {

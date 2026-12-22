@@ -5117,3 +5117,49 @@ fn a_test_speaker_scopes_the_words_recall_and_none_leaves_it_as_before() {
     assert_eq!(room["max_bytes"], bus_door::RECALL_BYTES - 9);
     assert_eq!(bus_door::room_after(&theirs, &json!({"ok": false})), None);
 }
+
+/// TEST ONLY: with a speaker set, a talk's first line opens their note on memory's socket and
+/// tells its habits as the voice does, and a line soon after asks nothing; without one, memory is
+/// never asked and nothing is told.
+#[test]
+fn a_test_speaker_is_told_their_habits_at_a_talk_open_and_none_is_told_nothing() {
+    use std::io::{BufRead, Write};
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("memory.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let last = std::sync::Mutex::new(None);
+    assert_eq!(bus_door::talk_note(&socket, None, &last), "");
+    assert!(last.lock().unwrap().is_none());
+    let who = "p-0123456789abcdef";
+    let memory = std::thread::spawn(move || {
+        let mut asks = Vec::new();
+        for _ in 0..2 {
+            let (stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            std::io::BufReader::new(&stream)
+                .read_line(&mut line)
+                .unwrap();
+            let ask: serde_json::Value = serde_json::from_str(&line).unwrap();
+            let note = json!({"habits": [{"id": 7, "text": " makes tea at seven "}]});
+            let answer = json!({"ok": true, "snapshot": {"note": note.to_string()}});
+            (&stream)
+                .write_all(format!("{answer}\n").as_bytes())
+                .unwrap();
+            asks.push(ask);
+        }
+        asks
+    });
+    let told = bus_door::talk_note(&socket, Some(who), &last);
+    let snapshot = json!({"note": json!({"habits": [{"text": "makes tea at seven"}]}).to_string()});
+    assert_eq!(told, bus_door::habits_note(Some(&snapshot)));
+    assert!(told.starts_with("\n\nHabits seen over several days\n"));
+    assert!(told.ends_with("\n- makes tea at seven\n"));
+    assert_eq!(bus_door::talk_note(&socket, Some(who), &last), "");
+    let asks = memory.join().unwrap();
+    assert_eq!(asks[0]["op"], "session_open");
+    assert_eq!(asks[0]["person"], who);
+    assert_eq!(asks[0]["habits"], true);
+    assert_eq!(asks[1]["op"], "session_close");
+    assert_eq!(asks[1]["session"], asks[0]["session"]);
+    assert_eq!(bus_door::habits_note(None), "");
+}
