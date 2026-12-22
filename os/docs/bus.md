@@ -935,7 +935,8 @@ script (`tools/virtual-lamp/entrypoint.sh`) writes the ones it starts itself
 pai-memory) with `pai-sim units started BUS PID PROGRAM`, which takes the
 unit and user from the same product unit file. A pai-sim that hands lines to
 the mind as the voice does (the stand-in voice's hand-over, a scene's
-`--mind`) writes itself as pai-voice the same way. Each change reads the table,
+`--mind`), or sets a reminder in the schedule as the voice does (a scene's
+`remind`), writes itself as pai-voice the same way. Each change reads the table,
 changes it and writes it back holding a lock (`sim-units.lock` beside it),
 so no launcher's row is lost to another's. Every part finds it by the bus
 root it is given already, so nobody is told where it is (no setting). A row

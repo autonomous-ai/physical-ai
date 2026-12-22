@@ -271,7 +271,9 @@ pai-sim scene scenes/desk-10min.scene DIR
   is how a played line reaches the mind. `voice/heard` is said as well.
   `mind/hear` takes only `pai-voice`, so the scene player goes in the parts'
   table as that part while it plays (on Linux too, where it was refused
-  before). The ask goes on the host's clock, as `pai-mind` takes every ask there,
+  before). A scene with `remind` does the same with no `--mind`: the schedule's
+  `schedule/call` takes only `pai-voice` too, and on Linux the scene stopped at
+  that step with `pai-sim: scene: not allowed`. The ask goes on the host's clock, as `pai-mind` takes every ask there,
   on a scene too (the contract's "On a scene's clock"); only the line's own
   start is the scene's. Don't use it with `--brain` and no voice key: that
   lamp's stand-in voice already hands `voice/heard` to the mind, and each
@@ -303,7 +305,7 @@ pai-sim scene scenes/desk-10min.scene DIR
   `pai-sim scene-clock` made, which the scene goes on from, or else a new one
   at the real time now. `pai-sim scene-clock DIR --at HH:MM` puts its wall
   time at that hour of today in the system's zone (the one the parts read,
-  `--zone system`), so the scene plays at a waking hour whatever the hour
+  `--zone system`), or yesterday's when today's has not come yet (the scene never plays after the real wall time: `pai-schedule` stamps in real time, and a reminder's `due` from before the scene's wall is old to its readers), so the scene plays at a waking hour whatever the hour
   outside: `pai-mood` on the scene's clock sleeps at night and builds no need
   (`company-unanswered.scene` at 23:00 kept company at 0.0 for its 3 h 45
   min). Only the wall time moves; the monotonic time is the real time now. It moves a look at a time, as fast as it can go. Every
