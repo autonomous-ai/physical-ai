@@ -1207,9 +1207,14 @@ def began(m):
     return m.at_us - (m.payload.get("took_ms") or 0) * 1000
 
 
+# A `did`'s start is its stamp less `took_ms`, a whole number of milliseconds, so it can be up to 1 ms off either way: a
+# bound is met within this (World's run, 05:44: `first-look`'s light missed its second by 1 ms).
+ROUNDING_US = 2_000
+
+
 def first_did(messages, who, after_us, until_us=float("inf")):
     found = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who and m.payload.get("outcome") == "did"
-             and after_us <= began(m) < until_us]
+             and after_us - ROUNDING_US <= began(m) < until_us + ROUNDING_US]
     return min(found, key=began) if found else None
 
 
