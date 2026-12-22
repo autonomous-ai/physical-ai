@@ -2560,10 +2560,18 @@ impl ImpulseSide {
             .get(skill)
             .filter(|run| on.is_none_or(|on| step_of(engine, run) == Some(on)))
             .and_then(|run| engine.still(run, now_us));
+        let was_offered = offered.as_ref().is_some_and(|calls| !calls.is_empty());
         let made = match offered {
-            Some(calls) if !calls.is_empty() => {
+            Some(calls) if was_offered => {
                 self.offered.remove(skill);
-                Ok((Run::made(skill, Vec::new(), calls), false))
+                // Its answer, as the Policy's was told: the stream asked for it.
+                let answered = SkillEvent {
+                    skill: skill.to_owned(),
+                    stage: SkillStage::Answered,
+                    why: String::new(),
+                    allowed: Some(true),
+                };
+                Ok((Run::made(skill, vec![answered], calls), false))
             }
             _ => made_for(engine, skill, id, &body["args"], now_us),
         };
@@ -2609,9 +2617,13 @@ impl ImpulseSide {
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
         }
-        // Past every refusal: a function's run marked as one (its `[again]` counts from here),
-        // any other as asked by voice.
-        if by_function {
+        // Past every refusal: an offered run told as let through and made as its trigger's
+        // (its waits count from here), a function's run marked as one (its `[again]` counts
+        // from here), any other as asked by voice.
+        if was_offered {
+            publish_events(&mut run, out);
+            engine.made(skill, now_us);
+        } else if by_function {
             engine.tool_ran(skill, now_us);
         } else {
             engine.ran_now(skill, now_us);
@@ -3218,16 +3230,13 @@ fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runne
             && (run.ask.is_some() || pai_skills::impulses::direct(&run.skill).is_some())
             && !pai_skills::impulses::keeps_own_clock(&run.skill)
         {
-            publish(
-                out,
-                SkillEvent {
-                    skill: run.skill.clone(),
-                    stage: SkillStage::Done,
-                    why: "not made: the stream picks when a skill runs".into(),
-                    allowed: None,
-                },
+            // Offered, not made: `skills/run` runs it while its moment holds
+            // (`ImpulseSide::offered`). Its events so far (triggered, asked) are told; its answer
+            // and end come when the stream asks for it.
+            eprintln!(
+                "pai-skills: skill:{}: offered: the stream picks when a skill runs",
+                run.skill
             );
-            // Offered: `skills/run` runs it while its moment holds (`ImpulseSide::offered`).
             IMPULSES.with(|slot| {
                 if let Some(side) = slot.borrow_mut().as_mut() {
                     side.offered.insert(run.skill.clone(), run);
@@ -12672,8 +12681,8 @@ mod tests {
     }
 
     /// A direct act's own trigger (Light out's) starts nothing in the program once the stream
-    /// picks when a skill runs (the Dec 22 design): no actor is asked, its events say why, and
-    /// no ask is left open. Only a warning, which the gate never holds, still starts itself.
+    /// picks when a skill runs (the Dec 22 design): no actor is asked, its run is offered to
+    /// the stream, and no ask is left open. Only a warning, which the gate never holds, still starts itself.
     #[test]
     fn a_direct_acts_own_trigger_starts_nothing_once_the_stream_picks_when() {
         let dir = tempfile::Builder::new()
@@ -12717,13 +12726,12 @@ mod tests {
         IMPULSES
             .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
         let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
-        let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
             .unwrap();
         let mut runs = Runs::default();
         // Light out's own trigger made a run: in the program, the stream (`skills/run`) picks
-        // when a skill runs, so it is not made, and its events say why.
+        // when a skill runs, so it is not made: it is offered.
         let mut run = pai_skills::Run::made("light-out", vec![], vec![Call::Gesture("nod".into())]);
         run.from = Some((0, None));
         dispatch(vec![run], &mut runs, &mut out, &runner);
@@ -12731,21 +12739,12 @@ mod tests {
             outcomes.recv(Duration::from_millis(300)).unwrap().is_none(),
             "nothing was asked of an actor"
         );
-        let mut whys = Vec::new();
-        while let Some(message) = events.recv(Duration::from_millis(100)).unwrap() {
-            let event = serde_json::from_slice::<serde_json::Value>(&message.payload).unwrap();
-            whys.push(event["why"].as_str().unwrap_or_default().to_owned());
-        }
-        assert!(
-            whys.iter()
-                .any(|why| why == "not made: the stream picks when a skill runs"),
-            "{whys:?}"
-        );
         IMPULSES.with(|slot| {
             let slot = slot.borrow();
             let side = slot.as_ref().unwrap();
             assert!(!side.running.contains_key("light-out"));
             assert!(!side.pending_direct.contains_key("light-out"));
+            assert!(side.offered.contains_key("light-out"));
         });
         IMPULSES.with(|slot| *slot.borrow_mut() = None);
     }

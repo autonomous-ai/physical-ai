@@ -599,7 +599,7 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
 }
 
 /// The Dec 22 design (piece 12): the stream picks when a skill runs. In the program a
-/// skill whose trigger holds starts nothing, and says why; `skills/run` runs it, with
+/// skill whose trigger holds starts nothing: its run is offered; `skills/run` runs it, with
 /// `args.on` naming which of its steps for a skill with several.
 #[test]
 fn a_skill_runs_only_when_asked_and_its_step_by_name() {
@@ -649,7 +649,7 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
     let _running = Running(command.spawn().unwrap());
     thread::sleep(Duration::from_millis(500));
 
-    // Its trigger holds: nothing runs, and its events say the stream picks when.
+    // Its trigger holds: its run is offered (told asked), and nothing runs.
     let mut state = bus
         .publisher("fixture/state", Kind::Latest, "fixture")
         .unwrap();
@@ -667,19 +667,17 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
             if let Ok(Some(message)) = events.recv(Duration::from_millis(50)) {
                 let event: Value = serde_json::from_slice(&message.payload).unwrap();
                 if event["skill"] == "two-steps" {
-                    // Its trigger's run ends as one not made, never as steps run.
-                    if event["stage"] == "done" {
-                        assert_eq!(
-                            event["why"], "not made: the stream picks when a skill runs",
-                            "run by its trigger: {event}"
-                        );
-                        said = true;
-                    }
+                    // Its trigger's run is offered, never answered or run by itself.
+                    assert!(
+                        event["stage"] == "triggered" || event["stage"] == "asked",
+                        "run by its trigger: {event}"
+                    );
+                    said |= event["stage"] == "asked";
                 }
             }
         }
     }
-    assert!(said, "its trigger's run was never said not made");
+    assert!(said, "its trigger's run was never offered");
     while let Some(message) = outcomes.recv(Duration::from_millis(200)).unwrap() {
         let outcome: Value = serde_json::from_slice(&message.payload).unwrap();
         assert_ne!(outcome["who"], "skills", "an act by its trigger: {outcome}");

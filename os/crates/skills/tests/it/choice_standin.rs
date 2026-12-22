@@ -1,7 +1,7 @@
 //! A stand-in for the stream (`pai-thought`, through `pai-choice`) in the program's tests:
-//! each run a skill's own trigger offered (its events end `not made: the stream picks when a
-//! skill runs`) is asked for on `skills/run` as soon as nothing else is under way, one at a
-//! time, so a test of what a skill does still sees it done. Since the Dec 22 design a skill's
+//! each run a skill's own trigger offered (told `asked` on `skills/events`, as a trigger's
+//! run with a question is) is asked for on `skills/run` as soon as nothing else is under way,
+//! one at a time, so a test of what a skill does still sees it done. Since the Dec 22 design a skill's
 //! trigger starts nothing by itself: without this, a triggered run only waits.
 //!
 //! The program it asks for runs with `LAMPOS_CONTAINER=1` ([`ENV`]):
@@ -33,9 +33,6 @@ impl Drop for Choice {
     }
 }
 
-/// What the program says of a run its trigger offered to the stream.
-const OFFERED: &str = "not made: the stream picks when a skill runs";
-
 /// Asks for the runs offered on the bus at `bus_root`, as the stream does: one at a time
 /// (the next only once the last run's outcome, its cause the ask, has come, or 30 s), the
 /// newest offer of a skill at its turn, and a refusal not asked again until it is offered anew.
@@ -54,8 +51,7 @@ pub fn let_through(bus_root: &Path) -> Choice {
         while !stopping.load(Ordering::SeqCst) {
             while let Ok(Some(message)) = events.recv(Duration::from_millis(20)) {
                 if let Ok(said) = serde_json::from_slice::<Value>(&message.payload)
-                    && said["stage"] == "done"
-                    && said["why"] == OFFERED
+                    && said["stage"] == "asked"
                     && let Some(skill) = said["skill"].as_str()
                 {
                     offered.retain(|waiting| waiting != skill);
