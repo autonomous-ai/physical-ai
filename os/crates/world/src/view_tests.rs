@@ -814,6 +814,25 @@ fn the_lamps_own_voice_in_the_ears_is_nobody_talking() {
     assert_eq!(run.kinds(), [WorldEventKind::Talking]);
 }
 
+/// Someone arriving is one moment: their face is told with it, not half a
+/// second later, when it would cut the thought the arrival began.
+#[test]
+fn an_arrival_and_its_face_are_told_together() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    run.presence(T0, false, 60);
+    run.world.view(T0, false);
+    run.kinds();
+    run.presence(T0 + S, true, 0);
+    let near = json!({"faces": [face_json("f1", 0.3, true, None)]});
+    run.feed(Input::Faces, "eyes", T0 + S, near);
+    run.world.view(T0 + S, false);
+    assert_eq!(
+        run.kinds(),
+        [Kind::Arrived, Kind::FaceCame, Kind::Facing, Kind::Near]
+    );
+}
+
 /// The lamp speaking first opens the window for an answer. That is its own
 /// doing: only a person's part in it makes it a conversation.
 #[test]

@@ -87,10 +87,16 @@ impl Changes {
         for (key, _) in self.told.range((Fact::Face, None)..(Fact::Known, None)) {
             now.entry(key.clone()).or_insert(Value::Is(false));
         }
+        // Someone just arrived: the held presence vouches for the face, and
+        // told later it would cut the thought their arrival began.
+        let arriving = view
+            .here
+            .is_some_and(|here| here.someone && now_us.saturating_sub(here.since_us) < HELD_US);
         // A reading that went before it was told was never a change.
         self.waiting.retain(|key, _| now.contains_key(key));
         let mut events = Vec::new();
         for (key, value) in now {
+            let new_face = key.1.is_some() && !self.told.contains_key(&key);
             let was = match self.told.get(&key) {
                 Some(was) => was.clone(),
                 // A face not seen before: nothing was true of it.
@@ -111,7 +117,8 @@ impl Changes {
                     now_us
                 }
             };
-            if now_us.saturating_sub(since) < holds(key.0, &value) {
+            let vouched = arriving && new_face;
+            if !vouched && now_us.saturating_sub(since) < holds(key.0, &value) {
                 continue;
             }
             self.waiting.remove(&key);

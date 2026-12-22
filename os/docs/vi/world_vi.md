@@ -111,7 +111,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 
 - **pai-world không cân nhắc gì.** Nó báo mọi thay đổi nó biết và không bao giờ nói lúc này có phải lúc thích hợp hay không: dòng suy nghĩ đánh giá điều đó. Đến ngày 23/12/2026 `world/state` có trường `open` (`settled`, `busy`, ...) do một quy tắc viết tay ở đây tính ra. Trường đó đã bỏ; `here` và `turn` là các dữ kiện nó che đi.
 - **Những gì không phải thay đổi:** một con số trôi dần (tâm trạng, CO2, thời gian), việc chính đèn đang làm (lời của chính nó cũng mở cửa sổ, nhưng `conversation` phải chờ phần của một người: một lời gọi, hoặc một câu của họ), tình trạng lúc pai-world bắt đầu, và một dữ kiện trở nên biết hoặc không biết.
-- **Một thoáng chập chờn không phải thay đổi.** Dữ kiện của một khuôn mặt được báo khi đã giữ 0,5 s, khuôn mặt mất sau 2 s, không khí và sức khoẻ sau 5 s (`crates/world/src/changes.rs`). Phần còn lại được báo ngay.
+- **Một thoáng chập chờn không phải thay đổi.** Dữ kiện của một khuôn mặt được báo khi đã giữ 0,5 s (báo ngay khi có người vừa đến, vì nó là một phần của việc đó), khuôn mặt mất sau 2 s, không khí và sức khoẻ sau 5 s (`crates/world/src/changes.rs`). Phần còn lại được báo ngay.
 - **Trạng thái đi trước.** `world/state` được gửi ngay trước sự kiện của nó, nên chương trình được sự kiện đánh thức sẽ thấy thay đổi trong trạng thái đã lưu, và mất một sự kiện cũng không sao.
 - **`outcome` và `task_began` là của chính đèn** (`WorldEventKind::is_the_lamps_own`); `task_ended` là tin mới, vì kết quả của nó đã về. Một suy nghĩ bắt đầu ngay vì chúng có thể lại hành động và không bao giờ dừng, nên nó thuộc về khoảnh khắc sau.
 
