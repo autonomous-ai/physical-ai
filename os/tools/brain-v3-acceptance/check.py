@@ -20,6 +20,7 @@ import argparse
 import base64
 import bisect
 import json
+import math
 import os
 import re
 import sys
@@ -46,6 +47,8 @@ ACTORS = {"body": "body", "light": "light"}
 STEP_AFTER_CHANGE_US = 3_000_000
 # An actor's outcome for a step's act comes within this of the step, on real time.
 ACT_AFTER_STEP_US = 3_000_000
+# pai-choice's light claim (#12370 `run.rs`, `HOLDS_US`): its ask ends, with its one outcome, when this lapses.
+LIGHT_HOLDS_US = 10_000_000
 # The first minute (the product owner's bar, 23 Dec): the body answers first.
 BODY_FIRST_US = 1_000_000  # arrival: the light, then the head, each begun within 1 s; a look: the light within 1 s
 STOP_WITHIN_US = 1_000_000  # "stop": the voice stops within 1 s
@@ -1038,23 +1041,50 @@ def names_step(m, ident):
     return ident in (m.payload.get("cause"), m.payload.get("ask")) or str(m.payload.get("ask") or "").startswith(f"{ident}-")
 
 
+def light_shown(m, ident):
+    """A `light/show` showing pai-choice's ask for step `ident`: its `request` is that `light/request` (id `<step>-<n>`)."""
+    request = m.payload.get("request") or {}
+    return request.get("cause") == ident or str(request.get("id") or "").startswith(f"{ident}-")
+
+
 def acts_reach_actors(messages, report, step, speed):
-    """Each body and light action of `step` is done by its actor: a `robot/outcome` `did` from it after the step that
-    names the step (pai-choice's ask `<step>-<n>`, cause `<step>`), within the bound."""
-    within = ACT_AFTER_STEP_US * speed
+    """Each body and light action of `step` reaches its actor (the PM's 01:34 ruling, c7962976286):
+    - the body: a `robot/outcome` `did` naming the step (pai-choice's ask `<step>-<n>`, cause `<step>`) within the bound,
+      as a move ends in about a second;
+    - the light: its start, `light/show` showing the step's `light/request`, within the bound; and its one `robot/outcome`,
+      read at the recording's end, since the ask ends only when its claim (about 10 s) lapses or a newer ask cuts it.
+    Spans are scene time: the scene's clock already runs at its speed."""
     ident = step_id(step)
+    end_us = max((m.at_us for m in messages), default=step.at_us)
     for kind, who in ACTORS.items():
         if not [a for a in step.payload.get("actions") or [] if a.get("kind") == kind]:
             report.say("WARN", f"{kind}-reached", f"step {ident} asks nothing of the {kind}")
             continue
-        outcomes = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who
-                    and step.at_us <= m.at_us <= step.at_us + within + (m.payload.get("took_ms") or 0) * 1000]
-        named = [m for m in outcomes if names_step(m, ident)]
-        did = [m for m in named if m.payload.get("outcome") == "did"]
+        mine = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who and m.at_us >= step.at_us]
+        named = [m for m in mine if names_step(m, ident)]
+        if kind == "light":
+            shown = [m for m in on(messages, "light/show") if step.at_us <= m.at_us <= step.at_us + ACT_AFTER_STEP_US
+                     and light_shown(m, ident)]
+            window = [m for m in on(messages, "light/show") if step.at_us <= m.at_us <= step.at_us + ACT_AFTER_STEP_US]
+            seen = sorted({str((m.payload.get("request") or {}).get("id")) for m in window})
+            report.check(bool(shown), "light-reached", f"`light/show` at n={shown[0].n} shows step {ident}'s light, "
+                         f"{(shown[0].at_us - step.at_us) / 1000:.0f} ms after the step" if shown
+                         else f"no `light/show` showing step {ident}'s light within {ACT_AFTER_STEP_US // 1_000_000} s "
+                         f"({len(window)} `light/show` in that window, showing requests {seen[:6]}; "
+                         f"{len(on(messages, 'light/show'))} in the recording)")
+            ended = [m.payload.get("outcome") for m in named]
+            if not named and end_us < step.at_us + LIGHT_HOLDS_US + ACT_AFTER_STEP_US:
+                report.say("WARN", "light-ended", f"the recording ends before step {ident}'s light would lapse")
+                continue
+            report.check(len(named) == 1 and ended[0] in ("did", "cut"), "light-ended",
+                         f"the light's one outcome for step {ident}: {ended}" if named
+                         else f"no outcome from the light names step {ident} by the recording's end")
+            continue
+        within = [m for m in named if m.at_us <= step.at_us + ACT_AFTER_STEP_US + (m.payload.get("took_ms") or 0) * 1000]
+        did = [m for m in within if m.payload.get("outcome") == "did"]
         report.check(bool(did), f"{kind}-reached", f"the {kind}'s `did` at n={did[0].n} names step {ident}" if did
-                     else f"{len(named)} outcome(s) from the {kind} naming step {ident} "
-                     f"({[m.payload.get('outcome') for m in named]}), none `did`; {len(outcomes)} from it in all")
-
+                     else f"{len(within)} outcome(s) from the {kind} naming step {ident} "
+                     f"({[m.payload.get('outcome') for m in within]}), none `did`; {len(mine)} from it in all")
 
 def talk_worded(messages, report, step, speed, requests):
     """A talk action of `step` is worded by pai-mind (`mind/moment`, one `mind/decision`) and spoken: the voice's `did`."""
@@ -1179,22 +1209,65 @@ def first_did(messages, who, after_us, until_us=float("inf")):
     return min(found, key=began) if found else None
 
 
+# A head turn begun, from `body/joint_states` (Builder 4, c7963899744): the arrival's turn is the body's own, asked by
+# nobody, so it has no `robot/outcome`. It began at the first sample where yaw is 5 or more servo counts from where it was
+# at the arrival, or pitch is beyond the idle layer's band (Reviewer 1): the breath dips pitch 0.03 rad and the drift up to
+# 0.035 rad (`alive.md`), and neither moves yaw, so a breathing lamp that never turns doesn't pass.
+TURN_BEGUN_COUNTS = 5
+IDLE_PITCH_RAD = 0.06
+COUNTS_A_RADIAN = 4096 / (2 * math.pi)
+
+
+def head_joints(state):
+    """The positions of yaw and pitch in a `JointState`, by name (`yaw`/`base_yaw`, `pitch`/`head_pitch`), else by
+    pai-body's order (pitch 0, yaw 2)."""
+    names = [str(n).lower() for n in state.get("name") or []]
+    yaw = next((i for i, n in enumerate(names) if n.endswith("yaw")), 2)
+    pitch = next((i for i, n in enumerate(names) if n.endswith("pitch")), 0)
+    return yaw, pitch
+
+
+def head_turn_began(messages, after_us, until_us):
+    """When the head began to turn after `after_us`: the first `body/joint_states` sample by `until_us` whose yaw is
+    `TURN_BEGUN_COUNTS` or more from the last sample at or before `after_us`, or whose pitch is more than `IDLE_PITCH_RAD`
+    from it. None if it didn't."""
+    states = on(messages, "body/joint_states")
+    before = [m for m in states if m.at_us <= after_us]
+    if not before:
+        return None
+    yaw, pitch = head_joints(before[-1].payload)
+    start = before[-1].payload.get("position") or []
+    if len(start) <= max(yaw, pitch):
+        return None
+    for m in states:
+        if not after_us < m.at_us <= until_us:
+            continue
+        now = m.payload.get("position") or []
+        if len(now) <= max(yaw, pitch):
+            continue
+        if abs(now[yaw] - start[yaw]) * COUNTS_A_RADIAN >= TURN_BEGUN_COUNTS - 1e-6 \
+                or abs(now[pitch] - start[pitch]) > IDLE_PITCH_RAD:
+            return m
+    return None
+
+
 def scene_first_arrival(messages, report, args, requests):
-    """The first second belongs to the body: on an arrival the light lifts, then the head turns, each begun within 1 s."""
+    """The first second belongs to the body: on an arrival the light lifts, then the head turns, each begun within 1 s.
+    The light's start is its `did`'s start (`at_us - took_ms`); the head's is its first move on `body/joint_states`."""
     came = events(messages, "arrived", "face_came")
     if not need(report, came, "arrived", "`world/events` arrival"):
         return
     at = came[0].at_us
     within = BODY_FIRST_US * args.speed
-    light, head = first_did(messages, "light", at, at + within), first_did(messages, "body", at, at + within)
+    light, head = first_did(messages, "light", at, at + within), head_turn_began(messages, at, at + within)
     report.check(light is not None, "light-within-1s", f"the light's `did` begun {(began(light) - at) / 1000:.0f} ms after "
                  "the arrival" if light else "no light begun within 1 s of the arrival")
-    report.check(head is not None, "head-within-1s", f"the head's `did` begun {(began(head) - at) / 1000:.0f} ms after "
-                 "the arrival" if head else "no head move begun within 1 s of the arrival")
+    report.check(head is not None, "head-within-1s", f"the head began to turn {(head.at_us - at) / 1000:.0f} ms after the "
+                 f"arrival (n={head.n})" if head
+                 else f"the head didn't turn (yaw {TURN_BEGUN_COUNTS}+ counts, or pitch past the idle band) within 1 s of the arrival")
     if light and head:
-        report.check(began(light) <= began(head), "light-then-head", f"light at {(began(light) - at) / 1000:.0f} ms, "
-                     f"head at {(began(head) - at) / 1000:.0f} ms")
-
+        report.check(began(light) <= head.at_us, "light-then-head", f"light at {(began(light) - at) / 1000:.0f} ms, "
+                     f"head at {(head.at_us - at) / 1000:.0f} ms")
 
 def scene_first_look(messages, report, args, requests):
     """A look gives the light: they turn back to the lamp, and the light answers within 1 s."""
