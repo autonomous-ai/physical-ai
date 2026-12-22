@@ -1328,8 +1328,10 @@ fn capture_loop<D: CaptureDevice>(
             words_said.1 += u64::from(words_linear);
             words_said.2 += u64::from(words_linear_block.is_some());
             // What the stream is sent: our canceller's output, except on the
-            // ReSpeaker Lite with its setting. The detector, the echo
-            // evidence and the stop words still read `clean`.
+            // ReSpeaker Lite with its flag, and the whole lamp hears it (the
+            // provider, the stop words, the end-of-turn classifier, the
+            // levels). Only the detector's score and the echo evidence read
+            // `clean`.
             let sent = match respeaker.stream {
                 crate::respeaker_stream::Stream::Cancelled => clean,
                 crate::respeaker_stream::Stream::Linear => linear.copied().unwrap_or(clean),

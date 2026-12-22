@@ -15,9 +15,14 @@
 //!
 //! The flag counts only where the Lite is on the lamp's USB
 //! (its USB ID `2886:0019`, read at the capture worker's start): v1 lamps and HAT v2's
-//! Basic variant keep their stream exactly. The local speech detector, the
-//! echo evidence and the stop words still read our canceller's output, so
-//! the flag changes one thing: what the provider hears.
+//! Basic variant keep their stream exactly. The block the capture worker
+//! hands on is what the whole lamp hears: the provider, and also the stop
+//! words (with their usual source), the end-of-turn classifier, the face's
+//! level and `micN/audio`. That is what a default in code would change, so
+//! R11e1 measures it whole. Only the local speech detector's score and the
+//! echo evidence still read our canceller's output. The stop words leave
+//! out the lamp's own words ([`crate::stop_words::stop_over`]), so a
+//! residual echo in `linear` doesn't stop the lamp by its own story.
 //!
 //! Any value the flag names, `cancelled` included, also writes a line
 //! for each burst of speech with the three levels ([`Levels`]): the

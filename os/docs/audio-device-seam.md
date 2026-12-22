@@ -449,8 +449,12 @@ canceller's output. Any value writes a journal line for each burst of
 speech: "the ReSpeaker Lite heard speech for N ms: microphone rms … dBFS,
 our canceller …, sent …". The flag counts only where the Lite (USB
 `2886:0019`) is on the lamp; every other lamp keeps its stream, with no
-line. The local detector, the echo evidence and the stop words read our
-canceller's output either way (`respeaker_stream.rs`). A `directed`
+line. What is sent is what the whole lamp hears: the provider, the stop
+words, the end-of-turn classifier, the face's level and `micN/audio`, as a
+default in code would be. Only the local detector's score and the echo
+evidence read our canceller's output either way (`respeaker_stream.rs`).
+The stop words leave out the lamp's own words, so a residual echo in
+`linear` doesn't stop the lamp by its own story. A `directed`
 session with `--diagnostics` records the microphone, the reference and our
 canceller's output beside it, and `pai-audio replay-aec` gives the linear
 stage from those.
