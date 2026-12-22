@@ -1076,6 +1076,14 @@ fn a_line_heard_out_is_said_as_its_words_come() {
     assert_eq!(lines.len(), 1);
     assert!(!lines[0].called.open);
     assert_eq!(lines[0].words.as_deref(), Some("pass the salt"));
+    // The lamp's name in it still calls it: the next line is said by it.
+    hearing.activity(&activity(85, true, 2 * S), 2 * S);
+    hearing.name_heard(2 * S);
+    hearing.activity(&activity(84, true, 3 * S), 3 * S);
+    hearing.words(85, "Hey Lamp,", false, 3 * S);
+    let lines = finals(&mut hearing);
+    let of_85 = lines.iter().find(|line| line.words.is_some()).unwrap();
+    assert_eq!(of_85.called.why, Some(CalledWhy::Name));
     hearing.shut(true, 3 * S);
     let _ = hearing.take();
     hearing.words(84, "a secret", false, 3 * S);

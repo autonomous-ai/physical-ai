@@ -261,7 +261,8 @@ impl Hearing {
 
     /// A line's words, whole, by its own number. With `on_the_bus`,
     /// `voice/heard` says them too. Without, its turn was over before they
-    /// were in: no verdict comes, so the line is said now, as not called.
+    /// were in: no verdict comes, so the line is said now, called by its name or a
+    /// touch, or not.
     pub fn words(&mut self, request: u64, text: &str, on_the_bus: bool, at_us: u64) {
         if on_the_bus {
             self.told.push_back((text.to_owned(), at_us));
@@ -275,7 +276,10 @@ impl Hearing {
         self.heard(&speech, at_us);
         if !on_the_bus && let Some(at) = self.waiting.iter().position(|w| w.request == request) {
             let waiting = self.waiting.remove(at).expect("found");
-            self.say_final(waiting, not_called());
+            let called = self
+                .called_between(waiting.start_us, waiting.ended_at)
+                .unwrap_or_else(not_called);
+            self.say_final(waiting, called);
         }
     }
 
