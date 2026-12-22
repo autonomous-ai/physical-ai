@@ -206,6 +206,8 @@ elif verb == "is-active":
     sys.exit(0 if on else 3)
 elif verb == "show" and rest[1] == "MainPID":
     print(rest[2] if os.path.exists(flag(rest[2])) else 0)  # the name serves as the pid
+elif verb == "show" and rest[1] == "ActiveEnterTimestamp":
+    print("Tue 2026-12-22 20:00:00 +07" if os.path.exists(flag(rest[2])) else "")
 elif verb == "show" and rest[1] == "Environment":
     print(" ".join(l.split("=", 1)[1] for l in text(rest[2]).splitlines() if l.startswith("Environment=")))
 """
@@ -213,7 +215,8 @@ STUBS = {
     "systemctl": SYSTEMCTL,
     "readlink": '#!/bin/sh\np=${1#/proc/}; cat "$LAMP/up/${p%/exe}"\n',
     "findmnt": "#!/bin/sh\necho rw,relatime\n",
-    "journalctl": "#!/bin/sh\n",
+    # The mind's journal as the lamp keeps it: what is left of it, in $LAMP/journal.
+    "journalctl": '#!/bin/sh\ncat "$LAMP/journal" 2>/dev/null || true\n',
     "sha256sum": "#!/bin/sh\nexec python3 -c \"import hashlib,sys\nfor l in sys.stdin:\n h,n=l.split(); assert hashlib.sha256(open(n,'rb').read()).hexdigest()==h\"\n",
 }
 
@@ -289,6 +292,46 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
         with self.assertRaises(SystemExit):
             arm.main([self.f.artifact, "--hear", "door"])
+
+    def journal(self, *lines):
+        with open(os.path.join(self.lamp, "journal"), "w") as f:
+            f.write("".join(line + "\n" for line in lines))
+
+    def test_check_says_why_it_fails(self):
+        self.run_script("on", stop=("pai-policy",))
+        with open(os.path.join(self.lamp, "up", "pai-policy"), "w") as f:
+            f.write("/opt/pai/policy/current/pai-policy")
+        self.systemctl("stop", "pai-world")
+        checked = self.run_script("check", stop=("pai-policy",))
+        self.assertEqual(checked.returncode, 1)
+        self.assertIn("B is not fully on: pai-world is inactive, not active\n", checked.stderr)
+        self.assertIn("B is not fully on: pai-policy is active, though B stops it\n", checked.stderr)
+        # Every failing line has its reason, and no bare verdict is added after them.
+        self.assertNotIn("B is not fully on\n", checked.stderr)
+
+    def test_a_mind_whose_start_left_the_journal_is_read_by_its_newest_answer(self):
+        """A lamp's journal keeps under an hour: on a mind up longer, its start's word on the
+        model is gone. The check reads the unit and the newest answer, and does not fail."""
+        self.assertEqual(self.run_script("on").returncode, 0)
+        answered = "pai-mind: line 4: said; first words 812 ms, the end 2140 ms after it came; 1 acts"
+        self.journal("pai-mind: decision 7 for pai-voice: said 1, quiet 0", answered)
+        checked = self.run_script("check")
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertIn("pai-mind: up since Tue 2026-12-22 20:00:00 +07; its start's word", checked.stdout)
+        self.assertIn(answered + "\n", checked.stdout)
+        self.assertNotIn("has not answered", checked.stdout)
+        self.journal()
+        checked = self.run_script("check")
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertIn("pai-mind: no answer in the journal yet\n", checked.stdout)
+
+    def test_check_fails_when_the_mind_cannot_reach_its_model(self):
+        self.assertEqual(self.run_script("on").returncode, 0)
+        self.journal("pai-mind: its model answers (HTTP 200)", "pai-mind: its model can't be reached: HTTP 503")
+        checked = self.run_script("check")
+        self.assertEqual(checked.returncode, 1)
+        self.assertIn("pai-mind: its model can't be reached: HTTP 503\n", checked.stdout)
+        self.assertIn("B is not fully on: the mind can't reach its model\n", checked.stderr)
 
     def test_a_stopped_program_stays_down_when_something_starts_it(self):
         self.run_script("on", stop=("pai-policy",))
