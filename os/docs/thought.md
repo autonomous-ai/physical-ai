@@ -119,6 +119,11 @@ contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 ac
 checked by `ThoughtStep::check` before it goes out; one that fails is said as refused. A refused
 answer isn't kept in the history.
 
+A `note` written `- note: about them: <one fact>` (any case) goes out typed: `what` is the fact, and
+`args.about` is `"owner"` unless the model gave its own `about`, so `pai-memory` puts it on the owner's
+page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
+action with nothing to do. On any other kind the words stay as written.
+
 A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says it only once
 `pai-call` took that line as for the lamp:
 - the model may name it in the talk's args (`{"answers": "line-9"}`), and it must be a line this
