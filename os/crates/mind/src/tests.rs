@@ -182,7 +182,7 @@ impl acts::Actors for Stage {
 }
 
 fn standing() -> Value {
-    json!({"self": {"posture": {"stand": "standing", "share": 100}}, "open": "to_me"})
+    json!({"self": {"posture": {"stand": "standing", "share": 100}}, "conversation_open": true})
 }
 
 fn lamp(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Kept>) {
@@ -923,7 +923,11 @@ fn on_the_bus_the_mind_reads_the_world_view_and_publishes_its_decision() {
         message.json().unwrap(),
         serde_json::to_value(&decision).unwrap()
     );
-    assert!(model.asked()[0].system.contains(r#""open":"to_me""#));
+    assert!(
+        model.asked()[0]
+            .system
+            .contains(r#""conversation_open":true"#)
+    );
 }
 
 /// The mind serving `mind/hear` and `mind/words` on a bus of its own, its callers named as the
