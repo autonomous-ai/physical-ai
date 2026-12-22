@@ -1454,8 +1454,9 @@ reached it by moving all five joints together over five seconds.
 
 Without it a lamp folds 90 s after the last talk and then only breathes,
 which reads as switched off with a person still at the desk. So
-the body reads `room/presence` ([presence.md](presence.md)) at most once a
-second (`presence_in.rs`):
+the body reads `room/presence` ([presence.md](presence.md)) at most ten
+times a second (`presence_in.rs`; once a second until the Dec 22 build,
+when an arrival came to turn the head within a second of it):
 
 - **Someone there.** A fresh value (said within its 3 s) that says
   someone, or nobody for under 120 s (`presence_in::GRACE_S`, someone
@@ -1962,6 +1963,34 @@ between them:
   at once from what it already saw, with the listening pose, if the newest
   sight is no older than 1.5 s. Until 2026-12-15 it took three new sights
   after the pose had settled. Not yet run on a lamp.
+- Someone arriving is turned to at rest too (the Dec 22 design: the first
+  second belongs to the body). An arrival is `room/presence`'s own
+  `someone` going from a fresh `false` to `true` (`Asked::someone`,
+  `presence_in::someone_in`), the same rule as Expression's light; not
+  known (stale, missing, the camera closed) is no arrival. Presence holds
+  a reader whose face drops, so a person at the desk who looks down and up
+  is not met again. For 1.5 s after it (`gaze::ARRIVAL_US`) a lamp at rest
+  turns as it does for someone talking, once its three sights agree. With
+  the eyes looking every 250 ms at a face the turn begins about 0.5 s
+  after they come into view, after the light has lifted (tests
+  `someone_arriving_at_a_lamp_at_rest_is_turned_to_within_a_second`: 0.62 s,
+  one move; `an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still`).
+  Not under the voice's care hold (`quiet`), nor while Expression keeps
+  the lamp still for someone working (`still`), as no shift or rest glance
+  moves it then: those end the arrival's turn. A change of the gaze's turn wakes a head that a lasting rest had
+  relaxed, as a held look does; and no rest glance starts within 2.5 s of an
+  arrival. Then it lets go as after talk. Not yet run on a lamp.
+- An arrival at a folded lamp is owed that turn (World's (a) on #11876, run 7's
+  `first-arrival`). A folded or folding lamp looks at nobody, and by the time
+  it has risen the 1.5 s are over, so it used to stand up facing ahead. Now
+  the lamp rises when it does, as before, and once it stands still the
+  arrival's 1.5 s begin again from there: it turns to the person about 0.5 s
+  later. It waits for the rise to have moved the lamp first, since the
+  body's still count is a step late and the rise's first step still reads
+  the fold's stillness. Only within 10 s of the arrival (`gaze::OWED_US`: six sights, then a
+  rise of up to 6 s); after that, once the arrival is ended (`quiet`,
+  `still`), or once presence says nobody is there, nothing is owed. An arrival still raises nothing by itself (test
+  `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. Not yet run on a lamp.
@@ -2063,7 +2092,12 @@ log and no call is taken. On unless given `off` (the product passes
   that is folded looks at nobody until it stands.
 - With no face in the last look, the lamp glances once it stands: the base
   turns about 60 counts (five degrees) to one side and the other and back,
-  in a second (`clips::CALLED`). It waits as long as rising takes; a face
+  in a second (`clips::CALLED`). The first call plays it as recorded; each
+  call after it plays one of four sizes and paces that is not the one it
+  played last (`vary::CALLS`: 0.85 to 1.15 times the size, 0.85 to 1.15 times
+  the pace), and the journal says `pai-body: called plays variant N`
+  (test `the_calls_glance_varies_and_never_plays_the_same_twice_running`).
+  It waits as long as rising takes; a face
   seen before or during it ends it, and the gaze has them. It takes the place
   of a shift at rest, never of another gesture.
 - It never searches: one glance, then it lets it go.
@@ -4805,8 +4839,13 @@ validation is claimed yet.
 
 When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
 alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
-The seven contract names are `nod`, `headshake`, `look_left`, `look_right`,
-`look_up`, `look_down` and `look_at_face`. A claimed look takes precedence over a
+The eight contract names are `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face` and `lean` (contract 0.39). `lean` is a
+small lean toward the person: the shoulder and the elbow take the posture the
+lamp leans into while it speaks (`body::LEAN`, -45 and -60 counts), eased in
+over 0.8 s, held a second and eased back over one, with the head and the base
+left as they are (`clips::LEAN`). It's held to V1's anti-tip rule at every
+level, as the clips are. A claimed look takes precedence over a
 recording of the same name. A directional look turns the base up to 60 counts or pitches
 the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
 at nominal pace. The claimed `look_up` is separate from the idle shift.
@@ -4816,7 +4855,7 @@ A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
 send one. It is held to what the mood socket holds one to: this lamp's reach,
 the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
-name the body plays itself, the seven above included, is refused. A drawn move
+name the body plays itself, the eight above included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
 other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
@@ -4825,7 +4864,10 @@ own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 
 For `look_at_face`, Body uses the face already selected by the gaze feed,
 with the same camera calibration and six-second sight limit as the lease.
-An explicit empty sight clears it immediately. Without a usable sight or
+An explicit empty sight clears it immediately. A sight taken while the head
+moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
+the aim taken while still either: that aim is where the face is, so a look
+asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or
 calibration the claim ends once as `dropped` with reason `no_face`. Body
 never searches. It samples the direction once, rounds to 20-count steps
 within 240 counts of yaw and 200 of pitch, and checks the resulting clip

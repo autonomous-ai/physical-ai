@@ -13908,7 +13908,7 @@ mod tests {
         for path in ["felt", "felt.kind"] {
             assert!(reads("mood/state", path), "{path}");
         }
-        for path in ["self.mood.energy", "self.moods", "sel", "people", "open"] {
+        for path in ["self.mood.energy", "self.moods", "sel", "people", "here"] {
             assert!(!reads("world/state", path), "{path}");
         }
         assert!(!reads("mood/state", "energy"));

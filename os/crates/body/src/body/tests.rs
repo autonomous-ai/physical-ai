@@ -3981,6 +3981,76 @@ fn the_eyes_take_the_head_further_round_than_any_pose_does() {
     assert!((250.0..=330.0).contains(&round), "{round}");
 }
 
+/// Piece 11 of the Dec 22 build: someone arriving at a lamp at rest
+/// (`room/presence`'s `someone` from a fresh false to true, read as
+/// `Asked::someone`) turns its head to them within a second, from its own
+/// sights. Not under the voice's care hold (`quiet`), nor while Expression
+/// keeps it still for someone working (`still`), and never for a face
+/// alone with no arrival said.
+#[test]
+fn an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still() {
+    let run = |quiet: bool, still: bool, arrives: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(9));
+        let looking = Looking::new([342, 200], [250, 120]).unwrap();
+        let limits = Limits::folded_with(Tuning {
+            reach: [100, 15, 30, 150],
+            speed: 120,
+            servo_speed: 300,
+            servo_acceleration: 60,
+        })
+        .unwrap();
+        let time = clock.time.clone();
+        let watched = clock.time.clone();
+        let mut last = Duration::ZERO;
+        let mut looks: Vec<(Duration, f32)> = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            None,
+            None,
+            Some(looking),
+            || Some((Mood::Resting, 0)),
+            move || {
+                let now = time.get();
+                // Someone comes into view at 5 s, to one side; the eyes look
+                // every 150 ms, and presence says them at once.
+                let there = now >= Duration::from_secs(5);
+                let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                    last = now;
+                    Seen {
+                        face: there.then_some(crate::gaze::Sight {
+                            x: 0.4,
+                            y: 0.0,
+                            size: 0.2,
+                            turned: 0.0,
+                        }),
+                    }
+                });
+                Asked {
+                    seen,
+                    someone: Some(there && arrives),
+                    quiet,
+                    still,
+                    ..Asked::default()
+                }
+            },
+            |glimpse| looks.push((watched.get(), glimpse.look[0])),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        looks
+            .iter()
+            .find(|(_, yaw)| *yaw != 0.0)
+            .map(|(at, _)| at.as_secs_f32() - 5.0)
+    };
+    let started = run(false, false, true).expect("the head never turned to the arrival");
+    eprintln!("the turn began {started:.2} s after the arrival");
+    assert!((0.2..=0.8).contains(&started), "{started}");
+    assert_eq!(run(true, false, true), None, "turned under the care hold");
+    assert_eq!(run(false, true, true), None, "turned while kept still");
+    assert_eq!(run(false, false, false), None, "turned for a face alone");
+}
+
 #[test]
 fn with_eyes_the_head_turns_to_the_face_while_it_listens_and_not_beyond_its_reach() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(14));
@@ -4458,6 +4528,7 @@ fn gesture_run_full(
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
             }
         },
@@ -4593,6 +4664,7 @@ fn expression_run_with(
             lively: false,
             energy: 0,
             present: false,
+            someone: None,
             quiet: false,
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals)),
@@ -4769,6 +4841,7 @@ fn speaking_run_with(
             lively: false,
             energy: 0,
             present: false,
+            someone: None,
             quiet: false,
         },
         |glimpse| seen.push((seen_at.get(), *glimpse)),
@@ -5488,6 +5561,7 @@ fn rest_glances_watched(
             lively: false,
             energy: 0,
             present: false,
+            someone: None,
             quiet: false,
         },
         |glimpse| {
@@ -5565,6 +5639,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
             }
         },
@@ -6898,6 +6973,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             lively: false,
             energy: 0,
             present: false,
+            someone: None,
             quiet: false,
         },
         |glimpse| steps.push((glimpse.goals, glimpse.arm_goals, glimpse.stand)),
@@ -6975,6 +7051,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             lively: false,
             energy: 0,
             present: false,
+            someone: None,
             quiet: false,
         },
         |_| {},
@@ -7070,6 +7147,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
             }
         },
@@ -7392,6 +7470,7 @@ fn at_rest_with(
 fn someone_there(_: Duration) -> Asked {
     Asked {
         present: true,
+        someone: None,
         quiet: false,
         ..Asked::default()
     }
@@ -7558,6 +7637,7 @@ fn at_level_five_someone_there_sees_a_shift_every_ten_to_thirty_seconds() {
         8,
         |_| Asked {
             present: true,
+            someone: None,
             quiet: false,
             energy: 5,
             ..Asked::default()
@@ -7606,6 +7686,7 @@ fn held_by_a_lease_it_does_not_shift_only_with_presence_on() {
         |_| Asked {
             held: true,
             present: true,
+            someone: None,
             quiet: false,
             ..Asked::default()
         },
@@ -7841,6 +7922,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     lively: false,
                     energy: 0,
                     present: false,
+                    someone: None,
                     quiet: false,
                 }
             },
@@ -7931,6 +8013,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
             }
         },
@@ -8026,6 +8109,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
             }
         },
@@ -10641,6 +10725,7 @@ fn called_run(
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
             }
         },
@@ -10749,6 +10834,7 @@ fn called_standing_run(
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
             }
         },
@@ -10835,6 +10921,34 @@ fn called_with_nobody_in_view_it_rises_and_glances_once() {
     );
     // Back where it looked from by the end of the run.
     assert_eq!(seen.last().unwrap().3, 2_015);
+}
+
+/// Called again with nobody in view (the Dec 22 design: the name's glance
+/// varies a little each time): the second glance is not the first one
+/// played again, in its size or its length (`vary::CALLS`).
+#[test]
+fn called_twice_with_nobody_in_view_it_glances_a_little_differently() {
+    let (report, _, seen) = called_run(true, false, Mood::Resting, &[1, 12], None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!((report.calls, report.gestures), (2, 2), "{report:?}");
+    let glance = |late: bool| {
+        let steps: Vec<_> = seen
+            .iter()
+            .filter(|step| step.1 == Some("called") && (step.0 >= Duration::from_secs(12)) == late)
+            .collect();
+        let yaw = steps
+            .iter()
+            .map(|step| (i32::from(step.3) - 2_015).abs())
+            .max()
+            .unwrap();
+        (yaw, steps[steps.len() - 1].0 - steps[0].0)
+    };
+    let (first, second) = (glance(false), glance(true));
+    eprintln!("the first glance {first:?}, the second {second:?}");
+    assert!(
+        first.0.abs_diff(second.0) >= 3 || first.1.abs_diff(second.1) >= Duration::from_millis(40),
+        "{first:?} {second:?}"
+    );
 }
 
 /// Called with somebody in view: no glance; the gaze has them. Called
@@ -23030,6 +23144,7 @@ fn a_new_energy_level_ends_a_shift_at_rest_and_is_taken_within_five_seconds() {
         8,
         |at| Asked {
             present: true,
+            someone: None,
             quiet: false,
             energy: level_every_seven(at),
             ..Asked::default()

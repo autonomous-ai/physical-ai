@@ -567,7 +567,8 @@ fn view() -> Value {
     let more = json!({
         "people": [{"track": "f1", "known": true, "familiar": "regular", "near": true,
                     "facing": true, "speaking": false, "here_s": 600}],
-        "open": "settled",
+        "here": {"someone": true, "since_us": 2},
+        "turn": {"state": "pausing", "since_us": 4},
         "self": {"doing": [{"who": "body", "what": "breath", "since_us": 3}], "last": [{"ask": "say-3", "cause": "imp-1", "act": "say", "outcome": "did"}],
                  "mood": {"awake": 0.75, "energy": 0.5, "warmth": 0.625, "felt": "glad"},
                  "needs": {"company": 0.25, "rest": 0.125, "curiosity": 0.375},
@@ -588,7 +589,8 @@ fn view() -> Value {
 fn the_world_view_is_todays_state_with_the_additions_beside_it() {
     let read: WorldView = contract(view(), &["seq", "people_in_view"]);
     assert_eq!(read.check(), Ok(()));
-    assert_eq!(read.open, Some(Opening::Settled));
+    assert!(read.here.unwrap().someone);
+    assert_eq!(read.turn.unwrap().state, TurnState::Pausing);
     let lamp = read.lamp.as_ref().unwrap();
     assert_eq!(lamp.posture.unwrap().stand, Stand::Standing);
     assert_eq!(
@@ -663,9 +665,43 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
     );
     assert_eq!(event.check(), Ok(()));
     for kind in [
-        "arrived", "left", "paused", "touch", "outcome", "hand_on", "hand_off",
+        "arrived",
+        "left",
+        "paused",
+        "touch",
+        "outcome",
+        "hand_on",
+        "hand_off",
+        "face_came",
+        "face_gone",
+        "known",
+        "facing",
+        "facing_away",
+        "near",
+        "moved_back",
+        "talking",
+        "talking_over",
+        "conversation",
+        "conversation_over",
+        "room_quiet",
+        "room_busy",
+        "air",
+        "task_began",
+        "task_ended",
+        "muted",
+        "unmuted",
+        "slide_shut",
+        "slide_open",
+        "quiet_hours",
+        "quiet_hours_over",
+        "health",
+        "laughed",
     ] {
-        serde_json::from_value::<WorldEvent>(json!({"kind": kind, "at_us": 1})).unwrap();
+        let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
+        assert_eq!(
+            event.kind.is_the_lamps_own(),
+            kind == "outcome" || kind == "task_began"
+        );
     }
     assert!(WorldEvent { at_us: 0, ..event }.check().is_err());
     declared("world/events", WorldEvent::declaration());
@@ -1124,8 +1160,47 @@ fn ids_and_lists_are_bounded() {
         impulses: ids(MindMomentRequest::MOST),
         opening: Opening::Settled,
         deadline_ms: 1,
+        talk: None,
     };
     assert_eq!(moment.check(), Ok(()));
+    // The stream's talk (contract 0.33): no impulse needed, and its id is
+    // what the reply takes.
+    let talk = MindMomentRequest {
+        impulses: vec![],
+        talk: Some(MindTalk {
+            id: "s1-0".into(),
+            what: "greet him".into(),
+            answers: None,
+        }),
+        ..moment.clone()
+    };
+    assert_eq!(talk.check(), Ok(()));
+    let took = MindMomentReply {
+        taken: vec!["s1-0".into()],
+        said: true,
+    };
+    assert_eq!(took.check_answers(&talk), Ok(()));
+    assert!(took.check_answers(&moment).is_err());
+    for bad in [
+        MindTalk {
+            what: " ".into(),
+            ..talk.talk.clone().unwrap()
+        },
+        MindTalk {
+            what: "x".repeat(MindTalk::WHAT_MOST + 1),
+            ..talk.talk.clone().unwrap()
+        },
+        MindTalk {
+            id: "".into(),
+            ..talk.talk.clone().unwrap()
+        },
+    ] {
+        let asked = MindMomentRequest {
+            talk: Some(bad),
+            ..talk.clone()
+        };
+        assert!(asked.check().is_err(), "{asked:?}");
+    }
     let over = MindMomentRequest {
         impulses: ids(MindMomentRequest::MOST + 1),
         ..moment.clone()

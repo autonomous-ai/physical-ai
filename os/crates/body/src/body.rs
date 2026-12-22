@@ -1084,6 +1084,11 @@ pub struct Asked {
     /// (`room/presence`, `crate::presence_in`, #7301). Only with
     /// presence; taken only under [`Limits::presence`].
     pub present: bool,
+    /// `room/presence`'s own `someone` while fresh, `None` when not known
+    /// (stale, missing, the camera closed; `presence_in::someone_in`). A
+    /// fresh `false` becoming `true` is an arrival: the head turns to them
+    /// (`gaze::ARRIVAL_US`), unless kept quiet or still.
+    pub someone: Option<bool>,
     /// The lamp keeps still for someone (`{"quiet":true}` on the mood
     /// socket, the voice's care hold, `PAI_CARE_LINE`, #7689): no shift at
     /// rest, and every gesture but a plain nod is dropped, said `held`, a
@@ -1133,6 +1138,7 @@ impl Asked {
         lively: false,
         energy: 0,
         present: false,
+        someone: None,
         quiet: false,
     };
 
@@ -1166,6 +1172,7 @@ impl Asked {
         lively: false,
         energy: 0,
         present: false,
+        someone: None,
         quiet: false,
     };
 }
@@ -5880,6 +5887,7 @@ pub(crate) fn run_looking(
         lively: false,
         energy: 0,
         present: false,
+        someone: None,
         quiet: false,
     };
     run_alive(
@@ -7548,6 +7556,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut gaze = looking.map(Gaze::new);
     let mut face_target = crate::gaze::FaceTarget::default();
     let mut look = [0.0f32; 2];
+    // The gaze's look on the last step: a change wakes the head.
+    let mut gaze_look_was = [0.0f32; 2];
+    // `room/presence`'s `someone` on the last step, for an arrival: a fresh
+    // false becoming true.
+    let mut someone_was: Option<bool> = None;
     // The lease holder's look as last taken, to wake the head only when it
     // changes (the Reviewer-lead's P2 on #4023).
     let mut aim_was: Option<[f32; 2]> = None;
@@ -8173,7 +8186,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 && pending.is_none()
             {
                 let rising = standing.map_or(0.0, |up| up.seconds);
-                pending = Some((&clips::CALLED, now + Duration::from_secs_f32(rising)));
+                // A little different each time (`vary::CALLS`).
+                pending = Some((varier.called().0, now + Duration::from_secs_f32(rising)));
             } else {
                 answered_name = true;
             }
@@ -8214,6 +8228,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // as where it rests and, ending, leave it there (our test lamp, 15 Dec: after its name was heard the head stayed
             // lifted at the listening pose, 60 to 100 counts above its rest, until a nod).
             && stirred_at.is_none_or(|at| now.saturating_sub(at) >= GLANCE_AFTER_TALK)
+            // Nor as someone arrives: the gaze turns to them (`gaze::ARRIVAL_US`), and a glance over that turn would
+            // take it as where the head rests.
+            && !gaze.as_ref().is_some_and(|gaze| {
+                gaze.arrived_within(
+                    now.as_micros().try_into().unwrap_or(u64::MAX),
+                    GLANCE_AFTER_TALK.as_micros() as u64,
+                )
+            })
             // A computer holding the body and asking a look is the head's: a glance gave its pitch the rest pose and
             // the look was answered `there` unmoved (#8720, lamp-75c9, 26 Nov).
             && !(asked_now.held && asked_now.aim.is_some());
@@ -10197,11 +10219,34 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             Some("asleep")
         } else if !awake_now {
             Some("folded or folding")
-        } else if !matches!(mood, Mood::Listening | Mood::Speaking) {
+        } else if !matches!(mood, Mood::Listening | Mood::Speaking)
+            && !gaze
+                .as_ref()
+                .is_some_and(|gaze| gaze.arriving(now.as_micros().try_into().unwrap_or(u64::MAX)))
+        {
             Some("neither listening nor speaking")
         } else {
             None
         };
+        // Someone arriving (the Dec 22 design's first second, the same rule
+        // as Expression's light): `room/presence`'s `someone` from a fresh
+        // false to true. Not known is no arrival. The head turns to them only
+        // at rest (`gaze::ARRIVAL_US`), and never while the voice's care hold
+        // keeps the lamp quiet or Expression keeps it still for someone
+        // working, as no shift or rest glance moves it then.
+        let arrived = someone_was == Some(false) && asked_now.someone == Some(true);
+        someone_was = asked_now.someone;
+        if let Some(gaze) = gaze.as_mut() {
+            let now_us = now.as_micros().try_into().unwrap_or(u64::MAX);
+            // Nobody there any more ends it too: a turn owed to someone
+            // who came while the lamp was folded is not made once they've
+            // gone (`gaze::OWED_US`).
+            if asked_now.quiet || asked_now.still || asked_now.someone == Some(false) {
+                gaze.end_arrival();
+            } else if arrived {
+                gaze.arrive(now_us);
+            }
+        }
         if let Some(gaze) = gaze.as_mut() {
             let seen = asked_now.seen;
             face = seen
@@ -10214,6 +10259,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 u64::from(still_steps) * TICK.as_micros() as u64,
                 now.as_micros().try_into().unwrap_or(u64::MAX),
             );
+            // A turn of the gaze, or its going back, is the head's to make,
+            // as a held look is (below): nothing of it rests, relaxed or
+            // asleep. At rest that is a turn to someone arriving
+            // (`gaze::ARRIVAL_US`), which a rest that had lasted would
+            // otherwise never move for.
+            if look != gaze_look_was {
+                gaze_look_was = look;
+                resting_steps = 0;
+                relaxed = false;
+                asleep = [false; 3];
+            }
         }
         // Held by pai-control's lease, its holder's look in place of the
         // gaze's, inside the same bounds every pose keeps (#3504's `look`).
