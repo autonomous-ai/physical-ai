@@ -266,6 +266,41 @@ async fn a_new_moment_cuts_a_step_and_drops_its_half_answer() {
     );
 }
 
+/// After memory forgot, the conversation starts afresh: the step under way is cut, the history
+/// and what waited go, and the next step is asked on the new opening alone.
+#[tokio::test]
+async fn a_forget_starts_the_conversation_afresh_on_the_new_opening() {
+    let model = Scripted::new(vec![
+        Turn::says(&[RECORD]),
+        Turn::says(&["x"]).ending(End::Hang),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening with her page".into());
+    stream.poll(1_000, &awake(), heard("I'm Lan"));
+    let out = until_said(&mut stream, 2_000, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Step(..)]), "{out:?}");
+    assert_eq!(stream.conversation().exchanges(), 1);
+    // A second step runs, with a line waiting, when the forget comes.
+    stream.poll(3_000, &awake(), heard("remember this"));
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let _ = stream.poll(3_500, &awake(), heard("and this"));
+    let cut = stream.afresh("opening".into());
+    assert!(matches!(cut, Some(Out::Cut(_))), "{cut:?}");
+    assert_eq!(stream.conversation().exchanges(), 0);
+    assert!(stream.conversation().summary().is_none());
+    let next = stream.conversation().ask("now");
+    assert_eq!(next.messages[0]["content"], "opening");
+    assert_eq!(next.messages.len(), 2);
+    // Nothing told before the forget reaches the next step.
+    stream.poll(60_000_000, &awake(), Fresh::default());
+    let out = until_said(&mut stream, 60_000_001, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Step(..)]), "{out:?}");
+    let last = model.asked().last().unwrap().words.clone();
+    for said in ["Lan", "remember this", "and this", "with her page"] {
+        assert!(!last.contains(said), "{said}: {last}");
+    }
+}
+
 #[tokio::test]
 async fn it_never_steps_asleep_and_never_tells_what_came_while_asleep() {
     let model = Scripted::new(vec![

@@ -92,6 +92,22 @@ fn opening(files: &[PathBuf]) -> Result<String, String> {
     Ok(parts.join("\n\n"))
 }
 
+/// `opening` with the day's parts memory gives now (piece 13), said in the journal by which
+/// parts it holds, never their words.
+fn opening_with_day(bus: &Bus, opening: &str) -> String {
+    let day = pai_thought::day::ask(bus, SOURCE, &mut |line| eprintln!("pai-thought: {line}"));
+    eprintln!(
+        "pai-thought: the opening holds the person's page: {}; yesterday's page: {}",
+        if day.person.trim().is_empty() {
+            "no"
+        } else {
+            "yes"
+        },
+        day.yesterday.as_ref().map_or("no", |(day, _)| day.as_str()),
+    );
+    pai_thought::day::with_day(opening, day.told().as_deref())
+}
+
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
 const SKILLS_WAIT: Duration = Duration::from_secs(5);
 
@@ -281,12 +297,9 @@ fn run(args: Args) -> Result<(), String> {
     };
     let stepping = chat.is_some();
     let mut bus = Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
-    // The skills' list, asked on the host's clock as every ask is, before a scene's clock is
-    // taken: it closes the opening.
-    let opening = match skills_listed(&bus) {
-        Some(skills) => format!("{opening}\n\n{skills}"),
-        None => opening,
-    };
+    // The skills' list (piece 12), asked on the host's clock as every ask is, before a scene's
+    // clock is taken: it closes the opening, after the record, and a forget keeps it.
+    let skills = skills_listed(&bus);
     if let Some((file, boot)) = &args.clock {
         let reading =
             pai_mind::clock::Reading::attach(file).map_err(|error| format!("clock: {error}"))?;
@@ -300,6 +313,17 @@ fn run(args: Args) -> Result<(), String> {
             file.display()
         );
     }
+    // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
+    // manners and the record. None is an opening without them.
+    let base_opening = match skills {
+        Some(skills) => format!("{opening}\n\n{skills}"),
+        None => opening,
+    };
+    let opening = opening_with_day(&bus, &base_opening);
+    // A forget in memory (`memory/forgot`, from `pai-memory` alone): the pages are asked again,
+    // which now finds none of what was forgotten, and the conversation starts afresh.
+    let mut forgets = pai_thought::day::forgets(&bus, SOURCE)
+        .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgot::TOPIC))?;
     let subscribe = |topic: &str, kind: &str| {
         bus.subscribe_typed(topic, SOURCE, kind)
             .map_err(|error| format!("{topic}: {error}"))
@@ -336,7 +360,7 @@ fn run(args: Args) -> Result<(), String> {
             &pai_mind::clock::boot_id(),
             pai_mind::clock::wall_ms().unwrap_or_default(),
         );
-        let mut stream = Stream::new(model, opening).marked(&run);
+        let mut stream = Stream::new(Arc::clone(&model), opening).marked(&run);
         let mut alive_us: Option<u64> = None;
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
@@ -362,6 +386,16 @@ fn run(args: Args) -> Result<(), String> {
                 fresh.cause_id = Some(id.clone());
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
+            }
+            if !take(&mut forgets).is_empty() {
+                eprintln!("pai-thought: memory forgot: the conversation starts afresh");
+                if let Some(Out::Cut(id)) = stream.afresh(opening_with_day(&bus, &base_opening)) {
+                    eprintln!("pai-thought: step {id}: cut by a forget");
+                }
+                // What was said before the forget goes too: this look's, and what is still queued.
+                fresh = Fresh::default();
+                while !take(&mut events).is_empty() {}
+                while !take(&mut lines).is_empty() {}
             }
             let mut view = view(&bus);
             view.awake &= stepping;
