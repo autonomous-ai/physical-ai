@@ -18,7 +18,7 @@ Each action is one line, "- kind: what", one of these kinds:
 - skill: one skill's name, from the list of what you can do.
 - talk: what to say, never the words: the talker words it in the lamp's voice. For your own remark or for an answer to a person.
 - task: what to hand to the agent, in a few words.
-- note: one fact to keep.
+- note: one fact to keep. A fact about the person themselves: "about them: " and the fact.
 - intention: what you mean to do later, and when.
 At most one body, one light and one talk action in a step. A step can hold several kinds at once.
 Example of a whole record, for a step with actions:
