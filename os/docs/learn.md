@@ -46,7 +46,7 @@ it thought beside what the person did.
 
 | Kept | Not kept |
 |---|---|
-| The answer on one line, its spaces made single, cut to 200 characters | An empty answer (what an answer means is the model's to judge, never a word list's) |
+| The answer on one line, its spaces made single, cut to 200 characters | An empty answer, or `nothing` (any case, a final `.` aside): the word the stream's record writes for a line with nothing to say. Any other words are the model's to judge |
 | The newest 8 lessons, oldest first | The same text as the newest lesson (any case), or a step already kept |
 
 `learn/lessons` is kept: it is said at once on a change (a new lesson, or a

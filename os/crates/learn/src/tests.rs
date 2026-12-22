@@ -304,13 +304,17 @@ fn a_note_made_before_the_step_is_in_its_lesson() {
 }
 
 #[test]
-fn an_empty_learning_or_one_said_again_is_not_kept() {
+fn an_empty_learning_the_records_nothing_or_one_said_again_is_not_kept() {
     let mut learn = Learn::new();
-    for empty in ["", "  ", "\n\t"] {
+    for empty in ["", "  ", "\n\t", "nothing", "Nothing.", " NOTHING "] {
         learn.step(&step("step-0", empty), S);
     }
     assert!(!learn.lessons_changed());
-    assert_eq!(learn.steps, 3);
+    assert_eq!(learn.steps, 6);
+    // Only the record's own word: anything else is the model's, and kept.
+    learn.step(&step("step-n", "Nothing landed; try a smaller nod."), S);
+    assert!(learn.lessons_changed());
+    learn.forget();
     learn.step(&step("step-1", "Mornings are quiet here."), 2 * S);
     learn.step(&step("step-2", "mornings are quiet here."), 3 * S);
     learn.step(&step("step-1", "Another for the same step."), 4 * S);

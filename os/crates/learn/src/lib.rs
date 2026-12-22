@@ -143,17 +143,23 @@ pub struct Learn {
     pub steps: u64,
 }
 
+/// The word the stream's record writes for a line with nothing to say
+/// ("nothing is a whole line", `deploy/robots/lamp/thought/record.md`):
+/// the record's own form, as `pai-thought`'s parser reads it, not a reading
+/// of what the model meant.
+pub const NOTHING: &str = "nothing";
+
 /// A step's learning answer as a lesson keeps it: one line, its spaces
 /// made single, cut to [`LearnLessons::LEARNED_MOST`] characters. None
-/// when it is empty: what the words mean is the model's to judge, never a
-/// word list's.
+/// when it is empty or the record's [`NOTHING`] (any case, a final `.`
+/// aside): any other words are the model's to judge.
 pub fn learned(answer: &str) -> Option<String> {
     let line = answer
         .split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
-    if line.is_empty() {
+    if line.is_empty() || line.trim_end_matches('.').eq_ignore_ascii_case(NOTHING) {
         return None;
     }
     Some(line.chars().take(LearnLessons::LEARNED_MOST).collect())
@@ -311,7 +317,8 @@ impl Learn {
     }
 
     /// A step of the stream, taken at `at_us`: its learning answer is kept
-    /// as a lesson beside the newest act before it, unless it is empty,
+    /// as a lesson beside the newest act before it, unless it is empty or
+    /// the record's [`NOTHING`],
     /// says what the newest lesson says, or the step is already kept.
     pub fn step(&mut self, step: &ThoughtStep, at_us: u64) {
         self.steps += 1;
