@@ -66,6 +66,11 @@ fn openings_example() -> &'static str {
 fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     let opening = crate::stream::DEFAULT_OPENING;
     assert!(opening.starts_with("You are Lamp"));
+    // Who it is comes first, whole: the same file `pai-mind` speaks from.
+    assert!(opening.starts_with(concat!(
+        include_str!("../../../deploy/robots/lamp/thought/character.md"),
+        "You think all day in short steps."
+    )));
     let (manners, record) = (
         opening.find("Manners:").unwrap(),
         opening.find("At every step").unwrap(),

@@ -48,11 +48,14 @@ pub const MOST_KEPT: usize = 4 * MOST_PER_MOMENT;
 pub const CUT_WITHIN: Duration = Duration::from_millis(1_500);
 
 /// The opening used when no opening file is given: the robot's own files
-/// (`os/deploy/robots/lamp/thought/`), in their order, joined by a blank line: who it is, its
-/// manners, then the record it answers with. The day's parts (the person, yesterday's page and
+/// (`os/deploy/robots/lamp/thought/`), in their order: who it is, its days in steps, its
+/// manners, then the record it answers with, a blank line between them but for the first two,
+/// which are one part. Who it is, `character.md`, is `pai-mind`'s too, so the lamp's thoughts and
+/// its words come from one character. The day's parts (the person, yesterday's page and
 /// the skills) go between the manners and the record once their pieces give them.
 pub const DEFAULT_OPENING: &str = concat!(
     include_str!("../../../deploy/robots/lamp/thought/character.md"),
+    include_str!("../../../deploy/robots/lamp/thought/steps.md"),
     "\n",
     include_str!("../../../deploy/robots/lamp/thought/manners.md"),
     "\n",
