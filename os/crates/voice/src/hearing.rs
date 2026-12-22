@@ -695,9 +695,10 @@ fn take_own_echo(request: u64) -> Option<Option<String>> {
 }
 
 /// Lines' words by their own number, until the thread takes them: the
-/// request, its words, and whether `voice/heard` says them too. Memory only.
+/// request, its words, whether `voice/heard` says them too, and when they
+/// were told. Memory only.
 #[derive(Default)]
-pub struct Told(std::sync::Mutex<VecDeque<(u64, String, bool)>>);
+pub struct Told(std::sync::Mutex<VecDeque<(u64, String, bool, u64)>>);
 
 impl Told {
     fn tell(&self, request: u64, text: &str, on_the_bus: bool) {
@@ -705,20 +706,26 @@ impl Told {
             .0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        kept.push_back((request, text.to_owned(), on_the_bus));
+        kept.push_back((
+            request,
+            text.to_owned(),
+            on_the_bus,
+            pai_bus::monotonic_us(),
+        ));
         while kept.len() > PLACED_MOST {
             kept.pop_front();
         }
     }
 
-    fn give(&self, hearing: &mut Hearing, at_us: u64) {
+    fn give(&self, hearing: &mut Hearing, microphones: &Microphones, at_us: u64) {
         let kept = std::mem::take(
             &mut *self
                 .0
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
-        for (request, text, on_the_bus) in kept {
+        for (request, text, on_the_bus, told_us) in kept {
+            hearing.shut(microphones.shut_for(told_us, at_us), at_us);
             hearing.words(request, &text, on_the_bus, at_us);
         }
     }
@@ -745,6 +752,9 @@ struct Microphones {
     leased: bool,
     muted: bool,
     lease: Option<(bool, u64)>,
+    /// When they last opened again. What was said before is not told: a
+    /// thread held up reads a short mute only once it is over.
+    opened_us: u64,
 }
 
 /// The lease is renewed every 10 ms: none for this long, and it is shut
@@ -754,6 +764,9 @@ const LEASE_GONE_US: u64 = 2_000_000;
 impl Microphones {
     fn lease(&mut self, lease: &MicrophonePrivacy, at_us: u64) {
         let open = lease.permitted && lease.physical_muted != Some(true);
+        if open && self.lease_shut(at_us) {
+            self.opened_us = self.opened_us.max(at_us);
+        }
         self.lease = Some((open, at_us));
     }
 
@@ -763,6 +776,9 @@ impl Microphones {
             if !message.expired
                 && let Ok(value) = message.parse::<pai_msgs::VoiceMute>()
             {
+                if self.muted && !value.muted {
+                    self.opened_us = self.opened_us.max(message.header.at_us);
+                }
                 self.muted = value.muted;
             }
         }
@@ -776,10 +792,37 @@ impl Microphones {
     }
 
     fn shut(&self, now_us: u64) -> bool {
-        self.muted
-            || self.lease.map_or(self.leased, |(open, at)| {
-                !open || now_us.saturating_sub(at) >= LEASE_GONE_US
-            })
+        self.muted || self.lease_shut(now_us)
+    }
+
+    fn lease_shut(&self, now_us: u64) -> bool {
+        self.lease.map_or(self.leased, |(open, at)| {
+            !open || now_us.saturating_sub(at) >= LEASE_GONE_US
+        })
+    }
+
+    /// Whether what was said at `said_us` is not to be told: they are shut
+    /// now, or have opened again since.
+    fn shut_for(&self, said_us: u64, now_us: u64) -> bool {
+        self.shut(now_us) || said_us <= self.opened_us
+    }
+
+    /// Reads the two topics and shuts or opens `hearing` by them: shut for a
+    /// moment too when they closed and opened again since the last look.
+    fn settle(
+        &mut self,
+        mute: &mut pai_bus::Subscriber,
+        lease: &mut pai_bus::Subscriber,
+        hearing: &mut Hearing,
+    ) -> u64 {
+        let opened_us = self.opened_us;
+        self.read(mute, lease);
+        let now = pai_bus::monotonic_us();
+        if self.opened_us != opened_us {
+            hearing.shut(true, now);
+        }
+        hearing.shut(self.shut(now), now);
+        now
     }
 }
 
@@ -869,16 +912,16 @@ pub fn run(
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
         // What shuts the microphones is read before what they heard, and
         // again before anything is told.
-        microphones.read(&mut mute, &mut lease);
-        let now = pai_bus::monotonic_us();
-        hearing.shut(microphones.shut(now), now);
-        told.give(&mut hearing, now);
+        let now = microphones.settle(&mut mute, &mut lease, &mut hearing);
+        told.give(&mut hearing, &microphones, now);
         for (at, ear) in ears.iter_mut().enumerate() {
             while let Ok(Some(message)) = ear.recv(std::time::Duration::ZERO) {
                 if message.expired {
                     continue;
                 }
                 let now = pai_bus::monotonic_us();
+                let shut = microphones.shut_for(message.header.at_us, now);
+                hearing.shut(shut, now);
                 match topics[at].0 {
                     Faces::TOPIC => {
                         if let Ok(faces) = message.parse::<Faces>() {
@@ -922,7 +965,8 @@ pub fn run(
                     _ => {
                         if let Ok(value) = message.parse::<Speech>() {
                             // Told before the bus is: taken before it too.
-                            told.give(&mut hearing, now);
+                            told.give(&mut hearing, &microphones, now);
+                            hearing.shut(shut, now);
                             hearing.heard_on_the_bus(&value, now);
                         }
                     }
@@ -947,9 +991,7 @@ pub fn run(
             hearing.seen(who_said(&eyes.speakers(from, instant), faces_now.as_ref()));
         }
         hearing.tick(now);
-        microphones.read(&mut mute, &mut lease);
-        let now = pai_bus::monotonic_us();
-        hearing.shut(microphones.shut(now), now);
+        let now = microphones.settle(&mut mute, &mut lease, &mut hearing);
         let (said_turns, said_lines) = hearing.take();
         for turn in said_turns {
             let _ = turns.publish_json(now, &turn);

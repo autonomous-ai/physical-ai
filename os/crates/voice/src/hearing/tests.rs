@@ -903,7 +903,9 @@ fn a_line_not_yet_told_as_the_microphones_shut_loses_its_words() {
 }
 
 /// The mute and a line back to back, with nothing between: whichever the
-/// thread's look meets, no words come after the mute. Fifty of each.
+/// thread's look meets, no words come after the mute. Fifty of each, every
+/// other one unmuted at once too, as a thread held up by a busy lamp finds a
+/// short mute: over by its next look, and the line with it.
 #[test]
 fn a_mute_and_a_line_back_to_back_never_let_its_words_out() {
     use pai_msgs::VoiceMute;
@@ -956,7 +958,9 @@ fn a_mute_and_a_line_back_to_back_never_let_its_words_out() {
         turns
             .publish_json(now, &told(request, TurnVerdict::HeldBack))
             .unwrap();
-        std::thread::sleep(Duration::from_millis(60));
+        if request % 2 == 0 {
+            std::thread::sleep(Duration::from_millis(60));
+        }
         mute(false);
         std::thread::sleep(Duration::from_millis(40));
     }
