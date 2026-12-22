@@ -531,6 +531,22 @@ def sayings(messages, caused):
     return keys
 
 
+def reading(world):
+    """What the facts of one `world/state` come to, in the openings' words. The state itself says only facts
+    (contract 0.35): `here`, `turn`, who is talking and to whom."""
+    w = world.payload if world else {}
+    here = w.get("here") or {}
+    if (w.get("turn") or {}).get("state") == "pausing":
+        return "paused"
+    if w.get("conversation_open") or w.get("talking_to") == "lamp":
+        return "to_me"
+    if not (here.get("someone") or w.get("people_in_view") or w.get("someone_talking")):
+        return "away" if here else None
+    if w.get("someone_talking") or w.get("talking_to") == "each_other":
+        return "busy"
+    return "settled"
+
+
 def said_once_at_an_opening(messages, report, kind, pick, need_wait):
     spans = speaking_spans(messages)
     got = owed_said(messages, report, kind, pick)
@@ -603,8 +619,8 @@ def hello_said(messages, report):
     _, goes, _ = got
     for go in goes:
         world = latest_before(messages, "world/state", go.at_us)
-        opening = world.payload.get("open") if world else None
-        report.check(opening in ("arrived", "settled"), "hello-opening", f"`world/state.open` at the go: {opening} (want arrived or settled)")
+        opening = reading(world)
+        report.check(opening == "settled", "hello-opening", f"`world/state`'s facts at the go: {opening} (want settled: here, and nobody talking)")
     return got
 
 
@@ -776,9 +792,9 @@ def lean_then_look(messages, report):
     lean = sorted(leans, key=lambda k: leans[k][0].at_us)[0]
     first = leans[lean][0]
     world = latest_before(messages, "world/state", first.at_us)
-    opening = world.payload.get("open") if world else None
+    opening = reading(world)
     report.check(opening in ("settled", "paused"), "lean-when-settled",
-                 f"`world/state.open` when the lean was raised (n={first.n}): {opening} (want settled or paused)")
+                 f"`world/state`'s facts when the lean was raised (n={first.n}): {opening} (want settled or paused)")
     goes = [m for m in on(messages, "policy/decisions")
             if m.payload.get("impulse") == lean and m.payload.get("verdict") == "go"]
     report.check(len(goes) == 1, "lean-let-through", f"`policy/decisions` go for the lean: {len(goes)} ({ns(goes)})")

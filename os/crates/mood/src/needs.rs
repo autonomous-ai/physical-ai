@@ -69,7 +69,8 @@ pub const LINE: &str = "company-line";
 /// never replace each other's kept set.
 pub const IMPULSES_TOPIC: &str = "mood/impulses";
 
-/// Whether the person is open to a word: `world/state`'s `open`.
+/// Where the person is, as the needs weigh it: pai-mood's own reading of the
+/// facts in `world/state` ([`open`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Open {
@@ -102,27 +103,38 @@ pub struct Seen {
     pub done: Vec<String>,
 }
 
+/// Someone who came this recently has arrived; then they are settled.
+const ARRIVED_US: u64 = 10_000_000;
+
+/// The needs' own reading of the world's facts. None while it is not known
+/// whether anyone is there.
+fn open(world: &Value) -> Option<Open> {
+    let here = &world["here"];
+    let in_view = world["people_in_view"].as_u64();
+    let talking = world["someone_talking"] == true;
+    if world["turn"]["state"] == "pausing" {
+        return Some(Open::Paused);
+    }
+    if world["talking_to"] == "lamp" || world["conversation_open"] == true {
+        return Some(Open::ToMe);
+    }
+    if in_view.unwrap_or(0) == 0 && here["someone"] != true && !talking {
+        return (here["someone"] == false || in_view.is_some()).then_some(Open::Away);
+    }
+    if talking || world["talking_to"] == "each_other" {
+        return Some(Open::Busy);
+    }
+    let came = here["someone"] == true
+        && here["since_us"]
+            .as_u64()
+            .zip(world["at_ms"].as_u64())
+            .is_some_and(|(since, at)| (at * 1_000).saturating_sub(since) <= ARRIVED_US);
+    Some(if came { Open::Arrived } else { Open::Settled })
+}
+
 impl Seen {
     pub fn from_world(world: &Value) -> Seen {
-        let open = world["open"]
-            .as_str()
-            .and_then(|name| serde_json::from_value(Value::from(name)).ok())
-            .or_else(|| {
-                // Today's fields, as the choice reads them, until `open` is said.
-                let in_view = world["people_in_view"].as_u64()?;
-                let talking = world["someone_talking"].as_bool().unwrap_or(false);
-                let to_lamp = world["talking_to"] == "lamp"
-                    || world["conversation_open"].as_bool().unwrap_or(false);
-                Some(if to_lamp {
-                    Open::ToMe
-                } else if talking {
-                    Open::Busy
-                } else if in_view == 0 {
-                    Open::Away
-                } else {
-                    Open::Settled
-                })
-            });
+        let open = open(world);
         let looked_back = match world["people"].as_array() {
             Some(people) => people
                 .iter()

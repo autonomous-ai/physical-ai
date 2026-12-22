@@ -655,3 +655,52 @@ async fn what_waits_between_steps_is_kept_bounded() {
     assert!(!words.contains("\"line 9\""));
     assert!(words.contains(&format!("\"line {}\"", MOST_KEPT + 9)));
 }
+
+#[tokio::test]
+async fn falling_asleep_forgets_what_was_waiting() {
+    let pieces: Vec<&str> = std::iter::repeat_n("x ", 20).chain([RECORD]).collect();
+    let slow = Turn::says(&pieces).every(Duration::from_millis(100));
+    let model = Scripted::new(vec![slow, Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1, &awake(), Fresh::default());
+    tokio::time::sleep(CUT_WITHIN + Duration::from_millis(100)).await;
+    // Heard while a step too old to cut runs: it waits for the next moment.
+    stream.poll(2, &awake(), heard("my pin is 4471"));
+    let mut asleep = awake();
+    asleep.awake = false;
+    // Muted now: the waiting line is let go with the step.
+    assert_eq!(stream.poll(3, &asleep, Fresh::default()), [Out::Cut(1)]);
+    stream.poll(60_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 60_000_001, &awake()).await;
+    let asked = model.asked();
+    assert!(!asked.last().unwrap().words.contains("4471"));
+    assert!(asked.last().unwrap().words.contains("A new moment (clock)"));
+}
+
+#[test]
+fn the_picture_carries_the_needs() {
+    let world = json!({"self": {"needs": {"company": 0.7, "rest": 0.1, "curiosity": 0.3}}});
+    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+    assert_eq!(told["needs"]["company"], 0.7);
+}
+
+#[tokio::test]
+async fn a_talk_in_a_clock_step_that_told_a_line_answers_it() {
+    // The line's own step fails; the next, on the clock, tells the line again and talks.
+    let model = Scripted::new(vec![
+        Turn::says(&["x"]).ending(End::Failed),
+        Turn::says(&[TALK]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1, &awake(), heard("what time is it?"));
+    let out = until_said(&mut stream, 2, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Failed(1, _)]), "{out:?}");
+    stream.poll(10_000_000, &awake(), Fresh::default());
+    let out = until_said(&mut stream, 10_000_001, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(step.cause, Cause::Clock);
+    assert!(model.asked()[1].words.contains("what time is it?"));
+    assert_eq!(step.actions[0].answers.as_deref(), Some("line-3"));
+}
