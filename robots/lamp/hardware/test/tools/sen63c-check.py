@@ -76,6 +76,8 @@ if subprocess.run(["systemctl", "is-active", "-q", "lamp-air"]).returncode == 0:
     # for it and started again however this ends.
     subprocess.run(["systemctl", "stop", "lamp-air"], check=False)
     atexit.register(subprocess.run, ["systemctl", "start", "lamp-air"], check=False)
+    if subprocess.run(["systemctl", "is-active", "-q", "lamp-air"]).returncode == 0:
+        done(False, "device status not read: lamp-air could not be stopped for it (run as root)")
 
 
 def crc8(data):
