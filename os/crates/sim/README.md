@@ -305,7 +305,7 @@ pai-sim scene scenes/desk-10min.scene DIR
   `pai-sim scene-clock` made, which the scene goes on from, or else a new one
   at the real time now. `pai-sim scene-clock DIR --at HH:MM` puts its wall
   time at that hour of today in the system's zone (the one the parts read,
-  `--zone system`), or yesterday's when today's has not come yet (the scene never plays after the real wall time: `pai-schedule` stamps in real time, and a reminder's `due` from before the scene's wall is old to its readers), so the scene plays at a waking hour whatever the hour
+  `--zone system`), so the scene plays at a waking hour whatever the hour
   outside: `pai-mood` on the scene's clock sleeps at night and builds no need
   (`company-unanswered.scene` at 23:00 kept company at 0.0 for its 3 h 45
   min). Only the wall time moves; the monotonic time is the real time now. It moves a look at a time, as fast as it can go. Every

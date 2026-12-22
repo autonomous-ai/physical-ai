@@ -937,7 +937,7 @@ pub fn make_clock(dir: &Path) -> io::Result<Clock> {
 }
 
 /// `pai-sim scene-clock DIR --at HH:MM`: the scene clock as [`make_clock`]
-/// makes it, but its wall time at `at` of today in `zone` (yesterday's if today's is yet to come, [`wall_at`]), a minute of the
+/// makes it, but its wall time at `at` of today in `zone`, a minute of the
 /// day ([`minute_of_day`]): the hour the scene plays at, for every part
 /// attached to it that reads the time of day (a lamp asleep at night builds
 /// no need). Only the wall time moves: the monotonic time is the real time
@@ -969,25 +969,19 @@ pub fn minute_of_day(text: &str) -> Option<u16> {
     (hours < 24 && minutes < 60).then_some(hours * 60 + minutes)
 }
 
-/// The moment at `minute` of the day in `zone`, on the minute: today's, the local day of `now_ms`, or yesterday's when today's has not
-/// come yet. A scene never plays at a wall time after the real one: `pai-schedule` stamps in real time (a reminder's `due` among them),
-/// and a reader on the scene's wall takes a stamp from before its wall for old and drops it (pai-skills never raised the reminder's
-/// impulse on a host before 10:00). Where a change of offset falls between the two, the offset at that moment is taken.
+/// The moment of today, the local day of `now_ms` in `zone`, at `minute` of
+/// the day, on the minute. Where a change of offset falls between the two,
+/// the offset at that moment is taken.
 pub fn wall_at(now_ms: u64, minute: u16, zone: &pai_local_time::LocalTime) -> u64 {
     const MINUTE_MS: i64 = 60_000;
-    const DAY_MS: i64 = 1_440 * MINUTE_MS;
     let local = |ms: i64| ms + i64::from(zone.offset_minutes_at(ms.max(0) as u64)) * MINUTE_MS;
     let now = now_ms as i64;
-    let midnight = local(now).div_euclid(DAY_MS) * DAY_MS;
-    // From local to UTC with the offset there: twice, so a goal past a change of offset takes the offset it falls in.
-    let utc = |goal: i64| {
-        let mut at = goal - (local(now) - now);
-        at = goal - (local(at) - at);
-        at
-    };
+    let midnight = local(now).div_euclid(1_440 * MINUTE_MS) * 1_440 * MINUTE_MS;
     let goal = midnight + i64::from(minute) * MINUTE_MS;
-    let at = utc(goal);
-    (if at > now { utc(goal - DAY_MS) } else { at }).max(0) as u64
+    // From local to UTC with the offset there: twice, so a goal past a change of offset takes the offset it falls in.
+    let mut at = goal - (local(now) - now);
+    at = goal - (local(at) - at);
+    at.max(0) as u64
 }
 
 /// Whether the scene sets a reminder (`remind`): it asks the schedule as the voice does.
@@ -1249,8 +1243,6 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// `remind AT TEXT`: the real schedule is asked on real time, its status
-    /// for the guard, then a set due in `AT` less the event's own time.
     #[test]
     fn a_scene_that_sets_a_reminder_or_hands_lines_to_the_mind_is_the_voice() {
         let reminder = parse("0:00 remind 0:30 Time for the call.\n1:00 end\n").unwrap();
@@ -1264,6 +1256,8 @@ mod tests {
         assert!(!stands_for_the_voice(&plain, false));
     }
 
+    /// `remind AT TEXT`: the real schedule is asked on real time, its status
+    /// for the guard, then a set due in `AT` less the event's own time.
     #[test]
     fn a_reminder_is_set_in_the_schedule_due_at_its_scene_time() {
         use pai_bus::service::{Caller, Server, Writer};
@@ -1527,28 +1521,10 @@ mod tests {
         let evening = 1_773_014_400_000;
         assert_eq!(wall_at(evening, 90, &new_york), 1_772_951_400_000);
         assert_eq!(wall_at(evening, 600, &new_york), 1_772_978_400_000);
-        for minute in [0, 90, 600] {
+        for minute in [0, 90, 600, 1_439] {
             let at = wall_at(evening, minute, &new_york);
             assert_eq!(new_york.minute_of_day(at), minute);
             assert_eq!(new_york.day(at), new_york.day(evening));
-        }
-        // 23:59 has not come at 20:00: it is the evening before's.
-        let late = wall_at(evening, 1_439, &new_york);
-        assert_eq!(new_york.minute_of_day(late), 1_439);
-        assert!(late < evening && evening - late < 86_400_000);
-    }
-
-    #[test]
-    fn a_scene_hour_not_come_yet_today_is_yesterdays() {
-        // 03:15 on 20 Dec in Vietnam (UTC+7), 20:15 UTC on the 19th: 10:00 has not come, so it is the 19th's (03:00 UTC); 02:00 has.
-        let vietnam = pai_local_time::LocalTime::Offset(420);
-        let early = 1_797_711_300_000;
-        assert_eq!(wall_at(early, 600, &vietnam), 1_797_649_200_000);
-        assert_eq!(wall_at(early, 120, &vietnam), 1_797_706_800_000);
-        for minute in [0, 90, 600, 1_439] {
-            let at = wall_at(early, minute, &vietnam);
-            assert!(at <= early && early - at < 86_400_000);
-            assert_eq!(vietnam.minute_of_day(at), minute);
         }
     }
 
