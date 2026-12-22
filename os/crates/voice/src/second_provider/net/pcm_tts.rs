@@ -48,9 +48,9 @@ fn gate(provider: PcmProvider) -> &'static Semaphore {
     }
 }
 
-/// The service's refusal said in a few words for the journal: Gradium's
-/// `detail`, or HeyGen's `error.code` and `error.message`. Cut short; the
-/// key is never in it.
+/// The service's refusal: Gradium's `detail`, or HeyGen's `error.code` and
+/// `error.message`, with the key replaced by `<key>` wherever it is, before
+/// anything is cut ([`said_short`] cuts it for the journal).
 fn refusal_reason(head: &[u8], key: &str) -> String {
     let said: serde_json::Value = serde_json::from_slice(head).unwrap_or_default();
     let error = &said["error"];
@@ -65,16 +65,18 @@ fn refusal_reason(head: &[u8], key: &str) -> String {
         (None, None, Some(message)) => message.to_owned(),
         (None, None, None) => String::new(),
     };
-    let reason: String = reason
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(100)
-        .collect();
-    if key.is_empty() {
+    let reason = if key.is_empty() {
         reason
     } else {
         reason.replace(key, "<key>")
-    }
+    };
+    reason.chars().filter(|c| !c.is_control()).collect()
+}
+
+/// A refusal's reason ([`refusal_reason`], the key already hidden) cut to
+/// 100 characters for the journal.
+fn said_short(reason: &str) -> String {
+    reason.chars().take(100).collect()
 }
 
 /// Whether a refusal is the service's limit for the key rather than a
@@ -87,6 +89,11 @@ fn is_limit(status: u16, reason: &str) -> bool {
 const GRADIUM_KEY_HEADER: &str = "x-api-key";
 /// The header HeyGen's key goes in.
 const HEYGEN_KEY_HEADER: &str = "x-api-key";
+
+/// The most audio one piece is read to: a minute at 24 kHz, 16-bit mono. A
+/// service that keeps sending past it has the piece end there, so the
+/// voice's memory stays bounded while the piece plays.
+const PIECE_MOST_BYTES: usize = 60 * 24_000 * 2;
 
 /// The most of a warming answer read (one voice's details), so its
 /// connection goes back to the pool.
@@ -236,9 +243,9 @@ impl PcmTts {
                 "pai-voice second: {} answered HTTP {status} ({})",
                 self.name(),
                 if reason.is_empty() {
-                    "no reason given"
+                    "no reason given".to_owned()
                 } else {
-                    &reason
+                    said_short(&reason)
                 }
             );
             if !is_limit(status, &reason) {
@@ -332,11 +339,26 @@ impl PcmSpeech {
         let (sender, audio) = tokio::sync::mpsc::unbounded_channel();
         tokio::spawn(async move {
             let _slot = permit;
+            let mut read_so_far = 0;
             loop {
-                let read = tokio::select! {
+                let mut read = tokio::select! {
                     read = chunk(&mut response) => read,
                     () = sender.closed() => break,
                 };
+                if let Ok(Some(bytes)) = &mut read {
+                    let left = PIECE_MOST_BYTES - read_so_far;
+                    if bytes.len() >= left {
+                        bytes.truncate(left);
+                        eprintln!(
+                            "pai-voice second: a piece of the person's own voice reached {} s of audio; it ends there",
+                            PIECE_MOST_BYTES / (24_000 * 2)
+                        );
+                        let _ = sender.send(read);
+                        let _ = sender.send(Ok(None));
+                        break;
+                    }
+                    read_so_far += bytes.len();
+                }
                 let more = matches!(read, Ok(Some(_)));
                 if sender.send(read).is_err() || !more {
                     break;
@@ -591,6 +613,38 @@ mod tests {
             "Concurrency limit exceeded: 2 active sessions"
         ));
         assert!(!is_limit(400, "Voice not found"));
+    }
+
+    /// The key is hidden before the reason is cut, so a key that straddles
+    /// the 100th character leaves none of itself in the journal; and a
+    /// limit is read on the whole reason (Builder 4's and Reviewer 4's P2
+    /// on #12325).
+    #[test]
+    fn the_key_is_hidden_before_the_reason_is_cut() {
+        let key = "sk_straddling_the_cut_0123456789";
+        // The key begins at character 96 and runs past the cut at 100.
+        let detail = format!("{}{key} after", "x".repeat(96));
+        let reason = refusal_reason(format!(r#"{{"detail":"{detail}"}}"#).as_bytes(), key);
+        let said = said_short(&reason);
+        assert_eq!(said.chars().count(), 100);
+        assert!(!said.contains("sk_straddling"), "{said}");
+        assert!(!said.contains("sk_"), "{said}");
+        assert_eq!(&said[96..], "<key");
+        let long = format!("{} concurrency limit exceeded", "y".repeat(120));
+        let reason = refusal_reason(format!(r#"{{"detail":"{long}"}}"#).as_bytes(), key);
+        assert!(is_limit(400, &reason));
+    }
+
+    /// A piece whose audio runs past a minute ends there.
+    #[tokio::test]
+    async fn a_piece_ends_at_a_minute_of_audio() {
+        let samples = vec![7i16; PIECE_MOST_BYTES / 2 + 24_000];
+        let (base, server) = serve_once(pcm_reply("", &samples)).await;
+        let tts = gradium(&format!("{base}/api"));
+        let packets = all(tts.speak("Hello.").await.unwrap()).await.unwrap();
+        assert_eq!(packets.concat().len(), PIECE_MOST_BYTES / 2);
+        // The server may still be writing the rest when the piece ends.
+        server.abort();
     }
 
     #[test]

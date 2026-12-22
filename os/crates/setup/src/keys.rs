@@ -1163,8 +1163,22 @@ impl HttpCheck {
         }
         // Gradium's and HeyGen's voices: 401 and 403 refuse the key (HeyGen's
         // 403 says the key lacks `voices:write`, its 402 that the credit is
-        // empty), a request or rate limit (408, 429) says nothing about the
-        // voice, and any other 4xx is the voice's.
+        // empty), a request or rate limit (408, 429, Gradium's 400
+        // "Concurrency limit exceeded" while the lamp speaks on the same
+        // key) says nothing about the voice, and any other 4xx is the
+        // voice's.
+        if given.service == Service::Gradium && status == 400 {
+            let body = read_within(response, MODELS_MOST).await?;
+            let said: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            let limit = said["detail"]
+                .as_str()
+                .is_some_and(|detail| detail.to_ascii_lowercase().contains("concurrency limit"));
+            return Some(if limit {
+                Verdict::Unreached
+            } else {
+                Verdict::VoiceRefused
+            });
+        }
         match (given.service, status) {
             (Service::HeyGen, 403) => return Some(Verdict::NoPermission),
             (Service::HeyGen, 402) => return Some(Verdict::NoCredit),
@@ -3324,6 +3338,13 @@ mod tests {
             (
                 reply(400, r#"{"detail":"unknown voice"}"#),
                 Verdict::VoiceRefused,
+            ),
+            (
+                reply(
+                    400,
+                    r#"{"detail":"Concurrency limit exceeded: 2 active sessions"}"#,
+                ),
+                Verdict::Unreached,
             ),
             (reply(404, ""), Verdict::VoiceRefused),
             (reply(422, ""), Verdict::VoiceRefused),
