@@ -566,7 +566,11 @@ impl World {
             hold,
             focus,
         };
-        for (kind, about) in self.grown.changes.take(&view, now_us) {
+        let called = self
+            .called_at
+            .is_some_and(|at| fresh(at, crate::CALL_CARRIES_US));
+        let person_in = called || view.turn.is_some();
+        for (kind, about) in self.grown.changes.take(&view, person_in, now_us) {
             self.grown.event(kind, now_us, about);
         }
         view

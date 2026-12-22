@@ -814,6 +814,31 @@ fn the_lamps_own_voice_in_the_ears_is_nobody_talking() {
     assert_eq!(run.kinds(), [WorldEventKind::Talking]);
 }
 
+/// The lamp speaking first opens the window for an answer. That is its own
+/// doing: only a person's part in it makes it a conversation.
+#[test]
+fn the_lamps_own_words_are_no_conversation_until_a_person_joins() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    run.voice(T0 + S, "speaking");
+    assert!(run.world.view(T0 + S, false).state.conversation_open);
+    run.voice(T0 + 2 * S, "resting");
+    run.world.view(T0 + 2 * S, false);
+    run.world.view(T0 + 40 * S, false);
+    assert!(!run.kinds().contains(&WorldEventKind::Conversation));
+    // Again, and this time a person answers.
+    run.voice(T0 + 41 * S, "speaking");
+    run.world.view(T0 + 41 * S, false);
+    run.voice(T0 + 42 * S, "listening");
+    let turn = json!({"line": "l-1", "state": "speaking", "since_us": T0 + 42 * S, "request": 1});
+    run.feed(Input::HearingTurn, "voice", T0 + 42 * S, turn);
+    run.world.view(T0 + 42 * S, false);
+    assert!(run.kinds().contains(&WorldEventKind::Conversation));
+    run.voice(T0 + 43 * S, "resting");
+    run.world.view(T0 + 80 * S, false);
+    assert!(run.kinds().contains(&WorldEventKind::ConversationOver));
+}
+
 #[test]
 fn a_switch_and_the_room_are_told_as_they_change_and_what_was_there_at_the_start_is_not() {
     use WorldEventKind as Kind;

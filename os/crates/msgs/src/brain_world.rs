@@ -400,11 +400,12 @@ pub enum WorldEventKind {
 }
 
 impl WorldEventKind {
-    /// The end of one of the lamp's own acts, not news from the room. A
-    /// thought begun at once on one could act again and never stop: it is
-    /// for the next moment.
+    /// The lamp's own doing, not news from the room: the end of one of its
+    /// acts, or a task it began. A thought begun at once on one could act
+    /// again and never stop: it is for the next moment. A task's end is
+    /// news: its result came.
     pub fn is_the_lamps_own(self) -> bool {
-        self == Self::Outcome
+        matches!(self, Self::Outcome | Self::TaskBegan)
     }
 }
 

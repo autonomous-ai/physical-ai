@@ -568,7 +568,8 @@ OUTCOME = {"ask": _id, "cause": _id, "who": _enum(*ACTORS), "what": _name,
 # Topic -> {field: check}. Only these fields of these topics leave the lamp; everything else of a message is
 # dropped here. Brain v3's are the contract's (docs/brain-v3-contract.md: "no topic carries a person's words
 # or a name, except the private mind/thread"), taken as pai_msgs checks them: ids, codes, names, numbers.
-# Left out on purpose: hearing/line's `who` (a person's slot), world/state's people's tracks and the
+# Left out on purpose: hearing/line's `who` (a person's slot), world/state's people's tracks, world/events'
+# `ref` (a face's track, for most kinds; an outcome's ask is in robot/outcome already) and the
 # feeling it carries (`self.mood.felt` stays on the lamp, pai_msgs::FIELDS_STAY_ON_THE_LAMP).
 FIELDS = {
     "voice/state": {"state": _enum(*VOICE)},
@@ -611,7 +612,7 @@ FIELDS = {
                       "acts": _list(8, _obj({"actor": _enum(*ACTORS), "verb": _name, "setting": _code})),
                       "said": _boolean, "quiet": _code},
     "robot/outcome": OUTCOME,
-    "world/events": {"kind": _enum(*WORLD_EVENTS), "at_us": _us, "ref": _id},
+    "world/events": {"kind": _enum(*WORLD_EVENTS), "at_us": _us},
     "learn/notes": {"after": _id, "what": _enum("repeated", "corrected", "cut_in", "left", "thanked", "went_on"),
                     "within_ms": _number(0, 10 ** 8, True)},
 }

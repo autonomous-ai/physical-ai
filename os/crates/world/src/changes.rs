@@ -64,12 +64,22 @@ pub(crate) struct Changes {
 impl Changes {
     /// What is new in `view`, as of `now_us`. The first view is what there
     /// is, not a change; a fact not known is not a change either way.
+    /// `person_in` is whether a person has a part in the talk now: they
+    /// called, or a line of theirs is open. The lamp's own words open the
+    /// window too, and that alone is its doing, no conversation yet.
     pub(crate) fn take(
         &mut self,
         view: &WorldView,
+        person_in: bool,
         now_us: u64,
     ) -> Vec<(WorldEventKind, Option<String>)> {
         let mut now = facts(view);
+        let conversation = (Fact::Conversation, None);
+        let going = self.told.get(&conversation) == Some(&Value::Is(true));
+        now.insert(
+            conversation,
+            Value::Is(view.state.conversation_open && (going || person_in)),
+        );
         if !std::mem::replace(&mut self.begun, true) {
             self.told = now;
             return Vec::new();
@@ -118,15 +128,11 @@ impl Changes {
     }
 }
 
-/// The facts `view` holds. One it does not know is left out.
+/// The facts `view` holds alone. One it does not know is left out.
 fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
     let state = &view.state;
     let mut facts = BTreeMap::from([
         ((Fact::Talking, None), Value::Is(state.someone_talking)),
-        (
-            (Fact::Conversation, None),
-            Value::Is(state.conversation_open),
-        ),
         ((Fact::Tasks, None), Value::Many(state.tasks_running)),
         ((Fact::Muted, None), Value::Is(state.muted)),
         ((Fact::QuietHours, None), Value::Is(state.quiet_hours)),
