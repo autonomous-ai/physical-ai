@@ -14,8 +14,13 @@ leaves the lamp. Today the voice sends every line to be transcribed and
 judges it afterwards, partly on "Hey Lamp" in the words (the PM, 08:10:
 cost, privacy and time).
 
-**It decides nothing on a lamp yet.** No unit starts it and no reader acts
-on it. The voice keeps its own check until a real-person session has shown
+**On a lamp, it holds a step's answer to a line, and nothing else.** Its
+unit is `crates/call/pai-call.service`, user `pai`: `pai-choice` takes
+`call/verdict` from that unit alone (`CallVerdict::WRITERS`), and lets a
+step's `talk` that answers a line go only if this verdict called it (the
+PM, #11876, 23 Dec 05:05). Its rule stays the voice's base one, the name, a
+tap or the window; answering without the name waits for a real-person
+session. The voice doesn't read it: the voice keeps its own check until a real-person session has shown
 this one hears the lines it should, because it decides which lines are
 heard. Until the detector alone is enough, the voice also keeps sending
 every line to be transcribed, so "Hey Lamp" in the words still calls a line
@@ -97,8 +102,8 @@ heard and the false calls over a day.
 
 ## Not yet
 
-- No unit, no package and no place on the virtual lamp: it ships only after
-  a real-person session.
+- No place in the product build or on the virtual lamp: on a lamp it runs
+  as Brain v3's added part (the arm's NEW), from its crate's unit.
 - The voice doesn't read the verdict. Reading it is the voice's change,
   after that session. Holding a line's sound until it, and sending it to be
   transcribed only then, comes once the detector alone is shown enough.
