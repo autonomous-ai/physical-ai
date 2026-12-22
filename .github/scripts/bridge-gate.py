@@ -15,11 +15,20 @@ import argparse
 import subprocess
 import sys
 
-# The updater: its round, its self-confirmation and the migration.
-UPDATER = ("os/crates/update/",)
-# Where the lamp's unit files come from: the product's, the image's and the
-# test lamps' (the updater carries all of them).
-UNIT_ROOTS = ("os/deploy/", "robots/lamp/")
+# The updater: its round, its self-confirmation and the migration, and what
+# its binary builds in from elsewhere (every non-test `include_str!` or
+# `include_bytes!` in `os/crates/update/src`, Reviewer 1 on #12351): all of
+# `os/deploy/` (the product's settings, units, Harness and Hermes files, the
+# image's list), the script helper's runtime, and Setup's two pages.
+UPDATER = (
+    "os/crates/update/",
+    "os/deploy/",
+    "os/crates/tasks/script-helper/",
+    "os/crates/setup/fixtures/serve-own-page.json",
+    "os/crates/setup/fixtures/reset-plan-product.json",
+)
+# Where else the lamp's unit files come from: the image's.
+UNIT_ROOTS = ("robots/lamp/",)
 UNIT_SUFFIXES = (".service", ".socket", ".timer", ".target", ".path", ".mount", ".slice")
 
 

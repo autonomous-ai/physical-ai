@@ -1084,12 +1084,16 @@ the updater, and the bridge from a stock 21233 lamp stayed broken for three
 builds before Bench M2 (b) saw it (#12192 c7950958280, fixed by #12347). No
 train run moves a 21233 lamp. So a train that changes the updater or a unit
 file waits for that start before its handoff. Other trains aren't slowed.
-- **Which trains:** `python3 -I .github/scripts/bridge-gate.py --base main
-  --head <train head>` prints `bridge gate: needed` and the files, or `bridge
-  gate: not needed`. Needed means anything under `os/crates/update/`, or under
-  `os/deploy/` or `robots/lamp/` a unit (`.service`, `.socket`, `.timer`,
-  `.target`, `.path`, `.mount`, `.slice`), a unit's drop-in (`<unit>.d/`) or
-  a `.wants`/`.requires` link.
+- **Which trains:** `python3 -I .github/scripts/bridge-gate.py --base
+  origin/main --head <train head>` prints `bridge gate: needed` and the
+  files, or `bridge gate: not needed`. Needed means the updater and what its
+  binary builds in: anything under `os/crates/update/`, `os/deploy/` or
+  `os/crates/tasks/script-helper/`, and Setup's `serve-own-page.json` and
+  `reset-plan-product.json`. Under `robots/lamp/` it means a unit
+  (`.service`, `.socket`, `.timer`, `.target`, `.path`, `.mount`, `.slice`), a
+  unit's drop-in (`<unit>.d/`) or a `.wants`/`.requires` link. The crates the
+  updater links (`checked-replace`, `bus` and others) are left out, since
+  counting them would gate most trains.
 - **The start:** Bench M2 (b) runs one stock 21233 start on the train's own
   build (its ARM64 run, re-signed with the bench's guest key): bridge,
   ordinary, migrate, strict compare, checker after a reboot. It posts on the
