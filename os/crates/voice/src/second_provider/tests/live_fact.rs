@@ -166,7 +166,7 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     request,
                     session: 1,
                     privacy_generation: 1,
-                    text: crate::say::quoted_turn(line),
+                    text: crate::say::agent_turn(line),
                     look: false,
                     quoted: true,
                     news: false,

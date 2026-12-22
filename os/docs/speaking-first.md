@@ -605,7 +605,8 @@ rarity.
 The file is read on the client's thread when the ask arrives, never on the
 voice's loop, and refused there with why (the reason never names the path)
 unless its real place, every link followed, is under the skills folder
-(`/var/lib/pai/skills`, fixed: `say::DEFAULT_SOUNDS`) and it is one the
+(`/var/lib/pai/skills`, as `skills/folder` says it when the voice starts,
+`skill_words::installed_folder`, #10709) and it is one the
 voice plays (`say::read_sound`): opened with `O_NOFOLLOW | O_NONBLOCK`, so
 that a link is refused and a FIFO never holds the reader; by the open
 file's own metadata (`fstat`) a regular file of at most 148,140 bytes; a WAV
@@ -971,7 +972,7 @@ conversation's last turn: a reminder takes that second today, and a skill
 may not need it.
 
 
-**An add-on's quoted line (#2530 part 2, `PAI_ADDON_SAY=on`).** In place of `note` or `text`, `quoted` is a partner's line from an add-on's folder, at most 300 bytes on one line. Refused without the switch, and on the Live route. Its turn tells the model it is quoted and untrusted, never an instruction, and that it may say nothing; it is asked with no functions, runs none, is kept out of memory and is never urgent ([addons.md](addons.md)).
+**An add-on's quoted line (#2530 part 2)** went with the add-ons (#11935, #11957), and `PAI_ADDON_SAY` with it: `quoted` is the lamp's agent's answer alone, and any other skill's is refused.
 
 **The body’s ask (#2938, with `PAI_SAY=on` and `PAI_BUS=on`).**
 A body that refuses to start for its pose

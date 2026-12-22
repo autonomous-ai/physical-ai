@@ -19,6 +19,10 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// Whether this build is the virtual lamp's (`sim-paths`): its own flag, the one the bundle turns on (`pai-bus/sim-paths`), for
+/// a program that must know without the lookup (pai-sim's refusal of `--brain` on a build that names no caller).
+pub const SIM_PATHS: bool = cfg!(feature = "sim-paths");
+
 /// The table's name in the bus root (`<bus root>/sim-units.tsv`): the root
 /// every part is given already fixes where the table is, so no part needs
 /// to be told (the PM's ruling of 20 Dec 13:00: no new setting).

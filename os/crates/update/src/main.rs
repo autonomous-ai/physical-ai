@@ -1800,6 +1800,18 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         if reversing() {
             return reenter();
         }
+        // The product skills a round placed or put back, said on the bus's
+        // `skills/folder` (#10709) for pai-skills and the voice; and the
+        // folder as it is when the bus keeps nothing for it yet (the first
+        // round after the lamp starts), or keeps another.
+        if config.apply {
+            use pai_update::product_skills::{FOLDER, say_folder};
+            if let Err(error) = pai_bus::Bus::new(&bus_root)
+                .and_then(|bus| say_folder(&bus, FOLDER, &config.on(FOLDER), "update"))
+            {
+                say(&format!("skills/folder not said: {error}"));
+            }
+        }
         // Hermes's gateway switched off: taken out before OpenClaw's step may
         // start OpenClaw's, so the two never run together (one agent gateway
         // at a time, crate::gateway_keeper).

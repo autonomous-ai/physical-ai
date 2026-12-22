@@ -133,7 +133,7 @@ pub struct Places {
 impl Places {
     /// The product's.
     pub fn product() -> Self {
-        let installed = PathBuf::from(crate::skill_words::INSTALLED);
+        let installed = crate::skill_words::installed_folder();
         Self {
             pushed: made_skill::pushed_folder(&installed),
             installed,

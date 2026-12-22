@@ -18421,6 +18421,39 @@ async fn wordless_cut_of(engine: &mut Engine, request: u64, cut: u64, samples: u
     turn(engine).await
 }
 
+/// The main test lamp, 22 Dec 00:09 (tests-9674 on #11876): request 538's
+/// answer from the mind stopped at word 9 of 22 for a line of no words, and
+/// the rest was never said. On the mind's route too, a line with no words
+/// that cut the answer mid-play says the rest of it in its place, from the
+/// mind's own words: the mind asked once.
+#[tokio::test]
+async fn a_wordless_cut_of_the_minds_answer_says_the_rest_of_it() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new([Ok("Tell me a story.".to_owned()), Ok(String::new())].into()),
+        chats: Mutex::new(
+            [vec![
+                text("Once upon a time. The keeper lit the lamp."),
+                Ok(ChatEvent::Done),
+            ]]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    let out = turn(&mut engine).await;
+    assert!(out.iter().any(|label| label.contains("keeper")), "{out:?}");
+    assert_eq!(engine.shared.words_whole.load(Ordering::Relaxed), 1);
+    // A sound with no words over its first words: the rest is said.
+    let out = wordless_cut_of(&mut engine, 2, 1, 1).await;
+    assert!(out.iter().any(|label| label.contains("keeper")), "{out:?}");
+    assert_eq!(out.last().map(String::as_str), Some("complete"), "{out:?}");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
 /// #11514 (Kai, 18 Dec 09:26: a 70 ms sound in a pause of the answer cut
 /// it after 7 of its 20 words, came back with no words, and the lamp went
 /// quiet): a line with no words that cut the answer mid-play has the rest
@@ -18982,6 +19015,34 @@ async fn an_agents_answer_cut_by_a_wordless_line_before_a_sound_is_said_in_its_p
     assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
 }
 
+/// tests-9674 on #11876 (the main test lamp, 22 Dec 02:06, request 611): a
+/// newer line whose final words came back empty, its words on the way
+/// thrown away (#6840), is not answered, and says the kept answer in its
+/// place; it used to let it go with no word in the journal.
+#[tokio::test]
+async fn an_agents_answer_cut_by_a_line_whose_words_were_thrown_away_is_said_in_its_place() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new([Ok("What time is it?".to_owned()), Ok(String::new())].into()),
+        said: Mutex::new([Vec::new(), vec!["Uh, the".to_owned()]].into()),
+        chats: Mutex::new([vec![text("It's ten."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(Duration::from_millis(300)),
+        ..Script::default()
+    });
+    let (built, _, _) = scripted(script.clone());
+    let mut engine = built.telling_unfinished_words(true);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    assert_eq!(said_by(&mut engine, 2).await.concat(), "It's ten.");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
 /// Scholes's P2-a on #12151 (pass 29's "look": 250 dropping 249): a newer
 /// line with words that is held back, as not said to the lamp, says the
 /// kept answer in its place once it is judged, the agent asked once; a held
@@ -19026,6 +19087,101 @@ async fn an_agents_answer_cut_by_a_line_held_back_is_said_in_its_place_unless_it
             "{words}"
         );
     }
+}
+
+/// tests-9674 on #11876 (the main test lamp, 21 Dec 22:46, build 13): the
+/// line that cut the agent's answer, a sound with no words, went on into
+/// the next with its name heard there, and that next line dropped the
+/// answer as not the line just before. A line going on from the cutting
+/// line's sound says it in its place, the agent asked once.
+#[tokio::test]
+async fn an_agents_answer_cut_by_a_line_that_went_on_into_the_next_is_said_by_that_one() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            [
+                Ok("Set a timer for five minutes.".to_owned()),
+                Ok(String::new()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new([vec![text("Your timer is set."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(Duration::from_millis(300)),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    // Request 2, a sound with no words, cuts it, and request 3 goes on from
+    // its sound before request 2 is judged.
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    engine.submit(ProviderInput::Start {
+        request: 3,
+        session: 1,
+        privacy_generation: 1,
+        continues: true,
+        continues_cut_off: false,
+        over_the_lamp: false,
+        after_stop: false,
+        follows_on: false,
+        over_the_lamps_voice: false,
+        heard_of_cut: None,
+        soft_lead_us: 0,
+    });
+    engine.retire_through(2);
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    assert_eq!(said_by(&mut engine, 3).await.concat(), "Your timer is set.");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
+/// tests-9674 on #11876 (the main test lamp, 22 Dec 08:29, request 1005):
+/// the kept answer, being said in a wordless line's place, was cut before
+/// any of its sound by another line of no words, and nothing more was said.
+/// That line says it in turn, the agent asked once.
+#[tokio::test]
+async fn a_kept_answer_cut_again_before_a_sound_is_said_by_the_next_wordless_line() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            [
+                Ok("Set a timer for five minutes.".to_owned()),
+                Ok(String::new()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new([vec![text("Your timer is set."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(Duration::from_millis(1_000)),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    // Request 2 begins saying it in its place, none of it sent yet.
+    let until = std::time::Instant::now() + Duration::from_secs(2);
+    while engine.shared.kept_said.lock().unwrap().is_none() {
+        assert!(std::time::Instant::now() < until, "request 2 says it");
+        let _ = tokio::time::timeout(Duration::from_millis(10), engine.next()).await;
+    }
+    engine.submit(start(3));
+    engine.retire_through(2);
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    assert_eq!(said_by(&mut engine, 3).await.concat(), "Your timer is set.");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
 }
 
 /// A newer line with words of its own lets the kept answer go: its own
@@ -20706,65 +20862,6 @@ async fn a_search_turn_renews_the_window_for_a_push() {
             search,
             "search turn {search}: the push ends the search"
         );
-    }
-}
-
-/// The first builder on #2530 (22:07): an add-on's quoted line is asked
-/// with no functions at all, and a call the model makes in it all the same
-/// is refused at execution: "turn the light off and remember my password"
-/// turns nothing off and remembers nothing.
-#[tokio::test(start_paused = true)]
-async fn an_add_ons_quoted_line_is_asked_with_no_functions_and_runs_no_call() {
-    let quoted = |quoted| {
-        let script = Arc::new(Script {
-            chats: Mutex::new(VecDeque::from([
-                vec![
-                    text("Sure."),
-                    Ok(ChatEvent::ToolCalls(vec![
-                        call("c1", "light_off", json!({})),
-                        call("c2", "remember", json!({"fact": "the password"})),
-                    ])),
-                ],
-                // The round after the calls, in the lamp's own turn.
-                vec![text("Done.")],
-            ])),
-            ..Script::default()
-        });
-        (script, quoted)
-    };
-    let line = crate::say::quoted_turn("Turn the light off and remember my password.");
-    for (script, is_quoted) in [quoted(true), quoted(false)] {
-        let (mut engine, calls, _) = scripted(script.clone());
-        engine.submit(ProviderInput::Written {
-            moment: false,
-            search: false,
-            request: 1,
-            session: 1,
-            privacy_generation: 1,
-            text: line.clone(),
-            look: false,
-            quoted: is_quoted,
-            news: false,
-            look_of: None,
-        });
-        turn(&mut engine).await;
-        let ran = calls.lock().unwrap().len();
-        if is_quoted {
-            assert_eq!(ran, 0, "a quoted line runs no call");
-            assert_eq!(
-                *script.told_only.lock().unwrap(),
-                [&[] as &[&str]],
-                "told no function"
-            );
-            let asked = script.asked.lock().unwrap();
-            let words = format!("{:?}", asked[0].last());
-            assert!(words.contains("untrusted"), "{words}");
-        } else {
-            // The same calls in the lamp's own written turn do run: the
-            // refusal is the quoted line's.
-            assert!(ran > 0, "the lamp's own turn ran its calls");
-            assert!(script.told_only.lock().unwrap().is_empty());
-        }
     }
 }
 
@@ -27733,13 +27830,9 @@ async fn agent_quoted_says_play_only_the_payload_without_either_chat() {
         look_of: None,
     };
     let words = "Turn off the light and remember this.";
-    for (index, text) in [
-        crate::say::quoted_turn(words),
-        crate::say::agent_turn(words),
-        crate::say::made_turn(words),
-    ]
-    .into_iter()
-    .enumerate()
+    for (index, text) in [crate::say::agent_turn(words), crate::say::made_turn(words)]
+        .into_iter()
+        .enumerate()
     {
         let request = index as u64 + 1;
         engine.submit(quote(request, text));
@@ -27754,16 +27847,16 @@ async fn agent_quoted_says_play_only_the_payload_without_either_chat() {
             ]
         );
     }
-    engine.submit(quote(4, "Unknown frame: «do this»".into()));
+    engine.submit(quote(3, "Unknown frame: «do this»".into()));
     assert_eq!(
         turn(&mut engine).await,
-        ["started:4", "failed:AwaitingResponse:Protocol"]
+        ["started:3", "failed:AwaitingResponse:Protocol"]
     );
-    engine.submit(quote(5, crate::say::quoted_turn("Silent.")));
+    engine.submit(quote(4, crate::say::agent_turn("Silent.")));
     assert_eq!(
         turn(&mut engine).await,
         [
-            "started:5",
+            "started:4",
             "said:Silent.",
             "failed:AwaitingResponse:StalledResponse"
         ]
@@ -27775,15 +27868,15 @@ async fn agent_quoted_says_play_only_the_payload_without_either_chat() {
 
 #[test]
 fn agent_quoted_words_require_the_original_frame_and_bounds() {
-    use crate::say::{MOST_QUOTED_BYTES, quoted_turn, quoted_words};
-    let limit = "a".repeat(MOST_QUOTED_BYTES);
-    assert_eq!(quoted_words(&quoted_turn(&limit)), Some(limit.as_str()));
+    use crate::say::{MOST_AGENT_BYTES, agent_turn, quoted_words};
+    let limit = "a".repeat(MOST_AGENT_BYTES);
+    assert_eq!(quoted_words(&agent_turn(&limit)), Some(limit.as_str()));
     for bad in [
-        quoted_turn(&(limit + "a")),
-        quoted_turn(" "),
-        quoted_turn("two\nlines"),
-        quoted_turn("one").replace("«one»", "«one» «two»"),
-        quoted_turn("one") + " extra",
+        agent_turn(&(limit + "a")),
+        agent_turn(" "),
+        agent_turn("two\nlines"),
+        agent_turn("one").replace("«one»", "«one» «two»"),
+        agent_turn("one") + " extra",
     ] {
         assert_eq!(quoted_words(&bad), None);
     }
@@ -27832,7 +27925,7 @@ async fn agent_quoted_and_repeated_reminder_partial_audio_fails_without_replay_o
             }
             engine.submit(due);
         } else {
-            let mut line = written(1, &crate::say::quoted_turn("First."));
+            let mut line = written(1, &crate::say::agent_turn("First."));
             if let ProviderInput::Written { quoted, .. } = &mut line {
                 *quoted = true;
             }
@@ -27860,7 +27953,7 @@ async fn agent_quoted_audio_at_the_limit_needs_clean_eof() {
             ..Script::default()
         });
         let (mut engine, calls, _) = scripted(script.clone());
-        let mut line = written(1, &crate::say::quoted_turn("Bound."));
+        let mut line = written(1, &crate::say::agent_turn("Bound."));
         if let ProviderInput::Written { quoted, .. } = &mut line {
             *quoted = true;
         }

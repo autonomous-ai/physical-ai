@@ -1893,7 +1893,8 @@ The declarations are
 The body checks each datagram's kernel credentials against both the systemd
 unit and its user. Gaze accepts pai-eyes and pai-skills as `pai`.
 Mood accepts pai-voice as `root` and pai-skills as `pai`. Control sends
-moves or gestures on the socket, outside these target streams.
+moves or gestures on the socket, outside these target streams; pai-skills sends
+its own on `body/request` on a lamp ("Who may ask: `senders`" below).
 While Connect SDK is on (the default after setup), the bridge (pai-bridge.service as `pai`)
 can publish both, using the same type and lifetime even on the first send.
 A claimed source alone grants nothing. An unknown sender or unavailable
@@ -2532,6 +2533,30 @@ on the lamp and a let-go in the same step wait for at most 48 judged requests: u
 topic requests and 500 datagrams one step's intake took under 1.1 ms
 (25 steps in five runs, one x86 build server; the five printed lines are in
 #11519, taken from #10939), not on a lamp (the step is 20 ms); the lamp's own figure, the first ask after a body restart (p95 at most 26.6 ms, 98 or more of 100), is still owed and is not measured yet.
+
+**Who sends on `body/request`.** pai-skills does, as its first publisher
+(#10709, C8): a skill's gesture, its move sent whole and its mood held (said
+again every second) go there as events, the mood socket's JSON byte for byte,
+wherever the body can name it as `pai-skills.service` as `pai`, the same one
+check (`pai_skills::named_on_bus`) that sends its look on `body/gaze_command`.
+The topic's name, its type (`pai_msgs/BodyRequest`, an event, declared by
+`pai_msgs::body_command::request`) and the body's subscriber name on it
+(`pai_body`) are `pai_msgs::body_command::REQUESTS_TOPIC`, `REQUESTS_TYPE` and
+`REQUESTS_READER`, read by both ends: pai-skills publishes it declared, and
+pai-body subscribes expecting that type
+(`Bus::subscribe_typed_passing_callers`). Only that subscriber counts as the body: a tap, a recording or the
+bridge on the topic does not. When the body is not on the topic (a body that
+could not open the bus reads the socket alone), the same JSON goes to the mood
+socket; when it is on it and its queue did not take the request, the run says
+"the body was not reached (the body did not take body/request (dropped 1))".
+Off Linux, or not in that unit (the simulator, the virtual lamp, a Mac), the
+JSON goes to the mood socket, as before. The journal says the route at start
+(`pai-skills: a skill's moods, gestures and moves go on …`). Tests
+`a_body_request_reaches_only_the_bodys_own_subscriber` and
+`a_gesture_and_a_mood_hold_take_the_bus_route_and_fall_back_to_the_socket`.
+In one step the body reads the socket before the topic, and of two gestures
+read in one step the newer is kept at the same priority (`kept_of`), so a
+skill's gesture on the topic wins over one on the socket in the same step.
 
 `--accept-own-user on` (the virtual lamp) lets in the user the body runs as with
 no unit; on a laptop, which names no sender, an unnamed datagram is then that

@@ -36,7 +36,8 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag. `pai-body` takes it for its
-/// `robot/outcome` alone: its door, claims, pose and joints stay on the host's clock. `pai-memory` (with `--full`) takes it for
+/// `robot/outcome` alone: its door, claims, pose and joints stay on the host's clock. So does `pai-light`: every claim on a light
+/// stays on the host's. `pai-memory` (with `--full`) takes it for
 /// its watcher and `memory/ahead`: its store, its services and `memory/forgot` stay on the host's clock.
 pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
@@ -47,6 +48,7 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-mind",
     "pai-choice",
     "pai-body",
+    "pai-light",
     "pai-memory",
 ];
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
@@ -705,6 +707,7 @@ mod tests {
             ("pai-mind", include_str!("../../mind/src/main.rs")),
             ("pai-choice", include_str!("../../choice/src/main.rs")),
             ("pai-body", include_str!("../../body/src/bin/pai-body.rs")),
+            ("pai-light", include_str!("../../light/src/main.rs")),
             ("pai-memory", include_str!("../../memory/src/main.rs")),
         ];
         // In any order: each part's change adds its own line to both.

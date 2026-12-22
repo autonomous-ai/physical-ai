@@ -5,7 +5,7 @@
 //! until SIGTERM or SIGINT, and then says that it stops on purpose.
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
-use pai_light::{Asks, SOURCE};
+use pai_light::{Asks, SOURCE, SceneClock};
 use pai_msgs::{Diagnostic, Level};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -15,22 +15,27 @@ use std::time::Duration;
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "light";
-const USAGE: &str = "usage: pai-light [--bus-root ABSOLUTE_DIR]\n\
-  --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)";
+const USAGE: &str = "usage: pai-light [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+  --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
+  --clock-file  with --boot-id: the virtual lamp's scene clock, which robot/outcome\n\
+                alone follows; every claim on a light stays on the host's";
 /// It looks at least this often with nothing asked: a value the bus only
 /// keeps wakes nobody.
 const LOOK_AT_LEAST: Duration = Duration::from_millis(250);
 /// How often pai-light says how it is on `diagnostics`.
 const DIAGNOSTIC_US: u64 = 1_000_000;
 
-fn run(root: PathBuf) -> std::io::Result<()> {
+fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
     let bus = Bus::new(root)?;
     // The clock every claim on a light is on, the virtual lamp's scenes too.
     let boot = kernel_boot_id().ok_or_else(|| std::io::Error::other("this host names no boot"))?;
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
-    let mut asks = Asks::on(&bus, boot)?;
+    let mut asks = match &scene {
+        Some(scene) => Asks::on_scene(&bus, boot, scene)?,
+        None => Asks::on(&bus, boot)?,
+    };
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), SOURCE)?;
     eprintln!("pai-light: started, light/show said on change and once a second");
@@ -79,10 +84,13 @@ fn main() -> ExitCode {
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
+    let (mut clock_file, mut boot) = (None, None);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
+            ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
+            ("--boot-id", Some(value)) => boot = Some(value),
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
@@ -93,7 +101,15 @@ fn main() -> ExitCode {
         eprintln!("pai-light: --bus-root must be absolute\n{USAGE}");
         return ExitCode::from(2);
     }
-    match run(root) {
+    let scene = match (clock_file, boot) {
+        (None, None) => Ok(None),
+        (Some(file), Some(boot)) => SceneClock::new(&file, &boot).map(Some),
+        _ => {
+            eprintln!("pai-light: --clock-file and --boot-id go together\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match scene.and_then(|scene| run(root, scene)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-light: stopped: {error}");

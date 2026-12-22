@@ -68,8 +68,8 @@ pub mod watch;
 /// its unit can name it: the one check that gates every such ask, so they
 /// move together. It gates the actions part's calls (`actions/call`,
 /// [`actions::Actions`]: a run's light and level steps, a skill's
-/// reminders, its output caps) and the body's look (`body/gaze_command`),
-/// and, once #12124 lands, `body/request`. Those parts take them only from a
+/// reminders, its output caps), the body's look (`body/gaze_command`) and
+/// its requests (`body/request`). Those parts take them only from a
 /// sender the kernel names as `pai_body::targets::SKILLS`
 /// (`pai-skills.service` as `pai`), which the kernel names only on Linux
 /// and in that system service. The simulator, the virtual lamp and a Mac
@@ -92,6 +92,7 @@ pub fn named_on_bus() -> bool {
 
 /// Whether the body plays `name` on its mood socket: one of the clips in its
 /// own table (`pai_body::clips::ALL`), but `idle`, which is the body's own.
+/// On a lamp the gesture is asked on `body/request` instead (#10709).
 pub fn gesture_known(name: &str) -> bool {
     name != "idle" && pai_body::clips::named(name).is_some()
 }
@@ -101,8 +102,9 @@ pub fn clip_us(name: &str) -> Option<u64> {
     pai_body::clips::named(name).map(pai_body::clips::Clip::duration_us)
 }
 
-/// With `PAI_BODY_REQUESTS=on`, each gesture and move a skill sends on the
-/// body's mood socket says who asks (#940).
+/// With `PAI_BODY_REQUESTS=on`, each gesture and move a skill sends on
+/// `body/request` on a lamp (else the body's mood socket, #10709) says who
+/// asks (#940).
 pub const BODY_REQUESTS_ENVIRONMENT: &str = "PAI_BODY_REQUESTS";
 
 /// `PAI_ADDONS`: no longer read by `pai-skills`. Add-ons don't run on any
@@ -253,7 +255,8 @@ fn breaks(topic: &str, value: &Value, before: Option<&Value>) -> bool {
 /// bus publisher. Clock triggers still pass the usual conditions and gate.
 pub const LOCAL_CLOCK_TOPIC: &str = "clock/local";
 
-/// A gesture's or a move's datagram for the body's mood socket. With
+/// A gesture's or a move's JSON for the body, on `body/request` on a lamp,
+/// else its mood socket (#10709). With
 /// `skill`, it says who asks, `skill:<name>` at `skill` priority, as a body
 /// with `--arbitration on` weighs it (#940); with its switch off, a body
 /// with #1239 ignores the two fields (except a `skill:` source on one of the
@@ -313,7 +316,8 @@ pub(crate) fn words(text: &str) -> Vec<String> {
 }
 /// The most values a tool's choice may have.
 const MOST_CHOICES: usize = 16;
-/// The pose a skill may hold on the body's mood socket (#1011): `reading`
+/// The pose a skill may hold on the body, on `body/request` on a lamp, else
+/// its mood socket (#10709; #1011): `reading`
 /// looks down at the desk and leans forward while it is said again, at
 /// least every 1.5 s. The voice's own moods are not a skill's.
 pub const MOODS: [&str; 1] = ["reading"];
@@ -788,7 +792,8 @@ pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
 /// Linux, where no kernel names a caller, or in the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets), where its parts run
 /// under no unit: the one rule for who else may ask pai-skills' private
-/// services (`skills/run`, `skills/brief`, `skills/state`, `skills/catalog`).
+/// services (`skills/run`, `skills/brief`, `skills/state`, `skills/catalog`,
+/// `skills/call`).
 pub fn with_own_user(mut callers: Vec<pai_bus::Writer>) -> Vec<pai_bus::Writer> {
     if cfg!(not(target_os = "linux"))
         || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
@@ -3650,13 +3655,14 @@ pub enum Call {
     Gaze {
         face: Option<(f32, f32, f32)>,
     },
-    /// A gesture by name, to the body's mood socket.
+    /// A gesture by name, to the body: on `body/request` on a lamp, else its
+    /// mood socket (#10709).
     Gesture(String),
     /// A move of the skill's own (`moves/NAME.json`), checked as the body
-    /// checks it, sent whole to the body's mood socket and played there as
-    /// a gesture.
+    /// checks it, sent whole to the body (as a gesture is) and played there
+    /// as a gesture.
     Move(pai_body::moves::Move),
-    /// A pose held on the body's mood socket for `lasting_us`, said again
+    /// A pose held on the body (as a gesture is) for `lasting_us`, said again
     /// every second; the body comes back when it is no longer said. With
     /// `toward`, the reading pose's base is turned toward that place in the
     /// camera's picture (#1679).
@@ -13355,13 +13361,10 @@ struct Line {
     payload_b64: Option<String>,
 }
 
-/// Whether a file or folder is hidden: its name begins with a dot. A folder
-/// copied from a Mac carries `._NAME` AppleDouble files beside each file,
-/// binary and named like it (lamp-4ace, 2026-10-16); they are not the
-/// skill's.
+/// Whether a file or folder is hidden ([`pai_msgs::hidden`]: its name
+/// begins with a dot), the one rule `skills/folder`'s fingerprint keeps too.
 pub fn hidden(path: &Path) -> bool {
-    path.file_name()
-        .is_some_and(|name| name.to_string_lossy().starts_with('.'))
+    pai_msgs::hidden(path)
 }
 
 /// Every message in the `.jsonl` files of `dir`, in the order of their

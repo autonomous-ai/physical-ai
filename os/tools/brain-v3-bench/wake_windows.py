@@ -7,17 +7,27 @@ aloud. Each window is labelled from the call's outcome."
 
 On the lamp, as root, with wake_side.py beside it:
 
-    python3 -I wake_windows.py --out DIR [--hours H] [--segment-s 60]
+    python3 -I wake_windows.py --out DIR [--hours H] [--segment-s 60] [--min-free-mb 2048]
 
 records `mic2/audio` in short segments into DIR/.segments (`pai-bus record`), and once the journal is
 past a segment, reads pai-name's and pai-voice's rows for it (wake_side.events: times, scores and
 classes only, never words). For each hearing at the bar (`heard`) or near it (`near`), from PRE_S
 before it began to POST_S after, it writes DIR/w-<began_ms>.wav (16 kHz mono 16-bit) and a row in
 DIR/windows.tsv. Then that segment is deleted, keeping only its last PRE_S in memory for the next one's
-first window. So at most three minutes of the room's sound (three one-minute segments, and the one
-just begun) are ever on the disk. Only the windows stay. On any stop (the hours
-done, an error, Ctrl-C or SIGTERM) the recorders are stopped and DIR/.segments is removed; one left by a
-run that was killed outright is removed when the next starts.
+first window.
+
+The room's sound is kept whole as well (the PM's 09:06 on #12238, 22 Dec: the product owner's rule is
+to keep all the data, with privacy in a later pass). It gives the wake gate the office hours its false
+wakes a day are measured on. Each segment's span goes into DIR/part-<first_ms>.wav, a part of up to
+PART_S of unbroken sound, and each part closed is a row of DIR/starts.tsv:
+FILE<TAB>first_ms<TAB>last_ms<TAB>lost_ms (the lamp's clock; lost_ms is silence written for blocks that
+never came). That is what `wake_gate.py --office` reads. A part also ends where the recording broke. The
+disk's free space is read before each part. Under --min-free-mb, no part is begun, no segment is
+recorded and the run ends as it would at its hours.
+
+Every file is root's alone (0600 in a 0700 folder). On any stop (the hours done, the disk low, an
+error, Ctrl-C or SIGTERM) the recorders are stopped, the part in hand is closed and listed, and
+DIR/.segments is removed; one left by a run that was killed outright is removed when the next starts.
 
 A window's label, from the voice's lines around it:
 - `called`: a line the voice let out as a call, or found a call partway into, whose words came back
@@ -51,6 +61,7 @@ POST_S = 3.0
 LINE_AFTER_S = 20.0
 JOURNAL_LAG_S = 15.0  # a line's verdict is logged after its words come back
 OVERLAP_S = 30
+PART_S = 20 * 60
 RATE = 16_000
 # The voice's reasons for holding a line (second_provider.rs SIMPLE_HELD, SIMPLE_NO_WORDS).
 NOT_CALLED = re.compile(r"request (\d+): its answer is held back: not .*no conversation going on")
@@ -185,6 +196,69 @@ def row(w, name, lost):
             str(lost), name]
 
 
+class Parts:
+    """The room's sound kept whole: PART_S parts of unbroken sound, each listed in starts.tsv once closed."""
+
+    def __init__(self, out_dir, min_free_bytes, part_s=PART_S):
+        self.out, self.min_free, self.part_s = out_dir, min_free_bytes, part_s
+        self.index = os.path.join(out_dir, "starts.tsv")
+        try:
+            with os.fdopen(private_file(self.index), "w") as f:
+                f.write("# file\tfirst_ms\tlast_ms\tlost_ms\n")
+        except FileExistsError:
+            pass
+        self.raw = self.wav = None
+        self.low = False
+
+    def add(self, found, from_ms, to_ms):
+        """Keep [from_ms, to_ms)'s sound, trimmed to the blocks there are. False once the disk is low."""
+        if self.wav is None:
+            free = shutil.disk_usage(self.out).free
+            if free < self.min_free:
+                if not self.low:
+                    print("wake_windows: %d MB free, under %d: no more parts" % (free >> 20, self.min_free >> 20),
+                          file=sys.stderr)
+                self.low = True
+                return False
+        if not found:
+            self.close()
+            return True
+        first = min(at - len(samples) // 2 * 1000.0 / RATE for at, _, samples in found)
+        lo, hi = max(from_ms, first), min(to_ms, max(at for at, _, _ in found))
+        if hi <= lo:
+            self.close()
+            return True
+        if self.wav is not None and lo != self.last:
+            self.close()  # the recording broke: a part is unbroken sound
+        if self.wav is None:
+            name = "part-%d.wav" % lo
+            try:
+                fd = private_file(os.path.join(self.out, name))
+            except FileExistsError:
+                return True
+            self.raw = os.fdopen(fd, "wb")
+            self.wav = wave.open(self.raw, "wb")
+            self.wav.setnchannels(1)
+            self.wav.setsampwidth(2)
+            self.wav.setframerate(RATE)
+            self.name, self.first, self.lost = name, lo, 0
+        data, lost = cut(found, lo, hi)
+        self.wav.writeframes(data)
+        self.last, self.lost = hi, self.lost + lost
+        if self.last - self.first >= self.part_s * 1000:
+            self.close()
+        return True
+
+    def close(self):
+        if self.wav is None:
+            return
+        self.wav.close()
+        self.raw.close()
+        self.wav = self.raw = None
+        with open(self.index, "a") as f:
+            f.write("%s\t%d\t%d\t%d\n" % (self.name, int(self.first), int(self.last), self.lost))
+
+
 def journal(from_ms, to_ms):
     """pai-name's and pai-voice's journal rows from from_ms to to_ms, as journalctl -o json lines."""
     return subprocess.run(["journalctl", "-u", side.NAME, "-u", side.VOICE, "--since", "@%d" % (from_ms // 1000),
@@ -239,6 +313,7 @@ def main(argv=None):
     p.add_argument("--hours", type=float, default=8.0)
     p.add_argument("--segment-s", type=int, default=60)
     p.add_argument("--pai-bus", default="pai-bus")
+    p.add_argument("--min-free-mb", type=int, default=2048, help="no part is begun with less free than this")
     args = p.parse_args(argv)
     os.umask(0o077)
     out = out_dir(args.out)
@@ -253,6 +328,7 @@ def main(argv=None):
             f.write("\t".join(HEAD) + "\n")
     except FileExistsError:
         pass
+    parts = Parts(out, args.min_free_mb << 20)
     until = time.time() + args.hours * 3600
     pending = []  # [(dir, started_ms, recorder)], oldest first
     tail = []  # the last PRE_S of the segment cut last: the pre-roll of a hearing early in the next
@@ -285,6 +361,8 @@ def main(argv=None):
                 found = merged(tail, *[blocks(path) for path in paths if path and os.path.exists(path)])
                 raw = journal(from_ms - LINE_AFTER_S * 1000, to_ms + (LINE_AFTER_S + JOURNAL_LAG_S) * 1000)
                 rows = take(out, raw, found, from_ms, to_ms)
+                if not parts.add(found, from_ms, to_ms):
+                    until = min(until, time.time())  # the disk is low: record no more, and end as at the hours
                 with open(index, "a") as f:
                     f.writelines("\t".join(r) + "\n" for r in rows)
                 done_to_ms = to_ms
@@ -293,6 +371,7 @@ def main(argv=None):
     finally:
         signal.signal(signal.SIGTERM, before)
         stop(pending)
+        parts.close()
         shutil.rmtree(seg_dir, ignore_errors=True)
     return 0
 
