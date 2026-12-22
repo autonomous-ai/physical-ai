@@ -127,17 +127,6 @@ pub struct Gate {
     /// A person's kept rule holds the lamp's own ideas (`memory/rules`):
     /// every act of a step.
     pub rule_holds_own: bool,
-    /// A person's kept rule holds the hello: a step's greeting talk.
-    pub rule_holds_hello: bool,
-}
-
-/// Whether a talk is a greeting, which a kept rule against the hello holds:
-/// what the stream asks begins with greeting it ("greet him", "say hello").
-fn greeting(what: &str) -> bool {
-    let what = what.trim().to_ascii_lowercase();
-    ["greet", "hello", "welcome", "say hi", "say hello", "wave"]
-        .iter()
-        .any(|start| what.starts_with(start))
 }
 
 /// The output an act takes, if it takes one of the three.
@@ -234,9 +223,7 @@ impl Steps {
                 taken.push(passed("world_holds"));
                 continue;
             }
-            if gate.rule_holds_own
-                || (kind == "talk" && gate.rule_holds_hello && greeting(&action.what))
-            {
+            if gate.rule_holds_own {
                 taken.push(passed("kept_rule"));
                 continue;
             }
@@ -559,7 +546,7 @@ mod tests {
 
     /// The world view's holds and a person's kept rules hold a step's acts
     /// as they hold the lamp's own impulses: "keep your ideas to yourself"
-    /// holds every kind, and a rule against the hello holds a greeting.
+    /// holds every kind.
     #[test]
     fn the_worlds_holds_and_the_kept_rules_hold_a_step() {
         let acts = json!([
@@ -582,20 +569,6 @@ mod tests {
                 ("talk", "kept_rule"),
                 ("skill", "kept_rule")
             ]
-        );
-        let no_hello = Gate {
-            rule_holds_hello: true,
-            ..open()
-        };
-        let taken = Steps::new().step(&step("k2", acts.clone()), &no_hello, &no, 0);
-        assert_eq!(passed(&taken), vec![("talk", "kept_rule")]);
-        let other = step(
-            "k3",
-            json!([{"kind": "talk", "what": "tell him the package came"}]),
-        );
-        assert_eq!(
-            asked(&Steps::new().step(&other, &no_hello, &no, 0)).len(),
-            1
         );
         let speak_held = Gate {
             world_holds: vec!["speak".into()],

@@ -65,8 +65,8 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   - a talk also waits while `gate/senses` is shut;
   - `world/state`'s `hold[]` holds its scope;
   - a person's kept rule against the lamp's own ideas (`memory/rules`) holds
-    every act, and one against the hello holds a greeting talk (one whose
-    `what` begins "greet", "hello", "welcome", "say hi" or "wave").
+    every act. No word list reads the stream's text: what a step's talk is
+    for is the stream's to judge, with the rules in its opening.
 - A step the stream says again asks nothing twice, and at most six actions a
   step are taken. Each one passed over is a journal line with its short code
   (`busy`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
