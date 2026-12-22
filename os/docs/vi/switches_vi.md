@@ -430,8 +430,9 @@ lời nhắc và định nghĩa công cụ (các tham số ngày và khoảng ng
   `PAI_MEMORY_HITS_TOLD`, và chốt chặn người hỏi không xác định của #4196
   giữ nguyên chỉ với công tắc đó.
 - `PAI_MEMORY_LOOKUP_FOCUS`: bỏ các quy tắc theo từ của nó. Lần tìm dòng đã
-  kể không còn bỏ từ gọi, từ nhắc lại hay từ chỉ thời gian khỏi câu nghe
-  được, không cụm thời gian nào («yesterday», «last night», «last week»)
+  kể không còn bỏ từ nhắc lại hay từ chỉ thời gian khỏi câu nghe được (lần
+  tìm fused của chính người hỏi dùng câu của câu hỏi nghĩa, sau lời gọi
+  lamp, #10672), không cụm thời gian nào («yesterday», «last night», «last week»)
   thành khoảng ngày của lần tìm, và câu hỏi về hôm nay không còn tìm thêm
   «tomorrow» hay đọc «tomorrow» nói hôm trước thành tối nay. Những gì sản
   phẩm đã chạy cùng nó vẫn giữ, không cần công tắc: `alias` ở mọi lần recall
