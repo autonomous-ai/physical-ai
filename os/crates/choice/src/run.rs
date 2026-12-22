@@ -359,6 +359,13 @@ pub fn run_on(
                         scopes: scopes.clone(),
                         why: None,
                     }),
+                // The world view's holds and the people's kept rules, as the
+                // impulse path reads them (`decide`).
+                world_holds: (choice.opening().holds.iter())
+                    .map(|(scope, _)| scope.clone())
+                    .collect(),
+                rule_holds_own: choice.opening().rule_holds_own,
+                rule_holds_hello: choice.opening().rule_holds_hello,
             };
             let for_lamp = |line: &str| lines.iter().any(|(id, open)| id == line && *open);
             for taken in steps.step(&step, &gate, &for_lamp, now) {
@@ -904,6 +911,7 @@ mod step_writers {
                 scopes: vec![],
                 why: None,
             }),
+            ..crate::steps::Gate::default()
         };
         assert_eq!(steps.step(&read, &gate, &|_| false, 0).len(), 1);
         let _ = std::fs::remove_dir_all(&root);

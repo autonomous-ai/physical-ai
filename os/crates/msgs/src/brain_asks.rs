@@ -230,14 +230,15 @@ pub struct MindTalk {
 }
 
 impl MindTalk {
-    /// The most characters of `what`.
-    pub const WHAT_MOST: usize = 300;
+    /// The most bytes of `what`: a step's own bound on an action's text
+    /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk a step may ask
+    /// is one the mind takes.
+    pub const WHAT_MOST: usize = crate::ThoughtStep::TEXT_MOST;
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("talk", &self.id)?;
-        let chars = self.what.trim().chars().count();
-        if chars == 0 || chars > Self::WHAT_MOST {
-            return invalid(format!("talk: what is 1 to {} characters", Self::WHAT_MOST));
+        if self.what.trim().is_empty() || self.what.len() > Self::WHAT_MOST {
+            return invalid(format!("talk: what is 1 to {} bytes", Self::WHAT_MOST));
         }
         if let Some(line) = &self.answers {
             check_id("answers", line)?;
