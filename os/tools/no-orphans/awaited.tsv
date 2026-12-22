@@ -17,6 +17,9 @@ thought/step	reader	pai-choice, the step's actions carried out (Quiet 2, piece 3
 >>||||||| 850567d51f
 thought/step	publisher	pai-thought (Core Loop-140c, the Dec 22 build's piece 2); pai-memory reads its notes (piece 13, #12380)
 ||||||| merged common ancestors
-=======
-thought/step	publisher	pai-thought (Core Loop-140c, Dec 22 piece 2, #11876 c7959402467)
->>>>>>> refs/remotes/rh/12382
+||||||| merged common ancestors
+<<thought/step	reader	pai-choice, the step's actions carried out (Quiet 2, piece 3 of #11876 c7959402467)
+||||||||| 850567d51f
+==thought/step	publisher	pai-thought (Core Loop-140c, the Dec 22 build's piece 2); pai-memory reads its notes (piece 13, #12380)
+>>=======
+>>>>>>> refs/remotes/rh/12386
