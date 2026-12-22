@@ -2962,8 +2962,17 @@ pub mod body_command {
     pub const MAX_AGE_MS: u64 = 250;
     pub const GAZE_TOPIC: &str = "body/gaze_command";
     pub const MOOD_TOPIC: &str = "body/mood_command";
+    /// The mood socket's requests (a mood, a gesture, a move sent whole) as
+    /// events on the bus, each judged by the sender the kernel names
+    /// (`docs/body.md`, "Who may ask"): [`REQUESTS_TYPE`], the socket's JSON.
+    pub const REQUESTS_TOPIC: &str = "body/request";
+    /// pai-body's subscriber name on [`REQUESTS_TOPIC`]: a sender counts
+    /// only this one as the body (a tap, a recording or the bridge is none).
+    pub const REQUESTS_READER: &str = "pai_body";
     pub const GAZE_TYPE: &str = "pai_msgs/BodyGazeCommand";
     pub const MOOD_TYPE: &str = "pai_msgs/BodyMoodCommand";
+    /// [`REQUESTS_TOPIC`]'s type: the mood socket's JSON, byte for byte.
+    pub const REQUESTS_TYPE: &str = "pai_msgs/BodyRequest";
 
     pub fn gaze() -> Declaration {
         Declaration::new(GAZE_TYPE, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
@@ -2971,6 +2980,11 @@ pub mod body_command {
 
     pub fn mood() -> Declaration {
         Declaration::new(MOOD_TYPE, 1, Kind::Latest).lasting(Duration::from_millis(MAX_AGE_MS))
+    }
+
+    /// Each request an event, never kept: a kept one would name no sender.
+    pub fn request() -> Declaration {
+        Declaration::new(REQUESTS_TYPE, 1, Kind::Event)
     }
 }
 
@@ -2981,6 +2995,7 @@ pub fn body_topics() -> Vec<(&'static str, Declaration)> {
         (BodyGesture::TOPIC, BodyGesture::declaration()),
         (body_command::GAZE_TOPIC, body_command::gaze()),
         (body_command::MOOD_TOPIC, body_command::mood()),
+        (body_command::REQUESTS_TOPIC, body_command::request()),
         (StandAsked::TOPIC, StandAsked::declaration()),
         (BodyLimits::TOPIC, BodyLimits::declaration()),
     ]

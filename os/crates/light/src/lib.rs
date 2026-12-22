@@ -10,8 +10,10 @@
 //! the voice, beside the mute light's look, in a folder only root reads.
 pub mod asks;
 pub mod requests;
+pub mod scene;
 
 pub use asks::Asks;
+pub use scene::SceneClock;
 
 /// The name it publishes and subscribes under.
 pub const SOURCE: &str = "light";

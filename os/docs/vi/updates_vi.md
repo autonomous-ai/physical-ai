@@ -245,6 +245,17 @@ khoản của bước cài đặt. Phép thử chỉ áp dụng đúng ba thay �
 (`CHANGED`). Khi quay về 21233, đèn khôi phục tệp của bản đó, tệp này lại
 cần tài khoản.
 
+`pai-skills-manage@.service` báo thư mục kỹ năng trên topic `skills/folder`
+của bus sau mỗi yêu cầu (#10709, docs/skills.md, "The skills folder on the
+bus"). Phần đầu tệp nêu thêm bus trong các đường dẫn được ghi,
+`ReadWritePaths` thêm `-/run/pai-bus` kèm chú thích, và tệp có thêm
+`SupplementaryGroups=pai` kèm chú thích, để thư mục topic do helper tạo giữ
+bit set-group-ID của bus và giá trị được giữ vẫn đọc được với `pai-skills`.
+Phép thử chỉ áp dụng đúng ba thay đổi này (`CHANGED`). Khi quay về 21233,
+đèn khôi phục tệp và helper của bản đó, helper này không báo gì trên bus, và
+`pai-skills` của bản đó nhìn vào thư mục mỗi 2 giây như trước; giá trị
+`skills/folder` còn giữ từ bản mới hơn không được ai đọc.
+
 Tập lệnh namespace của Codex và Claude Code cùng wrapper của OpenClaw đọc
 token forwarder riêng của engine mình, `engine-token-<engine>`, trước
 `hermes-token` (#10758 phần 2, docs/cloud.md). Phép thử chỉ thêm đúng lần
@@ -1564,6 +1575,21 @@ một tác vụ nhưng không chạy tác vụ. Sau khi chuyển về, bài ki�
 chiếu mã băm của từng tệp và mở từng kho hai lần bằng mã đã phát hành.
 Bài này đổi tên thư mục cục bộ. Bài kiểm tra trên máy ảo cùng kiến trúc
 kiểm tra nhật ký cập nhật và việc khởi động các dịch vụ.
+
+## Kỹ năng sản phẩm được báo trên bus (#10709)
+
+Sau mỗi lượt cập nhật có thực hiện (`serve`, `once`), lamp-update báo thư mục
+kỹ năng như hiện có trên topic được giữ `skills/folder` của bus
+(`product_skills::say_folder`: đường dẫn và dấu vân tay, không bao giờ là các
+tệp), chỉ khi bus chưa giữ đúng giá trị đó: những gì lượt cập nhật đặt vào
+hoặc trả lại, và sau khi khởi động, thư mục như hiện có, vì bus không giữ gì
+qua lần khởi động lại máy. pai-skills đọc lại thư mục khi nó thay đổi, và
+giọng nói lấy thư mục từ topic này ([skills_vi.md](skills_vi.md), "Thư mục kỹ
+năng trên bus"). Phần ghi giữa một lần chuyển bản dựng được báo khi lượt kết
+thúc; pai-skills khởi động lại thì đọc cả thư mục. `lamp-update install`
+không báo gì: nó ghi lên một thư mục gốc khi các dịch vụ đã dừng, thường là
+của một ảnh đĩa. Bản đầy đủ ở [updates.md](../updates.md), "The product's
+skills".
 
 ## Nhật ký hệ thống (#7254)
 

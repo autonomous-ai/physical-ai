@@ -13489,12 +13489,7 @@ fn conversation_with_gate_inner(
         let (overdue_whole, overdue_short, overdue_pause, overdue_there, overdue_answered) =
             match task_news.as_mut().filter(|news| news.has_waiting()) {
                 Some(news) => {
-                    // A still-working beat: once the talk is over (10 s), so
-                    // it comes while the speakers still count as there
-                    // (lamp-ee17, 28 Nov).
-                    let quiet = if news.beat_first() {
-                        crate::task_news::talk_over(clock, last_turn_us, last_speech_us)
-                    } else {
+                    let quiet = {
                         crate::task_news::quiet_for_news(
                             news.sign_in_waits() || news_at_pause,
                             clock,
@@ -13603,14 +13598,7 @@ fn conversation_with_gate_inner(
                 // The sign-in's news put first before anything is asked of
                 // what is first.
                 let at_pause = news.sign_in_first() || news_at_pause || overdue_whole;
-                if news.beat_first() {
-                    // A still-working beat: never over anyone, never at a
-                    // pause, but once the talk is over (10 s, nobody heard
-                    // and no turn), so it comes while the speakers still
-                    // count as there (15 s); with no face in view, a 15 s
-                    // quiet never met them there (lamp-ee17, 28 Nov).
-                    crate::task_news::talk_over(clock, last_turn_us, last_speech_us)
-                } else {
+                {
                     crate::task_news::quiet_for_news(
                         at_pause,
                         clock,
@@ -15151,8 +15139,7 @@ fn reminder_waits(held: &Option<(String, u64)>, offered: Option<&crate::reminder
         .is_some_and(|((key, _), offer)| *key == reminder_key(offer))
 }
 
-/// [`for_skill`] for the news first in line. Progress is the Policy's to
-/// time already, and is told as it was. News waits for its skill from when
+/// [`for_skill`] for the news first in line. News waits for its skill from when
 /// the voice had it ([`hold_from`]).
 fn news_for_skill(
     news: &mut crate::task_news::TaskNews,
@@ -15160,9 +15147,9 @@ fn news_for_skill(
     by_skill: bool,
     held: &mut Option<(String, u64)>,
 ) -> Option<Option<crate::say::Ticket>> {
-    let (key, progress, task) = news
+    let (key, task) = news
         .waiting()
-        .map(|front| (front.key.clone(), front.progress.is_some(), front.task()))?;
+        .map(|front| (front.key.clone(), front.task()))?;
     let now_us = monotonic_us();
     let found_us = news.found_at(&key).map(|found| {
         now_us.saturating_sub(u64::try_from(found.elapsed().as_micros()).unwrap_or(u64::MAX))
@@ -15171,7 +15158,7 @@ fn news_for_skill(
     for_skill(
         says,
         crate::say::Source::Tasks,
-        by_skill && !progress,
+        by_skill,
         &key,
         task,
         held,

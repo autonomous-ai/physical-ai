@@ -14,10 +14,15 @@ struct Program(Child);
 
 impl Program {
     fn start(root: &std::path::Path) -> Self {
+        Self::start_with(root, &[])
+    }
+
+    fn start_with(root: &std::path::Path, more: &[&std::ffi::OsStr]) -> Self {
         Self(
             Command::new(env!("CARGO_BIN_EXE_pai-light"))
                 .arg("--bus-root")
                 .arg(root)
+                .args(more)
                 .stderr(Stdio::null())
                 .spawn()
                 .unwrap(),
@@ -198,4 +203,72 @@ fn an_ask_ends_with_one_outcome_that_says_how_it_went() {
         (Went::Dropped, Some("stopped"))
     );
     assert!(outcomes.recv(Duration::ZERO).unwrap().is_none(), "one each");
+}
+
+/// On a scene's clock only the outcome is the scene's: its time, stamped as
+/// its boot's (`one-clock`). The claim is still the host's: it holds and
+/// lapses there, and how long the ask took is measured there.
+#[test]
+fn on_a_scene_the_outcome_is_the_scenes_and_the_claim_the_hosts() {
+    let root = tempfile::Builder::new()
+        .prefix("ls-")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus_root = root.path().join("b");
+    std::fs::create_dir(&bus_root).unwrap();
+    let file = root.path().join("scene-clock");
+    let flags = [
+        "--clock-file".as_ref(),
+        file.as_os_str(),
+        "--boot-id".as_ref(),
+    ];
+    // Not a clock, or one flag alone: refused at start.
+    std::fs::write(&file, "soon").unwrap();
+    let refused = |more: &[&std::ffi::OsStr]| {
+        let status = Program::start_with(&bus_root, more).0.wait().unwrap();
+        assert!(!status.success());
+        status.code()
+    };
+    assert_eq!(
+        refused(&[&flags[..], &["pai-sim-scene".as_ref()]].concat()),
+        Some(1)
+    );
+    assert_eq!(refused(&flags[..2]), Some(2));
+
+    std::fs::write(&file, "5000000 1000").unwrap();
+    let bus = Bus::new(&bus_root).unwrap();
+    let mut asks = bus
+        .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+        .unwrap();
+    // Read on the scene's clock: to the host's, its stamps are another boot's.
+    let scene = pai_light::SceneClock::new(&file, "pai-sim-scene").unwrap();
+    let mut outcomes = scene
+        .bus(Bus::new(&bus_root).unwrap())
+        .subscribe(RobotOutcome::TOPIC, "test")
+        .unwrap();
+    let _program = Program::start_with(
+        &bus_root,
+        &[&flags[..], &["pai-sim-scene".as_ref()]].concat(),
+    );
+    shown(&bus, |_| true);
+    let mut glow = request("skill:glow", Priority::Skill, "red", 700_000);
+    glow.id = Some("glow.1".into());
+    asks.publish_json(1, &glow).unwrap();
+    let show = shown(&bus, |show| colour(show) == Some("red"));
+    let taken = show.taken_at_us.unwrap();
+    assert!(taken <= monotonic_us() && taken + 700_000 >= glow.claim.until_us - 200_000);
+    // The scene moves on while the light holds.
+    std::fs::write(&file, "9000000 5000").unwrap();
+    let message = outcomes
+        .recv(Duration::from_secs(5))
+        .unwrap()
+        .expect("an outcome");
+    assert_eq!(
+        (message.header.clock.as_deref(), message.header.at_us),
+        (Some("pai-sim-scene"), 9_000_000)
+    );
+    assert!(monotonic_us() >= glow.claim.until_us, "before its lapse");
+    let went: RobotOutcome = message.parse().unwrap();
+    assert_eq!((went.ask.as_str(), went.at_us), ("glow.1", 9_000_000));
+    assert!((500..5_000).contains(&went.took_ms), "{}", went.took_ms);
 }

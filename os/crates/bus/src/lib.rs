@@ -329,6 +329,19 @@ impl Bus {
         Subscriber::bind_callers(self, topic, name, None, None, None, true)
     }
 
+    /// As [`Self::subscribe_passing_callers`], expecting messages of
+    /// `type_name` as [`Self::subscribe_typed`] does: a topic declared as
+    /// another type is refused, and a message naming another type is passed
+    /// over and counted.
+    pub fn subscribe_typed_passing_callers(
+        &self,
+        topic: &str,
+        name: &str,
+        type_name: &str,
+    ) -> io::Result<Subscriber> {
+        Subscriber::bind_callers(self, topic, name, Some(type_name), None, None, true)
+    }
+
     /// Subscribe to `topic` expecting messages of `type_name`. It fails,
     /// with nothing created, if the topic is declared to carry another
     /// type. A topic that nobody has declared yet is subscribed to: its

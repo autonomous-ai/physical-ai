@@ -499,7 +499,7 @@ time.sleep(float(sys.argv[sys.argv.index("--seconds") + 1]))
 class WindowsRun(unittest.TestCase):
     """main() with a stand-in pai-bus that records nothing and a journal with nothing in it."""
 
-    def run_main(self, out, take=None):
+    def run_main(self, out, take=None, hours_s=2.5):
         self.procs = procs = []
         real_popen = win.subprocess.Popen
 
@@ -515,7 +515,7 @@ class WindowsRun(unittest.TestCase):
         try:
             with mock.patch.object(win.subprocess, "Popen", popen), mock.patch.object(win, "journal", lambda a, b: []), \
                     mock.patch.object(win, "take", take or (lambda *a: [])):
-                win.main(["--out", out, "--hours", str(2.5 / 3600), "--segment-s", "1", "--pai-bus", bus])
+                win.main(["--out", out, "--hours", str(hours_s / 3600), "--segment-s", "1", "--pai-bus", bus])
         finally:
             win.LINE_AFTER_S, win.JOURNAL_LAG_S, win.OVERLAP_S = saved
             self.stopped = all(p.poll() is not None for p in procs)
@@ -542,12 +542,26 @@ class WindowsRun(unittest.TestCase):
             os.makedirs(os.path.join(out, ".segments", "s000003"))
             self.run_main(out)
             self.assertTrue(self.procs and self.stopped)
-            self.assertEqual(sorted(os.listdir(out)), ["windows.tsv"])
+            self.assertEqual(sorted(os.listdir(out)), ["starts.tsv", "windows.tsv"])  # no sound came: no part
             self.assertEqual(os.stat(out).st_mode & 0o777, 0o700)
-            self.assertEqual(os.stat(os.path.join(out, "windows.tsv")).st_mode & 0o777, 0o600)
+            for f in ("starts.tsv", "windows.tsv"):
+                self.assertEqual(os.stat(os.path.join(out, f)).st_mode & 0o777, 0o600)
             os.chmod(out, 0o770)
             with self.assertRaises(SystemExit):
                 win.main(["--out", out, "--hours", "0"])
+
+    def test_a_low_disk_ends_the_run_early_and_cleanly(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out")
+            low = mock.Mock(return_value=mock.Mock(free=10 << 20))
+            with mock.patch.object(win.shutil, "disk_usage", low), \
+                    contextlib.redirect_stderr(io.StringIO()) as said:
+                self.run_main(out, hours_s=6.5)
+            self.assertTrue(self.procs and self.stopped)
+            # 6.5 s of 1 s segments is 7; the first cut, once two have ended, stops the rest.
+            self.assertLessEqual(len(self.procs), 4)
+            self.assertIn("10 MB free, under 2048", said.getvalue())
+            self.assertEqual(sorted(os.listdir(out)), ["starts.tsv", "windows.tsv"])
 
     def test_a_window_already_there_is_kept_and_not_listed_twice(self):
         s = 1000
@@ -557,6 +571,44 @@ class WindowsRun(unittest.TestCase):
             self.assertEqual(len(win.take(d, rows, found, T0, T0 + 6 * s)), 1)
             self.assertEqual(os.stat(os.path.join(d, "w-%d.wav" % (T0 + 2 * s))).st_mode & 0o777, 0o600)
             self.assertEqual(win.take(d, rows, found, T0, T0 + 6 * s), [])
+
+
+class Parts(unittest.TestCase):
+    """The room's sound kept whole, for the wake gate's office hours (the PM's 09:06 on #12238)."""
+
+    def test_spans_become_unbroken_parts_listed_as_the_gate_reads_them(self):
+        def span(a_s, b_s, value=7):  # 10 ms blocks stamped at their end, from a_s to b_s seconds after T0
+            return [(T0 + k * 10.0, k, value.to_bytes(2, "little", signed=True) * 160)
+                    for k in range(int(a_s * 100) + 1, int(b_s * 100) + 1)]
+        with tempfile.TemporaryDirectory() as d:
+            parts = win.Parts(d, 0, part_s=2)
+            # Spans of 1 s: two make a part. Then the recording breaks from 3 s to 4 s, and the last span
+            # asked for runs past the sound there is.
+            for a, b, found in ((0, 1, span(0, 1)), (1, 2, span(0.5, 2)), (2, 3, span(1.5, 3)),
+                                (4, 5, span(4, 5)), (5, 7, span(5, 6))):
+                self.assertTrue(parts.add(found, T0 + a * 1000, T0 + b * 1000))
+            parts.close()
+            with open(os.path.join(d, "starts.tsv")) as f:
+                listed = [line.split("\t") for line in f.read().splitlines()]
+            self.assertEqual(listed[0][0], "# file")
+            self.assertEqual([r[:3] for r in listed[1:]],
+                             [["part-%d.wav" % T0, str(T0), str(T0 + 2000)],
+                              ["part-%d.wav" % (T0 + 2000), str(T0 + 2000), str(T0 + 3000)],
+                              ["part-%d.wav" % (T0 + 4000), str(T0 + 4000), str(T0 + 6000)]])
+            self.assertEqual({r[3] for r in listed[1:]}, {"0"})
+            for name, seconds in (("part-%d.wav" % T0, 2), ("part-%d.wav" % (T0 + 4000), 2)):
+                with wave.open(os.path.join(d, name)) as f:
+                    self.assertEqual((f.getnframes(), f.getframerate()), (seconds * 16_000, 16_000))
+                self.assertEqual(os.stat(os.path.join(d, name)).st_mode & 0o777, 0o600)
+            # The gate reads them as office sound: the first and last frame of each part.
+            self.assertEqual(gate.office_spans(d)["part-%d.wav" % (T0 + 4000)], (T0 + 4000, T0 + 6000))
+
+    def test_no_part_is_begun_on_a_low_disk(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()):
+            parts = win.Parts(d, 1 << 60)
+            self.assertFalse(parts.add([(T0 + 10.0, 1, b"\x00\x00" * 160)], T0, T0 + 10))
+            parts.close()
+            self.assertEqual(os.listdir(d), ["starts.tsv"])
 
 
 inputs = load("wake_inputs", "wake_inputs.py")
@@ -646,6 +698,11 @@ class Inputs(unittest.TestCase):
             with open(os.path.join(remote, "w-%d.wav" % T0), "wb") as f:
                 f.write(b"RIFF")
             open(os.path.join(remote, "segment.jsonl"), "w").close()
+            # The room's sound kept whole comes over with the windows, for the gate's office hours.
+            with open(os.path.join(remote, "part-%d.wav" % T0), "wb") as f:
+                f.write(b"PART")
+            with open(os.path.join(remote, "starts.tsv"), "w") as f:
+                f.write("# file\tfirst_ms\tlast_ms\tlost_ms\npart-%d.wav\t%d\t%d\t0\n" % (T0, T0, T0 + 1_200_000))
             for name, body in (("ssh", '#!/bin/sh\nPATH="%s:$PATH" exec sh -c "$1"\n' % bin_),
                                ("sudo", '#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n')):
                 with open(os.path.join(bin_, name), "w") as f:
@@ -658,9 +715,10 @@ class Inputs(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 inputs.main(["--lamp-ssh", ssh, "--remote-dir", remote, "--live", live, "--dest", dest])
             self.assertEqual(sorted(os.listdir(dest)), sorted(["negatives.tsv", "positives.tsv", "unsure.tsv", "windows.tsv",
-                                                               "w-%d.wav" % T0]))
+                                                               "w-%d.wav" % T0, "part-%d.wav" % T0, "starts.tsv"]))
             with open(os.path.join(dest, "w-%d.wav" % T0), "rb") as f:
                 self.assertEqual(f.read(), b"RIFF")
+            self.assertEqual(gate.office_spans(dest), {"part-%d.wav" % T0: (T0, T0 + 1_200_000)})
             with self.assertRaises(SystemExit):
                 inputs.main(["--lamp-ssh", ssh, "--remote-dir", os.path.join(d, "missing"), "--live", live, "--dest", dest])
 
@@ -693,7 +751,7 @@ class Inputs(unittest.TestCase):
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w") as tar:
             for name, data in (("windows.tsv", b"x"), ("w-1.wav", b"y"), ("../w-2.wav", b"z"), ("other.txt", b"q"),
-                               ("sub/w-3.wav", b"r")):
+                               ("sub/w-3.wav", b"r"), ("part-5.wav", b"p"), ("starts.tsv", b"s"), ("../part-6.wav", b"t")):
                 info = tarfile.TarInfo(name)
                 info.size = len(data)
                 tar.addfile(info, io.BytesIO(data))
@@ -702,7 +760,7 @@ class Inputs(unittest.TestCase):
             tar.addfile(link)
         with tempfile.TemporaryDirectory() as d:
             inputs.unpack(buf.getvalue(), d)
-            self.assertEqual(sorted(os.listdir(d)), ["w-1.wav", "windows.tsv"])
+            self.assertEqual(sorted(os.listdir(d)), ["part-5.wav", "starts.tsv", "w-1.wav", "windows.tsv"])
 
 
 gate = load("wake_gate", "wake_gate.py")

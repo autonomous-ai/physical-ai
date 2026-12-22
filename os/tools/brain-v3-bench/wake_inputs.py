@@ -6,7 +6,8 @@ each joined to the live test's lines, and sorted into the lists Hear 2 trains fr
     wake_inputs.py --live LIVE_OUT [--live ...] (--windows DIR | --lamp-ssh SSH --remote-dir DIR)
                    (--dest WAKE_DATA_DIR | --dry-run)
 
---windows: a folder wake_windows.py wrote (windows.tsv and w-*.wav), already on this machine.
+--windows: a folder wake_windows.py wrote (windows.tsv and w-*.wav, and the room's sound kept whole:
+  starts.tsv and part-*.wav, the wake gate's office hours), already on this machine. All of them are copied.
 --lamp-ssh, --remote-dir: the same folder on the lamp. SSH is a command that runs its last argument there
   (as the live test's --ssh). It's read with `sudo -n`: windows.tsv alone for --dry-run, else a tar of the
   folder, unpacked straight into --dest.
@@ -41,6 +42,7 @@ import sys
 import tarfile
 import io
 import shlex
+import shutil
 
 PASS_S = 15 * 60
 LEAD_MS = 1000  # a played line's call can begin a little before the play's start is stamped
@@ -152,19 +154,23 @@ def write_lists(dest, sorted_windows):
                     f.write("\t".join(str(w[k]) for k in HEAD) + "\n")
 
 
+def kept(name):
+    """The files the recorder keeps: the windows and their list, and the room's parts and theirs."""
+    return name in ("windows.tsv", "starts.tsv") or (name.endswith(".wav") and name.startswith(("w-", "part-")))
+
+
 def unpack(data, dest):
-    """A tar of the lamp's folder into dest, read as a stream (bytes, or a file such as a pipe): only
-    windows.tsv and w-*.wav files, never a link or a path."""
+    """A tar of the lamp's folder into dest, read as a stream (bytes, or a file such as a pipe): only the
+    recorder's own files (kept()), never a link or a path."""
     stream = io.BytesIO(data) if isinstance(data, bytes) else data
     with tarfile.open(fileobj=stream, mode="r|*") as tar:
         for m in tar:
             name = os.path.basename(m.name)
-            if not m.isfile() or m.name not in (name, "./" + name) or not (name == "windows.tsv" or
-                                                                     (name.startswith("w-") and name.endswith(".wav"))):
+            if not m.isfile() or m.name not in (name, "./" + name) or not kept(name):
                 continue
             fd = os.open(os.path.join(dest, name), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
             with os.fdopen(fd, "wb") as f:
-                f.write(tar.extractfile(m).read())
+                shutil.copyfileobj(tar.extractfile(m), f)
 
 
 def main(argv=None):
@@ -190,17 +196,17 @@ def main(argv=None):
         text = open(os.path.join(args.windows, "windows.tsv")).read()
         if dest:
             for name in os.listdir(args.windows):
-                if name == "windows.tsv" or (name.startswith("w-") and name.endswith(".wav")):
+                if kept(name):
                     with open(os.path.join(args.windows, name), "rb") as a:
                         fd = os.open(os.path.join(dest, name), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
                         with os.fdopen(fd, "wb") as b:
-                            b.write(a.read())
+                            shutil.copyfileobj(a, b)
     elif args.dry_run:
         text = subprocess.run([args.lamp_ssh, "sudo -n cat %s" % shlex.quote(args.remote_dir + "/windows.tsv")],
                               capture_output=True, text=True, check=True, timeout=120).stdout
     else:
         # Streamed, so the night's windows are never all in memory (Reviewers 1 and 4 on #12246).
-        inner = "cd %s && tar -cf - windows.tsv $(ls | grep '^w-.*\\.wav$')" % shlex.quote(args.remote_dir)
+        inner = "cd %s && tar -cf - windows.tsv $(ls | grep -E '^(w|part)-.*\\.wav$|^starts\\.tsv$')" % shlex.quote(args.remote_dir)
         proc = subprocess.Popen([args.lamp_ssh, "sudo -n sh -c %s" % shlex.quote(inner)], stdout=subprocess.PIPE)
         try:
             unpack(proc.stdout, dest)

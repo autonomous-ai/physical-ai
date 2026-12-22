@@ -225,8 +225,8 @@ Its test, `wake-test.py`, uses made-up journal rows. It checks:
 - a run reading on from the last read, and `--no-read`;
 - the verdict at each boundary and its bounds;
 - the real calls: a line's start kept, each call's class at the bar, near or missed, a call well into a line at its own hearing and listed once, a request number used again after a restart, and a played call and a pass's call;
-- the recording day's windows: a recording's blocks cut at their own times with a gap as silence, overlapping segments' blocks taken once, each hearing's window and its label (`called`, `not_called`, `no_words`, `no_line`), a window written with its row and not written twice, and a run stopped part way stopping its recorders and leaving no segments;
-- candidate 3's inputs: bench windows told apart by request and by play time, a request used again after a restart, a second try, the lists written only to a private folder, a dry run writing nothing, and only window files taken from the lamp's tar;
+- the recording day's windows: a recording's blocks cut at their own times with a gap as silence, overlapping segments' blocks taken once, each hearing's window and its label (`called`, `not_called`, `no_words`, `no_line`), a window written with its row and not written twice, and a run stopped part way stopping its recorders and leaving no segments; the room's sound kept as unbroken parts listed as the gate reads them, a gap ending a part, and a low disk beginning no part and ending the run early;
+- candidate 3's inputs: bench windows told apart by request and by play time, a request used again after a restart, a second try, the lists written only to a private folder, a dry run writing nothing, and only the recorder's files (windows and parts) taken from the lamp's tar;
 - the wake gate: two models through a stand-in `pai-name` on all three sets, the same file name in two sets, a call heard by its highest score, the verdict's three states, a bar not measured, and a table from output already run;
 - that no words come back.
 
@@ -248,12 +248,18 @@ Each call is `bar`, `near` or `missed`, from its best hearing between 0.5 s befo
 
 The PM's 17:12 on #12233 (21 Dec): real calls become candidate 3's positives through a recording day on the main test lamp, narrowly. Only the few seconds around each name event, heard or near, are kept, on the lamp's own machine in the wake data folder. Nothing is uploaded, posted or played aloud, and each window is labelled from what came of it. On the lamp, as root, with `wake_side.py` beside it:
 
-    python3 -I wake_windows.py --out WAKE_DATA_DIR --hours 8
+    python3 -I wake_windows.py --out WAKE_DATA_DIR --hours 8 [--min-free-mb 2048]
 
 - **How it records:** `mic2/audio` in one-minute segments (`pai-bus record`), each running 30 s into the next, so no sound falls between them. A segment is cut once the next one has ended and the journal has logged its lines' verdicts.
 - **What it keeps:** for each `pai-name` hearing at the bar or near it, the sound from 1.5 s before it began to 3 s after, as `w-<began_ms>.wav` (16 kHz mono). Each window also gets a row in `windows.tsv`: its span, label, the hearing's kind and score, the voice's request, every hearing inside it, and the milliseconds the bus lost in it.
-- **What it deletes:** each segment as soon as it's cut, keeping its last 1.5 s in memory for the next one's first window. So at most three minutes of the room's sound are ever on the disk (three segments, and the one just begun), and only the windows stay.
-- **On any stop** (the hours done, an error, Ctrl-C or `SIGTERM`), it stops its recorders and removes `.segments`. A `.segments` left by a run killed outright is removed when the next run starts, and it says so.
+- **The room's sound, kept whole** (the PM's 09:06 on #12238, 22 Dec: the product owner's rule is to keep all the data, with privacy in a later pass):
+  - each segment's span goes into `part-<first_ms>.wav`, up to 20 minutes of unbroken sound;
+  - each closed part is a row of `starts.tsv`: the file, its first and last frame (the lamp's clock) and the milliseconds the bus lost in it;
+  - a part also ends where the recording broke;
+  - these are the office hours `wake_gate.py --office` measures false wakes on. 16 kHz mono is about 115 MB an hour.
+- **The disk:** its free space is read before each part. Under `--min-free-mb` (2048), no part is begun and no segment recorded, and the run ends as at its hours.
+- **What it deletes:** each segment as soon as it's cut, keeping its last 1.5 s in memory for the next one's first window. The sound stays in the parts.
+- **On any stop** (the hours done, the disk low, an error, Ctrl-C or `SIGTERM`), it stops its recorders, closes and lists the part in hand, and removes `.segments`. A `.segments` left by a run killed outright is removed when the next run starts, and it says so. A part open when a run was killed outright isn't listed, so the gate never reads it.
 
 The label comes from the voice's lines up to 20 s after the hearing began:
 - `called`: a line let out as a call, or a call found partway into a line;
@@ -269,7 +275,7 @@ The PM's 19:04 on #12233 (21 Dec): this step brings the recording day's windows 
 
     wake_inputs.py --lamp-ssh SSH --remote-dir /var/lib/pai-wake-windows --live LIVE_OUT --live-tz +07:00 --dest WAKE_DATA_DIR
 
-- **The copy:** the lamp's folder comes over as a tar read with `sudo -n`. Only `windows.tsv` and `w-*.wav` are unpacked, at 0600. `--dest` is made 0700 and is refused when it's another user's or writable by others.
+- **The copy:** the lamp's folder comes over as a tar read with `sudo -n`. Only the recorder's own files are unpacked, at 0600: `windows.tsv` and `w-*.wav`, and the room's parts, `starts.tsv` and `part-*.wav`. So `--dest` is also the folder `wake_gate.py --office` reads. `--dest` is made 0700 and is refused when it's another user's or writable by others.
 - **`--dry-run`:** reads `windows.tsv` alone and prints the counts. It copies and writes nothing.
 - **`--windows DIR`:** reads a folder already on this machine instead.
 
