@@ -96,6 +96,12 @@ fn push(record: &mut Record, action: Action) -> Result<(), Refused> {
     Ok(())
 }
 
+/// No action: empty, `none` or `nothing`, the word the nine lines use for "nothing to say".
+fn empty(text: &str) -> bool {
+    let text = text.trim().trim_end_matches('.');
+    text.is_empty() || text.eq_ignore_ascii_case("none") || text.eq_ignore_ascii_case("nothing")
+}
+
 /// Reads a step's record from the model's whole answer.
 pub fn parse(text: &str) -> Result<Record, Refused> {
     let mut record = Record::default();
@@ -108,7 +114,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
         if in_actions {
             match action(line)? {
                 Some(action) => push(&mut record, action)?,
-                None if line.trim().eq_ignore_ascii_case("none") => {}
+                None if empty(line) => {}
                 None => return Err(Refused("a line under actions that is no action")),
             }
             continue;
@@ -129,8 +135,8 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             "actions" => {
                 in_actions = true;
                 any = true;
-                // `actions: none`, or one action, on the same line.
-                if !rest.is_empty() && !rest.eq_ignore_ascii_case("none") {
+                // `actions: none` (or `nothing`), or one action, on the same line.
+                if !empty(rest) {
                     match action(rest)? {
                         Some(action) => push(&mut record, action)?,
                         None => return Err(Refused("a line under actions that is no action")),

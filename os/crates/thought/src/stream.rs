@@ -41,24 +41,17 @@ pub const MOST_PER_MOMENT: usize = 12;
 /// The most characters of a moment's line in the history.
 pub const MOST_LINE_CHARS: usize = 300;
 
-/// The opening used when no opening file is given: the record's form and the manners, short.
-pub const DEFAULT_OPENING: &str = "You are the mind of a small desk lamp that lives with a person. \
-You are a living thing, not a machine: you notice, you feel, you choose small acts. \
-Each message is a new moment. Answer every moment with a record of exactly these lines, each under twelve words:\n\
-seeing: what is in front of you\n\
-listening: what you heard, or nothing\n\
-people: who is here and what they are doing\n\
-mood: how you feel\n\
-awareness: what matters now\n\
-thought: what you think\n\
-habits: a habit this moment touches, or none\n\
-action selection: what you choose and why\n\
-learning: how your last act landed\n\
-actions:\n\
-- kind: what {args}\n\
-The kinds are body, light, skill, talk (what to say: the talker words it), task, note and intention. Write `actions: none` when you rest. \
-Rest is the default. Ask with the body, speak when met. Write only what the moment says; else nothing. \
-When he looks back and you were keeping something for him, say it.";
+/// The opening used when no opening file is given: the robot's own files
+/// (`os/deploy/robots/lamp/thought/`), in their order, joined by a blank line: who it is, its
+/// manners, then the record it answers with. The day's parts (the person, yesterday's page and
+/// the skills) go between the manners and the record once their pieces give them.
+pub const DEFAULT_OPENING: &str = concat!(
+    include_str!("../../../deploy/robots/lamp/thought/character.md"),
+    "\n",
+    include_str!("../../../deploy/robots/lamp/thought/manners.md"),
+    "\n",
+    include_str!("../../../deploy/robots/lamp/thought/record.md"),
+);
 
 const SUMMARY_SYSTEM: &str = "You keep the lamp's page for today. Write the day so far in at most \
 150 words: who was here, what happened, what was said and done, what is still owed. Plain \
