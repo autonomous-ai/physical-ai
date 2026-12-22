@@ -322,7 +322,7 @@ Item 22 on #11876: after each switch, twelve played scenes on the main test lamp
   - a follow-up with no name, played at once after that answer, inside the 20 s window;
   - a line with no name, played 5 s after that window closes: heard, not answered;
   - a look;
-  - a light change;
+  - a light change that can happen: the check reads `light/state` first, and when the light is already orange (the warmest) it asks "a little cooler" instead of "warmer" (Mood (Dec 22), #12464). After every scene it asks the light back as it was, outside any scene's window and not judged;
   - the posture;
   - a sum;
   - "stop": a long story, then "Stop." 3 s into its speech, timed from this Mac by `voice/state`. The story stops within 2 s. After a quiet, one short line of up to 2.5 s may follow, as the lamp does today (the PM's 02:34 on #11876); its length is kept as `reply_ms`. A line run straight on from the cut can't be told from an answer that never stopped by `voice/state` alone, so it counts against the 2 s;
@@ -374,7 +374,7 @@ Item 3 of the PM's 03:05 on #11876: the stream on the main test lamp after each 
     python3 -I os/tools/brain-v3-bench/live_watch.py run --lamp lamp-XXXX --until 09:30 --out watch-out
     python3 -I os/tools/brain-v3-bench/live_watch.py post watch-out/watch-<stamp>.json
 
-- **Read:** each window runs `watch_side.py` on the lamp as root, with the code sent on stdin and nothing written on the lamp. It taps `thought/step`, `robot/outcome` and `mood/state` with `pai-bus tap` for the window, then reads `pai-thought`'s journal for the same time.
+- **Read:** each window runs `watch_side.py` on the lamp as root, with the code sent on stdin and nothing written on the lamp. It taps `thought/step`, `robot/outcome` and `mood/state` with `pai-bus tap` for the window, and follows `pai-thought`'s journal (`journalctl -f`) through the same time as it's written. The lamp's journal is capped and can turn over in under an hour, so reading it only at the window's end could lose the window's start.
 - **The lock:** it takes none, and it plays nothing. It only reads, and joining.md says "Reads need no ask", so it never blocks a test that holds the lock.
 - **Each window's post:**
   - steps a minute by cause (`change`, `clock`), and the share of the window the lamp was asleep, by time: each `mood/state` holds until the next, since it may be said only on a change;

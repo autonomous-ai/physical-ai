@@ -498,6 +498,7 @@ impl Mind {
             told_acts: None,
             first: None,
             rounds: Vec::new(),
+            reads: None,
             started: asked,
             fresh: None,
             read_back: false,
@@ -521,6 +522,9 @@ impl Mind {
             answer.acts.len(),
             told_rounds(&answer.rounds)
         );
+        if let Some(reads) = &answer.reads {
+            eprintln!("pai-mind: reads for {}: {}", line.line, told_reads(reads));
+        }
         // Work offered in this answer waits for a yes only if the answer ended whole and said
         // something after the prepare returned, as the voice's `may_confirm` takes a heard line:
         // a read-back cut, superseded or never said asked nothing (words before the call are no
@@ -557,12 +561,15 @@ impl Mind {
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
         let (world, time, recalled, offered, aware) = tokio::join!(
-            self.world(),
-            self.time(),
-            self.recall(&line.line, &line.words),
-            self.settings(),
-            self.aware()
+            timed(self.world()),
+            timed(self.time()),
+            timed(self.recall(&line.line, &line.words)),
+            timed(self.settings()),
+            timed(self.aware())
         );
+        answer.reads = Some([world.1, time.1, recalled.1, offered.1, aware.1]);
+        let (world, time, recalled, offered, aware) =
+            (world.0, time.0, recalled.0, offered.0, aware.0);
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let settings = rules::settings(&offered);
         let reminders = settings
@@ -1182,6 +1189,8 @@ struct Answer {
     told_acts: Option<usize>,
     /// Each ask of the model, in order.
     rounds: Vec<Round>,
+    /// How long each read before the first ask of the model took, as [`READS`] names them.
+    reads: Option<[std::time::Duration; READS.len()]>,
     /// How long after the line came its first words went.
     first: Option<std::time::Duration>,
     started: std::time::Instant,
@@ -1219,6 +1228,26 @@ struct Round {
     /// Its end. Its acts are asked only now, so words said before them never make the model's
     /// time read as the acts'.
     done: Option<Duration>,
+}
+
+/// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.
+const READS: [&str; 5] = ["world", "time", "memory", "settings", "stream"];
+
+/// What `read` gave, and how long it took.
+async fn timed<T>(read: impl Future<Output = T>) -> (T, std::time::Duration) {
+    let began = std::time::Instant::now();
+    let got = read.await;
+    (got, began.elapsed())
+}
+
+/// The reads' times for the journal: "world 2 ms, time 0 ms, memory 190 ms, ...".
+fn told_reads(reads: &[std::time::Duration; READS.len()]) -> String {
+    READS
+        .iter()
+        .zip(reads)
+        .map(|(name, took)| format!("{name} {} ms", took.as_millis()))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Each ask of the model for the journal, so a slow answer says where its time went: before the
