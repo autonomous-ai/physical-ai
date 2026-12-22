@@ -40,6 +40,7 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// stays on the host's. `pai-memory` (with `--full`) takes it for
 /// its watcher and `memory/ahead`: its store, its services and `memory/forgot` stay on the host's clock. `pai-thought` takes it for
 /// its steps: it reads `world/events` and the world view on the scene's clock, so without it a scene's stream never stepped.
+/// `pai-expression` takes it for what it reads and says; its light's asks stay on the host's.
 pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
     "pai-posture",
@@ -52,6 +53,7 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-light",
     "pai-memory",
     "pai-thought",
+    "pai-expression",
 ];
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
@@ -656,11 +658,21 @@ mod tests {
                 "pai-sim-scene"
             ]
         );
-        for refusing in ["pai-expression", "pai-learn"] {
-            let mut args = words(&["--bus-root", "/b"]);
-            on_scene_clock(refusing, &mut args, Some(clock));
-            assert_eq!(args, ["--bus-root", "/b"], "{refusing} takes no clock yet");
-        }
+        let mut expression = words(&["serve"]);
+        on_scene_clock("pai-expression", &mut expression, Some(clock));
+        assert_eq!(
+            expression,
+            [
+                "serve",
+                "--clock-file",
+                "/l/scene-clock",
+                "--boot-id",
+                "pai-sim-scene"
+            ]
+        );
+        let mut learn = words(&["--bus-root", "/b"]);
+        on_scene_clock("pai-learn", &mut learn, Some(clock));
+        assert_eq!(learn, ["--bus-root", "/b"], "pai-learn takes no clock yet");
         let mut real_time = words(&["--bus-root", "/b"]);
         on_scene_clock("pai-world", &mut real_time, None);
         assert_eq!(real_time, ["--bus-root", "/b"]);
@@ -712,6 +724,10 @@ mod tests {
             ("pai-light", include_str!("../../light/src/main.rs")),
             ("pai-memory", include_str!("../../memory/src/main.rs")),
             ("pai-thought", include_str!("../../thought/src/main.rs")),
+            (
+                "pai-expression",
+                include_str!("../../expression/src/main.rs"),
+            ),
         ];
         // In any order: each part's change adds its own line to both.
         let mut checked = sources.map(|(name, _)| name);
