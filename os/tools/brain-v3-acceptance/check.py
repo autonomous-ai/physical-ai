@@ -1049,9 +1049,13 @@ def acts_reach_actors(messages, report, step, speed):
         if kind == "light":
             shown = [m for m in on(messages, "light/show") if step.at_us <= m.at_us <= step.at_us + ACT_AFTER_STEP_US
                      and light_shown(m, ident)]
+            window = [m for m in on(messages, "light/show") if step.at_us <= m.at_us <= step.at_us + ACT_AFTER_STEP_US]
+            seen = sorted({str((m.payload.get("request") or {}).get("id")) for m in window})
             report.check(bool(shown), "light-reached", f"`light/show` at n={shown[0].n} shows step {ident}'s light, "
                          f"{(shown[0].at_us - step.at_us) / 1000:.0f} ms after the step" if shown
-                         else f"no `light/show` showing step {ident}'s light within {ACT_AFTER_STEP_US // 1_000_000} s")
+                         else f"no `light/show` showing step {ident}'s light within {ACT_AFTER_STEP_US // 1_000_000} s "
+                         f"({len(window)} `light/show` in that window, showing requests {seen[:6]}; "
+                         f"{len(on(messages, 'light/show'))} in the recording)")
             ended = [m.payload.get("outcome") for m in named]
             if not named and end_us < step.at_us + LIGHT_HOLDS_US + ACT_AFTER_STEP_US:
                 report.say("WARN", "light-ended", f"the recording ends before step {ident}'s light would lapse")
