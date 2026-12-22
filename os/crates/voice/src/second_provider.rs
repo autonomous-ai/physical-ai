@@ -12840,10 +12840,12 @@ async fn spoken(
             if let Ok(mut thread) = crate::thread::THREAD.lock() {
                 thread.own_echo_held(request);
             }
+            crate::hearing::own_echo(request, None);
             (true, None)
         }
         own_echo::Echo::Stripped(kept, line) => {
             eprintln!("{line}");
+            crate::hearing::own_echo(request, Some(&kept));
             (false, Some(kept))
         }
     };

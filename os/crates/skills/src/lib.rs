@@ -188,7 +188,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// with one, so a skill triggered by it would be triggered by its own runs.
 /// `voice/level` is the nineteenth (contract 0.23): how loud the person is,
 /// drawn from their microphone, for the ring of light alone.
-pub const NEVER_READ: [&str; 19] = [
+/// `hearing/line` is the twentieth: it carries the words of every line heard
+/// in the room, said to the lamp or not, for the lamp's own thought.
+pub const NEVER_READ: [&str; 20] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -208,6 +210,7 @@ pub const NEVER_READ: [&str; 19] = [
     pai_msgs::WorldDoing::TOPIC,
     pai_msgs::RobotOutcome::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
+    pai_msgs::HearingLine::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule

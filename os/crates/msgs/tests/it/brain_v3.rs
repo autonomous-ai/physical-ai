@@ -210,10 +210,11 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
 }
 
 #[test]
-fn a_line_carries_no_words_and_says_why_exactly_when_called() {
+fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
     let read: HearingLine = contract(
         json!({"line": "line-4", "final": true, "called": {"open": true, "why": "name"},
-               "who": 1, "start_us": 2}),
+               "who": 1, "start_us": 2, "words": "good morning",
+               "sound": {"for_ms": 900, "over_room_db": 21}}),
         &["line", "final", "called", "start_us"],
     );
     assert!(read.r#final);
@@ -248,6 +249,18 @@ fn a_line_carries_no_words_and_says_why_exactly_when_called() {
                 open: false,
                 why: Some(CalledWhy::Touch),
             },
+            ..read.clone()
+        },
+        HearingLine {
+            r#final: false,
+            ..read.clone()
+        },
+        HearingLine {
+            words: Some(" ".into()),
+            ..read.clone()
+        },
+        HearingLine {
+            words: Some("a".repeat(HearingLine::WORDS_MOST + 1)),
             ..read.clone()
         },
         HearingLine {

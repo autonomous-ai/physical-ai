@@ -67,10 +67,10 @@
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    Activity, BodyLimits, Called, CalledWhy, EyesNear, Face, Faces, JointLimits, JointState,
-    MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, NameHeard, OwnVoiceEvidence,
-    RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking,
-    SpeakingFrom, SpeakingState, Speech, StoodUp,
+    Activity, BodyLimits, EyesNear, Face, Faces, JointLimits, JointState, MindHearReply,
+    MindHearRequest, MindWordsReply, MindWordsRequest, NameHeard, OwnVoiceEvidence, RoomActivity,
+    RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom,
+    SpeakingState, Speech, StoodUp,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -360,6 +360,9 @@ struct Out {
     activity: Publisher,
     stood: Publisher,
     heard: Publisher,
+    /// `hearing/line`, only from a scene that hands its lines to the mind itself: else the stand-in voice says it
+    /// (`brain.rs`, `hand_over`).
+    hearing: Option<Publisher>,
     name: Publisher,
     /// The body's, made at the first `lamp` word: `body/joint_states`, `body/limits`.
     body: Option<(Publisher, Publisher)>,
@@ -398,6 +401,7 @@ impl Out {
                 &Speech::declaration(),
                 "voice",
             ))?,
+            hearing: None,
             name: stamped(bus.publisher_declared(
                 NameHeard::TOPIC,
                 &NameHeard::declaration(),
@@ -673,6 +677,13 @@ pub fn play_with(
         None
     };
     let mut out = Out::on(bus)?;
+    if options.mind.is_some() {
+        out.hearing = Some(stamped(bus.publisher_declared(
+            pai_msgs::HearingLine::TOPIC,
+            &pai_msgs::HearingLine::declaration(),
+            "voice",
+        ))?);
+    }
     if events
         .iter()
         .any(|event| matches!(event.act, Act::LampStands(_)))
@@ -727,16 +738,18 @@ pub fn play_with(
                     played.lines += 1;
                     person.last_us = Some(now_us);
                     if let (Some(client), Some(asks)) = (mind.as_mut(), &options.mind) {
-                        let called = calls_the_lamp(text);
+                        // This scene is the voice, so the line is on `hearing/line` too, under the same id.
+                        let id = format!("scene-{}-{}", std::process::id(), played.lines);
+                        let line = crate::brain::heard_line(id, text, now_us);
+                        if let Some(hearing) = &mut out.hearing {
+                            hearing.publish_json(now_us, &line)?;
+                        }
                         let request = MindHearRequest {
-                            line: format!("scene-{}-{}", std::process::id(), played.lines),
+                            line: line.line,
                             words: text.clone(),
                             who: None,
-                            called: Called {
-                                open: called,
-                                why: called.then_some(CalledWhy::Name),
-                            },
-                            start_us: now_us,
+                            called: line.called,
+                            start_us: line.start_us,
                         };
                         match ask_mind(client, &request) {
                             Ok(true) => {
@@ -1054,6 +1067,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::{Called, CalledWhy};
     use std::time::Instant;
 
     fn folder(tag: &str) -> PathBuf {
@@ -1182,6 +1196,7 @@ mod tests {
         let mut heard = bus
             .subscribe_typed(Speech::TOPICS[0], "scene_test", Speech::TYPE)
             .unwrap();
+        let mut hearing = bus.subscribe("hearing/line", "scene_test").unwrap();
         let played = std::thread::scope(|scope| {
             let server = scope.spawn(move || {
                 let mut asked = Vec::new();
@@ -1240,6 +1255,12 @@ mod tests {
             lines += 1;
         }
         assert_eq!(lines, 2, "voice/heard said all the same");
+        for (words, called) in [("Hey Lamp, what time is it?", true), ("thanks", false)] {
+            let line = hearing.recv(Duration::ZERO).unwrap().expect("a line");
+            let line: pai_msgs::HearingLine = line.parse().unwrap();
+            assert_eq!(line.words.as_deref(), Some(words));
+            assert_eq!(line.called.open, called);
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

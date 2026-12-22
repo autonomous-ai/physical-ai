@@ -11,7 +11,7 @@
 //! one caller the mind takes; so `pai-sim hear TEXT DIR` reaches the mind and the answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
-    AnswerEnd, Called, CalledWhy, LineBy, LineSource, MindHearReply, MindHearRequest,
+    AnswerEnd, Called, CalledWhy, HearingLine, LineBy, LineSource, MindHearReply, MindHearRequest,
     MindWordsReply, MindWordsRequest, SaidLine, Speech,
 };
 use serde_json::{Value, json};
@@ -347,19 +347,66 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     // Their `at_us` is the bus's own monotonic time (the scene's, on a scene's clock), so the header says whose clock it is.
     said.stamp_monotonic_clock();
     lines.stamp_monotonic_clock();
-    let mut request: u64 = 0;
-    loop {
-        let Some(message) = heard.recv(Duration::from_secs(1))? else {
-            continue;
-        };
-        let Ok(line) = message.parse::<Speech>() else {
-            continue;
-        };
-        if !line.finished || line.text.trim().is_empty() {
-            continue;
+    let mut hearing =
+        bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")?;
+    hearing.stamp_monotonic_clock();
+    std::thread::scope(|scope| {
+        let (hand, handed) = std::sync::mpsc::channel::<HearingLine>();
+        scope.spawn(move || answer_lines(bus, asks, say_socket, &handed, &mut said, &mut lines));
+        loop {
+            let Some(message) = heard.recv(Duration::from_secs(1))? else {
+                continue;
+            };
+            let Ok(line) = message.parse::<Speech>() else {
+                continue;
+            };
+            if !line.finished || line.text.trim().is_empty() {
+                continue;
+            }
+            // Said at once, whatever the mind is still answering: every line heard reaches the stream.
+            let line = heard_line(own_id(), &line.text, bus.now().monotonic_us);
+            line.check()
+                .map_err(|why| io::Error::other(why.to_string()))?;
+            hearing.publish_json(line.start_us, &line)?;
+            if hand.send(line).is_err() {
+                return Err(io::Error::other("the hand-over's answers stopped"));
+            }
         }
+    })
+}
+
+/// A whole line as the real voice says it on `hearing/line` (`crates/voice/src/hearing.rs`): its words, called when it begins
+/// with the lamp's name. The stand-ins hear no sound and see nobody say it.
+pub fn heard_line(line: String, words: &str, at_us: u64) -> HearingLine {
+    let called = crate::scene::calls_the_lamp(words);
+    HearingLine {
+        line,
+        r#final: true,
+        called: Called {
+            open: called,
+            why: called.then_some(CalledWhy::Name),
+        },
+        who: None,
+        start_us: at_us.max(1),
+        words: Some(words.trim().to_owned()),
+        sound: None,
+    }
+}
+
+/// Asks the mind each line handed over, one at a time and in order, and says its answers.
+fn answer_lines(
+    bus: &Bus,
+    asks: &Bus,
+    say_socket: &Path,
+    handed: &std::sync::mpsc::Receiver<HearingLine>,
+    said: &mut pai_bus::Publisher,
+    lines: &mut pai_bus::Publisher,
+) {
+    let mut request: u64 = 0;
+    for line in handed {
         let asked = Instant::now();
-        match ask_mind(asks, line.text.trim(), bus.now().monotonic_us) {
+        let words = line.words.as_deref().unwrap_or_default();
+        match ask_mind(asks, &line.line, words, line.start_us) {
             Ok(answer) if answer.words.trim().is_empty() => {
                 eprintln!(
                     "pai-sim: the mind answered with no words in {} ms (first piece at {} ms)",
@@ -460,14 +507,14 @@ pub fn run_hand_over(
 
 /// One line to the mind as the voice hands it over (pai-voice's `mind_ask.rs`): taken by `mind/hear`, then its answer's words
 /// asked for by `mind/words`, again after each reply, until it ends. `asks` is on the host's clock; `start_us`, when the line was
-/// heard, is on the topics' (the scene's, on a scene).
-pub fn ask_mind(asks: &Bus, words: &str, start_us: u64) -> io::Result<Answer> {
+/// heard, is on the topics' (the scene's, on a scene), and `line` is its id on `hearing/line`.
+pub fn ask_mind(asks: &Bus, line: &str, words: &str, start_us: u64) -> io::Result<Answer> {
     let started = Instant::now();
     let client = |service, stem| Client::new_private(asks, service, stem, "voice");
     let mut hear = client(MindHearRequest::SERVICE, MindHearRequest::STEM)?;
     let mut more = client(MindWordsRequest::SERVICE, MindWordsRequest::STEM)?;
     let request = MindHearRequest {
-        line: own_id(),
+        line: line.to_owned(),
         words: words.to_owned(),
         who: None,
         called: Called {
@@ -756,6 +803,9 @@ mod tests {
         let asks = Bus::new(dir.join("bus")).unwrap();
         let asked_of_mind = mind_once(&asks, true, &["I'm ", "folded."], AnswerEnd::Whole);
         let scene_us = bus.now().monotonic_us;
+        let mut hearing = bus
+            .subscribe_typed(HearingLine::TOPIC, "test_hearing", HearingLine::TYPE)
+            .unwrap();
         let mut said = bus
             .subscribe_typed(Speech::TOPICS[1], "test_said", Speech::TYPE)
             .unwrap();
@@ -802,6 +852,30 @@ mod tests {
         assert_eq!(asked.words, "Hey Lamp, are you standing?");
         assert_eq!(asked.called.why, Some(CalledWhy::Name));
         assert_eq!(asked.start_us, scene_us, "the scene's time, which stands");
+        // The same line, under the same id, was on `hearing/line` with its words; and one said while the mind is not there to
+        // answer, called by nobody, is said all the same.
+        let told = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(told.header.clock.as_deref(), Some(crate::scene::BOOT_ID));
+        let told: HearingLine = told.parse().unwrap();
+        assert_eq!(told.line, asked.line);
+        assert_eq!(told.words.as_deref(), Some("Hey Lamp, are you standing?"));
+        assert!(told.r#final && told.called.open && told.check().is_ok());
+        let aside = Speech {
+            text: "pass me the salt".into(),
+            ..line
+        };
+        heard.publish_json(bus.now().monotonic_us, &aside).unwrap();
+        let until = Instant::now() + Duration::from_secs(2);
+        let told = loop {
+            assert!(Instant::now() < until, "not said while the mind was asked");
+            if let Some(message) = hearing.recv(Duration::from_millis(100)).unwrap() {
+                let told: HearingLine = message.parse().unwrap();
+                if told.words.as_deref() == Some("pass me the salt") {
+                    break told;
+                }
+            }
+        };
+        assert!(!told.called.open);
         let asked: Value = serde_json::from_str(sayer.join().unwrap().trim()).unwrap();
         assert_eq!(asked["text"], "I'm folded.");
         let _ = std::fs::remove_dir_all(&dir);
@@ -1082,7 +1156,7 @@ mod tests {
         let dir = short_folder("ask");
         let bus = Bus::new(&dir).unwrap();
         let mind = mind_once(&bus, true, &["I'm ", "folded."], AnswerEnd::Whole);
-        let answer = ask_mind(&bus, "are you standing?", 7).unwrap();
+        let answer = ask_mind(&bus, "l-1", "are you standing?", 7).unwrap();
         assert_eq!(answer.words, "I'm folded.");
         assert!(answer.first_ms.is_some());
         let asked = mind.join().unwrap();
@@ -1112,7 +1186,7 @@ mod tests {
             let dir = short_folder("refuse");
             let bus = Bus::new(&dir).unwrap();
             let mind = mind_once(&bus, takes, pieces, ended);
-            match (ask_mind(&bus, "hello", 1), expected) {
+            match (ask_mind(&bus, &own_id(), "hello", 1), expected) {
                 (Ok(answer), Ok(words)) => assert_eq!(answer.words, words),
                 (Err(error), Err(why)) => assert!(error.to_string().contains(why), "{error}"),
                 (other, _) => panic!("{takes} {pieces:?} {ended:?}: {other:?}"),
