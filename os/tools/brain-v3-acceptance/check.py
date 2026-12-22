@@ -585,8 +585,11 @@ def due_reminder(messages, report):
 
 
 def scene_at(messages, message):
-    """When `message` was taken, on the scene's clock: the newest `world/state` recorded before it. The schedule keeps
-    the computer's clock, so its own stamp can't be set beside the scene's talk."""
+    """When `message` was taken, on the scene's clock: its own stamp when it is the scene's, else the newest
+    `world/state` recorded before it (within a second: a schedule on the computer's clock can't be set beside the
+    scene's talk by its own stamp)."""
+    if message.clock == SCENE_CLOCK:
+        return message.at_us
     before = [m for m in on(messages, "world/state") if (m.n or 0) <= (message.n or 0)]
     return before[-1].at_us if before else message.at_us
 

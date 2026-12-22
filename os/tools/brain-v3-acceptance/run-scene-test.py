@@ -200,8 +200,14 @@ class Runs(Bench):
         self.assertIn("--full", run)
         self.assertIn("--brain", run)
         scene = slurp(os.path.join(folder, "scene-args")).split()
-        self.assertEqual(scene[-2:], ["--speed", "10"])
+        self.assertEqual(scene[-2:], ["--speed", "1"])
         self.assertTrue(scene[1].endswith("hello.scene"), scene)
+
+    def test_a_long_desk_plays_at_ten_times(self):
+        code, out = self.go("company-unanswered")
+        self.assertEqual(code, 0, out)
+        scene = slurp(os.path.join(self.only_folder(), "scene-args")).split()
+        self.assertEqual(scene[-2:], ["--speed", "10"])
 
     def test_a_failed_check_exits_1_and_says_which(self):
         code, out = self.go("hello", STUB_CHECK_FAILS="1")

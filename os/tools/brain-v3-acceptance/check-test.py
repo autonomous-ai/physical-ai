@@ -93,7 +93,8 @@ def reminder_scene(began=6.0, took_s=1.0, twice=False, talks=True, done=True, co
     r = Recording().world(0.0).world(2.0, speaking=talks)
 
     def due(at_s, pending):
-        r.add(at_s + host_ahead_s, "schedule/due", {"ready": True, "pending": pending}, recv_us=int(at_s * S))
+        r.add(at_s + host_ahead_s, "schedule/due", {"ready": True, "pending": pending}, recv_us=int(at_s * S),
+              **({"clock": "9f0c-kernel-boot"} if host_ahead_s else {}))
     due(1.0, 0)
     r.world(3.0, speaking=talks)
     due(3.0, 1)
@@ -747,6 +748,9 @@ def main():
     expect("reminder: today's someone_talking passes", r.run("reminder"), 0, "PASS due-while-speaking")
     expect("reminder: a schedule on the computer's clock is set beside the talk by the recording's order",
            reminder_scene(host_ahead_s=25).run("reminder"), 0, "PASS due-while-speaking")
+    # Due 0.5 s before they talk, the last view a second old: its own stamp says it wasn't during the talk.
+    r = Recording().world(1.0).add(1.5, "schedule/due", {"ready": True, "pending": 1}).world(2.0, speaking=True).world(5.0)
+    expect("reminder: a due stamped on the scene's clock is judged by its own time", r.run("reminder"), 1, "FAIL due-while-speaking")
     expect("reminder: nobody talking as it falls due isn't the case", reminder_scene(talks=False).run("reminder"), 1,
            "FAIL due-while-speaking")
     expect("reminder: none due fails", reminder_scene().without("schedule/due").run("reminder"), 1, "FAIL due")
