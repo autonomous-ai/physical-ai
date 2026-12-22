@@ -46,6 +46,10 @@ jobs:
     name: brain v3 — the stream's flows on the virtual lamp
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    # Not blocking until the PM calls the virtual lamp green (Reviewer 1, #12358): the flows need pieces 2, 3, 10, 11 and 14
+    # together, and a red here would hold each of them back from the merge loop. The steps still show red. Remove this line
+    # to make it blocking.
+    continue-on-error: true
     steps:
       - name: system packages
         run: |
@@ -101,40 +105,41 @@ jobs:
         id: stream
         run: |
           if [ -f os/crates/thought/Cargo.toml ]; then echo "here=yes" >> "$GITHUB_OUTPUT"
-          else echo "::error::no os/crates/thought on this branch yet: pai-thought (piece 2) must land before its flows can run"; exit 1; fi
+          else echo "here=no" >> "$GITHUB_OUTPUT"; echo "::notice::no os/crates/thought on this branch yet: the stream's scenes are skipped until pai-thought (piece 2) lands"; fi
       - name: build the virtual lamp (release, sim-paths), as run-scene.py builds it, and its first scene
+        if: steps.stream.outputs.here == 'yes'
         run: |
           mkdir -m 700 -p "$HOME/.lampsim"
           python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-step --root "$HOME/.lampsim"
       - name: "the stream's talk, worded by pai-mind"
-        if: success() || failure()
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-talk --root "$HOME/.lampsim" --no-build
       - name: "a Hey Lamp line, heard by the talker and the stream"
-        if: success() || failure()
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-hey --root "$HOME/.lampsim" --no-build
       - name: "a cancel drops the half answer"
-        if: success() || failure()
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-cancel --root "$HOME/.lampsim" --no-build
       - name: "a summary, swapped in, and the steps after it"
-        if: success() || failure()
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-summary --root "$HOME/.lampsim" --no-build
       - name: "first minute: an arrival gives the light, then the head, within 1 s"
-        if: success() || failure()
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-arrival --root "$HOME/.lampsim" --no-build
       - name: "first minute: a look gives the light"
-        if: success() || failure()
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-look --root "$HOME/.lampsim" --no-build
       - name: "first minute: Hey Lamp gives words"
-        if: success() || failure()
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-hey --root "$HOME/.lampsim" --no-build
       - name: "first minute: stop stops"
-        if: success() || failure()
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-stop --root "$HOME/.lampsim" --no-build
       - name: "first minute: a line with no name is heard, not answered"
-        if: success() || failure()
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-unnamed --root "$HOME/.lampsim" --no-build
       - name: "first minute: two minutes of silence and it rests"
-        if: success() || failure()
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-rest --root "$HOME/.lampsim" --no-build
       - name: keep the check logs and the lamp's log
         if: always()

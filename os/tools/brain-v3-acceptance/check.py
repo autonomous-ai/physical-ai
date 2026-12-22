@@ -34,7 +34,7 @@ CONTRACT_TOPICS = (
     "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "world/state",
     "world/events", "learn/notes", "gate/senses", "gate/hold", "world/doing", "memory/ahead",
 )
-# The stream (the Dec 22 design, contract 0.33 and 0.36, `pai_msgs::ThoughtStep`): `pai-thought` writes one `thought/step`
+# The stream (the Dec 22 design, contract 0.33, `pai_msgs::ThoughtStep`): `pai-thought` writes one `thought/step`
 # a step, `{id, at_us, cause: change|clock, cause_id, answers{nine}, actions[{kind, what, answers?, args}]}`. pai-choice asks
 # each actor with the ask `<step>-<n>` and the cause `<step>` (piece 3), and the actors say `robot/outcome` as always.
 STEP_TOPIC = "thought/step"
@@ -1104,21 +1104,24 @@ def request_us(request):
 
 
 def scene_thought_cancel(messages, report, args, requests):
-    """A new moment while a step's answer is still coming: that answer is dropped (no step from it), and the new moment is
-    stepped on. The scene's script answers the first moment slowly; the second fast."""
+    """A new moment while a step's answer is still coming: that answer is dropped (no step from it, ever), and the new
+    moment is stepped on. The scene's script answers the first moment slowly (its record says "cut record") and the
+    second fast."""
     steps_well_made(messages, report)
     sent = args.thought_requests or []
     if not report.check(len(sent) >= 2, "two-asks", f"the stream asked {len(sent)} time(s)"):
         return
     first, second = sent[0], sent[1]
-    cut = [m for m in steps(messages) if request_us(first) <= m.at_us < request_us(second)]
-    report.check(not cut, "half-answer-dropped", "no step between the slow ask and the new one" if not cut
-                 else f"{len(cut)} step(s) from the cut answer ({ns(cut)})")
-    after = [m for m in steps(messages) if m.at_us >= request_us(second)]
-    if need(report, after, "new-moment-stepped", "a step after the new moment's ask"):
-        report.check("cut record" not in json.dumps(after[0].payload).lower(), "not-the-cut-record",
-                     f"step {step_id(after[0])} is the new record's")
-
+    timed = request_us(first) > 0 and request_us(second) > request_us(first)
+    if not report.check(timed, "asks-timed", f"the two asks at {request_us(first)} and {request_us(second)} us"
+                        if timed else "the stand-in's asks carry no time in order, so the window can't be read"):
+        return
+    # The cut answer would land about 8 s after the first ask, after the second: any step from it, anywhere, fails.
+    leaked = [m for m in steps(messages) if "cut record" in json.dumps(m.payload).lower()]
+    report.check(not leaked, "half-answer-dropped", "no step carries the cut record" if not leaked
+                 else f"{len(leaked)} step(s) carry the cut record ({ns(leaked)})")
+    after = [m for m in steps(messages) if m.at_us >= request_us(second) and m not in leaked]
+    need(report, after, "new-moment-stepped", "a step from the new moment's record")
 
 SUMMARY_WORDS = ("the day so far", "lamp's page for today", "summar")
 

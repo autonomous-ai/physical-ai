@@ -309,6 +309,7 @@ fn scripted(
     let record = folder.join(files.asked);
     let _ = std::fs::remove_file(&record);
     let turns = script.turns.len();
+    let model = script.model.clone();
     let standin = pai_model_standin::Standin::start_at(
         script,
         SocketAddr::from(([127, 0, 0, 1], 0)),
@@ -321,7 +322,7 @@ fn scripted(
     }
     let settings = json!({
         "llm_base_url": standin.base_url(),
-        "llm_model": "lamp-mind",
+        "llm_model": model,
         "llm_credential_file": token_file,
     });
     let second_config = write_private(&folder.join(files.settings), &settings.to_string())?;

@@ -490,9 +490,15 @@ def thought_test():
     r.files = {"thought.jsonl": stream_asked([ask(5.0, "arrived"), ask(7.0, "he says")])}
     expect("thought-cancel: passes", r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"), 0,
            "PASS half-answer-dropped")
-    step(r, 6.0, "s1", actions=[("light", "light cut")])
-    expect("thought-cancel: a step from the cut answer fails",
+    r.add(13.0, "thought/step", {"id": "s3", "at_us": 13 * S, "cause": "change", "answers": {**ANSWERS, "awareness": "cut record"},
+                                 "actions": []})
+    expect("thought-cancel: the cut answer stepped on after a good step fails",
            r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"), 1, "FAIL half-answer-dropped")
+    r = Recording().world(1.0)
+    step(r, 9.5, "s2")
+    r.files = {"thought.jsonl": stream_asked([{"body": {}}, {"body": {}}])}
+    expect("thought-cancel: asks with no times fail, not pass", r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"),
+           1, "FAIL asks-timed")
 
     r = Recording().world(1.0)
     step(r, 2.0, "s1", cause="clock")
