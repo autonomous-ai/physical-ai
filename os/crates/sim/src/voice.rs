@@ -718,7 +718,7 @@ pub const REMINDER_SAID: &str = "reminder-said";
 
 /// Runs [`REMINDER_SAID`] for the lamp on the bus at `bus_root`, and waits for it.
 fn tell_reminder_said(bus_root: &Path) -> std::io::Result<()> {
-    let status = std::process::Command::new(std::env::current_exe()?)
+    let status = crate::keys::command(std::env::current_exe()?)
         .arg(REMINDER_SAID)
         .arg(bus_root)
         .stdin(Stdio::null())
