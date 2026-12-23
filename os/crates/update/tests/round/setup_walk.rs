@@ -346,11 +346,11 @@ fn renamed_walk() -> Lamp {
 fn owe_first(lamp: &mut Lamp) {
     lamp.config.first_update = true;
     let now = pai_update::records::unix_ms();
-    put(
-        lamp,
-        pai_update::first_update::LEGACY_FILE,
-        &format!(r#"{{"at_unix_ms":{now}}}"#),
-    );
+    // Where this lamp's own setup writes it: the renamed walk's lamp has
+    // `pai.target`, the old one hasn't.
+    let file = pai_update::first_update::file(&lamp.config);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, format!(r#"{{"at_unix_ms":{now}}}"#)).unwrap();
     assert!(pai_update::first_update::owed(&lamp.config, now));
 }
 
