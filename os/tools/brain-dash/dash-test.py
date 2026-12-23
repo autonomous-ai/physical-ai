@@ -230,5 +230,73 @@ class DoneBar(unittest.TestCase):
             serve.DEBUG = old
 
 
+
+class TypeToTheLamp(unittest.TestCase):
+    def setUp(self):
+        self.server = serve.Server(("127.0.0.1", 0), serve.Handler)
+        serve.PORT = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.old = serve.DEBUG, serve.REPLAY, serve.SSH, serve.LAMP, serve.BESIDE_LOCK, serve.lock_state, serve.log
+        serve.DEBUG, serve.REPLAY, serve.LAMP, serve.BESIDE_LOCK = debug.Debug(), None, "lamp-test", False
+        serve.lock_state = lambda lamp: "free"
+        self.logged = []
+        serve.log = self.logged.append
+        # a stand-in for ssh: pai-voice's answer
+        serve.SSH = [sys.executable, "-c", "print('{\"accepted\":true,\"line\":\"h-9\",\"why\":null}')"]
+
+    def tearDown(self):
+        serve.DEBUG, serve.REPLAY, serve.SSH, serve.LAMP, serve.BESIDE_LOCK, serve.lock_state, serve.log = self.old
+        self.server.shutdown()
+        self.server.server_close()
+
+    def post(self, body, origin=True, header=True, host=None, path="/say"):
+        c = http.client.HTTPConnection("127.0.0.1", serve.PORT, timeout=10)
+        h = {"Host": host or "127.0.0.1:%d" % serve.PORT, "Content-Type": "application/json"}
+        if origin:
+            h["Origin"] = "http://127.0.0.1:%d" % serve.PORT
+        if header:
+            h["X-Inside-The-Lamp"] = "1"
+        c.request("POST", path, body=json.dumps(body), headers=h)
+        r = c.getresponse()
+        out = r.status, r.read()
+        c.close()
+        return out
+
+    def test_only_with_debug_and_only_from_this_page(self):
+        serve.DEBUG = None
+        self.assertEqual(self.post({"text": "hi"})[0], 404)
+        serve.DEBUG = debug.Debug()
+        self.assertEqual(self.post({"text": "hi"}, origin=False)[0], 403)          # a form on another site
+        self.assertEqual(self.post({"text": "hi"}, header=False)[0], 403)
+        self.assertEqual(self.post({"text": "hi"}, host="rebound.example:%d" % serve.PORT)[0], 403)
+        self.assertEqual(self.post({"text": "hi"}, path="/try")[0], 404)
+
+    def test_one_line_of_words(self):
+        for bad in ({"text": ""}, {"text": "   "}, {"text": "x" * 301}, {"text": "two\nlines"}, {}, {"text": 5}):
+            self.assertEqual(self.post(bad)[0], 400, bad)
+
+    def test_the_line_goes_to_pai_voice_as_one_quoted_word_and_stays_out_of_the_log(self):
+        seen = []
+        real = serve.subprocess.run
+        def run(argv, **kw):
+            seen.append(argv[-1])
+            return real(argv, **kw)
+        serve.subprocess.run = run
+        try:
+            code, body = self.post({"text": "do a happy wiggle; it's fine"})
+        finally:
+            serve.subprocess.run = real
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body), {"accepted": True, "line": "h-9", "why": None})
+        self.assertEqual(seen[0], serve.SAY_COMMAND + " " + serve.shlex.quote('{"text":"do a happy wiggle; it\'s fine"}'))
+        self.assertFalse(any("wiggle" in line for line in self.logged), self.logged)
+
+    def test_never_while_a_test_holds_the_lamp(self):
+        serve.lock_state = lambda lamp: "held"
+        code, body = self.post({"text": "hi"})
+        self.assertEqual(code, 502)
+        self.assertIn(b"lamp-lock", body)
+
+
 if __name__ == "__main__":
     unittest.main()

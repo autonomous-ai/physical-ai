@@ -43,6 +43,17 @@ aside{position:sticky;top:60px;align-self:start;max-height:calc(100vh - 70px);ov
 .follow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:start}
 .follow canvas{width:100%;background:#000;border-radius:8px}
 .follow .key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.chat{max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.chat .c{padding:5px 8px;border-radius:9px;max-width:92%;font-size:12.5px}
+.chat .heard{background:var(--sep2);align-self:flex-start}
+.chat .typed{background:#1d3a5f;align-self:flex-end}
+.chat .said{background:#1e3b26;align-self:flex-start}
+.chat .act{align-self:flex-start;font-size:11.5px;color:var(--grey);padding:1px 8px}
+.chat .c .w{display:block;font-size:10.5px;color:var(--grey)}
+.say{display:flex;gap:6px;margin-top:8px}
+.say input{flex:1;background:var(--sep2);color:inherit;border:0;border-radius:8px;padding:7px 10px;font:inherit}
+.say button{background:var(--blue);color:#fff;border:0;border-radius:8px;padding:7px 12px;font-weight:600}
+.say button:disabled{opacity:.5}
 .think{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
 .arrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;margin:6px 0;color:var(--faint);font-size:11px}
 .arrow .down{font-size:14px;margin-right:4px}
@@ -122,7 +133,11 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
         <div><h3>The stream, each step: what went in, what it thought, what it chose</h3><div id="rest" class="kv q"></div><div id="steps" class="q">No step yet.</div></div>
         <div>
           <h3>Reflexes</h3><div id="reflexes" class="q">No reflex yet.</div>
-          <h3>Conversation</h3><div id="talk" class="q">No call yet.</div>
+          <h3>Conversation: what it heard, what it said, what it did</h3>
+          <div id="talk" class="chat q">Nothing heard yet.</div>
+          <form id="sayform" class="say"><input id="saytext" maxlength="300" autocomplete="off" placeholder="Type to the lamp: no wake word, answered out loud">
+            <button id="saysend">Send</button></form>
+          <div id="sayout" class="q"></div>
           <h3>Curious</h3><div id="curious" class="q">Nothing yet.</div>
         </div>
       </div>
@@ -179,13 +194,15 @@ function take(items){
     if (kind === "m" && topic === "memory/forgot"){   // a forget: what this page holds goes too
       byTopic.clear();
       journal.length = 0;
+      words.length = 0;
+      typedHere.length = 0;
     }
     if (kind === "m"){
       if (!byTopic.has(topic)) byTopic.set(topic, []);
       insertSorted(byTopic.get(topic), [at, body, pid]);
     } else if (kind === "j") insertSorted(journal, [at, body]);
     else if (kind === "u") insertSorted(units, [at, body]);
-    if (at > newest) newest = at;
+    if (at > newest){ newest = at; skew = Date.now() - at; }
   }
   const floor = newest - WINDOW_MS;
   for (const arr of byTopic.values()) while (arr.length && arr[0][0] < floor) arr.shift();
@@ -357,14 +374,89 @@ function renderReflexes(t){
   if (!asks.length && !hold) return;
   setHtml("reflexes", hold + asks.map(([at, b]) => `<div class="citem"><span class="mono q">${esc(clock(at))}</span> <b>${esc(b.from)}</b> ${esc(b.kind)} ${esc(b.what)}</div>`).join(""));
 }
-function renderTalk(t){
-  const verdicts = (byTopic.get("call/verdict") || []).filter(x => x[0] <= t).map(x => [x[0], "verdict", x[1]]);
-  const items = verdicts.slice(-12).reverse();
-  if (!items.length) return;
-  // the words both ways (heard, and what the lamp said) are in section 1's audio pane, from pai-voice
-  setHtml("talk", `<div class="q" style="margin-bottom:4px">pai-call's verdicts; the words both ways are in the audio pane above</div>` +
-    items.map(([at, , b]) => `<div class="citem"><span class="mono q">${esc(clock(at))}</span> call: <b>${esc(b.kind || "start")}</b> <span class="q">${brief(b)}</span></div>`).join(""));
+// -- 4: the conversation (the PM's 15:14): the words heard and said (pai-voice's voice/heard and voice/said, kept by
+// the media session, /media/state.json, #12636), each line's call (hearing/line: called, typed), the lines typed here,
+// and the talker's and the stream's acts with their turn and outcome. The words keep in this page for 10 minutes and
+// go on a forget, as everything here does.
+const words = [];               // [at (the bus's clock), "heard"|"said", text, request]
+const typedHere = [];           // [at, text, line id, why]: lines typed on this page
+let skew = 0;                   // this computer's clock less the bus's, from the stream's newest message
+function wordsSeen(evs){
+  for (const e of evs || []){
+    if (!["voice/heard", "voice/said"].includes(e.topic) || !e.f || !e.f.text) continue;
+    const at = e.t - skew, kind = e.topic === "voice/heard" ? "heard" : "said";
+    const same = words.find(w => w[1] === kind && Math.abs(w[0] - at) < 1500 && (w[3] == null || w[3] === e.f.request));
+    if (same){ same[2] = e.f.text; same[3] = e.f.request; } else insertSorted(words, [at, kind, e.f.text, e.f.request]);
+  }
+  const floor = newest - WINDOW_MS;
+  while (words.length && words[0][0] < floor) words.shift();
+  while (typedHere.length && typedHere[0][0] < floor) typedHere.shift();
 }
+async function pollWords(){
+  if (cursor != null || document.hidden) return;
+  try {
+    const r = await fetch("/media/state.json");
+    if (r.ok){
+      const st = await r.json(), before = JSON.stringify(words.slice(-3));
+      wordsSeen(st.events);
+      if (JSON.stringify(words.slice(-3)) !== before) render();      // words come between the bus's messages
+    }
+  } catch (e) { /* no media: the words wait */ }
+}
+setInterval(pollWords, 1000);
+const REFLEX = new Set(["attention", "expression"]);   // their asks are under Reflexes
+function renderTalk(t){
+  const from = t - WINDOW_MS, items = [];
+  for (const [at, kind, text] of words) if (at > from && at <= t) items.push([at, kind, `“${esc(text)}”`, ""]);
+  for (const [at, text, line, why] of typedHere) if (at > from && at <= t)
+    items.push([at, "typed", `“${esc(text)}”`, line ? `typed · ${esc(line)}` : `typed · <span class="bad">not sent: ${esc(why || "?")}</span>`]);
+  // each line's call, once per line: its newest hearing/line
+  const lines = new Map();
+  for (const [at, b] of byTopic.get("hearing/line") || []) if (at > from && at <= t && b.line) lines.set(b.line, [at, b]);
+  for (const [line, [at, b]] of lines){
+    if (typedHere.some(x => x[2] === line)) continue;
+    const call = b.called && b.called.open ? `<span class="ok">for the lamp</span>${b.called.why ? " (" + esc(b.called.why) + ")" : ""}` : `<span class="q">not for the lamp</span>`;
+    items.push([at, "act", `a line ${b.typed ? "typed" : "heard"} · ${esc(line)} · ${call}${b.who ? " · " + esc(b.who) : ""}`, ""]);
+  }
+  for (const [at, b] of byTopic.get("call/verdict") || []) if (at > from && at <= t)
+    items.push([at, "act", `the call: <b>${esc(b.kind || "start")}</b>`, ""]);
+  // the acts that answer: everything but the reflexes, with pai-act's turn and the part's outcome
+  const turns = byTopic.get("act/turns") || [], outs = byTopic.get("robot/outcome") || [];
+  for (const [at, b] of byTopic.get("act/request") || []){
+    if (at <= from || at > t || REFLEX.has(b.from)) continue;
+    const turn = turns.filter(x => x[1].id === b.id).pop(), o = outs.filter(x => x[1].ask === b.id).pop();
+    const state = o ? `<span class="${OUT[o[1].outcome] || ""}">${esc(o[1].outcome)}</span>${o[1].why ? " " + esc(o[1].why) : ""}`
+      : turn ? `<span class="${TURN[turn[1].turn] || ""}">${esc(turn[1].turn)}</span>${turn[1].why ? " " + esc(turn[1].why) : ""}` : `<span class="q">asked</span>`;
+    items.push([at, "act", `${esc(b.from)} → <b>${esc(b.kind)}</b> ${esc(b.what || "")}: ${state}`, ""]);
+  }
+  items.sort((x, y) => x[0] - y[0]);
+  const html = items.slice(-60).map(([at, kind, body, sub]) => kind === "act"
+    ? `<div class="c act"><span class="mono">${esc(clock(at))}</span> ${body}</div>`
+    : `<div class="c ${kind}">${body}<span class="w">${kind === "said" ? "the lamp said" : kind === "typed" ? sub : "heard"} · ${esc(clock(at))}</span></div>`).join("");
+  const el = $("talk");
+  if (!items.length) return;
+  const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
+  setHtml("talk", html);
+  if (atEnd) el.scrollTop = el.scrollHeight;
+}
+$("sayform").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = $("saytext").value.trim();
+  if (!text) return;
+  $("saysend").disabled = true;
+  $("sayout").className = "q"; $("sayout").textContent = "sending…";
+  let out = {};
+  try {
+    const r = await fetch("/say", {method: "POST", headers: {"Content-Type": "application/json", "X-Inside-The-Lamp": "1"}, body: JSON.stringify({text})});
+    out = await r.json();
+  } catch (err) { out = {error: "no answer from this server"}; }
+  $("saysend").disabled = false;
+  const at = newest || (Date.now() - skew);
+  if (out.accepted){ typedHere.push([at, text, out.line || "sent", null]); $("saytext").value = ""; $("sayout").textContent = ""; }
+  else { typedHere.push([at, text, null, out.why || out.error]); $("sayout").className = "bad"; $("sayout").textContent = "not sent: " + (out.why || out.error || "?"); }
+  if (cursor != null) cursor = null;
+  render();
+});
 
 // -- 5: each act, its turn and what the part did --------------------------------------------------------------------
 function renderDoes(t){

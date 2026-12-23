@@ -67,7 +67,15 @@ Top to bottom, in the lamp's own order:
      (`robot/outcome`) and what the person did next (`learn/notes`), plus the step's time from the journal.
    - **The rest share** above the cards: over 10 minutes, the steps, the share that ended in rest (green from 90%),
      and how many acted with nobody in view (`world/state`'s `people_in_view` 0), by kind.
-   - **Beside them:** the reflexes (`act/request` from `attention` and `expression`, and the gate's hold), the
+   - **The conversation**, beside them: the words heard and said (`voice/heard`, `voice/said`, as the media
+     session keeps them, `/media/state.json`), each line's call (`hearing/line`: for the lamp or not, typed), the
+     call's verdict, and each act that answers (everything but the reflexes) with `pai-act`'s turn and the part's
+     outcome ("curious: did", "peek: passed busy"). **A text box types to the lamp:** the line goes over the page's
+     own lamp session to `pai-voice` on the lamp (`SAY_COMMAND` in `serve.py`, Builder 2b's side), which puts it on
+     `hearing/line` marked typed, called at once, and it is answered out loud. Only with `--debug`, only from this page
+     (its Origin and a header no other site can send), one line at a time, never while a test holds the lamp; the
+     words stay out of the log.
+   - **Also beside them:** the reflexes (`act/request` from `attention` and `expression`, and the gate's hold), the
      conversation (`call/verdict`; the words both ways are in the audio pane), and **Curious** (what it noticed,
      asked and learned).
 5. **What it does:**
