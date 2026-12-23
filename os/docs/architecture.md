@@ -64,14 +64,13 @@ The core loop would move deciding into the Policy step by step, each step with a
 
 ## How the lamp's thinking fits together
 
-The lamp thinks in three ways, at three speeds, and has one chooser:
+The lamp thinks in three ways, at three speeds:
 
 | Layer | What it is | Where | How fast |
 |---|---|---|---|
 | **Reflexes** | No thinking. "Hey Lamp" makes the lamp look up and perk up; a hand on its head runs the ring's countdown to sleep, and a tap stops its talk; a sudden sound gives a startle; the privacy slide cuts the microphones and the camera. | on the lamp, inside each program | milliseconds |
 | **Quick answers** | The voice with its chat model, DeepSeek (`deepseek-flash`), reached through the relay: what to say, and simple actions such as the light or a timer. | pai-voice | seconds: the target is 2.2 s at the median from the question's end to the first word, and the slow turns past 3 s are what's worked on; 4.2 s p50 was measured on 11 Dec ([The voice](#the-voice)) |
 | **Long tasks** | An agent working in a loop with tools: OpenClaw or Hermes on the lamp (Codex and Claude Code too, once the app installs them there), or Codex, Claude Code, OpenCode, Devin or Hermes on the person's computer through Harness. The voice hands it work after a heard yes, a skill's task hands it work, and so does the phone app (a skill to make, or a skill file to run). | pai-tasks | minutes |
-| **Jev, the chooser** | Not a fourth thinker but the Policy's judge: a decision model (TypeSafe `jev-1.13`), not a language model. It chooses whether and which part acts (look up? answer or stay quiet? nudge now?), never what to say. pai-policy runs on the lamp; Jev is a service it asks through the relay. | pai-policy | about 0.35–0.51 s a decision on one lamp on 1 Dec (its own `took_ms`), so it is never on the answer's path |
 
 **Since the Dec 22 build, the stream decides what the lamp starts by itself** and `pai-act` gives each device one turn at a time. The reflexes and the answers to people still start on their own. Jev is no longer asked: nothing in the code calls it.
 
