@@ -71,3 +71,5 @@ dist/aec/
 
 # Written as the JS kit is packed (sdk/js/scripts/pai-library.mjs): the Python library a deploy takes along.
 sdk/js/src/pai_library.json
+# What the models' training scripts download and make (models/training/*/make.sh).
+/.cache/

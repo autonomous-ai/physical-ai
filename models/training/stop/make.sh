@@ -81,3 +81,11 @@ OMP_NUM_THREADS=3 sh run.sh evaluate.py "$here/../../stop/stop.onnx" --only catc
 OMP_NUM_THREADS=3 sh run.sh evaluate.py "$here/../../stop/stop.onnx" --only talk,ami,near &
 wait
 sh run.sh tables.py "$cache/runs/stop-catches.eval.json" "$cache/runs/stop-talk-ami-near.eval.json" --point 0.9/1 --stricter 0.98/1
+# 7. The model that names the word stop.onnx heard (word.py), eight processes of two threads.
+for split in train test; do
+  for part in 0 1 2 3 4 5 6 7; do
+    OMP_NUM_THREADS=2 sh run.sh word.py windows "$split" --part "$part/8" &
+  done
+  wait
+done
+OMP_NUM_THREADS=4 sh run.sh word.py train --out "$here/../../stop/word.onnx"
