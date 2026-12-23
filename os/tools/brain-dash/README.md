@@ -185,7 +185,8 @@ no unit.
     the message is dropped there): `world/state` (numbers and states, never `felt`), `policy/decisions`,
     `name/heard` (score), `voice/state`, `voice/timing`, `voice/turn`, `hearing/line` (its id, final, called and
     why, start; never `who`), `mind/decision` (ids, cause, acts as actor, verb and setting codes, said, quiet),
-    `robot/outcome`, `world/events`, `learn/notes`, and every `<name>/done` receipt; and the kept values of the
+    `robot/outcome`, `world/events`, `mood/state` (`asleep` and its needs as numbers, never `felt` or who is
+    there), `learn/notes`, and every `<name>/done` receipt; and the kept values of the
     voice's state, mute and privacy, the build, the room, the light, the speaker, the voice link, `gate/hold`,
     `gate/senses`, `body/posture`, `hearing/turn`, `memory/ahead`, `skills/impulses` and `mood/impulses` (ids, skill
     names, codes, numbers, times). Each id, code and name must match `pai_msgs`'s own alphabets (no space, so a

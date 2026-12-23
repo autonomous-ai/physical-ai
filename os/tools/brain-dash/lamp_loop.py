@@ -503,7 +503,7 @@ ACTORS = ("voice", "body", "light", "actions", "skills", "tasks")
 WORLD_EVENTS = ("arrived", "left", "paused", "touch", "outcome", "hand_on", "hand_off", "face_came", "face_gone",
                 "known", "facing", "facing_away", "near", "moved_back", "talking", "talking_over", "conversation",
                 "conversation_over", "room_quiet", "room_busy", "air", "task_began", "task_ended", "muted", "unmuted",
-                "slide_shut", "slide_open", "quiet_hours", "quiet_hours_over", "health")
+                "slide_shut", "slide_open", "quiet_hours", "quiet_hours_over", "health", "laughed", "called")
 OPENINGS = ("away", "busy", "settled", "arrived", "paused", "to_me")
 
 
@@ -570,7 +570,7 @@ OUTCOME = {"ask": _id, "cause": _id, "who": _enum(*ACTORS), "what": _name,
 # or a name, except the private mind/thread"), taken as pai_msgs checks them: ids, codes, names, numbers.
 # Left out on purpose: hearing/line's `who` (a person's slot), world/state's people's tracks, world/events'
 # `ref` (a face's track, for most kinds; an outcome's ask is in robot/outcome already) and the
-# feeling it carries (`self.mood.felt` stays on the lamp, pai_msgs::FIELDS_STAY_ON_THE_LAMP).
+# feelings carried (`self.mood.felt` here, `felt` on mood/state: pai_msgs::FIELDS_STAY_ON_THE_LAMP).
 FIELDS = {
     "voice/state": {"state": _enum(*VOICE)},
     "voice/timing": {"state": _enum(*VOICE), "event": _enum("state", "scheduled", "interrupted", "cancelled", "finished"),
@@ -612,6 +612,9 @@ FIELDS = {
                       "acts": _list(8, _obj({"actor": _enum(*ACTORS), "verb": _name, "setting": _code})),
                       "said": _boolean, "quiet": _code},
     "robot/outcome": OUTCOME,
+    # its state for the Stream page: asleep, and its needs as numbers; never `felt`, nor who is at the lamp
+    "mood/state": {"asleep": _boolean,
+                   "needs": _obj({"company": _number(0, 1), "rest": _number(0, 1), "curiosity": _number(0, 1)})},
     "world/events": {"kind": _enum(*WORLD_EVENTS), "at_us": _us},
     "learn/notes": {"after": _id, "what": _enum("repeated", "corrected", "cut_in", "left", "thanked", "went_on"),
                     "within_ms": _number(0, 10 ** 8, True)},

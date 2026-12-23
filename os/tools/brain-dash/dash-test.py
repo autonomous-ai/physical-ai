@@ -6,6 +6,7 @@ no word can reach the page.
     python3 -B -I dash-test.py
 """
 import http.client
+import json
 import os
 import re
 import sys
@@ -172,6 +173,17 @@ class NoWords(unittest.TestCase):
         # world/events' `ref` is a face's track for a face's change: the kind goes, the track stays.
         came = lamp_loop.allowed(lamp_loop.FIELDS["world/events"], '{"kind": "face_came", "at_us": 5, "ref": "f1"}')
         self.assertEqual(came, {"kind": "face_came", "at_us": 5})
+        # every kind pai-world says is one the page can show: a kind left out here is dropped without a word.
+        src = open(os.path.join(HERE, "../../crates/msgs/src/brain_world.rs"), encoding="utf-8").read()
+        kinds = re.search(r"pub enum WorldEventKind \{(.*?)\n\}", src, re.S).group(1)
+        kinds = {re.sub(r"(?<!^)([A-Z])", r"_\1", k).lower() for k in re.findall(r"^    ([A-Z]\w+),", kinds, re.M)}
+        self.assertIn("face_came", kinds)
+        self.assertEqual(kinds - set(lamp_loop.WORLD_EVENTS), set())
+        # mood/state gives sleep and the needs, never what it felt or who is there.
+        mood = lamp_loop.allowed(lamp_loop.FIELDS["mood/state"], json.dumps({
+            "asleep": False, "needs": {"company": 0.25, "rest": 0.5, "curiosity": 2, "other": 1},
+            "felt": {"kind": "glad", "until_us": 5}, "familiar": "often", "attention": {"kind": "person"}}))
+        self.assertEqual(mood, {"asleep": False, "needs": {"company": 0.25, "rest": 0.5}})
         self.assertNotIn("mind/thread", lamp_loop.FIELDS)
         for name in ("hearing/line", "name/heard", "mind/decision", "robot/outcome", "policy/decisions"):
             self.assertIn(name, lamp_loop.FIELDS)
