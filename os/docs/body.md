@@ -2557,6 +2557,27 @@ A glance does not begin until 2.5 s after the last talk, call or arrival (2026-1
 
 Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, any asked gesture but the voice's small fills (a nod is one of those). The lamp holds where it was asked to look and doesn't wander off from it at once. On the main test lamp on 23 Dec at 05:15, "look over here" turned it right, and two rest glances 9 and 13 s later read as a search (CLAUDE.md rule 8). Test: `after_an_asked_look_it_holds_there_before_any_rest_glance`.
 
+**At rest the lamp breathes with its arm** (`crate::breath`, the PM's 23:07 on #12464, 23 Dec):
+- **What it does:** standing at its full height with nothing to do, the arm sinks a little along its own way to the fold and rises again, never above the height asked for. One breath is 0.13 of that way (`SWING`), about 60 counts of the shoulder, or 5 degrees asked.
+- **Why the arm:** Expression's breath lifts the head by 1.7 degrees, where a standing head has almost no room. In 69 of 109 quiet stretches of one session its goal did not change. The arm's servos mostly ignore a slow move under 30 counts, and the shoulder makes over half of one of 45 to 70, with no jump.
+- **A feeling changes only its speed and the lamp's height** (`look`, from `mood/state`'s `felt`, `crate::felt_in`):
+
+| Feeling | Top of a breath, share of the way down | One breath |
+|---|---|---|
+| none, curious, confused | 0.08 | 5.2 s |
+| excited | 0 | 3.4 s |
+| surprised | 0 | 3.8 s |
+| happy, amused, playful | 0 | 4.4 s |
+| scared | 0.16 | 3.8 s |
+| shy | 0.16 | 6.0 s |
+| sad | 0.18 | 7.5 s |
+| sleepy | 0.20 | 9.0 s |
+
+- **It goes, over 2 s,** for a move, a talk, a sit-down, an app's hold, or a head held too far down to sink under. Each of those plays from the height asked for, and a feeling that changes meanwhile moves nothing. It comes back after.
+- **It stays exactly where it is** for 3 s after a person's stop, while the lamp is kept still for someone, and with a hand on the arm.
+- **Someone working under the lamp does not stop it.** A lamp asked to sit lower, a folded one, one without the bus and one with `--rest-glance off` do not breathe.
+- Tests: `a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels`, `a_breath_goes_for_an_app_or_a_talk_and_comes_back`, `a_breath_kept_still_stays_where_it_was_and_goes_on`.
+
 **With nobody in view, a line opened from rest is a call at most every 2 minutes** (`OPENED_ALONE_EVERY`):
 - **What it does:** a line the voice opens from rest within 2 minutes of the last such glance is no call at all: no glance, and no listening pose. A glance for the lamp's name still plays, and doesn't count. Expression's rest glances, breath and drift aren't touched.
 - **"Nobody in view"** means eyes that look (`Looking`) with no face in several looks running. A lamp with no eyes takes every such line as before.
@@ -2573,7 +2594,7 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
   The turn is laid on where the base was as it began and ends there, also
   when it is stopped partway: kept still for someone, someone arrives, or
   just after an asked move. A
-  folded lamp's base is never turned, and the arm never moves
+  folded lamp's base is never turned, and a glance never moves the arm
   (`a_sway_asked_at_rest_turns_the_base_of_a_lamp_that_stands_and_not_of_a_folded_one`).
 - **From where it rested.** Taken out of rest, the glance is laid on where
   the head and the base came to rest, not on home, and the head goes back
