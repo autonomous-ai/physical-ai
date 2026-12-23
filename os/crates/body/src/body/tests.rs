@@ -1217,11 +1217,11 @@ fn a_wider_reach_and_speed_can_be_chosen_only_inside_their_caps() {
     assert_eq!(limits.bystander_drift, Limits::FOLDED.bystander_drift);
     for refused in [
         Tuning {
-            reach: [181, 15, 80, 200],
+            reach: [221, 15, 80, 200],
             ..tuning
         },
         Tuning {
-            reach: [150, 26, 80, 200],
+            reach: [150, 81, 80, 200],
             ..tuning
         },
         Tuning {
@@ -5426,6 +5426,39 @@ fn a_hand_on_the_elbow_does_not_take_the_fold_past_its_pose() {
         seen.iter().all(|step| step.1.arm_goals[1] >= 2_047),
         "went past the fold"
     );
+}
+
+/// Piece Q's wider pitch (`--reach 220,80,…`): stood up, a reading head may
+/// look down 220 counts, past what a pitch servo that stores a lower limit
+/// lets it (2,100 here, its window 2,080). The pose is held inside the
+/// servo's own window, never asked past it, so the run goes on rather than
+/// ending on `Stop::Window`.
+#[test]
+fn a_wider_pitch_stays_inside_the_servos_own_range_stood_up() {
+    let ms = Duration::from_millis;
+    let (report, seen) = speaking_run_with(
+        Mood::Reading,
+        [0.0; 3],
+        ms(9_000),
+        ms(10_000),
+        vec![],
+        |lamp, limits| {
+            lamp.servos[Joint::WristPitch.index()].range = (1_457, 2_100);
+            *limits = Limits {
+                own_ranges: true,
+                ..Limits::folded_with(Tuning {
+                    reach: [220, 80, 1, 250],
+                    speed: 120,
+                    servo_speed: 1_000,
+                    servo_acceleration: 60,
+                })
+                .unwrap()
+            };
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let deepest = seen.iter().map(|step| step.1.goals[0]).max().unwrap();
+    assert!((2_070..=2_080).contains(&deepest), "{deepest}");
 }
 
 /// Reading, a standing lamp looks down at the desk as far as its head may
@@ -22615,6 +22648,45 @@ fn product_unit_limits() -> Limits {
         servo_acceleration: 150,
     })
     .unwrap()
+}
+
+/// What people's apps meet stays the product unit's before piece Q (eighth and blue on #12600):
+/// `body/limits`, a paired computer's look and a held head's pace take `Limits::for_apps`, the head's
+/// pitch 150 up and 15 down and the pose at 300; the brain's own keep 220/80 and 800. A unit given
+/// less keeps its own.
+#[test]
+fn people_s_apps_meet_the_reach_and_pace_of_before_piece_q() {
+    let wide = Limits::folded_with(Tuning {
+        reach: [220, 80, 1, 250],
+        speed: 800,
+        servo_speed: 1_000,
+        servo_acceleration: 150,
+    })
+    .unwrap();
+    let apps = wide.for_apps();
+    assert_eq!(
+        (
+            apps.pitch_up,
+            apps.pitch_down,
+            apps.speed,
+            apps.acceleration
+        ),
+        (150.0, 15.0, 300.0, 1_800.0)
+    );
+    assert_eq!((apps.yaw, apps.roll), (wide.yaw, wide.roll));
+    let said = crate::bus_out::body_limits(&apps, None, [2_000, 2_044, 2_015], None);
+    let today = crate::bus_out::body_limits(&unit_limits(), None, [2_000, 2_044, 2_015], None);
+    assert_eq!(said.speed, today.speed);
+    assert_eq!(said.joints[4].min, today.joints[4].min);
+    assert_eq!(said.joints[4].max, today.joints[4].max);
+    let narrow = Limits::folded_with(Tuning {
+        reach: [100, 10, 1, 150],
+        speed: 120,
+        servo_speed: 1_000,
+        servo_acceleration: 60,
+    })
+    .unwrap();
+    assert_eq!(format!("{:?}", narrow.for_apps()), format!("{narrow:?}"));
 }
 
 /// Piece Q: `--speed` may be given level 5's pace and no more, the servo's
