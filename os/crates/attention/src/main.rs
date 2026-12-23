@@ -7,7 +7,8 @@
 use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER};
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_msgs::{
-    Actor, CalledWhy, Diagnostic, Faces, HearingLine, Level, NameHeard, WorldState, WorldView,
+    Actor, Bodies, CalledWhy, Diagnostic, Faces, HearingLine, Level, NameHeard, WorldState,
+    WorldView,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -138,6 +139,9 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut faces = bus.subscribe_typed(Faces::TOPIC, SUBSCRIBER, Faces::TYPE)?;
+    // A person's body points (`humans/bodies/tracked`): where the head of
+    // someone whose face is out of the picture must be, to look up at.
+    let mut bodies = bus.subscribe_typed(Bodies::TOPIC, SUBSCRIBER, Bodies::TYPE)?;
     // Who called, by the contract's name (`hearing/line`, Brain v3): pai-world
     // says it from today's voice topics until the voice says it itself, at
     // once when the name is heard in an open line.
@@ -178,6 +182,15 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                     true
                 }
                 Err(_) => false,
+            }
+        });
+        any |= take(&mut bodies, &mut counts, |message| {
+            match message.parse::<Bodies>() {
+                Ok(seen) if seen.check().is_ok() => {
+                    attention.bodies(&seen, now());
+                    true
+                }
+                _ => false,
             }
         });
         any |= take(&mut lines, &mut counts, |message| {

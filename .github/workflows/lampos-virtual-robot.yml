@@ -3,8 +3,8 @@ name: lampOS robots beyond the lamp
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    # Brain v3's drafts too: a light check, so a break shows there and not at the merge to main.
-    branches: [main, first/brain-v3]
+    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
+    branches: [main]
     paths:
       - '.github/workflows/lampos-virtual-robot.yml'
       - 'robots/**/robot.toml'
