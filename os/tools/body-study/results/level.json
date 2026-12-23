@@ -48,12 +48,12 @@
   ],
   "right_level": [
    -180,
-   -1,
+   4,
    {
     "base_yaw": 22.4,
-    "base_pitch": 99.9,
-    "elbow_pitch": -19.8,
-    "wrist_pitch": 40.3,
+    "base_pitch": -3.6,
+    "elbow_pitch": 128.7,
+    "wrist_pitch": -62.9,
     "wrist_roll": 39.7
    }
   ],

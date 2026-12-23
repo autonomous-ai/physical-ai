@@ -4,9 +4,10 @@ The lamp's body, worked out from its CAD, for wide, fast moves that stay safe: n
 the servos' lifetime kept (the PM's 12:35 and 12:42 on #12464, 23 Dec 2026). The numbers come from
 the scripts in [`tools/body-study`](../tools/body-study); `results/` holds their output.
 
-**Nothing here is weighed.** Until the hardware side answers #12610 (the native CAD's materials,
-a weighed lamp, the plate), every mass is the CAD's by volume, and the files are
-`measurement: "stand_in"`.
+**Nothing here is weighed.** The moving parts' masses are the CAD's by volume. The whole lamp is
+taken at the spec's 7 kg, and every result is given twice, **with and without the 3 kg plate**, so
+the plate can't hold the study (the PM's 14:0x). The hardware side's real weights (#12610) replace
+these when they come. The model files are `measurement: "stand_in"`.
 
 ## Units
 
@@ -36,62 +37,67 @@ which is what the lean file's `angle_zero_rad` encodes (`units.py`, the one plac
 | head | head roll | 280 | (4.9, 1.8, 340.4) |
 | **total** | | **1,731 / 2,256** | |
 
-- **Missing from the totals:** the speaker, fan, camera, mics, the HAT, the buck converter, wiring, screws, the silicone pad and the steel plate.
-- **The real lamp is heavier at the base, by at least about 0.5 kg.** v1 shipped its 29 recordings for months without a fall. Played at their recorded speed on the CAD masses alone, `shock` and `acknowledge` would tip (below). With 0.5 kg low in the base, every one stands.
-- **The URDF's old estimate** is 1.49 kg, with every centre of mass at its joint. The spec's 7 kg doesn't fit this CAD.
-- **The steel plate:** `components.md` says "5 mm thick, ~3 kg". A 5 mm steel disc of 3 kg is about 312 mm across, and the base is about 183 mm square, so the largest that fits weighs about 0.9–1.1 kg. The study takes 1.0 kg on the base floor, as an assumption.
+- **The two cases** (`safety.py`, `CASE_PLATE` and `CASE_NO_PLATE`):
+  - **with the plate, 7.0 kg:** the CAD's 2.26 kg, the 3 kg plate on the base floor (its centre 2.5 mm up), and the 1.74 kg the CAD lacks (the speaker, fan, camera, mics, HAT, buck converter, wiring and screws), 25 mm up inside the base;
+  - **without the plate, 4.0 kg:** the same without the plate;
+  - **the CAD alone, 2.26 kg,** is given beside them as the pessimistic floor.
+- **The 1.74 kg is plausible.** v1 shipped its 29 recordings for months without a fall. On the CAD alone, `shock` and `acknowledge` would tip at their recorded speed (below), so the real base carries at least about 0.5 kg the CAD lacks.
+- **The URDF's old estimate** is 1.49 kg, with every centre of mass at its joint.
+- **The steel plate:** `components.md` says "5 mm thick, ~3 kg". A 5 mm steel disc of 3 kg is about 312 mm across, wider than the base's 183 mm square. The largest that fits weighs about 1.0 kg, so #12610 asks what it really is. The study takes 3 kg as the PM asks.
 - **The footprint:** four feet, their centres on a 152.4 mm square on the yaw axis. That's not the 100 mm circle the first software's model uses.
 
 The model goes to `pai-body` in `pai-lean`'s own schema:
-- `deploy/robots/lamp/lean-cad.json`, and `lean-cad-plate.json` with the plate.
+- `deploy/robots/lamp/lean-cad.json` (4.0 kg, without the plate) and `lean-cad-plate.json` (7.0 kg).
 - `deploy/robots/lamp/body-study.json` holds what that schema has no field for yet: each part's inertia, the plate, the feet and the joint stops.
 - `gen_model.py` writes them.
-- `pai-lean` loads both and gives the same centre of mass as the study: v1's centre pose at (−13.1, −0.5) mm.
+- `pai-lean` loads both and gives the same centres of mass as the study.
 
 ## Standing still
 
-The lamp **tips backwards**: the head and the upper arm leaning back over the base. Forward and
-sideways there is room. Distance of the centre of mass inside the feet's square, in mm
-(`safety.py`):
+The lamp tips only **backwards**: the head and the upper arm leaning back over the base. Forward
+and sideways there is room. Distance of the centre of mass inside the feet's square, in mm
+(`safety.py`, `envelope.py`, `recordings.py`):
 
-| pose (URDF degrees) | carriers aluminium | + 0.5 kg in the base | + 1.0 kg plate |
+| pose (URDF degrees) | without the plate (4.0 kg) | with the plate (7.0 kg) | the CAD alone (2.26 kg) |
 |---|---|---|---|
-| v2 stand (lamp-06c1) | 70 | 71 | 72 |
-| v1 centre (yaw 0, pitch 45, elbow 77, head 21, roll 12) | 63 | 66 | 67 |
-| v1 desk look | 49 | 54 | 58 |
-| stretched forward (pitch 121, elbow −20, head 0) | 42 | 48 | 52 |
-| stretched back (pitch −4, elbow 139, head −63) | **−16: tips** | 1 | 12 |
-| worst in v1's clamp (pitch −4, elbow 139, head −28) | **−17.5** | −0.5 | 11 |
-| worst in v1's used range, a grid corner (pitch 16, elbow 130, head −59) | **−8** | 7 | 18 |
-| **worst frame of v1's 29 recordings** (`stretching`) | **16** | 27 | 34 |
+| v2 stand (lamp-06c1) | 73 | 74 | 70 |
+| v1 centre (yaw 0, pitch 45, elbow 77, head 21, roll 12) | 69 | 72 | 63 |
+| v1 desk look | 61 | 68 | 49 |
+| stretched forward (pitch 121, elbow −20, head 0) | 57 | 65 | 42 |
+| stretched back (pitch −4, elbow 139, head −63) | 24 | 46 | **−16: tips** |
+| worst in v1's clamp (pitch −4, elbow 139, head −28) | **23** | **46** | **−17.5** |
+| worst in v1's used range, a grid corner (pitch 16, elbow 130, head −59) | 29 | 49 | −8 |
+| worst frame of v1's 29 recordings, standing | 42 | 57 | 16 |
 
-Over a grid of v1's clamp, the feet check (10 mm inside, `envelope.py`) refuses **15.6%** of
-poses on the CAD masses. With the plate it refuses none.
+**With the spec's mass, nothing inside v1's clamp tips standing,** with or without the plate:
+the feet check (10 mm inside, over a grid of 24,990 poses) refuses none. Only the CAD alone tips,
+at the clamp's stretched-back corner.
 
 ## Moving fast
 
 A swing pushes on the base. For each joint alone, starting from rest, this is the largest
-angular acceleration that keeps the zero-moment point 10 mm inside the feet (rad/s², CAD masses,
-carriers aluminium):
+angular acceleration that keeps the zero-moment point 10 mm inside the feet (rad/s²):
 
 | pose | base yaw | base pitch | elbow | head pitch | head roll |
 |---|---|---|---|---|---|
-| v2 stand | 218 | **24** | 62 | 172 | 508 |
-| v1 centre | 235 | **22** | 51 | 230 | 580 |
-| v1 desk look | 84 | **18** | 61 | 531 | 739 |
-| stretched forward | 144 | 86 | 238 | > 2,000 | > 2,000 |
-| stretched back | 0: already tips | 0 | 0 | 0 | 0 |
-| v1 desk look, + 0.5 kg in the base | 103 | 24 | 84 | 614 | 904 |
+| **without the plate (4.0 kg)** | | | | | |
+| v2 stand | 386 | 45 | 106 | 294 | 902 |
+| v1 centre | 418 | 44 | 101 | 452 | 1,032 |
+| v1 desk look | 150 | **40** | 141 | 822 | 1,314 |
+| stretched forward | 256 | 184 | 571 | 1,892 | > 2,000 |
+| stretched back | 125 | **15** | 36 | 108 | > 2,000 |
+| **with the plate (7.0 kg)** | | | | | |
+| v2 stand | 676 | 80 | 181 | 503 | 1,580 |
+| v1 desk look | 262 | 79 | 232 | 1,324 | > 2,000 |
+| stretched back | 220 | **69** | 165 | 488 | > 2,000 |
 
-- **How the servo's register converts:** its acceleration unit is 100 steps/s² (Feetech's datasheet), so the register comes to about 0.153 rad/s² a step. That's 60 ≈ 9 rad/s² (lamp-4ace's unit), **100 ≈ 15**, **150 ≈ 23**, and 254 ≈ 39 (the servo's default, v1's).
-- **Base pitch binds.** 150 is just past the CAD-only limit at the desk look (18), and inside it once the base carries the half kilogram v1's recordings imply (24).
-- **Yaw, elbow and head** have room for 254 in every pose but the stretched-back one.
-- **A yaw spinning at the servo's top speed** (270°/s, no load, 12 V) pulls the centre outwards. It stays 32 mm or more inside the feet in every pose but the stretched-back one.
-- **The recordings at their recorded speed** (`recordings.py`; accelerations by differences over 0.1 s) on the CAD masses alone:
-  - `shock` goes 6 mm past the feet, and `acknowledge` 1 mm;
-  - `music_hype` keeps 7 mm and `laugh` 11 mm;
-  - the rest keep 14 mm or more.
-  - With 0.5 kg in the base, the worst is 8 mm inside.
+- **How the servo's register converts:** its acceleration unit is 100 steps/s² (Feetech's datasheet), so the register comes to about 0.153 rad/s² a step. That's 60 ≈ 9 rad/s² (lamp-4ace's unit), 100 ≈ 15, **150 ≈ 23**, and **254 ≈ 39** (the servo's default, v1's).
+- **Without the plate,** the base pitch takes 150 anywhere and 254 almost anywhere (upright 44–45, the desk look 40). Only the clamp's stretched-back corner stays under 100 (15). Yaw, elbow and head take 254 everywhere.
+- **With the plate,** every joint takes 254 everywhere.
+- **A yaw spinning at the servo's top speed** (270°/s, no load, 12 V) pulls the centre outwards. Without the plate it stays 51 mm or more inside the feet, and 12 mm stretched back.
+- **The recordings at their recorded speed** (`recordings.py`; accelerations by differences over 0.1 s):
+  - every one stands: the worst is `shock`, 29 mm inside without the plate and 49 with it;
+  - on the CAD alone, `shock` goes 6 mm past the feet and `acknowledge` 1 mm.
 
 ## The servos
 
@@ -140,10 +146,10 @@ The product owner's questions, within v1's used range and 10 mm inside the feet,
 
 ## What this allows, until the lamp is weighed
 
-1. **Tipping:** check each pose and clip with `pai-lean` on `lean-cad.json`, the real feet square with a 10 mm margin, in place of v1's 22 mm radius. Every frame of v1's recordings passes it. Over v1's clamp it refuses 15.6% of poses.
-2. **Acceleration:** base pitch at most **100** (≈ 15 rad/s²) until the base is weighed. That rises to 150 once #12610 confirms the half kilogram. The other four joints go up to the servo's 254.
-3. **Holding:** don't hold a pose in the base pitch's over-rated regions above. Pass through them.
+1. **Tipping:** check each pose and clip with `pai-lean` on `lean-cad.json` (4.0 kg, the stricter case), the real feet square with a 10 mm margin, in place of v1's 22 mm radius. Inside v1's clamp it refuses nothing, and it still guards what goes beyond it.
+2. **Acceleration:** base pitch at most **150** (≈ 23 rad/s²) without the plate, which is safe everywhere but the clamp's stretched-back corner (there 15 rad/s²). The other four joints, and every joint with the plate, up to the servo's 254.
+3. **Holding:** don't hold a pose in the base pitch's over-rated regions (above). Pass through them.
 4. **Speed:** the servo's own top speed (270°/s unloaded at 12 V; less under load), not v2's 26°/s.
-5. **Range:** v1's clamp (`SAFETY.md`), less what point 1 and the collision sweep refuse.
+5. **Range:** v1's clamp (`SAFETY.md`, Mood's table), less what the collision sweep refuses.
 
-These go wider once #12610's weights are in. The plate alone adds about 28 mm at the back.
+These go wider, or narrower, once #12610's weights are in. The plate adds about 22 mm at the back.

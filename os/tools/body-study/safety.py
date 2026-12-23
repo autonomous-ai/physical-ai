@@ -13,11 +13,20 @@ LINKS = ['base', 'swivel', 'lower_arm', 'upper_arm', 'neck', 'head']
 CHILD = {j['name']: j['child'] for j in JOINTS}
 DOWN = {'base_yaw': LINKS[1:], 'base_pitch': LINKS[2:], 'elbow_pitch': LINKS[3:], 'wrist_pitch': LINKS[4:], 'wrist_roll': LINKS[5:]}
 
-def model(case, extra_base_kg=0.0):
+# The spec's 7 kg (the PM's 14:0x): the CAD's links, the 3 kg plate on the base floor (5 mm thick, so
+# its centre 2.5 mm up), and what the CAD lacks (speaker, fan, camera, mics, HAT, wiring, screws),
+# 7 - 3 - 2.26 = 1.74 kg, low in the base (25 mm up, inside its 52 mm shell). Without the plate: 4.0 kg.
+OTHER_KG, OTHER_Z = 7.0 - 3.0 - 2.256, 0.025
+PLATE_KG, PLATE_Z = 3.0, 0.0025
+CASE_NO_PLATE = ('carriers_al', OTHER_KG, OTHER_Z)
+CASE_PLATE = ('carriers_al', OTHER_KG + PLATE_KG, (OTHER_KG*OTHER_Z + PLATE_KG*PLATE_Z) / (OTHER_KG + PLATE_KG))
+CASE_CAD = ('carriers_al', 0.0, 0.0)
+
+def model(case, extra_base_kg=0.0, extra_z=0.010):
     L = {k: dict(v) for k, v in D['assembly_links'][case].items() if k in LINKS}
     m = {k: L[k]['mass_g']/1000 for k in L}; c = {k: L[k]['com_m_link_frame_at_fitted_q'] for k in L}
     I = {k: L[k]['inertia_about_com_kg_m2_link_axes'] for k in L}
-    extra = (extra_base_kg, [0.0, 0.0, 0.003 if extra_base_kg >= 1.0 else 0.010])   # the plate on the base floor; else electronics low in the base
+    extra = (extra_base_kg, [0.0, 0.0, extra_z])   # fixed in the base: one point mass is exact for the CoM and the ZMP
     return m, c, I, extra
 
 def mv(R, v): return [sum(R[i][k]*v[k] for k in range(3)) for i in range(3)]
@@ -78,9 +87,8 @@ POSES = {
  'stretched back': from_v1(dict(base_yaw=0, base_pitch=-2, elbow_pitch=77, wrist_pitch=-89, wrist_roll=0)),
  'stretched to a corner': from_v1(dict(base_yaw=45, base_pitch=67, elbow_pitch=-11, wrist_pitch=0, wrist_roll=0)),
 }
-CASES = {'all printed (1.73 kg)': ('all_printed_pla', 0.0), 'carriers aluminium (2.26 kg)': ('carriers_al', 0.0),
-         'aluminium + 0.5 kg not in the CAD, in the base': ('carriers_al', 0.5),
-         'aluminium + 1.0 kg plate (assumed)': ('carriers_al', 1.0)}
+CASES = {'without the plate (4.0 kg)': CASE_NO_PLATE, 'with the 3 kg plate (7.0 kg)': CASE_PLATE,
+         'the CAD alone (2.26 kg)': CASE_CAD}
 
 def alpha_tip(deg, M, joint, keep=0.010):
     """Largest |alpha| (either sign) keeping the ZMP `keep` inside the feet, at rest."""
@@ -97,15 +105,15 @@ def alpha_tip(deg, M, joint, keep=0.010):
 
 def main():
     out = {"static": {}, "tip_alpha": {}, "torque": {}, "grid": {}}
-    for cname, (case, extra) in CASES.items():
-        M = model(case, extra)
+    for cname, (case, extra, ez) in CASES.items():
+        M = model(case, extra, ez)
         for pname, deg in POSES.items():
             z = zmp(deg, M); out['static'][f'{cname} | {pname}'] = dict(cog_mm=[round(1000*z[0], 1), round(1000*z[1], 1)], margin_mm=round(1000*margin(z), 1))
             out['tip_alpha'][f'{cname} | {pname}'] = {j: round(alpha_tip(deg, M, j), 1) for j in DOWN}
             # yaw spinning at the servo's no-load 270 deg/s: centripetal alone
             zy = zmp(deg, M, 'base_yaw', 0.0, math.radians(270))
             out['tip_alpha'][f'{cname} | {pname}']['yaw_at_270dps_margin_mm'] = round(1000*margin(zy), 1)
-            if cname.startswith('carriers aluminium (2.26'):
+            if cname.startswith('without the plate'):
                 tq = {}
                 for j in DOWN:
                     tg, ti1 = torque(deg, M, j, 1.0)
@@ -119,13 +127,13 @@ def main():
               'v1 used': v1_range(dict(base_yaw=(-43, 42), base_pitch=(9, 62), elbow_pitch=(-6, 72), wrist_pitch=(-84, 31), wrist_roll=(-34, 55)))}
     def steps(lo, hi, n): return [lo + (hi-lo)*i/(n-1) for i in range(n)]
     for rname, R in RANGES.items():
-        for cname, (case, extra) in CASES.items():
-            M = model(case, extra); worst = None; worst_tq = {j: 0.0 for j in DOWN}
+        for cname, (case, extra, ez) in CASES.items():
+            M = model(case, extra, ez); worst = None; worst_tq = {j: 0.0 for j in DOWN}
             for vals in itertools.product(*[steps(*R[j], 7) for j in ['base_yaw', 'base_pitch', 'elbow_pitch', 'wrist_pitch', 'wrist_roll']]):
                 deg = dict(zip(['base_yaw', 'base_pitch', 'elbow_pitch', 'wrist_pitch', 'wrist_roll'], vals))
                 mg = margin(zmp(deg, M))
                 if worst is None or mg < worst[0]: worst = (mg, deg)
-                if cname.startswith('carriers aluminium (2.26'):
+                if cname.startswith('without the plate'):
                     for j in DOWN: worst_tq[j] = max(worst_tq[j], abs(torque(deg, M, j)[0]))
             out['grid'][f'{rname} | {cname}'] = dict(worst_static_margin_mm=round(1000*worst[0], 1), at={k: round(v) for k, v in worst[1].items()},
                                                     **({'worst_gravity_Nm': {j: round(v, 3) for j, v in worst_tq.items()}} if cname.startswith('carriers aluminium (2.26') else {}))

@@ -5,8 +5,8 @@ sys.path.insert(0, str(HERE))
 from fk import frames, direction, pos
 J = ['base_yaw', 'base_pitch', 'elbow_pitch', 'wrist_pitch', 'wrist_roll']
 # The tipping gate: the CAD model (safety.py), the centre of mass 10 mm inside the feet's square
-from safety import model as _model, zmp as _zmp, margin as _margin
-_M = _model('carriers_al', 0.0)
+from safety import model as _model, zmp as _zmp, margin as _margin, CASE_NO_PLATE
+_M = _model(*CASE_NO_PLATE)   # the stricter of the two: without the plate
 def cog_off_mm(F_or_deg):
     raise RuntimeError('use stands()')
 def stands(deg):

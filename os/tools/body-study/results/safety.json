@@ -1,224 +1,230 @@
 {
  "static": {
-  "all printed (1.73 kg) | v1 centre (upright)": {
+  "without the plate (4.0 kg) | v1 centre (upright)": {
    "cog_mm": [
-    -7.3,
-    -0.5
+    -7.4,
+    -0.3
    ],
-   "margin_mm": 68.9
+   "margin_mm": 68.8
   },
-  "all printed (1.73 kg) | v2 stand (lamp-06c1)": {
+  "without the plate (4.0 kg) | v2 stand (lamp-06c1)": {
    "cog_mm": [
-    10.9,
-    -0.0
+    3.5,
+    -0.1
    ],
-   "margin_mm": 65.3
+   "margin_mm": 72.7
   },
-  "all printed (1.73 kg) | desk look (v1 desk)": {
+  "without the plate (4.0 kg) | desk look (v1 desk)": {
    "cog_mm": [
-    30.0,
-    -0.5
+    15.2,
+    -0.2
    ],
-   "margin_mm": 46.2
+   "margin_mm": 61.0
   },
-  "all printed (1.73 kg) | stretched forward": {
+  "without the plate (4.0 kg) | stretched forward": {
    "cog_mm": [
-    28.2,
-    0.5
+    19.6,
+    0.2
    ],
-   "margin_mm": 48.0
+   "margin_mm": 56.6
   },
-  "all printed (1.73 kg) | stretched back": {
+  "without the plate (4.0 kg) | stretched back": {
    "cog_mm": [
-    -89.7,
-    0.5
+    -52.2,
+    0.2
    ],
-   "margin_mm": -13.5
+   "margin_mm": 24.0
   },
-  "all printed (1.73 kg) | stretched to a corner": {
+  "without the plate (4.0 kg) | stretched to a corner": {
    "cog_mm": [
-    19.2,
-    -20.1
+    13.2,
+    -14.2
    ],
-   "margin_mm": 56.1
+   "margin_mm": 62.0
   },
-  "carriers aluminium (2.26 kg) | v1 centre (upright)": {
+  "with the 3 kg plate (7.0 kg) | v1 centre (upright)": {
+   "cog_mm": [
+    -4.2,
+    -0.2
+   ],
+   "margin_mm": 72.0
+  },
+  "with the 3 kg plate (7.0 kg) | v2 stand (lamp-06c1)": {
+   "cog_mm": [
+    2.0,
+    -0.1
+   ],
+   "margin_mm": 74.2
+  },
+  "with the 3 kg plate (7.0 kg) | desk look (v1 desk)": {
+   "cog_mm": [
+    8.7,
+    -0.1
+   ],
+   "margin_mm": 67.5
+  },
+  "with the 3 kg plate (7.0 kg) | stretched forward": {
+   "cog_mm": [
+    11.2,
+    0.1
+   ],
+   "margin_mm": 65.0
+  },
+  "with the 3 kg plate (7.0 kg) | stretched back": {
+   "cog_mm": [
+    -29.8,
+    0.1
+   ],
+   "margin_mm": 46.4
+  },
+  "with the 3 kg plate (7.0 kg) | stretched to a corner": {
+   "cog_mm": [
+    7.5,
+    -8.1
+   ],
+   "margin_mm": 68.1
+  },
+  "the CAD alone (2.26 kg) | v1 centre (upright)": {
    "cog_mm": [
     -13.1,
     -0.5
    ],
    "margin_mm": 63.1
   },
-  "carriers aluminium (2.26 kg) | v2 stand (lamp-06c1)": {
+  "the CAD alone (2.26 kg) | v2 stand (lamp-06c1)": {
    "cog_mm": [
     6.1,
     -0.2
    ],
    "margin_mm": 70.1
   },
-  "carriers aluminium (2.26 kg) | desk look (v1 desk)": {
+  "the CAD alone (2.26 kg) | desk look (v1 desk)": {
    "cog_mm": [
     26.9,
     -0.4
    ],
    "margin_mm": 49.3
   },
-  "carriers aluminium (2.26 kg) | stretched forward": {
+  "the CAD alone (2.26 kg) | stretched forward": {
    "cog_mm": [
     34.7,
     0.4
    ],
    "margin_mm": 41.5
   },
-  "carriers aluminium (2.26 kg) | stretched back": {
+  "the CAD alone (2.26 kg) | stretched back": {
    "cog_mm": [
     -92.5,
     0.4
    ],
    "margin_mm": -16.3
   },
-  "carriers aluminium (2.26 kg) | stretched to a corner": {
+  "the CAD alone (2.26 kg) | stretched to a corner": {
    "cog_mm": [
     23.4,
     -25.2
    ],
    "margin_mm": 51.0
-  },
-  "aluminium + 0.5 kg not in the CAD, in the base | v1 centre (upright)": {
-   "cog_mm": [
-    -10.7,
-    -0.4
-   ],
-   "margin_mm": 65.5
-  },
-  "aluminium + 0.5 kg not in the CAD, in the base | v2 stand (lamp-06c1)": {
-   "cog_mm": [
-    5.0,
-    -0.1
-   ],
-   "margin_mm": 71.2
-  },
-  "aluminium + 0.5 kg not in the CAD, in the base | desk look (v1 desk)": {
-   "cog_mm": [
-    22.0,
-    -0.3
-   ],
-   "margin_mm": 54.2
-  },
-  "aluminium + 0.5 kg not in the CAD, in the base | stretched forward": {
-   "cog_mm": [
-    28.4,
-    0.3
-   ],
-   "margin_mm": 47.8
-  },
-  "aluminium + 0.5 kg not in the CAD, in the base | stretched back": {
-   "cog_mm": [
-    -75.7,
-    0.3
-   ],
-   "margin_mm": 0.5
-  },
-  "aluminium + 0.5 kg not in the CAD, in the base | stretched to a corner": {
-   "cog_mm": [
-    19.2,
-    -20.6
-   ],
-   "margin_mm": 55.6
-  },
-  "aluminium + 1.0 kg plate (assumed) | v1 centre (upright)": {
-   "cog_mm": [
-    -9.1,
-    -0.3
-   ],
-   "margin_mm": 67.1
-  },
-  "aluminium + 1.0 kg plate (assumed) | v2 stand (lamp-06c1)": {
-   "cog_mm": [
-    4.2,
-    -0.1
-   ],
-   "margin_mm": 72.0
-  },
-  "aluminium + 1.0 kg plate (assumed) | desk look (v1 desk)": {
-   "cog_mm": [
-    18.7,
-    -0.3
-   ],
-   "margin_mm": 57.5
-  },
-  "aluminium + 1.0 kg plate (assumed) | stretched forward": {
-   "cog_mm": [
-    24.0,
-    0.2
-   ],
-   "margin_mm": 52.2
-  },
-  "aluminium + 1.0 kg plate (assumed) | stretched back": {
-   "cog_mm": [
-    -64.1,
-    0.2
-   ],
-   "margin_mm": 12.1
-  },
-  "aluminium + 1.0 kg plate (assumed) | stretched to a corner": {
-   "cog_mm": [
-    16.2,
-    -17.5
-   ],
-   "margin_mm": 58.7
   }
  },
  "tip_alpha": {
-  "all printed (1.73 kg) | v1 centre (upright)": {
-   "base_yaw": 481.7,
-   "base_pitch": 25.0,
-   "elbow_pitch": 52.6,
-   "wrist_pitch": 205.5,
-   "wrist_roll": 444.8,
-   "yaw_at_270dps_margin_mm": 66.2
+  "without the plate (4.0 kg) | v1 centre (upright)": {
+   "base_yaw": 418.3,
+   "base_pitch": 44.0,
+   "elbow_pitch": 101.0,
+   "wrist_pitch": 452.5,
+   "wrist_roll": 1032.3,
+   "yaw_at_270dps_margin_mm": 65.5
   },
-  "all printed (1.73 kg) | v2 stand (lamp-06c1)": {
-   "base_yaw": 151.2,
-   "base_pitch": 22.3,
-   "elbow_pitch": 58.4,
-   "wrist_pitch": 143.7,
-   "wrist_roll": 390.8,
-   "yaw_at_270dps_margin_mm": 55.5
+  "without the plate (4.0 kg) | v2 stand (lamp-06c1)": {
+   "base_yaw": 386.3,
+   "base_pitch": 44.9,
+   "elbow_pitch": 105.8,
+   "wrist_pitch": 293.5,
+   "wrist_roll": 902.0,
+   "yaw_at_270dps_margin_mm": 68.9
   },
-  "all printed (1.73 kg) | desk look (v1 desk)": {
-   "base_yaw": 76.1,
-   "base_pitch": 16.8,
-   "elbow_pitch": 53.7,
-   "wrist_pitch": 443.4,
-   "wrist_roll": 566.6,
-   "yaw_at_270dps_margin_mm": 27.2
+  "without the plate (4.0 kg) | desk look (v1 desk)": {
+   "base_yaw": 149.6,
+   "base_pitch": 40.2,
+   "elbow_pitch": 140.6,
+   "wrist_pitch": 822.5,
+   "wrist_roll": 1313.8,
+   "yaw_at_270dps_margin_mm": 51.4
   },
-  "all printed (1.73 kg) | stretched forward": {
-   "base_yaw": 185.5,
-   "base_pitch": 138.0,
-   "elbow_pitch": 352.1,
+  "without the plate (4.0 kg) | stretched forward": {
+   "base_yaw": 255.7,
+   "base_pitch": 183.7,
+   "elbow_pitch": 571.1,
+   "wrist_pitch": 1891.9,
+   "wrist_roll": 2000.0,
+   "yaw_at_270dps_margin_mm": 51.2
+  },
+  "without the plate (4.0 kg) | stretched back": {
+   "base_yaw": 125.4,
+   "base_pitch": 15.2,
+   "elbow_pitch": 36.4,
+   "wrist_pitch": 107.6,
+   "wrist_roll": 2000.0,
+   "yaw_at_270dps_margin_mm": 12.5
+  },
+  "without the plate (4.0 kg) | stretched to a corner": {
+   "base_yaw": 276.0,
+   "base_pitch": 211.3,
+   "elbow_pitch": 666.0,
+   "wrist_pitch": 1922.2,
+   "wrist_roll": 2000.0,
+   "yaw_at_270dps_margin_mm": 57.9
+  },
+  "with the 3 kg plate (7.0 kg) | v1 centre (upright)": {
+   "base_yaw": 733.3,
+   "base_pitch": 81.1,
+   "elbow_pitch": 186.2,
+   "wrist_pitch": 834.7,
+   "wrist_roll": 1809.6,
+   "yaw_at_270dps_margin_mm": 70.1
+  },
+  "with the 3 kg plate (7.0 kg) | v2 stand (lamp-06c1)": {
+   "base_yaw": 676.5,
+   "base_pitch": 80.4,
+   "elbow_pitch": 181.3,
+   "wrist_pitch": 502.8,
+   "wrist_roll": 1579.5,
+   "yaw_at_270dps_margin_mm": 72.0
+  },
+  "with the 3 kg plate (7.0 kg) | desk look (v1 desk)": {
+   "base_yaw": 262.2,
+   "base_pitch": 79.4,
+   "elbow_pitch": 232.5,
+   "wrist_pitch": 1324.4,
+   "wrist_roll": 2000.0,
+   "yaw_at_270dps_margin_mm": 62.0
+  },
+  "with the 3 kg plate (7.0 kg) | stretched forward": {
+   "base_yaw": 448.1,
+   "base_pitch": 290.0,
+   "elbow_pitch": 901.8,
    "wrist_pitch": 2000.0,
-   "wrist_roll": 1671.9,
-   "yaw_at_270dps_margin_mm": 40.6
+   "wrist_roll": 2000.0,
+   "yaw_at_270dps_margin_mm": 61.9
   },
-  "all printed (1.73 kg) | stretched back": {
-   "base_yaw": 0.0,
-   "base_pitch": 0.0,
-   "elbow_pitch": 0.0,
-   "wrist_pitch": 0.0,
-   "wrist_roll": 0.0,
-   "yaw_at_270dps_margin_mm": -32.4
+  "with the 3 kg plate (7.0 kg) | stretched back": {
+   "base_yaw": 219.8,
+   "base_pitch": 68.7,
+   "elbow_pitch": 164.9,
+   "wrist_pitch": 488.0,
+   "wrist_roll": 2000.0,
+   "yaw_at_270dps_margin_mm": 39.8
   },
-  "all printed (1.73 kg) | stretched to a corner": {
-   "base_yaw": 178.9,
-   "base_pitch": 162.8,
-   "elbow_pitch": 394.4,
+  "with the 3 kg plate (7.0 kg) | stretched to a corner": {
+   "base_yaw": 534.7,
+   "base_pitch": 341.8,
+   "elbow_pitch": 1077.2,
    "wrist_pitch": 2000.0,
-   "wrist_roll": 1615.4,
-   "yaw_at_270dps_margin_mm": 50.5
+   "wrist_roll": 2000.0,
+   "yaw_at_270dps_margin_mm": 65.8
   },
-  "carriers aluminium (2.26 kg) | v1 centre (upright)": {
+  "the CAD alone (2.26 kg) | v1 centre (upright)": {
    "base_yaw": 235.2,
    "base_pitch": 22.4,
    "elbow_pitch": 51.4,
@@ -226,7 +232,7 @@
    "wrist_roll": 580.3,
    "yaw_at_270dps_margin_mm": 57.2
   },
-  "carriers aluminium (2.26 kg) | v2 stand (lamp-06c1)": {
+  "the CAD alone (2.26 kg) | v2 stand (lamp-06c1)": {
    "base_yaw": 217.6,
    "base_pitch": 24.2,
    "elbow_pitch": 62.0,
@@ -234,7 +240,7 @@
    "wrist_roll": 508.2,
    "yaw_at_270dps_margin_mm": 63.3
   },
-  "carriers aluminium (2.26 kg) | desk look (v1 desk)": {
+  "the CAD alone (2.26 kg) | desk look (v1 desk)": {
    "base_yaw": 84.1,
    "base_pitch": 17.5,
    "elbow_pitch": 61.0,
@@ -242,7 +248,7 @@
    "wrist_roll": 738.9,
    "yaw_at_270dps_margin_mm": 32.2
   },
-  "carriers aluminium (2.26 kg) | stretched forward": {
+  "the CAD alone (2.26 kg) | stretched forward": {
    "base_yaw": 143.9,
    "base_pitch": 86.3,
    "elbow_pitch": 237.9,
@@ -250,7 +256,7 @@
    "wrist_roll": 2000.0,
    "yaw_at_270dps_margin_mm": 31.9
   },
-  "carriers aluminium (2.26 kg) | stretched back": {
+  "the CAD alone (2.26 kg) | stretched back": {
    "base_yaw": 0.0,
    "base_pitch": 0.0,
    "elbow_pitch": 0.0,
@@ -258,109 +264,13 @@
    "wrist_roll": 0.0,
    "yaw_at_270dps_margin_mm": -36.8
   },
-  "carriers aluminium (2.26 kg) | stretched to a corner": {
+  "the CAD alone (2.26 kg) | stretched to a corner": {
    "base_yaw": 125.7,
    "base_pitch": 135.4,
    "elbow_pitch": 426.9,
    "wrist_pitch": 2000.0,
    "wrist_roll": 1915.4,
    "yaw_at_270dps_margin_mm": 43.8
-  },
-  "aluminium + 0.5 kg not in the CAD, in the base | v1 centre (upright)": {
-   "base_yaw": 287.7,
-   "base_pitch": 28.6,
-   "elbow_pitch": 65.6,
-   "wrist_pitch": 294.1,
-   "wrist_roll": 709.9,
-   "yaw_at_270dps_margin_mm": 60.7
-  },
-  "aluminium + 0.5 kg not in the CAD, in the base | v2 stand (lamp-06c1)": {
-   "base_yaw": 266.0,
-   "base_pitch": 30.1,
-   "elbow_pitch": 74.5,
-   "wrist_pitch": 206.8,
-   "wrist_roll": 621.1,
-   "yaw_at_270dps_margin_mm": 65.6
-  },
-  "aluminium + 0.5 kg not in the CAD, in the base | desk look (v1 desk)": {
-   "base_yaw": 102.9,
-   "base_pitch": 24.0,
-   "elbow_pitch": 83.8,
-   "wrist_pitch": 614.4,
-   "wrist_roll": 903.8,
-   "yaw_at_270dps_margin_mm": 40.2
-  },
-  "aluminium + 0.5 kg not in the CAD, in the base | stretched forward": {
-   "base_yaw": 175.9,
-   "base_pitch": 126.5,
-   "elbow_pitch": 348.7,
-   "wrist_pitch": 2000.0,
-   "wrist_roll": 2000.0,
-   "yaw_at_270dps_margin_mm": 39.9
-  },
-  "aluminium + 0.5 kg not in the CAD, in the base | stretched back": {
-   "base_yaw": 0.0,
-   "base_pitch": 0.0,
-   "elbow_pitch": 0.0,
-   "wrist_pitch": 0.0,
-   "wrist_roll": 0.0,
-   "yaw_at_270dps_margin_mm": -16.3
-  },
-  "aluminium + 0.5 kg not in the CAD, in the base | stretched to a corner": {
-   "base_yaw": 168.8,
-   "base_pitch": 157.2,
-   "elbow_pitch": 495.5,
-   "wrist_pitch": 1423.7,
-   "wrist_roll": 2000.0,
-   "yaw_at_270dps_margin_mm": 49.7
-  },
-  "aluminium + 1.0 kg plate (assumed) | v1 centre (upright)": {
-   "base_yaw": 340.2,
-   "base_pitch": 34.8,
-   "elbow_pitch": 79.8,
-   "wrist_pitch": 357.8,
-   "wrist_roll": 839.5,
-   "yaw_at_270dps_margin_mm": 63.1
-  },
-  "aluminium + 1.0 kg plate (assumed) | v2 stand (lamp-06c1)": {
-   "base_yaw": 314.3,
-   "base_pitch": 36.1,
-   "elbow_pitch": 87.1,
-   "wrist_pitch": 241.6,
-   "wrist_roll": 734.0,
-   "yaw_at_270dps_margin_mm": 67.2
-  },
-  "aluminium + 1.0 kg plate (assumed) | desk look (v1 desk)": {
-   "base_yaw": 121.7,
-   "base_pitch": 30.5,
-   "elbow_pitch": 106.6,
-   "wrist_pitch": 698.1,
-   "wrist_roll": 1068.6,
-   "yaw_at_270dps_margin_mm": 45.7
-  },
-  "aluminium + 1.0 kg plate (assumed) | stretched forward": {
-   "base_yaw": 208.0,
-   "base_pitch": 157.3,
-   "elbow_pitch": 459.6,
-   "wrist_pitch": 1620.2,
-   "wrist_roll": 2000.0,
-   "yaw_at_270dps_margin_mm": 45.5
-  },
-  "aluminium + 1.0 kg plate (assumed) | stretched back": {
-   "base_yaw": 102.0,
-   "base_pitch": 1.9,
-   "elbow_pitch": 4.5,
-   "wrist_pitch": 13.3,
-   "wrist_roll": 1391.0,
-   "yaw_at_270dps_margin_mm": -2.1
-  },
-  "aluminium + 1.0 kg plate (assumed) | stretched to a corner": {
-   "base_yaw": 211.9,
-   "base_pitch": 178.9,
-   "elbow_pitch": 564.0,
-   "wrist_pitch": 1624.1,
-   "wrist_roll": 2000.0,
-   "yaw_at_270dps_margin_mm": 53.8
   }
  },
  "torque": {
@@ -558,8 +468,8 @@
   }
  },
  "grid": {
-  "v1 clamp | all printed (1.73 kg)": {
-   "worst_static_margin_mm": -14.8,
+  "v1 clamp | without the plate (4.0 kg)": {
+   "worst_static_margin_mm": 23.4,
    "at": {
     "base_yaw": 0,
     "base_pitch": -4,
@@ -568,7 +478,17 @@
     "wrist_roll": 0
    }
   },
-  "v1 clamp | carriers aluminium (2.26 kg)": {
+  "v1 clamp | with the 3 kg plate (7.0 kg)": {
+   "worst_static_margin_mm": 46.0,
+   "at": {
+    "base_yaw": 0,
+    "base_pitch": -4,
+    "elbow_pitch": 139,
+    "wrist_pitch": -28,
+    "wrist_roll": 0
+   }
+  },
+  "v1 clamp | the CAD alone (2.26 kg)": {
    "worst_static_margin_mm": -17.5,
    "at": {
     "base_yaw": 0,
@@ -576,37 +496,10 @@
     "elbow_pitch": 139,
     "wrist_pitch": -28,
     "wrist_roll": 0
-   },
-   "worst_gravity_Nm": {
-    "base_yaw": 0.0,
-    "base_pitch": 2.081,
-    "elbow_pitch": 0.783,
-    "wrist_pitch": 0.247,
-    "wrist_roll": 0.086
    }
   },
-  "v1 clamp | aluminium + 0.5 kg not in the CAD, in the base": {
-   "worst_static_margin_mm": -0.5,
-   "at": {
-    "base_yaw": 0,
-    "base_pitch": -4,
-    "elbow_pitch": 139,
-    "wrist_pitch": -28,
-    "wrist_roll": 0
-   }
-  },
-  "v1 clamp | aluminium + 1.0 kg plate (assumed)": {
-   "worst_static_margin_mm": 11.3,
-   "at": {
-    "base_yaw": 0,
-    "base_pitch": -4,
-    "elbow_pitch": 139,
-    "wrist_pitch": -28,
-    "wrist_roll": 0
-   }
-  },
-  "v1 used | all printed (1.73 kg)": {
-   "worst_static_margin_mm": -6.5,
+  "v1 used | without the plate (4.0 kg)": {
+   "worst_static_margin_mm": 28.6,
    "at": {
     "base_yaw": -1,
     "base_pitch": 16,
@@ -615,35 +508,18 @@
     "wrist_roll": -5
    }
   },
-  "v1 used | carriers aluminium (2.26 kg)": {
+  "v1 used | with the 3 kg plate (7.0 kg)": {
+   "worst_static_margin_mm": 49.0,
+   "at": {
+    "base_yaw": -1,
+    "base_pitch": 16,
+    "elbow_pitch": 130,
+    "wrist_pitch": -59,
+    "wrist_roll": -5
+   }
+  },
+  "v1 used | the CAD alone (2.26 kg)": {
    "worst_static_margin_mm": -8.3,
-   "at": {
-    "base_yaw": -1,
-    "base_pitch": 16,
-    "elbow_pitch": 130,
-    "wrist_pitch": -59,
-    "wrist_roll": -5
-   },
-   "worst_gravity_Nm": {
-    "base_yaw": 0.0,
-    "base_pitch": 1.877,
-    "elbow_pitch": 0.781,
-    "wrist_pitch": 0.246,
-    "wrist_roll": 0.079
-   }
-  },
-  "v1 used | aluminium + 0.5 kg not in the CAD, in the base": {
-   "worst_static_margin_mm": 7.1,
-   "at": {
-    "base_yaw": -1,
-    "base_pitch": 16,
-    "elbow_pitch": 130,
-    "wrist_pitch": -59,
-    "wrist_roll": -5
-   }
-  },
-  "v1 used | aluminium + 1.0 kg plate (assumed)": {
-   "worst_static_margin_mm": 17.7,
    "at": {
     "base_yaw": -1,
     "base_pitch": 16,

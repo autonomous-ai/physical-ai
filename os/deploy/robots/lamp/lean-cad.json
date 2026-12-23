@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
  "measurement": "stand_in",
- "label": "Lamp CAD by volume (carriers Al 6061, rest printed 1.24, servos 55 g): 2.26 kg. Not weighed; electronics missing (#12610). Feet centres. docs/body-study.md",
+ "label": "Lamp CAD (carriers Al, rest printed) + 1.74 kg unmodelled low in the base: 4.00 kg, from the spec's 7 kg. Not weighed (#12610). Feet centres. docs/body-study.md",
  "footprint_m": [
   [
    0.0762,
@@ -22,11 +22,11 @@
  ],
  "margin_m": 0.0,
  "base": {
-  "mass_kg": 0.764301,
+  "mass_kg": 2.508301,
   "com_m": [
-   0.001039,
-   0.000678,
-   0.033378
+   0.000317,
+   0.000207,
+   0.027553
   ]
  },
  "links": [

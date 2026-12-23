@@ -4,10 +4,10 @@ import csv, json, pathlib, sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from units import from_v1
-from safety import model, zmp, margin, torque, RATED, state, G
+from safety import model, zmp, margin, torque, RATED, state, G, CASE_CAD, CASE_NO_PLATE, CASE_PLATE
 J = ['base_yaw', 'base_pitch', 'elbow_pitch', 'wrist_pitch', 'wrist_roll']
 src = pathlib.Path(sys.argv[1])
-cases = {'carriers aluminium': model('carriers_al', 0.0), '+0.5 kg in the base': model('carriers_al', 0.5), '+1.0 kg plate': model('carriers_al', 1.0)}
+cases = {'the CAD alone': model(*CASE_CAD), 'without the plate': model(*CASE_NO_PLATE), 'with the plate': model(*CASE_PLATE)}
 def moving_zmp(frames_deg, dt, M, k=2):
     """The ZMP of each frame from the links' centres of mass, their accelerations by central differences over k frames."""
     m = M[0]; extra = M[3]
@@ -32,13 +32,13 @@ for f in sorted(src.glob('*.csv')):
         for c, M in cases.items():
             mg = margin(zmp(deg, M))
             if mg < worst[c][0]: worst[c] = (mg, {j: round(float(r[j + ".pos"]), 1) for j in J})
-        tq = max(tq, abs(torque(deg, cases['carriers aluminium'], 'base_pitch')[0]))
+        tq = max(tq, abs(torque(deg, cases['without the plate'], 'base_pitch')[0]))
     frames = [from_v1({j: float(r[j + ".pos"]) for j in J}) for r in rows]
     dt = float(rows[1]['timestamp']) - float(rows[0]['timestamp'])
     moving = {c: round(1000 * moving_zmp(frames, dt, M), 1) for c, M in cases.items()}
     out[f.stem] = dict(frames=len(rows), **{f'margin_mm {c}': round(1000 * w[0], 1) for c, w in worst.items()},
-                       worst_frame_v1=worst['carriers aluminium'][1], base_pitch_hold_Nm=round(tq, 2),
+                       worst_frame_v1=worst['without the plate'][1], base_pitch_hold_Nm=round(tq, 2),
                        **{f'moving_margin_mm {c}': v for c, v in moving.items()})
 json.dump(out, open(HERE / 'results' / 'recordings.json', 'w'), indent=1)
-for k, v in sorted(out.items(), key=lambda kv: kv[1]['margin_mm carriers aluminium']):
-    print(f"{k:16s} {v['frames']:5d}  still {v['margin_mm carriers aluminium']:6.1f}  moving {v['moving_margin_mm carriers aluminium']:6.1f} / {v['moving_margin_mm +0.5 kg in the base']:6.1f} / {v['moving_margin_mm +1.0 kg plate']:6.1f}  hold {v['base_pitch_hold_Nm']:.2f} N m")
+for k, v in sorted(out.items(), key=lambda kv: kv[1]['moving_margin_mm the CAD alone']):
+    print(f"{k:16s} {v['frames']:5d}  still {v['margin_mm without the plate']:6.1f} / {v['margin_mm with the plate']:6.1f}  moving cad {v['moving_margin_mm the CAD alone']:6.1f}  no plate {v['moving_margin_mm without the plate']:6.1f}  plate {v['moving_margin_mm with the plate']:6.1f}  hold {v['base_pitch_hold_Nm']:.2f} N m")

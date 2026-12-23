@@ -106,13 +106,22 @@
   ]
  ],
  "plate": {
-  "mass_kg": 1.0,
+  "mass_kg": 3.0,
   "com_m": [
    0.0,
    0.0,
-   0.003
+   0.0025
   ],
-  "note": "assumed: the largest 5 mm disc inside the base; #12610"
+  "note": "components.md's 3 kg, on the base floor; a 5 mm disc that heavy is ~312 mm across, wider than the base (#12610)"
+ },
+ "unmodelled": {
+  "mass_kg": 1.744,
+  "com_m": [
+   0.0,
+   0.0,
+   0.025
+  ],
+  "note": "the spec's 7 kg less the plate and the CAD: speaker, fan, camera, mics, HAT, wiring, screws"
  },
  "feet": {
   "centres_m": [

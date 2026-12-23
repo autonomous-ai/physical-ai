@@ -3,7 +3,7 @@ feet check (10 mm inside the square) refuses, on the CAD masses (carriers alumin
 import itertools, json, sys, pathlib
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from safety import model, zmp, margin, torque, RATED
+from safety import model, zmp, margin, torque, RATED, CASE_NO_PLATE, CASE_PLATE
 J = ['base_yaw', 'base_pitch', 'elbow_pitch', 'wrist_pitch', 'wrist_roll']
 from units import v1_range
 R = dict(v1_range(dict(base_pitch=(-2, 67), elbow_pitch=(-11, 77), wrist_pitch=(-89, 57), wrist_roll=(-60, 60))), base_yaw=(0, 0))
@@ -11,8 +11,8 @@ def steps(lo, hi, d):
     if lo == hi: return [lo]
     n = max(1, round((hi-lo)/d)); return [lo + (hi-lo)*i/n for i in range(n+1)]
 out = {}
-for case, extra, label in (('carriers_al', 0.0, 'carriers aluminium'), ('carriers_al', 1.0, 'with the 1.0 kg plate')):
-    M = model(case, extra); total = over = refused = 0; over_poses = []; refused_poses = []
+for (case, extra, ez), label in ((CASE_NO_PLATE, 'without the plate (4.0 kg)'), (CASE_PLATE, 'with the 3 kg plate (7.0 kg)')):
+    M = model(case, extra, ez); total = over = refused = 0; over_poses = []; refused_poses = []
     for vals in itertools.product(*[steps(*R[j], 8 if j != 'wrist_roll' else 34.5) for j in J]):
         deg = dict(zip(J, vals)); total += 1
         tg = abs(torque(deg, M, 'base_pitch')[0])

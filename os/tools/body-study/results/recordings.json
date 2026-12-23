@@ -1,9 +1,9 @@
 {
  "acknowledge": {
   "frames": 101,
-  "margin_mm carriers aluminium": 24.0,
-  "margin_mm +0.5 kg in the base": 33.5,
-  "margin_mm +1.0 kg plate": 40.1,
+  "margin_mm the CAD alone": 24.0,
+  "margin_mm without the plate": 46.8,
+  "margin_mm with the plate": 59.4,
   "worst_frame_v1": {
    "base_yaw": -0.1,
    "base_pitch": 60.8,
@@ -12,15 +12,15 @@
    "wrist_roll": 8.2
   },
   "base_pitch_hold_Nm": 1.15,
-  "moving_margin_mm carriers aluminium": -0.8,
-  "moving_margin_mm +0.5 kg in the base": 13.6,
-  "moving_margin_mm +1.0 kg plate": 23.5
+  "moving_margin_mm the CAD alone": -0.8,
+  "moving_margin_mm without the plate": 33.5,
+  "moving_margin_mm with the plate": 51.9
  },
  "confused": {
   "frames": 160,
-  "margin_mm carriers aluminium": 51.4,
-  "margin_mm +0.5 kg in the base": 55.9,
-  "margin_mm +1.0 kg plate": 59.0,
+  "margin_mm the CAD alone": 51.4,
+  "margin_mm without the plate": 62.2,
+  "margin_mm with the plate": 68.2,
   "worst_frame_v1": {
    "base_yaw": -2.4,
    "base_pitch": 10.3,
@@ -29,15 +29,15 @@
    "wrist_roll": -18.2
   },
   "base_pitch_hold_Nm": 0.56,
-  "moving_margin_mm carriers aluminium": 37.2,
-  "moving_margin_mm +0.5 kg in the base": 44.7,
-  "moving_margin_mm +1.0 kg plate": 49.8
+  "moving_margin_mm the CAD alone": 37.2,
+  "moving_margin_mm without the plate": 54.9,
+  "moving_margin_mm with the plate": 63.8
  },
  "curious": {
   "frames": 200,
-  "margin_mm carriers aluminium": 38.3,
-  "margin_mm +0.5 kg in the base": 45.2,
-  "margin_mm +1.0 kg plate": 49.9,
+  "margin_mm the CAD alone": 38.3,
+  "margin_mm without the plate": 54.8,
+  "margin_mm with the plate": 64.0,
   "worst_frame_v1": {
    "base_yaw": 6.4,
    "base_pitch": 47.0,
@@ -46,15 +46,15 @@
    "wrist_roll": -28.8
   },
   "base_pitch_hold_Nm": 0.85,
-  "moving_margin_mm carriers aluminium": 33.8,
-  "moving_margin_mm +0.5 kg in the base": 41.6,
-  "moving_margin_mm +1.0 kg plate": 46.9
+  "moving_margin_mm the CAD alone": 33.8,
+  "moving_margin_mm without the plate": 52.4,
+  "moving_margin_mm with the plate": 62.7
  },
  "excited": {
   "frames": 240,
-  "margin_mm carriers aluminium": 42.3,
-  "margin_mm +0.5 kg in the base": 48.4,
-  "margin_mm +1.0 kg plate": 52.7,
+  "margin_mm the CAD alone": 42.3,
+  "margin_mm without the plate": 57.1,
+  "margin_mm with the plate": 65.3,
   "worst_frame_v1": {
    "base_yaw": -2.4,
    "base_pitch": 44.8,
@@ -63,15 +63,15 @@
    "wrist_roll": 8.2
   },
   "base_pitch_hold_Nm": 0.74,
-  "moving_margin_mm carriers aluminium": 29.5,
-  "moving_margin_mm +0.5 kg in the base": 38.0,
-  "moving_margin_mm +1.0 kg plate": 43.8
+  "moving_margin_mm the CAD alone": 29.5,
+  "moving_margin_mm without the plate": 49.9,
+  "moving_margin_mm with the plate": 61.2
  },
  "fear": {
   "frames": 260,
-  "margin_mm carriers aluminium": 57.8,
-  "margin_mm +0.5 kg in the base": 61.1,
-  "margin_mm +1.0 kg plate": 63.4,
+  "margin_mm the CAD alone": 57.8,
+  "margin_mm without the plate": 65.8,
+  "margin_mm with the plate": 70.3,
   "worst_frame_v1": {
    "base_yaw": -3.6,
    "base_pitch": 35.6,
@@ -80,15 +80,15 @@
    "wrist_roll": 9.6
   },
   "base_pitch_hold_Nm": 0.4,
-  "moving_margin_mm carriers aluminium": 57.0,
-  "moving_margin_mm +0.5 kg in the base": 60.5,
-  "moving_margin_mm +1.0 kg plate": 62.9
+  "moving_margin_mm the CAD alone": 57.0,
+  "moving_margin_mm without the plate": 65.4,
+  "moving_margin_mm with the plate": 70.0
  },
  "goodbye": {
   "frames": 70,
-  "margin_mm carriers aluminium": 47.5,
-  "margin_mm +0.5 kg in the base": 52.7,
-  "margin_mm +1.0 kg plate": 56.3,
+  "margin_mm the CAD alone": 47.5,
+  "margin_mm without the plate": 60.0,
+  "margin_mm with the plate": 66.9,
   "worst_frame_v1": {
    "base_yaw": -2.5,
    "base_pitch": 12.1,
@@ -97,15 +97,15 @@
    "wrist_roll": 8.2
   },
   "base_pitch_hold_Nm": 0.65,
-  "moving_margin_mm carriers aluminium": 43.1,
-  "moving_margin_mm +0.5 kg in the base": 49.1,
-  "moving_margin_mm +1.0 kg plate": 53.3
+  "moving_margin_mm the CAD alone": 43.1,
+  "moving_margin_mm without the plate": 57.5,
+  "moving_margin_mm with the plate": 65.5
  },
  "greeting": {
   "frames": 100,
-  "margin_mm carriers aluminium": 21.2,
-  "margin_mm +0.5 kg in the base": 31.2,
-  "margin_mm +1.0 kg plate": 38.1,
+  "margin_mm the CAD alone": 21.2,
+  "margin_mm without the plate": 45.2,
+  "margin_mm with the plate": 58.5,
   "worst_frame_v1": {
    "base_yaw": -7.0,
    "base_pitch": 53.2,
@@ -114,15 +114,15 @@
    "wrist_roll": 12.4
   },
   "base_pitch_hold_Nm": 1.22,
-  "moving_margin_mm carriers aluminium": 19.7,
-  "moving_margin_mm +0.5 kg in the base": 29.9,
-  "moving_margin_mm +1.0 kg plate": 37.0
+  "moving_margin_mm the CAD alone": 19.7,
+  "moving_margin_mm without the plate": 44.3,
+  "moving_margin_mm with the plate": 57.9
  },
  "happy_wiggle": {
   "frames": 260,
-  "margin_mm carriers aluminium": 62.2,
-  "margin_mm +0.5 kg in the base": 64.8,
-  "margin_mm +1.0 kg plate": 66.5,
+  "margin_mm the CAD alone": 62.2,
+  "margin_mm without the plate": 68.3,
+  "margin_mm with the plate": 71.7,
   "worst_frame_v1": {
    "base_yaw": 10.1,
    "base_pitch": 40.1,
@@ -131,15 +131,15 @@
    "wrist_roll": 8.2
   },
   "base_pitch_hold_Nm": 0.32,
-  "moving_margin_mm carriers aluminium": 61.2,
-  "moving_margin_mm +0.5 kg in the base": 63.9,
-  "moving_margin_mm +1.0 kg plate": 65.8
+  "moving_margin_mm the CAD alone": 61.2,
+  "moving_margin_mm without the plate": 67.7,
+  "moving_margin_mm with the plate": 71.4
  },
  "headshake": {
   "frames": 100,
-  "margin_mm carriers aluminium": 65.2,
-  "margin_mm +0.5 kg in the base": 67.2,
-  "margin_mm +1.0 kg plate": 68.6,
+  "margin_mm the CAD alone": 65.2,
+  "margin_mm without the plate": 70.0,
+  "margin_mm with the plate": 72.6,
   "worst_frame_v1": {
    "base_yaw": 15.0,
    "base_pitch": 31.5,
@@ -148,15 +148,15 @@
    "wrist_roll": 23.2
   },
   "base_pitch_hold_Nm": 0.26,
-  "moving_margin_mm carriers aluminium": 59.1,
-  "moving_margin_mm +0.5 kg in the base": 62.2,
-  "moving_margin_mm +1.0 kg plate": 64.3
+  "moving_margin_mm the CAD alone": 59.1,
+  "moving_margin_mm without the plate": 66.5,
+  "moving_margin_mm with the plate": 70.7
  },
  "idle": {
   "frames": 200,
-  "margin_mm carriers aluminium": 63.5,
-  "margin_mm +0.5 kg in the base": 65.8,
-  "margin_mm +1.0 kg plate": 67.4,
+  "margin_mm the CAD alone": 63.5,
+  "margin_mm without the plate": 69.0,
+  "margin_mm with the plate": 72.1,
   "worst_frame_v1": {
    "base_yaw": -1.4,
    "base_pitch": 33.2,
@@ -165,15 +165,15 @@
    "wrist_roll": 2.8
   },
   "base_pitch_hold_Nm": 0.27,
-  "moving_margin_mm carriers aluminium": 59.9,
-  "moving_margin_mm +0.5 kg in the base": 62.9,
-  "moving_margin_mm +1.0 kg plate": 64.9
+  "moving_margin_mm the CAD alone": 59.9,
+  "moving_margin_mm without the plate": 67.0,
+  "moving_margin_mm with the plate": 71.0
  },
  "laugh": {
   "frames": 80,
-  "margin_mm carriers aluminium": 38.2,
-  "margin_mm +0.5 kg in the base": 45.1,
-  "margin_mm +1.0 kg plate": 49.9,
+  "margin_mm the CAD alone": 38.2,
+  "margin_mm without the plate": 54.8,
+  "margin_mm with the plate": 63.9,
   "worst_frame_v1": {
    "base_yaw": -2.4,
    "base_pitch": 42.8,
@@ -182,15 +182,15 @@
    "wrist_roll": 8.2
   },
   "base_pitch_hold_Nm": 0.83,
-  "moving_margin_mm carriers aluminium": 10.7,
-  "moving_margin_mm +0.5 kg in the base": 23.6,
-  "moving_margin_mm +1.0 kg plate": 32.2
+  "moving_margin_mm the CAD alone": 10.7,
+  "moving_margin_mm without the plate": 40.9,
+  "moving_margin_mm with the plate": 56.5
  },
  "listening": {
   "frames": 80,
-  "margin_mm carriers aluminium": 54.6,
-  "margin_mm +0.5 kg in the base": 58.5,
-  "margin_mm +1.0 kg plate": 61.2,
+  "margin_mm the CAD alone": 54.6,
+  "margin_mm without the plate": 64.0,
+  "margin_mm with the plate": 69.2,
   "worst_frame_v1": {
    "base_yaw": -17.0,
    "base_pitch": 38.8,
@@ -199,15 +199,15 @@
    "wrist_roll": 10.1
   },
   "base_pitch_hold_Nm": 0.49,
-  "moving_margin_mm carriers aluminium": 50.0,
-  "moving_margin_mm +0.5 kg in the base": 54.7,
-  "moving_margin_mm +1.0 kg plate": 58.0
+  "moving_margin_mm the CAD alone": 50.0,
+  "moving_margin_mm without the plate": 61.4,
+  "moving_margin_mm with the plate": 67.7
  },
  "music_chill": {
   "frames": 201,
-  "margin_mm carriers aluminium": 47.0,
-  "margin_mm +0.5 kg in the base": 52.3,
-  "margin_mm +1.0 kg plate": 56.0,
+  "margin_mm the CAD alone": 47.0,
+  "margin_mm without the plate": 59.7,
+  "margin_mm with the plate": 66.8,
   "worst_frame_v1": {
    "base_yaw": -7.7,
    "base_pitch": 38.8,
@@ -216,15 +216,15 @@
    "wrist_roll": 8.5
   },
   "base_pitch_hold_Nm": 0.64,
-  "moving_margin_mm carriers aluminium": 44.6,
-  "moving_margin_mm +0.5 kg in the base": 50.3,
-  "moving_margin_mm +1.0 kg plate": 54.3
+  "moving_margin_mm the CAD alone": 44.6,
+  "moving_margin_mm without the plate": 58.4,
+  "moving_margin_mm with the plate": 66.0
  },
  "music_classical": {
   "frames": 201,
-  "margin_mm carriers aluminium": 47.3,
-  "margin_mm +0.5 kg in the base": 52.5,
-  "margin_mm +1.0 kg plate": 56.1,
+  "margin_mm the CAD alone": 47.3,
+  "margin_mm without the plate": 59.9,
+  "margin_mm with the plate": 66.9,
   "worst_frame_v1": {
    "base_yaw": -4.8,
    "base_pitch": 39.0,
@@ -233,15 +233,15 @@
    "wrist_roll": 8.8
   },
   "base_pitch_hold_Nm": 0.63,
-  "moving_margin_mm carriers aluminium": 42.7,
-  "moving_margin_mm +0.5 kg in the base": 48.8,
-  "moving_margin_mm +1.0 kg plate": 53.0
+  "moving_margin_mm the CAD alone": 42.7,
+  "moving_margin_mm without the plate": 57.3,
+  "moving_margin_mm with the plate": 65.4
  },
  "music_groove": {
   "frames": 320,
-  "margin_mm carriers aluminium": 32.0,
-  "margin_mm +0.5 kg in the base": 40.1,
-  "margin_mm +1.0 kg plate": 45.6,
+  "margin_mm the CAD alone": 32.0,
+  "margin_mm without the plate": 51.3,
+  "margin_mm with the plate": 62.0,
   "worst_frame_v1": {
    "base_yaw": 4.7,
    "base_pitch": 45.7,
@@ -250,15 +250,15 @@
    "wrist_roll": 6.0
   },
   "base_pitch_hold_Nm": 0.97,
-  "moving_margin_mm carriers aluminium": 19.5,
-  "moving_margin_mm +0.5 kg in the base": 29.4,
-  "moving_margin_mm +1.0 kg plate": 36.4
+  "moving_margin_mm the CAD alone": 19.5,
+  "moving_margin_mm without the plate": 43.6,
+  "moving_margin_mm with the plate": 57.3
  },
  "music_hiphop": {
   "frames": 320,
-  "margin_mm carriers aluminium": 32.0,
-  "margin_mm +0.5 kg in the base": 40.1,
-  "margin_mm +1.0 kg plate": 45.6,
+  "margin_mm the CAD alone": 32.0,
+  "margin_mm without the plate": 51.3,
+  "margin_mm with the plate": 62.0,
   "worst_frame_v1": {
    "base_yaw": 4.7,
    "base_pitch": 45.7,
@@ -267,15 +267,15 @@
    "wrist_roll": 6.0
   },
   "base_pitch_hold_Nm": 0.97,
-  "moving_margin_mm carriers aluminium": 18.2,
-  "moving_margin_mm +0.5 kg in the base": 28.2,
-  "moving_margin_mm +1.0 kg plate": 35.3
+  "moving_margin_mm the CAD alone": 18.2,
+  "moving_margin_mm without the plate": 42.6,
+  "moving_margin_mm with the plate": 56.7
  },
  "music_hype": {
   "frames": 320,
-  "margin_mm carriers aluminium": 38.7,
-  "margin_mm +0.5 kg in the base": 45.5,
-  "margin_mm +1.0 kg plate": 50.2,
+  "margin_mm the CAD alone": 38.7,
+  "margin_mm without the plate": 55.0,
+  "margin_mm with the plate": 64.1,
   "worst_frame_v1": {
    "base_yaw": -3.9,
    "base_pitch": 42.0,
@@ -284,15 +284,15 @@
    "wrist_roll": 9.3
   },
   "base_pitch_hold_Nm": 0.83,
-  "moving_margin_mm carriers aluminium": 6.9,
-  "moving_margin_mm +0.5 kg in the base": 18.4,
-  "moving_margin_mm +1.0 kg plate": 26.6
+  "moving_margin_mm the CAD alone": 6.9,
+  "moving_margin_mm without the plate": 35.3,
+  "moving_margin_mm with the plate": 52.2
  },
  "music_jazz": {
   "frames": 240,
-  "margin_mm carriers aluminium": 33.5,
-  "margin_mm +0.5 kg in the base": 41.3,
-  "margin_mm +1.0 kg plate": 46.6,
+  "margin_mm the CAD alone": 33.5,
+  "margin_mm without the plate": 52.1,
+  "margin_mm with the plate": 62.4,
   "worst_frame_v1": {
    "base_yaw": -2.4,
    "base_pitch": 45.0,
@@ -301,15 +301,15 @@
    "wrist_roll": -1.7
   },
   "base_pitch_hold_Nm": 0.94,
-  "moving_margin_mm carriers aluminium": 27.2,
-  "moving_margin_mm +0.5 kg in the base": 36.0,
-  "moving_margin_mm +1.0 kg plate": 42.1
+  "moving_margin_mm the CAD alone": 27.2,
+  "moving_margin_mm without the plate": 48.4,
+  "moving_margin_mm with the plate": 60.2
  },
  "music_rock": {
   "frames": 320,
-  "margin_mm carriers aluminium": 67.9,
-  "margin_mm +0.5 kg in the base": 69.4,
-  "margin_mm +1.0 kg plate": 70.4,
+  "margin_mm the CAD alone": 67.9,
+  "margin_mm without the plate": 71.5,
+  "margin_mm with the plate": 73.5,
   "worst_frame_v1": {
    "base_yaw": -2.3,
    "base_pitch": 28.0,
@@ -318,15 +318,15 @@
    "wrist_roll": 8.0
   },
   "base_pitch_hold_Nm": 0.18,
-  "moving_margin_mm carriers aluminium": 64.2,
-  "moving_margin_mm +0.5 kg in the base": 66.3,
-  "moving_margin_mm +1.0 kg plate": 67.7
+  "moving_margin_mm the CAD alone": 64.2,
+  "moving_margin_mm without the plate": 69.3,
+  "moving_margin_mm with the plate": 72.2
  },
  "music_waltz": {
   "frames": 201,
-  "margin_mm carriers aluminium": 43.4,
-  "margin_mm +0.5 kg in the base": 49.4,
-  "margin_mm +1.0 kg plate": 53.5,
+  "margin_mm the CAD alone": 43.4,
+  "margin_mm without the plate": 57.7,
+  "margin_mm with the plate": 65.6,
   "worst_frame_v1": {
    "base_yaw": -3.5,
    "base_pitch": 9.4,
@@ -335,15 +335,15 @@
    "wrist_roll": 10.7
   },
   "base_pitch_hold_Nm": 0.74,
-  "moving_margin_mm carriers aluminium": 41.2,
-  "moving_margin_mm +0.5 kg in the base": 47.6,
-  "moving_margin_mm +1.0 kg plate": 52.0
+  "moving_margin_mm the CAD alone": 41.2,
+  "moving_margin_mm without the plate": 56.6,
+  "moving_margin_mm with the plate": 65.0
  },
  "nod": {
   "frames": 60,
-  "margin_mm carriers aluminium": 60.6,
-  "margin_mm +0.5 kg in the base": 63.5,
-  "margin_mm +1.0 kg plate": 65.4,
+  "margin_mm the CAD alone": 60.6,
+  "margin_mm without the plate": 67.4,
+  "margin_mm with the plate": 71.2,
   "worst_frame_v1": {
    "base_yaw": -2.5,
    "base_pitch": 36.0,
@@ -352,15 +352,15 @@
    "wrist_roll": 8.2
   },
   "base_pitch_hold_Nm": 0.34,
-  "moving_margin_mm carriers aluminium": 50.6,
-  "moving_margin_mm +0.5 kg in the base": 55.5,
-  "moving_margin_mm +1.0 kg plate": 58.8
+  "moving_margin_mm the CAD alone": 50.6,
+  "moving_margin_mm without the plate": 62.2,
+  "moving_margin_mm with the plate": 68.3
  },
  "playful": {
   "frames": 240,
-  "margin_mm carriers aluminium": 51.2,
-  "margin_mm +0.5 kg in the base": 55.7,
-  "margin_mm +1.0 kg plate": 58.9,
+  "margin_mm the CAD alone": 51.2,
+  "margin_mm without the plate": 62.1,
+  "margin_mm with the plate": 68.1,
   "worst_frame_v1": {
    "base_yaw": -7.8,
    "base_pitch": 36.8,
@@ -369,15 +369,15 @@
    "wrist_roll": 5.2
   },
   "base_pitch_hold_Nm": 0.63,
-  "moving_margin_mm carriers aluminium": 45.1,
-  "moving_margin_mm +0.5 kg in the base": 50.6,
-  "moving_margin_mm +1.0 kg plate": 54.5
+  "moving_margin_mm the CAD alone": 45.1,
+  "moving_margin_mm without the plate": 58.4,
+  "moving_margin_mm with the plate": 66.0
  },
  "sad": {
   "frames": 200,
-  "margin_mm carriers aluminium": 35.6,
-  "margin_mm +0.5 kg in the base": 43.0,
-  "margin_mm +1.0 kg plate": 48.1,
+  "margin_mm the CAD alone": 35.6,
+  "margin_mm without the plate": 53.3,
+  "margin_mm with the plate": 63.1,
   "worst_frame_v1": {
    "base_yaw": -2.6,
    "base_pitch": 44.6,
@@ -386,15 +386,15 @@
    "wrist_roll": 8.8
   },
   "base_pitch_hold_Nm": 0.89,
-  "moving_margin_mm carriers aluminium": 32.3,
-  "moving_margin_mm +0.5 kg in the base": 40.2,
-  "moving_margin_mm +1.0 kg plate": 45.7
+  "moving_margin_mm the CAD alone": 32.3,
+  "moving_margin_mm without the plate": 51.3,
+  "moving_margin_mm with the plate": 62.0
  },
  "scanning": {
   "frames": 360,
-  "margin_mm carriers aluminium": 35.3,
-  "margin_mm +0.5 kg in the base": 42.7,
-  "margin_mm +1.0 kg plate": 47.9,
+  "margin_mm the CAD alone": 35.3,
+  "margin_mm without the plate": 53.1,
+  "margin_mm with the plate": 63.0,
   "worst_frame_v1": {
    "base_yaw": -1.7,
    "base_pitch": 47.6,
@@ -403,15 +403,15 @@
    "wrist_roll": 9.5
   },
   "base_pitch_hold_Nm": 1.1,
-  "moving_margin_mm carriers aluminium": 34.3,
-  "moving_margin_mm +0.5 kg in the base": 41.9,
-  "moving_margin_mm +1.0 kg plate": 47.2
+  "moving_margin_mm the CAD alone": 34.3,
+  "moving_margin_mm without the plate": 52.6,
+  "moving_margin_mm with the plate": 62.7
  },
  "shock": {
   "frames": 120,
-  "margin_mm carriers aluminium": 16.6,
-  "margin_mm +0.5 kg in the base": 27.4,
-  "margin_mm +1.0 kg plate": 34.9,
+  "margin_mm the CAD alone": 16.6,
+  "margin_mm without the plate": 42.6,
+  "margin_mm with the plate": 57.0,
   "worst_frame_v1": {
    "base_yaw": -2.8,
    "base_pitch": 54.5,
@@ -420,15 +420,15 @@
    "wrist_roll": 7.6
   },
   "base_pitch_hold_Nm": 1.31,
-  "moving_margin_mm carriers aluminium": -6.3,
-  "moving_margin_mm +0.5 kg in the base": 8.1,
-  "moving_margin_mm +1.0 kg plate": 18.2
+  "moving_margin_mm the CAD alone": -6.3,
+  "moving_margin_mm without the plate": 28.7,
+  "moving_margin_mm with the plate": 48.8
  },
  "shy": {
   "frames": 120,
-  "margin_mm carriers aluminium": 46.1,
-  "margin_mm +0.5 kg in the base": 51.6,
-  "margin_mm +1.0 kg plate": 55.4,
+  "margin_mm the CAD alone": 46.1,
+  "margin_mm without the plate": 59.3,
+  "margin_mm with the plate": 66.5,
   "worst_frame_v1": {
    "base_yaw": -3.1,
    "base_pitch": 39.2,
@@ -437,15 +437,15 @@
    "wrist_roll": 9.1
   },
   "base_pitch_hold_Nm": 0.66,
-  "moving_margin_mm carriers aluminium": 37.6,
-  "moving_margin_mm +0.5 kg in the base": 44.5,
-  "moving_margin_mm +1.0 kg plate": 49.2
+  "moving_margin_mm the CAD alone": 37.6,
+  "moving_margin_mm without the plate": 54.2,
+  "moving_margin_mm with the plate": 63.5
  },
  "sleepy": {
   "frames": 100,
-  "margin_mm carriers aluminium": 46.1,
-  "margin_mm +0.5 kg in the base": 51.5,
-  "margin_mm +1.0 kg plate": 55.3,
+  "margin_mm the CAD alone": 46.1,
+  "margin_mm without the plate": 59.2,
+  "margin_mm with the plate": 66.5,
   "worst_frame_v1": {
    "base_yaw": -2.4,
    "base_pitch": 39.1,
@@ -454,15 +454,15 @@
    "wrist_roll": 9.5
   },
   "base_pitch_hold_Nm": 0.66,
-  "moving_margin_mm carriers aluminium": 43.5,
-  "moving_margin_mm +0.5 kg in the base": 49.4,
-  "moving_margin_mm +1.0 kg plate": 53.5
+  "moving_margin_mm the CAD alone": 43.5,
+  "moving_margin_mm without the plate": 57.7,
+  "moving_margin_mm with the plate": 65.6
  },
  "stretching": {
   "frames": 130,
-  "margin_mm carriers aluminium": 15.6,
-  "margin_mm +0.5 kg in the base": 26.6,
-  "margin_mm +1.0 kg plate": 34.2,
+  "margin_mm the CAD alone": 15.6,
+  "margin_mm without the plate": 42.0,
+  "margin_mm with the plate": 56.7,
   "worst_frame_v1": {
    "base_yaw": -2.8,
    "base_pitch": 61.9,
@@ -471,15 +471,15 @@
    "wrist_roll": 8.7
   },
   "base_pitch_hold_Nm": 1.33,
-  "moving_margin_mm carriers aluminium": 14.5,
-  "moving_margin_mm +0.5 kg in the base": 25.6,
-  "moving_margin_mm +1.0 kg plate": 33.4
+  "moving_margin_mm the CAD alone": 14.5,
+  "moving_margin_mm without the plate": 41.3,
+  "moving_margin_mm with the plate": 56.3
  },
  "thinking_deep": {
   "frames": 300,
-  "margin_mm carriers aluminium": 67.7,
-  "margin_mm +0.5 kg in the base": 69.2,
-  "margin_mm +1.0 kg plate": 70.3,
+  "margin_mm the CAD alone": 67.7,
+  "margin_mm without the plate": 71.4,
+  "margin_mm with the plate": 73.5,
   "worst_frame_v1": {
    "base_yaw": -2.4,
    "base_pitch": 29.8,
@@ -488,8 +488,8 @@
    "wrist_roll": 8.2
   },
   "base_pitch_hold_Nm": 0.18,
-  "moving_margin_mm carriers aluminium": 67.7,
-  "moving_margin_mm +0.5 kg in the base": 69.2,
-  "moving_margin_mm +1.0 kg plate": 70.3
+  "moving_margin_mm the CAD alone": 67.7,
+  "moving_margin_mm without the plate": 71.4,
+  "moving_margin_mm with the plate": 73.5
  }
 }
