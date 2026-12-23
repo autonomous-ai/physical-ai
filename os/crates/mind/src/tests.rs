@@ -6571,7 +6571,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
             .contains("What to say: tell him the package came\n")
     );
     assert!(
-        asked[0].words.contains("write only <quiet>"),
+        asked[0].words.contains("write only [quiet]"),
         "its own remark"
     );
     assert!(asked[0].system.contains("A courier left a box by the door"));
@@ -6792,7 +6792,7 @@ async fn a_move_marked_in_the_words_is_asked_with_its_phrase_and_never_said() {
     );
     assert_eq!(heard.decision.acts.len(), 3);
     assert!(heard.decision.said);
-    assert!(model.asked()[0].system.contains("angle brackets"));
+    assert!(model.asked()[0].system.contains("square brackets"));
 }
 
 /// With no caller to say when a phrase begins, or no words at all, a marked move goes at once.

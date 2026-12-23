@@ -126,8 +126,8 @@ bộ chọn đã cho. Lời đầu phải sẵn trong hạn đó trừ 150 ms, v
 **Một xung động, nhiều nhất một quyết định đã nói.** Bộ óc giữ chỗ các xung động của một khoảnh khắc, tất cả một lần, ngay trước khi lời của chúng đến giọng nói, và trả lại nếu giọng nói từ chối hoặc nhận quá muộn (giọng nói không trả lời thì không biết, nên vẫn giữ chỗ: nhiều nhất là một câu không được nói, không bao giờ hai lần); nó nhớ 256 cái mới nhất. Một khoảnh khắc sắp nói một xung động mà khoảnh khắc khác đã nói, hoặc đang nói, thì không nói gì và chỉ trả lời những cái đó là đã nhận. Một khoảnh khắc được hỏi lại cho xung động nó đã nói thì được trả lời `{taken: [nó], said: false}`, để bộ chọn không bao giờ cho kỹ năng tự nói lại, và không nói gì: quyết định của nó là `said: false`, `quiet: already_said`. Một khoảnh khắc có cái đã nói và cái mới thì chỉ diễn đạt cái mới và trả lời cả hai là đã nhận. Bộ óc chỉ nói câu của chính nó qua `mind/moment`: nó đọc `skills/impulses` chỉ để diễn đạt các id mà một khoảnh khắc trao cho, không bao giờ tự nói (lời chào hai lần trên đèn thử chính, 21/12 14:20).
 
 **Động tác trong lời nói** (hợp đồng 0.94, 0.96 và 0.97; PM 22:46 ngày 23/12 trên #12464). Trong cùng
-lần gọi viết lời, mô hình có thể viết tên một động tác hay một ánh sáng trong ngoặc nhọn ngay trước cụm
-từ đi cùng nó: `<nod> Yeah, I saw that.` Nó được cho các động tác có tên (`BodyMoveRequest::NAMED`) và
+lần gọi viết lời, mô hình có thể viết tên một động tác hay một ánh sáng trong ngoặc vuông ngay trước cụm
+từ đi cùng nó: `[nod] Yeah, I saw that.` (Không dùng ngoặc nhọn: mô hình viết lần gọi hàm của chính nó trong đó.) Nó được cho các động tác có tên (`BodyMoveRequest::NAMED`) và
 bốn ánh sáng (`warm`, `dim`, `lift`, `settle`). `marks.rs` lấy từng dấu ra khi chữ đang chảy về, nên lời
 được nói, được giữ và được hiện không bao giờ có dấu nào; tên lạ thì bị bỏ. Lời chỉ dẫn viết như
 trong kịch bản (`*tilts head*`, `[light warms]`, `<leans in>`) và suy nghĩ trong `<think>` cũng bị bỏ, nhận ra bằng cách

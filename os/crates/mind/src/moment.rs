@@ -188,7 +188,7 @@ pub fn with_it(args: &BTreeMap<String, Value>) -> String {
         .flatten()
         .chain(args.get(MindTalk::LIGHT))
         .filter_map(word)
-        .map(|name| format!("<{name}>"))
+        .map(|name| format!("[{name}]"))
         .filter(|mark| !marks::split(mark).1.is_empty())
         .collect();
     if !named.is_empty() {
@@ -213,7 +213,7 @@ pub fn talk_ask(talk: &Talk) -> String {
         }
         Some(_) => text.push_str("\nIt answers what the person just said to you."),
         // Its own remark, thought better of: a person keeps many of theirs.
-        None => text.push_str("\nIf it is better left unsaid now, write only <quiet>."),
+        None => text.push_str("\nIf it is better left unsaid now, write only [quiet]."),
     }
     text
 }
