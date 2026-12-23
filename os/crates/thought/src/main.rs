@@ -444,6 +444,9 @@ fn run(args: Args) -> Result<(), String> {
     // What the opening holds of the day now, for a skills' list that comes late.
     let mut day_told = first_day.told();
     let mut skills_asking: Option<tokio::task::JoinHandle<Result<Option<String>, String>>> = None;
+    // The camera's newest picture, asked on a thread of its own while awake (the product owner:
+    // stream images to Qwen 4 every few seconds; #12667's `camera/glimpse`).
+    let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
     // Memory is asked again in the background: until it answers (it may start after this does),
     // then each hour, so the opening gets its pages late rather than never, and yesterday's page
     // follows the day's turn (`day::Refresh`).
@@ -662,6 +665,14 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: step {id}: cut by a wake");
                 }
             }
+            match glimpses.taken() {
+                Some(pai_thought::glimpse::Given::Picture(jpeg)) if view.awake => {
+                    fresh.frames.push(stream::Frame { at_us: now, jpeg });
+                }
+                Some(pai_thought::glimpse::Given::NoPicture) => stream.no_picture(),
+                _ => {}
+            }
+            let saw_now = view.awake;
             for said in stream.poll(now, &view, fresh) {
                 match said {
                     Out::Step(step, took) => {
@@ -687,7 +698,14 @@ fn run(args: Args) -> Result<(), String> {
                     Out::Summarised(older) => eprintln!(
                         "pai-thought: the day so far now holds the {older} older exchanges"
                     ),
+                    Out::ImagesRefused(id, count) => eprintln!(
+                        "pai-thought: step {id}: images refused ({count} so far): it goes on \
+                         without, and pictures rest 10 min"
+                    ),
                 }
+            }
+            if saw_now && stream.wants_picture(now) {
+                glimpses.ask();
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
                 let _ = out.alive();
