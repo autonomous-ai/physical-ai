@@ -54,8 +54,10 @@ Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 `cause` the confirm's, when it carries one. `prepare` and `confirm` take an
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
-pai-mind may ask `tasks/status`, `tasks/prepare` and `tasks/run` beside
-Voice, on Voice's route; not `tasks/cancel`. A refused goal is `dropped` with its code. A taken one is `did`,
+pai-mind and pai-thought (the stream, which writes a step's task to these
+asks in pai-choice's place) may ask `tasks/status`, `tasks/prepare` and
+`tasks/run` beside Voice, on Voice's route; not `tasks/cancel`. The yes
+before a confirm is the caller's to hold. A refused goal is `dropped` with its code. A taken one is `did`,
 `cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
 the confirm is `failed` with `uncertain`, since the work may run, and so
 is a goal that could not be taken after the confirm was committed.

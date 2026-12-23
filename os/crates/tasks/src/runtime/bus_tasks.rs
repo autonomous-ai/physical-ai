@@ -24,6 +24,10 @@ const VOICE: &str = "pai-voice.service";
 /// voice's route. Its cancel of an offer it lets go is not among them: such
 /// prepared work lapses here (`CONFIRM_MS`).
 const MIND: &str = "pai-mind.service";
+/// Brain v3's stream (the PM's 09:16 on #12464): `pai-thought` writes a step's task to
+/// pai-tasks' own asks, in `pai-choice`'s place, so it is a caller of the mind's ops, on the
+/// same route and no more. The yes before a confirm is the stream's to hold, as the mind's is.
+const THOUGHT: &str = "pai-thought.service";
 const MIND_OPS: &[&str] = &["status", "prepare", "confirm"];
 const SKILLS: &str = skill_task::CALLER_UNIT;
 const READS: &[&str] = &[
@@ -208,7 +212,7 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
         } else {
             Route::Public
         }),
-        Some(MIND) if !request.app() && MIND_OPS.contains(&request.name()) => {
+        Some(MIND | THOUGHT) if !request.app() && MIND_OPS.contains(&request.name()) => {
             Ok(if request.trusted() {
                 Route::Voice
             } else {
@@ -241,6 +245,7 @@ fn writers(op: &str) -> Vec<Writer> {
     }
     if MIND_OPS.contains(&op) {
         writers.push(Writer::new(MIND, "root"));
+        writers.push(Writer::new(THOUGHT, "root"));
     }
     writers
 }
@@ -650,8 +655,10 @@ mod tests {
     /// beside the voice, on the voice's route, and nothing else.
     fn the_mind_may_prepare_and_confirm_only() {
         let mind = Writer::new(MIND, "root");
+        let thought = Writer::new(THOUGHT, "root");
         for op in ["status", "prepare", "confirm"] {
             assert!(writers(op).contains(&mind), "{op}");
+            assert!(writers(op).contains(&thought), "{op}");
         }
         for op in [
             "cancel",
@@ -662,6 +669,7 @@ mod tests {
             "answer",
         ] {
             assert!(!writers(op).contains(&mind), "{op}");
+            assert!(!writers(op).contains(&thought), "{op}");
         }
         let confirm = parse(
             "confirm",
@@ -671,8 +679,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(route(&confirm, Some(MIND)), Ok(Route::Voice));
-        // The route admits the mind only for its own ops.
-        assert!(route(&parse("forget_sessions", &json!({})).unwrap(), Some(MIND)).is_err());
+        assert_eq!(route(&confirm, Some(THOUGHT)), Ok(Route::Voice));
+        // The route admits the mind and the stream only for their own ops.
+        for unit in [MIND, THOUGHT] {
+            assert!(route(&parse("forget_sessions", &json!({})).unwrap(), Some(unit)).is_err());
+        }
         // A claim that is not the contract's `Claim` is refused.
         let bad = parse(
             "confirm",
