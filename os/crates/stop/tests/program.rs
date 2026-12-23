@@ -1,0 +1,181 @@
+//! `pai-stop` itself, on a bus, with a clip of someone saying a stop word:
+//!
+//!     PAI_STOP_MODELS=DIR PAI_STOP_SOUND=stop.wav \
+//!         cargo test -p pai-stop --test program -- --ignored --nocapture
+//!
+//! With `PAI_STOP_CALL` naming a built `pai-call`, that program runs beside it
+//! and what it makes of each hearing is printed and checked too.
+//!
+//! The clip is 16 kHz, one channel, 16 bits, raw or WAV, and holds one word.
+use pai_bus::{Bus, Subscriber, monotonic_us};
+use pai_msgs::{Audio, CallVerdict, ClockStamp, Speech, StopHeard, VoicePlayout, VoiceState};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn without_the_front_end_it_says_why_and_fails() {
+    let ended = Command::new(env!("CARGO_BIN_EXE_pai-stop"))
+        .args(["--models", "/nonexistent", "--bus-root", "/nonexistent"])
+        .output()
+        .unwrap();
+    assert_eq!(ended.status.code(), Some(1));
+    let said = String::from_utf8(ended.stderr).unwrap();
+    assert!(said.contains("melspectrogram.onnx"), "{said}");
+    let ended = Command::new(env!("CARGO_BIN_EXE_pai-stop"))
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert_eq!(ended.code(), Some(2));
+}
+
+/// Plays the clip after 1 s of silence, 20 ms at a time as the voice does,
+/// while the lamp says `lamp` (its sound beginning with the silence). The
+/// hearings, and how long after the clip's first sample each came.
+fn played(name: &str, lamp: &str) -> (Vec<(StopHeard, Duration)>, Vec<serde_json::Value>) {
+    let models = std::env::var("PAI_STOP_MODELS").expect("PAI_STOP_MODELS");
+    let clip = std::fs::read(std::env::var("PAI_STOP_SOUND").expect("PAI_STOP_SOUND")).unwrap();
+    let clip = if clip.starts_with(b"RIFF") {
+        clip[44..].to_vec()
+    } else {
+        clip
+    };
+    let mut sound = vec![0u8; 32_000];
+    sound.extend(&clip);
+    sound.extend(vec![0u8; 32_000]);
+    let root = PathBuf::from(format!("/tmp/pstop-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = Bus::new(&root).unwrap();
+    let mut stops: Subscriber = bus
+        .subscribe_typed(StopHeard::TOPIC, "test", StopHeard::TYPE)
+        .unwrap();
+    let mut microphone = bus
+        .publisher_declared("mic2/audio", &Audio::declaration(), "voice")
+        .unwrap();
+    let mut said = bus
+        .publisher_declared("voice/said", &Speech::declaration(), "voice")
+        .unwrap();
+    let mut playout = bus
+        .publisher_declared(VoicePlayout::TOPIC, &VoicePlayout::declaration(), "voice")
+        .unwrap();
+    let _running = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-stop"))
+            .args(["--models", &models, "--bus-root", root.to_str().unwrap()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let up_by = Instant::now() + Duration::from_secs(20);
+    // The last topic it subscribes to.
+    while bus.subscribers("mic2/audio").unwrap().is_empty() {
+        assert!(Instant::now() < up_by, "pai-stop never listened");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut verdicts = bus.subscribe(CallVerdict::TOPIC, "test").unwrap();
+    let mut state = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+        .unwrap();
+    let _call = std::env::var("PAI_STOP_CALL").ok().map(|call| {
+        let call = Command::new(call)
+            .args(["--bus-root", root.to_str().unwrap()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        // The last topic it subscribes to.
+        while bus.subscribers("thought/listening").unwrap().is_empty() {
+            assert!(Instant::now() < up_by, "pai-call never listened");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Running(call)
+    });
+    state
+        .publish_json(monotonic_us(), &serde_json::json!({"state": "speaking"}))
+        .unwrap();
+    said.publish_json(
+        monotonic_us(),
+        &Speech {
+            text: lamp.to_owned(),
+            finished: true,
+            locale: None,
+            request: Some(1),
+        },
+    )
+    .unwrap();
+    let (start, start_us) = (Instant::now(), monotonic_us());
+    let mut heard = Vec::new();
+    for (count, block) in sound.chunks(640).enumerate() {
+        let due = Duration::from_millis(20 * count as u64);
+        while let Some(wait) = due.checked_sub(start.elapsed()) {
+            if let Some(message) = stops.recv(wait).unwrap() {
+                heard.push((message.parse().unwrap(), start.elapsed()));
+            }
+        }
+        let piece_us = start_us + 20_000 * count as u64;
+        let piece = VoicePlayout {
+            stamp: ClockStamp {
+                clock_id: "test".into(),
+                at_us: monotonic_us(),
+                sequence: count as u64 + 1,
+            },
+            session_id: "s".into(),
+            turn: 1,
+            request: 1,
+            start_us: piece_us,
+            end_us: piece_us + 20_000,
+            level: 0.5,
+        };
+        playout.publish_json(monotonic_us(), &piece).unwrap();
+        let header = Audio {
+            sample_rate: 16_000,
+            channels: 1,
+            sample_format: Audio::S16LE.into(),
+            sequence: count as u64,
+        };
+        microphone
+            .publish_bytes(
+                monotonic_us(),
+                Audio::ENCODING,
+                &header.block(block).unwrap(),
+            )
+            .unwrap();
+    }
+    let mut asked = Vec::new();
+    while let Some(verdict) = verdicts.recv(Duration::from_millis(50)).unwrap() {
+        asked.push(verdict.parse().unwrap());
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    let heard = heard
+        .into_iter()
+        .map(|(stop, at)| (stop, at.saturating_sub(Duration::from_secs(1))))
+        .collect();
+    (heard, asked)
+}
+
+#[test]
+#[ignore = "needs the front-end models and a clip: PAI_STOP_MODELS and PAI_STOP_SOUND"]
+fn a_persons_stop_is_heard_once_and_the_lamps_own_is_not() {
+    let story = "The little boat went slowly down the river to the old mill.";
+    let (persons, asked) = played("person", story);
+    println!("a person's word over a story: {persons:?} {asked:?}");
+    let with_call = std::env::var_os("PAI_STOP_CALL").is_some();
+    assert_eq!(asked.len(), usize::from(with_call));
+    assert_eq!(persons.len(), 1);
+    assert_eq!(persons[0].0.check(), Ok(()));
+    assert_eq!(persons[0].0.word, None);
+    let (own, asked) = played("own", "The little boat waited, and the river went on.");
+    println!("the lamp's own: {own:?} {asked:?}");
+    assert!(own.is_empty() && asked.is_empty());
+}
