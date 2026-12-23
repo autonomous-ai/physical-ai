@@ -513,6 +513,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 state: TurnState::Speaking,
                 since_us: line.start_us.max(1),
                 request: None,
+                words: None,
             };
             turns.publish_json(line.start_us, &turn)?;
             open_turn = Some(turn);
