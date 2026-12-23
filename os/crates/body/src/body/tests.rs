@@ -1217,11 +1217,11 @@ fn a_wider_reach_and_speed_can_be_chosen_only_inside_their_caps() {
     assert_eq!(limits.bystander_drift, Limits::FOLDED.bystander_drift);
     for refused in [
         Tuning {
-            reach: [181, 15, 80, 200],
+            reach: [221, 15, 80, 200],
             ..tuning
         },
         Tuning {
-            reach: [150, 26, 80, 200],
+            reach: [150, 81, 80, 200],
             ..tuning
         },
         Tuning {
