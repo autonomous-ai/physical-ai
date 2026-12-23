@@ -884,10 +884,9 @@ fn the_recall_made_ahead_is_asked_by_its_own_line_and_stays_out_of_the_call_for_
 fn a_lines_recall_passes_over_common_words_and_finds_a_words_other_forms() {
     let ask = bus_door::recall_ask("What did Biscuit chew?");
     assert_eq!(ask["query"], "What did Biscuit chew?");
-    assert_eq!(
-        (&ask["recall_v2"], &ask["stem"]),
-        (&json!(true), &json!(true))
-    );
+    for asked in ["recall_v2", "stem", "told_first"] {
+        assert_eq!(ask[asked], true, "{asked}");
+    }
 }
 
 /// The mind asks for what was recalled ahead only while memory says it is
