@@ -213,11 +213,12 @@ công tắc `PAI_EYES_FAST_STREAM` cũng đã bị bỏ.
   **không ảnh nào chờ vòng đèn báo đã vẽ dấu**. Khung nhị phân chỉ được gửi
   khi luồng của máy đó còn chạy và máy còn giữ `camera`. Nơi pai-control
   không xin được dấu (không có bus) thì không có camera.
-- **Robot không có đèn thì không cho camera.** Khi không có đèn nào báo camera
-  đang bật (hồ sơ robot `/etc/pai/robot.toml` không có `[light]`: Reachy Mini),
-  ảnh chụp và luồng đều bị từ chối, "this robot has no light to show its camera
-  is on". Đèn từ trước khi có hồ sơ không có cả hai file và vẫn giữ camera;
-  hồ sơ không đọc được thì bị từ chối.
+- **Robot không có đèn thì không cho camera, micro hay loa.** Khi không có
+  đèn nào báo chúng đang bật (hồ sơ robot `/etc/pai/robot.toml` không có
+  `[light]`: Reachy Mini), ảnh chụp và cả ba luồng đều bị từ chối, "this robot
+  has no light to show its camera is on" (hoặc microphone, speaker), dù chủ đã
+  bật `--microphone` hay `--speaker`. Đèn từ trước khi có hồ sơ không có cả hai
+  file và vẫn giữ cả ba; hồ sơ không đọc được thì bị từ chối.
 - Camera mở khi được hỏi (`--camera-opens-on-demand`, đèn bàn ảo của
   pai-sim): khi chưa có khung nào, pai-control vẫn xin dấu trên vòng đèn để
   camera mở, ở cả hai kiểu luồng; snapshot chờ tối đa 3 s cho khung đầu tiên.

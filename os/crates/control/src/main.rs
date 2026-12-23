@@ -447,19 +447,27 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             "the speaker stream is off (--speaker)"
         }
     );
+    // With no light in the robot's profile, nothing shows a computer is
+    // seeing, hearing or speaking through it: none of the three is given.
+    let lit =
+        pai_robot_file::RobotFile::shows_use(std::path::Path::new(pai_robot_file::ROBOT_PATH));
+    if !lit {
+        eprintln!(
+            "pai-control: no light in the robot's profile: no camera, microphone or speaker stream"
+        );
+    }
     let speaker = match (&bus, &say, marked(pai_msgs::MarkKind::Speaker)) {
         (Some(bus), Some(say), Some(marking)) => match pai_control::speaker::on_bus(bus) {
             Ok(publish) => {
                 let (private, muted) = pai_control::speaker::gates(Some(watching.clone()));
-                Some(Arc::new(
-                    pai_control::speaker::Speaker::new(private, muted)
-                        .playing(
-                            Arc::new(pai_control::speaker::SayVoice { path: say.clone() }),
-                            publish,
-                        )
-                        .marking(marking)
-                        .switched(speaker_switch),
-                ))
+                let speaker = pai_control::speaker::Speaker::new(private, muted)
+                    .playing(
+                        Arc::new(pai_control::speaker::SayVoice { path: say.clone() }),
+                        publish,
+                    )
+                    .marking(marking)
+                    .switched(speaker_switch);
+                Some(Arc::new(if lit { speaker } else { speaker.unlit() }))
             }
             Err(error) => {
                 eprintln!(
@@ -536,13 +544,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                 .fast_frames(sink_for_lamp),
             None => lamp,
         };
-        let robot = std::path::Path::new(pai_robot_file::ROBOT_PATH);
-        let lamp = if pai_robot_file::RobotFile::shows_camera(robot) {
-            lamp
-        } else {
-            eprintln!("pai-control: {}", pai_control::camera::NO_LIGHT);
-            lamp.camera_unlit()
-        };
+        let lamp = if lit { lamp } else { lamp.unlit() };
         Box::new(match on_lease {
             Some((looks, follow)) => lamp.looking(looks).following(follow),
             None => lamp,

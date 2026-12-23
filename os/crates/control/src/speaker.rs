@@ -215,6 +215,10 @@ impl Gates {
     }
 }
 
+/// Why a robot with no light plays nothing of a computer's: nothing there
+/// shows its speaker is in use.
+pub const NO_LIGHT: &str = "this robot has no light to show its speaker is on, so it is not given";
+
 /// The speaker as the door has it.
 pub struct Speaker {
     voice: Option<Arc<dyn Voice>>,
@@ -223,6 +227,8 @@ pub struct Speaker {
     gates: Gates,
     /// The owner's switch (`--speaker on`); off, every stream is refused.
     switched: bool,
+    /// The robot has no light ([`Speaker::unlit`]): every stream refused.
+    unlit: bool,
     open: Arc<Open>,
     idle_after: Duration,
     stats_every: Duration,
@@ -236,6 +242,7 @@ impl Speaker {
             mark: None,
             gates: Gates { private, muted },
             switched: false,
+            unlit: false,
             open: Arc::default(),
             idle_after: IDLE_AFTER,
             stats_every: STATS_EVERY,
@@ -262,6 +269,12 @@ impl Speaker {
         self
     }
 
+    /// This robot has no light to show the speaker is on: refused.
+    pub fn unlit(mut self) -> Self {
+        self.unlit = true;
+        self
+    }
+
     /// Shorter waits, for tests.
     pub fn timing(mut self, idle_after: Duration, stats_every: Duration) -> Self {
         self.idle_after = idle_after;
@@ -284,6 +297,9 @@ impl Speaker {
         if !on {
             self.end_of(conn, client);
             return Ok(json!({"stream": "off"}));
+        }
+        if self.unlit {
+            return Err(Error::new(ErrorCode::Refused, NO_LIGHT));
         }
         if !self.switched {
             return Err(Error::new(ErrorCode::Refused, SWITCHED_OFF));
@@ -1075,6 +1091,21 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.why, SWITCHED_OFF);
         assert!(rig.said.asked.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_robot_with_no_light_takes_no_stream() {
+        let mut rig = rig();
+        rig.speaker = rig.speaker.unlit();
+        let error = rig.on(1, "c_1", None).unwrap_err();
+        assert_eq!(
+            (error.code, error.why.as_str()),
+            (ErrorCode::Refused, NO_LIGHT)
+        );
+        assert!(
+            rig.said.asked.lock().unwrap().is_empty(),
+            "the voice is not asked"
+        );
     }
 
     #[test]

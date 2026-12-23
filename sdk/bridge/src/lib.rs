@@ -231,7 +231,7 @@ impl Shared {
             wanted: feeds::wanted_file(|name| pai_env::var_os(name)),
             kit: self.config.kit.clone(),
             voice: self.config.voice,
-            lit: pai_robot_file::RobotFile::shows_camera(&self.config.profile),
+            lit: pai_robot_file::RobotFile::shows_use(&self.config.profile),
             reads: Arc::default(),
         }
     }

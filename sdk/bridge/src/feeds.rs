@@ -443,7 +443,7 @@ pub struct Camera {
     /// Who the voice's words are taken from.
     pub voice: VoiceFrom,
     /// Whether the robot has a light to show the camera is on
-    /// (`RobotFile::shows_camera`): with none, nothing is read or sent.
+    /// (`RobotFile::shows_use`): with none, nothing is read or sent.
     pub lit: bool,
     /// The frames' files opened so far by this camera's looks, as
     /// pai-control counts its own (`camera_topic::Topic::reads`).
@@ -1410,7 +1410,7 @@ mod tests {
     #[test]
     fn a_robot_with_no_light_sends_nothing_and_a_lamp_s_frames_flow() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let shows = |profile: &str| pai_robot_file::RobotFile::shows_camera(&repo.join(profile));
+        let shows = |profile: &str| pai_robot_file::RobotFile::shows_use(&repo.join(profile));
         let root = Root::new("unlit");
         let bus = root.bus();
         let unlit = Camera {

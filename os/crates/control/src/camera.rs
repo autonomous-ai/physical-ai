@@ -982,7 +982,7 @@ mod tests {
     #[test]
     fn a_robot_with_no_light_is_given_no_picture_and_a_lamp_is() {
         let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let shows = |profile: &str| pai_robot_file::RobotFile::shows_camera(&repo.join(profile));
+        let shows = |profile: &str| pai_robot_file::RobotFile::shows_use(&repo.join(profile));
         assert!(!shows("robots/reachy-mini/robot.toml"));
         assert!(shows("os/deploy/robots/lamp/robot.toml"));
         assert!(shows("no/such/robot.toml"), "a lamp from before profiles");

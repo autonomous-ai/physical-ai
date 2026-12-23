@@ -235,7 +235,7 @@ impl RobotFile {
     /// Whether the robot whose profile is at `path` has a light that can show
     /// its camera is on. A machine with neither file is a lamp from before
     /// profiles, which has one; a profile that can't be read says none.
-    pub fn shows_camera(path: &Path) -> bool {
+    pub fn shows_use(path: &Path) -> bool {
         match Self::optional(path) {
             Ok(Some(robot)) => robot.has(Part::Light),
             Ok(None) => true,

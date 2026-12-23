@@ -142,6 +142,10 @@ impl Gates {
     }
 }
 
+/// Why a robot with no light gives no sound: nothing there shows it is heard.
+pub const NO_LIGHT: &str =
+    "this robot has no light to show its microphone is on, so it is not given";
+
 /// The microphone as the door reads it: the ears' blocks on the bus,
 /// whether the lamp is private or someone else is here, and each client's
 /// stream.
@@ -151,6 +155,8 @@ pub struct Microphone {
     sink: Sink,
     /// The owner's switch (`--microphone on`); off, every stream is refused.
     switched: bool,
+    /// The robot has no light ([`Microphone::unlit`]): every stream refused.
+    unlit: bool,
     /// The ring's mark, asked while the microphone is heard through; none, no
     /// microphone at all.
     mark: Option<Mark>,
@@ -171,6 +177,7 @@ impl Microphone {
             },
             sink,
             switched: false,
+            unlit: false,
             mark: None,
             streams: Arc::default(),
             quiet_after: QUIET_AFTER,
@@ -196,6 +203,12 @@ impl Microphone {
         self
     }
 
+    /// This robot has no light to show the microphone is on: refused.
+    pub fn unlit(mut self) -> Self {
+        self.unlit = true;
+        self
+    }
+
     /// How many people are in view now, none while the room is unseen.
     pub fn room(mut self, room: Room) -> Self {
         self.gates.room = room;
@@ -213,6 +226,9 @@ impl Microphone {
         self.end(client);
         if !on {
             return Ok(json!({"stream": "off"}));
+        }
+        if self.unlit {
+            return Err(Error::new(ErrorCode::Refused, NO_LIGHT));
         }
         if !self.switched {
             return Err(Error::new(ErrorCode::Refused, SWITCHED_OFF));
@@ -850,6 +866,21 @@ mod tests {
             rig.microphone.stream("c_1", false, rig.events()).unwrap(),
             json!({"stream": "off"})
         );
+    }
+
+    #[test]
+    fn a_robot_with_no_light_is_given_no_sound() {
+        let mut rig = rig();
+        rig.microphone = rig.microphone.unlit();
+        let refused = rig
+            .microphone
+            .stream("c_1", true, rig.events())
+            .unwrap_err();
+        assert_eq!(
+            (refused.code, refused.why.as_str()),
+            (ErrorCode::Refused, NO_LIGHT)
+        );
+        assert_eq!(*rig.listening.lock().unwrap(), 0, "never subscribed");
     }
 
     #[test]

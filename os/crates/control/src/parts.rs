@@ -523,10 +523,11 @@ impl Lamp {
         self
     }
 
-    /// The camera refused, after [`Self::seeing`]: this robot has no light to
-    /// show it is on.
-    pub fn camera_unlit(mut self) -> Self {
+    /// The camera and the microphone refused, after [`Self::seeing`] and
+    /// [`Self::hearing`]: this robot has no light to show they are on.
+    pub fn unlit(mut self) -> Self {
         self.camera = self.camera.map(crate::camera::Camera::unlit);
+        self.microphone = self.microphone.map(crate::microphone::Microphone::unlit);
         self
     }
 
