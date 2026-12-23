@@ -519,7 +519,7 @@ impl BodyMoveRequest {
         "shy",
         "sleepy",
         "stretching",
-        // v1's `goodbye` and `playful` (contract 0.67), never mood-socket gestures.
+        // v1's `goodbye` and `playful` (contract 0.69), never mood-socket gestures.
         "goodbye",
         "playful",
     ];

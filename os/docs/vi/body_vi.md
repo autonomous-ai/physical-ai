@@ -73,7 +73,7 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 - **Cái được chạy:** mỗi tên là clip của Body cắt từ bản ghi đó (`fear` là `scared`, `happy_wiggle` là `happy`, `sad` là `caring`, `shock` là `surprised`), ở `level` người yêu cầu chọn. Không có `level` thì chạy như bản ghi: mức 5, cả bản ghi với biên độ và nhịp gần như của v1 (`energy::livelier`).
 - **`robot/outcome`** báo theo đúng tên được yêu cầu (`move.fear`).
 - **Các giới hạn:** khi chạy, Body vẫn giữ mỗi động tác trong tốc độ của servo, tầm với và quy tắc chống đổ của V1. Từ tư thế đứng của bài kiểm thử, `greeting` và `scanning` như bản ghi bị quy tắc chống đổ từ chối nguyên vẹn; `level` thấp hơn thì chạy được.
-- **`goodbye` và `playful`** (hợp đồng 0.67) được cắt từ bản ghi bằng cùng bộ sinh clip nhưng nằm ngoài `clips::ALL` (`clips::V1_ONLY`), nên danh sách cử chỉ của socket và các tên mà động tác của ứng dụng không được dùng vẫn như của rc12. Các mức năng lượng chỉnh cỡ chúng như các động tác khác.
+- **`goodbye` và `playful`** (hợp đồng 0.69) được cắt từ bản ghi bằng cùng bộ sinh clip nhưng nằm ngoài `clips::ALL` (`clips::V1_ONLY`), nên danh sách cử chỉ của socket và các tên mà động tác của ứng dụng không được dùng vẫn như của rc12. Các mức năng lượng chỉnh cỡ chúng như các động tác khác.
 - **`nod` và `headshake`** cũng nhận `level` theo các tên này; không có `level` thì chạy như trong hội thoại xưa nay (mức 1).
 - **Không có ở đây:** `idle`, động tác lúc nghỉ của chính Body, tự chạy giữa các việc; `thinking_deep`, bản ghi giữ mọi khớp đứng yên suốt 15 giây; và các điệu nhảy, thuộc `skills/music-sway`.
 

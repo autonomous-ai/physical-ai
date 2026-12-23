@@ -157,7 +157,7 @@ pub fn stand_seconds(base: f32, level: u8) -> f32 {
 /// servo's speed (`Limits::clip_ceiling`), and checks it against V1's
 /// anti-tip rule as played. Level 1, and any other clip (a move from a
 /// file, a shift at rest, the call's glance), is the clip itself. Each is
-/// made once and kept: at most 24 clips for each of 4 levels.
+/// made once and kept: at most 26 clips (`clips::ALL`'s 24 and `V1_ONLY`'s 2) for each of 4 levels.
 pub fn livelier(clip: &'static Clip, level: u8) -> &'static Clip {
     // ALL's clips, then v1's played only by name (`clips::V1_ONLY`, piece Q).
     const MADE_LEN: usize = crate::clips::ALL.len() + crate::clips::V1_ONLY.len();
@@ -524,10 +524,13 @@ fn step_at(clip: &Clip, frames: &[[i16; 5]], pace: f32) -> u16 {
 /// Found on the host over the first 21 clips at level 5 (the three added 15 Dec need none); the rest take x1.6
 /// (sleepy and excited, held at 1.44 and 1.27 before V1's swing held them,
 /// now pass at x1.6, #8153).
-pub const CLIP_SIZE_CAP: [(&str, f32); 3] = [
+pub const CLIP_SIZE_CAP: [(&str, f32); 4] = [
     ("greeting", 1.54),
     ("surprised", 1.27),
     ("dance_groove", 1.59),
+    // v1's `goodbye` (`clips::V1_ONLY`, piece Q): at x1.6 its frame 23 leaned the lamp back 16.17 mm
+    // on lamp-4ace and lamp-52e6 (Reviewer 1 on #12640).
+    ("goodbye", 1.58),
 ];
 
 /// Levels 2 to 4's own caps, as they were before #8201 (the lead's call,

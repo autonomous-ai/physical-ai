@@ -345,6 +345,30 @@ fn a_curious_move_plays_at_the_level_asked() {
     }
 }
 
+/// `nod` and `headshake` asked by name with no `level` play as the conversation's always have
+/// (Peter-actor on #12640): the door takes their own clips' frames and pace, not the whole
+/// recording, whatever list says so.
+#[test]
+fn a_nod_asked_with_no_level_plays_the_nod_it_always_did() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    for (name, own) in [("nod", &clips::NOD), ("headshake", &clips::HEADSHAKE)] {
+        let body = serde_json::json!({"id":name,"cause":"step-1","move":name,
+        "claim":{"source":"mind","priority":"conversation","clock_id":boot,
+            "until_us":pai_bus::monotonic_us() + 10_000_000}});
+        let reply: BodyMoveReply =
+            serde_json::from_value(f.client.call(name, &body, Duration::from_secs(2)).unwrap())
+                .unwrap();
+        assert!(reply.accepted, "{name}: {reply:?}");
+        let (clip, ..) = f.door.borrow().take().unwrap();
+        assert_eq!(
+            (clip.name, clip.step_ms, clip.frames),
+            (own.name, own.step_ms, own.frames),
+            "{name}"
+        );
+    }
+}
+
 /// The moves the shipped skills drew, by file name.
 fn shipped() -> Vec<(String, Value)> {
     let skills = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
