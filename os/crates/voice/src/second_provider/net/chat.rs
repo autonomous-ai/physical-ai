@@ -130,7 +130,7 @@ pub enum ChatEvent {
     Text(String),
     /// A phrase of the answer that something goes with, before its words:
     /// what it is told under (`voice/phrase`), and the mark. From `pai-mind`.
-    Mark(String, pai_msgs::WordsMark),
+    Mark(String, pai_msgs::WordMark),
     /// Every call of the turn, once the model has finished asking.
     ToolCalls(Vec<ToolCall>),
     /// A call's name, as the stream names it, once per call: when its

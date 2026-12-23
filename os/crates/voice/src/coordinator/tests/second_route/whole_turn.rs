@@ -74,7 +74,7 @@ fn exercise(cut: bool) -> (Run, Vec<pai_msgs::VoicePhrase>) {
     let pcm: Arc<[i16]> = recording.into();
     let phrases = Arc::new(crate::phrases::Phrases::default());
     for (id, at) in MARKS {
-        let mark = pai_msgs::WordsMark { id: id.into(), at };
+        let mark = pai_msgs::WordMark { id: id.into(), at };
         phrases.mark(1, "line-1", mark);
     }
     let root = std::env::temp_dir().join(format!("voice-phrases-{}-{cut}", std::process::id()));
