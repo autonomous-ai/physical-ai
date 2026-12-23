@@ -9,8 +9,8 @@
 //!
 //! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
 //! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
-use pai_msgs::ThoughtStep;
 pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
+use pai_msgs::{MindTalk, ThoughtStep};
 use serde_json::{Map, Value};
 
 /// A step's record.
@@ -65,7 +65,8 @@ fn labelled(line: &str) -> Option<(String, &str)> {
         .replace(['_', '-'], " ");
     // `**listening:** for me: ...` leaves the bold's end before the value, which then read as not for
     // the lamp, and `**actions:** none` as no action, the whole record refused (tests-9674 on #12464).
-    Some((label, rest.trim().trim_start_matches('*').trim_start()))
+    // A whole line in bold leaves its end after the value, which the talker would be handed.
+    Some((label, rest.trim().trim_matches('*').trim()))
 }
 
 fn action(line: &str) -> Result<Option<Action>, Refused> {
@@ -240,6 +241,85 @@ fn push(record: &mut Record, action: Action) -> Result<(), Refused> {
 pub fn empty(text: &str) -> bool {
     let text = text.trim().trim_end_matches('.');
     text.is_empty() || text.eq_ignore_ascii_case("none") || text.eq_ignore_ascii_case("nothing")
+}
+
+/// The package a talk hands `pai-talk` (contract 0.97; the PM's 22:46 on #12464, point 2): when
+/// a step speaks, its moves, its light and its feeling go in the talk's own `args` (`moves`,
+/// `light`, `feeling`), and no longer as acts of their own, so nothing plays twice and `pai-talk`
+/// has the last say. What the talker has no mark for, a light's `level` too, stays the step's own
+/// act, so it still plays. A step with no talk keeps its acts, and so does one whose package the
+/// contract would refuse: the talk always goes. `left` is the side a `glance` takes.
+pub fn packaged(record: Record, left: bool) -> Record {
+    let Some(at) = record.actions.iter().position(|act| act.kind == Kind::Talk) else {
+        return record;
+    };
+    let mut packed = record.clone();
+    let mut talk = packed.actions.remove(at);
+    let mut moves = Vec::new();
+    let mut light = None;
+    packed.actions.retain(|act| match act.kind {
+        Kind::Body if moves.len() < MOVES_MOST => match body_name(&act.what, left) {
+            Some(name) => {
+                moves.push(Value::from(name));
+                false
+            }
+            None => true,
+        },
+        Kind::Light
+            if light.is_none()
+                && LIGHTS_MARKED.contains(&act.what.as_str())
+                && !act.args.contains_key("level") =>
+        {
+            light = Some(act.what.clone());
+            false
+        }
+        _ => true,
+    });
+    if crate::rest::named(&packed.answers.mood).is_some() {
+        let feeling = packed.answers.mood.trim().to_ascii_lowercase();
+        talk.args
+            .insert(MindTalk::FEELING.to_owned(), Value::from(feeling));
+    }
+    if !moves.is_empty() {
+        talk.args
+            .insert(MindTalk::MOVES.to_owned(), Value::from(moves));
+    }
+    if let Some(what) = light {
+        talk.args
+            .insert(MindTalk::LIGHT.to_owned(), Value::from(what));
+    }
+    if talk.check().is_err() {
+        return record;
+    }
+    // Back where it stood among what is left, so the acts keep their order.
+    let before = record.actions[..at]
+        .iter()
+        .filter(|act| packed.actions.contains(act))
+        .count();
+    packed.actions.insert(before, talk);
+    packed
+}
+
+/// The most moves one talk's package names.
+pub const MOVES_MOST: usize = 3;
+
+/// The lights the talker can mark in its words (`pai-mind`'s `marks::LIGHTS`).
+const LIGHTS_MARKED: [&str; 4] = ["warm", "dim", "lift", "settle"];
+
+/// The body's own name for one of the opening's moves, as `pai-act` gives it to the body
+/// (`move_of` in `os/crates/act/src/turns.rs`): the talker marks only those names. `None` for a
+/// word the body has no name for.
+fn body_name(what: &str, left: bool) -> Option<&'static str> {
+    let name = match what {
+        "look" => "look_at_face",
+        "glance" if left => "look_left",
+        "glance" => "look_right",
+        "turn away" => "look_down",
+        other => other,
+    };
+    pai_msgs::BodyMoveRequest::NAMED
+        .into_iter()
+        .find(|known| *known == name)
 }
 
 /// Reads a step's record from the model's whole answer.

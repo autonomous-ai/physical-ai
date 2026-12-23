@@ -19,7 +19,7 @@ qualification work.
 | Fresh retained input admitted to the current turn | The listening face: cool, at once, brighter with the person's voice. |
 | The same while the internet cannot be reached (the link down 5 s or more, #830; always on since 11 Dec) | The offline breath: one slow, dim breath in warm amber, about 2.5 s a breath, never more than a third of the listening face's least, no red, no flashing, the same all round. Only listening changes; idle, thinking and speaking are as always, so an empty room sees nothing different. |
 | Local input ended; the turn is unfinished without active playback | The thinking face: an amber point circling the ring once every 1.15 s with a fading tail. No spoken waiting filler. |
-| Matched speaker acceptance followed by `playback_started` | The speaking face: warm, as bright as the lamp's own voice is loud. Provider audio arrival alone does not start it. |
+| Matched speaker acceptance followed by `playback_started` | The speaking face: warm, or the colour of what the lamp feels (below), as bright as the lamp's own voice is loud. Provider audio arrival alone does not start it. |
 | A duplex yield in force (`--turn-taking duplex`: the lamp has stopped handing reply audio to the speaker for someone speaking over it) | The listening face, as bright as that person's voice is loud, on frames that are still speaking frames in phase, owner and permit (`RingFrame.attending`). It ends with the yield: the speaking face again if the reply resumes, the ordinary listening phase if the interruption is taken. |
 | Playback's actual final sample retired | End the speaking phase; completion clears the owner and cue, and in `serve` the resting face eases back in. |
 | New admitted question, privacy closure, expired authority or stop | Retire the old cue under its original identity. A successor can obtain its own cue. |
@@ -258,6 +258,13 @@ muted keep their own faces.
 | Glad (energy 0.40) | 1.06 | 4.9 s | a little sooner |
 | Lively (energy 0.70) | 1.25 | 4.2 s | sooner |
 | Asleep | 0.7 | 7.4 s | every 10 to 23 s |
+
+**The feeling colours its words** (the PM's 23:49 on #12464, 23 Dec: joy
+couldn't be seen while it answered). The speaking face takes the colour of
+`mood/state`'s `felt` (`ring_face::speaking`), eased in over about a second even in the middle
+of an answer: gold when happy, yellow when excited, blue when sad. It follows
+the voice as before. Joy keeps more light between the words, sorrow less, and
+the loudest word reaches the colour's full glow with any feeling.
 
 **How deep it goes is the feeling's too** (the PM's 13:35 on #12464: excited
 looked as calm does). The ring reads `mood/state`'s `felt` (`Face::feels`):

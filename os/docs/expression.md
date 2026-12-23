@@ -900,11 +900,14 @@ exception.
 reads and says follows the scene: the arrival, faces and presence its light
 answers come stamped on the scene's clock and boot, and a reader on the host's
 clock alone drops them as another boot's. It steps on the scene's monotonic
-and wall clocks both, since an input's age is judged by its wall stamp. Only
-the light's asks (`light/request`, the feeling's glow and the first answer to
+and wall clocks both, since an input's age is judged by its wall stamp. The
+light's asks (`light/request`, the feeling's glow and the first answer to
 a person) stay on the host's clock and boot, their stamp and `until_us` taken
 over with the same time left, because `pai-light` reads `light/request` on the
-host's clock and refuses a claim on another. `pai-sim` gives it the pair on a
+host's clock and refuses a claim on another. The body is the host's too: its
+`body/joint_states` are read and aged on the host's clock, and
+`expression/body` goes out on it, its lease and gaze taken over the same way.
+`pai-sim` gives it the pair on a
 scene (`SCENE_CLOCK_PARTS`). A skill's rest request on the host's clock isn't
 taken over yet. A lamp has no scene, and nothing changes there.
 

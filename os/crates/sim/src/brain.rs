@@ -42,7 +42,7 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// stays on the host's. `pai-memory` (with `--full`) takes it for
 /// its watcher and `memory/ahead`: its store, its services and `memory/forgot` stay on the host's clock. `pai-thought` takes it for
 /// its steps: it reads `world/events` and the world view on the scene's clock, so without it a scene's stream never stepped.
-/// `pai-expression` takes it for what it reads and says; its light's asks stay on the host's.
+/// `pai-expression` takes it for what it reads and says; what it asks of the light and the body, and the body's joints, stay on the host's.
 pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
     "pai-posture",

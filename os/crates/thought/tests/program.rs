@@ -336,7 +336,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     );
     assert!(
         stderr.contains(&format!(
-            "pai-thought: step {}: change, 2 actions, ",
+            "pai-thought: step {}: change, 1 actions, ",
             second.id
         )),
         "{stderr}"
