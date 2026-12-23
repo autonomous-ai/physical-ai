@@ -184,7 +184,7 @@ no unit.
   - **read whole, on the lamp, for a fixed list of fields** (`FIELDS` and `RECEIPT` in the loop; anything else in
     the message is dropped there): `world/state` (numbers and states, never `felt`), `policy/decisions`,
     `name/heard` (score), `voice/state`, `voice/timing`, `voice/turn`, `hearing/line` (its id, final, called and
-    why, start; never `who`), `mind/decision` (ids, cause, acts as actor, verb and setting codes, said, quiet),
+    why, start; never `who`; from a recording only since contract 0.42, when it joined what stays on the lamp), `mind/decision` (ids, cause, acts as actor, verb and setting codes, said, quiet),
     `robot/outcome`, `world/events`, `learn/notes`, and every `<name>/done` receipt; and the kept values of the
     voice's state, mute and privacy, the build, the room, the light, the speaker, the voice link, `gate/hold`,
     `gate/senses`, `body/posture`, `hearing/turn`, `memory/ahead`, `skills/impulses` and `mood/impulses` (ids, skill
