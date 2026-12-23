@@ -316,8 +316,11 @@ impl Call {
         let Some(index) = self.lines.iter().position(|line| line.id == heard.line) else {
             return;
         };
-        let kind = asked::stop_or_pause(words);
         let line = &mut self.lines[index];
+        // The sound and the words agree on a stop: what else is in a short
+        // line is the name, written wrong.
+        let kind = asked::stop_or_pause(words)
+            .or_else(|| line.stop_at_us.and_then(|_| asked::ends_in_one(words)));
         line.typed = heard.called.why == Some(CalledWhy::Typed);
         match (line.asked, kind) {
             // One word, or none: the stop itself, written wrong ("Top."). What
