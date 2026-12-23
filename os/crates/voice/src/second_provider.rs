@@ -14029,13 +14029,21 @@ async fn spoken(
             } else {
                 Vec::new()
             };
-            let notes = earlier
+            let notes: Vec<String> = earlier
                 .into_iter()
                 .chain(notes)
                 .chain(sent_note.map(str::to_owned))
                 .collect();
-            tokio::join!(
-                though_held,
+            // A task or a write waiting for their yes is told, from what
+            // waits, never from their words: the model judges their yes or
+            // no and calls for it itself (#10738: "Hey Lamp, yes, please."
+            // cut by a line of no words reached the model as a bare yes,
+            // told nothing waited, and it called nothing). Beside what is
+            // done though held, which never waits for it.
+            let answered = async {
+                let task = crate::agent_tasks::yes_waiting_note(request, Instant::now());
+                let waiting = waiting_notes(&shared, request, lease.as_ref(), task).await;
+                let notes = notes.into_iter().chain(waiting).collect();
                 answer(
                     &shared,
                     (request, lease),
@@ -14048,7 +14056,9 @@ async fn spoken(
                     in_place,
                     Some(owner),
                 )
-            );
+                .await;
+            };
+            tokio::join!(though_held, answered);
             return;
         }
         though_held.await;
@@ -14563,25 +14573,8 @@ async fn spoken(
         })
         // A plain no to a skill run's write read back drops it at once
         // (#6432).
-        .or_else(|| crate::services::run_declined(request, &text))
-        .or_else(|| {
-            let owner = crate::services::owner_of(scope.as_ref());
-            crate::services::waiting_note(request, owner.as_deref(), Instant::now())
-        });
-    // Work handed over and still open (#7930), last in the chain: read
-    // from the tasks part off the runtime's thread, only while work was
-    // handed over and no other note won, so never on a line code took
-    // above.
-    let waiting = match (waiting, &shared.open_work) {
-        (None, Some(note)) if crate::agent_tasks::work_handed() => {
-            let note = note.clone();
-            tokio::task::spawn_blocking(move || note(request))
-                .await
-                .ok()
-                .flatten()
-        }
-        (waiting, _) => waiting,
-    };
+        .or_else(|| crate::services::run_declined(request, &text));
+    let waiting = waiting_notes(&shared, request, scope.as_ref(), waiting).await;
     // At setup, a line that spells their name: the read-back to say, the
     // name as a word, never its letters (#5580 row 2).
     let spelled = shared.spelled_name.as_ref().and_then(|note| note(&text));
@@ -14934,6 +14927,35 @@ async fn spoken(
     .await;
     if let (Some(carried), Some(times)) = (kept_cut, kept_times) {
         answered_if_declined(&shared, (request, lease), carried, times).await;
+    }
+}
+
+/// The notes, never read from words, of what waits for the person's yes or
+/// how their handed-over work goes, after `first` (the notes a line's own
+/// words gave, or a task waiting): a write read back and waiting for its
+/// send (#5962), and, when no other note wins, work handed over and still
+/// open (#7930), read from the tasks part off the runtime's thread. For a
+/// line's own words and for words cut short answered in a held line's
+/// place (#10738).
+async fn waiting_notes(
+    shared: &Shared,
+    request: u64,
+    scope: Option<&crate::memory_scope::ScopeLease>,
+    first: Option<String>,
+) -> Option<String> {
+    let waiting = first.or_else(|| {
+        let owner = crate::services::owner_of(scope);
+        crate::services::waiting_note(request, owner.as_deref(), Instant::now())
+    });
+    match (waiting, &shared.open_work) {
+        (None, Some(note)) if crate::agent_tasks::work_handed() => {
+            let note = note.clone();
+            tokio::task::spawn_blocking(move || note(request))
+                .await
+                .ok()
+                .flatten()
+        }
+        (waiting, _) => waiting,
     }
 }
 
