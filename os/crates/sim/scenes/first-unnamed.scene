@@ -1,6 +1,10 @@
-# The first minute: a line with no name is heard, not answered. `hearing/line` says it with no call, the talker decides
-# nothing on it, and nothing is said for 10 s. Run it with `pai-sim run DIR --brain`.
+# The first minute: a line with no name, from someone looking away, is heard, not answered (the product owner, 23 Dec 07:40,
+# #12464 c7973734644: no noise). The stream's listening says the line is for the lamp (`first-faced.thought.json`, the same as
+# `first-faced`), and his mouth moves (`talk`), but he isn't facing it, so `pai-call` doesn't call it: `hearing/line` has no call, the talker
+# decides nothing on it, and nothing is said for 10 s. Run it with `pai-sim run DIR --brain --thought-script FILE`.
 0:05 arrive
 0:08 sit
-0:15 say where did I put that file
+0:12 look away
+0:13 talk 0:16
+0:15 say what time is my next meeting
 0:35 end

@@ -133,7 +133,12 @@ def verdict(doc, sc, r, mac):
         n = r.get("said_after_due")
         if n != 1:
             return fail("came due, said %s times" % n)
+    elif act == "look" and r.get("act_done") is not True and r.get("look_no_face") and r.get("called_n"):
+        # Nobody in view: the call's glance toward the voice, let go, and no_face for the look (CLAUDE.md rule 8).
+        out["why"] = "nobody in view: the call's glance, and look_at_face no_face"
     elif act and r.get("act_done") is not True:
+        if act == "look" and r.get("look_no_face"):
+            return fail("nobody in view, and no call's glance")
         return fail("heard, the %s not done" % act)
     return out
 

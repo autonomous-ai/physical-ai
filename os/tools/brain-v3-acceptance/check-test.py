@@ -6,6 +6,7 @@ and fails on one that breaks it. Synthetic recordings in record-all's format.
 """
 import base64
 import contextlib
+import datetime
 import io
 import json
 import math
@@ -460,6 +461,74 @@ def ask(at_s, text, messages=2):
                                                 + [{"role": "user", "content": text}]}}
 
 
+def note_scene(about_arg=True):
+    """A person arrives at 5 s; the stream's step keeps a note of the day and one about the owner."""
+    r = Recording().world(4.0)
+    r.add(5.0, "world/events", {"kind": "arrived", "track": 1, "at_us": int(5 * S)})
+    about = {"about": "owner"} if about_arg else {}
+    r.add(5.5, "thought/step", {"id": "s2", "at_us": int(5.5 * S), "cause": "change", "answers": ANSWERS,
+                                "actions": [{"kind": "note", "what": "he came back at ten", "args": {}},
+                                            {"kind": "note", "what": "he takes tea without sugar", "args": about}]})
+    r.world(25.0)
+    return r
+
+
+def note_pages(folder, day_lines=("- 10:00 he came back at ten",), owner_lines=("- 2026-12-23 he takes tea without sugar",)):
+    """Memory's pages folder as the run leaves it: today's page and the owner's."""
+    today = datetime.date.today().isoformat()
+    for sub in ("days", "people"):
+        os.makedirs(os.path.join(folder, sub), exist_ok=True)
+    if day_lines is not None:
+        with open(os.path.join(folder, "days", f"{today}.md"), "w") as out:
+            out.write(f"# {today}\n\n" + "".join(line + "\n" for line in day_lines))
+    if owner_lines is not None:
+        with open(os.path.join(folder, "people", "owner.md"), "w") as out:
+            out.write("# owner\n\n" + "".join(line + "\n" for line in owner_lines))
+    return folder
+
+
+def note_test():
+    opening = ask(5.6, "your page for yesterday, 2026-12-22:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
+    plain = ask(5.6, "no day's parts here")
+
+    def run(scene, pages=None, asked=(opening,)):
+        scene.files = {"thought.asked.jsonl": stream_asked(list(asked))}
+        more = ["--thought-asked", "{dir}/thought.asked.jsonl"]
+        if pages is not None:
+            more += ["--pages", pages]
+        return scene.run("thought-note", *more)
+
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: passes", run(note_scene(), note_pages(folder)), 0, "PASS opening-yesterday")
+    with tempfile.TemporaryDirectory() as folder:
+        start = {"scene_us": int(0.4 * S), "body": {"messages": check.START_CHAT}}
+        expect("thought-note: the start's one-line chat before the first step is not the step's opening",
+               run(note_scene(), note_pages(folder), asked=(start, opening)), 0, "PASS opening-yesterday")
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: a note of the day missing from today's page fails",
+               run(note_scene(), note_pages(folder, day_lines=())), 1, "FAIL note-on-todays-page")
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: no owner's page fails", run(note_scene(), note_pages(folder, owner_lines=None)), 1,
+               "FAIL about-on-owners-page")
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: the note about the owner on today's page too fails",
+               run(note_scene(), note_pages(folder, day_lines=("- 10:00 he came back at ten",
+                                                               "- 10:00 he takes tea without sugar"))), 1,
+               "FAIL about-not-on-todays-page")
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: a note with no about fails", run(note_scene(about_arg=False), note_pages(folder)), 1,
+               "FAIL notes-typed")
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: an opening without yesterday's page fails", run(note_scene(), note_pages(folder),
+                                                                               asked=(plain,)), 1,
+               "FAIL opening-yesterday")
+    expect("thought-note: no --pages only warns on the pages", run(note_scene()), 0, "WARN pages")
+    # run-scene.py puts the same line on yesterday's page that the check looks for.
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-scene.py"), encoding="utf-8") as source:
+        expect("thought-note: run-scene's yesterday line is the check's",
+               (0, "same" if f'YESTERDAY_LINE = "{check.YESTERDAY_LINE}"' in source.read() else "differs"), 0, "same")
+
+
 def thought_test():
     expect("thought-step: passes", thought_step_scene().run("thought-step"), 0, "PASS light-reached")
     expect("thought-step: light/show on the host's clock, 7 s off the scene's, is placed by its receipt",
@@ -685,16 +754,31 @@ def first_minute_test():
     expect("first-stop: stopped in 2 s fails", stop(stopped_s=22.0).run("first-stop"), 1, "FAIL stopped-within-1s")
     expect("first-stop: speaking again fails", stop(again_s=24.0).run("first-stop"), 1, "FAIL stays-stopped")
 
-    def unnamed(answered=False):
-        r = Recording().world(4.0)
-        r.add(15.0, "voice/heard", {"text": "where did I put that file", "finished": True})
-        r.add(15.0, "hearing/line", {"line": "l1", "final": True, "called": {"open": False}, "start_us": 15 * S})
+    def unnamed(answered=False, facing=False, called=False, said_s=16.5):
+        r = Recording()
+        r.add(12.0, "world/state", {"people": [{"track": 1, "speaking": False, "facing": facing, "near": True}], **facts("settled")})
+        r.add(15.0, "voice/heard", {"text": "what time is my next meeting", "finished": True})
+        r.add(15.0, "hearing/line", {"line": "l1", "final": True, "called": {"open": False}, "start_us": 13 * S})
+        r.add(15.4, "call/verdict", {"line": "l1", "called": {"open": called, "why": "faced" if called else None},
+                                     "waited_ms": 400, "at_us": int(15.4 * S)})
         if answered:
-            r.add(16.0, "mind/decision", {"cause": "line", "said": True})
-            r.add(16.5, "voice/state", {"state": "speaking"})
+            r.add(15.6, "mind/decision", {"cause": "line", "said": True})
+            r.add(said_s, "voice/state", {"state": "speaking"})
         return r
-    expect("first-unnamed: heard, not answered, passes", unnamed().run("first-unnamed"), 0, "PASS not-answered")
+    expect("first-unnamed: looking away, heard, not answered, passes", unnamed().run("first-unnamed"), 0, "PASS not-answered")
     expect("first-unnamed: answered fails", unnamed(answered=True).run("first-unnamed"), 1, "FAIL nothing-said")
+    expect("first-unnamed: said facing the lamp doesn't make the case", unnamed(facing=True).run("first-unnamed"), 1,
+           "FAIL looked-away")
+    expect("first-faced: facing, called and answered within 3 s, passes",
+           unnamed(facing=True, called=True, answered=True).run("first-faced"), 0, "PASS answered-within-3s")
+    expect("first-faced: never called fails", unnamed(facing=True, answered=True).run("first-faced"), 1, "FAIL called")
+    expect("first-faced: not answered fails", unnamed(facing=True, called=True).run("first-faced"), 1, "FAIL answered-within-3s")
+    expect("first-faced: answered after 3 s fails", unnamed(facing=True, called=True, answered=True, said_s=18.5).run("first-faced"),
+           1, "FAIL answered-within-3s")
+    expect("first-unnamed: a call by the face on `call/verdict` fails", unnamed(called=True).run("first-unnamed"), 1,
+           "FAIL not-called")
+    expect("first-faced: looking away doesn't make the case", unnamed(called=True, answered=True).run("first-faced"), 1,
+           "FAIL faced")
 
     def rest(act_s=None, said_s=None):
         r = Recording().world(4.0)
@@ -720,9 +804,38 @@ def first_minute_test():
     expect("thought-talk: not spoken fails", r.without("voice/state").run("thought-talk"), 1, "FAIL talk-spoken")
 
 
+def thought_laugh_scene(laughs=(15.0,), heard=True, step_s=0.5, asked=("laughed", '"heard":{"laughed_ms_ago":500}')):
+    """He is in view; a laugh at 15 s (`world/events`), kept in `world/state`; the stream steps on it and is asked."""
+    r = Recording().world(5.0)
+    for at in laughs:
+        r.add(at, "world/events", {"kind": "laughed", "at_us": int(at * S)})
+    if heard:
+        r.add(laughs[0] + 0.1, "world/state", {"people": [{"track": 1}], "heard": {"laughed_ms_ago": 100}})
+    step(r, laughs[0] + step_s, "s1")
+    r.files = {"thought.jsonl": stream_asked([ask(5.0, "arrived")] + [ask(laughs[0] + 0.2, a) for a in asked])}
+    return r
+
+
+def thought_laugh_test():
+    run = lambda r: r.run("thought-laugh", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-laugh: passes", run(thought_laugh_scene()), 0, "PASS picture-heard")
+    expect("thought-laugh: told twice for one laugh fails", run(thought_laugh_scene(laughs=(15.0, 16.0))), 1,
+           "FAIL laughed-once")
+    expect("thought-laugh: no laugh at all fails", run(thought_laugh_scene().without("world/events")), 1,
+           "FAIL laughed-once")
+    expect("thought-laugh: not kept in world/state fails", run(thought_laugh_scene(heard=False)), 1, "FAIL heard-kept")
+    expect("thought-laugh: a late step fails", run(thought_laugh_scene(step_s=4.0)), 1, "FAIL step-on-laugh")
+    expect("thought-laugh: a stream never told fails", run(thought_laugh_scene(asked=("a moment",))), 1,
+           "FAIL stream-told-laugh")
+    expect("thought-laugh: a picture without heard fails", run(thought_laugh_scene(asked=("laughed",))), 1,
+           "FAIL picture-heard")
+
+
 def main():
     by_time_test()
     thought_test()
+    thought_laugh_test()
+    note_test()
     first_minute_test()
     speed_test()
     step_test()

@@ -31,12 +31,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// The choice (pai-choice), the one caller of `mind/moment` on a lamp.
+/// The choice (pai-choice), until `pai-act` takes its place and it goes.
 pub const CHOICE: Writer = Writer::new("pai-choice.service", "pai");
+/// The shared action layer (pai-act), which asks for the lamp's own minds' talks, each in its turn
+/// (contract 0.52, `docs/act.md`).
+pub const ACT: Writer = Writer::new("pai-act.service", "pai");
 /// What the virtual lamp's container sets (`LAMPOS_CONTAINER=1`); no product unit sets it.
 pub const CONTAINER_ENV: &str = "LAMPOS_CONTAINER";
 
-/// Who may ask: the choice, by its unit. Off Linux no kernel names a caller, and the virtual
+/// Who may ask: the choice and `pai-act`, each by its unit. Off Linux no kernel names a caller, and the virtual
 /// lamp's container runs its parts under no unit: there the mind's own user is taken too, as
 /// pai-skills takes it for `skills/run`, the choice's other private ask. Without it the container's
 /// choice was refused here, and an `own` line, which has no plain way, was never said.
@@ -46,7 +49,7 @@ pub fn callers() -> Vec<Writer> {
 
 /// [`callers`] for the container variable's value.
 pub(crate) fn callers_in(container: Option<&std::ffi::OsStr>) -> Vec<Writer> {
-    let mut callers = vec![CHOICE];
+    let mut callers = vec![CHOICE, ACT];
     if cfg!(not(target_os = "linux")) || container.is_some_and(|value| value == "1") {
         callers.push(Writer::same_user());
     }
@@ -82,10 +85,10 @@ pub mod quiet {
 
 /// How the lamp words what it has to say at a moment.
 pub const ASK: &str = "Say now, in one short spoken turn, what you have to say at this moment. \
-It is your own: nobody asked. Keep it to one or two short sentences, warm and natural, and don't \
-ask more than one question. Never give advice, and never say anything about the person's health, \
-body or looks. The facts only help you choose your words: never recite their numbers. What you \
-have to say:";
+It is your own: nobody asked. Keep it to one or two short sentences in plain everyday words. Leave \
+advice, and the person's health, body and looks, out of it. The facts are there to help you pick \
+your words; say what they mean, the way a person would, rather than their numbers. What you have \
+to say:";
 
 /// The model's ask for these impulses: what each is, by its skill, kind and facts. No words come
 /// with an impulse: only numbers and states.
@@ -139,9 +142,8 @@ pub fn wordable(asked: &[String], standing: &[Impulse]) -> Vec<Impulse> {
 /// How the lamp words what its own stream of thought chose to say (the Dec 22 build): the stream
 /// says what to say, and the talker words it, so the lamp has one voice.
 pub const TALK_ASK: &str = "Say now, in one short spoken turn, what your own stream of thought \
-chose to say. Word it yourself, in your own voice: one or two short sentences, warm and natural, \
-and don't ask more than one question. Never give advice, and never say anything about the \
-person's health, body or looks. What to say:";
+chose to say, in your own voice: one or two short sentences in plain everyday words. Leave advice, \
+and the person's health, body and looks, out of it. What to say:";
 
 /// The person's line a `talk` answers: its id, and its words as heard (for the model only), if
 /// the mind heard that line lately; empty if not.
@@ -201,6 +203,8 @@ struct Wording<'a> {
     /// Impulses said before, answered taken with them.
     before: Vec<String>,
     by: Instant,
+    /// Whether they answer a person's line.
+    answers: bool,
 }
 
 /// What a moment came to: the impulses taken, and whether anything was said.
@@ -315,6 +319,7 @@ impl Mind {
             ids,
             before,
             by,
+            answers: false,
         };
         self.say_moment(wording, current, decide, &mut reply).await
     }
@@ -362,7 +367,15 @@ impl Mind {
             taken: Vec::new(),
             said: false,
         };
-        if self.said_before(&talk.id) {
+        // Said once by its id, and a line the talker heard by `mind/hear` was answered there: the
+        // stream's talk answering it again would be a second answer to one line (one voice,
+        // Quiet 2 on #12464). Both are answered taken, so the choice never asks again, and nothing
+        // is said.
+        let answered = talk
+            .answers
+            .as_ref()
+            .is_some_and(|answers| self.line_words(&answers.line).is_some());
+        if answered || self.said_before(&talk.id) {
             let again = Taken {
                 taken: vec![talk.id.clone()],
                 said: false,
@@ -393,6 +406,7 @@ impl Mind {
             ids: vec![talk.id.clone()],
             before: Vec::new(),
             by,
+            answers: talk.answers.is_some(),
         };
         self.say_moment(wording, current, decide, &mut reply).await
     }
@@ -415,6 +429,7 @@ impl Mind {
             ids,
             before,
             by,
+            answers,
         } = wording;
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let nothing = Taken {
@@ -484,7 +499,7 @@ impl Mind {
                 .await;
         }
         let within = by.saturating_duration_since(Instant::now());
-        let said = self.say(id, 1, first, within).await;
+        let said = self.say(id, 1, first, answers, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
         // (Reviewer 4's P3 on #12215). Refused, or taken late and stopped: let go.
@@ -522,7 +537,7 @@ impl Mind {
         }
         if !rest.is_empty() && current() {
             let _ = self
-                .say(id, 2, rest.join(" "), Duration::from_secs(3))
+                .say(id, 2, rest.join(" "), answers, Duration::from_secs(3))
                 .await;
         }
         let decision = decide(true, None);
@@ -549,11 +564,12 @@ impl Mind {
         id: &str,
         n: u32,
         text: String,
+        answers: bool,
         within: Duration,
     ) -> Result<String, String> {
         let actors = self.actors.clone();
         let (call_id, cause) = (format!("{id}-s{n}"), id.to_owned());
-        tokio::task::spawn_blocking(move || actors.say(&call_id, &cause, &text, within))
+        tokio::task::spawn_blocking(move || actors.say(&call_id, &cause, &text, answers, within))
             .await
             .unwrap_or_else(|_| Err("failed".to_owned()))
     }

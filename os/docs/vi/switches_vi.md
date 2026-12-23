@@ -578,7 +578,8 @@ hỏi bắt đầu trong lúc chờ bị giữ (Alex, 10/12: cảnh B trả lờ
 ## Mở lượt nói với `PAI_SIMPLE_CALL` (#10573)
 
 Đèn nhận lời gọi khi bộ nhận diện nghe tên ở đầu câu hoặc khi bản chép
-lời bắt đầu bằng “Hey Lamp” hoặc lời chào theo ngôn ngữ đã chọn kèm tên
+lời bắt đầu bằng “Hey Lamp”, “Hi Lamp” hoặc “Hello Lamp” (ngôn ngữ nào
+cũng vậy), hoặc lời chào theo ngôn ngữ đã chọn kèm tên
 thật của đèn, ví dụ “Ey Lamp” hay “Hej Lamp”. Không bỏ qua từ đệm ở đầu.
 Nhắc tên giữa câu hay nói từ gần giống không tự mở lượt. Đèn giữ nguyên
 từ đầu câu. “Mom” không thuộc danh sách từ thay cho tên đèn. Sau khi

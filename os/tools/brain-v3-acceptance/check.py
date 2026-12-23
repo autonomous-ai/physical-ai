@@ -19,6 +19,7 @@ scene's clock.
 import argparse
 import base64
 import bisect
+import datetime
 import json
 import math
 import os
@@ -28,7 +29,8 @@ import sys
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-summary", "thought-talk",
-          "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-rest")
+          "thought-laugh", "thought-note",
+          "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1123,6 +1125,63 @@ def scene_thought_talk(messages, report, args, requests):
         talk_worded(messages, report, with_talk[0], args.speed, requests)
 
 
+# The note scene's page for yesterday, which run-scene.py puts in memory's folder before the lamp starts (its
+# YESTERDAY_LINE is the same line), and how the stream's opening heads it (`thought/src/day.rs`).
+YESTERDAY_LINE = "- 18:30 the window was left open all evening"
+YESTERDAY_IN_OPENING = "your page for yesterday"
+
+
+def page_lines(path):
+    """A page's lines, or none for a page not there."""
+    try:
+        with open(path, encoding="utf-8") as page:
+            return page.read().splitlines()
+    except FileNotFoundError:
+        return None
+
+
+def scene_thought_note(messages, report, args, requests):
+    """A note's whole path (piece 13): the step's note of the day lands on today's page, its `about them:` note on the
+    owner's page and not on today's, and the stream's opening carries yesterday's page from memory."""
+    steps_well_made(messages, report)
+    noted = [m for m in steps(messages) if any(a.get("kind") == "note" for a in m.payload.get("actions") or [])]
+    if not need(report, noted, "a-step-with-notes", "a step with note actions"):
+        return
+    notes = [a for a in noted[0].payload.get("actions") or [] if a.get("kind") == "note"]
+    of_day = [a.get("what") or "" for a in notes if not (a.get("args") or {}).get("about")]
+    about = [a.get("what") or "" for a in notes if (a.get("args") or {}).get("about") == "owner"]
+    report.check(bool(of_day) and bool(about), "notes-typed",
+                 f"step {step_id(noted[0])}: {len(of_day)} note(s) of the day and {len(about)} about the owner "
+                 "(`args.about`)" if of_day and about else
+                 f"step {step_id(noted[0])}'s notes: {[(a.get('what'), a.get('args')) for a in notes]}")
+    if args.pages is None:
+        report.say("WARN", "pages", "no --pages: memory's folder was not given, so the pages are not read")
+    else:
+        today = datetime.date.today().isoformat()
+        day = page_lines(os.path.join(args.pages, "days", f"{today}.md"))
+        owner = page_lines(os.path.join(args.pages, "people", "owner.md"))
+        landed = [w for w in of_day if day and any(line.endswith(" " + w) for line in day)]
+        report.check(bool(of_day) and len(landed) == len(of_day), "note-on-todays-page",
+                     f"today's page ({today}) holds the note(s) of the day: {landed}" if day is not None
+                     else f"no page for today ({today}) in {args.pages}")
+        kept = [w for w in about if owner and any(line.endswith(" " + w) for line in owner)]
+        report.check(bool(about) and len(kept) == len(about), "about-on-owners-page",
+                     f"the owner's page holds the note(s) about them: {kept}" if owner is not None
+                     else f"no owner's page in {args.pages}")
+        strayed = [w for w in about if day and any(line.endswith(" " + w) for line in day)]
+        report.check(not strayed, "about-not-on-todays-page", "today's page holds no note about the owner"
+                     if not strayed else f"today's page also holds {strayed}")
+    if args.thought_requests is None:
+        report.say("WARN", "opening-yesterday", "no --thought-asked: the stream's requests were not given")
+    elif report.check(bool(stepped(args.thought_requests)), "stream-asked",
+                      f"the stream's model was asked for {len(stepped(args.thought_requests))} step(s)"):
+        first = request_text(stepped(args.thought_requests)[0])
+        carried = YESTERDAY_IN_OPENING in first and YESTERDAY_LINE.lower() in first
+        report.check(carried, "opening-yesterday", "the stream's first request carries yesterday's page from memory"
+                     if carried else "the stream's first request has no yesterday's page "
+                     f"({'no heading' if YESTERDAY_IN_OPENING not in first else 'the heading, not the page'})")
+
+
 def scene_thought_hey(messages, report, args, requests):
     """"Hey Lamp, ..." still goes to the talker and is answered, and the stream hears the same line."""
     steps_well_made(messages, report)
@@ -1144,6 +1203,39 @@ def scene_thought_hey(messages, report, args, requests):
 
 def request_us(request):
     return request.get("scene_us") or request.get("at_us") or 0
+
+
+def scene_thought_laugh(messages, report, args, requests):
+    """A laugh in the room (piece 16): `world/events` tells it once, `world/state` keeps it as `heard`, the stream steps
+    at once on it, and its model is told the laugh, then sees it in the picture (#12416)."""
+    steps_well_made(messages, report)
+    laughed = events(messages, "laughed")
+    report.check(len(laughed) == 1, "laughed-once", f"`world/events` laughed once, at n={laughed[0].n}" if len(laughed) == 1
+                 else f"`world/events` laughed {len(laughed)} times (want once for one laugh of 2 s): {ns(laughed)}")
+    if not laughed:
+        return
+    heard = [m for m in on(messages, "world/state") if m.at_us >= laughed[0].at_us
+             and (m.payload.get("heard") or {}).get("laughed_ms_ago") is not None]
+    need(report, heard, "heard-kept", "`world/state.heard.laughed_ms_ago` after the laugh")
+    step_on_change(messages, report, laughed[0], args.speed, "step-on-laugh")
+    if args.thought_requests is None:
+        return
+    after = [r for r in args.thought_requests if request_us(r) >= laughed[0].at_us]
+    told = [r for r in after if "laughed" in request_text(r)]
+    report.check(bool(told), "stream-told-laugh", f"{len(told)} of the stream's {len(after)} requests after the laugh "
+                 "tell it" if told else f"none of the stream's {len(after)} requests after the laugh says `laughed`")
+    seen = [r for r in after if "laughed_ms_ago" in request_text(r)]
+    report.check(bool(seen), "picture-heard", f"{len(seen)} of them carry `heard` in the picture" if seen
+                 else "no request after the laugh carries `heard` in the picture (pai-thought's picture() needs #12416)")
+
+
+# The one-line chat pai-thought asks once at start (`thought/src/route.rs`, `first_ask()`): not a step, so no opening.
+START_CHAT = [{"role": "system", "content": "Answer with one word."}, {"role": "user", "content": "Say ok."}]
+
+
+def stepped(requests):
+    """The stream's asks for its steps: the start's one-line chat left out."""
+    return [r for r in requests or [] if r.get("body", r).get("messages") != START_CHAT]
 
 
 def from_the_arrival(requests):
@@ -1421,20 +1513,58 @@ def scene_first_stop(messages, report, args, requests):
 
 
 def scene_first_unnamed(messages, report, args, requests):
-    """A line with no name is heard, not answered: `hearing/line` with no call, no decision on it, nothing said."""
+    """A line with no name from someone looking away is heard, not answered (no noise, the product owner, 23 Dec 07:40):
+    `hearing/line` with no call, no decision on it, nothing said."""
     lines = [m for m in heard_lines(messages) if not re.match(r"\s*(hey\s+)?lamp\b", m.payload["text"].lower())]
     if not need(report, lines, "the-line", "a heard line with no name"):
         return
     line = lines[0]
+    world = latest_before(messages, "world/state", line.at_us)
+    report.check(world is not None and not looked_back(world), "looked-away",
+                 "the speaker wasn't facing the lamp at the line" if world is not None and not looked_back(world)
+                 else "the speaker faced the lamp at the line (or no `world/state`): the scene doesn't make the case")
     heard = [m for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000]
     if need(report, heard, "heard", "`hearing/line` for it"):
-        report.check(not (heard[0].payload.get("called") or {}).get("open"), "not-called",
-                     f"called: {heard[0].payload.get('called')}")
+        opened = [m for m in [heard[0]] + verdicts_for(messages, line) if (m.payload.get("called") or {}).get("open")]
+        report.check(not opened, "not-called", f"neither `hearing/line` nor `call/verdict` called it ({heard[0].payload.get('called')})"
+                     if not opened else f"called: {[m.payload.get('called') for m in opened]} ({ns(opened)})")
     until = line.at_us + UNANSWERED_FOR_US
     decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and line.at_us <= m.at_us <= until]
     report.check(not decided, "not-answered", "no decision on the line" if not decided else f"decided at {ns(decided)}")
     said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and line.at_us <= m.at_us <= until]
     report.check(not said, "nothing-said", "nothing spoken in the 10 s after it" if not said else f"speaking at {ns(said)}")
+
+
+def verdicts_for(messages, line):
+    """`pai-call`'s `call/verdict` (its one writer) for the `hearing/line`s heard within 5 s of `line`, by the line's id. The
+    voice's own `hearing/line.called` doesn't carry a call by the face (Reviewer 4, Hearing, #12464)."""
+    ids = {m.payload.get("line") for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000}
+    return [m for m in on(messages, "call/verdict") if m.payload.get("line") in ids]
+
+
+def scene_first_faced(messages, report, args, requests):
+    """A line with no name, said facing the lamp, is answered (the product owner, 23 Dec 07:40, #12464 c7973734644): the
+    stream's listening says it's for the lamp and the speaker faces it, so `pai-call` calls it, the talker decides on it,
+    and the lamp's words begin within 3 s of the line's end."""
+    lines = [m for m in heard_lines(messages) if not re.match(r"\s*(hey\s+|hi\s+|hello\s+)?lamp\b", m.payload["text"].lower())]
+    if not need(report, lines, "the-line", "a heard line with no name"):
+        return
+    line = lines[0]
+    world = latest_before(messages, "world/state", line.at_us)
+    report.check(world is not None and looked_back(world), "faced",
+                 "the speaker faced the lamp at the line" if world is not None and looked_back(world)
+                 else "the speaker wasn't facing the lamp at the line: the scene doesn't make the case")
+    verdicts = verdicts_for(messages, line)
+    called = [m for m in verdicts if (m.payload.get("called") or {}).get("open")]
+    report.check(bool(called), "called", f"`call/verdict` called it: {called[0].payload.get('called')}" if called
+                 else f"`call/verdict` never called it ({[m.payload.get('called') for m in verdicts]})")
+    until = line.at_us + ANSWER_MS * 1000
+    decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and line.at_us <= m.at_us <= until]
+    report.check(bool(decided), "decided", f"the talker decided on it at n={decided[0].n}" if decided
+                 else "the talker decided nothing on it within 3 s")
+    said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and line.at_us <= m.at_us <= until]
+    report.check(bool(said), "answered-within-3s", f"its words began {(said[0].at_us - line.at_us) / 1000:.0f} ms after the line"
+                 if said else "nothing spoken within 3 s of the line")
 
 
 def scene_first_rest(messages, report, args, requests):
@@ -1466,6 +1596,7 @@ def main(argv):
     parser.add_argument("--asked", help="the scripted model's model.asked.jsonl")
     parser.add_argument("--thought-asked", help="the stream's scripted model's thought.asked.jsonl")
     parser.add_argument("--line", help="the line the scene says (default: the first heard)")
+    parser.add_argument("--pages", help="memory's pages folder (the note scene): `DIR/memory/Pages`")
     parser.add_argument("--stand", default="standing", help="the posture the posture scene expects")
     parser.add_argument("--yes", help=f"the words of the task scene's yes (default: {TASK_YES!r})")
     parser.add_argument("--speed", type=float, default=1.0,

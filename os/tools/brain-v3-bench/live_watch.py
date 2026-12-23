@@ -67,6 +67,8 @@ def post(w, lamp=""):
             millis(ms.get("p50")), millis(ms.get("p90")), millis(ms.get("max")), ms.get("n") or 0, w.get("refused", 0), w.get("failed", 0),
             w.get("cut", 0), w.get("not_published", 0)),
         "- **Acts ended (robot/outcome):** %s." % cells(w.get("outcomes")),
+        "- **The body's moves that played, by name:** %s. Busiest minute: %d." % (
+            cells(w.get("body_moves")), w.get("body_busiest_minute", 0)),
     ]
     found = w.get("flags") or []
     lines.append("- **Would look robotic:** %s." % ("; ".join(found) if found else "nothing flagged"))

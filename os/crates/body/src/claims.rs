@@ -28,6 +28,8 @@ const TYPE: &str = BodyMoveRequest::STEM;
 pub(crate) const CALLERS: &[Writer] = &[
     Writer::new("pai-mind.service", "root"),
     Writer::new("pai-skills.service", "pai"),
+    // The stream's step actions (contract 0.33), carried out by pai-choice.
+    Writer::new("pai-choice.service", "pai"),
 ];
 
 fn tag(source: Option<Source>) -> Option<MoveTag> {
@@ -164,6 +166,10 @@ fn admitted(
                 || (c.priority == Priority::Person && ask.cause.is_some())
         }
         Some("pai-skills.service") => c.priority <= Priority::Skill,
+        // A step's action always has a cause (its step), so a cause can't
+        // lift it to person as it does the mind's: a person's own ask still
+        // comes by the mind.
+        Some("pai-choice.service") => c.priority <= Priority::Conversation,
         _ => false,
     };
     if !permitted
@@ -188,6 +194,8 @@ fn admitted(
             .find(|clip| clip.name == ask.r#move)
             .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
+            .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
+            .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
             .or_else(|| clips::named(&ask.r#move))
             .or_else(|| moves.named(&ask.r#move))
             .ok_or(REFUSED)?,
@@ -283,6 +291,10 @@ fn holder(why: &str, by: Option<Source>) -> Option<&'static str> {
 struct Ledger {
     playing: Option<Motion>,
     hand: bool,
+    /// The body step the playing motion began at, and whether it was
+    /// already said done (`clips::LEAN_IN_STEPS`).
+    began: u64,
+    said: bool,
 }
 impl Ledger {
     fn step(&mut self, glimpse: &Glimpse, news: &[ToldNews], at: u64, mut emit: impl FnMut(End)) {
@@ -365,6 +377,29 @@ impl Ledger {
             });
         }
         self.playing = if same { old } else { current };
+        if !same {
+            self.began = glimpse.step;
+            self.said = false;
+        }
+        // A lean asked through `body/move` is done once it is in: said then,
+        // so the step's next move (`pai-choice`) follows over its way back
+        // rather than after it. Its own end is not said again: the ask's slot
+        // takes one end (`Slot::finish`).
+        if let Some(motion) = self.playing
+            && motion.name == clips::LEAN.name
+            && motion.ticket.is_some()
+            && !self.said
+            && glimpse.step.saturating_sub(self.began) >= clips::LEAN_IN_STEPS
+        {
+            self.said = true;
+            emit(End {
+                motion,
+                outcome: Went::Did,
+                why: None,
+                by: None,
+                at,
+            });
+        }
         if glimpse.answered_name {
             emit(End {
                 motion: Motion {
@@ -451,6 +486,7 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
     [
         ("pai-mind", "pai-mind.service"),
         ("pai-skills", "pai-skills.service"),
+        ("pai-choice", "pai-choice.service"),
     ]
     .into_iter()
     .find_map(|(name, unit)| {
@@ -989,11 +1025,13 @@ mod simulated_tests {
         let body = root.join("pai-body");
         let mind = root.join("pai-mind");
         let skills = root.join("pai-skills");
-        for file in [&body, &mind, &skills] {
+        let choice = root.join("pai-choice");
+        for file in [&body, &mind, &skills, &choice] {
             std::fs::write(file, b"fixture").unwrap();
         }
         assert_eq!(peer(&mind, &body), Some("pai-mind.service"));
         assert_eq!(peer(&skills, &body), Some("pai-skills.service"));
+        assert_eq!(peer(&choice, &body), Some("pai-choice.service"));
         assert_eq!(peer(&body, &body), None);
         assert!(!simulated_port("pai-sim", &body));
         std::fs::remove_dir_all(root).unwrap();
