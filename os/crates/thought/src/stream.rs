@@ -239,6 +239,27 @@ pub struct Lit {
     pub whose: String,
 }
 
+/// `light/show`'s one writer the stream takes it from (Reviewer 1 on #12687), as the mind and
+/// the ring name it.
+pub const LIGHT_SHOWN_BY: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light.service", "pai")];
+
+/// `light/show`'s reader: on Linux it takes the light only from `pai-light`.
+#[cfg(target_os = "linux")]
+pub fn lights(bus: &pai_bus::Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_from(
+        pai_msgs::LightShow::TOPIC,
+        name,
+        pai_msgs::LightShow::TYPE,
+        LIGHT_SHOWN_BY,
+    )
+}
+
+/// Off Linux no sender is named, so a writer list would take nothing.
+#[cfg(not(target_os = "linux"))]
+pub fn lights(bus: &pai_bus::Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(pai_msgs::LightShow::TOPIC, name, pai_msgs::LightShow::TYPE)
+}
+
 /// The parts that ask the light for the stream: its steps' lights come through `pai-choice`, and
 /// through `pai-act` once it lands.
 const OWN_LIGHT_ASKERS: [&str; 2] = ["pai-choice", "pai-act"];
@@ -246,6 +267,9 @@ const OWN_LIGHT_ASKERS: [&str; 2] = ["pai-choice", "pai-act"];
 /// What `light/show` says, in words for the moment: the request shown over the person's light
 /// if there is one, else the person's own; none when it says neither.
 pub fn lit_of(show: &pai_msgs::LightShow, at_us: u64) -> Option<Lit> {
+    // Only what its check takes reaches the moment's words: a colour among the ten, a level in
+    // range, a whole claim (Reviewer 1 on #12687).
+    show.check().ok()?;
     let words = |light: &pai_msgs::Light| {
         if light.on {
             format!("{} at level {}", light.colour, light.level)

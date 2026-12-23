@@ -467,7 +467,9 @@ fn run(args: Args) -> Result<(), String> {
     // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
     let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
     // What the ring of light shows now, from `pai-light` (the PM's 16:51 on #12464, item 3).
-    let mut lights = subscribe(LightShow::TOPIC, LightShow::TYPE)?;
+    // Taken from `pai-light.service` alone, as the kernel names the sender.
+    let mut lights =
+        stream::lights(&bus, SOURCE).map_err(|error| format!("{}: {error}", LightShow::TOPIC))?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -531,11 +533,12 @@ fn run(args: Args) -> Result<(), String> {
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
             }
-            if let Some(show) = take(&mut lights)
-                .iter()
-                .rev()
-                .find_map(|message| message.parse::<LightShow>().ok())
-            {
+            if let Some(show) = take(&mut lights).iter().rev().find_map(|message| {
+                message
+                    .parse::<LightShow>()
+                    .ok()
+                    .filter(|show| show.check().is_ok())
+            }) {
                 fresh.light = stream::lit_of(&show, now);
             }
             for message in take(&mut outcomes) {

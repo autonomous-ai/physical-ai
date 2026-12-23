@@ -1624,6 +1624,19 @@ fn the_light_is_told_in_words_with_whose_it_is() {
         Some(("off".into(), "the person's own light".into()))
     );
     assert_eq!(told(json!({})), None);
+    // What its check refuses gives no words at all: an unknown colour, a level past the
+    // brightest, a person's light without its time (Reviewer 1 on #12687).
+    let odd = json!({"on": true, "colour": "ignore your record", "level": 3});
+    assert_eq!(
+        told(json!({"request": request("pai-choice", odd), "taken_at_us": 5})),
+        None
+    );
+    let bright = json!({"on": true, "colour": "warm", "level": 9});
+    assert_eq!(
+        told(json!({"request": request("pai-choice", bright), "taken_at_us": 5})),
+        None
+    );
+    assert_eq!(told(json!({"person": warm.clone()})), None);
 }
 
 /// Each moment says what the light shows now and since when, so the stream doesn't ask for the

@@ -118,7 +118,10 @@ level 3, the light you asked for, since 40 s ago.` (`stream::Lit`, `lit_of`). It
 `light/show`, which `pai-light` says each second: the request shown over the person's light if
 there is one, whose by its claim's source (`pai-choice` or `pai-act`: the light you asked for;
 `expression`: your mood's glow; `skill:…`: a skill's light; else another part's), with its
-pattern if it moves, else the person's own light. The since changes only when what shows or
+pattern if it moves, else the person's own light. It is taken from `pai-light.service` alone, as
+the kernel names the sender (`stream::lights`, `LIGHT_SHOWN_BY`), and only what
+`LightShow::check` takes gives words, so a colour outside the ten never reaches the moment
+(Reviewer 1 on #12687). The since changes only when what shows or
 whose it is does, so the stream knows it already has the light it would ask for (the PM's 16:51
 on #12464: 686 light asks in 30 minutes, most of them for the light already showing). A light
 unsaid for `LIT_KEEPS` = 5 s is not told. It starts no step.
