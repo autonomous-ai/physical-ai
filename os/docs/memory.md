@@ -137,6 +137,12 @@ They start with `--bus-root`.
   takes neither "an" nor "AN".
 - **Kept as long as the journal's days** (`--keep-days`): an older day's page
   is removed, once a day, at the first note of a new day.
+- **A person's routines** through the private ask `memory/routines` (contract
+  0.61), from `pai-tasks.service` as `pai` alone, for the night's tidy: at most 8
+  lines in one form, `- HH:MM DAYS: what` (`pai_msgs::routines`), written whole as
+  the person's page's `## Routines` section, just under its title, so the notes
+  after it are never part of it. A name is taken out as from a note, and an empty
+  list removes the section. A routine is a fact the stream reads, never a rule.
 - **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service` as root alone:
   `yesterday` (the newest day before today with a page), `today`, `place`,
   `self`, or `person` with memory's id for them. The answer is the page as

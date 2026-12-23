@@ -24,6 +24,8 @@ const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// `memory/page`'s one caller (piece 13), and, for its opening, a caller of
 /// `memory/recall` too. It reads and never writes.
 const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
+/// The tasks' runner, the night's tidy among its runs: a person's routines (`memory/routines`).
+const TASKS: Writer = Writer::new("pai-tasks.service", "pai");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
@@ -34,6 +36,8 @@ pub(super) enum Operation {
     Person,
     /// A page of what the lamp remembers, to the stream alone (piece 13).
     Page,
+    /// A person's routines, from the night's tidy in `pai-tasks` alone ("Routines").
+    Routines,
 }
 
 impl Operation {
@@ -51,6 +55,11 @@ impl Operation {
                 pai_msgs::memory_page::SERVICE,
                 pai_msgs::memory_page::TYPE,
                 &[THOUGHT],
+            ),
+            Self::Routines => (
+                pai_msgs::routines::SERVICE,
+                pai_msgs::routines::TYPE,
+                &[TASKS],
             ),
         }
     }
@@ -141,6 +150,7 @@ impl Server {
             Operation::Forget,
             Operation::Person,
             Operation::Page,
+            Operation::Routines,
         ] {
             services.push((op, bind(op)?));
         }
@@ -240,6 +250,19 @@ impl Server {
             }
             return;
         }
+        // A person's routines ("Routines"): only from `pai-tasks`, onto the pages, never the
+        // store. The unit is checked again here, as for a page, and never a uid of its own.
+        if op == Operation::Routines {
+            let result = if request.caller.unit.as_deref() == Some(TASKS.unit) {
+                take_routines(&request.body, self.pages.as_deref())
+            } else {
+                Err("not allowed".to_owned())
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
         // A recall asked `ahead`: what was kept for the line, never the store,
         // on the watcher's own clock (`crate::ahead::watch`).
         if op == Operation::Recall
@@ -291,3 +314,34 @@ impl Server {
 
 #[cfg(test)]
 mod tests;
+
+/// A `memory/routines` ask from the night's tidy ("Routines"): the person's routines written whole
+/// as their page's section. `{taken}`, or `{taken: false, why}` (`full`, `none`, `failed`); an ask
+/// whose lines aren't routines in the one form is a bad request.
+pub(super) fn take_routines(
+    body: &Value,
+    pages: Option<&crate::pages::Pages>,
+) -> Result<Value, String> {
+    use pai_msgs::routines::{Answer, Ask};
+    let ask = serde_json::from_value::<Ask>(body.clone()).map_err(|_| "bad_request".to_owned())?;
+    let list = ask.check().map_err(|_| "bad_request".to_owned())?;
+    let answer = match pages.map(|pages| pages.set_routines(&ask.who, &list)) {
+        None => Answer {
+            taken: false,
+            why: Some("none".to_owned()),
+        },
+        Some(Ok(true)) => Answer {
+            taken: true,
+            why: None,
+        },
+        Some(Ok(false)) => Answer {
+            taken: false,
+            why: Some("full".to_owned()),
+        },
+        Some(Err(_)) => Answer {
+            taken: false,
+            why: Some("failed".to_owned()),
+        },
+    };
+    serde_json::to_value(answer).map_err(|_| "failed".to_owned())
+}

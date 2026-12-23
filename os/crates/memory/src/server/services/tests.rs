@@ -710,3 +710,49 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
     let (_, _, callers) = Operation::Page.descriptor();
     assert_eq!(callers, &[THOUGHT]);
 }
+
+/// The night's tidy writes a person's routines through `memory/routines`, from `pai-tasks` alone
+/// ("Routines"): the section is written whole, lines not in the form are a bad request, and the
+/// service names `pai-tasks` alone.
+#[test]
+fn the_tidys_routines_are_the_persons_section_and_only_tasks_may_write_them() {
+    let root = PathBuf::from(format!("/tmp/lmr{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    let ask =
+        json!({"who": "owner", "routines": ["- 09:30 mon-fri: coffee", "- 07:00 daily: stretch"]});
+    assert_eq!(
+        take_routines(&ask, Some(&pages)),
+        Ok(json!({"taken": true}))
+    );
+    let page = fs::read_to_string(
+        store_dir
+            .join(crate::pages::DIR)
+            .join("people")
+            .join("owner.md"),
+    )
+    .unwrap();
+    assert_eq!(pai_msgs::routines::of_page(&page).len(), 2, "{page}");
+    let prose = json!({"who": "owner", "routines": ["coffee around 9:30 on weekdays"]});
+    assert_eq!(
+        take_routines(&prose, Some(&pages)),
+        Err("bad_request".to_owned())
+    );
+    assert_eq!(
+        take_routines(&ask, None),
+        Ok(json!({"taken": false, "why": "none"}))
+    );
+    let (name, ty, callers) = Operation::Routines.descriptor();
+    assert_eq!(
+        (name, ty),
+        (pai_msgs::routines::SERVICE, pai_msgs::routines::TYPE)
+    );
+    assert_eq!(callers, &[TASKS]);
+}
