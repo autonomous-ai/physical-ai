@@ -8949,6 +8949,9 @@ Lệnh dừng của một người (`gate/stop`, [contract](../brain-v3-contract
 - **Tư thế** giữ lại mỗi giây: không được yêu cầu lại, nên không quay về khi 3 giây của lệnh dừng đã hết.
 - **Màn diễn hoặc lần tìm kiếm:** không có khung hình hay cái nhìn tiếp theo, như khi có người nói.
 - **Các bước sau một câu nói:** không được thực hiện.
+- **Câu nói đầu tiên còn đang chờ,** trong một lần chạy do chính đèn bắt đầu (giọng nói giữ câu như vậy đến một phút sau khi cuộc trò chuyện kết thúc): được rút lại trong 0,1 giây, và không phần nào của lần chạy được thực hiện. Câu còn nợ, như câu của một lời nhắc, vẫn chờ như trước.
+
+Trong lúc câu đó còn chờ, **nếu một người yêu cầu đúng kỹ năng ấy** (`skills/run` với claim `person`), lần chạy đó cũng kết thúc, `dropped`, `superseded`, và không phần nào được thực hiện. Yêu cầu của người đó sau đó là một lần chạy riêng, với lựa chọn của họ và ghi chú của nó. Nó chờ lần chạy trước kết thúc tối đa 0,8 giây, quá thời gian đó thì bị từ chối `under_way`. Trước đây mọi yêu cầu đều bị từ chối suốt cuộc trò chuyện: 5 phút trên đèn thử, ngày 24/12.
 
 Done của nó ghi `a person's stop`. Cảnh báo (`gate::WARNINGS`) vẫn tiếp tục. Việc đã giao cho `pai-tasks` cũng tiếp tục: "stop" kết thúc việc đó bằng yêu cầu riêng của giọng nói, gọi theo tên kỹ năng (`cancel_run`).
 
