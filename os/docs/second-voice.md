@@ -84,6 +84,7 @@ refused (unknown fields are refused).
 | `stt_base_url` | no | the company's speech-to-text proxy; empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_LISTENING_BASE_URL` goes over it (#2882) |
 | `stt_credential_file` | no | its key; empty or absent: `llm_credential_file` |
 | `stt_language` | no | sent as `language`; absent: `en` |
+| `stt_model` | no | the relay's speech-to-text model: `nova` (Deepgram's, as V1) or `parakeet` (ours, its socket `ws/parakeet/audio/transcriptions`, the same query and replies); absent: `nova`. Deepgram's own address has Nova alone |
 | `deepgram_credential_file` | no | when set, speech to text goes straight to Deepgram with this key, and the two `stt_*` above are not used |
 | `tts_base_url` | no | empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_SPEECH_BASE_URL` goes over it (#2882) |
 | `tts_credential_file` | no | empty or absent: `llm_credential_file` |
@@ -5906,7 +5907,10 @@ after a take-over, but now for every turn:
       the end of the lamp's last words, measured to the line's start
       (`said_until_us`), is answered, whatever the camera, the room, the
       voices or its length. Every answer's words move that end on, the lamp's
-      own news's too, and so do the route's fixed lines (told to the
+      own news's too, the lines `voice/say` asks (the lamp's unprompted
+      remarks, a skill's or a reminder's: the coordinator plays them itself
+      and tells the route when one was last heard, played out or cut, with
+      the next line, before its End, `ProviderInput::LampSaid`), and so do the route's fixed lines (told to the
       rule as an answer's words are): every
       time the lamp speaks, the window renews. After a stop, the
       lamp's words end where the stop cut them, by the time it is told at the
