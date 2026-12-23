@@ -3877,7 +3877,10 @@ after a take-over, but now for every turn:
   30 Oct: 3 recalls in 96 turns): before saying it doesn't know or remember
   something about their own life (plans, people, work, what they talked
   about earlier), call `recall` first, say it doesn't remember only if
-  that finds nothing, and use what it finds only to answer the question. The memory note
+  that finds nothing, and use what it finds only to answer the question;
+  before telling how something from an earlier conversation turned out
+  (such as work handed over), call `recall` too unless a line it was given
+  states it, never a guess (#10672). The memory note
   itself names only `recall`, and on lamp-4ace on 20 Oct DeepSeek answered
   "remember …" and "forget that" in words (#1722, 00:34).
 - **The time, as it is asked** (`local_time::told_asked_here`, spoken
