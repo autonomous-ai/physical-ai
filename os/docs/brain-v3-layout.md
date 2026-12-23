@@ -38,7 +38,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.74 | falling asleep and waking: the fold and the deep, slow light, then the light and a stretch | C | Mood (Dec 22) | #12665 | no |
 | 0.75 | `hearing/line`'s `called.why` may be `typed`, a line typed on the lamp's own page | the 23 Dec build | Builder 2b | #12673 | no |
 | 0.76 | `act/turns` gains the codes `before_ended` and `not_a_turn` (the turn's other half; 0.72 is attention's ask) | the 23 Dec build | Quiet 2 | #12651 | no |
-| 0.77 | `light/show` gains a reader, `pai-thought`: each moment says what the light shows now | the 23 Dec build | Core Loop-140c | | no |
+| 0.77 | `light/show` gains a reader, `pai-thought`: each moment says what the light shows now | the 23 Dec build | Core Loop-140c | #12687 | yes, `2a18252679` |
 | 0.78 | held for World: `hearing/turn`'s `ended` says whether the line had words, a yes or no, never the words (if the PM says yes) | the 23 Dec build | World (Dec 22) | | no |
 | 0.79 | `gate/stop` gains its readers `pai-skills` (every run under way ends on it) and `pai-act` | E, G | Stop (Dec 23), Quiet 2 | #12702, Stop's `stop-and-act` join | no |
 | 0.80 | `pai-stop` rests only when the lamp is fully still: it reads `body/posture` and the other acting topics | E | Stop (Dec 23) | #12654, #12680 | no |
@@ -48,13 +48,20 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.84 | `mood/state`'s `felt.kind` may be `curious`; a feeling stays at least 5 s before another (it was 30); sleep is parked, so `asleep` stays false | C | Mood (Dec 22) | #12752 | no |
 | 0.85 | `hearing/line`'s `sound.heard_by`, `nova` or `parakeet`: the model that heard the line under the speech split, absent otherwise | the 23 Dec build | Builder 2b | #12754 | no |
 | 0.86 | `body/move` names v1's other ten recorded moves: `idle`, `thinking_deep` and the eight dances (`music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`) | Q | Builder #2 | | no |
-| 0.87 | the twelve feelings, on `thought/step`'s `mood` and `mood/state`'s `felt.kind` | B, C | Core Loop-140c, Mood (Dec 22) | | no |
-| 0.88 | the feeling's rhythm: `pai-body` plays it under everything until the feeling changes | C, Q | Builder #2, Builder 4 | | no |
+| 0.87 | the twelve feelings (the PM's 22:57 list, below), on `thought/step`'s `mood` and `mood/state`'s `felt.kind` | B, C | Core Loop-140c, Mood (Dec 22) | #12760 | no |
+| 0.88 | the feeling's rhythm, under everything until the feeling changes. Builder 4 builds it in `pai-expression`, in the stream `pai-body` already plays, so this number may come back unused | C, Q | Builder 4, Builder #2 | | no |
 | 0.89 | light as feeling: each feeling's colour, brightness and pulse | C | Mood (Dec 22) | | no |
 | 0.90 | `world/state` says how long since anyone spoke, and in one short line what's new since the last moment | the 23 Dec build | World (Dec 22) | | no |
 | 0.91 | `thought/step` carries the stream's own running notes, which it reads again at the next moment | B | Core Loop-140c | | no |
+| 0.92 | a skill's note beside its move or its light: the skill does both, and the talker gets the note | A, I | World (Dec 22) | #12758 | no |
+| 0.93 | `mind/words` given back `failed` says `why` and `back_at` | the 23 Dec build | World (Dec 22) | | no |
+| 0.94 | the marks, apart from the words: `marks` on `mind/words`' reply and on `voice/say` | the 23 Dec build, point 2 | World (Dec 22), Hearing (Dec 22) | | no |
+| 0.95 | `voice/phrase`, a new event from `pai-voice`: a marked phrase starts to play, or the speech is over | the 23 Dec build, point 2 | Hearing (Dec 22) | | no |
+| 0.96 | `act/request` gains `when`, the mark it waits for, and the writer `pai-mind.service`; `act/turns` says `waits` | the 23 Dec build, point 2 | Quiet 2 | | no |
+| 0.97 | what `pai-thought` hands over with a `talk`: its feeling, moves and light, through `pai-act` to `mind/moment` | the 23 Dec build, point 2 | Core Loop-140c, World (Dec 22), Quiet 2 | | no |
+| 0.98 | `pai-talk` may change the lamp's one feeling, through its one writer | the 23 Dec build, point 2 | World (Dec 22), Core Loop-140c | | no |
 
-The next free number is 0.92. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
+The next free number is 0.99, and 0.100 comes after it. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
 
 ## The action list
 
@@ -71,7 +78,11 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 | Rhythm | sway, bounce or droop, slow or fast, under everything until the feeling changes | 0.88 | not built |
 | Light as feeling | a colour, a brightness and a pulse for each feeling | 0.89 | not built; #12752 has the first feelings' light |
 
-**The feelings (0.87):** curious, excited, happy, playful, calm, bored, surprised, caring, shy, sad, tired and confused. Each has its moves, its rhythm and its light.
+**The twelve feelings (0.87),** each with its v1 move (the PM's 22:57, in place of 22:30's list): curious (`curious`), excited (`excited`), happy (`happy_wiggle`), amused (`laugh`), playful (`playful`), calm (`idle`), surprised (`shock`), scared (`fear`), shy (`shy`), sad (`sad`), sleepy (`sleepy`) and confused (`confused`). Each also gets a rhythm and a light. `playful` waits for 0.69 and `idle` for 0.86. Bored and caring are out until they have moves of their own.
+
+**v1's other seventeen are things it does, not feelings:** `greeting`, `goodbye`, `nod`, `headshake`, `acknowledge`, `listening`, `thinking_deep`, `scanning` and `stretching` go with what's happening, and the eight dances with music.
+
+**Moves with the words** (the PM's 22:46, point 2; 0.94 to 0.98). When the lamp speaks, `pai-talk` has the last say on its feeling, moves and light. It marks the phrases a move belongs to, `pai-voice` says when each starts to play, and `pai-act` starts the move then. If the speech is cut off, the moves still waiting are dropped. With nothing to say, `pai-thought` acts by itself.
 
 ## New topics
 
