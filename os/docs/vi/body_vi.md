@@ -26,8 +26,8 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 
 Khi bật bus, `body/move` nhận tên động tác, hoặc cả một động tác do skill tự
 soạn, song song với socket hiện có.
-Tám tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
-`look_up`, `look_down`, `look_at_face` và `lean` (hợp đồng 0.39). `lean` là một
+Các tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face`, `lean` (hợp đồng 0.39) và bốn động tác tò mò bên dưới. `lean` là một
 cái nghiêng nhẹ về phía người: vai và khuỷu tay vào đúng tư thế đèn nghiêng khi
 nói (`body::LEAN`, -45 và -60 đơn vị), vào trong 0,8 giây, giữ một giây rồi trở
 về trong một giây; đầu và đế giữ nguyên (`clips::LEAN`). Cái nghiêng và cái
@@ -54,12 +54,26 @@ câu mở ra sớm hơn không có cú liếc và không có tư thế lắng ng
 nghe tên vẫn có và không bị tính; cú liếc lúc nghỉ, hơi thở và độ trôi của
 Expression không đổi. Đèn không có mắt thì vẫn như trước.
 
+**Các động tác tò mò** (hợp đồng 0.64, piece Q, PM lúc 10:10 trên #12464): `peek`, `tilt`, `perk_up` và `bob` cũng là tên theo hợp đồng, ngôn ngữ cơ thể của một đứa trẻ tò mò mà luồng suy nghĩ yêu cầu, mỗi động tác ở `level` nó chọn (`crate::curious`). Không có bộ hẹn giờ nào: chỉ khi được yêu cầu thì động tác mới chạy.
+
+| động tác | ở mức 1 | |
+|---|---|---|
+| `peek` | đế xoay 70 đơn vị (khoảng 6°) về một phía, đầu ngẩng 25; ra trong 0,3 giây, giữ 0,2 giây, về trong 0,35 giây | lần lượt bên này rồi bên kia |
+| `tilt` | đầu nghiêng (roll) 60 và ngẩng 15; vào trong 0,4 giây, giữ một giây, về trong 0,5 giây | lần lượt hai bên; trên unit có tầm roll 1 đơn vị (của sản phẩm) chỉ thấy phần ngẩng |
+| `perk_up` | đầu ngẩng 90 đơn vị; ra trong 0,4 giây, giữ 0,6 giây, về trong 0,5 giây | |
+| `bob` | đầu cúi nhẹ hai lần, 35 đơn vị, mỗi lần 0,3 giây | |
+
+- **Chỉ đầu và đế.** Không yêu cầu tay chuyển động, nên động tác tò mò không bao giờ làm đèn nghiêng người. Mỗi động tác đều được làm mượt (smoothstep) ở cả hai đầu.
+- **`level`, từ 1 đến 5, quyết định độ lớn và nhịp,** giống cách mức năng lượng làm với một clip có sẵn (`clip_size` và `clip_pace` của `energy::TABLE`, #8153): mức 5 lớn gấp 1,6 lần và nhanh gấp 1,5 lần. Không có `level` thì là mức 1. `level` ngoài khoảng 1 đến 5 bị phần kiểm tra của yêu cầu từ chối.
+- **Giới hạn.** Ở mọi mức, mỗi động tác nằm trong giới hạn của bộ sinh clip về tốc độ nhanh nhất của từng khớp và khoảng cách xa nhất khỏi tư thế. Khi chạy, Body vẫn giữ nó trong tầm với, tốc độ và quy tắc chống đổ của V1.
+- Kiểm thử: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, và `every_named_move_plays_and_reports_once` (nay là 12 tên).
+
 Động tác do skill tự soạn được gửi trọn vẹn trong `drawn` của yêu cầu
 (`step_ms`, `frames` và `hand_over_at_ms` nếu có), còn `move` là tên của nó. Chỉ
 `pai-skills` được gửi loại này. Body kiểm tra nó như khi nhận qua socket: tầm với
 của chính đèn này, giới hạn tốc độ của các động tác có sẵn, dài từ 1,5 đến 10
 giây, bắt đầu và kết thúc ở độ lệch bằng 0. Body từ chối tên trùng với động tác
-của chính nó, kể cả bảy tên ở trên. Động tác Body không chơi được thì trả lời
+của chính nó, kể cả mười hai tên theo hợp đồng. Động tác Body không chơi được thì trả lời
 `unplayable` và ghi lý do vào nhật ký. Mọi trường hợp từ chối khác trả lời
 `refused`. Khi gia hạn phải gửi lại đúng các khung cũ. Yêu cầu bị từ chối vì đã
 đủ tám yêu cầu hoặc vì gia hạn sai thì Body không lưu động tác. `body/move` lưu
