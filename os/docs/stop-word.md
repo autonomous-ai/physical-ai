@@ -644,8 +644,10 @@ stop model; the offline replay example below still does.
   as `no_speech`.
 - **Talk still sets it off, and a voice over the word still hides it.** 16
   minutes of read speech gave 5 hearings, with the rule and without. The 263
-  words mixed under a voice gave 102 hearings with the voice 10 dB below
-  them, and 60 with it as loud. Only a better model helps there.
+  words mixed plainly under a voice gave 102 hearings with the voice 10 dB
+  below them, and 60 with it as loud. Through a suppressor like a
+  canceller's, as the lamp's own voice comes, 563 words gave 331 hearings at
+  0 dB, 225 at -10 dB and 166 at -15 dB, and the rule took away one of them.
 - **Naming the word was tried on 23 Dec 2026 and left out.** A small model
   on the same sixteen embeddings, run on what `stop.onnx` had taken for a
   word (6,157 test windows, speakers it never trained on), almost never
