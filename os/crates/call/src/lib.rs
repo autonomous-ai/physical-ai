@@ -124,13 +124,16 @@ struct Line {
     for_the_lamp: bool,
 }
 
-/// One face whose mouth moved in one look: when, who (by its passing id),
-/// and whether it was turned to the lamp.
+/// One face in one look: when, who (by its passing id), whether it was
+/// turned to the lamp and speaking, and whether that was taken from the
+/// sound ([`SpeakingFrom::Heard`]).
 #[derive(Debug)]
-struct Speaker {
+struct Look {
     at_us: u64,
     id: String,
     facing: bool,
+    speaks: bool,
+    heard: bool,
 }
 
 /// The lines `step` takes as said to the lamp: its `listening` answer begins
@@ -168,8 +171,8 @@ pub struct Call {
     /// its name or a tap (its verdict, until its end is read). None after a
     /// stop.
     called_us: Option<u64>,
-    /// Who was seen speaking, look by look.
-    speakers: VecDeque<Speaker>,
+    /// The faces seen, look by look.
+    looks: VecDeque<Look>,
 }
 
 impl Call {
@@ -205,24 +208,22 @@ impl Call {
         }
     }
 
-    /// A look of the eyes (`humans/faces/tracked`) at `at_us`. A mouth taken
-    /// as moving only because a line was heard is no sign of who spoke
-    /// ([`SpeakingFrom::Heard`]): any voice in the room reads the same.
+    /// A look of the eyes (`humans/faces/tracked`) at `at_us`.
     pub fn looked(&mut self, faces: &Faces, at_us: u64) {
         for face in &faces.faces {
-            let moves = face.speaking.is_some_and(|speaking| {
-                speaking.state == SpeakingState::Yes && speaking.from != Some(SpeakingFrom::Heard)
+            let speaks = |speaking: pai_msgs::Speaking| speaking.state == SpeakingState::Yes;
+            self.looks.push_back(Look {
+                at_us,
+                id: face.follows.as_ref().unwrap_or(&face.id).clone(),
+                facing: face.facing == Some(true),
+                speaks: face.speaking.is_some_and(speaks),
+                heard: face
+                    .speaking
+                    .is_some_and(|speaking| speaking.from == Some(SpeakingFrom::Heard)),
             });
-            if moves {
-                self.speakers.push_back(Speaker {
-                    at_us,
-                    id: face.follows.as_ref().unwrap_or(&face.id).clone(),
-                    facing: face.facing == Some(true),
-                });
-            }
         }
-        while self.speakers.len() > LOOKS_KEPT {
-            self.speakers.pop_front();
+        while self.looks.len() > LOOKS_KEPT {
+            self.looks.pop_front();
         }
     }
 
@@ -242,6 +243,12 @@ impl Call {
     /// past what the mouth still shows of the line before
     /// ([`LOOKS_BEFORE_US`]). Else whoever said that one would be taken for
     /// the speaker of a short line by someone out of view.
+    ///
+    /// One face alone near the lamp is taken as speaking from the sound at
+    /// first ([`SpeakingFrom::Heard`]), and as silent once its lips are read
+    /// not to match it, 1 to 2 s into the line. So such a reading counts only
+    /// when it held for at least half of the looks in the line: a voice from
+    /// another desk doesn't, past a short line.
     fn faced(&self, start_us: u64, ended_us: Option<u64>) -> bool {
         let from_us = start_us.saturating_sub(LOOKS_BEFORE_US);
         let until_us = ended_us.map_or(u64::MAX, |at_us| at_us.saturating_add(LOOKS_AFTER_US));
@@ -255,14 +262,14 @@ impl Call {
             start_us.max(at_us.saturating_add(LOOKS_BEFORE_US))
         });
         let mut in_it = self
-            .speakers
+            .looks
             .iter()
-            .filter(|look| (from_us..=until_us).contains(&look.at_us))
+            .filter(|look| look.speaks && (from_us..=until_us).contains(&look.at_us))
             .peekable();
         let Some(who) = in_it.peek().map(|look| look.id.as_str()) else {
             return false;
         };
-        let (mut looks, mut facing, mut own) = (0, 0, false);
+        let (mut looks, mut facing, mut own, mut heard) = (0, 0, false, false);
         for look in in_it {
             if look.id != who {
                 return false;
@@ -270,6 +277,20 @@ impl Call {
             looks += 1;
             facing += usize::from(look.facing);
             own |= look.facing && look.at_us >= own_us;
+            heard |= look.heard;
+        }
+        if heard {
+            let line = start_us..=ended_us.unwrap_or(u64::MAX);
+            let (mut seen, mut spoke) = (0, 0);
+            for look in &self.looks {
+                if look.id == who && line.contains(&look.at_us) {
+                    seen += 1;
+                    spoke += usize::from(look.speaks);
+                }
+            }
+            if 2 * spoke < seen {
+                return false;
+            }
         }
         own && facing >= FACED_LOOKS && 2 * facing >= looks
     }
