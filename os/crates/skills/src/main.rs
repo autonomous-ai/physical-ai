@@ -2317,7 +2317,7 @@ impl ImpulseSide {
     /// A direct act that wasn't made, told at once: `dropped`, `why`, its id
     /// as ask and cause, checked as the contract's `RobotOutcome`.
     fn told_dropped(&mut self, id: &str, what: &str, why: &str, by: Option<&str>) {
-        let at_us = pai_ipc::monotonic_us().max(1);
+        let at_us = clock::stamp_us().max(1);
         let told = pai_skills::impulses::dropped_outcome(id, what, why, by, at_us);
         self.tell_outcome(at_us, &told);
     }
@@ -2328,7 +2328,7 @@ impl ImpulseSide {
     /// cause ([`Asked::of`], as its run would be), `what` the `run` a run's
     /// outcome names, `why` the refusal's code, `by` the gate when it held.
     fn told_refused(&mut self, body: &serde_json::Value, answer: &serde_json::Value) {
-        let at_us = pai_ipc::monotonic_us().max(1);
+        let at_us = clock::stamp_us().max(1);
         let told = refused_outcome(body, answer, at_us);
         self.tell_outcome(at_us, &told);
     }
@@ -2608,6 +2608,9 @@ impl ImpulseSide {
         let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
         let mut calls = run.calls.clone();
         leave_out_the_say(body, &mut calls);
+        if by_function && act == ActFor::Person {
+            leave_out_the_note(&mut calls);
+        }
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
         }
@@ -2673,6 +2676,22 @@ fn leave_out_the_say(body: &serde_json::Value, calls: &mut Vec<Call>) {
                 Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
             )
         });
+    }
+}
+
+/// A function's run a person asked of the mind: its `say` is the note for the line of whoever
+/// called it, and the mind says that line itself, so what the run makes goes at once, never held
+/// for a spoken line (the PM's ruling, 23 Dec: "stand up" never reached the body, its note never
+/// begun under the mind's own answer). A run that makes nothing but words keeps them.
+fn leave_out_the_note(calls: &mut Vec<Call>) {
+    let words = |call: &Call| {
+        matches!(
+            call,
+            Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
+        )
+    };
+    if calls.iter().any(|call| !words(call) && *call != Call::Look) {
+        calls.retain(|call| !words(call));
     }
 }
 
@@ -2992,15 +3011,16 @@ fn made_for(
     }
 }
 
-/// Who may ask `skills/run`: the choice and the mind, by their units. Off
+/// Who may ask `skills/run`: the action layer and the mind, by their units. Off
 /// Linux no kernel names a caller, and the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
 /// no unit: there this program's own user is taken too, as pai-mind takes
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
-        // The choice, its own program (pai-choice, split out of pai-policy).
-        pai_bus::Writer::new("pai-choice.service", "pai"),
+        // The shared action layer, which carries the stream's `skill` acts out
+        // (`pai-act`, in pai-choice's place since it was retired, 23 Dec 2026).
+        pai_bus::Writer::new("pai-act.service", "pai"),
         // The mind runs as root, as the voice does (its unit, #11810).
         pai_bus::Writer::new("pai-mind.service", "root"),
     ])
@@ -9117,6 +9137,21 @@ fn moment_marked(mut ask: serde_json::Value, call: &Call, moment: bool) -> serde
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `skills/run` takes the action layer's asks and the mind's, each from
+    /// its own unit and user: on a lamp the kernel names them, so a skill
+    /// the stream asks through `pai-act` runs, and the retired choice's unit
+    /// asks nothing (Reviewer 1 on #12548).
+    #[test]
+    fn skills_run_takes_the_action_layer_and_the_mind() {
+        let callers = skills_run_callers();
+        assert!(callers.contains(&pai_bus::Writer::new("pai-act.service", "pai")));
+        assert!(callers.contains(&pai_bus::Writer::new("pai-mind.service", "root")));
+        assert!(
+            !callers.contains(&pai_bus::Writer::new("pai-choice.service", "pai")),
+            "the retired choice still asks skills/run"
+        );
+    }
 
     /// #10709's A42: the owner's name is memory's `memory/person`; with no
     /// memory on the bus, no owner is known, at once and with no name.

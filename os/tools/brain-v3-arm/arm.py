@@ -35,17 +35,23 @@ BIN = "/opt/pai-brain-trial/bin"
 # reaches the lamp; A's pai-control still asks for the dot.
 # pai-bridge and pai-seen are swapped for the switch after 10:00 on 23 Dec, so the red dot's drawing
 # goes with its last askers: the new bridge and the camera snapshot (the PM's 08:50, #12464 c7975499673).
-SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
-        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen"]
+# pai-name is swapped so a build's own ears are tested: on 23 Dec a build with #12674 ran beside the
+# lamp's pai-name of 20 Dec, and its loudness test measured the old one (#12464).
+SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
+        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
+        "pai-name"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
 # pai-call is the one writer of call/verdict (contract 0.17): without it every talk the stream asks that
 # answers a line is held as not for the lamp (the PM's 05:05, item 2).
-NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn", "pai-light",
-       "pai-thought", "pai-call"]
-# Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
-# only pai-choice says `policy/decisions`.
-STOP = ["pai-policy"]
+# pai-act is the shared action layer (the Curious Lamp, 23 Dec 2026): the one writer of what the
+# lamp's minds ask the parts, in pai-choice's place, so the step's acts are carried out once.
+NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai-light",
+       "pai-thought", "pai-call", "pai-act"]
+# Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), and
+# pai-mood, whose sleep rule and feeling are pai-thought's (`mood/state`, 23 Dec 2026). The
+# choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
+STOP = ["pai-policy", "pai-mood"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the

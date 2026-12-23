@@ -97,6 +97,19 @@ aim was:
   or top, 1 right or bottom), its height as a share of the picture's, and
   `turned` 0 (the faces don't carry where the nose is, and the body doesn't
   read it).
+- **A person whose face isn't in the picture, when that look has no face at
+  all:** where their head must be, from the eyes' body points
+  (`humans/bodies/tracked`, read in the last 500 ms; the surest body). That's the
+  head's own points (nose, eyes, ears) when the model is sure of any (score 0.3
+  or more). Else it's above the shoulders, 0.6 of their width over the line
+  between them (about 25 cm over 40 cm), with the 4:3 picture's width taken
+  into its height. A head above the picture is aimed at its top edge (`y` −1),
+  so the head tilts up until the face is in the look, and the face then takes
+  over. Its `size` is the face the shoulders' width gives (half of it), and
+  only someone near is aimed at (0.15, as for a face; with one shoulder seen,
+  just that). This is the product owner's case at the desk (23 Dec): leaning
+  close, the picture cut at the chin, and the head stayed put with no face to
+  follow. The focus is unchanged, since it is faces only.
 - **Else no face,** `{"face":null}`: nobody in view, a focus across the room
   (under 0.15 of the picture's height, the line the eyes' own aim drew), or a
   focused face missing from this look. The focus holds such a face for 1 s,
@@ -136,9 +149,11 @@ over as `busy` and B left with no claim against the stream's moves:
 - **Not again** while the same person is held for the same reason. With
   nobody in view the last ask is forgotten, so someone who comes back is
   turned to again.
-- **Its id** is `attention-<boot>-<n>`: the first 8 letters and digits of the
-  kernel's boot id (the scene's with `--clock-file`), and a count since it
-  started, so it is unique across restarts.
+- **Its id** is `attention-<boot>-<at_us>-<n>`: the first 8 letters and digits
+  of the kernel's boot id (the scene's with `--clock-file`), when it asks, and
+  a count since it started. The time keeps it unique when `pai-attention`
+  starts again on the same boot and counts from 1: `pai-act` passes over an id
+  it has seen.
 
 `pai-act` then gives the head to that turn for its claim's length, passes
 the stream's and the reflexes' body moves over as `busy`, and cuts a lower

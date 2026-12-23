@@ -3058,6 +3058,8 @@ dependencies = [
  "pai-bus",
  "pai-env",
  "pai-msgs",
+ "serde",
+ "serde_json",
  "signal-hook",
 ]
 
@@ -3080,19 +3082,6 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.4.3",
  "rustix",
-]
-
-[[package]]
-name = "pai-choice"
-version = "0.1.0"
-dependencies = [
- "pai-bus",
- "pai-ipc",
- "pai-local-time",
- "pai-msgs",
- "serde",
- "serde_json",
- "signal-hook",
 ]
 
 [[package]]
@@ -3468,21 +3457,6 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "pai-mood"
-version = "0.1.0"
-dependencies = [
- "jiff",
- "pai-bus",
- "pai-local-time",
- "pai-msgs",
- "rustix",
- "serde",
- "serde_json",
- "signal-hook",
- "tempfile",
 ]
 
 [[package]]
