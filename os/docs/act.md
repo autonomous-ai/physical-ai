@@ -88,7 +88,7 @@ light and a paired computer's moves go as before.
 - **A person's stop** (`gate/stop`, from `pai-gate.service` alone, each `id`
   once; the kept one found at the start only within 1 s of its `at_us`, so a
   late start never stops for an old one): every turn ends, as every part
-  ends what it has under way. A step's later moves and the talks still waiting
+  ends what it has under way, and a light it still shows is given back. A step's later moves and the talks still waiting
   for a verdict go no further, each told `passed` as `held` (the gate holds
   `all` for 3 s just after a stop), and no request made before the stop gets a
   turn after it, a person's own app's included. So a talk waiting for its
