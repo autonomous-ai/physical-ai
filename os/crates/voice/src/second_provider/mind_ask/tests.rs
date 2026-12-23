@@ -108,6 +108,7 @@ impl Lamp {
             state: pai_msgs::TurnState::Ended,
             since_us: pai_bus::monotonic_us(),
             request: Some(request),
+            words: None,
         };
         self.bus
             .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "world")

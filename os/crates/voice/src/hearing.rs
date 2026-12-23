@@ -11,7 +11,10 @@
 //!   stops, resumes when it starts again, and ends when the voice leaves
 //!   listening, the person's words are heard whole, or the voice stops
 //!   saying its activity. While a line is open the turn is said every
-//!   100 ms, and once more as it ends.
+//!   100 ms, and once more as it ends. The ended turn says whether the line
+//!   had words (`words`, yes or no, never which) once they are heard whole:
+//!   when that comes after the line's end, the ended turn is said again,
+//!   the same but for that, unless a newer line has begun.
 //! - **The line** is said twice: as it opens (not final, with what is known
 //!   of the call then: the name heard, or a touch) and when it is over
 //!   (final, with the voice's verdict on it, `voice/turn`: answered is a line
@@ -75,6 +78,8 @@ struct Waiting {
     request: u64,
     start_us: u64,
     ended_at: u64,
+    /// When its ended turn says it ended.
+    since_us: u64,
     who: Option<PersonSlot>,
 }
 
@@ -152,7 +157,8 @@ impl Hearing {
         }
     }
 
-    /// What was heard (`voice/heard`): words heard whole end their line.
+    /// What was heard (`voice/heard`): words heard whole end their line, and
+    /// its ended turn says whether there were any.
     pub fn heard(&mut self, speech: &Speech, at_us: u64) {
         if !speech.finished {
             return;
@@ -160,12 +166,22 @@ impl Hearing {
         let Some(request) = speech.request else {
             return;
         };
-        if self
-            .open
-            .as_ref()
-            .is_some_and(|open| open.request == request)
-        {
-            self.end(at_us);
+        let words = speech.text.chars().any(char::is_alphanumeric);
+        match &self.open {
+            Some(open) if open.request == request => self.end_with(at_us, Some(words)),
+            // A newer line's turn is the one kept: never said over.
+            Some(_) => {}
+            None => {
+                if let Some(last) = self.waiting.back().filter(|last| last.request == request) {
+                    self.turns.push(HearingTurn {
+                        line: last.line.clone(),
+                        state: TurnState::Ended,
+                        since_us: last.since_us,
+                        request: Some(request),
+                        words: Some(words),
+                    });
+                }
+            }
         }
     }
 
@@ -267,6 +283,7 @@ impl Hearing {
                 state: open.state,
                 since_us: open.since_us,
                 request: Some(open.request),
+                words: None,
             });
         }
         while let Some(first) = self.waiting.front() {
@@ -311,20 +328,28 @@ impl Hearing {
     /// The open line ends at `at_us`: its turn is said once more, as ended,
     /// and it waits for its verdict.
     fn end(&mut self, at_us: u64) {
+        self.end_with(at_us, None);
+    }
+
+    /// [`Self::end`], saying whether it had words, if that is known.
+    fn end_with(&mut self, at_us: u64, words: Option<bool>) {
         let Some(open) = self.open.take() else {
             return;
         };
+        let since_us = at_us.max(open.since_us);
         self.turns.push(HearingTurn {
             line: open.line.clone(),
             state: TurnState::Ended,
-            since_us: at_us.max(open.since_us),
+            since_us,
             request: Some(open.request),
+            words,
         });
         self.waiting.push_back(Waiting {
             line: open.line,
             request: open.request,
             start_us: open.start_us,
             ended_at: at_us,
+            since_us,
             who: open.who,
         });
         while self.waiting.len() > WAITING_MOST {

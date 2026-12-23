@@ -152,9 +152,10 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
     the answer in that line's place;
   - **judged answered**: they wait until that line reaches the mind and supersedes them, or the
     voice lets the answer go (a cut), so none is asked, however long the voice waited for a name;
+  - **ended with no words** (room sound; `hearing/turn`'s `words`, contract 0.78): they are asked at
+    once;
   - **no verdict yet**: they wait while the line is open, and 4 s past its end, the voice's final
-    and its wait for a name after the words (2.5 s, up to 3 s), as a line with no words (room
-    sound) gets no verdict: then they are asked.
+    and its wait for a name after the words (2.5 s, up to 3 s): then they are asked.
 
   **A round of only moves and heights (`move`, `set_pose`) never waits**: asked twice, the body
   plays one again and nothing is set twice (on 23 Dec a look asked for by voice came 14 s late,
