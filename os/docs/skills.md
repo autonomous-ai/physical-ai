@@ -8076,7 +8076,21 @@ the same code for both writers.
   says never a reminder nor the light now (#10680: on 21434 Hermes's lamp
   set a 07:00 reminder and the light warm now for "Every morning at seven,
   turn the light on warm.", no make; `repeat_reminder` told stays within
-  Live's 1,024 bytes, 1,023). The make's rules also say the hum's
+  Live's 1,024 bytes, 1,023). `STANDING_TOLD` also says that when a
+  watch's mark may be a spoken number that lost its scale (a small mark
+  with cents, such as "$2.20" heard or written for "two twenty"), the
+  model looks up the asset's live price with `web_search` before calling
+  `make_skill`; when the mark is already passed or far from any plausible
+  price it asks the person which mark they meant, using another reading
+  only when their words make it plain; any other mark is made at once, with
+  no search first, and its "call this for it now" names only that
+  exception. Not on a round forced to `make_skill`
+  (`tools::make_skill_asked::force`, "Lamp, make a skill: tell me if …"),
+  which can only call it (#10680, f18 on lamp-74ff Nova, build 22438,
+  `kit-10046c-jade/out-10046-74ff-live-1220-162700`: "Tell me if Bitcoin
+  Cash goes over two twenty." was made a watch on $2.20, told crossed at
+  183 USD). The model decides; no code reads the mark.
+  The make's rules also say the hum's
   permission is `speak`, never `sound`, and `asks` is a list of
   strings, its line never under a table (#10680: on 21434 Codex's lamp DeepSeek drafted
   "When I say calm down, hum a soft tune." with `sound = true`, then its

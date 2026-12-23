@@ -4117,7 +4117,20 @@ cả hai người viết.
   đèn ngay (#10680: trên 21434, đèn Hermes đặt nhắc việc 07:00 và đổi đèn
   ấm ngay cho "Every morning at seven, turn the light on warm.", không tạo
   skill; `repeat_reminder` sau khi được nói thêm vẫn trong 1.024 byte của
-  Live, 1.023). Luật tạo skill cũng nói quyền của tiếng ngân là `speak`,
+  Live, 1.023). `STANDING_TOLD` cũng nói khi mốc của một skill theo dõi có
+  thể là số nói bằng lời bị mất bậc (mốc nhỏ có xu, như "$2.20" được nghe
+  hoặc viết cho "two twenty"), model tra giá hiện tại của tài sản bằng
+  `web_search` trước khi gọi `make_skill`; khi mốc đã bị vượt sẵn hoặc xa
+  mọi mức giá hợp lý thì hỏi lại người đó họ muốn mốc nào, chỉ dùng cách
+  đọc khác khi lời họ nói đã rõ; mốc khác thì tạo ngay, không tìm trước, và
+  câu "call this for it now" của nó chỉ nêu ngoại lệ đó. Không áp dụng cho
+  lượt bị buộc gọi `make_skill` (`tools::make_skill_asked::force`, "Lamp,
+  make a skill: tell me if …"), vì lượt đó chỉ gọi được hàm này (#10680,
+  f18 trên lamp-74ff Nova, build 22438,
+  `kit-10046c-jade/out-10046-74ff-live-1220-162700`: "Tell me if Bitcoin Cash
+  goes over two twenty." thành skill theo dõi mốc $2.20, báo đã vượt ở 183
+  USD). Model quyết định; không có code nào đọc mốc. Luật tạo skill cũng
+  nói quyền của tiếng ngân là `speak`,
   không bao giờ là `sound`, và `asks` là danh sách chuỗi, dòng của nó không
   bao giờ nằm dưới bảng (#10680: trên 21434, đèn Codex, DeepSeek viết "When I say
   calm down, hum a soft tune." với `sound = true`, rồi asks thành bảng, và
