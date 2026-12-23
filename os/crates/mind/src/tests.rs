@@ -2696,13 +2696,13 @@ fn the_moment_takes_the_choice_and_its_own_user_only_where_no_unit_names_one() {
         (Some("1"), true),
     ] {
         let callers = moment::callers_in(container.map(OsStr::new));
-        assert_eq!(callers[0], moment::CHOICE, "{container:?}");
+        assert_eq!(callers[..2], [moment::CHOICE, moment::ACT], "{container:?}");
         assert_eq!(
             callers.contains(&Writer::same_user()),
             own_user,
             "{container:?}"
         );
-        assert_eq!(callers.len(), 1 + usize::from(own_user), "{container:?}");
+        assert_eq!(callers.len(), 2 + usize::from(own_user), "{container:?}");
     }
 }
 

@@ -88,7 +88,7 @@ pub struct BusSenses {
 }
 
 /// `call/verdict`, from its one writer (`pai-call.service`), checked by the kernel on a lamp.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_calls(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::CallVerdict;
     bus.subscribe_from(
@@ -99,8 +99,8 @@ fn subscribe_calls(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     )
 }
 
-/// Off Linux no kernel names a writer: typed only, as the mind's other topics there.
-#[cfg(not(target_os = "linux"))]
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-call.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_calls(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::CallVerdict;
     bus.subscribe_typed(CallVerdict::TOPIC, "mind_pause", CallVerdict::TYPE)

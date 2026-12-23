@@ -873,11 +873,15 @@ that takes the light (`crates/ring-loop/src/ring_light.rs`). Started with
   which one ([light.md](light.md), `crates/light/src/requests.rs`) and says
   it on `light/show`; while it says nothing the ring takes `light/command`
   itself and shows no request. Each asker (`claim.source`) has one request,
-  its newest. The one shown is the highest priority that holds on the host's boot clock
-  (`/proc/sys/kernel/random/boot_id`), the newest claim of equal priority
+  its newest. The one shown is the highest standing that holds on the host's boot clock
+  (`/proc/sys/kernel/random/boot_id`), the newest claim of equal standing
   (a renewal keeps its claim's place, so two skills renewing in turn never
   swap the light), and the person's light again once none does, with no
-  one giving it back. An
+  one giving it back. A standing is the claim's priority, but a paired
+  computer's light (`control:<client>`, the SDK) stands over every light
+  the lamp asks for itself below `safety`, and the person's preview from
+  the app (`cloud`) over the SDK's ([light.md](light.md), "Which light
+  wins"). An
   asker gives the light back early by asking with a time already passed.
   A claim holds 30 s at most, so a skill renews what it keeps. A
   `light/command` read gives way every request below `person` whose claim
