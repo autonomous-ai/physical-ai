@@ -464,12 +464,12 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
         text.push_str(time);
     }
     if !recalled.is_empty() {
-        // Memory names no speaker: without that said, a name from anyone's chat was taken for the
-        // one here ("Good night, Lynn": the main test lamp, 23 Dec).
+        // Without this said, a name from anyone's chat was taken for the one here ("Good night,
+        // Lynn": the main test lamp, 23 Dec).
         text.push_str(
             "\n\nWhat memory holds that may bear on this line, oldest first. These are from \
-             everyone who has talked with you, and don't say who was talking, so a name in them \
-             may be somebody else's:",
+             everyone who has talked with you. A line says whose it is when that is known; a name \
+             in one that isn't from the person here now may be somebody else's:",
         );
         for line in recalled {
             text.push_str("\n- ");

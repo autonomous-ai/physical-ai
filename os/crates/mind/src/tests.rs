@@ -612,6 +612,40 @@ fn recalled_entries_become_lines_for_the_model() {
     assert!(bus_door::recalled_lines(&json!({"ok": false}), None).is_empty());
 }
 
+/// A recalled line says whose it is when memory knows, so a name is taken from the person's own
+/// lines; an unknown or missing speaker, or a word that is neither, says nothing.
+#[test]
+fn a_recalled_line_says_whose_it_is_when_memory_knows() {
+    let entry = |speaker: Value| {
+        let reply = json!({"entries": [
+            {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "I'm Sam", "said": "Hi.",
+                "speaker": speaker},
+            {"kind": "kept", "id": 2, "at_unix_ms": 2, "text": "has a cat", "speaker": speaker},
+        ]});
+        bus_door::recalled_lines(&reply, None)
+    };
+    assert_eq!(
+        entry(json!("this")),
+        [
+            "earlier, from the person here now, heard: I'm Sam; said: Hi.",
+            "kept, from the person here now: has a cat"
+        ]
+    );
+    assert_eq!(
+        entry(json!("other")),
+        [
+            "earlier, from somebody else, heard: I'm Sam; said: Hi.",
+            "kept, from somebody else: has a cat"
+        ]
+    );
+    for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
+        assert_eq!(
+            entry(unknown),
+            ["earlier, heard: I'm Sam; said: Hi.", "kept: has a cat"]
+        );
+    }
+}
+
 /// With the lamp's zone and clock, a recalled exchange says the day it was said and the day
 /// before it, so "yesterday" in it reads from that day; a kept thing as before.
 #[test]
