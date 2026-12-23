@@ -11064,6 +11064,9 @@ A person's stop (`gate/stop`, [the contract](brain-v3-contract.md)) ends every r
 - **A pose** held each second: not asked again, so it doesn't come back once the stop's 3 s are over.
 - **A show or a search:** no next frame or look, as when someone speaks.
 - **Steps after a line:** not made.
+- **A first line still waiting,** in a run the lamp started itself (the voice holds such a line until a minute after a talk): taken back within 0.1 s, and nothing of the run is made. An owed line, such as a reminder's, waits as before.
+
+While such a line waits, **a person who asks for the same skill** (`skills/run` with a `person` claim) ends that run too, `dropped`, `superseded`, with nothing made. Their ask is then a run of its own, with their choices and its note. It waits at most 0.8 s for the first to end, and is refused `under_way` past that. Before, every ask was refused for as long as the talk went on: 5 minutes on the test lamp, 24 Dec.
 
 Its Done says `a person's stop`. A warning (`gate::WARNINGS`) goes on. A task already handed to `pai-tasks` goes on too: "stop" ends that by the voice's own ask, named by its skill (`cancel_run`).
 
