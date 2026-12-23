@@ -133,6 +133,14 @@ pub const MOVES: [&str; 9] = [
     "bob",
 ];
 
+/// The looks that name their own side, as the model writes them and as the body plays them.
+const SIDES: [(&str, &str); 4] = [
+    ("look left", "look_left"),
+    ("look right", "look_right"),
+    ("look up", "look_up"),
+    ("look down", "look_down"),
+];
+
 /// Why a body action is left out: it names no move of the body's. Only that action goes; the
 /// record stands, so a step's talk or light isn't lost for one loose move.
 const NOT_A_MOVE: &str = "a body move not one of the opening's";
@@ -144,8 +152,9 @@ const NOT_A_TIMER: &str = "a timer without its seconds";
 /// The move `text` names, and where it aims. One of the body's own names exactly
 /// (`pai_msgs::BodyMoveRequest::NAMED`, "look down" written for `look_down`) is taken as it is.
 /// Otherwise one of [`MOVES`] at the start, in any case, and the rest after it: `glance at the
-/// door` gives `("glance", "at the door")`. `look` turns the head to the face in view, so it takes
-/// no aim but "at …": "look away" would turn the head the opposite way, and is no move (#12524).
+/// door` gives `("glance", "at the door")`. A look that names its side keeps it, and
+/// the rest after it: `look left at the plant` gives `("look_left", "at the plant")` ([`SIDES`]).
+/// A bare `look` turns the head to the face in view, so it takes no aim but "at …": "look away" would turn the head the opposite way, and is no move (#12524).
 /// `None` when it names no move, or runs one into a word (`nodding`). `turn_away` and `turn-away`
 /// are taken as `turn away`; `perk up`, `perk-up` and `perk_up` are all the body's `perk_up`.
 fn body_move(text: &str) -> Option<(&'static str, &str)> {
@@ -165,6 +174,21 @@ fn body_move(text: &str) -> Option<(&'static str, &str)> {
         .replacen("turn-away", "turn away", 1)
         .replacen("perk_up", "perk up", 1)
         .replacen("perk-up", "perk up", 1);
+    let sided = lower.replacen("look_", "look ", 1);
+    if let Some((name, at)) = SIDES.iter().find_map(|(words, name)| {
+        let rest = sided.strip_prefix(words)?;
+        if rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            return None;
+        }
+        // From the original text: the side's words keep every byte where it was.
+        let at = text.get(words.len()..)?;
+        Some((
+            *name,
+            at.trim_start_matches([' ', ',', '.', ':', ';']).trim(),
+        ))
+    }) {
+        return Some((name, at));
+    }
     MOVES.iter().find_map(|&step| {
         let rest = lower.strip_prefix(step)?;
         let next = rest.chars().next();
