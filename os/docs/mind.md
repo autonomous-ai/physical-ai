@@ -44,7 +44,8 @@ doesn't answer within 1.5 s is told to the model as a short code (`not_there`, `
 
 An act its actor took is said to have worked only when its outcome says so (`robot/outcome`, the
 mind's checklist test 35, `src/outcomes.rs`). After a round's acts, the mind waits for their
-outcomes together, at most 1.5 s in all, and tells the model each act's `state`: `done` on `did`;
+outcomes together, at most 1.5 s in all (0.3 s for a move, a stand or a skill's run while the person
+has heard nothing yet: it goes on for seconds, and the wait is only silence), and tells the model each act's `state`: `done` on `did`;
 `failed`, `dropped` or `cut` with `ok: false` and the actor's reason; or `started` while no outcome
 has come (a nod still going, a long skill), which is worded as under way, never as done. An ask its
 actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
@@ -109,8 +110,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 6. If it acted, the model is asked once more, with no functions, to word what the acts came to. The
    first words after the acts are spaced from those before; every other piece stays as written. That
    second call goes when the first round's words reached the voice before its acts and every act did
-   what was asked (`ok`, its outcome `done`, and not `already`): those words were the answer (the Dec 22
-   build). A read, a search or a task's prepare has no outcome, so it is always worded.
+   what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
+   still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read, a search or a task's prepare has no outcome, so it is always worded.
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
    `model_failed`, `model_empty`, `cut`, `superseded`, `acted`).
@@ -190,7 +191,7 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 | The model's first piece | at most 8 s, the request included (a ceiling: the target is a first word at about 2 s, decision 7) |
 | Each later piece | at most 10 s |
 | An actor's answer to an ask | at most 1.5 s |
-| A round's acts' outcomes | waited for together, at most 1.5 s, before the words after the acts |
+| A round's acts' outcomes | waited for together, at most 1.5 s (a motion's 0.3 s while nothing was heard), before the words after the acts |
 | A claim | holds 10 s |
 | A moment's first words | ready inside `deadline_ms` less 150 ms and taken by the voice inside `deadline_ms`, both counted from the ask's stamp on the bus (the choice sends 2,000 ms, less any time the ask waited in its queue) |
 | A moment's words begin | within 3 s (`start_before_us`), kept by the voice at most 10 s |
