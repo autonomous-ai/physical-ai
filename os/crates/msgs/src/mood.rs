@@ -117,9 +117,9 @@ pub enum Familiarity {
 /// two-minute spell (#3691). Glad and lively hold less.
 pub const MOOD_FELT_MOST_US: u64 = 120_000_000;
 
-/// What the lamp feels, as the stream names it: the eleven of the PM's
-/// twelve (22:57 on #12464, 23 Dec: each has a move of v1's) that show. Calm is the twelfth, and is
-/// no feeling held.
+/// What the lamp feels, as its own mind names it. Feeling calm is no feeling
+/// held, so it isn't here.
+// The PM's twelve (22:57 on #12464, 23 Dec): each has a move of v1's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FeltKind {

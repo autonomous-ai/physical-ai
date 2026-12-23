@@ -268,6 +268,10 @@ nhỏ theo giọng của chính đèn), cái lắc đầu cho câu "không" và 
 chạy như cũ (`body::held_while_answering`, kiểm thử `the_lamp_holds_its_own_fills_while_it_answers` và
 `only_the_voices_own_fill_is_held_while_it_answers`).
 Cử chỉ lấp chỗ đã chạy trước khi câu trả lời bắt đầu thì chạy hết.
+Từ quy định 1 ngày 23/12, `pai-voice` không còn tự yêu cầu cử chỉ cho mỗi câu trả lời (gật đầu
+với "yes", lắc đầu với "no", cử chỉ lấp chỗ trên mức năng lượng 1, `body_link.rs` `cue_for`): phần trả
+lời của bộ não cũ đã rời khỏi giọng nói, và động tác hợp với lời đèn nói giờ do bộ não chọn qua
+`pai-act`. Body vẫn giữ các luật trên cho cử chỉ đến từ socket.
 
 ## Hướng nhìn bằng cả cánh tay (`src/aim.rs`)
 

@@ -138,6 +138,16 @@ impl Feeling {
             .map(|felt| felt.kind)
             .filter(|_| (may_show || speaking) && !behaviour);
         let since = since as f64;
+        if wanted.is_some()
+            && wanted != self.shown
+            && self
+                .shown
+                .is_some_and(|shown| look(shown).pose == BodyOffsets::ZERO)
+        {
+            // What shows holds no height, so there is nothing to put back:
+            // the next feeling starts at once, speaking or not.
+            self.share = 0.0;
+        }
         if wanted.is_some() && (wanted == self.shown || self.share == 0.0) {
             // Coming in, or held: a new feeling starts only from nothing.
             self.shown = wanted;
@@ -145,12 +155,8 @@ impl Feeling {
             self.share = (self.share
                 + since / wanted.map_or(IN_US, |kind| look(kind).in_us) as f64)
                 .min(1.0);
-        } else if !speaking
-            || behaviour
-            || (wanted.is_some() && self.shown == Some(FeltKind::Curious))
-        {
-            // Under the lamp's own words none goes, but curiosity, which
-            // moves nothing here, makes way for what the words bring.
+        } else if !speaking || behaviour {
+            // Under the lamp's own words none goes.
             let over = if behaviour { YIELD_US } else { OUT_US };
             self.share = (self.share - since / over as f64).max(0.0);
             if self.share == 0.0 {
@@ -254,22 +260,33 @@ mod tests {
         }
     }
 
-    /// Curious when joy is named in the middle of an answer: the joy comes in
-    /// under the words.
+    /// Curious and confused hold no height, so the next feeling doesn't wait
+    /// for them: joy is in 1.5 s after it is named, in the middle of the
+    /// lamp's words as at rest, and a fright within 0.6 s.
     #[test]
-    fn curiosity_makes_way_for_joy_while_the_lamp_speaks() {
-        let mut feeling = Feeling::default();
-        feeling.set(Some(Felt {
-            kind: FeltKind::Curious,
-            until_us: 90 * S,
-        }));
-        run(&mut feeling, 0, 3 * S, true, false);
-        feeling.set(glad_until(90 * S));
-        let mut held = (BodyOffsets::ZERO, None);
-        for now in (3 * S + 20_000..=10 * S).step_by(20_000) {
-            held = feeling.step(now, false, false, true);
+    fn a_feeling_that_moves_nothing_makes_way_at_once() {
+        for before in [FeltKind::Curious, FeltKind::Confused] {
+            for speaking in [false, true] {
+                for (kind, in_us) in [(FeltKind::Happy, IN_US), (FeltKind::Scared, FAST_US)] {
+                    let felt = |kind| {
+                        Some(Felt {
+                            kind,
+                            until_us: 90 * S,
+                        })
+                    };
+                    let mut feeling = Feeling::default();
+                    feeling.set(felt(before));
+                    run(&mut feeling, 0, 3 * S, true, false);
+                    feeling.set(felt(kind));
+                    let mut held = (BodyOffsets::ZERO, None);
+                    for now in (3 * S + 20_000..=3 * S + in_us).step_by(20_000) {
+                        held = feeling.step(now, !speaking, false, speaking);
+                        assert!(feeling.shows(now), "{before:?} then {kind:?}");
+                    }
+                    assert_eq!(held, (look(kind).pose, Some(look(kind).name)));
+                }
+            }
         }
-        assert_eq!(held, (HAPPY, Some("happy in the head")));
     }
 
     /// Sadness sinks twice as slowly as joy comes in, and a fright is down
