@@ -352,7 +352,7 @@ one. \"[look_left] Far down the road came a little cart.\" \"[peek] She opened t
 \"[shock] Bang! The lid flew off.\" \"[dim] And then it was very, very quiet.\" What you say your body or your light does, its mark does: \
 \"[dim] I'll turn my light down for you.\" The names are never heard. The moves: {}. The \
 lights: {}.\n{MOMENTS}",
-        MOVES.join(", "),
+        crate::acts::offered().join(", "),
         LIGHTS.join(", ")
     )
 }

@@ -106,6 +106,15 @@ pub const POSES: &[&str] = &["normal", "lower", "sit"];
 /// The moves the model may name: the contract's, which every body plays by name (`pai-body`).
 pub const MOVES: &[&str] = &pai_msgs::BodyMoveRequest::NAMED;
 
+/// The moves the model is told of: all but `perk_up`. From where a standing lamp's head rests its bounds leave it no
+/// room, so it was made in 3 of 11 asks (the PM's 05:42 on #12464, 24 Dec). Named all the same, it is asked. Back on
+/// the list once the body can make it.
+pub fn offered() -> Vec<&'static str> {
+    let mut moves = MOVES.to_vec();
+    moves.retain(|name| *name != "perk_up");
+    moves
+}
+
 /// One bus service: its name and type stem, and whether it is private.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Service {
@@ -268,7 +277,7 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
              make the one they name or the nearest to it: \"do a happy wiggle\" is happy_wiggle, \
              \"do a curious move\" is curious, \"look at me\" is look_at_face. On your own, make \
              one when it fits what was said: a nod for yes, a headshake for no.",
-            json!({"type": "object", "properties": {"move": {"type": "string", "enum": MOVES}},
+            json!({"type": "object", "properties": {"move": {"type": "string", "enum": offered()}},
                    "required": ["move"]}),
         ),
         function(

@@ -180,7 +180,8 @@ them into the parts' names. That is translation, not meaning:
   `look_left` then `look_right` at level 1, the small look, and `turn away` is `look_down`. `look` and
   `lean` go toward the person, so another aim after them ("look away", "lean
   back") is passed over as `unknown_move`. The body's own curious moves (`peek`, `tilt`,
-  `perk_up`, `bob`, #12592) go by their names the same way, and `args.level`
+  `perk_up`, `bob`, #12592; since 24 Dec the models aren't told of `perk_up`,
+  which the body mostly can't make from where it stands) go by their names the same way, and `args.level`
   from 1 to 5 goes with any move as `body/move`'s `level`.
 - **light:** `warm` (level 3, or the person's own level when that is higher), `dim` (two levels down) and `lift`
   (one up) from the light there now: the one last asked while its claim holds, else the person's own (`light/state`).

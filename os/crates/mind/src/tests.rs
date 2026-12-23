@@ -2571,8 +2571,11 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
     );
     assert_eq!(
         acts::tools(&[], &[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
-        json!(acts::MOVES)
+        json!(acts::offered())
     );
+    // A move the body mostly can't make isn't offered, in the function or for a mark.
+    assert_eq!(acts::offered().len(), acts::MOVES.len() - 1);
+    assert!(!crate::marks::note().contains("perk_up"));
 }
 
 #[test]
