@@ -9242,7 +9242,8 @@ async fn the_lamps_work_and_its_own_turns_are_told_to_the_rule() {
             | Did::Declined(_)
             | Did::Stopped
             | Did::WentQuiet(_)
-            | Did::Unheard(_) => return,
+            | Did::Unheard(_)
+            | Did::OwnLine(_) => return,
         })
     }));
     for request in 1..=2 {
@@ -17933,6 +17934,71 @@ async fn room_line_after_a_hand_stop(
     *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
     let asked = script.asked.lock().unwrap().len();
     (asked, route_until, rule_ended, delivered)
+}
+
+/// How many chats a line with no name asked, begun `after_s` after the lamp
+/// was last heard saying a line of its own, `told` of it as the coordinator
+/// tells it or not, with the rule wired as the product wires it.
+async fn reply_to_an_own_line(after_s: u64, told: bool) -> usize {
+    const S: u64 = 1_000_000;
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("It's a new guitar.".into())].into()),
+        chats: Mutex::new(vec![vec![text("Nice."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (built, _, _) = scripted(script.clone());
+    let rule = Arc::new(Mutex::new(super::worker::Heeding::new(
+        true, false, None, None,
+    )));
+    {
+        let mut rule = rule.lock().unwrap();
+        rule.as_the_only_voice(true, false);
+        rule.hearing_only_said_to_me();
+        rule.taking_simple_calls();
+    }
+    let judge = rule.clone();
+    let mut engine = built
+        .taking_simple_calls()
+        .telling_what_it_did(Arc::new(move |did| rule.lock().unwrap().lamp_did(did)))
+        .heeding(Arc::new(move |request, said, heard, from, lead| {
+            judge
+                .lock()
+                .unwrap()
+                .heed_led(request, said, heard, from, lead)
+        }));
+    let until_us = pai_ipc::monotonic_us();
+    engine.submit(start_marked(2, false, false, false));
+    if told {
+        engine.submit(ProviderInput::LampSaid {
+            request: 2,
+            privacy_generation: 1,
+            until_us,
+        });
+    }
+    engine.submit(ProviderInput::Audio {
+        request: 2,
+        privacy_generation: 1,
+        sequence: 1,
+        read_completed_at_us: until_us + after_s * S,
+        samples: vec![0; pai_audio::CAPTURE_SAMPLES],
+    });
+    engine.submit(end(2));
+    turn(&mut engine).await;
+    *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    script.asked.lock().unwrap().len()
+}
+
+/// `PAI_SIMPLE_CALL` (the product owner at the desk, 23 Dec 2026, #12464):
+/// the lamp says something unprompted, and the person's answer needs no
+/// name, as after any words of the lamp's: 5 s and 19 s after it answered,
+/// 21 s after it held. Untold of its own line, it held the answer.
+#[tokio::test]
+async fn with_simple_call_a_reply_to_the_lamps_own_line_needs_no_name() {
+    let _thread = thread_held();
+    assert_eq!(reply_to_an_own_line(5, true).await, 1, "5 s after");
+    assert_eq!(reply_to_an_own_line(19, true).await, 1, "19 s after");
+    assert_eq!(reply_to_an_own_line(21, true).await, 0, "21 s after");
+    assert_eq!(reply_to_an_own_line(5, false).await, 0, "untold");
 }
 
 /// `PAI_SIMPLE_CALL` (Reviewer-three's P2 on #8892): a hand or head stop
