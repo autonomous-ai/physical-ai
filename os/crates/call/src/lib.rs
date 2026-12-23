@@ -309,7 +309,7 @@ impl Call {
                 line.asked = None;
                 line.unsure = false;
                 line.judged = false;
-                line.named |= asked::names_the_lamp(words);
+                line.opening = asked::opening(words);
             }
             // It asked more than the stop the model heard, or the model was
             // wrong: a line begun over the lamp's words is answered.
