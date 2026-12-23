@@ -278,7 +278,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         None => None,
     };
     log(&format!(
-        "started models={} loaded_ms={} listening_to={topic} sleep_source=off least={} near={} quiet_below=off step_ms={} stop_least=off rescue=off not_while_speaking=off bus_root={}",
+        "started models={} loaded_ms={} listening_to={topic} sleep_source=off least={} near={} quiet_below=off step_ms={} embedding={} stop_least=off rescue=off not_while_speaking=off bus_root={}",
         arguments.models.display(),
         loaded.as_millis(),
         arguments.least,
@@ -286,6 +286,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             .near
             .map_or("off".to_owned(), |score| score.to_string()),
         arguments.step_ms,
+        // Shared: the second model's layers once a frame for all the grids
+        // (`embed.rs`); whole: each grid's 76 frames through the model.
+        match hearer.models().shared() {
+            Ok(()) => "shared".to_owned(),
+            Err(why) => format!("whole({why})"),
+        },
         bus.root().display(),
     ));
     let mut hearings = Hearings::new(arguments.least);
@@ -471,9 +477,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         if now.duration_since(told) >= Duration::from_secs(60) {
             told = now;
             let loudest = loudness.take();
+            // Embeddings from the shared layers, and those a grid took from
+            // the whole model, its frames not the shared ones.
+            let (shared_in_all, whole_in_all) = hearer.models().shared_counts();
             if counted.steps > 0 {
                 log(&format!(
-                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops=0 rescued_steps=0 sound_lost={} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all=0{}",
+                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops=0 rescued_steps=0 sound_lost={} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all=0 shared_in_all={shared_in_all} whole_in_all={whole_in_all}{}",
                     counted.steps,
                     counted.busy.as_secs_f64() * 1e3 / counted.steps.max(1) as f64,
                     counted.longest.as_secs_f64() * 1e3,
@@ -653,8 +662,9 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
         println!("{file}\thighest\t{:.2}\t{highest:.4}", seconds(at_step));
     }
     if worked > 0 {
+        let (given, differed) = hearer.models().shared_counts();
         eprintln!(
-            "pai-name: {steps} steps of 80 ms, {worked} worked out, {:.2} ms each",
+            "pai-name: {steps} steps of 80 ms, {worked} worked out, {:.2} ms each; shared embeddings {given}, from the whole model {differed}",
             busy.as_secs_f64() * 1e3 / worked as f64
         );
     }
