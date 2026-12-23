@@ -783,6 +783,48 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
 }
 
 #[test]
+fn a_stop_is_the_contracts_kept_and_from_the_gate_alone() {
+    let stop: GateStop = contract(
+        json!({"id": "line-7", "by": "said", "at_us": 9}),
+        &["id", "by", "at_us"],
+    );
+    assert_eq!(stop.check(), Ok(()));
+    let touch: GateStop = contract(
+        json!({"id": "touch-1", "by": "touch", "at_us": 9}),
+        &["id", "by", "at_us"],
+    );
+    assert_eq!(touch.by, StopBy::Touch);
+    assert!(
+        GateStop {
+            at_us: 0,
+            ..stop.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        GateStop {
+            id: "a line".into(),
+            ..stop.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(stop.fresh(9 + 1_999_999) && !stop.fresh(9 + 2_000_000));
+    assert_eq!(GateStop::WRITERS, GateSenses::WRITERS);
+    let declaration = GateStop::declaration();
+    assert_eq!(
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
+        (Kind::Latest, None, None)
+    );
+    declared("gate/stop", declaration);
+}
+
+#[test]
 fn each_ask_is_declared_as_the_bus_declares_a_service() {
     for (service, stem, request, reply) in [
         (
