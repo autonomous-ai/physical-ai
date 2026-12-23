@@ -727,22 +727,32 @@ fn a_name_heard_as_a_stop_word_takes_the_pause_back() {
         ("Hey Lamp, wait.", vec![(None, pause, false)]),
     ] {
         let mut call = over_a_move();
-        call.stop_heard(None, 100 * S + 300 * MS);
-        assert_eq!(said(&mut call, 100 * S + 300 * MS), [(None, pause, true)]);
+        call.stop_heard(None, 100 * S + 250 * MS);
+        assert_eq!(said(&mut call, 100 * S + 250 * MS), [(None, pause, true)]);
         // Under the bar it is no name.
-        call.heard(0.89, 99 * S + 900 * MS);
+        call.heard(0.89, 100 * S + 450 * MS);
         assert_eq!(said(&mut call, 102 * S), []);
-        call.heard(0.97, 99 * S + 900 * MS);
+        call.heard(0.97, 100 * S + 450 * MS);
         let start = Some(CallKind::Start);
         assert_eq!(said(&mut call, 102 * S + 600 * MS), [(name, start, false)]);
         words(&mut call, "l-1", text, 103 * S);
         assert_eq!(said(&mut call, 103 * S), then, "{text:?}");
     }
+    // Heard before its line had begun.
+    let mut call = Call::new();
+    call.acting(100 * S);
+    call.stop_heard(None, 100 * S);
+    call.take(100 * S);
+    begun(&mut call, "l-1", 99 * S + 800 * MS);
+    call.take(100 * S + 100 * MS);
+    call.heard(0.97, 100 * S + 200 * MS);
+    let start = Some(CallKind::Start);
+    assert_eq!(said(&mut call, 102 * S), [(name, start, false)]);
     // Over the lamp's own words, and the "wait" after it still pauses.
     let mut call = over_its_words();
-    call.stop_heard(None, 100 * S + 400 * MS);
-    call.take(100 * S + 400 * MS);
-    call.heard(0.97, 100 * S);
+    call.stop_heard(None, 100 * S + 200 * MS);
+    call.take(100 * S + 200 * MS);
+    call.heard(0.97, 100 * S + 500 * MS);
     let window = Some(CalledWhy::Window);
     assert_eq!(said(&mut call, 101 * S), [(window, None, false)]);
     words(&mut call, "l-1", "Hey Lamp, wait.", 102 * S);
@@ -757,11 +767,11 @@ fn a_stop_word_after_the_name_still_stops_at_once() {
         if name_first {
             call.heard(0.97, 100 * S);
         }
-        call.stop_heard(None, 101 * S);
+        call.stop_heard(None, 100 * S + 750 * MS);
         if !name_first {
             call.heard(0.97, 100 * S);
         }
-        let verdicts = said(&mut call, 101 * S);
+        let verdicts = said(&mut call, 100 * S + 750 * MS);
         assert_eq!(verdicts, [("l-1".into(), false, Some(CallKind::Pause))]);
         assert_eq!(said(&mut call, 102 * S), []);
     }

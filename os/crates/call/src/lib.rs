@@ -60,11 +60,13 @@ pub const LEAST_SCORE: f32 = 0.9;
 /// Max" called too, 4 of 112 such lines (hear-m2, #12464). It goes with the
 /// words' bridge.
 pub const NEAR_SCORE: f32 = 0.8;
-/// A stop word heard no later than this after the name began is the name
-/// itself: "Hey Lamp" sets the stop model off. On the test lamp on 24 Dec it
-/// did in 4 of 8 calls, and 3 were never answered (hear-m2, #12464). In "Hey
-/// Lamp, stop" the stop is heard later; if not, its words still stop.
-const NAME_LASTS_US: u64 = 900_000;
+/// A stop word heard this near the name's start is the name itself: "Hey
+/// Lamp" sets the stop model off. On the test lamp on 24 Dec it did in 4 of 8
+/// calls, and 3 were never answered (hear-m2, #12464). The stop was heard 0.2
+/// to 0.3 s into those lines, and the name's start is told as 0.4 to 0.5 s
+/// into them: before it. The stop of "Hey Lamp, stop" comes later than both.
+const BEFORE_THE_NAME_US: u64 = 500_000;
+const INTO_THE_NAME_US: u64 = 600_000;
 /// The name counts for a line if it began to be heard no more than this
 /// before the line began: the name is the first thing said, and the voice
 /// takes a moment to be sure someone is speaking. The voice's own.
@@ -450,10 +452,12 @@ impl Call {
         self.take_back_pauses();
     }
 
-    /// Whether the name at its bar was being said at `at_us`.
+    /// Whether a stop word heard at `at_us` was the name, heard at its bar.
     fn is_the_name(&self, at_us: u64) -> bool {
         self.hearings.iter().any(|&(began_us, score)| {
-            score >= LEAST_SCORE && began_us <= at_us && at_us - began_us <= NAME_LASTS_US
+            score >= LEAST_SCORE
+                && at_us.saturating_add(BEFORE_THE_NAME_US) >= began_us
+                && at_us <= began_us.saturating_add(INTO_THE_NAME_US)
         })
     }
 
