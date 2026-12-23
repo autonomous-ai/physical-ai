@@ -339,6 +339,8 @@ pub fn lent<C, R>(
 /// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
 /// they were said and the day before it ([`crate::time::said_day`]) when the lamp's zone and
 /// clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
+/// The lamp's own side is told as what it answered then: told as a plain "said", an old "I don't
+/// know that yet" was said again with the answer in the line beside it (24 Dec).
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
     let Some(entries) = reply["entries"].as_array() else {
         return Vec::new();
@@ -351,21 +353,24 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
                 .map(|text| format!("kept{}: {text}", whose(entry))),
             Some("exchange") => {
                 let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
-                match (side("heard"), side("said")) {
-                    (None, None) => None,
-                    (heard, said) => Some(format!(
-                        "earlier{}{}, heard: {}; said: {}",
-                        whose(entry),
-                        now.zip(entry["at_unix_ms"].as_u64())
-                            .map(|((zone, now_ms), at)| format!(
-                                ", on {}",
-                                crate::time::said_day(zone, now_ms, at)
-                            ))
-                            .unwrap_or_default(),
-                        heard.unwrap_or("-"),
-                        said.unwrap_or("-")
-                    )),
-                }
+                let sides = match (side("heard"), side("said")) {
+                    (None, None) => return None,
+                    (Some(heard), None) => format!("they said: {heard}"),
+                    (None, Some(said)) => format!("you said: {said}"),
+                    (Some(heard), Some(said)) => {
+                        format!("they said: {heard} (you answered then: {said})")
+                    }
+                };
+                Some(format!(
+                    "earlier{}{}, {sides}",
+                    whose(entry),
+                    now.zip(entry["at_unix_ms"].as_u64())
+                        .map(|((zone, now_ms), at)| format!(
+                            ", on {}",
+                            crate::time::said_day(zone, now_ms, at)
+                        ))
+                        .unwrap_or_default(),
+                ))
             }
             _ => None,
         })
