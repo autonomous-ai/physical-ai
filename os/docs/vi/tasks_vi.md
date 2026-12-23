@@ -78,7 +78,7 @@ nhập vẫn dùng socket.
 
 Mỗi ngày một lần, `pai-tasks` tìm thói quen của chủ đèn trong các trang ký ức của họ và ghi lại thành mục `## Routines` trên trang của họ, để phần mở đầu của dòng suy nghĩ đọc (`night_routines`; PM lúc 08:37 và 14:03 trên #12464). Thói quen là một sự thật, không bao giờ là luật.
 
-- **Khi nào:** `thought/state` báo đèn vừa ngủ, theo luật ngủ duy nhất, và lần dọn trước đã cách ít nhất 20 giờ (`night-routines.last` trong kho, nên khởi động lại không chạy hai lần). Đêm đọc hoặc hỏi mô hình thất bại thì thử lại ở lần ngủ sau.
+- **Khi nào:** không thấy và không nghe ai trong 15 phút theo `world/state`, hoặc `mood/state` báo đèn vừa ngủ (không bao giờ báo khi giấc ngủ đang tạm gác), và lần dọn trước đã cách ít nhất 20 giờ (`night-routines.last` trong kho, nên khởi động lại không chạy hai lần). Đêm đọc hoặc hỏi mô hình thất bại thì thử lại ở lần sau khi không có ai.
 - **Đọc gì:** trang của chủ đèn và trang của 14 ngày gần nhất, qua phần đọc của `memory/routines` (`{who, days}`), mà `pai-memory` chỉ cho unit này.
 - **Hỏi gì:** mô hình, qua bộ chuyển tiếp của pai-cloud với token của nó, như bộ chấm việc theo dõi (`think`): các thói quen thấy từ 3 ngày trở lên, mỗi cái một dòng `- HH:MM DAYS: what`, tối đa 8, không tên, không sức khỏe, tiền bạc hay người khác.
 - **Nếu có lệnh quên giữa chừng:** câu trả lời của phần đọc mang số lần quên của memory, và lần ghi gửi lại số đó; memory từ chối lần ghi (`forgotten`) nếu người đó hoặc mọi người đã bị quên trong lúc hỏi mô hình, nên không có gì rút ra từ trang đã quên được ghi lại.

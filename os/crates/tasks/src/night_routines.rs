@@ -1,10 +1,11 @@
 //! The night's tidy for routines (the PM's 08:37 and 14:03 on #12464, Brain Loop's 12:54): once
-//! a day, at the lamp's first sleep, the owner's routines are found in their memory pages and
+//! a day, when nobody is around, the owner's routines are found in their memory pages and
 //! written back as their page's "Routines" section, for the stream's opening to read. A routine
 //! is a fact, never a rule (`pai_msgs::routines`).
 //!
-//! - **When:** `mood/state` says the lamp has fallen asleep, by the one sleep rule, and the
-//!   last tidy was at least [`AGAIN_AFTER_MS`] ago (kept in the store's [`LAST_FILE`], so a
+//! - **When:** nobody seen or heard for [`ALONE_FOR`] by `world/state`, or `mood/state` says
+//!   the lamp has fallen asleep (it never does while sleep is parked), and the last tidy was at
+//!   least [`AGAIN_AFTER_MS`] ago (kept in the store's [`LAST_FILE`], so a
 //!   restart doesn't run it twice).
 //! - **What it reads:** the owner's page and the pages of their last [`routines::MOST_DAYS`]
 //!   days, through `memory/routines`' read (`{who, days}`), which `pai-memory` gives this unit
@@ -16,19 +17,21 @@
 //!   never clears the section; `none` clears it.
 //! - **What it says:** one journal line, counts and codes only, never a word of the pages.
 use pai_bus::{Bus, Writer, service::Client};
-use pai_msgs::routines;
+use pai_msgs::{WorldState, routines};
 use serde_json::{Value, json};
 use std::{
     io,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// Whose routines: the person the lamp lives with.
 pub const WHO: &str = "owner";
 /// The least time between two tidies.
 pub const AGAIN_AFTER_MS: u64 = 20 * 60 * 60 * 1000;
-/// How often `mood/state` is looked at.
+/// How long nobody is seen or heard before a tidy: as long as the one sleep rule waits.
+pub const ALONE_FOR: Duration = Duration::from_secs(15 * 60);
+/// How often `world/state` and `mood/state` are looked at.
 pub const LOOK_EVERY: Duration = Duration::from_secs(30);
 /// The store's file with the last tidy's time (unix ms).
 pub const LAST_FILE: &str = "night-routines.last";
@@ -146,8 +149,8 @@ pub fn due(last_ms: Option<u64>, now_ms: u64) -> bool {
     last_ms.is_none_or(|last| now_ms.saturating_sub(last) >= AGAIN_AFTER_MS)
 }
 
-/// Starts the night's tidy on a thread of its own, looking at `mood/state` on `bus`, its last
-/// time kept in `store`.
+/// Starts the night's tidy on a thread of its own, looking at `world/state` and
+/// `mood/state` on `bus`, its last time kept in `store`.
 pub fn start(bus: &Bus, store: &Path) -> io::Result<()> {
     let bus = bus.clone();
     let last = store.join(LAST_FILE);
@@ -166,17 +169,53 @@ fn asleep(bus: &Bus) -> bool {
         .is_some_and(|mood| mood.asleep)
 }
 
+/// Whether nobody is in view, talking, or heard in the last minute, by a fresh `world/state`:
+/// not while none is, as with `pai-world` stopped.
+fn nobody(bus: &Bus) -> bool {
+    bus.latest(WorldState::TOPIC)
+        .ok()
+        .flatten()
+        .filter(|message| {
+            message.header.source == WorldState::SOURCE
+                && pai_bus::monotonic_us().saturating_sub(message.header.at_us)
+                    <= WorldState::LASTS.as_micros() as u64
+        })
+        .and_then(|message| message.parse::<WorldState>().ok())
+        .is_some_and(|world| {
+            world.people_in_view == 0
+                && world.voices_recent == 0
+                && !world.someone_talking
+                && !world.conversation_open
+        })
+}
+
+/// How long nobody has been around, on looks it is given.
+#[derive(Default)]
+struct Alone(Option<Instant>);
+
+impl Alone {
+    /// One look: whether nobody has been around for [`ALONE_FOR`] by now.
+    fn looked(&mut self, nobody: bool, now: Instant) -> bool {
+        if !nobody {
+            self.0 = None;
+            return false;
+        }
+        now.saturating_duration_since(*self.0.get_or_insert(now)) >= ALONE_FOR
+    }
+}
+
 fn watch(bus: &Bus, last: &PathBuf) {
-    // Asleep when last looked: a tidy goes at a fall asleep, and once at start if asleep then.
-    let mut was_asleep = false;
+    let mut alone = Alone::default();
+    // Left alone or asleep when last looked: a tidy goes as either begins.
+    let mut was_quiet = false;
     loop {
-        let asleep = asleep(bus);
-        if asleep && !was_asleep {
+        let quiet = alone.looked(nobody(bus), Instant::now()) || asleep(bus);
+        if quiet && !was_quiet {
             let now = now_ms();
             if due(read_last(last), now) {
                 let ended = tidy_on(bus);
                 eprintln!("{}", ended.line());
-                // A night whose read or model failed may try again at the next sleep.
+                // One whose read or model failed may try again the next time nobody is around.
                 if matches!(
                     ended,
                     Ended::Written { .. } | Ended::Not("no_pages" | "forgotten")
@@ -185,7 +224,7 @@ fn watch(bus: &Bus, last: &PathBuf) {
                 }
             }
         }
-        was_asleep = asleep;
+        was_quiet = quiet;
         std::thread::sleep(LOOK_EVERY);
     }
 }
@@ -330,6 +369,55 @@ mod tests {
         say(true, now - 10_000_000);
         assert!(!asleep(&bus), "one ten seconds old says nothing");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Nobody is around only by a fresh `world/state` with no one in view and no one heard.
+    #[test]
+    fn nobody_is_a_fresh_worlds() {
+        let root = PathBuf::from(format!("/tmp/pai-tasks-nobody-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        assert!(!nobody(&bus), "nothing said yet");
+        let mut worlds = bus
+            .publisher_declared(
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                WorldState::SOURCE,
+            )
+            .unwrap();
+        let mut say = |people: u8, voices: u8, at_us: u64| {
+            let world = json!({
+                "people_in_view": people, "known_in_view": 0, "facing_lamp": 0,
+                "someone_talking": false, "talking_to": "unknown", "voices_recent": voices,
+                "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+                "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+                "at_ms": at_us / 1000, "seq": 1,
+            });
+            worlds.publish_json(at_us, &world).unwrap();
+        };
+        let now = pai_bus::monotonic_us();
+        say(0, 0, now);
+        assert!(nobody(&bus));
+        say(1, 0, now);
+        assert!(!nobody(&bus), "someone in view");
+        say(0, 1, now);
+        assert!(!nobody(&bus), "a voice in the last minute");
+        say(0, 0, now - 10_000_000);
+        assert!(!nobody(&bus), "one ten seconds old says nothing");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn alone_is_fifteen_minutes_with_nobody_in_a_row() {
+        let start = Instant::now();
+        let at = |minutes: u64| start + Duration::from_secs(minutes * 60);
+        let mut alone = Alone::default();
+        assert!(!alone.looked(true, at(0)));
+        assert!(!alone.looked(true, at(14)));
+        assert!(!alone.looked(false, at(14)), "someone came by");
+        assert!(!alone.looked(true, at(16)), "counted from here again");
+        assert!(!alone.looked(true, at(30)));
+        assert!(alone.looked(true, at(31)));
     }
 
     /// Only lines in the one form are kept, written as the form writes them, none twice and at

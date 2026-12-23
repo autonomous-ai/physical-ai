@@ -90,10 +90,12 @@ writes them back as their page's `## Routines` section, for the stream's
 opening to read (`night_routines`; the PM's 08:37 and 14:03 on #12464). A
 routine is a fact, never a rule.
 
-- **When:** `mood/state` says the lamp has fallen asleep, by the one sleep
-  rule, and the last tidy was at least 20 hours before (the store's
+- **When:** nobody has been seen or heard for 15 minutes by `world/state`, or
+  `mood/state` says the lamp has fallen asleep (it never does while sleep is
+  parked), and the last tidy was at least 20 hours before (the store's
   `night-routines.last`, so a restart doesn't run it twice). A night whose
-  read or model failed tries again at the next sleep.
+  read or model failed tries again the next time nobody
+  is around.
 - **What it reads:** the owner's page and their last 14 days' pages, through
   `memory/routines`' read (`{who, days}`), which `pai-memory` gives this unit
   alone.
