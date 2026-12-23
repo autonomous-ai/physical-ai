@@ -251,18 +251,21 @@ fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
 
   | Felt | To each side, at most | One sway |
   |---|---|---|
-  | `lively` | 0.06 rad (3.4°) | 2.2 s |
-  | `glad` | 0.045 rad (2.6°) | 4 s |
-  | `curious` | 0.04 rad (2.3°) | 6 s |
-  | `low` | 0.035 rad (2.0°) | 9 s |
+  | `lively` | 0.07 rad (4.0°) | 2.2 s |
+  | `glad` | 0.06 rad (3.4°) | 3.5 s |
+  | `curious` | 0.055 rad (3.2°) | 5 s |
+  | `low` | 0.05 rad (2.9°) | 7 s |
 
-  - Sways swell from 0.6 of that to all of it over 3.3 sways, so it doesn't read as a metronome.
+  - Sways swell from 0.75 of that to all of it over 3.3 sways, so it doesn't read as a metronome.
   - It starts from the middle once the wiggle is over, and comes and goes with the feeling: a nod takes
     it away within 250 ms.
   - While the lamp speaks it slows to a stop where it is, over 0.6 s, and goes on from there after. Speech
     has its own sway, and the lamp's own movement has cut its answers.
   - `pai-body` turns the base at rest only on a lamp that stands, and drops all of this while an app holds
     the body or any move plays.
+  - None is smaller, because the base's servo loses the first 12 to 15 counts of a turn. Over three
+    sessions on the main test lamp (23 Dec) it made, at the median, none of a turn of up to 12 counts, 0.4
+    of one of 20 to 28, 0.6 of one of 36 to 50 and 0.8 of one of 50 to 80.
   - The sizes are authored; none has been seen on a lamp.
 - It comes in over 1.5 s, eased, and goes over 2 s when the hold ends. A new feeling starts only
   once the old one has gone, so the head is never glad and low at once.

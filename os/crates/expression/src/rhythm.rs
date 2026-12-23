@@ -32,14 +32,20 @@ pub struct Sway {
     pub period_us: u64,
 }
 
-/// The sway of `kind`: 3.4 degrees to each side every 2.2 s when lively, 2.6
-/// every 4 s when glad, 2.3 every 6 s when curious, 2 every 9 s when low.
+/// The sway of `kind`: 4 degrees to each side every 2.2 s when lively, 3.4
+/// every 3.5 s when glad, 3.2 every 5 s when curious, 2.9 every 7 s when low.
+///
+/// None is smaller, since the base's servo loses the first 12 to 15 counts of
+/// a turn: over three sessions on the main test lamp (23 Dec) it made none of
+/// a turn of up to 12 counts, 0.4 of one of 20 to 28, 0.6 of one of 36 to 50
+/// and 0.8 of one of 50 to 80 (at the median). The smallest sway here, low's
+/// at its least ([`SWELL`]), is 49 counts from side to side.
 pub fn sway_of(kind: FeltKind) -> Sway {
     let (most, period_us) = match kind {
-        FeltKind::Lively => (0.06, 2_200_000),
-        FeltKind::Glad => (0.045, 4_000_000),
-        FeltKind::Curious => (0.04, 6_000_000),
-        FeltKind::Low => (0.035, 9_000_000),
+        FeltKind::Lively => (0.07, 2_200_000),
+        FeltKind::Glad => (0.06, 3_500_000),
+        FeltKind::Curious => (0.055, 5_000_000),
+        FeltKind::Low => (0.05, 7_000_000),
     };
     Sway { most, period_us }
 }
@@ -47,7 +53,7 @@ pub fn sway_of(kind: FeltKind) -> Sway {
 /// The smallest sway, as a share of the largest, and how many sways one swell
 /// from large to small and back takes: not a whole number, so that the turns
 /// don't repeat.
-pub const SWELL: (f64, f64) = (0.6, 3.3);
+pub const SWELL: (f64, f64) = (0.75, 3.3);
 /// It takes up its pace, or slows to a stop, over this.
 pub const PACE_US: u64 = 600_000;
 /// The most time one step may count: after a stalled loop it goes on from
@@ -161,12 +167,22 @@ mod tests {
                     .all(|at| at.abs() <= sway.most && at.abs() >= 0.5 * sway.most),
                 "{kind:?}: {whole:?}"
             );
-            // Not a metronome: one swell holds sways a fifth apart in size.
+            // Not a metronome: one swell holds sways of different sizes.
             let sizes = whole.iter().take(7).map(|at| at.abs());
             let (low, high) = sizes.fold((f64::MAX, 0.0_f64), |(low, high), at| {
                 (low.min(at), high.max(at))
             });
-            assert!(high - low > 0.2 * sway.most, "{kind:?}: {low} to {high}");
+            assert!(high - low > 0.15 * sway.most, "{kind:?}: {low} to {high}");
+        }
+    }
+
+    /// Even the smallest sway is one the base's servo makes more than half of:
+    /// 45 counts or more from side to side.
+    #[test]
+    fn the_smallest_sway_is_large_enough_to_be_seen() {
+        for kind in KINDS {
+            let least = 2.0 * SWELL.0 * sway_of(kind).most * 4_096.0 / TAU;
+            assert!(least >= 45.0, "{kind:?}: {least}");
         }
     }
 
@@ -203,7 +219,7 @@ mod tests {
         let after = run(&mut rhythm, (9 * S, 14 * S), glad, true);
         assert!(peaks(&after).len() >= 2, "{after:?}");
         let all: Vec<f64> = [before, spoken, after].concat();
-        assert!(all.windows(2).all(|two| (two[1] - two[0]).abs() < 0.002));
+        assert!(all.windows(2).all(|two| (two[1] - two[0]).abs() < 0.003));
     }
 
     /// It is as large as the feeling shows, and a feeling that has gone or
