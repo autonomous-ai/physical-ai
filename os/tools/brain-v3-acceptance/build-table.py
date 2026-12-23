@@ -54,6 +54,11 @@ def main(argv):
         print(__doc__.strip().splitlines()[0], file=sys.stderr)
         return 2
     found = read(argv[0])
+    if not any(row[1] or row[0] for row in found.values()):
+        # The job allows failures, so a build that didn't compile still ends green (run 51362180906): never a table of blanks.
+        why = next((row[3] for row in found.values() if row[3]), "no scene in the log")
+        print(f"NO SCENE PLAYED: {why}. The run's own green says nothing here.")
+        return 1
     print("| row | scenes clean | what failed |")
     print("|---|---|---|")
     for title, scenes in ROWS:

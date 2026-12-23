@@ -331,35 +331,41 @@ def done_bar(messages, steps, rows):
     planned = lambda r: (r["header"].get("source") or "") in PLANNED_RUNS
     runs = sum(1 for r in rows if r.get("restarted") and planned(r))
     rows = [r for r in rows if not planned(r)]
-    # A topic's kept value is handed to the recorder first, from whichever process wrote it last; if that process was
-    # replaced before the recording began, the next message comes "restarted" (Pipeline, `cdef0d4c1d`: `pai-eyes` one
-    # process since before the recording). A restart whose only earlier message is that opening kept value is no
-    # restart inside the recording.
+    # A topic's kept value is handed to the recorder first, from whichever process wrote it last. If that process was
+    # replaced before the recording began, the next message comes "restarted", with another boot id: no restart inside the
+    # recording (Pipeline, `cdef0d4c1d`: `pai-eyes`, one process since before it). A kept value that had expired is not
+    # written at all, and its mark passes to the topic's first row (the bus's `subscribe.rs`, `owed`). So a mark on a
+    # topic's first row, or right after its opening kept value, says nothing of the recording. The first kind is counted
+    # apart: a real restart shows on the source's topics that were heard before it. A boot id is made for each publisher,
+    # so a source's topics never share one and can't be compared.
+    seen, opening, real, first_marks = Counter(), {}, [], Counter()
+    last, reboots, kept = {}, Counter(), {}
     ordered = sorted(rows, key=lambda r: r.get("n", 0))
     began = min((r.get("recv_us") or 0 for r in ordered), default=0)
-    seen, opening, real = Counter(), {}, []
     for r in ordered:
-        key = (r["header"].get("source"), r["header"].get("topic"))
+        source, topic, boot = r["header"].get("source") or "?", r["header"].get("topic"), r["header"].get("boot")
+        key = (source, topic)
         after_kept = seen[key] == 1 and opening[key] - began <= OPENING_US
-        if r.get("restarted") and not after_kept:
-            real.append(r)
+        if r.get("restarted"):
+            if not seen[key]:
+                first_marks[source] += 1
+            elif not after_kept:
+                real.append(r)
+        if boot:
+            kept.setdefault(boot, set()).add(source)
+            if key in last and last[key] != boot and not (after_kept and r.get("restarted")):
+                reboots[source] += 1
+            last[key] = boot
         opening.setdefault(key, r.get("recv_us") or 0)
         seen[key] += 1
     again = Counter(r["header"].get("source") or r["header"].get("topic") for r in real)
-    last, reboots, kept = {}, Counter(), {}
-    for r in sorted(rows, key=lambda r: r.get("n", 0)):
-        source, topic, boot = r["header"].get("source") or "?", r["header"].get("topic"), r["header"].get("boot")
-        if not boot:
-            continue
-        kept.setdefault(boot, set()).add(source)
-        if (source, topic) in last and last[(source, topic)] != boot:
-            reboots[source] += 1
-        last[(source, topic)] = boot
     say("PASS" if not again and not reboots else "FAIL", "bar-restarts",
         f"{sum(again.values())} publisher restart(s)" + (f" ({', '.join(f'{k} {v}' for k, v in again.most_common())})" if again else "")
         + f"; {sum(reboots.values())} boot id change(s) on a topic"
         + (f" ({', '.join(f'{k} {v}' for k, v in reboots.most_common(5))})" if reboots else "")
         + f"; {len(kept)} boot id(s) among the sources"
+        + (f"; {sum(first_marks.values())} mark(s) on a topic's first row, not judged"
+           f" ({', '.join(f'{k} {v}' for k, v in first_marks.most_common(5))})" if first_marks else "")
         + (f"; the self-test's timer runs apart ({runs} start(s))" if runs else ""))
 
     # pai-act's turns by rank: given, follows, waits, passed (and why), and the given ones that ended cut.

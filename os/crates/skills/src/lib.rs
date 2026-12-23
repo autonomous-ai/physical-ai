@@ -13051,6 +13051,9 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// [`tools_file`] with requested audio said by the caller, for
 /// deterministic tests. Package validation uses the loader and does not
 /// grant execution or advertisement.
+/// `skills` gives, by tool, the skill it runs, for the talker (`pai-mind`),
+/// which asks for it by that name on `skills/run`; a `[stop]` function and
+/// `stay_plugged_in` run no skill and aren't in it.
 /// Body and core metadata follow the same enabled/media filters and first
 /// emitted name as the tools; an omitted definition cannot add a body grant
 /// or core priority.
@@ -13068,6 +13071,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     let mut moving: Vec<&str> = Vec::new();
     let mut core: Vec<&str> = Vec::new();
     let mut searches = serde_json::Map::new();
+    let mut runs = BTreeMap::new();
     for skill in skills.iter().filter(|skill| skill.enabled) {
         if skill.requested_audio().is_some() && !enabled {
             continue;
@@ -13075,6 +13079,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
         if let Some(name) = &skill.tool
             && !tools.iter().any(|tool| tool["name"] == *name)
         {
+            runs.insert(name.as_str(), skill.name.as_str());
             if skill.permissions.body {
                 moving.push(name);
             }
@@ -13339,6 +13344,10 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     }
     if !searches.is_empty() {
         file["searches"] = Value::Object(searches);
+    }
+    // For the talker, which runs a skill by its name on `skills/run`.
+    if !runs.is_empty() {
+        file["skills"] = json!(runs);
     }
     if !whens.is_empty() {
         // By name, as the tools are.

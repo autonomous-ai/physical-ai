@@ -84,4 +84,29 @@ mod tests {
         assert_eq!(stand.share(), Some(0.3));
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    /// The newest ask wins whoever sent it: an app's height through
+    /// `pai-bridge` is no hold, as the bridge never takes it back when the
+    /// app closes (blue's HOLD on #12740, test 1).
+    #[test]
+    fn an_apps_height_is_replaced_by_the_next_ask_like_any_other() {
+        let root = std::env::temp_dir().join(format!("lamp-body-stand-app-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut stand = StandIn::on(Bus::new(&root).unwrap());
+        let mut app = bus
+            .publisher_declared(StandAsked::TOPIC, &StandAsked::declaration(), "bridge")
+            .unwrap();
+        let mut skills = bus
+            .publisher_declared(StandAsked::TOPIC, &StandAsked::declaration(), "skills")
+            .unwrap();
+        app.publish_json(1, &StandAsked { share: 30 }).unwrap();
+        stand.looked = None;
+        assert_eq!(stand.share(), Some(0.3));
+        skills.publish_json(1, &StandAsked { share: 100 }).unwrap();
+        stand.looked = None;
+        assert_eq!(stand.share(), Some(1.0), "stood up");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

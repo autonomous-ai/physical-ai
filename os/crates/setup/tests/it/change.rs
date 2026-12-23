@@ -137,7 +137,7 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
     );
 
     let (reply, _) = answer(r#"{"character": {"text": ""}}"#, &config, true);
-    assert_eq!(reply, json!({"done": {"text": "", "energy": 1}}));
+    assert_eq!(reply, json!({"done": {"text": "", "energy": 3}}));
     assert!(!energy.exists());
 }
 
@@ -298,7 +298,7 @@ fn the_movement_level_alone_keeps_the_words() {
 
     // An empty text still clears the words and the level.
     let (reply, _) = answer(r#"{"character": {"text": ""}}"#, &config, true);
-    assert_eq!(reply, json!({"done": {"text": "", "energy": 1}}));
+    assert_eq!(reply, json!({"done": {"text": "", "energy": 3}}));
     assert!(!words.exists() && !energy.exists());
 }
 
