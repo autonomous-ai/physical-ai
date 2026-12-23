@@ -93,6 +93,8 @@ by a model, with the words as backup, and `pai-call` decides.
   line began over its words,** not only that it speaks when the model hears the
   word: the voice cuts its words at the person's first sound, so by the end of
   "stop" it is listening already (the owner's first stop, 23 Dec 11:24).
+  A line that is only "stop", begun within 20 s of its last words, counts
+  too: it asks nothing (the owner's third).
 - **By the model** (`stop/heard`): said at once, even before the voice is
   sure someone speaks. Its verdict then has no `line`, and the
   line it opened is not called.

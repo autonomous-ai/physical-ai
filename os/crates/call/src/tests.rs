@@ -462,6 +462,32 @@ fn a_stop_written_as_one_other_word_is_still_a_stop() {
     }
 }
 
+/// The owner's third stop, 23 Dec: 11 s after the lamp went quiet, answered
+/// as a follow-up. Only a stop, and only within the window.
+#[test]
+fn a_stop_alone_just_after_the_lamps_words_is_never_answered() {
+    for (gone_s, text, stop) in [
+        (11, "Stop.", true),
+        (11, "Stop, what time is it?", false),
+        (11, "Hold on.", false),
+        (30, "Stop.", false),
+    ] {
+        let mut call = Call::new();
+        call.said(Went::Did, 100 * S);
+        let start_us = (100 + gone_s) * S;
+        begun(&mut call, "l-1", start_us);
+        let _ = said(&mut call, start_us);
+        words(&mut call, "l-1", text, start_us + S);
+        let after = said(&mut call, start_us + S);
+        let expected: Vec<(String, bool, Option<CallKind>)> = if stop {
+            vec![("l-1".into(), false, Some(CallKind::Stop))]
+        } else {
+            vec![]
+        };
+        assert_eq!(after, expected, "{gone_s} s: {text}");
+    }
+}
+
 #[test]
 fn a_stop_the_model_missed_is_taken_from_the_words() {
     let mut call = over_its_words();

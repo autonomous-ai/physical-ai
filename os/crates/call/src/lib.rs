@@ -269,7 +269,15 @@ impl Call {
                         .speech_began_us
                         .is_some_and(|began_us| began_us > line.start_us);
                 let wanted = match kind {
-                    CallKind::Stop => line.over_words || line.in_a_pause,
+                    // A stop just after its words, the lamp quiet, has nothing
+                    // to ask (the owner's third, 23 Dec: 11 s after the second).
+                    CallKind::Stop => {
+                        line.over_words
+                            || line.in_a_pause
+                            || self.words_ended_us.is_some_and(|ended_us| {
+                                line.start_us >= ended_us && line.start_us - ended_us <= WINDOW_US
+                            })
+                    }
                     _ => line.over_words && self.paused_us.is_none(),
                 };
                 if wanted && !new_speech {

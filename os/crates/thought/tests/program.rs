@@ -201,15 +201,22 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     };
     // The change names what caused it: the event's ref, the line's id.
     assert_eq!(second.cause_id.as_deref(), Some("line-7"));
-    // Whether the line was for the lamp, on its own topic, out before the step's record; the first
-    // step answered no line and said nothing there.
-    let said = listening
-        .recv(Duration::ZERO)
-        .unwrap()
-        .expect("its answer for the line");
-    let said: ThoughtListening = said.parse().unwrap();
-    assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
-    assert_eq!(said.step, second.id);
+    // Whether the line was for the lamp, on its own topic, out before the step's record. Nonstop,
+    // a step between the line and its call may have answered it already; the first step answered
+    // no line and said nothing there.
+    loop {
+        let said: ThoughtListening = listening
+            .recv(Duration::ZERO)
+            .unwrap()
+            .expect("the call's step says its answer for the line")
+            .parse()
+            .unwrap();
+        assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
+        assert_ne!(said.step, first.id);
+        if said.step == second.id {
+            break;
+        }
+    }
     assert!(
         heard_at.elapsed() < Duration::from_secs(2),
         "{:?}",
