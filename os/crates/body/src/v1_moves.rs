@@ -18,15 +18,18 @@
 //! body also shifts by it by itself at rest (`crate::idle`): the asked one is
 //! told apart by which clip it is ([`is_asked_idle`]), never by its name.
 //!
-//! Not here: `thinking_deep`, whose
-//! recording holds every joint still for 15 s; and the eight music dances,
-//! which are `skills/music-sway`'s.
+//! The eight music dances play by v1's file names, `music_chill` to
+//! `music_waltz`. Five are the mood socket's `dance_…` clips; `classical`,
+//! `hiphop` and `rock` are cut for these names alone (`clips::V1_ONLY`).
+//!
+//! Not here: `thinking_deep`, whose recording holds every joint still for
+//! 15 s.
 
 use crate::clips::Clip;
 use std::sync::OnceLock;
 
 /// Each v1 name, and the body's clip cut from that recording.
-pub const NAMES: [(&str, &str); 20] = [
+pub const NAMES: [(&str, &str); 28] = [
     ("acknowledge", "acknowledge"),
     ("confused", "confused"),
     ("curious", "curious"),
@@ -52,6 +55,15 @@ pub const NAMES: [(&str, &str); 20] = [
     // The calm feeling's move (contract 0.86). The body's own shift at rest is cut from the same
     // recording under the same name; asked for, it is a move like the others ([`is_asked_idle`]).
     ("idle", "idle"),
+    // v1's eight dances, by its files' names. The five cut for the mood socket are `dance_…` there.
+    ("music_chill", "dance_chill"),
+    ("music_classical", "dance_classical"),
+    ("music_groove", "dance_groove"),
+    ("music_hiphop", "dance_hiphop"),
+    ("music_hype", "dance_hype"),
+    ("music_jazz", "dance_jazz"),
+    ("music_rock", "dance_rock"),
+    ("music_waltz", "dance_waltz"),
 ];
 
 /// The moves that, with no `level`, play as they did before v1's names came: the conversation's small
@@ -127,7 +139,7 @@ mod tests {
             assert_eq!(recorded.frames.first(), Some(&[0; 5]), "{v1}");
             assert_eq!(recorded.frames.last(), Some(&[0; 5]), "{v1}");
         }
-        assert!(played("happy", None).is_none() && played("music_rock", None).is_none());
+        assert!(played("happy", None).is_none() && played("dance_rock", None).is_none());
     }
 
     /// The names are v1's own files' (core-loop-m2's opening lists them so).
@@ -136,5 +148,40 @@ mod tests {
         for (v1, _) in NAMES {
             assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&v1), "{v1}");
         }
+    }
+
+    /// v1's eight dances are all here, and from the stand no frame of any, at any level, is a pose
+    /// where the CAD sweep has the head meet the lamp or the desk.
+    #[test]
+    fn the_eight_dances_stay_clear_of_the_lamp_and_the_desk() {
+        const SLOT: [usize; 5] = [2, 3, 4, 1, 0];
+        // The base, shoulder, elbow, head roll and head pitch a lamp stands at.
+        const STAND: [f32; 5] = [2_048.0, 2_650.0, 2_600.0, 2_044.0, 1_772.0];
+        let dances: Vec<&str> = NAMES
+            .iter()
+            .map(|(v1, _)| *v1)
+            .filter(|v1| v1.starts_with("music_"))
+            .collect();
+        assert_eq!(dances.len(), 8, "{dances:?}");
+        let mut met = Vec::new();
+        for name in dances {
+            for level in 1..=5 {
+                let clip = played(name, Some(level)).unwrap();
+                for (index, frame) in clip.frames.iter().enumerate() {
+                    let at =
+                        std::array::from_fn(|joint| STAND[joint] + f32::from(frame[SLOT[joint]]));
+                    let judged = crate::collide::judge(at);
+                    if judged != crate::collide::Sweep::Clear {
+                        met.push((name, level, index, judged));
+                    }
+                }
+            }
+        }
+        assert!(
+            met.is_empty(),
+            "{} frames: {:?}",
+            met.len(),
+            &met[..met.len().min(6)]
+        );
     }
 }
