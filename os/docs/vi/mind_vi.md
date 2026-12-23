@@ -194,7 +194,8 @@ mô hình của người đó, với đúng các trường mà giọng nói đã
 bắt đầu, nên khóa vừa đưa hay vừa gỡ có hiệu lực từ câu kế tiếp, không cần khởi động lại. Mô hình
 của đèn trả lời khi không có khóa, khi tệp không đọc được, và khi mô hình của người đó không cho từ
 đầu tiên nào: bị từ chối, không hoạt động, câu trả lời rỗng, hoặc không bắt đầu trả lời trong 4 s
-(`OWN_HEAD_WITHIN`). Câu trả lời đã bắt đầu thì không bao giờ hỏi lại. Nhật ký chỉ nêu tên dịch vụ
+(`OWN_HEAD_WITHIN`). Câu trả lời đã bắt đầu thì không bao giờ hỏi lại. Tình trạng của nó là phần
+`mind-model` trong sức khỏe của đèn, cảnh báo khi nó lỗi. Nhật ký chỉ nêu tên dịch vụ
 và lý do, không bao giờ có khóa, địa chỉ hay lời nói. Dòng suy nghĩ (`pai-thought`) vẫn dùng mô hình
 của đèn.
 

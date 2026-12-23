@@ -48,6 +48,7 @@ async fn the_persons_model_answers_from_the_line_after_its_key_is_given_until_it
     let own = standin(json!({"again": true, "say": "from the person"}));
     let model = OwnFirst::new(Some(folder.path().to_owned()), lamps(&ours));
     assert_eq!(said(&model).await, ("from the lamp".into(), Piece::Done));
+    assert_eq!(model.health(), None);
     give(folder.path(), &own);
     assert_eq!(said(&model).await, ("from the person".into(), Piece::Done));
     assert_eq!(own.asked()[0].body["model"], "the-persons");
@@ -117,6 +118,37 @@ async fn an_answer_begun_and_cut_is_not_said_again_by_the_lamps_own() {
     assert!(text.starts_with("this"), "{text}");
     assert!(matches!(end, Piece::Failed(_)), "{end:?}");
     assert!(ours.asked().is_empty());
+}
+
+/// The warning comes with a failure, says a refused key as one, and goes with the next answer or
+/// with the key. A lamp whose own link is down never blames the person's model.
+#[tokio::test]
+async fn the_lamps_health_says_when_the_persons_model_fails() {
+    let folder = tempfile::tempdir().unwrap();
+    let ours = standin(json!({"again": true, "say": "from the lamp"}));
+    let script = json!({"turns": [
+        {"status": 401}, {"status": 503}, {"say": "from the person"}
+    ]});
+    let own = Standin::start(serde_json::from_value(script).unwrap()).unwrap();
+    give(folder.path(), &own);
+    let model = OwnFirst::new(Some(folder.path().to_owned()), lamps(&ours));
+    assert_eq!(model.health(), Some(well()));
+    for words in [REFUSED_WORDS, DOWN_WORDS] {
+        said(&model).await;
+        let health = model.health().unwrap();
+        assert_eq!(
+            (health.level, health.message.as_str()),
+            (Level::Warn, words)
+        );
+    }
+    said(&model).await;
+    assert_eq!(model.health(), Some(well()));
+    drop(ours);
+    drop(own);
+    said(&model).await;
+    assert_eq!(model.health(), Some(well()), "both unreachable");
+    std::fs::remove_file(folder.path().join("openai_compatible.key")).unwrap();
+    assert_eq!(model.health(), None);
 }
 
 #[test]

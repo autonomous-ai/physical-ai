@@ -161,6 +161,9 @@ fn run(args: Args) -> Result<(), String> {
                 Err(why) => eprintln!("pai-mind: its model can't be reached: {why}"),
             }
         });
+        if args.own_keys.is_some() {
+            report_own_model(&asks, first.clone())?;
+        }
         runtime.spawn(warm_ahead(bus.clone(), first));
     }
     let listener = runtime
@@ -208,6 +211,38 @@ fn run(args: Args) -> Result<(), String> {
             },
         }
     })
+}
+
+/// Says how the person's own model is, once a second while they have one, for the lamp's health
+/// (`mind-model`): the app shows its warning. With none it says once that it stops, so its silence
+/// isn't taken for a fault.
+fn report_own_model(bus: &pai_bus::Bus, model: OwnFirst) -> Result<(), String> {
+    let mut out = bus
+        .publisher_declared(
+            pai_msgs::Diagnostic::TOPIC,
+            &pai_msgs::Diagnostic::declaration(),
+            pai_mind::own::HEALTH_PUBLISHER,
+        )
+        .map_err(|error| format!("diagnostics: {error}"))?;
+    std::thread::Builder::new()
+        .name("mind-model".into())
+        .spawn(move || {
+            let mut said = true;
+            loop {
+                let health = model.health();
+                if health.is_some() || said {
+                    said = health.is_some();
+                    let report = health
+                        .unwrap_or_else(|| pai_msgs::Diagnostic::stopping(pai_mind::own::HEALTH));
+                    if let Err(error) = out.publish_json(pai_bus::monotonic_us(), &report) {
+                        eprintln!("pai-mind: diagnostics: {error}");
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+        })
+        .map_err(|error| format!("mind-model thread: {error}"))?;
+    Ok(())
 }
 
 /// How often the world view is looked at for a talk beginning. A short line ("Hey Lamp, what time

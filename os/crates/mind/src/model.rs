@@ -328,6 +328,11 @@ impl ChatModel {
         self
     }
 
+    /// Whether `other` is this chat, one a clone of the other.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.route, &other.route)
+    }
+
     /// The answer's head waited for at most `within`, for a model another one stands behind.
     pub fn head_within(mut self, within: Duration) -> Self {
         self.head_within = within;

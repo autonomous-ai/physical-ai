@@ -7,6 +7,7 @@
 //! name and why it gave way.
 use crate::model::{Ask, ChatModel, Model, Piece, REPLY_TEMPERATURE, Route, read_private};
 use pai_msgs::own_model::{Model as Service, PRECEDENCE, fits_model, https_url};
+use pai_msgs::{Diagnostic, Level};
 use serde_json::{Map, Value, json};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -20,6 +21,14 @@ pub const OWN_HEAD_WITHIN: Duration = Duration::from_secs(4);
 /// The most an answer of Anthropic's takes, which its chat asks to be set: as the voice sets it.
 const ANTHROPIC_MAX_TOKENS: u32 = 4_096;
 const MOST_FILE_BYTES: u64 = 4_096;
+
+/// The person's model's part in the lamp's health, and its publisher's name (which takes no `-`).
+pub const HEALTH: &str = "mind-model";
+pub const HEALTH_PUBLISHER: &str = "mind_model";
+/// The warnings, for a person: as the voice's `voice-keys` gave them.
+pub const REFUSED_WORDS: &str = "your own model's key was refused, using the lamp's own";
+pub const DOWN_WORDS: &str = "your own model couldn't answer, using the lamp's own";
+pub const UNREAD_WORDS: &str = "your own model's settings couldn't be read, using the lamp's own";
 
 /// The person's model, read from the folder.
 #[derive(Debug)]
@@ -148,13 +157,25 @@ fn look(folder: &Path) -> Looked {
 /// The person's model as last read: the service's name for the journal, and its chat.
 type Theirs = Option<(&'static str, ChatModel)>;
 
+/// The folder as last read, and what the lamp's health says of it: none with no key.
+struct Kept {
+    looked: Looked,
+    theirs: Theirs,
+    health: Option<Diagnostic>,
+}
+
+/// Well, with the person's model answering.
+fn well() -> Diagnostic {
+    Diagnostic::ok(HEALTH).with("uses", "own")
+}
+
 /// The person's own model when they have one, else the lamp's.
 #[derive(Clone)]
 pub struct OwnFirst {
     /// None: only ever the lamp's.
     folder: Option<Arc<PathBuf>>,
     lamps: ChatModel,
-    kept: Arc<Mutex<Option<(Looked, Theirs)>>>,
+    kept: Arc<Mutex<Option<Kept>>>,
 }
 
 impl OwnFirst {
@@ -171,18 +192,19 @@ impl OwnFirst {
         let folder = self.folder.as_ref()?;
         let looked = look(folder);
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((before, theirs)) = &*kept
-            && *before == looked
+        if let Some(kept) = &*kept
+            && kept.looked == looked
         {
-            return theirs.clone();
+            return kept.theirs.clone();
         }
-        let had = kept.as_ref().is_some_and(|(_, theirs)| theirs.is_some());
+        let had = kept.as_ref().is_some_and(|kept| kept.theirs.is_some());
         let read = read(folder);
         // Changed while it was read: one key could go with another's address. The lamp's own takes
         // this one, and the next ask reads the folder again.
         if look(folder) != looked {
             return None;
         }
+        let mut health = None;
         let theirs = match read {
             Ok(None) => {
                 if had {
@@ -194,13 +216,18 @@ impl OwnFirst {
                 let id = own.service.id();
                 match ChatModel::new(own.route, &own.key) {
                     Ok(chat) => {
+                        health = Some(well());
                         eprintln!("pai-mind: the person's own model answers ({id})");
                         Some((id, chat.head_within(OWN_HEAD_WITHIN)))
                     }
-                    Err(_) => None,
+                    Err(_) => {
+                        health = Some(Diagnostic::new(Level::Warn, HEALTH, UNREAD_WORDS));
+                        None
+                    }
                 }
             }
             Err((service, error)) => {
+                health = Some(Diagnostic::new(Level::Warn, HEALTH, UNREAD_WORDS));
                 eprintln!(
                     "pai-mind: the person's own model can't be read ({}: {}): the lamp's own answers",
                     service.id(),
@@ -209,8 +236,29 @@ impl OwnFirst {
                 None
             }
         };
-        *kept = Some((looked, theirs.clone()));
+        *kept = Some(Kept {
+            looked,
+            theirs: theirs.clone(),
+            health,
+        });
         theirs
+    }
+
+    /// What the lamp's health says of the person's model now: none when they have none.
+    pub fn health(&self) -> Option<Diagnostic> {
+        self.theirs();
+        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.as_ref()?.health.clone()
+    }
+
+    /// `chat`'s last ask went so: kept for [`Self::health`], unless the key changed since.
+    fn went(&self, chat: &ChatModel, health: Diagnostic) {
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(kept) = &mut *kept
+            && kept.theirs.as_ref().is_some_and(|(_, now)| now.same(chat))
+        {
+            kept.health = Some(health);
+        }
     }
 
     /// The chat the next line is asked of, for its connection to be opened ahead.
@@ -226,7 +274,7 @@ impl Model for OwnFirst {
             return self.lamps.ask(ask);
         };
         let (tx, rx) = mpsc::channel(64);
-        let lamps = self.lamps.clone();
+        let first_asked = self.clone();
         tokio::spawn(async move {
             let mut answer = theirs.ask(ask.clone());
             // Nothing is handed on before its first word or call, so an answer that gives way
@@ -236,7 +284,10 @@ impl Model for OwnFirst {
                 () = tx.closed() => return,
             };
             let mut next = match first {
-                Some(piece @ (Piece::Text(_) | Piece::Calls(_))) => Some(piece),
+                Some(piece @ (Piece::Text(_) | Piece::Calls(_))) => {
+                    first_asked.went(&theirs, well());
+                    Some(piece)
+                }
                 ended => {
                     let why = match ended {
                         Some(Piece::Failed(why)) => why,
@@ -246,8 +297,18 @@ impl Model for OwnFirst {
                     eprintln!(
                         "pai-mind: the person's own model ({id}) gave no answer ({why}): the lamp's own answers this one"
                     );
-                    answer = lamps.ask(ask);
-                    answer.recv().await
+                    answer = first_asked.lamps.ask(ask);
+                    let first = answer.recv().await;
+                    // With no status, it may be the lamp's own link that is down: the person's
+                    // model is blamed only once the lamp's own has answered.
+                    let answered = matches!(first, Some(Piece::Text(_) | Piece::Calls(_)));
+                    if why.starts_with("status ") || answered {
+                        let refused = why == "status 401" || why == "status 403";
+                        let words = if refused { REFUSED_WORDS } else { DOWN_WORDS };
+                        let warning = Diagnostic::new(Level::Warn, HEALTH, words);
+                        first_asked.went(&theirs, warning.with("uses", "lamp"));
+                    }
+                    first
                 }
             };
             while let Some(piece) = next {
