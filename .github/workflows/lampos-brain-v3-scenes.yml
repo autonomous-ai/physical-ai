@@ -26,7 +26,8 @@ on:
       - 'os/tools/brain-v3-acceptance/**'
       - '.github/workflows/lampos-brain-v3-scenes.yml'
   push:
-    branches: ['first/brain-v3']
+    # `tests-9674/run-*`: several PRs joined on a branch and played with no PR of their own (PM 23:28).
+    branches: ['first/brain-v3', 'tests-9674/run-*']
     paths:
       - 'os/crates/thought/**'
       - 'os/crates/sim/**'
