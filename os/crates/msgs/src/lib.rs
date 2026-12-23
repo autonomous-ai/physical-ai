@@ -97,6 +97,8 @@ mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
+mod brain_act;
+pub use brain_act::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems

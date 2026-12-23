@@ -702,6 +702,7 @@ const VOICE_STATES: [&str; 4] = ["resting", "listening", "thinking", "speaking"]
 /// name never carries anything else into `left-out.json`.
 const BUS_TOPICS: &[&str] = &[
     "act/request",
+    "act/turns",
     "actions/coverage",
     "actions/done",
     "addon/ask",
