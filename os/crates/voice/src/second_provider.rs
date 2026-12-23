@@ -8667,6 +8667,14 @@ impl Engine {
                     return;
                 }
                 kept_round::answer_counted(&self.shared, request, heard_of_cut);
+                // The lines a make whose turn was cut reads, by their heard
+                // words (`make_skill_local::LinesSince`, 23 Dec, #10680,
+                // Lead): this one begun, its words not known yet; the first
+                // after a stop is a person's, words or not.
+                crate::make_skill_local::lines_since().begun(request);
+                if after_stop {
+                    crate::make_skill_local::lines_since().worded(request);
+                }
                 // The first line after a stop: what was stopped is never
                 // asked again, in its place or joined to it.
                 if after_stop {
@@ -8895,6 +8903,21 @@ impl Engine {
                 // Its link: the line before's, when it begins with that
                 // line's sound or words, else its own.
                 let folded = carried.is_some() || before.is_some();
+                // An earlier line folded into this one, for a make whose turn
+                // was cut (`make_skill_local::LinesSince`, #10680): words of
+                // its own put before this line's are heard as its own;
+                // a call said by name is a person's; sound sent again is
+                // heard as this line's (below).
+                if let Some((of, words)) = heard_before
+                    .as_ref()
+                    .filter(|_| carried.is_none() && name_words.is_none() && before.is_some())
+                {
+                    crate::make_skill_local::lines_since()
+                        .heard(*of, words.split_whitespace().count());
+                }
+                if let Some(call) = &calls_sound {
+                    crate::make_skill_local::lines_since().worded(call.request);
+                }
                 // Folded into the line before: that is its host (#7267).
                 if folded
                     && let Some((host, _, _)) = before_link
@@ -8923,6 +8946,8 @@ impl Engine {
                     if let Ok(mut hosted) = self.shared.hosted.lock() {
                         *hosted = Some((request, of));
                     }
+                    crate::make_skill_local::lines_since()
+                        .heard(of, words.split_whitespace().count());
                     self.chain_heard(request, (of, words, before_began), before_link);
                     kept_round::answer_goes_on(&self.shared, of, request);
                 }
@@ -8984,6 +9009,14 @@ impl Engine {
                             .name_sounded
                             .as_ref()
                             .is_some_and(|heard| heard(kept.said_from));
+                        // Its sound not sent again, the name in it was said
+                        // to the lamp: a person's (#10680).
+                        if name_words.is_some() || (name_heard && wordless) {
+                            crate::make_skill_local::lines_since().worded(kept.request);
+                        } else {
+                            crate::make_skill_local::lines_since()
+                                .goes_on_in_a_newer_line(kept.request);
+                        }
                         if let Some(words) = &name_words {
                             eprintln!(
                                 "pai-voice second: request {request} goes on from request {}: its {} words, the lamp's name alone, begin it; its sound is not sent again",
@@ -9138,6 +9171,8 @@ impl Engine {
                     Err(mpsc::error::TrySendError::Closed(_)) => turn.audio = None,
                     Err(mpsc::error::TrySendError::Full(_)) => {
                         self.turn = None;
+                        // Given up unheard: a person's (#10680).
+                        crate::make_skill_local::lines_since().worded(request);
                         self.urgent.push_back(ProviderOutput::TurnFailed {
                             request,
                             stage: FailedStage::InputOpen,
@@ -9417,6 +9452,8 @@ impl Engine {
                 moment,
                 ..
             } => {
+                // A written line is a person's for a cut make (#10680).
+                crate::make_skill_local::lines_since().worded(request);
                 // A look turn sent on for a cut answer takes what that turn
                 // parked, only as that look's own turn and while it is
                 // fresh, and when its answer was first cut
@@ -11247,6 +11284,8 @@ async fn spoken(
             shared
                 .stages(request, &Times::new(begun, shared.measure_stages))
                 .await;
+            // Its words never heard: taken as a person's (#10680).
+            crate::make_skill_local::lines_since().worded(request);
             return shared.fail(request, FailedStage::InputOpen, &error).await;
         }
     };
@@ -11365,6 +11404,8 @@ async fn spoken(
                     }
                     if let Err(error) = listener.send(&samples) {
                         shared.stages(request, &Times::new(begun, shared.measure_stages)).await;
+                        // Its words never heard: taken as a person's (#10680).
+                        crate::make_skill_local::lines_since().worded(request);
                         return shared.fail(request, FailedStage::InputOpen, &error).await;
                     }
                 }
@@ -11494,6 +11535,17 @@ async fn spoken(
                 (Err(_), _) => "its speech to text failed".to_owned(),
             }
         );
+        // Its own words, however many, for a make whose turn was cut, words
+        // on the way thrown away among them, as at the settled point below;
+        // its speech to text failed, unknown, a person's (#10680).
+        let thrown_away = line_words.is_some() || interim.is_some();
+        match &finished {
+            Ok(words) => crate::make_skill_local::lines_since().heard(
+                request,
+                words.split_whitespace().count() + usize::from(thrown_away),
+            ),
+            Err(_) => crate::make_skill_local::lines_since().worded(request),
+        }
         // The call's verdict by its words (`PAI_CALL_WORDS_OVER_WAIT`,
         // #8073), as its own line's would be: words past the name are no
         // call for the line they go to.
@@ -11522,6 +11574,8 @@ async fn spoken(
         }
         Err(error) => {
             eprintln!("pai-voice second: request {request} speech to text failed: {error}");
+            // Its words unknown: taken as a person's (#10680).
+            crate::make_skill_local::lines_since().worded(request);
             crate::turn_ledger::failed_by(
                 request,
                 pai_msgs::doctor::CallKind::Stt,
@@ -11644,6 +11698,16 @@ async fn spoken(
     } else {
         text
     };
+    // Its words settled: a stop or a yes on the way, or a called line's
+    // words, count as its own, and so do words on the way thrown away (the
+    // Lead's ruling, 23 Dec: never speak over a person). That count alone
+    // tells a make cut by it whether to say its line
+    // (`make_skill_local::LinesSince`, #10680).
+    let thrown_away = line_words.is_some() || interim.is_some();
+    crate::make_skill_local::lines_since().heard(
+        request,
+        text.split_whitespace().count() + usize::from(thrown_away),
+    );
     // What the agent is asked: the line's own words as settled here, its
     // words on the way among them when its final words came back empty (a
     // stop, a read-back's yes, a called line). Taken before they were, a
