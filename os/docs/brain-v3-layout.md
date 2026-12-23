@@ -46,7 +46,7 @@ The next free number is 0.59. A change that only admits a new caller or writer c
 | `body/gaze_command` | unchanged: the aim keeps flowing from `pai-attention`. Only the start of a turn to someone goes through `act/request`, at rank 2 (Peter-actor, 09:41) | H |
 | `gate/hold` | gains `stop` (0.57): `pai-gate` says it on a fresh `call/verdict` from `pai-call` alone with `kind: "stop"`, so a stop reaches the motors without waiting on `pai-act`. `pai-body` cuts the gesture under way and every `body/move` claim, and the head eases where it is. Breathing and the gaze go on (Builder 4, 09:46) | G |
 
-**The rank** (PM 10:05 item 2, on Peter-actor's 09:41): 1 stop and safety, 2 a person's own app or computer (the phone app, an SDK app, a paired computer), 3 turning to you, 4 speaking, 5 the brain's moves and a running skill, 6 breathing. `pai-act` learns that a computer holds the head from `pai-body`'s report of the lease. **No writer check in #12543, #12544 or #12545 may drop a people's-app writer.**
+**The rank** (PM 10:05 item 2 and 10:23, on Peter-actor's 09:41): 1 stop and safety, 2 the SDK, a developer's program (the phone app's few controls sit here too, a nice-to-have), 3 turning to you, 4 speaking, 5 the brain's moves and a running skill, 6 breathing. `pai-act` learns that a computer holds the head from `pai-body`'s report of the lease. **No writer check in #12543, #12544 or #12545 may drop a people's-app writer.**
 
 ## Topics and programs that go
 
