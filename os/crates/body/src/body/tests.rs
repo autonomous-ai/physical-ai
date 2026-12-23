@@ -28813,3 +28813,91 @@ fn a_persons_stop_ends_what_plays_whoever_asked_it() {
         }
     }
 }
+
+/// Stood at the product's reach (`--reach 220,80,1,250`) on lamp-06c1's
+/// stand (head pitch 1,772, its floor 1,670 just 102 counts up), the mood's
+/// own lift took the room: listening at 1,684 and thinking at the floor, so
+/// every `perk_up` and `look_up` was cut to nothing (Builder 4 on #12464,
+/// c7995803831; the PM's 21:18). The head's posture now leaves
+/// `MOVE_HEADROOM` free, and each move plays all its way in every mood.
+#[test]
+fn a_stood_head_keeps_room_for_a_move_up_whatever_its_mood() {
+    let product = Limits::folded_with(Tuning {
+        reach: [220, 80, 1, 250],
+        speed: 800,
+        servo_speed: 1_000,
+        servo_acceleration: 150,
+    })
+    .unwrap();
+    let perk_up = crate::curious::played("perk_up", 1).unwrap();
+    let look_up = crate::clips::LOOKS
+        .iter()
+        .find(|clip| clip.name == "look_up")
+        .unwrap();
+    for mood in [
+        Mood::Resting,
+        Mood::Speaking,
+        Mood::Listening,
+        Mood::Thinking,
+    ] {
+        for (clip, most) in [(perk_up, 90), (look_up, 40)] {
+            let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            let time = clock.time.clone();
+            let seen_at = clock.time.clone();
+            let mut once = Some(clip);
+            let mut seen: Vec<(Duration, u16, bool, bool)> = Vec::new();
+            let stand = Standing::new(
+                [2_050, 2_047],
+                [1_772, 2_057, 2_034, 2_657, 2_602],
+                100,
+                4,
+                60,
+                [950, 950],
+            )
+            .unwrap();
+            run_alive(
+                &mut lamp,
+                &mut clock,
+                product,
+                Some([1_772, 2_057, 2_034]),
+                Some(stand),
+                None,
+                move || Some((mood, 60)),
+                move || Asked {
+                    gesture: (time.get() >= Duration::from_secs(14))
+                        .then(|| once.take())
+                        .flatten(),
+                    ..Asked::default()
+                },
+                |glimpse| {
+                    seen.push((
+                        seen_at.get(),
+                        glimpse.goals[0],
+                        glimpse.gesture == Some(clip.name),
+                        glimpse.gesture_short,
+                    ))
+                },
+            );
+            let posture = seen
+                .iter()
+                .rfind(|step| step.0 < Duration::from_secs(14))
+                .unwrap()
+                .1;
+            let highest = seen
+                .iter()
+                .filter(|step| step.2)
+                .map(|step| step.1)
+                .min()
+                .unwrap();
+            let what = format!(
+                "{mood:?} {}: posture {posture}, highest {highest}",
+                clip.name
+            );
+            assert!(!seen.iter().any(|step| step.3), "short: {what}");
+            assert!(posture - highest >= most - 2, "{what}");
+            assert!(highest >= 1_670, "under the floor: {what}");
+        }
+    }
+}

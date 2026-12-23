@@ -861,6 +861,12 @@ fn outside_own_ranges(
     })
 }
 
+/// Counts of head pitch the head's own posture leaves free under its upward
+/// bound, for a move laid over it: a `perk_up`'s 90 at level 1
+/// (`crate::curious`), the largest lift of the moves every body plays by name
+/// at that level.
+pub(crate) const MOVE_HEADROOM: f32 = 90.0;
+
 /// The head's floor for a lamp that stands with its pitch at `pitch`, under
 /// `Limits::pitch_floor`, which was tuned for lamp-4ace's head (lamp body
 /// v2's stands, lamp-f76a, 14 Dec 2026): its reach up from that pose,
@@ -10990,6 +10996,21 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 None => {
                     commanded[index] += carried[index];
                     let unbounded = home_now[index] + kept[index] + offset;
+                    // The head's own posture (the mood's lift, the look, Expression) keeps
+                    // `MOVE_HEADROOM` under its upward bound for a move laid over it, never
+                    // pushing the head below its home: at the product's reach a listening lift
+                    // took all the room a stood lamp has up to its floor, and every `perk_up` and
+                    // `look_up` was cut to nothing (Builder 4 on #12464, c7995803831; the PM's 21:18).
+                    // Only stood, where the floor bounds it (folded, the pitch window does). A
+                    // holder's look keeps its whole reach.
+                    let low_bound = if index == 0 && aimed.is_none() && head_share(stand) > 0.0 {
+                        (low_bound + MOVE_HEADROOM)
+                            .min(home_now[0])
+                            .max(low_bound)
+                            .min(high_bound)
+                    } else {
+                        low_bound
+                    };
                     let wanted = unbounded.clamp(low_bound, high_bound);
                     // At its bound the wander moves nothing: the joint
                     // rests as before (a head roll of one count's reach).
