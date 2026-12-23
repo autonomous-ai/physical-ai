@@ -117,9 +117,12 @@ jobs:
       - name: "a Hey Lamp line, heard by the talker and the stream"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-hey --root "$HOME/.lampsim" --no-build
-      - name: "a cancel drops the half answer"
+      - name: "a new moment during a step waits for the next one"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-cancel --root "$HOME/.lampsim" --no-build
+      - name: "a busy office: a line every 2 s, and every step still ends on the rhythm"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-busy --root "$HOME/.lampsim" --no-build
       - name: "a summary, swapped in, and the steps after it"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-summary --root "$HOME/.lampsim" --no-build

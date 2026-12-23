@@ -518,20 +518,46 @@ def thought_test():
     expect("thought-hey: a stream that never hears the line fails",
            r.run("thought-hey", "--thought-asked", "{dir}/thought.jsonl"), 1, "FAIL stream-heard")
 
+    def waited(second_s=13.5, line=True, slow_steps=1, opening=True):
+        """The arrival asked at 5 s, its slow record stepped at 13.2 s; the next ask at `second_s`, with the line or not."""
+        r = Recording().world(1.0)
+        for k in range(slow_steps):
+            r.add(13.2 + k, "thought/step", {"id": f"s{k + 1}", "at_us": int((13.2 + k) * S), "cause": "change",
+                                             "answers": {**ANSWERS, "awareness": "slow record"}, "actions": []})
+        step(r, second_s + 0.3, "s9", cause="clock")
+        asks = ([ask(0.5, "say ok."), ask(2.0, "a moment, the room empty")] if opening else []) + [
+            ask(5.0, "a new moment: arrived"), ask(second_s, "heard: i'm back." if line else "a moment")]
+        r.files = {"thought.jsonl": stream_asked(asks)}
+        return r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-cancel: the slow step ends and the line waits for the next, passes", waited(), 0, "PASS line-waited")
+    expect("thought-cancel: the start's chat and the empty room's step before the arrival aren't counted", waited(), 0,
+           "PASS not-cut")
+    expect("thought-cancel: the next ask inside the slow answer is a cut, and fails", waited(second_s=6.0, slow_steps=0), 1,
+           "FAIL not-cut")
+    expect("thought-cancel: the slow record never stepped fails", waited(slow_steps=0), 1, "FAIL slow-step-ended")
+    expect("thought-cancel: the next moment without the line fails", waited(line=False), 1, "FAIL line-waited")
     r = Recording().world(1.0)
     step(r, 9.5, "s2")
-    r.files = {"thought.jsonl": stream_asked([ask(5.0, "arrived"), ask(7.0, "he says")])}
-    expect("thought-cancel: passes", r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"), 0,
-           "PASS half-answer-dropped")
-    r.add(13.0, "thought/step", {"id": "s3", "at_us": 13 * S, "cause": "change", "answers": {**ANSWERS, "awareness": "cut record"},
-                                 "actions": []})
-    expect("thought-cancel: the cut answer stepped on after a good step fails",
-           r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"), 1, "FAIL half-answer-dropped")
-    r = Recording().world(1.0)
-    step(r, 9.5, "s2")
-    r.files = {"thought.jsonl": stream_asked([{"body": {}}, {"body": {}}])}
+    r.files = {"thought.jsonl": stream_asked([{"body": {"messages": [{"role": "user", "content": "arrived"}]}},
+                                              {"body": {"messages": [{"role": "user", "content": "back"}]}}])}
     expect("thought-cancel: asks with no times fail, not pass", r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"),
            1, "FAIL asks-timed")
+
+    def busy(every_s=6.0, lines=20, answered=True):
+        """Someone arrives at 5 s; a line every 2 s from 10 s; a step on arrival and then every `every_s`."""
+        r = Recording().world(1.0)
+        for k in range(lines):
+            r.add(10 + 2 * k, "hearing/line", {"line": f"l{k}", "final": True, "called": None, "start_us": int((9 + 2 * k) * S)})
+        times = [5.2] + [5.2 + every_s * (i + 1) for i in range(int(45 / every_s))]
+        asks = [ask(0.5, "say ok."), ask(5.0, "a new moment: arrived")] + [ask(t - 1.0, "a moment") for t in times[1:]]
+        for i, t in enumerate(times if answered else times[:2]):
+            step(r, t, f"s{i}", cause="clock")
+        r.files = {"thought.jsonl": stream_asked(asks)}
+        return r.run("thought-busy", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-busy: steps every 6 s through the talk, each ended, passes", busy(), 0, "PASS on-the-rhythm")
+    expect("thought-busy: a step on every line fails", busy(every_s=2.0), 1, "FAIL on-the-rhythm")
+    expect("thought-busy: asks that never end in a step fail", busy(answered=False), 1, "FAIL steps-end")
+    expect("thought-busy: a quiet room doesn't make the case", busy(lines=3), 1, "FAIL lines-heard")
 
     r = Recording().world(1.0)
     step(r, 2.0, "s1", cause="clock")
