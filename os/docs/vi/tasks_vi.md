@@ -46,7 +46,12 @@ cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` v�
 nhận thêm `cause` và `claim` không bắt buộc (hợp đồng 0.6); hai trường này
 không đổi việc; một `claim` sai dạng bị từ chối `bad_request`. pai-mind và pai-thought (luồng suy nghĩ, ghi task của một bước vào các lệnh này thay cho pai-choice) được gọi `tasks/status`, `tasks/prepare` và
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
-Lời đồng ý trước một confirm do bên gọi giữ.
+Voice và mind tự giữ lời đồng ý trước một confirm. Với pai-thought (bước
+theo mọi thứ nó nghe và thấy), pai-tasks tự kiểm: confirm của nó bị từ chối,
+`dropped` kèm mã, trừ khi task do pai-thought chuẩn bị ở đây (`not_offered`),
+`cause` của nó nêu một câu nói (`no_yes`) khác câu đã chuẩn bị (`same_line`),
+câu đó được `call/verdict` gọi là nói với đèn sau lời đề nghị (`not_called`),
+và đến trong `CONFIRM_MS` (`lapsed`). Một lời đồng ý chỉ chạy một lời đề nghị một lần.
 Yêu cầu bị từ chối là `dropped` kèm mã lý do.
 Yêu cầu được nhận là `did`, `cut` hoặc `failed` tùy việc kết thúc ra sao.
 Câu trả lời `uncertain` hoặc `storage` cho bước xác nhận là `failed` kèm

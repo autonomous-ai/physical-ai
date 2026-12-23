@@ -14,6 +14,9 @@ use pai_bus::{
 use pai_msgs::{Actor, RobotOutcome, Went};
 use std::collections::VecDeque;
 
+#[path = "bus_yes.rs"]
+mod yes;
+
 // The agent grant route in pai-control uses only these public reads.
 // Its gated prepare, confirm and private result reads stay on its app path.
 const CONTROL: &str = "pai-control.service";
@@ -26,7 +29,7 @@ const VOICE: &str = "pai-voice.service";
 const MIND: &str = "pai-mind.service";
 /// Brain v3's stream (the PM's 09:16 on #12464): `pai-thought` writes a step's task to
 /// pai-tasks' own asks, in `pai-choice`'s place, so it is a caller of the mind's ops, on the
-/// same route and no more. The yes before a confirm is the stream's to hold, as the mind's is.
+/// same route and no more. Its confirm is checked here for a person's yes (`yes`).
 const THOUGHT: &str = "pai-thought.service";
 const MIND_OPS: &[&str] = &["status", "prepare", "confirm"];
 const SKILLS: &str = skill_task::CALLER_UNIT;
@@ -154,6 +157,8 @@ pub(super) struct Bridge {
     outcomes: Option<Publisher>,
     /// Each accepted goal's ask, by key.
     asks: BTreeMap<String, RunAsk>,
+    /// The stream's offers and the lines called for the lamp, for its confirms' yes.
+    yeses: yes::Yeses,
 }
 
 /// One `tasks/run` ask's end on `robot/outcome`, with the confirm's cause when
@@ -302,6 +307,7 @@ impl Bridge {
             answers: VecDeque::new(),
             outcomes,
             asks: BTreeMap::new(),
+            yeses: yes::Yeses::bind(bus),
         })
     }
 
@@ -309,6 +315,14 @@ impl Bridge {
         for i in (0..self.calls.len()).rev() {
             if let Some(result) = self.calls[i].2.take() {
                 let (index, req, _) = self.calls.swap_remove(i);
+                // An offer the stream prepared: its confirm needs a yes after it (`yes`).
+                if self.services[index].op == "prepare"
+                    && req.caller.unit.as_deref() == Some(THOUGHT)
+                    && let Ok(Some(id)) = result.as_ref().map(|answer| answer["id"].as_u64())
+                {
+                    let cause = req.body["cause"].as_str().map(str::to_owned);
+                    self.yeses.prepared(id, cause, Instant::now());
+                }
                 let _ = self.services[index].server.reply(req, result);
             }
         }
@@ -419,6 +433,10 @@ impl Bridge {
                 Request::Confirm { id, cause, .. } => (*id, cause.clone()),
                 _ => return Err("bad_request"),
             };
+            // The stream's confirm starts work only on a person's yes, checked here.
+            if goal.caller.unit.as_deref() == Some(THOUGHT) {
+                self.yeses.confirm(id, cause.as_deref(), Instant::now())?;
+            }
             if self.confirmations.len() >= REQUEST_QUEUE
                 || self.confirmations.iter().any(|c| c.id == id)
                 || self
@@ -490,6 +508,7 @@ impl Bridge {
     }
 
     pub(super) fn tick(&mut self, owner: &SyncSender<Work>, current: &Mutex<Report>) {
+        self.yeses.read();
         self.services(owner);
         if let Ok(Some(goal)) = self.run.recv_goal(Duration::ZERO) {
             let _ = self.goal(owner, goal);

@@ -56,8 +56,14 @@ optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
 pai-mind and pai-thought (the stream, which writes a step's task to these
 asks in pai-choice's place) may ask `tasks/status`, `tasks/prepare` and
-`tasks/run` beside Voice, on Voice's route; not `tasks/cancel`. The yes
-before a confirm is the caller's to hold. A refused goal is `dropped` with its code. A taken one is `did`,
+`tasks/run` beside Voice, on Voice's route; not `tasks/cancel`. The voice
+and the mind hold the yes before a confirm. For pai-thought, which steps on
+everything it hears and sees, pai-tasks checks it itself: its confirm is
+refused, `dropped` with the code, unless the task is one pai-thought
+prepared here (`not_offered`), its `cause` names a line (`no_yes`) other than
+the one it was prepared on (`same_line`), that line was called for the lamp
+on `call/verdict` after the offer (`not_called`), and it came within
+`CONFIRM_MS` of it (`lapsed`). One yes starts an offer once. A refused goal is `dropped` with its code. A taken one is `did`,
 `cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
 the confirm is `failed` with `uncertain`, since the work may run, and so
 is a goal that could not be taken after the confirm was committed.
