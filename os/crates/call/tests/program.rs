@@ -64,7 +64,7 @@ fn said(facing: bool) -> (CallVerdict, Duration) {
         turn("speaking", start_us);
         let face = json!({"faces": [{
             "id": "f1", "xmin": 0.4, "ymin": 0.3, "xmax": 0.5, "ymax": 0.45, "confidence": 1.0,
-            "facing": facing, "speaking": {"state": "yes", "score": 0.1, "from": "mesh"},
+            "facing": facing, "speaking": {"state": "yes", "score": 0.1, "from": "heard"},
         }]});
         eyes.publish_json(monotonic_us(), &face).unwrap();
         sleep(Duration::from_millis(100));
