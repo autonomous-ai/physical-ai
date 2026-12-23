@@ -156,13 +156,16 @@ gave it. The first words are ready inside it less 150 ms, and the voice takes th
 call as the words, the model may write a move's or a light's name in angle brackets just before the
 phrase it goes with: `<nod> Yeah, I saw that.` It is offered the named moves (`BodyMoveRequest::NAMED`)
 and four lights (`warm`, `dim`, `lift`, `settle`). `marks.rs` takes each mark out as the text streams,
-so the words that are said, kept and shown never have one; a name it doesn't know is dropped. Each
+so the words that are said, kept and shown never have one; a name it doesn't know is dropped. So is a
+stage direction written as a script writes it (`*tilts head*`, `[light warms]`, `<leans in>`) and
+a thought in `<think>`, told by how it is written, never by its words; starred words inside a sentence, and a title,
+only lose their stars (`I *love* that`). Each
 becomes an `act/request` to `pai-act` (`from: talk`) sent before its words, with `when` naming the
 phrase, and the voice gets where the phrase begins (`marks` on `mind/words`, at most 32). The move
 goes as the voice begins that phrase (`voice/phrase`), and a cut drops those still waiting. With no
 words at all, or on the chat door, whose caller says no phrase begun, it goes at once. In a moment or a
-talk it goes as soon as the voice takes the words: `voice/say` takes no marks yet, and none goes for
-words the voice refused. The acts are in the decision. A
+talk the marks go with the words on `voice/say`, and the moves are asked with their phrases once the
+voice has taken the words, so none goes for words the voice refused. The acts are in the decision. A
 move a person asks for is still the function `move`, whose outcome the model hears.
 
 **The stream's talk** (contract 0.33, the Dec 22 build: the talker words every line, so the lamp has one voice). A `mind/moment` ask with a `talk` (`{id, what, answers}`, from `pai-choice` carrying out a step's `talk` action) has no impulses. `what` is what to say ("greet him"), never the words. Its `args` (0.97) are how the stream felt and the moves and light it had in mind: the model is told them as marks it may use, move or drop. For the lamp's own remark it may also write only `<quiet>`: nothing is said (`quiet: unsaid`) and the talk is answered taken, so it isn't asked again. The mind words it in one call with no tools, in the lamp's character, with the world view, the time, what memory recalls for `what`, and the stream's awareness. It says it through `voice/say` as a moment's words are said, begun inside the deadline or never, and answers `{taken: [talk.id], said}`. A `talk.id` is said once, as an impulse is, and a `talk` whose `answers` names a line the mind heard by `mind/hear` is answered taken with nothing said (`quiet: already_said`): that line had its answer there, and one line gets one answer. With `answers` it answers that person's line: `pai-choice` asks it only when `pai-call` said the line was for the lamp, the mind reads the line's words from the last 16 lines it heard by `mind/hear` (by id; one it never heard gets the instruction alone), and the decision is `cause: line` with the line's id. Without, it is the lamp's own line: `cause: moment`, named by `talk.id`.

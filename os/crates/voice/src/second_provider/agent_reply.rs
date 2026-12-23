@@ -718,7 +718,7 @@ mod tests {
     #[tokio::test]
     async fn a_marked_answers_phrases_are_placed_in_the_sound_it_was_said_with() {
         let mark = |id: &str, at| {
-            let mark = pai_msgs::WordsMark { id: id.into(), at };
+            let mark = pai_msgs::WordMark { id: id.into(), at };
             Ok(ChatEvent::Mark("line-7".into(), mark))
         };
         let events = [

@@ -75,6 +75,7 @@ struct Stage {
     /// Each say's cause, in the order asked.
     said_causes: Mutex<Vec<String>>,
     said_answers: Mutex<Vec<bool>>,
+    said_marks: Mutex<Vec<Vec<pai_msgs::WordMark>>>,
     /// Each move or light asked of `pai-act`.
     requests: Mutex<Vec<pai_msgs::ActRequest>>,
     /// The voice refuses, with this code.
@@ -161,6 +162,7 @@ impl acts::Actors for Stage {
         call_id: &str,
         cause: &str,
         text: &str,
+        marks: &[pai_msgs::WordMark],
         answers: bool,
         within: Duration,
     ) -> Result<String, String> {
@@ -178,6 +180,7 @@ impl acts::Actors for Stage {
             .unwrap()
             .push((call_id.to_owned(), text.to_owned()));
         self.said_causes.lock().unwrap().push(cause.to_owned());
+        self.said_marks.lock().unwrap().push(marks.to_vec());
         self.said_answers.lock().unwrap().push(answers);
         Ok(format!("goal-{call_id}"))
     }
@@ -2141,7 +2144,7 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
     hear(&mind, line("l-62", "hi")).await;
     let asked = model.asked();
     assert!(
-        !asked[0].system.contains("they said"),
+        !asked[0].system.contains("they said: "),
         "{}",
         asked[0].system
     );
@@ -2154,7 +2157,7 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
     );
     assert!(!asked[1].system.contains("a big one"));
     assert!(
-        !asked[2].system.contains("they said"),
+        !asked[2].system.contains("they said: "),
         "{}",
         asked[2].system
     );
@@ -3678,9 +3681,11 @@ async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model(
         assert_eq!(got.said, taken, "{doing:?}");
         if taken {
             let asked = &model.asked()[0];
+            // The moments it is taught by say "doing" too.
+            let system = asked.system.replace(&marks::note(), "");
             for word in ["on_a_call", "working", "doing"] {
                 assert!(
-                    !asked.system.contains(word) && !asked.words.contains(word),
+                    !system.contains(word) && !asked.words.contains(word),
                     "{word} in the prompt"
                 );
             }
@@ -5517,6 +5522,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
             "d-1.ab-1-s1",
             "d-1.ab-1",
             "Nice to see you.",
+            &[word_mark("m1", 3)],
             true,
             Duration::from_secs(3),
         )
@@ -5545,8 +5551,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         (Some(acts::SAY_SKILL), Some(true))
     );
     assert_eq!(body["answers"], true);
-    // The voice refuses a say with a field it doesn't know, and it knows no `marks` yet.
-    assert!(body.get("marks").is_none(), "{body}");
+    assert_eq!(body["marks"], json!([{"id": "m1", "at": 3}]));
     // An answer has longer to find a pause than the lamp's own words, within its claim.
     let start_before = body["start_before_us"].as_u64().unwrap();
     assert!(start_before > now + acts::SAY_START_WITHIN_US && start_before <= until);
@@ -6573,8 +6578,8 @@ fn asked_of_act(stage: &Stage) -> Vec<(String, Option<(String, String)>)> {
     requests.iter().map(told).collect()
 }
 
-fn word_mark(id: &str, at: u32) -> pai_msgs::WordsMark {
-    pai_msgs::WordsMark { id: id.into(), at }
+fn word_mark(id: &str, at: u32) -> pai_msgs::WordMark {
+    pai_msgs::WordMark { id: id.into(), at }
 }
 
 fn at_phrase(of: &str, mark: &str) -> Option<(String, String)> {
@@ -6692,15 +6697,50 @@ async fn the_streams_package_reaches_the_talker_and_what_it_keeps_goes_with_the_
     assert_eq!(
         *stage.said.lock().unwrap(),
         [
-            (s1, "What's in the box?".to_owned()),
-            (s2, "Can I see?".to_owned())
+            (s1.clone(), "What's in the box?".to_owned()),
+            (s2.clone(), "Can I see?".to_owned())
         ]
     );
     assert_eq!(
         asked_of_act(&stage),
-        [("curious".to_owned(), None), ("warm".to_owned(), None),]
+        [
+            ("curious".to_owned(), at_phrase(&s1, "m1")),
+            ("warm".to_owned(), at_phrase(&s2, "m1")),
+        ]
     );
     assert_eq!(decision.acts.len(), 2);
+}
+
+/// The PM's 00:20 on #12464, 24 Dec: "Tilts. Light. Body." was said out loud before the words.
+#[tokio::test]
+async fn a_stage_direction_is_said_in_no_line() {
+    let written: &[&str] = &[
+        "*Tilts.* *Li",
+        "ght.* [body: lean] Is that ",
+        "coffee? *looks. down*",
+    ];
+    let model = Scripted::new(vec![Turn::says(written), Turn::says(written)]);
+    let stage = Arc::new(Stage::default());
+    let mind = bare(&model, &stage);
+    let asked: pai_msgs::MindTalk =
+        serde_json::from_value(json!({"id": "s-7-1", "what": "ask about the mug"})).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(3);
+    mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+    let said: Vec<String> = stage
+        .said
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|s| s.1.clone())
+        .collect();
+    assert_eq!(said, ["Is that coffee?"]);
+    let (tx, mut rx) = mpsc::channel(16);
+    mind.hear(line("l-9", "hey"), tx).await;
+    let mut words = String::new();
+    while let Some(piece) = rx.recv().await {
+        words.push_str(&piece);
+    }
+    assert_eq!(words.trim(), "Is that coffee?");
 }
 
 /// A remark better left unsaid: nothing is said, it is answered taken so it isn't asked again, and
