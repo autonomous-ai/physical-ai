@@ -756,9 +756,37 @@ def first_minute_test():
     expect("thought-talk: not spoken fails", r.without("voice/state").run("thought-talk"), 1, "FAIL talk-spoken")
 
 
+def thought_laugh_scene(laughs=(15.0,), heard=True, step_s=0.5, asked=("laughed", '"heard":{"laughed_ms_ago":500}')):
+    """He is in view; a laugh at 15 s (`world/events`), kept in `world/state`; the stream steps on it and is asked."""
+    r = Recording().world(5.0)
+    for at in laughs:
+        r.add(at, "world/events", {"kind": "laughed", "at_us": int(at * S)})
+    if heard:
+        r.add(laughs[0] + 0.1, "world/state", {"people": [{"track": 1}], "heard": {"laughed_ms_ago": 100}})
+    step(r, laughs[0] + step_s, "s1")
+    r.files = {"thought.jsonl": stream_asked([ask(5.0, "arrived")] + [ask(laughs[0] + 0.2, a) for a in asked])}
+    return r
+
+
+def thought_laugh_test():
+    run = lambda r: r.run("thought-laugh", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-laugh: passes", run(thought_laugh_scene()), 0, "PASS picture-heard")
+    expect("thought-laugh: told twice for one laugh fails", run(thought_laugh_scene(laughs=(15.0, 16.0))), 1,
+           "FAIL laughed-once")
+    expect("thought-laugh: no laugh at all fails", run(thought_laugh_scene().without("world/events")), 1,
+           "FAIL laughed-once")
+    expect("thought-laugh: not kept in world/state fails", run(thought_laugh_scene(heard=False)), 1, "FAIL heard-kept")
+    expect("thought-laugh: a late step fails", run(thought_laugh_scene(step_s=4.0)), 1, "FAIL step-on-laugh")
+    expect("thought-laugh: a stream never told fails", run(thought_laugh_scene(asked=("a moment",))), 1,
+           "FAIL stream-told-laugh")
+    expect("thought-laugh: a picture without heard fails", run(thought_laugh_scene(asked=("laughed",))), 1,
+           "FAIL picture-heard")
+
+
 def main():
     by_time_test()
     thought_test()
+    thought_laugh_test()
     first_minute_test()
     speed_test()
     step_test()
