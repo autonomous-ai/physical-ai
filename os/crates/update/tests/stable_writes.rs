@@ -396,9 +396,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // value changes, so an update or a rollback runs every skill as before.
         // #12537 (Brain v3): night-sleep's SKILL.md says `pai-thought` holds the
         // lamp's sleep now. Text only: no key or value changes.
+        // #12713 (Brain v3): pose has no "okay" of its own: its say step and
+        // `speak = true` are gone, so the stand is asked at once.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "d11b8010e1d089aaf53a62457f4496672708044c487ba39013d0ca56d8a624c7",
+            "fd05987f670e203186187a006a27902b4fd948eae77b0d9cb1c43b20b0577dd1",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
