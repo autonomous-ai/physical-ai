@@ -2333,6 +2333,49 @@ fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
     assert_eq!(told(&mut run).len(), 1);
 }
 
+/// `pai-body` and `pai-air` stamp by the time since they started, the ears by
+/// the machine's clock: a gesture, a hand and the air count from when they come.
+#[test]
+fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
+    let mut run = Replay::new();
+    let came = |run: &mut Replay, input: Input, source: &str, now_us: u64, value: Value| {
+        let message = message(input, source, 5 * S, value);
+        let clock = Clock {
+            boot: None,
+            now_us,
+            now_unix_ms: 1_900_000_000_000,
+        };
+        feed(&mut run.world, input, &message, clock, &mut run.counts);
+    };
+    let sudden = json!({"peak_db": -18.1, "floor_db": -52.7, "loud_ms": 60, "short": true,
+                        "ago_ms": 300});
+    let told = |run: &mut Replay| {
+        let events = run.world.take_events();
+        events
+            .iter()
+            .any(|event| event.kind == WorldEventKind::SuddenSound)
+    };
+    let nod = |state: &str| json!({"name": "nod", "state": state});
+    came(&mut run, Input::Gesture, "body", T0, nod("began"));
+    run.feed(Input::Sudden, "ears", T0 + S, sudden.clone());
+    assert!(!told(&mut run), "its own motors");
+    came(&mut run, Input::Gesture, "body", T0 + 2 * S, nod("over"));
+    run.feed(Input::Sudden, "ears", T0 + 2 * S + 100 * MS, sudden.clone());
+    assert!(!told(&mut run), "its own last click");
+    run.feed(Input::Sudden, "ears", T0 + 10 * S, sudden);
+    assert!(told(&mut run));
+
+    let at = T0 + 20 * S;
+    let hand = json!({"pushed": true, "since_us": 5 * S});
+    came(&mut run, Input::Hand, "body", at, hand);
+    let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0,
+                        "temperature": 24.0, "co2_ppm": 1_300, "feel": "stuffy" });
+    came(&mut run, Input::Air, "air", at, air);
+    let view = run.world.view(at + 100 * MS, false);
+    assert_eq!(view.lamp.unwrap().hand.map(|hand| hand.since_us), Some(at));
+    assert!(view.air.is_some());
+}
+
 /// The Dec 22 build, piece 16: a laugh in the room reaches the picture as
 /// `heard.laughed_ms_ago`, and its start is one `laughed` event, which the
 /// stream steps on.
