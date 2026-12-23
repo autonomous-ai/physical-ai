@@ -143,7 +143,14 @@ conversation holds one picture at most and the words before it stay as they were
 with a new picture leaves the history's one out, so no ask carries two. Each line still says
 `a picture`. Past `PICTURE_KEEPS` = 10 s with none newer (a mute closed the eyes, the camera
 stopped) the picture goes, and the stream sees nothing; asleep, nothing is taken, and each wake or
-forget starts with none. **A picture alone is no news:** it never makes a rest keep its own
+forget starts with none. **A new picture comes with what the stream saw before:** beside it, the moment gives the last
+whole step's own `seeing` answer (`What you saw before: "…"`), so what is new in front of it is
+what differs. A moment with a new picture never says "Nothing new". If nothing was heard or
+happened, it says `Nothing heard or happened since your last step (3 s ago); only the picture is
+new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the
+camera went unremarked). **A long quiet with someone there** is told too: `Nothing has been said
+for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 60 s and someone is
+in view. **A picture alone is no news to the history:** it never makes a rest keep its own
 exchange or stops a moment saying "Nothing new". A picture is never journaled or printed
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may

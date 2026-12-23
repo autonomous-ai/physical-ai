@@ -59,6 +59,20 @@ pub const PICTURE_EVERY: Duration = Duration::from_secs(3);
 /// it the camera has stopped (a mute closes the eyes, the lamp sleeps), and the stream sees
 /// nothing.
 pub const PICTURE_KEEPS: Duration = Duration::from_secs(10);
+/// With someone there and no words heard or said for this long, the moment says so.
+pub const QUIET_TOLD_AFTER: Duration = Duration::from_secs(60);
+
+/// A span in words: `1 min`, `12 min`, `2 h 5 min`.
+fn for_how_long_since(us: u64) -> String {
+    let s = us / 1_000_000;
+    match s {
+        0..60 => format!("{s} s"),
+        60..3_600 => format!("{} min", s / 60),
+        _ if (s % 3_600) / 60 == 0 => format!("{} h", s / 3_600),
+        _ => format!("{} h {} min", s / 3_600, (s % 3_600) / 60),
+    }
+}
+
 /// The most bytes of one picture: a larger one is never shown (`camera/glimpse`'s own most).
 pub const FRAME_MOST_BYTES: usize = pai_msgs::camera_glimpse::MOST_BYTES;
 /// How long before a picture is due the stream asks for it, so it has come by then.
@@ -654,6 +668,12 @@ pub struct Stream {
     notes: std::collections::VecDeque<(u64, String)>,
     /// When the last whole step ended: a moment with nothing new says how long ago.
     last_whole_us: Option<u64>,
+    /// What the last whole step said it saw (its `seeing` answer): told beside a new picture,
+    /// so the stream can tell what in it is new (the PM's 21:18 on #12464, item 1).
+    last_seeing: Option<String>,
+    /// When words were last heard in the room or said by the lamp, or the stream began: a long
+    /// quiet is told in words.
+    words_us: Option<u64>,
     /// The act each recent ask was (ask id, its name), so a note can say which act it followed.
     acts: std::collections::VecDeque<(String, String)>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
@@ -727,6 +747,8 @@ impl Stream {
             learned: std::collections::VecDeque::new(),
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
+            last_seeing: None,
+            words_us: None,
             acts: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
@@ -879,11 +901,20 @@ impl Stream {
         }
         if let Some(frame) = self.frames.last() {
             // The picture itself goes with this moment, after its words (`Conversation::
-            // ask_seeing`), and stays with it until a newer one comes.
+            // ask_seeing`), and stays with it until a newer one comes. Beside it, what the
+            // stream last said it saw: what is new in front of it is what differs (the PM's 21:18
+            // on #12464, item 1: pictures held up to it went unremarked).
             text.push_str(&format!(
                 "Your camera's newest picture is attached ({}).\n",
                 ago(now_us.saturating_sub(frame.at_us))
             ));
+            if let Some(seeing) = &self.last_seeing {
+                let words: String = seeing.chars().take(SAID_CHARS).collect();
+                text.push_str(&format!(
+                    "What you saw before: \"{}\"\n",
+                    words.replace('"', "'").replace(['\n', '\r'], " ")
+                ));
+            }
         }
         if self.let_go > 0 {
             text.push_str(&format!(
@@ -898,9 +929,27 @@ impl Stream {
             && self.let_go == 0
             && let Some(last) = self.last_whole_us
         {
+            // With a new picture, only the picture may be new: never "nothing new" over it.
+            text.push_str(&if self.frames.is_empty() {
+                format!(
+                    "Nothing new since your last step ({}).\n",
+                    ago(now_us.saturating_sub(last))
+                )
+            } else {
+                format!(
+                    "Nothing heard or happened since your last step ({}); only the picture is new.\n",
+                    ago(now_us.saturating_sub(last))
+                )
+            });
+        }
+        // A long quiet with someone there is something to notice too.
+        if view.people > 0
+            && let Some(words) = self.words_us
+            && now_us.saturating_sub(words) >= QUIET_TOLD_AFTER.as_micros() as u64
+        {
             text.push_str(&format!(
-                "Nothing new since your last step ({}).\n",
-                ago(now_us.saturating_sub(last))
+                "Nothing has been said for {}.\n",
+                for_how_long_since(now_us.saturating_sub(words))
             ));
         }
         if !self.did.is_empty() {
@@ -1134,6 +1183,13 @@ impl Stream {
         }
         self.events.extend(fresh.events);
         self.events.extend(fresh.own);
+        if !fresh.lines.is_empty() {
+            self.words_us = Some(now_us);
+        }
+        if let Some(said) = fresh.said.iter().map(|said| said.at_us).max() {
+            self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
+        }
+        self.words_us.get_or_insert(now_us);
         self.lines.extend(fresh.lines);
         self.line_ids.extend(fresh.line_ids);
         // The newest picture waits for its moment; an older one waiting is let go.
@@ -1186,6 +1242,9 @@ impl Stream {
                             };
                             let rest = step.actions.is_empty();
                             self.last_whole_us = Some(now_us);
+                            if !step.answers.seeing.trim().is_empty() {
+                                self.last_seeing = Some(step.answers.seeing.trim().to_owned());
+                            }
                             if step.check().is_ok() {
                                 for action in &step.actions {
                                     if action.kind == record::Kind::Note {

@@ -2022,3 +2022,76 @@ fn the_cameras_permission_holds_only_while_the_voice_says_yes() {
     permit.said(false, at);
     assert!(!permit.open(at));
 }
+
+/// A new picture is told beside what the stream last said it saw, and a moment with one never
+/// says "nothing new": a thing held up to the camera is news to look at (the PM's 21:18 on
+/// #12464, item 1).
+#[tokio::test]
+async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    // The first step, with no picture: its record says what it saw.
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    settle().await;
+    // Nothing else came, and a new picture is due: it comes with what was seen before.
+    let picture = Fresh {
+        frames: vec![Frame {
+            at_us: 4_000_000,
+            jpeg: b"rose".to_vec(),
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(4_000_000, &awake(), picture);
+    settle().await;
+    stream.poll(4_000_001, &awake(), Fresh::default());
+    let asked = model.asked();
+    let words = &asked[1].words;
+    assert!(
+        words.contains("Your camera's newest picture is attached (0 s ago).\n"),
+        "{words}"
+    );
+    assert!(
+        words.contains("What you saw before: \"a man at the desk, typing\"\n"),
+        "{words}"
+    );
+    assert!(words.contains("only the picture is new."), "{words}");
+    assert!(!words.contains("Nothing new since"), "{words}");
+}
+
+/// A long quiet with someone there is told: a minute or more with no words heard or said.
+#[tokio::test]
+async fn a_long_quiet_with_someone_there_is_told() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    stream.poll(1_000_000, &awake(), heard("hello"));
+    settle().await;
+    stream.poll(1_000_001, &awake(), Fresh::default());
+    settle().await;
+    // Twelve minutes on, nothing said since.
+    stream.poll(721_000_000, &awake(), Fresh::default());
+    settle().await;
+    stream.poll(721_000_001, &awake(), Fresh::default());
+    let asked = model.asked();
+    assert!(!asked[0].words.contains("Nothing has been said"));
+    assert!(
+        asked[2]
+            .words
+            .contains("Nothing has been said for 12 min.\n"),
+        "{}",
+        asked[2].words
+    );
+    // Nobody there: no quiet to tell.
+    let empty = View {
+        people: 0,
+        ..awake()
+    };
+    let model = Scripted::new((0..2).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &empty, Fresh::default());
+    settle().await;
+    stream.poll(721_000_000, &empty, Fresh::default());
+    settle().await;
+    assert!(!model.asked()[1].words.contains("Nothing has been said"));
+}
