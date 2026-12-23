@@ -27,14 +27,14 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.63 | `mind/hear`'s `cut`: the answer the voice cut last and how much of it was heard, so the talker can go on after a pause | F | World | #12569 | yes, `170409c80b` |
 | 0.64 | the curious moves by name on `body/move` | Q | Builder 2 (#2) | #12592 | yes, `32f2f1eff5` |
 | 0.65 | `body/move` names fifteen of v1's recorded moves by v1's own file names | Q | Builder 2 (#2) | #12606 | yes, `14dc5210c0` |
-| 0.66 | `eyes/saw`, `pai-eyes` says in words what a look saw, for `pai-thought` (the frames to the stream, 0.73, take over from it) | the 23 Dec build | core-loop-m2 | #12612 | no |
+| 0.66 | `eyes/saw`, `pai-eyes` says in words what a look saw, for `pai-thought` (the frames to the stream, 0.73, take over from it) | the 23 Dec build | core-loop-m2 | #12612, dropped for 0.73 | no |
 | 0.67 | the unsure stop: `call/verdict`'s pause may say `unsure: true`, and `gate/hold` gets the move `maybe_stop` | D, G | Hearing (Dec 22) | #12617 | yes, `170409c80b` |
 | 0.68 | `pai-light` takes a `light/request` that names a paired computer only from `pai-control.service` | the 23 Dec build | Peter-actor | #12634 | no |
 | 0.69 | `body/move` names v1's `goodbye` and `playful` too | Q | Builder 2 (#2) | #12640 | no |
 | 0.70 | a light its own asker replaces ends `did` when the ring showed it and nothing was over it | the 23 Dec build | World (Dec 22) | #12627 | yes, `67d8664181` |
 | 0.71 | the whole-arm looks by name on `body/move`: `aim_desk`, `aim_user`, `aim_wall`, `aim_left`, `aim_right` | the 23 Dec build | Builder 2 (#2), Builder 4 | #12656 | no |
 | 0.72 | turning to someone: `pai-attention` writes `act/request` (`what: look`, `args.why` `called`, `arrived` or `speaking`, `args.lasts_ms`) | the 23 Dec build | Builder 4 | #12671 | no |
-| 0.73 | `camera/glimpse`, a private call from `pai-thought.service` alone: `pai-eyes` answers with its newest frame as a sealed JPEG | the 23 Dec build | core-loop-m2 | #12667 | no |
+| 0.73 | `camera/glimpse`, a private call from `pai-thought.service` alone: `pai-eyes` answers with its newest frame as a sealed JPEG | the 23 Dec build | core-loop-m2 | #12667, in #12773 | no |
 | 0.74 | falling asleep and waking: the fold and the deep, slow light, then the light and a stretch | C | Mood (Dec 22) | #12665 | no |
 | 0.75 | `hearing/line`'s `called.why` may be `typed`, a line typed on the lamp's own page | the 23 Dec build | Builder 2b | #12673 | no |
 | 0.76 | `act/turns` gains the codes `before_ended` and `not_a_turn` (the turn's other half; 0.72 is attention's ask) | the 23 Dec build | Quiet 2 | #12651 | no |
@@ -52,7 +52,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.88 | posture and breathing: one gentle motion for every feeling, always on. The feeling sets only its speed and the lamp's height. It may need no change of shape, and then the number comes back unused | C, Q | Builder 4, Mood (Dec 22), Builder #2 | | no |
 | 0.89 | light as feeling: each feeling's colour, brightness and pulse | C | Mood (Dec 22) | | no |
 | 0.90 | `world/state` says how long since anyone spoke, and in one short line what's new since the last moment | the 23 Dec build | World (Dec 22) | | no |
-| 0.91 | `thought/step` carries the stream's own running notes, which it reads again at the next moment | B | Core Loop-140c | | no |
+| 0.91 | `thought/step` carries the stream's own running notes, which it reads again at the next moment | B | Core Loop-140c | #12773 | no |
 | 0.92 | a skill's note beside its move or its light: the skill does both, and the talker gets the note | A, I | World (Dec 22) | #12758 | no |
 | 0.93 | `mind/words` given back `failed` says `why` and `back_at` | the 23 Dec build | World (Dec 22) | | no |
 | 0.94 | the marks, apart from the words: `marks` on `mind/words`' reply and on `voice/say` | the 23 Dec build, point 2 | World (Dec 22), Hearing (Dec 22) | | no |

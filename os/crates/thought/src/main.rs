@@ -447,6 +447,15 @@ fn run(args: Args) -> Result<(), String> {
     // which is due now; they follow the page as memory gives it again.
     let mut routines = pai_thought::day::routines(&first_day.person);
     let mut skills_asking: Option<tokio::task::JoinHandle<Result<Option<String>, String>>> = None;
+    // The camera's newest picture, asked on a thread of its own while awake (the product owner:
+    // stream images to Qwen 4 every few seconds; #12667's `camera/glimpse`).
+    let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
+    // Pictures go only while the camera may be open, as the voice says it to the eyes.
+    let mut permits = pai_thought::glimpse::permits(&bus, SOURCE)
+        .map_err(|error| format!("{}: {error}", pai_msgs::CameraPermit::TOPIC))?;
+    let mut permit = pai_thought::glimpse::Permit::default();
+    let mut eyes_were_open = false;
+    let mut seen_said = std::time::Instant::now();
     // Memory is asked again in the background: until it answers (it may start after this does),
     // then each hour, so the opening gets its pages late rather than never, and yesterday's page
     // follows the day's turn (`day::Refresh`).
@@ -704,6 +713,27 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: step {id}: cut by a wake");
                 }
             }
+            for message in take(&mut permits) {
+                if let Ok(said) = message.parse::<pai_msgs::CameraPermit>() {
+                    permit.said(said.allowed, std::time::Instant::now());
+                }
+            }
+            let eyes_open = permit.open(std::time::Instant::now());
+            if eyes_were_open
+                && !eyes_open
+                && let Some(Out::Cut(id)) = stream.eyes_closed()
+            {
+                eprintln!("pai-thought: step {id}: let go, the camera closed with a picture in it");
+            }
+            eyes_were_open = eyes_open;
+            match glimpses.taken() {
+                Some(pai_thought::glimpse::Given::Picture(jpeg)) if view.awake && eyes_open => {
+                    fresh.frames.push(stream::Frame { at_us: now, jpeg });
+                }
+                Some(pai_thought::glimpse::Given::NoPicture) => stream.no_picture(),
+                _ => {}
+            }
+            let saw_now = view.awake;
             if let (Some(zone), Some(wall)) = (&zone, pai_mind::clock::wall_ms()) {
                 view.time = pai_thought::stream::time_told(wall, zone);
                 if let Some((minute, weekday)) = pai_thought::stream::clock(wall, zone) {
@@ -760,7 +790,26 @@ fn run(args: Args) -> Result<(), String> {
                     Out::Summarised(older) => eprintln!(
                         "pai-thought: the day so far now holds the {older} older exchanges"
                     ),
+                    Out::ImagesRefused(id, count) => eprintln!(
+                        "pai-thought: step {id}: images refused ({count} so far): it goes on \
+                         without, and pictures rest 10 min"
+                    ),
                 }
+            }
+            if seen_said.elapsed() >= Duration::from_secs(60) {
+                let (steps, seeing) = stream.take_seen_counts();
+                eprintln!(
+                    "pai-thought: {seeing} of {steps} steps carried a picture in the last minute{}",
+                    if eyes_open {
+                        ""
+                    } else {
+                        " (the camera is shut)"
+                    }
+                );
+                seen_said = std::time::Instant::now();
+            }
+            if saw_now && eyes_open && stream.wants_picture(now) {
+                glimpses.ask();
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
                 let _ = out.alive();
