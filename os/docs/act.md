@@ -113,8 +113,12 @@ light and a paired computer's moves go as before.
   PM's 22:46 on #12464, point 2). The talker asks it with `when: {of, mark}`,
   and it goes as the voice begins that phrase (`voice/phrase`, from
   `pai-voice.service` as root alone; `phrases.rs`):
+  - a move goes 200 ms before its phrase sounds, or at once if that is told
+    later: the head and the base take about that long to start (the test lamp,
+    23 Dec; the shoulder about 360 ms, so it still starts a little after). A
+    light goes as the phrase sounds;
   - it waits (`waits`) without holding its device, and its turn and the holds
-    are weighed as the phrase sounds, at the talker's rank (4);
+    are weighed as it goes, at the talker's rank (4);
   - it never follows the phrase before: with that one's move still playing it
     is `busy`, since after it the words have moved on;
   - once its speech is over with its phrase never begun, it is
@@ -125,6 +129,11 @@ light and a paired computer's moves go as before.
     speech for 60 s it is `no_speech`, and past 64 waiting it is `too_many`.
 - **A talk's `args`** go to the talker as they came, in `mind/moment`'s
   `talk.args`: the package the stream hands over with what to say.
+  When the talk is passed over, the talker never sees them, so `pai-act` asks
+  its `moves` and its `light` (at `level`) itself, as the step's own acts:
+  `<talk>-m1`, `-m2`, … and `<talk>-light`. Each has its own turn and its own
+  holds, so a muted lamp still nods, and after a stop nothing plays. A talk
+  asked again leaves none.
 - **A turn holds** until its act's `robot/outcome`, its refusal, or its
   claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and
