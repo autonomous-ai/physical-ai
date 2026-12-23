@@ -573,12 +573,13 @@ phòng có `more`; với memory cũ không có `more`, khi hai phần cộng l�
 quả; và khi phần của căn phòng không được hỏi vì phần của người đó đã dùng hết
 hạn mức. Khi đó mô hình không được nói những ngày còn lại không có gì.
 
-## Các câu gần giống nhau chiếm một chỗ (`once`)
+## Một câu được nói lại chiếm một chỗ (`once`)
 
-`pai-mind` gửi `"once":true` trong mọi `recall`: trong 200 câu tốt nhất tìm theo từ, các câu gần giống
-nhau (hai phần ba số từ của chúng gộp lại có ở cả hai) chỉ chiếm một chỗ, câu mới nhất đứng trước, còn
-lại xếp sau mọi câu khác, để một câu hỏi được hỏi nhiều lần không tự chiếm hết phần gợi lại của chính nó.
-`limit` và `max_bytes` không đổi. Không có trường này thì như trước.
+`pai-mind` gửi `"once":true` trong mọi `recall`: trong 200 câu tốt nhất tìm theo từ, các câu chỉ thêm vài
+từ vào trước một câu khác ("Hey Lamp, who is visiting?" và "Who is visiting?": câu này kết thúc bằng mọi
+từ của câu kia, đúng thứ tự, chiếm ít nhất hai phần ba số từ của nó) chỉ chiếm một chỗ, và các câu kết thúc như vậy bằng chính câu hỏi cũng thế. Câu ngắn nhất được
+chỗ đó, nếu bằng nhau thì câu mới nhất, còn lại xếp sau mọi câu khác, để một câu hỏi được hỏi nhiều lần
+không tự chiếm hết phần gợi lại của chính nó. `limit` và `max_bytes` không đổi. Không có trường này thì như trước.
 
 ## Lời sửa mới hơn xếp trước (`newer_first`)
 

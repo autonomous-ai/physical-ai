@@ -312,8 +312,8 @@ pub struct Wider<'a> {
     /// caller ([`Days::alias_names`]) that also answers them; None: read
     /// here.
     pub aliases: Option<&'a [String]>,
-    /// `once`, the mind's on every line: lines that say nearly the same are
-    /// given one place, the others after every other line ([`each_once`]). A question
+    /// `once`, the mind's on every line: a line said again, with or without a
+    /// few words before it, is given one place, the others after every other line ([`each_once`]). A question
     /// asked again finds its own earlier askings best, and six of them took
     /// every place, so the lamp forgot what it had been told.
     pub once: bool,
@@ -322,34 +322,57 @@ pub struct Wider<'a> {
 /// How many of a search's best lines [`Wider::once`] looks through.
 const ONCE_AMONG: usize = 200;
 
-/// `lines` (id, day, the words heard), best first, with those that say nearly the
-/// same (two thirds of their words together are in both) given once: the newest in
-/// the best one's place, the others after every other line. None is left out, only
-/// what is past `most`, so a correction comes before what it corrects.
-fn each_once(lines: Vec<(u64, String, String)>, most: usize) -> Vec<(u64, String)> {
-    let mut first: Vec<(BTreeSet<String>, (u64, String))> = Vec::new();
-    let mut again = Vec::new();
-    for (id, day, heard) in lines {
-        let words: BTreeSet<String> = search::text(&heard)
+/// `lines` (id, day, the words heard), best first, with those that only put a few
+/// words before another ("Hey Lamp, who is visiting?" and "Who is visiting?") given one
+/// place, the best of theirs: each ends with all the words of the shortest, in their
+/// order, and they are at least two thirds of its own. Those that end so with `query`
+/// share one too. The shortest takes the place, of
+/// equals the newest, and the others come after every other line. None is left out, only
+/// what is past `most`. A fact and a question about it each have a word or an order the
+/// other lacks, so neither takes the other's place.
+fn each_once(
+    lines: Vec<(u64, String, String)>,
+    query: Option<&str>,
+    most: usize,
+) -> Vec<(u64, String)> {
+    let words = |heard: &str| -> Vec<String> {
+        search::text(heard)
             .split(|c: char| !c.is_alphanumeric())
             .filter(|word| !word.is_empty())
             .map(str::to_owned)
-            .collect();
-        let alike = first.iter_mut().find(|(other, _)| {
-            let both = words.intersection(other).count();
-            both > 0 && 3 * both >= 2 * (words.len() + other.len() - both)
-        });
-        match alike {
-            Some((_, kept)) if id > kept.0 => again.push(std::mem::replace(kept, (id, day))),
-            Some(_) => again.push((id, day)),
-            None => first.push((words, (id, day))),
+            .collect()
+    };
+    let query = words(query.unwrap_or_default());
+    let mut lines: Vec<_> = lines
+        .into_iter()
+        .enumerate()
+        .map(|(rank, (id, day, heard))| (words(&heard), rank, id, day))
+        .collect();
+    lines.sort_by_key(|(words, _, id, _)| (words.len(), std::cmp::Reverse(*id)));
+    // The shortest of each place, and the best rank among those sharing it.
+    let mut places: Vec<(Vec<String>, usize, (u64, String))> = Vec::new();
+    let mut again = Vec::new();
+    for (words, rank, id, day) in lines {
+        let ends_with = |short: &[String]| {
+            !short.is_empty() && 3 * short.len() >= 2 * words.len() && words.ends_with(short)
+        };
+        // Askings of the query share a place by it, also when none is as plain.
+        let asking = ends_with(&query);
+        let place = places
+            .iter_mut()
+            .find(|(short, _, _)| ends_with(short) || asking && short.ends_with(&query));
+        match place {
+            Some((_, best, _)) => {
+                *best = rank.min(*best);
+                again.push((rank, (id, day)));
+            }
+            None => places.push((words, rank, (id, day))),
         }
     }
-    let mut found: Vec<_> = first
-        .into_iter()
-        .map(|(_, line)| line)
-        .chain(again)
-        .collect();
+    places.sort_by_key(|(_, best, _)| *best);
+    again.sort_by_key(|(rank, _)| *rank);
+    let mut found: Vec<_> = places.into_iter().map(|(_, _, line)| line).collect();
+    found.extend(again.into_iter().map(|(_, line)| line));
     found.truncate(most);
     found
 }
@@ -1972,7 +1995,7 @@ impl Days {
                         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                     )?
                     .collect::<rusqlite::Result<Vec<(u64, String, String)>>>()?;
-                return Ok(each_once(lines, asked));
+                return Ok(each_once(lines, ask.query, asked));
             }
             Ok(self
                 .db

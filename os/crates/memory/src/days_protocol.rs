@@ -221,7 +221,7 @@ enum Extra {
         /// As `search`'s, but a recall answers no `aliases`.
         #[serde(default)]
         alias: bool,
-        /// Lines that say nearly the same take one place (`Wider::once`).
+        /// A line said again takes one place (`Wider::once`).
         /// Absent, as before.
         #[serde(default)]
         once: bool,
@@ -3169,47 +3169,77 @@ mod tests {
         }
     }
 
-    /// `once`: a question asked often, each time a little differently, doesn't fill its own
-    /// recall; and of two lines nearly alike, the newer, which may correct the older, comes first.
+    /// `once`: a question asked often, with other words before it, doesn't fill its own
+    /// recall, and neither it nor another fact takes the place of the fact that answers it.
     #[test]
     fn a_question_asked_often_still_finds_what_was_told() {
-        let (_scratch, mut store) = Scratch::new("recall-once");
-        let send = |store: &mut Days, request: Value| -> Value {
-            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
-        };
-        let mut heard = |line: &str| {
-            let kept = send(
-                &mut store,
-                json!({"op":"append","at_unix_ms":NOW,"heard":line,"said":"Hmm."}),
+        let openings = [
+            "",
+            "Hey Lamp, ",
+            "Lamp, ",
+            "So, ",
+            "Okay, ",
+            "Um, ",
+            "Well, ",
+        ];
+        let long = "My sister Mia is visiting on Sunday, so I have to finish this long report.";
+        let short = "Mia is visiting on Sunday.";
+        let mom = "My mom likes green tea.";
+        // What was told, what is asked, how often it was asked before, and whether the
+        // plain search still finds what was told.
+        for (at, (told, ask, asked, plain)) in [
+            (long, "Who is visiting on Sunday?", 0..6, false),
+            // Never asked in plain words.
+            (long, "Who is visiting on Sunday?", 1..7, false),
+            (short, "Who is visiting on Sunday?", 0..1, true),
+            (short, "Who is visiting on Sunday?", 0..6, true),
+            // The fact's own words in another order.
+            (short, "Is Mia visiting on Sunday?", 0..6, true),
+            (mom, "What does my mom like, green tea?", 0..1, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (_scratch, mut store) = Scratch::new(&format!("recall-once-{at}"));
+            let mut send = |request: Value| -> Value {
+                let line = answer(&mut store, request.to_string().as_bytes(), NOW).line;
+                serde_json::from_str(&line).unwrap()
+            };
+            let mut heard = vec![told.to_owned()];
+            heard.extend(
+                openings[asked]
+                    .iter()
+                    .map(|opening| format!("{opening}{ask}")),
             );
-            assert_eq!(kept["ok"], true, "{kept}");
-        };
-        heard("My sister Mia is visiting on Sunday, so I have to finish this long report.");
-        heard("My dog's name is Biscuit.");
-        heard("My dog's name is Rex.");
-        for before in ["", "Hey Lamp, ", "Lamp, ", "So, ", "Okay, ", "Um, "] {
-            heard(&format!("{before}who is visiting on Sunday?"));
-        }
-        let mut recall = |query: &str, once: bool, limit: u64| -> Vec<String> {
-            let mut ask = json!({"op":"recall","query":query,"recall_v2":true,"stem":true,"limit":limit,"max_bytes":1500});
-            if once {
-                ask["once"] = true.into();
+            // As many others on the same subject as a recall gives back, less one.
+            heard.push("My dad likes green tea.".into());
+            for day in ["The party", "The match", "The market", "The big clean"] {
+                heard.push(format!("{day} is on Sunday."));
             }
-            let found = send(&mut store, ask);
-            let entries = found["entries"].as_array().unwrap();
-            entries
-                .iter()
-                .map(|entry| entry["heard"].as_str().unwrap().to_owned())
-                .collect()
-        };
-        let sunday = "Who is visiting on Sunday?";
-        let mia = |lines: &[String]| lines.iter().any(|line| line.contains("Mia"));
-        assert!(!mia(&recall(sunday, false, 6)));
-        // The earlier askings still take the places left.
-        let told = recall(sunday, true, 6);
-        assert!(mia(&told) && told.len() == 6, "{told:?}");
-        assert_eq!(recall("my dog's name", true, 1), ["My dog's name is Rex."]);
-        assert_eq!(recall("my dog's name", true, 6).len(), 2);
+            for line in &heard {
+                let kept = send(json!({"op":"append","at_unix_ms":NOW,"heard":line,"said":"Hmm."}));
+                assert_eq!(kept["ok"], true, "{kept}");
+            }
+            let mut found = |once: bool| -> Vec<String> {
+                let mut recall = json!({"op":"recall","query":ask,"recall_v2":true,"stem":true,"limit":6,"max_bytes":1500});
+                if once {
+                    recall["once"] = true.into();
+                }
+                let found = send(recall);
+                let entries = found["entries"].as_array().unwrap();
+                entries
+                    .iter()
+                    .map(|entry| entry["heard"].as_str().unwrap().to_owned())
+                    .collect()
+            };
+            let (before, now) = (found(false), found(true));
+            assert_eq!(
+                before.iter().any(|line| line == told),
+                plain,
+                "{ask} {before:?}"
+            );
+            assert!(now.iter().any(|line| line == told), "{ask} {now:?}");
+        }
     }
 
     /// #3987 with #3627: a bounded span keeps the event day on its kept
