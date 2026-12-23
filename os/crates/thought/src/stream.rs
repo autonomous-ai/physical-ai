@@ -22,7 +22,7 @@
 use crate::record::{self, Refused};
 use pai_mind::model::{Ask, Model, Piece};
 pub use pai_msgs::StepCause as Cause;
-use pai_msgs::ThoughtStep;
+use pai_msgs::{ActionKind, ThoughtListening, ThoughtStep};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -721,6 +721,34 @@ fn answered(
         }
     }
     Ok(record)
+}
+
+/// How the model says, at the start of its `listening` answer, that what it heard was said to the
+/// lamp (`deploy/robots/lamp/thought/record.md`).
+pub const FOR_ME: &str = "for me:";
+
+/// What `step` says of each line a `talk` of its answers (`thought/listening`): whether it was for
+/// the lamp. Of an answered line alone, once each: nothing waits on the others.
+pub fn listening(step: &ThoughtStep, at_us: u64) -> Vec<ThoughtListening> {
+    let heard = step.answers.listening.trim_start();
+    let for_me = heard
+        .get(..FOR_ME.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(FOR_ME));
+    let mut said = Vec::<ThoughtListening>::new();
+    for action in &step.actions {
+        if action.kind == ActionKind::Talk
+            && let Some(line) = &action.answers
+            && !said.iter().any(|told| told.line == *line)
+        {
+            said.push(ThoughtListening {
+                step: step.id.clone(),
+                line: line.clone(),
+                for_me,
+                at_us,
+            });
+        }
+    }
+    said
 }
 
 /// The picture of now, compact, from `world/state`'s JSON: the fields that say who is here and

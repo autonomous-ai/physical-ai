@@ -35,7 +35,7 @@ the detector missed: the bridge.
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks: a line begun over its words goes on with them, and a tap while it speaks stops it |
 | `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
-| `thought/step` | what the stream took a line for: its `listening` answer, and the line its `talk` answers. From `pai-thought` alone |
+| `thought/listening` | whether the brain took a line as said to the lamp (`for_me`). From `pai-thought` alone, no words |
 
 It says `call/verdict` once for each line: `{line, called: {open, why},
 score, waited_ms, at_us}`.
@@ -58,10 +58,10 @@ A line is called, in this order:
    than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
    Lamp." was heard 1.93 s in on 26 Nov).
 
-4. **`for_me`**, any other line: the brain says so in one step. Its
-   `listening` answer starts with `for me:` (any case), and its `talk`
-   answers this line. `pai-thought` gives a talk that names no line the
-   newest one, so the talk alone is not enough. No rule of this program's
+4. **`for_me`**, any other line: the brain says so (`thought/listening`,
+   `for_me`): a step's `listening` answer started with `for me:`, and its
+   `talk` answers this line. A no doesn't end the wait, as a later step may
+   still take the line as for the lamp. No rule of this program's
    weighs it: the brain has read the words and sees who faces it. **So a
    line it takes wrongly as its own is answered.**
 
@@ -88,7 +88,7 @@ From the line's start to its verdict:
   10 ms of rest in the loop.
 - **The name**: as soon as `pai-name`'s hearing is read, which comes as the
   name ends, plus at most 10 ms.
-- **`for_me`**: as soon as the stream's step is read, plus at most 10 ms. How
+- **`for_me`**: as soon as the stream's answer is read, plus at most 10 ms. How
   long that takes is the stream's: its next step may be 5 s away.
 - **Not called**: 8 s after its end. Nothing waits on it but a step's talk
   that answers the line, which goes only on a yes. **If the voice is ever to

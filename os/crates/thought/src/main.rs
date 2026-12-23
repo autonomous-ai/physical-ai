@@ -4,7 +4,9 @@
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
-use pai_msgs::{HearingLine, MoodState, Online, ThoughtStep, WorldEvent, WorldState};
+use pai_msgs::{
+    HearingLine, MoodState, Online, ThoughtListening, ThoughtStep, WorldEvent, WorldState,
+};
 use pai_thought::route::{self, DEFAULT_MODEL};
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use serde_json::Value;
@@ -410,8 +412,17 @@ fn run(args: Args) -> Result<(), String> {
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
+    // Whether a line was for the lamp, for `pai-call`: no words, beside the record.
+    let mut listening = bus
+        .publisher_declared(
+            ThoughtListening::TOPIC,
+            &ThoughtListening::declaration(),
+            SOURCE,
+        )
+        .map_err(|error| format!("{}: {error}", ThoughtListening::TOPIC))?;
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
+        listening.stamp_monotonic_clock();
     }
     let stop = Arc::new(AtomicBool::new(false));
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
@@ -553,6 +564,16 @@ fn run(args: Args) -> Result<(), String> {
                             step.actions.len(),
                             took.as_millis()
                         );
+                        // Before the record, so its verdict is there when the talk is weighed.
+                        for heard in stream::listening(&step, now) {
+                            if let Err(error) = listening.publish_json(now, &heard) {
+                                eprintln!(
+                                    "pai-thought: step {}: {} not published: {error}",
+                                    step.id,
+                                    ThoughtListening::TOPIC
+                                );
+                            }
+                        }
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
                         }
@@ -568,6 +589,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
                 let _ = out.alive();
+                let _ = listening.alive();
                 alive_us = Some(now);
             }
         }

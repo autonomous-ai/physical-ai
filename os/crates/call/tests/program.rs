@@ -1,9 +1,9 @@
 //! `pai-call` itself, on a bus: a line with no name is called once the
-//! stream's step says it is for the lamp; one it doesn't is not. Off Linux only: there the program takes
-//! `thought/step` from `pai-thought`'s own unit, which no test is.
+//! stream says it is for the lamp; one it doesn't is not. Off Linux only: there the program takes
+//! `thought/listening` from `pai-thought`'s own unit, which no test is.
 #![cfg(not(target_os = "linux"))]
 use pai_bus::{Bus, Subscriber, monotonic_us};
-use pai_msgs::{CallVerdict, CalledWhy, HearingTurn, ThoughtStep};
+use pai_msgs::{CallVerdict, CalledWhy, HearingTurn, ThoughtListening};
 use serde_json::json;
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
@@ -23,10 +23,10 @@ fn verdict(verdicts: &mut Subscriber, within: Duration) -> Option<CallVerdict> {
     Some(message.parse().unwrap())
 }
 
-/// Says a 0.6 s line, then the stream's step with this `listening` answer.
-/// The verdict, and how long after the step it came.
-fn said(n: u8, listening: &str) -> (CallVerdict, Duration) {
-    let root = std::path::PathBuf::from(format!("/tmp/pcall-{}-{n}", std::process::id()));
+/// Says a 0.6 s line, then whether the stream takes it as for the lamp.
+/// The verdict, and how long after that it came.
+fn said(for_me: bool) -> (CallVerdict, Duration) {
+    let root = std::path::PathBuf::from(format!("/tmp/pcall-{}-{for_me}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let bus = Bus::new(&root).unwrap();
     let mut verdicts = bus.subscribe(CallVerdict::TOPIC, "test").unwrap();
@@ -34,7 +34,11 @@ fn said(n: u8, listening: &str) -> (CallVerdict, Duration) {
         .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
         .unwrap();
     let mut steps = bus
-        .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), "thought")
+        .publisher_declared(
+            ThoughtListening::TOPIC,
+            &ThoughtListening::declaration(),
+            "thought",
+        )
         .unwrap();
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-call"))
@@ -47,7 +51,7 @@ fn said(n: u8, listening: &str) -> (CallVerdict, Duration) {
     );
     let up_by = Instant::now() + Duration::from_secs(10);
     // The last topic it subscribes to.
-    while bus.subscribers(ThoughtStep::TOPIC).unwrap().is_empty() {
+    while bus.subscribers(ThoughtListening::TOPIC).unwrap().is_empty() {
         assert!(Instant::now() < up_by, "pai-call never listened");
         sleep(Duration::from_millis(10));
     }
@@ -62,15 +66,9 @@ fn said(n: u8, listening: &str) -> (CallVerdict, Duration) {
     }
     turn("ended", monotonic_us());
     sleep(Duration::from_millis(100));
-    let step = json!({
-        "id": "s-1", "at_us": monotonic_us(), "cause": "clock",
-        "answers": {"seeing": "", "listening": listening, "people": "",
-                    "mood": "", "awareness": "", "thought": "", "habits": "", "selection": "",
-                    "learning": ""},
-        "actions": [{"kind": "talk", "what": "tell him the time", "answers": "l-1"}],
-    });
+    let heard = json!({"step": "s-1", "line": "l-1", "for_me": for_me, "at_us": monotonic_us()});
     let asked = Instant::now();
-    steps.publish_json(monotonic_us(), &step).unwrap();
+    steps.publish_json(monotonic_us(), &heard).unwrap();
     let verdict = verdict(&mut verdicts, Duration::from_secs(12)).expect("a verdict");
     let took = asked.elapsed();
     let _ = std::fs::remove_dir_all(&root);
@@ -79,11 +77,11 @@ fn said(n: u8, listening: &str) -> (CallVerdict, Duration) {
 
 #[test]
 fn the_program_calls_a_line_the_stream_says_is_for_the_lamp_and_no_other() {
-    let (for_me, took) = said(1, "for me: he asks the time");
+    let (for_me, took) = said(true);
     assert_eq!(for_me.line, "l-1");
     assert_eq!(for_me.called.why, Some(CalledWhy::ForMe));
     // A step's talk waits 150 ms for it.
     assert!(took < Duration::from_millis(150), "{took:?}");
-    let (other, _) = said(2, "he reads aloud");
+    let (other, _) = said(false);
     assert!(!other.called.open, "{other:?}");
 }

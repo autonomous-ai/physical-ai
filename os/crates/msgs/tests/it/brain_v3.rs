@@ -2025,6 +2025,32 @@ fn a_thought_step_is_an_event_from_one_writer_that_stays_on_the_lamp() {
     assert_eq!(ThoughtStep::WRITERS.len(), 1);
 }
 
+/// The brain's word on one line, with none of its words: from the step's own writer.
+#[test]
+fn a_thought_listening_says_of_one_line_whether_it_was_for_the_lamp() {
+    let read: ThoughtListening = contract(
+        json!({"step": "s-1", "line": "l-7", "for_me": true, "at_us": 5}),
+        &["step", "line", "for_me", "at_us"],
+    );
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(ThoughtListening::declaration().kind, Kind::Event);
+    declared("thought/listening", ThoughtListening::declaration());
+    assert_eq!(ThoughtListening::WRITERS, ThoughtStep::WRITERS);
+    for bad in [
+        ThoughtListening {
+            step: String::new(),
+            ..read.clone()
+        },
+        ThoughtListening {
+            line: String::new(),
+            ..read.clone()
+        },
+        ThoughtListening { at_us: 0, ..read },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+}
+
 #[test]
 fn a_thought_steps_text_and_actions_are_bounded() {
     let read: ThoughtStep = serde_json::from_value(step()).unwrap();

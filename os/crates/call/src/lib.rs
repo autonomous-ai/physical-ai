@@ -16,8 +16,8 @@
 //! - by its **name**: `pai-name` heard it at [`LEAST_SCORE`] or more, begun
 //!   no earlier than [`NAME_BEFORE_US`] before the line and no later than
 //!   [`NAME_AT_THE_START_US`] into it;
-//! - with none of these, by the **brain**: the stream's step says the line is
-//!   for the lamp ([`for_the_lamp`]). No rule of this program's weighs it.
+//! - with none of these, by the **brain**: the stream says the line is for the
+//!   lamp (`thought/listening`). No rule of this program's weighs it.
 //!
 //! A tap or the window decides at once, at the line's first sign. The name
 //! decides as soon as its hearing is read. A line with neither waits for the
@@ -30,7 +30,7 @@
 //! itself. The voice's check for "Hey Lamp" in the transcribed words is the
 //! bridge until the detector alone is good enough (the PM, 21 Dec 08:10),
 //! and stays in the voice, because it needs the words.
-use pai_msgs::{ActionKind, CallVerdict, Called, CalledWhy, ThoughtStep, TurnState, Voice, Went};
+use pai_msgs::{CallVerdict, Called, CalledWhy, ThoughtListening, TurnState, Voice, Went};
 use std::collections::VecDeque;
 
 /// The bus name pai-call publishes under.
@@ -71,9 +71,6 @@ pub const TAP_FRESH_US: u64 = 2_000_000;
 /// A tap whose hand arrived no later than this after the lamp was last seen
 /// speaking stopped it, and is no call.
 pub const STOPPED_SPEECH_US: u64 = 40_000;
-/// How the stream says, at the start of a step's `listening` answer, that a
-/// line was said to the lamp (its record, `deploy/robots/lamp/thought/record.md`).
-pub const FOR_ME: &str = "for me:";
 /// A line waits this long after its end for the stream's step: a step's 5 s
 /// pace with one person there, and about 3 s for the step itself.
 pub const STREAM_WITHIN_US: u64 = 8_000_000;
@@ -101,22 +98,6 @@ struct Line {
     ended_us: Option<u64>,
     /// The stream took it as said to the lamp.
     for_the_lamp: bool,
-}
-
-/// The lines `step` takes as said to the lamp: its `listening` answer begins
-/// with [`FOR_ME`], and a `talk` of its answers the line. Both, because a
-/// talk that names no line is given the newest one by `pai-thought`.
-pub fn for_the_lamp(step: &ThoughtStep) -> impl Iterator<Item = &str> {
-    let said = step
-        .answers
-        .listening
-        .trim_start()
-        .get(..FOR_ME.len())
-        .is_some_and(|start| start.eq_ignore_ascii_case(FOR_ME));
-    step.actions
-        .iter()
-        .filter(move |action| said && action.kind == ActionKind::Talk)
-        .filter_map(|action| action.answers.as_deref())
 }
 
 /// Was the lamp called? Fed what is read, it gives each line's verdict
@@ -173,12 +154,13 @@ impl Call {
         }
     }
 
-    /// A step of the stream (`thought/step`), for the lines still waiting.
-    pub fn thought(&mut self, step: &ThoughtStep) {
-        for answered in for_the_lamp(step) {
-            if let Some(line) = self.lines.iter_mut().find(|line| line.id == answered) {
-                line.for_the_lamp = true;
-            }
+    /// What the stream took a line for (`thought/listening`). Only a yes
+    /// calls it: after a no, a later step may still take it as for the lamp.
+    pub fn thought(&mut self, heard: &ThoughtListening) {
+        if heard.for_me
+            && let Some(line) = self.lines.iter_mut().find(|line| line.id == heard.line)
+        {
+            line.for_the_lamp = true;
         }
     }
 

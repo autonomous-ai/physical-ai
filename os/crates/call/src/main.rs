@@ -2,13 +2,13 @@
 //! name heard (`name/heard`), taps of its head and presses of its main
 //! button (`controls/touch`), whether it speaks (`voice/state`), how its
 //! words ended (`robot/outcome`) and what the stream took a line for
-//! (`thought/step`, from `pai-thought` alone), and says once for each line,
+//! (`thought/listening`, from `pai-thought` alone), and says once for each line,
 //! on `call/verdict`, whether it was called and why (`docs/call.md`). It
 //! runs until SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_call::{Call, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
-    Actor, CallVerdict, Diagnostic, HearingTurn, Level, NameHeard, RobotOutcome, ThoughtStep,
+    Actor, CallVerdict, Diagnostic, HearingTurn, Level, NameHeard, RobotOutcome, ThoughtListening,
     TouchEvent, TouchGesture, TouchSource, VoiceState,
 };
 use std::path::PathBuf;
@@ -75,22 +75,22 @@ fn a_tap(touch: &TouchEvent) -> bool {
         && matches!(touch.source, TouchSource::Head | TouchSource::Primary)
 }
 
-/// The stream's steps, taken from `pai-thought` alone, as the kernel names it
-/// (Linux, every lamp): a step decides that a line is answered.
+/// What the stream took each line for, taken from `pai-thought` alone, as the kernel names it
+/// (Linux, every lamp): it decides that a line is answered.
 #[cfg(target_os = "linux")]
-fn steps(bus: &Bus) -> std::io::Result<Subscriber> {
+fn listening(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_from(
-        ThoughtStep::TOPIC,
+        ThoughtListening::TOPIC,
         SUBSCRIBER,
-        ThoughtStep::TYPE,
-        ThoughtStep::WRITERS,
+        ThoughtListening::TYPE,
+        ThoughtListening::WRITERS,
     )
 }
 
 /// Off Linux no kernel names a sender: read by its type alone.
 #[cfg(not(target_os = "linux"))]
-fn steps(bus: &Bus) -> std::io::Result<Subscriber> {
-    bus.subscribe_typed(ThoughtStep::TOPIC, SUBSCRIBER, ThoughtStep::TYPE)
+fn listening(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(ThoughtListening::TOPIC, SUBSCRIBER, ThoughtListening::TYPE)
 }
 
 fn run(root: PathBuf) -> std::io::Result<()> {
@@ -103,7 +103,7 @@ fn run(root: PathBuf) -> std::io::Result<()> {
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
-    let mut thought = steps(&bus)?;
+    let mut thought = listening(&bus)?;
     let mut out =
         bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), PUBLISHER)?;
     let mut diagnostics =
@@ -176,15 +176,17 @@ fn run(root: PathBuf) -> std::io::Result<()> {
                 Err(_) => false,
             }
         });
-        any |= take(&mut thought, &mut counts, |message| {
-            match message.parse::<ThoughtStep>() {
-                Ok(step) if step.check().is_ok() => {
-                    call.thought(&step);
+        any |= take(
+            &mut thought,
+            &mut counts,
+            |message| match message.parse::<ThoughtListening>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    call.thought(&heard);
                     true
                 }
                 _ => false,
-            }
-        });
+            },
+        );
         let now_us = monotonic_us();
         for verdict in call.take(now_us) {
             if verdict.check().is_err() {

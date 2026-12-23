@@ -1,7 +1,7 @@
 # lampOS call (Brain v3, the Dec 22 build; docs/call.md): was the lamp called? One verdict for each
 # line a person begins on call/verdict, by the voice's own simple rule: its name, a tap, or the
 # conversation's window (begun while the lamp speaks or within 20 s of its words, or within 15 s of a
-# call); any other line when the stream's step says it is for the lamp (thought/step, from
+# call); any other line when the brain says it is for the lamp (thought/listening, from
 # pai-thought alone). It reads no line's words, only hearing/turn,
 # name/heard, controls/touch, voice/state and the voice's robot/outcome beside those. pai-choice takes call/verdict from this
 # unit alone, as user pai (pai_msgs::CallVerdict::WRITERS): the unit's name and user are the contract.

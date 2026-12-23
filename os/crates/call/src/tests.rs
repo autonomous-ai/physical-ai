@@ -249,47 +249,41 @@ fn what_it_remembers_is_bounded() {
     assert_eq!(call.hearings.back(), Some(&(99, 0.5)));
 }
 
-/// A step that answers `line`, its listening answer as given.
-fn step(listening: &str, line: &str) -> ThoughtStep {
-    serde_json::from_value(serde_json::json!({
-        "id": "s-1", "at_us": 1, "cause": "clock",
-        "answers": {"seeing": "", "listening": listening, "people": "", "mood": "",
-                    "awareness": "", "thought": "", "habits": "", "selection": "",
-                    "learning": ""},
-        "actions": [{"kind": "talk", "what": "tell them", "answers": line}],
-    }))
-    .unwrap()
-}
-
-/// A 2 s line from 100 s, then 1.5 s after its end a step whose talk answers
-/// `answered`: why the line was called.
-fn no_name(listening: &str, answered: &str) -> Option<CalledWhy> {
-    let mut call = Call::new();
-    begun(&mut call, "l-1", 100 * S);
-    call.turn("l-1", TurnState::Ended, 102 * S);
-    assert!(take(&mut call, 103 * S).is_empty());
-    call.thought(&step(listening, answered));
-    let mut verdicts = take(&mut call, 103 * S + 500 * MS);
-    if verdicts.is_empty() {
-        verdicts = take(&mut call, 102 * S + STREAM_WITHIN_US);
+/// What the stream says of `line`.
+fn heard(for_me: bool, line: &str) -> ThoughtListening {
+    ThoughtListening {
+        step: "s-1".into(),
+        line: line.into(),
+        for_me,
+        at_us: 1,
     }
-    assert_eq!(verdicts.len(), 1, "{verdicts:?}");
-    verdicts[0].called.why
 }
 
 #[test]
 fn a_line_with_no_name_is_called_once_the_stream_says_it_is_for_the_lamp() {
-    let for_me = Some(CalledWhy::ForMe);
-    assert_eq!(no_name("for me: he asks the time", "l-1"), for_me);
-    assert_eq!(no_name(" For me: he asks the time", "l-1"), for_me);
-    for (listening, answered, why) in [
-        ("he asks the time", "l-1", "it doesn't say for whom"),
-        ("not for me: he is on a call", "l-1", "it says it is not"),
-        ("for me: he asks the time", "l-9", "it answers another line"),
-        ("", "l-1", "it heard nothing"),
-    ] {
-        assert_eq!(no_name(listening, answered), None, "{why}");
+    let begun_and_ended = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.turn("l-1", TurnState::Ended, 102 * S);
+        assert!(take(&mut call, 103 * S).is_empty());
+        call
+    };
+    let mut call = begun_and_ended();
+    call.thought(&heard(true, "l-1"));
+    assert_eq!(why(&mut call, 104 * S), Some(CalledWhy::ForMe));
+    // Not for it, or another line: not called.
+    for said in [heard(false, "l-1"), heard(true, "l-9")] {
+        let mut call = begun_and_ended();
+        call.thought(&said);
+        assert!(take(&mut call, 104 * S).is_empty());
+        assert_eq!(why(&mut call, 102 * S + STREAM_WITHIN_US), None, "{said:?}");
     }
+    // The next step changes its mind: a yes still calls it.
+    let mut call = begun_and_ended();
+    call.thought(&heard(false, "l-1"));
+    assert!(take(&mut call, 104 * S).is_empty());
+    call.thought(&heard(true, "l-1"));
+    assert_eq!(why(&mut call, 106 * S), Some(CalledWhy::ForMe));
 }
 
 #[test]
@@ -302,7 +296,7 @@ fn a_line_nothing_calls_waits_for_the_stream_until_8_s_after_its_end() {
     assert!(take(&mut call, 121 * S + STREAM_WITHIN_US - 1).is_empty());
     assert_eq!(why(&mut call, 121 * S + STREAM_WITHIN_US), None);
     // A step later than that changes nothing.
-    call.thought(&step("for me: hello", "l-1"));
+    call.thought(&heard(true, "l-1"));
     assert!(take(&mut call, 131 * S).is_empty());
     // A line whose end is never said is given up.
     begun(&mut call, "l-2", 200 * S);
