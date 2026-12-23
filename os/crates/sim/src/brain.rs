@@ -1254,16 +1254,17 @@ mod tests {
             locale: None,
             request: None,
         };
-        // The subscriber may come a moment after the hand-over starts: the line is said until it is taken.
-        let mut begun = None;
-        for _ in 0..40 {
-            heard.publish_json(bus.now().monotonic_us, &line).unwrap();
-            if let Some(message) = said.recv(Duration::from_millis(250)).unwrap() {
-                begun = Some(message);
-                break;
-            }
+        // Said once, when the hand-over listens: said again, it is a newer line, which takes the first one's place.
+        let up_by = Instant::now() + Duration::from_secs(5);
+        while bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty() {
+            assert!(Instant::now() < up_by, "the hand-over never came up");
+            std::thread::sleep(Duration::from_millis(10));
         }
-        let begun = begun.expect("voice/said");
+        heard.publish_json(bus.now().monotonic_us, &line).unwrap();
+        let begun = said
+            .recv(Duration::from_secs(10))
+            .unwrap()
+            .expect("voice/said");
         assert_eq!(begun.header.clock.as_deref(), Some(crate::scene::BOOT_ID));
         let begun: Speech = begun.parse().unwrap();
         assert_eq!(begun.text, "I'm folded.");

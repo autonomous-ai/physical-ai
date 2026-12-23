@@ -58,6 +58,9 @@ struct State {
     saying: Option<Arc<AtomicBool>>,
     /// A person stopped the line being spoken ([`State::stop`]).
     stopped: bool,
+    /// One line is spoken at a time by this voice, whichever door asked for it. Each voice its
+    /// own, so two in one process (the tests) never wait for each other.
+    turn: Arc<Mutex<()>>,
 }
 
 impl State {
@@ -74,6 +77,7 @@ impl State {
             said_us: None,
             saying: None,
             stopped: false,
+            turn: Arc::default(),
         }
     }
 
@@ -627,9 +631,6 @@ fn speaker_stream(
     Ok(())
 }
 
-/// One line is spoken at a time.
-static SPEAKING: Mutex<()> = Mutex::new(());
-
 /// Phonon, if its sound would be heard. With pai-sim's own page (`--page`) its sound goes to a tab and nowhere else, so with no tab
 /// holding the speaker it is left out and the host's engine speaks. Without that page (the container's, or this computer's speaker) it
 /// is heard as before.
@@ -696,8 +697,9 @@ fn say(
         wait_for_a_pause(bus, &cancelled);
     }
     // A second line waits its turn (and is let go if it is cancelled waiting).
+    let turn = Arc::clone(&locked(state).turn);
     let _turn = loop {
-        match SPEAKING.try_lock() {
+        match turn.try_lock() {
             Ok(guard) => break guard,
             // A line that panicked while speaking left no state to protect.
             Err(std::sync::TryLockError::Poisoned(poisoned)) => break poisoned.into_inner(),
@@ -1871,14 +1873,8 @@ mod tests {
         thread::spawn(move || {
             let _ = serve_actions(&path, &served);
         });
-        for _ in 0..100 {
-            if socket.exists() {
-                break;
-            }
-            thread::sleep(Duration::from_millis(20));
-        }
         let call = |name: &str, args: Value| -> Value {
-            let mut stream = UnixStream::connect(&socket).unwrap();
+            let mut stream = connect(&socket);
             writeln!(stream, "{}", json!({"name": name, "args": args})).unwrap();
             let mut line = String::new();
             BufReader::new(stream).read_line(&mut line).unwrap();
