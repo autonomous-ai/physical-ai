@@ -85,7 +85,9 @@ step under way ends before the one that answers it begins, each up to 4.9 s on
 while it waits are for the next line, never this one. `score` is the
 best hearing of the name in the line's window, at the bar or not, so a near
 miss shows: real calls scored 0.56 to 0.93 on the base microphone on
-21 Dec, against the 0.9 bar.
+21 Dec, against the 0.9 bar. When a line with such a miss ends, the journal
+says what kind of opening its words have ("a greeting and another word"),
+never the words.
 
 The numbers of the first three are the voice's own. A turn a paired computer opened, and one the
 lamp opened itself, have no topic `pai-call` reads yet, so the voice calls
