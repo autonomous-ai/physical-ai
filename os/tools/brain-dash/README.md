@@ -61,10 +61,16 @@ The stream of thought as it runs (the product owner's ask: "monitor and understa
   `pai-thought` lights at each step it ends. An arrow lights with the box it goes to; the dashed one is each
   act's outcome going back to the world.
 - **Its state:** awake or asleep (`thought/state`, the stream's own sleep, or `mood/state` while `pai-mood` runs) and the needs (`mood/state`, or `world/state`'s `self.needs` until that comes), the
-  feeling the newest step named (only when the step is read, below), and the last 30 minutes' steps: done, cut,
+  feeling (not read today: the step's and `thought/mood`'s feeling stays on the lamp), and the last 30 minutes' steps: done, cut,
   failed or refused, and their median time. A state not said for 10 s shows as not known, so a stopped lamp never
   reads as awake; a feeling goes after 90 s, as `pai-mood` holds one, or when the lamp sleeps. Steps are kept for
   30 minutes (at most 2,500), and the page draws the newest 80.
+- **Curious**, for The Curious Lamp: the lamp's own words, live, in three columns. **Noticed** is the step's
+  `seeing` answer, told again only when it changes. **Asked** is each of its own talks (a `talk` answering no line):
+  a question when it has a question mark or begins with "ask", "find out" or "wonder", otherwise shown as "said".
+  **Learned** is each `note` action. The panel also counts each column over the last 30 minutes. It keeps the newest
+  60 in memory only, never in `last.json`, and a forget (`memory/forgot`, of one person or everyone) clears it
+  whole: the loop passes only that a forget came, never whose.
 - **The timeline**, the newest step at the top: when it ended, its cause (an event or the clock), how long it took,
   how it ended (done; cut by a new moment; failed, with the relay's status; refused, by a fixed code), its
   actions' count, and each action: what `pai-choice` did with it (passed over or refused, by code) and its
@@ -217,7 +223,10 @@ no unit.
     `name/heard` (score), `voice/state`, `voice/timing`, `voice/turn`, `hearing/line` (its id, final, called and
     why, start; never `who`), `mind/decision` (ids, cause, acts as actor, verb and setting codes, said, quiet),
     `robot/outcome`, `world/events`, `learn/notes`, `mood/state` (`asleep` and the needs, never `felt`), `thought/state` (`asleep` and `since_us`; `thought/mood` isn't read, so its feeling stays on the lamp), and every
-    `<name>/done` receipt; and the kept values of the
+    `<name>/done` receipt. **`thought/step` is the one topic of `STAYS_ON_THE_LAMP` the loop reads** (`CURIOUS`), for
+    the Curious panel, and only the lamp's own words leave: the `seeing` answer, each `note`'s text and each talk
+    answering no line, as one line of at most 480 bytes. Never `listening`, `people`, `habits` or `thought` (what it
+    heard, whom it saw and what it thinks of them), a talk answering a person's line, a task, or any other field; and the kept values of the
     voice's state, mute and privacy, the build, the room, the light, the speaker, the voice link, `gate/hold`,
     `gate/senses`, `body/posture`, `hearing/turn`, `memory/ahead`, `skills/impulses` and `mood/impulses` (ids, skill
     names, codes, numbers, times). Each id, code and name must match `pai_msgs`'s own alphabets (no space, so a
