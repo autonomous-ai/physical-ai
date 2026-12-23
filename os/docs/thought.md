@@ -24,7 +24,7 @@ pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME]
 **The door** (the PM's 05:05 and 06:36 on #12464): which model each program asks, and where, one
 line a program, `PROGRAM MODEL [BASE]`. `#` starts a comment. The robot's own lines are
 `deploy/robots/lamp/models`, built into the binary; the stream's is `pai-thought
-qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/ai/v1/qwen/v1`, the relay's Qwen route,
+qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1`, the relay's Qwen route,
 where the desk trials asked it. The owner's file (`/etc/pai/models`, or `--models`) goes over the
 robot's line by line when it is there, so one line swaps the stream's model. A line with no base
 asks the settings' own `llm_base_url`, as it is. No rule about a model's name lives in the
@@ -89,7 +89,7 @@ The conversation is the opening, then one exchange per step. Each step's request
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   mood, doing and the needs);
-- the `world/events` since the last whole step. Only seven kinds start a step (below); the rest are
+- the `world/events` since the last whole step. Only eight kinds start a step (below); the rest are
   told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
   every line in a busy room brings;
@@ -130,14 +130,32 @@ steps, `NOTES_KEEPS`, at most `NOTES_MOST` = 12), so it doesn't write the same n
 PM's 13:46 on #12464: 98% of steps acted and 97 notes were written in 10 minutes in an empty
 room). A forget lets the notes go with its own lines; a wake keeps them.
 
-The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
-place for them (`Fresh::frames`).
+**Pictures stream to the model as images** (the product owner: "stream images directly to Qwen 4
+every few seconds... like human vision"; the PM's 15:15 and 15:17 on #12464). A `Frame` is a small
+JPEG (`Fresh::frames`); the newest good one waits for its moment (an empty one, or one over
+`FRAME_MOST_BYTES` = 256 KiB, never). **It goes into a moment every `PICTURE_EVERY` = 3 s while
+awake, and at once on a change or after a look the body reports done**, at the step's start. The
+moment's words say `Your camera's newest picture is attached (0 s ago).`, and the picture follows
+them in the same user message as an `image_url` part (`data:image/jpeg;base64,…`,
+`Conversation::ask_seeing`). **Each picture takes the place of the one before:** once its step is
+kept, it stays on that exchange (`Conversation::see`) and the older one leaves the history, so the
+conversation holds one picture at most and the words before it stay as they were sent. A moment
+with a new picture leaves the history's one out, so no ask carries two. Each line still says
+`a picture`. Past `PICTURE_KEEPS` = 10 s with none newer (a mute closed the eyes, the camera
+stopped) the picture goes, and the stream sees nothing; asleep, nothing is taken, and each wake or
+forget starts with none. **A picture alone is no news:** it never makes a rest keep its own
+exchange or stops a moment saying "Nothing new". A picture is never journaled or printed
+(`Frame`'s and the picture's `Debug` give its size or place alone). Nothing on the bus gives frames
+to the stream yet: `pai-eyes`' small JPEG on a lamp-only topic is core-loop-m2's (#12464).
 
 At most 12 of each are told; older ones are counted. After a step that did something (one action
 or more) the moment stays in the history as one line, without the picture, with the model's
-record. **A step that ends in rest is kept too, a run of them folded into one exchange**
+record. **A step that ends in rest is kept too, a run of plain ones folded into one exchange**
 (`Conversation::keep_rest`): the newest rest's line, marked `(N quiet moments like this)`, and its
-own record (`actions: none`). An act ends the run and keeps its own exchange. The model copies the
+own record (`actions: none`). A plain rest is one whose moment held nothing new (no event, line
+heard or frame). A rest whose moment held something keeps its own exchange, so a muttered line or
+a buzz stays in view and the quiet after it starts a new run (tests-9674, #12641 c7983976973). An
+act ends the run and keeps its own exchange. The model copies the
 answers it sees, so rest has to be among them: kept as a count alone ("(N quiet steps since)", the
 PM's 08:01), every answer in view was an action, and on the desk in the lamp's exact moment shape
 the stream rested 4% of the time against 99% with the rests kept (tests-9674, #12464
@@ -150,11 +168,12 @@ new since. There is one way of stepping and no flag for another. A failed step w
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
-A step is a **change** when one of seven `world/events` kinds came since the last
-(`WorldEventKind::starts_a_step`, contract 0.46: `arrived`, `left`, `face_came`, `facing`,
-`touch`, `called`, its name heard, each time, and `laughed`), and its `cause_id` is the event's
-ref; otherwise it is the **clock**'s. A line heard, and every other event, is part of the moment,
-like a frame, and never makes a step a change.
+A step is a **change** when one of eight `world/events` kinds came since the last
+(`WorldEventKind::starts_a_step`, contract 0.47: `arrived`, `left`, `face_came`, `facing`,
+`touch`, `called`, its name heard, each time, `laughed`, and `faced_line`, a line said by someone
+turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
+id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
+moment, like a frame, and never makes a step a change.
 
 It runs only while awake (`stream::awake`): **the one sleep rule, and online**
 ([below](#awake-asleep-and-the-feeling-held)). It never runs in any of these cases:
@@ -277,10 +296,18 @@ step running and no change waiting. A failed summary is asked again only once th
 grown by another exchange. After that, the opening is followed by "The day so far" and
 the 4 newest exchanges.
 
+## `thought/listening`
+
+For each line a `talk` of the step answers, `pai-thought` says on `thought/listening`
+(`pai_msgs::ThoughtListening`, contract 0.53) whether the line was said to the lamp: `{step, line,
+for_me, at_us}`, `for_me` true when the step's `listening` answer starts with `for me:`. It goes out
+just before the step's record, and `pai-call` calls the line on a yes. No words. A step that answers
+no line says nothing here.
+
 ## Awake, asleep, and the feeling held
 
-`pai-thought` alone says whether the lamp is awake (`thought/state`) and what it feels
-(`thought/mood`), from a thread of its own (`rest.rs`), so both hold with no model, with no network
+`pai-thought` alone says whether the lamp is awake and what it feels, both on `mood/state`
+([mood.md](mood.md)), from a thread of its own (`rest.rs`), so both hold with no model, with no network
 and while a step waits on its answer. If the thread ends, the program ends and systemd starts it
 again. It starts awake.
 
@@ -293,13 +320,13 @@ again. It starts awake.
   (`world/events`' `touch`), or a reminder that comes due (`schedule/due`, once each). A voice
   alone doesn't.
 
-`thought/state` is said at each change and every second, good for 2.5 s. A reader with no fresh
+`mood/state` is said at each change and every second, good for 2.5 s. A reader with no fresh
 one stays as it was. The journal says `pai-thought: asleep` and `pai-thought: awake` at each change.
 
 **The feeling** is the one a step's `mood` answer names: `glad`, `lively` or `low`, the whole
 answer. It is held for 90 s after a step last named it (`FELT_HOLD_US`), and another takes its place
 only once it has stayed 30 s (`FELT_STAYS_US`). `calm`, an empty answer and anything else change
-nothing. Sleep ends it, and it keeps nothing awake. `thought/mood` is said only when it changes.
+nothing. Sleep ends it, and it keeps nothing awake.
 
 ## `thought/step`
 

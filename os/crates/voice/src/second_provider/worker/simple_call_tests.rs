@@ -1764,3 +1764,29 @@ fn simple_call_uses_the_installed_robots_full_name_without_a_detector_score() {
         assert_eq!(verdict.is_none(), admitted, "{line}: {verdict:?}");
     }
 }
+
+/// While `pai-call` runs, it says who is answered: a follow-up only it knows
+/// of is let out, and one only the voice's own window has is held.
+#[test]
+fn simple_call_follows_pai_calls_verdict() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    for (ended_ago_s, called, why) in [
+        (46, true, None),
+        (5, false, Some(crate::second_provider::SIMPLE_HELD)),
+    ] {
+        let mut heeding = heeding(true, Some(ended_ago_s));
+        let now = monotonic_us();
+        heeding.following_pai_call(Arc::new(Mutex::new(crate::call_in::Calls::for_test(
+            9,
+            now.saturating_sub(S),
+            called,
+        ))));
+        let none = signs(None, Room::Unknown, vec![]);
+        assert_eq!(
+            judged(&mut heeding, 9, now, "And tomorrow?", none),
+            why,
+            "{ended_ago_s} s"
+        );
+    }
+}

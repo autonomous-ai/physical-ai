@@ -697,7 +697,7 @@ impl Turn {
 pub struct Asked {
     /// The system message's text.
     pub system: String,
-    /// The last user message's text.
+    /// The last user message's text: its words alone when it also holds pictures.
     pub words: String,
     pub messages: Vec<Value>,
     /// The functions' names.
@@ -736,10 +736,20 @@ impl Model for Scripted {
             } else {
                 found.next()
             };
-            message
-                .and_then(|m| m["content"].as_str())
-                .unwrap_or_default()
-                .to_owned()
+            let content = message.map(|m| &m["content"]);
+            match content.and_then(Value::as_array) {
+                // A message with pictures: its text parts.
+                Some(parts) => parts
+                    .iter()
+                    .filter(|part| part["type"] == "text")
+                    .filter_map(|part| part["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                None => content
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+            }
         };
         let asked = Asked {
             system: text("system", false),
