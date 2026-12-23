@@ -73,15 +73,15 @@ and each one holds 3 s:
 A `light/request` with an `id` ends with exactly one `robot/outcome`
 ([brain-v3-contract.md](brain-v3-contract.md), "What the ring of light
 shows"): `ask` is the `id`, `what` is `light.<colour>` (`light.off` for a light
-that is off), and `took_ms` runs from the first ask. No program sends an `id`
-yet. One without is told nothing here.
+that is off), and `took_ms` runs from the first ask. The stream's lights
+carry one, a new one for each step. One without is told nothing here.
 
 | What happened | `outcome` | `why` | `by` |
 |---|---|---|---|
-| The ring showed it until it lapsed or was given back | `did` | | |
+| The ring showed it until it lapsed, was given back, or its asker asked with another `id` | `did` | | |
 | The person asked for their own light over it | `cut` | `outranked` | `person` |
 | Another request was over it when it lapsed | `cut` | `outranked` | that one's `source` |
-| Its asker asked with another `id` | `cut` | `replaced` | that same `source` |
+| Its asker asked with another `id` before the ring showed it, or while another light was over it | `cut` | `replaced` | that same `source` |
 | Outranked in either way, and the ring never showed it | `dropped` | `outranked` | `person`, or that `source` |
 | It held, and the ring never showed it: a turn's face, the mute light or the slide's light was on all the while, or nothing drew | `dropped` | `not_shown` | |
 | It came after its own time | `dropped` | `expired` | |

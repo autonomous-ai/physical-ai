@@ -290,7 +290,7 @@ pub struct Conversation {
     summary: Option<String>,
     /// Each step's moment as one line, and the model's answer.
     history: Vec<(String, String)>,
-    /// How many quiet moments the newest exchange folds (0: it isn't a run of rests).
+    /// How many plain quiet moments the newest exchange folds (0: it isn't a run of them).
     rests: usize,
 }
 
@@ -330,10 +330,18 @@ impl Conversation {
         self.rests = 0;
     }
 
-    /// A step that ended in rest: kept like any other, but a run of them folds into one
-    /// exchange, the newest moment's line with how many quiet moments it stands for and the
-    /// newest record, so the history shows rest without growing a line a second.
-    pub fn keep_rest(&mut self, line: String, answer: String) {
+    /// A step that ended in rest: kept like any other, but a run of plain ones (a moment with
+    /// nothing new: no event, line heard or frame) folds into one exchange, the newest moment's
+    /// line with how many quiet moments it stands for and the newest record, so the history
+    /// shows rest without growing a line a second. A rest whose moment held something keeps its
+    /// own exchange, so a muttered line or a buzz stays in view (tests-9674, #12641
+    /// c7983976973).
+    pub fn keep_rest(&mut self, line: String, answer: String, plain: bool) {
+        if !plain {
+            self.history.push((line, answer));
+            self.rests = 0;
+            return;
+        }
         if self.rests > 0 {
             self.history.pop();
         }
@@ -911,7 +919,8 @@ impl Stream {
                             // A rest is kept too, folded with the rests just before it: the model
                             // copies the answers it sees, so rest must be among them.
                             if rest {
-                                self.conversation.keep_rest(running.line, text);
+                                let plain = running.took == (0, 0, 0);
+                                self.conversation.keep_rest(running.line, text, plain);
                             } else {
                                 self.conversation.keep(running.line, text);
                             }
