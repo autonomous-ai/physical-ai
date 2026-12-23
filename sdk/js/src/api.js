@@ -12,13 +12,15 @@ import { Service, Topic } from "./names.js";
 export const topics = Object.freeze({
   /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept vo… */
   account_state: new Topic("account/state"),
+  /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
+  act_turns: new Topic("act/turns"),
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
   actions_coverage: new Topic("actions/coverage"),
   /** A direct socket's terminal reply or Body intake: fixed server/caller class, operation, outcome/reason, elapsed microseconds and a server-assigned request count. */
   actions_done: new Topic("actions/done"),
   /** The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)… */
   air_state: new Topic("air/state"),
-  /** A tool call the model made, as checked by the voice: the voice's own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its checked `args` (an object of at most… */
+  /** A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its chec… */
   apps_call: new Topic("apps/call"),
   /** A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, priv… */
   apps_called: new Topic("apps/called"),
@@ -52,6 +54,8 @@ export const topics = Object.freeze({
   body_hand: new Topic("body/hand"),
   /** Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. */
   body_joint_states: new Topic("body/joint_states"),
+  /** Whether a paired computer holds the body by `pai-control`'s lease (contract 0.59), from `pai-body.service` alone (`BodyLease::WRITERS`): `state` (`free`, `held`: someone talking to the lamp include… */
+  body_lease: new Topic("body/lease"),
   /** What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg… */
   body_limits: new Topic("body/limits"),
   /** body/mood_command */
@@ -340,6 +344,8 @@ export const topics = Object.freeze({
   voice_mute: new Topic("voice/mute"),
   /** voice/permission */
   voice_permission: new Topic("voice/permission"),
+  /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `mind/words` gave it) or `ended` (`done`, `cut`),… */
+  voice_phrase: new Topic("voice/phrase"),
   /** Committed speaker interval and its level, with cancellation identity */
   voice_playout: new Topic("voice/playout"),
   /** Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute */

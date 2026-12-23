@@ -3,14 +3,20 @@
 //! goes as the voice begins that phrase (`voice/phrase`). Pure: what came and
 //! the time in, what to do out. A request waiting here holds no device, so
 //! the lamp's other moves go on; its turn, and the holds, are weighed only as
-//! its phrase begins.
+//! it goes: a light as its phrase sounds, a move [`MOVE_LEAD_US`] before.
 
-use pai_msgs::ActRequest;
+use pai_msgs::{ActRequest, ActionKind};
 use std::collections::VecDeque;
 
 /// A phrase begun longer ago than this has passed: its move would land on
 /// other words.
 pub const LATE_US: u64 = 500_000;
+/// How long before its phrase sounds a move is asked: about what the head and
+/// the base take from the ask's goal to the first motion (200 ms, the median
+/// of five sessions of the test lamp, 23 Dec: Builder 4 at 01:01 on #12464).
+/// A phrase told later than this has its move at once. A light has no such
+/// delay.
+pub const MOVE_LEAD_US: u64 = 200_000;
 /// A speech the voice says nothing more of for this long never came, or its
 /// voice went away before it was over.
 pub const SPEECH_WITHIN_US: u64 = 60_000_000;
@@ -21,7 +27,7 @@ const REMEMBERED: usize = 64;
 /// What came of a waiting request.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Out {
-    /// Its phrase begins: its turn is weighed now.
+    /// Its phrase begins, or is about to: its turn is weighed now.
     Goes(ActRequest),
     /// It goes no further, with its code for `act/turns`.
     Passed(ActRequest, &'static str),
@@ -88,9 +94,13 @@ impl Phrases {
                 .find(|(of, mark, _)| *of == when.of && *mark == when.mark)
                 .map(|(_, _, at_us)| *at_us);
             if let Some(at_us) = begun {
-                if now_us < at_us {
+                let lead_us = match request.action.kind {
+                    ActionKind::Body => MOVE_LEAD_US,
+                    _ => 0,
+                };
+                if now_us.saturating_add(lead_us) < at_us {
                     self.waiting.push_back((request, since_us));
-                } else if now_us - at_us <= LATE_US {
+                } else if now_us.saturating_sub(at_us) <= LATE_US {
                     out.push(Out::Goes(request));
                 } else {
                     out.push(Out::Passed(request, "phrase_passed"));
@@ -148,18 +158,24 @@ mod tests {
             .collect()
     }
 
-    /// Each goes as its own phrase sounds, never as it is announced, and
-    /// once.
+    /// Each goes for its own phrase and once: a move early by what the motors
+    /// take to start, never as its phrase is announced; a light as it sounds.
     #[test]
-    fn a_marked_move_goes_as_its_phrase_sounds() {
+    fn a_marked_move_goes_in_time_for_its_phrase() {
         let mut phrases = Phrases::default();
         assert_eq!(phrases.wait(&marked("a1", "l-7", "m1"), 0), None);
         assert_eq!(phrases.wait(&marked("a2", "l-7", "m2"), 0), None);
         assert_eq!(phrases.wait(&marked("a1", "l-7", "m1"), 1), Some("seen"));
         assert!(phrases.poll(10).is_empty());
         phrases.begins("l-7", "m1", 250_000);
+        let mut light = marked("c1", "l-7", "m1");
+        light.action.kind = ActionKind::Light;
+        assert_eq!(phrases.wait(&light, 20), None);
+        let goes_us = 250_000 - MOVE_LEAD_US;
+        assert!(phrases.poll(goes_us - 1).is_empty());
+        assert_eq!(told(&phrases.poll(goes_us)), [("a1", "goes")]);
         assert!(phrases.poll(249_999).is_empty());
-        assert_eq!(told(&phrases.poll(250_000)), [("a1", "goes")]);
+        assert_eq!(told(&phrases.poll(250_000)), [("c1", "goes")]);
         assert!(phrases.poll(260_000).is_empty());
         // Another speech's mark of the same name is not its own.
         phrases.begins("l-8", "m2", 300_000);

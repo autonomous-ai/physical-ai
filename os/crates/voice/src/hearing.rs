@@ -39,7 +39,7 @@
 //! No names, and words only on the final line, never in the journal. A
 //! line's id is new across restarts: this process's start tag and a count.
 use pai_msgs::{
-    Called, CalledWhy, Faces, HeardSound, HearingLine, HearingTurn, MicrophonePrivacy,
+    Called, CalledWhy, Faces, HeardBy, HeardSound, HearingLine, HearingTurn, MicrophonePrivacy,
     PersonActivity, PersonSlot, RoomSound, Speech, TurnState, TurnVerdict, Voice, VoiceState,
     VoiceTurn, WorldView,
 };
@@ -497,6 +497,7 @@ impl Hearing {
             sound: Some(HeardSound {
                 for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
                 over_room_db: open.over_room_db,
+                heard_by: None,
             }),
             words: open.words,
             worded: false,
@@ -520,6 +521,11 @@ impl Hearing {
             None => waiting.words,
         };
         let words = words.trim();
+        let heard_by = take_heard_by(waiting.request);
+        let mut sound = waiting.sound;
+        if let Some(sound) = sound.as_mut() {
+            sound.heard_by = heard_by;
+        }
         let mut most = words.len().min(HearingLine::WORDS_MOST);
         while !words.is_char_boundary(most) {
             most -= 1;
@@ -531,7 +537,7 @@ impl Hearing {
             who: waiting.who,
             start_us: waiting.start_us.max(1),
             words: (most > 0).then(|| words[..most].to_owned()),
-            sound: waiting.sound,
+            sound,
         });
     }
 
@@ -684,6 +690,33 @@ pub fn own_echo(request: u64, persons: Option<&str>) {
     while kept.len() > PLACED_MOST {
         kept.pop_front();
     }
+}
+
+/// The model that heard each request's line under the speech split, until its
+/// line is said final. Memory only.
+static HEARD_BY: std::sync::Mutex<VecDeque<(u64, HeardBy)>> =
+    std::sync::Mutex::new(VecDeque::new());
+
+/// Under the speech split, `request`'s line is heard by `model` from its
+/// start (`second_provider`'s spoken turn): its final line says so in
+/// `sound.heard_by`.
+pub fn heard_by(request: u64, model: HeardBy) {
+    let mut kept = HEARD_BY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|(of, _)| *of != request);
+    kept.push_back((request, model));
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+fn take_heard_by(request: u64) -> Option<HeardBy> {
+    let mut kept = HEARD_BY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = kept.iter().position(|(of, _)| *of == request)?;
+    kept.remove(at).map(|(_, model)| model)
 }
 
 fn take_own_echo(request: u64) -> Option<Option<String>> {
