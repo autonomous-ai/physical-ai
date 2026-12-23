@@ -207,6 +207,25 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # root:pai and pai-skills reads it. With CAP_DAC_OVERRIDE it reads nothing more than before.\n\
          SupplementaryGroups=pai\n",
     ),
+    // #12612: pai-eyes says what a look saw on eyes/saw (contract 0.66), its
+    // model's settings and key handed in as credentials with blank fallbacks,
+    // and its sockets limited to the bus's, the journal's and IP.
+    (
+        "product/pai-eyes.service",
+        "# Looking is never worth a late word.\n",
+        "# What a look saw, in words, on eyes/saw (`saw`, contract 0.66; the PM's 13:07 on #12464): the second route's\n\
+         # settings and the relay's key, as the voice's look reaches its model, handed in as credentials (the eyes run as\n\
+         # pai, and /etc/pai/voice is root's). Each has a blank fallback first, so a lamp with no account still starts this\n\
+         # unit (systemd 252 fails a unit whose LoadCredential= file is missing, pai-cloud.service's note): a blank one is\n\
+         # said once and nothing is described.\n\
+         SetCredential=second:\\n\n\
+         LoadCredential=second:/etc/pai/voice/second.json\n\
+         SetCredential=credential:\\n\n\
+         LoadCredential=credential:/etc/pai/voice/credential\n\
+         # Its sockets: the bus's and the journal's, and the model's route over IP; no other family.\n\
+         RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\n\
+         # Looking is never worth a late word.\n",
+    ),
 ];
 
 // Replay the reviewed name map on the historical inputs only. The updater

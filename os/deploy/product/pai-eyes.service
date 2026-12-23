@@ -45,6 +45,8 @@ SetCredential=second:\n
 LoadCredential=second:/etc/pai/voice/second.json
 SetCredential=credential:\n
 LoadCredential=credential:/etc/pai/voice/credential
+# Its sockets: the bus's and the journal's, and the model's route over IP; no other family.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 # Looking is never worth a late word.
 Nice=10
 Environment=PAI_BUS=on
