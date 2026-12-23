@@ -607,10 +607,11 @@ fn recalled_entries_become_lines_for_the_model() {
     assert!(bus_door::recalled_lines(&json!({"ok": false}), None).is_empty());
 }
 
-/// With the lamp's zone and clock, a recalled exchange says the day it was said and the day
-/// before it, so "yesterday" in it reads from that day; a kept thing as before.
+/// With the lamp's zone and clock, a recalled exchange says the day it was said, the day before
+/// and the day after it, so "yesterday" or "tomorrow" in it reads from that day; a kept thing as
+/// before.
 #[test]
-fn a_recalled_exchange_says_its_day_and_the_day_before() {
+fn a_recalled_exchange_says_its_day_and_the_days_before_and_after() {
     let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
     // Now: Sunday 20 December 2026 there; the line Thursday 17 December, the kept thing 1 December.
     const NOW: u64 = 1_797_769_920_000;
@@ -622,8 +623,8 @@ fn a_recalled_exchange_says_its_day_and_the_day_before() {
     assert_eq!(
         bus_door::recalled_lines(&reply, Some((&zone, NOW))),
         [
-            "earlier, on Thursday 17 December (the day before was Wednesday 16 December), heard: \
-             my sister came over yesterday; said: Nice.",
+            "earlier, on Thursday 17 December (the day before was Wednesday 16 December; the day \
+             after was Friday 18 December), heard: my sister came over yesterday; said: Nice.",
             "kept: sister visits often"
         ]
     );

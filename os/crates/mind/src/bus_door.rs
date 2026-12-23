@@ -310,8 +310,8 @@ impl BusSenses {
 }
 
 /// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
-/// they were said and the day before it ([`crate::time::said_day`]) when the lamp's zone and
-/// clock are known (`now`), or a kept thing.
+/// they were said, the day before and the day after it ([`crate::time::said_day`]) when the
+/// lamp's zone and clock are known (`now`), or a kept thing.
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
     let Some(entries) = reply["entries"].as_array() else {
         return Vec::new();
