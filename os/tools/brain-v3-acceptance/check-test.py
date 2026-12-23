@@ -899,6 +899,26 @@ def first_minute_test():
     expect("thought-saw: for another ask fails", saw_scene(for_ask="s9-1"), 1, "FAIL saw-that-look")
     expect("thought-saw: not in the next ask fails", saw_scene(told=False), 1, "FAIL saw-in-moment")
 
+    def feelings_scene(alike=False):
+        r = Recording().world(4.0)
+        import math as _m
+        spans = (("calm", None, 10.0, 50.0, -10.0, 10.0), ("lively", "lively", 50.0, 90.0, -32.0, 19.0),
+                 ("low", "low", 90.0, 130.0, 31.0, 5.0))
+        for name, felt, start, end, middle, half in spans:
+            if alike:
+                middle, half = -10.0, 10.0
+            r.add(start, "mood/state", {"asleep": False, "felt": {"kind": felt, "until_us": int((start + 90) * S)} if felt else None})
+            t = start
+            while t < end:
+                pitch = middle + half * _m.sin(t)
+                r.add(t, "expression/body", {"lease": {}, "offsets": {"base_yaw": 0, "shoulder": 0, "elbow": 0, "head_roll": 0,
+                                                                      "head_pitch": pitch}, "hold": False, "gaze": None})
+                t += 0.5
+        r.world(140.0)
+        return r.run("thought-feelings")
+    expect("thought-feelings: three feelings, three heads, passes", feelings_scene(), 0, "PASS lively-deeper")
+    expect("thought-feelings: all alike fails", feelings_scene(alike=True), 1, "FAIL lively-not-calm")
+
     expect("thought-said: the answer is in the next asks with its age, passes", said_scene(), 0, "PASS said-when")
     expect("thought-said: the answer missing from the asks fails", said_scene(block=False), 1, "FAIL said-in-moment")
     expect("thought-said: no age given fails", said_scene(ago=False), 1, "FAIL said-when")

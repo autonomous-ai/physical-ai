@@ -31,7 +31,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-silent", "first-hold-wait", "first-hold-stop", "thought-saw")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-silent", "first-hold-wait", "first-hold-stop", "thought-saw", "thought-feelings")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -2220,6 +2220,50 @@ def scene_thought_saw(messages, report, args, requests):
     told = [r for r in asks if SAW_BLOCK in request_text(r) and words and words in " ".join(request_text(r).split())]
     report.check(bool(told), "saw-in-moment", f"{len(told)} of {len(asks)} ask(s) after it carry what it saw" if told
                  else f"none of {len(asks)} ask(s) after it carries what it saw under the block")
+
+
+FEEL_SETTLES_US = 8_000_000   # a feeling comes in over a few seconds (#12630's IN_US); judge after it settles
+FEEL_DIFFER = 8.0             # head-pitch counts two feelings' middles or swings must differ by
+
+
+def scene_thought_feelings(messages, report, args, requests):
+    """Each feeling looks different (#12630): with the lamp resting, the head pitch on `expression/body` while calm (no
+    feeling named), lively and low: its middle and its swing, after each feeling settles. Lively holds the head higher
+    (lower pitch counts) and swings more; low holds it lower and swings less."""
+    changes = felt_changes(messages)
+    body = on(messages, "expression/body")
+    if not need(report, body, "expression-body", "`expression/body`"):
+        return
+    spans, last_at, last = [], None, None
+    for c in changes + [None]:
+        at = c.at_us if c else messages[-1].at_us
+        if last_at is not None:
+            spans.append((last, last_at, at))
+        if c:
+            last_at, last = c.at_us, c.payload.get("felt")
+    if not changes:
+        spans = [(None, messages[0].at_us, messages[-1].at_us)]
+    seen = {}
+    for felt, start, end in spans:
+        pitch = [float((m.payload.get("offsets") or {}).get("head_pitch", 0)) for m in body
+                 if start + FEEL_SETTLES_US <= m.at_us < end and not m.payload.get("hold")]
+        if len(pitch) >= 5:
+            seen.setdefault(felt or "calm", []).extend(pitch)
+    for name in ("calm", "lively", "low"):
+        p = seen.get(name)
+        report.check(bool(p), f"{name}-shown", f"{name}: head pitch {min(p):.0f} to {max(p):.0f} over {len(p)} offsets" if p
+                     else f"no settled span of {name} with `expression/body` offsets")
+    if not all(seen.get(n) for n in ("calm", "lively", "low")):
+        return
+    mid = {n: (min(p) + max(p)) / 2 for n, p in seen.items()}
+    swing = {n: max(p) - min(p) for n, p in seen.items()}
+    for a_, b_ in (("lively", "calm"), ("calm", "low"), ("lively", "low")):
+        differ = abs(mid[a_] - mid[b_]) >= FEEL_DIFFER or abs(swing[a_] - swing[b_]) >= FEEL_DIFFER
+        report.check(differ, f"{a_}-not-{b_}", f"{a_} middle {mid[a_]:.0f}, swing {swing[a_]:.0f}; {b_} middle {mid[b_]:.0f}, "
+                     f"swing {swing[b_]:.0f}" + ("" if differ else " (alike)"))
+    report.check(mid["lively"] < mid["low"], "lively-higher", f"lively's middle {mid['lively']:.0f} against low's "
+                 f"{mid['low']:.0f} (lower counts hold the head higher)")
+    report.check(swing["lively"] > swing["low"], "lively-deeper", f"lively swings {swing['lively']:.0f}, low {swing['low']:.0f}")
 
 
 def main(argv):
