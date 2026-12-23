@@ -642,6 +642,11 @@ fetch("/media?pane=camera").then(r => {
 }).catch(() => {});
 
 // -- the stream from serve.py ------------------------------------------------------------------------------------
+function off(){
+  $("conn").lastChild.textContent = "off";
+  $("lamp").textContent = "This server was started without --debug: it reads nothing from the lamp. Start serve.py with --debug to see inside the lamp.";
+  $("lamp").className = "warn";
+}
 function connect(){
   const es = new EventSource("/debug/events");
   es.onopen = () => { $("conn").className = "live"; $("conn").lastChild.textContent = "live"; };
@@ -657,9 +662,9 @@ function connect(){
 }
 drawFlowOnce();
 if (/[?&]once=1/.test(location.search)){        // one picture of what is kept, no stream (a screenshot)
-  fetch("/debug/kept.json").then(r => r.json()).then(items => { take(items); $("conn").className = "live"; $("conn").lastChild.textContent = "once"; render(); });
+  fetch("/debug/kept.json").then(r => { if (!r.ok){ off(); throw new Error("off"); } return r.json(); }).then(items => { take(items); $("conn").className = "live"; $("conn").lastChild.textContent = "once"; render(); });
 } else {
-  connect();
+  fetch("/debug/on").then(r => r.ok ? connect() : off(), () => connect());
   setInterval(() => { if (cursor == null) render(); }, 250);
 }
 </script>
