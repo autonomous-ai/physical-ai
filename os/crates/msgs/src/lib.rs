@@ -128,7 +128,6 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     HearingLine::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
-    ThoughtMood::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -3338,7 +3337,6 @@ mod tests {
                 super::HearingLine::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
-                super::ThoughtMood::TOPIC
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");

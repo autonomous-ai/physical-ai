@@ -53,13 +53,20 @@ fn small_slips_are_taken() {
     assert!(record::parse("thought: x\nactions: voice: hi").is_err());
 }
 
-/// The record's own example in the robot's opening (`record.md`): from its line
-/// "Example of a whole record" to the end.
-fn openings_example() -> &'static str {
+/// The record's own examples in the robot's opening (`record.md`), each from its line
+/// "Example of a whole record" to the next such line or the end: a step with actions, then a
+/// step where nothing is new.
+fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
-    let at = opening.find("Example of a whole record").unwrap();
-    let from = at + opening[at..].find('\n').unwrap() + 1;
-    &opening[from..]
+    let mut examples = Vec::new();
+    let mut rest = opening;
+    while let Some(at) = rest.find("Example of a whole record") {
+        let from = at + rest[at..].find('\n').unwrap() + 1;
+        rest = &rest[from..];
+        let to = rest.find("Example of a whole record").unwrap_or(rest.len());
+        examples.push(&rest[..to]);
+    }
+    examples
 }
 
 #[test]
@@ -80,14 +87,21 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         !opening.contains("- voice:"),
         "the stream never words a line"
     );
-    let example = record::parse(openings_example()).unwrap();
+    let examples = openings_examples();
+    assert_eq!(examples.len(), 2, "{examples:?}");
+    let example = record::parse(examples[0]).unwrap();
     assert_eq!(
         example.answers.selection,
         "greet them with a nod and one word"
     );
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
-    assert_eq!(kinds, [Kind::Body, Kind::Talk, Kind::Note]);
+    // An arrival is no fact to keep: the example writes no note (Pipeline, #12464 c7982624621).
+    assert_eq!(kinds, [Kind::Body, Kind::Talk]);
     assert_eq!(example.actions[1].what, "greet them, one word");
+    // A step where nothing is new ends in rest.
+    let quiet = record::parse(examples[1]).unwrap();
+    assert_eq!(quiet.answers.selection, "rest");
+    assert!(quiet.actions.is_empty());
 }
 
 #[test]
@@ -210,7 +224,7 @@ fn a_kind_not_on_the_list_refuses_the_record() {
 #[test]
 fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras() {
     let settings: Settings = serde_json::from_value(json!({
-        "llm_base_url": "https://campaign-api.autonomous.ai/ai/v1",
+        "llm_base_url": "https://campaign-api.autonomous.ai/api/v1/ai",
         "llm_model": "the-voices-own",
         "llm_credential_file": "/etc/pai/voice/key",
         "llm_extra": {"thinking": {"type": "disabled"}, "top_p": 0.9, "stream": false},
@@ -220,10 +234,16 @@ fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras()
     // (#11876 c7968944048): the base is the door's line, never a rule about the model's name.
     let robot = door::parse(door::ROBOT).unwrap();
     let line = &robot[door::PROGRAM];
+    // On the relay a lamp's own settings name, `/api/v1` and all: without it every step was a 404
+    // on the main test lamp (23 Dec 15:55, #12464 c7986379441).
+    assert_eq!(
+        line.base,
+        Some(format!("{}/v1/qwen/v1", settings.llm_base_url))
+    );
     let route = route::route(&settings, line).unwrap();
     assert_eq!(
         route.url,
-        "https://campaign-api.autonomous.ai/ai/v1/qwen/v1/chat/completions"
+        "https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1/chat/completions"
     );
     assert_eq!(route.model, "qwen/qwen4-35b-a3b");
     assert_eq!(route.extra["reasoning_effort"], "none");
@@ -237,7 +257,7 @@ fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras()
     };
     assert_eq!(
         route::route(&settings, &plain).unwrap().url,
-        "https://campaign-api.autonomous.ai/ai/v1/chat/completions"
+        "https://campaign-api.autonomous.ai/api/v1/ai/chat/completions"
     );
     // A stand-in on loopback is taken; plain http elsewhere is not.
     let local = door::Line {
@@ -1065,13 +1085,6 @@ async fn falling_asleep_forgets_what_was_waiting() {
     let asked = model.asked();
     assert!(!asked.last().unwrap().words.contains("4471"));
     assert!(asked.last().unwrap().words.contains("A new moment (clock)"));
-}
-
-#[test]
-fn the_picture_carries_the_needs() {
-    let world = json!({"self": {"needs": {"company": 0.7, "rest": 0.1, "curiosity": 0.3}}});
-    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
-    assert_eq!(told["needs"]["company"], 0.7);
 }
 
 #[tokio::test]

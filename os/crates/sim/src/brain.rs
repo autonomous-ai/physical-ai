@@ -47,7 +47,6 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
     "pai-posture",
     "pai-attention",
-    "pai-mood",
     "pai-gate",
     "pai-mind",
     "pai-choice",
@@ -62,8 +61,6 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
 pub const SKILLS_PROGRAM: &str = "pai-skills";
-/// Feelings and needs (`mood/state`, its needs, and the lamp's own impulses on `mood/impulses`).
-pub const MOOD_PROGRAM: &str = "pai-mood";
 /// The voice's setting that names its second route's settings file, which the mind reads for its model (`--second-config`).
 pub const VOICE_SECOND_CONFIG: &str = "PAI_VOICE_SECOND_CONFIG";
 /// The scripted model the mind is given with no voice key, unless `--mind-script FILE` names another.
@@ -215,31 +212,6 @@ pub fn parts(
         }],
         Vec::new(),
     )
-}
-
-/// `pai-mood` on the lamp's bus, as its product unit starts it (`serve --zone system --bus-root`), with the sim's clock id
-/// (off Linux there is no boot id for it to read, and its stamps must be the ones the stand-ins use), when its binary is in
-/// `bin`; else the line that says the lamp runs without it.
-pub fn mood(bin: &Path, bus_root: &Path, clock_id: &str) -> Result<Part, String> {
-    let program = bin.join(MOOD_PROGRAM);
-    if !program.is_file() {
-        return Err(format!(
-            "no {MOOD_PROGRAM} beside pai-sim: no feelings or needs, and the lamp starts nothing of its own for company"
-        ));
-    }
-    Ok(Part {
-        name: MOOD_PROGRAM,
-        program,
-        args: words(&[
-            "serve",
-            "--zone",
-            "system",
-            "--bus-root",
-            &bus_root.display().to_string(),
-            "--clock-id",
-            clock_id,
-        ]),
-    })
 }
 
 /// The mind's model: the settings file it is given, and the scripted stand-in behind it when there is one (kept running while
@@ -1138,7 +1110,6 @@ mod tests {
             ("pai-world", include_str!("../../world/src/main.rs")),
             ("pai-posture", include_str!("../../posture/src/main.rs")),
             ("pai-attention", include_str!("../../attention/src/main.rs")),
-            ("pai-mood", include_str!("../../mood/src/main.rs")),
             ("pai-gate", include_str!("../../gate/src/main.rs")),
             ("pai-mind", include_str!("../../mind/src/main.rs")),
             ("pai-choice", include_str!("../../choice/src/main.rs")),
@@ -1629,46 +1600,6 @@ mod tests {
                 "--second-config",
                 config.as_str()
             ]
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// The mood starts as its product unit starts it, plus the sim's clock id, and only when its binary is there. A switch
-    /// the unit gains has to be given to the part here too.
-    #[test]
-    fn the_mood_starts_as_its_unit_does_with_the_sims_clock() {
-        let dir = folder("mood");
-        let missing = mood(&dir, &dir.join("bus"), "sim-clock").unwrap_err();
-        assert!(missing.contains("no pai-mood beside pai-sim"), "{missing}");
-        std::fs::write(dir.join(MOOD_PROGRAM), "#!/bin/sh\n").unwrap();
-        let part = mood(&dir, &dir.join("bus"), "sim-clock").unwrap();
-        let bus = dir.join("bus").display().to_string();
-        assert_eq!(
-            part.args,
-            [
-                "serve",
-                "--zone",
-                "system",
-                "--bus-root",
-                bus.as_str(),
-                "--clock-id",
-                "sim-clock"
-            ]
-        );
-        let unit = include_str!("../../../deploy/product/pai-mood.service");
-        let start = unit
-            .lines()
-            .find_map(|line| line.strip_prefix("ExecStart="))
-            .unwrap();
-        assert!(
-            start.ends_with("pai-mood serve --zone system --bus-root /run/pai-bus"),
-            "the unit starts pai-mood otherwise now: {start}"
-        );
-        assert!(
-            !unit
-                .lines()
-                .any(|line| line.starts_with("Environment=PAI_")),
-            "pai-mood's unit has a switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
