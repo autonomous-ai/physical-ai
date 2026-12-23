@@ -39,8 +39,13 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.75 | `hearing/line`'s `called.why` may be `typed`, a line typed on the lamp's own page | the 23 Dec build | Builder 2b | #12673 | no |
 | 0.76 | `act/turns` gains the codes `before_ended` and `not_a_turn` (the turn's other half; 0.72 is attention's ask) | the 23 Dec build | Quiet 2 | #12651 | no |
 | 0.77 | `light/show` gains a reader, `pai-thought`: each moment says what the light shows now | the 23 Dec build | Core Loop-140c | | no |
+| 0.78 | held for World: `hearing/turn`'s `ended` says whether the line had words, a yes or no, never the words (if the PM says yes) | the 23 Dec build | World (Dec 22) | | no |
+| 0.79 | `gate/stop` gains its readers `pai-skills` (every run under way ends on it) and `pai-act` | E, G | Stop (Dec 23), Quiet 2 | #12702, #12573 | no |
+| 0.80 | `pai-stop` rests only when the lamp is fully still: it reads `body/posture` and the other acting topics | E | Stop (Dec 23) | #12654, #12680 | no |
+| 0.81 | `policy/decisions` written by `pai-act` until 10 January, the whole `ImpulseDecision`, for the rc12 SDK | A, M | Quiet 2 | #12548 | no |
+| 0.82 | `body/posture` gains `since`, `asked` and `by hand` | C | Builder #2 | | no |
 
-The next free number is 0.78 (held for World's `hearing/turn` "had words", if the PM says yes).
+The next free number is 0.83.
 
 ## New topics
 
@@ -64,6 +69,9 @@ The next free number is 0.78 (held for World's `hearing/turn` "had words", if th
 | `skills/run` | called by `pai-act`, in `pai-choice`'s place. `pai-mind` stays a caller until `pai-talk`'s words go through `pai-act` (Builder 3, #12540) | A, I |
 | `tasks/run`, `tasks/prepare`, `tasks/status` | called by `pai-act`. A task offer is a `prepare`; the yes is a confirm within 120 s, only for a line `pai-call` said was for the lamp (Brain Loop, 09:29) | A, I |
 | `schedule/call` | called by `pai-act`, through `pai_schedule::client::set_after` (Builder 2b, 09:43) | A, I |
+| `policy/decisions` | **stays until 10 January, for the rc12 SDK, written by `pai-act`** in `pai-choice`'s place (PM 18:23, option (a)). It's the whole `ImpulseDecision` in today's type: `about` impulse, `choice` the verdict (`go` for given, `wait` for busy, follows or waits, `dropped` for passed), `probability` 1 for `go` and 0 otherwise, `answers` empty, `by` rule, `took_ms` 0, `shadow` false. `impulse` is the request's id, and `opening` is a reading of `world/state` kept for the record (Quiet 2's port of `Opening::from_world`), which decides nothing and is never made up. It's written only for a turn the lamp was asked to take, never one per heard line, and no words go in `impulse` or `why`. It goes on 10 January (0.81; Quiet 2, #12548) | A, M |
+| `gate/stop` | gains two readers: `pai-skills` ends every run under way on it (#12702), and `pai-act` does the same for its turns (#12573) (0.79) | E, G |
+| `body/posture` | gains `since`, `asked` and `by hand`: how long the lamp has stood so, the height a person asked for, and whether a hand put it there. A height a person asked for ends when the lamp next sleeps, and it wakes at its full height (PM 18:23 item 2; 0.82; Builder #2) | C |
 | `body/gaze_command` | unchanged: the aim keeps flowing from `pai-attention`. Only the start of a turn to someone goes through `act/request`, at rank 2 (Peter-actor, 09:41) | H |
 | `gate/hold` | gains `stop` (0.57): `pai-gate` says it on a fresh `call/verdict` from `pai-call` alone with `kind: "stop"`, so a stop reaches the motors without waiting on `pai-act`. `pai-body` cuts the gesture under way and every `body/move` claim, and the head eases where it is. Breathing and the gaze go on (Builder 4, 09:46) | G |
 
@@ -73,7 +81,7 @@ The next free number is 0.78 (held for World's `hearing/turn` "had words", if th
 
 | Name | Why | Piece |
 |---|---|---|
-| `pai-choice`, and `policy/decisions` | `pai-act` gives the turns and decides nothing | A, M |
+| `pai-choice` | `pai-act` gives the turns and decides nothing. Its topic `policy/decisions` stays until 10 January, written by `pai-act` (above) | A, M |
 | `pai-mood`, `mood/impulses` and the needs | `pai-thought` writes `mood/state` in their place (0.61). #12577 (Mood, stacked on #12537) takes out the program, its unit, `mood/impulses`, the needs, and then `thought/state` and `thought/mood`; an update takes `pai-mood` off lamps that have it. **`mood/state` itself stays** | C, M |
 | `skills/impulses` | its one reader was `pai-choice`. **Open, Quiet 2 and Builder 3:** gone, or read by `pai-act` | A, I |
 | `pai-learn`, and `learn/notes` | the stream writes its own lessons into memory with its note action (PM 08:46). The crate is still on the branch. **Open, the PM:** who takes it out, with M or on its own | M |
