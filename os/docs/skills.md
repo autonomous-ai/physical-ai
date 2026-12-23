@@ -5556,7 +5556,14 @@ gone ([switches.md](switches.md)). What happens:
     make's is (`worker::made_running`,
     `make_skill_local::cut_only_by_wordless_lines`; the Lead, harness message to skill-builder, Wed 23 Dec ~14:50 (GMT+7): on
     Finn a 108 s agent make was cut by a 0-word line and the skill was made
-    and put on with nothing said). It is keyed on each later line's word
+    and put on with nothing said). It is asked urgent
+    (`app_make::LINE_PRIORITY`, `app_make::say_line_at`), as an app's make
+    line is, so it begins as soon as the lamp is free and never waits out a
+    talk (lamp-74ff, Thu 24 Dec 01:56 (GMT+7): asked at the normal priority,
+    it was held to wait out the talk and the minute after it, 54 s more,
+    and was still unsaid 49 s after the make). Every other voice make line
+    (a queued make's, a remake's, the queue's dropped makes', a restart's)
+    keeps the normal priority. It is keyed on each later line's word
     count alone, as the line's words are settled (`make_skill_local::LinesSince`):
     a final with no words but a stop or a read-back's yes on the way, a
     stop's words told while its commit waited, or a called line's words on
