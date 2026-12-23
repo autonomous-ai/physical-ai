@@ -85,6 +85,8 @@ pub mod doctor;
 pub use body_sound::*;
 mod lamp_did;
 pub use lamp_did::*;
+mod acting;
+pub use acting::Acting;
 // Brain v3's contract (`docs/brain-v3-contract.md`): its topics, the
 // world view's additions and its asks. Nothing publishes them yet.
 mod brain_v3;
