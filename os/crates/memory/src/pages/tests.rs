@@ -615,3 +615,45 @@ fn no_note_is_lost_while_the_routines_are_rewritten() {
         );
     }
 }
+
+/// A forget of everyone while the routines are rewritten brings back no note: the rewrite takes
+/// the same lock as the forget, so a page read before the forget is never renamed back after it
+/// (Reviewer 1 on #12584).
+#[test]
+fn a_forget_of_everyone_is_not_undone_by_a_routines_rewrite() {
+    let scratch = Scratch::new("routines-forget");
+    let pages = std::sync::Arc::new(scratch.pages());
+    let at = CLOCK_SET_UNIX_MS + 86_400_000;
+    let coffee = routines::Routine::parse("- 09:30 mon-fri: coffee").unwrap();
+    for _ in 0..20 {
+        for n in 0..20 {
+            assert!(
+                pages
+                    .note_about("owner", at, &format!("old note {n}"))
+                    .unwrap()
+            );
+        }
+        let rewriting = {
+            let pages = pages.clone();
+            let coffee = coffee.clone();
+            std::thread::spawn(move || {
+                for _ in 0..30 {
+                    pages
+                        .set_routines("owner", std::slice::from_ref(&coffee))
+                        .unwrap();
+                }
+            })
+        };
+        pages.forget_all().unwrap();
+        rewriting.join().unwrap();
+        let file = scratch.0.join(DIR).join("people").join("owner.md");
+        if let Ok(page) = fs::read_to_string(&file) {
+            // A rewrite after the forget may write the routines again, never the notes.
+            assert!(
+                !page.contains("old note"),
+                "a forgotten note came back:\n{page}"
+            );
+        }
+        pages.forget_all().unwrap();
+    }
+}

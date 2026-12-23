@@ -74,7 +74,8 @@ pub struct Pages {
     /// Held while a person's page is written: a note appended in place ([`Self::note_about`],
     /// the steps' thread) and the routines written whole by a rename ([`Self::set_routines`], the
     /// services' thread) never cross, so no note goes to a page about to be replaced (Reviewers 1
-    /// and 4 on #12584). A forget of a person takes it too.
+    /// and 4 on #12584). A forget of a person or of everyone takes it too, so a page read before
+    /// it is never renamed back after it.
     people: std::sync::Mutex<()>,
 }
 
@@ -411,6 +412,12 @@ impl Pages {
 
     /// Remove every page: a forget of everything the lamp remembers.
     pub fn forget_all(&self) -> io::Result<()> {
+        // A person's page being rewritten ([`Self::set_routines`]) is never put back over the
+        // forget with the notes it read (Reviewer 1 on #12584).
+        let _people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         remove_files(&self.root.join("days"))?;
         remove_files(&self.root.join("people"))?;
         for file in ["place.md", "self.md"] {
