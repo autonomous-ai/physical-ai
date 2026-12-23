@@ -5536,6 +5536,7 @@ fn only_the_lamps_own_words_queued_count_as_it_speaking() {
         quoted: false,
         news: false,
         look_of: None,
+        typed: false,
     };
     let persons_end = ProviderInput::End {
         request: 2,

@@ -643,7 +643,9 @@ mod implementation {
             | VoiceCommand::ProbeCache
             | VoiceCommand::ProbeTools
             | VoiceCommand::ProbeReminders
-            | VoiceCommand::ProbeCutIn => None,
+            | VoiceCommand::ProbeCutIn
+            // A typed line handed to the running voice: no output argument.
+            | VoiceCommand::Type => None,
             // The reminders' consumer the voice starts beside itself when
             // PAI_SCHEDULE_TOOLS is on: no output argument, its open files
             // still protected below. On lamp-4ace from 2026-10-15 02:05 to

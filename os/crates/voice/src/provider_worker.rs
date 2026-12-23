@@ -938,6 +938,11 @@ pub enum ProviderInput {
         /// true.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         news: bool,
+        /// A person's line typed on the lamp itself (`crate::typed_line`): the person's words,
+        /// not the lamp's note, answered as a line said to it, called for `typed`. Sent only
+        /// when true.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        typed: bool,
     },
     /// A due occurrence whose durable identity is owned by the coordinator's
     /// consumer. The provider receives data, never permission to run tools.
@@ -6422,6 +6427,7 @@ pub(crate) mod tests {
                             quoted: false,
                             news: false,
                             look_of: None,
+                            typed: false,
                         },
                         NOW,
                         &sink,
