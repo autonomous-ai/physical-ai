@@ -158,15 +158,16 @@ pub fn settled(own: Verdict, said: Said) -> Verdict {
 /// `pai-call`'s verdicts, kept by a thread of their own from the bus at `root`.
 pub fn start(root: &Path) -> io::Result<Arc<Mutex<Calls>>> {
     let bus = Bus::new(root)?;
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", not(test)))]
     let mut verdicts = bus.subscribe_from(
         CallVerdict::TOPIC,
         SUBSCRIBER,
         CallVerdict::TYPE,
         CallVerdict::WRITERS,
     )?;
-    // Off Linux no sender is named, so a writer list would take nothing.
-    #[cfg(not(target_os = "linux"))]
+    // Off Linux no sender is named, and a test on Linux is no `pai-call`, so a
+    // writer list would take nothing.
+    #[cfg(not(all(target_os = "linux", not(test))))]
     let mut verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut health = bus.subscribe_typed(Diagnostic::TOPIC, SUBSCRIBER, Diagnostic::TYPE)?;
