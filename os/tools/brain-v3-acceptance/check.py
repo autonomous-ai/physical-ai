@@ -38,7 +38,7 @@ HELLO_SKILL = "welcome-back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
-           "alone-awake", "act-turns", "first-joke",
+           "alone-awake", "act-turns", "first-joke", "thought-look-stays",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -2500,6 +2500,40 @@ def scene_thought_reply(messages, report, args, requests, over=False):
 
 def scene_thought_reply_over(messages, report, args, requests):
     scene_thought_reply(messages, report, args, requests, over=True)
+
+
+LOOK_STAYS_US = (2_000_000, 4_000_000)   # judged this long after the look is done
+LOOK_STAYS_COUNTS = 20                   # a face at half the picture's side is a turn of about 120
+
+
+def scene_thought_look_stays(messages, report, args, requests):
+    """The stream's look at him stays on him: `look_at_face` did, and 2 to 4 s after it the head's yaw is still turned from
+    where it was before the look, the same way the look went. By receipt: joints are on the host's clock."""
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"
+            and act_what(m).startswith("look")]
+    if not need(report, asks, "look-asked", "the stream's look on `act/request`"):
+        return
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("ask") == asks[0].payload.get("id")]
+    if not need(report, ends, "look-outcome", "`robot/outcome` of the look"):
+        return
+    did, went = ends[0], ends[0].payload.get("outcome")
+    if not report.check(went == "did", "looked", f"the look {went}"):
+        return
+    yaws = []
+    for m in sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us):
+        now, yaw = m.payload.get("position") or [], head_joints(m.payload)[0]
+        if len(now) > yaw:
+            yaws.append((m.recv_us, now[yaw] * COUNTS_A_RADIAN))
+    before = [y for at, y in yaws if at <= asks[0].recv_us][-1:]
+    during = [y for at, y in yaws if asks[0].recv_us < at <= did.recv_us]
+    after = sorted(y for at, y in yaws if LOOK_STAYS_US[0] <= at - did.recv_us <= LOOK_STAYS_US[1])
+    if not report.check(bool(before and during and after), "yaw-known", "`body/joint_states` before, in and after the look"):
+        return
+    out = max((y - before[0] for y in during), key=abs)
+    stays = after[len(after) // 2] - before[0]
+    if report.check(abs(out) >= LOOK_STAYS_COUNTS, "look-turned", f"the look turned the head {out:.0f} counts"):
+        report.check(stays * out > 0 and abs(stays) >= LOOK_STAYS_COUNTS, "look-stays",
+                     f"2 to 4 s after the look the head is {stays:.0f} counts from where it was (the look went {out:.0f})")
 
 
 JOKE_WORDS = "trust atoms"
