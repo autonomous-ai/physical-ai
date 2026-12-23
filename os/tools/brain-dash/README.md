@@ -52,8 +52,8 @@ lamp sends ten or more times a second (audio, animation, sensors), bright dots e
 
 The stream of thought as it runs (the product owner's ask: "monitor and understand the streaming of thoughts").
 
-- **The boxes**, laid out as the design's layout (`brain-v3.md`, rows 14 to 19): the senses, `pai-world`,
-  `pai-thought` (which thinks, sleeps and feels: its own topics and, while it runs, `pai-mood`'s), and `pai-act`,
+- **The boxes**, laid out as the design's layout (`brain-v3.md`, rows 14 to 19): the senses, `pai-world` (the shared world),
+  `pai-thought` (which thinks, sleeps and feels: its own topics and, while it runs, `pai-mood`'s), and `pai-act` (the shared action),
   the one action layer, which `pai-call` and the reflexes (`pai-attention`, `pai-expression`) ask too; then the
   body, the light, the talker and the voice, skills, tasks, and memory with its timers. `pai-act`'s box lights for
   `act/request`, and for `pai-choice`'s `policy/decisions` while that still runs. A box lights
