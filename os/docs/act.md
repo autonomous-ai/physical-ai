@@ -85,7 +85,8 @@ light and a paired computer's moves go as before.
   move of the lamp's own minds is passed over as `leased`, turning to someone
   too. Only a stop, on its own path, goes through.
 - **A person's stop** (`gate/stop`, from `pai-gate.service` alone, each `id`
-  once and only within 1 s of its `at_us`): every turn ends, as every part
+  once; the kept one found at the start only within 1 s of its `at_us`, so a
+  late start never stops for an old one): every turn ends, as every part
   ends what it has under way. A step's later moves and the talks still waiting
   for a verdict go no further, each told `passed` as `held` (the gate holds
   `all` for 3 s just after a stop), and no request made before the stop gets a
