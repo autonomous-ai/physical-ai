@@ -12091,8 +12091,10 @@ fn journal_told_up_to(
 
 /// [`journal_told_up_to`], with each entry of the answer it leaves out
 /// pushed to `dropped` with the rule that left it out (`told_drop_texts`):
-/// "kind" (not an exchange, nor a noticed promise, thread or preference),
-/// "noticed-no-word", "noticed-private", "conversation-going-on", "private",
+/// "kind" (not an exchange, nor a noticed promise, thread or preference,
+/// nor in their own search an episode of theirs), "noticed-no-word",
+/// "noticed-private" (not an episode's: told to them, marked private),
+/// "conversation-going-on", "private",
 /// "secret" (a secret with the told switch, private or not), "kept-told" (it
 /// says a kept thing told above), "no-shared-word", "empty",
 /// "meant-no-free-place" and "cap" (past
@@ -12171,14 +12173,19 @@ fn journal_told_traced(
                 }};
             }
             // A preference, promise or thread noticed, as `recall` tells
-            // one ([`days_answer`]).
+            // one ([`days_answer`]), and in their own search an episode of
+            // theirs, by its nightly kind as recall reads it (#10672: a
+            // hand-off task older than the kept days lives only there, so
+            // the model learnt it only when it called `recall`).
+            let episode = person.is_some() && entry["nightly"]["kind"] == "episode";
             if told_on
                 && entry["kind"] == "observation"
                 && entry["active"] == true
-                && matches!(
-                    entry["category"].as_str(),
-                    Some("promise" | "thread" | "preference")
-                )
+                && (episode
+                    || matches!(
+                        entry["category"].as_str(),
+                        Some("promise" | "thread" | "preference")
+                    ))
             {
                 let text = entry["text"].as_str()?.trim();
                 let shared = hit_words(text).iter().any(|word| {
@@ -12192,8 +12199,14 @@ fn journal_told_traced(
                 if !shared {
                     drop_as!("noticed-no-word");
                 }
-                if private_line(text) {
+                // An episode as a line of theirs: a private one told back
+                // to them only (their own search), and never a secret.
+                let private = private_line(text);
+                if private && !episode {
                     drop_as!("noticed-private");
+                }
+                if episode && secret_line(text) {
+                    drop_as!("secret");
                 }
                 return Some((
                     true,
@@ -12201,7 +12214,7 @@ fn journal_told_traced(
                     text.chars().take(HIT_CHARS).collect(),
                     who,
                     day,
-                    false,
+                    private,
                     true,
                     place,
                 ));
@@ -37901,6 +37914,61 @@ mod tests {
         let (lines, _, ids) = told();
         assert_eq!(ids, vec![1, 2, 3, 4, 5, 6], "{lines}");
         assert!(lines.contains("(someone here said"), "{lines}");
+    }
+
+    /// #10672: in their own search, an active episode of theirs (an
+    /// observation the nightly pass made, `nightly.kind` "episode") is told
+    /// as a noticed thing, in its rank, by a shared word; a private one told
+    /// marked as theirs alone, as a private line of theirs; a secret one and
+    /// an inactive one never. The room's search (no asker) tells none.
+    #[test]
+    fn their_own_episode_is_told_and_the_rooms_is_not() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let episode = |id: u64, text: &str, active: bool| {
+            json!({"id":id,"kind":"observation","at_unix_ms":NOW - 40 * 86_400_000,
+                "text":text,"category":null,"active":active,
+                "nightly":{"kind":"episode","day":"2026-10-01"}})
+        };
+        let answer = json!({"ok":true,"entries":[
+            {"id":1,"kind":"exchange","at_unix_ms":NOW,"heard":"the garden task went fine","said":"Okay."},
+            episode(2, "Asked the agent to plan the garden task for the weekend.", true),
+            episode(3, "The garden doctor visit is Monday.", true),
+            episode(4, "The garden gate door code is 4821.", true),
+            episode(5, "Planned the garden task again.", false),
+        ]});
+        let told = |person: Option<&str>| {
+            set_hits_told_for_test(true);
+            let told = journal_told(
+                &answer,
+                "what about the garden task?",
+                person,
+                today,
+                None,
+                &[],
+                &[],
+                5,
+            );
+            set_hits_told_for_test(false);
+            told.unwrap()
+        };
+        let (note, _, ids) = told(Some("p-1"));
+        assert_eq!(ids, vec![1, 2, 3], "{note}");
+        let lines: Vec<&str> = note.lines().filter(|line| line.starts_with("- ")).collect();
+        assert!(
+            lines[1].starts_with(
+                "- Asked the agent to plan the garden task for the weekend. (noticed about them"
+            ),
+            "{note}"
+        );
+        assert!(!lines[1].contains(TOLD_OWN_PRIVATE_MARK), "{note}");
+        assert!(
+            lines[2].starts_with("- The garden doctor visit is Monday. (noticed about them"),
+            "{note}"
+        );
+        assert!(lines[2].contains(TOLD_OWN_PRIVATE_MARK), "{note}");
+        let (note, _, ids) = told(None);
+        assert_eq!(ids, vec![1], "{note}");
     }
 
     /// With the marked lines' free places: a noticed thing counts as sharing

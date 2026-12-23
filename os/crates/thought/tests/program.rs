@@ -1,11 +1,11 @@
 //! pai-thought as the lamp runs it: the program started on a bus of its own, its model the
 //! scripted stand-in on loopback, reached through a settings file as the voice's `second.json`
-//! gives it. It steps on the clock once it has a picture, steps at once on a line heard, says
+//! gives it. It steps on the clock once it has a picture, steps at once on the world's call, says
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, MemoryForgot, MoodState, StepCause as Cause, ThoughtStep,
-    WorldState,
+    Called, CalledWhy, HearingLine, MemoryForgot, NameHeard, ScheduleDue, StepCause as Cause,
+    ThoughtState, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -70,7 +70,7 @@ fn next_step(steps: &mut pai_bus::Subscriber, program: &mut Running) -> ThoughtS
 }
 
 #[test]
-fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
+fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     let root = root("thp");
     let bus = Bus::new(root.path()).unwrap();
     let files = tempfile::tempdir().unwrap();
@@ -98,22 +98,36 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
     let mut world = bus
-        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
-        .unwrap();
-    let mut mood = bus
-        .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
         .unwrap();
     let mut lines = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
-    // pai-world's picture and pai-mood's state, said again and again as they say them: kept
-    // states that run out. The stream steps only on a fresh mood that is awake.
+    let mut events = bus
+        .publisher_declared(
+            WorldEvent::TOPIC,
+            &WorldEvent::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    // The world's event for a line: a call, its ref the line.
+    let mut call = |line: &str| {
+        let event = WorldEvent {
+            kind: WorldEventKind::Called,
+            at_us: monotonic_us(),
+            r#ref: Some(line.into()),
+        };
+        events.publish_json(event.at_us, &event).unwrap();
+    };
+    // pai-world's picture, said again and again as it says it: a kept state that runs out.
     let picture = serde_json::json!({
         "people_in_view": 1, "muted": false, "quiet_hours": false, "privacy": "open"
     });
-    let awake = serde_json::json!({"asleep": false});
     world.publish_json(monotonic_us(), &picture).unwrap();
-    mood.publish_json(monotonic_us(), &awake).unwrap();
     let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let saying = {
         let stop = std::sync::Arc::clone(&stop_world);
@@ -121,7 +135,6 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(200));
                 let _ = world.publish_json(monotonic_us(), &picture);
-                let _ = mood.publish_json(monotonic_us(), &awake);
             }
         })
     };
@@ -147,7 +160,7 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
     assert_eq!(first.answers.thought, "let him work");
     assert_eq!(first.actions.len(), 1);
 
-    // A line heard: a step at once, well before the clock's 5 s.
+    // A line heard, then the world's call for it: a step at once, well before the clock's 5 s.
     let now = monotonic_us();
     lines
         .publish_json(
@@ -164,36 +177,49 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
             },
         )
         .unwrap();
+    thread::sleep(Duration::from_millis(100));
+    call("line-7");
     let heard_at = Instant::now();
-    let second = next_step(&mut steps, &mut program);
-    assert!(second.id.ends_with("-2"), "{}", second.id);
-    assert_eq!(second.cause, Cause::Change);
-    // The change names what caused it: the line's id.
+    // Nonstop: the step under way ends, and the next is the call's.
+    let second = loop {
+        let step = next_step(&mut steps, &mut program);
+        if step.cause == Cause::Change {
+            break step;
+        }
+    };
+    // The change names what caused it: the event's ref, the line's id.
     assert_eq!(second.cause_id.as_deref(), Some("line-7"));
     assert!(
         heard_at.elapsed() < Duration::from_secs(2),
         "{:?}",
         heard_at.elapsed()
     );
-    // The stand-in was asked with the line in the moment, and the first step in the history.
+    // The stand-in was asked with the call in the moment, after the history.
     let asked = standin.asked();
-    let body = &asked.last().unwrap().body;
+    let body = asked
+        .iter()
+        .map(|asked| &asked.body)
+        .find(|body| {
+            let last = body["messages"].as_array().unwrap().last().unwrap()["content"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            last.contains("called (line-7)")
+        })
+        .expect("the call's step was asked");
     let messages = body["messages"].as_array().unwrap();
     assert_eq!(body["model"], "qwen/qwen4-35b-a3b");
-    assert_eq!(messages.len(), 4);
-    assert!(
-        messages[3]["content"]
+    assert!(messages.len() >= 4, "{messages:?}");
+    // The line itself was told in the first step to start after it came: nonstop, that may be
+    // the call's or one just before it.
+    assert!(asked.iter().any(|asked| {
+        let moment = asked.body["messages"].as_array().unwrap().last().unwrap()["content"]
             .as_str()
             .unwrap()
-            .contains("Heard since the last moment:\n  - {")
-    );
-
-    assert!(
-        messages[3]["content"]
-            .as_str()
-            .unwrap()
-            .contains("\"line\":\"line-7\"")
-    );
+            .to_owned();
+        moment.contains("Heard since the last moment:\n  - {")
+            && moment.contains("\"line\":\"line-7\"")
+    }));
 
     // Memory forgets the person, with a line said just before it: the next step is asked with
     // nothing from before the forget. Off Linux only: there the kernel names this test as the
@@ -226,10 +252,18 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
         thread::sleep(Duration::from_millis(200));
         let after = format!("after-{round}");
         say(&after);
+        thread::sleep(Duration::from_millis(100));
+        call(&after);
         while next_step(&mut steps, &mut program).cause_id.as_deref() != Some(after.as_str()) {}
+        // The call's step after the forget, and the history it was asked with, hold nothing
+        // from before it. (The line itself may come while the forget asks memory again, and is
+        // then let go as said before the forget, so the call's event is what's looked for.)
         let asked = standin.asked();
-        let messages = asked.last().unwrap().body["messages"].clone();
-        assert_eq!(messages.as_array().unwrap().len(), 2, "{round}: {messages}");
+        let messages = asked
+            .iter()
+            .map(|asked| asked.body["messages"].clone())
+            .rfind(|messages| messages.to_string().contains(&format!("called ({after})")))
+            .expect("the step after the forget was asked");
         assert!(
             !messages.to_string().contains("before-"),
             "{round}: {messages}"
@@ -282,4 +316,242 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
         !stderr.contains("line-7") && !stderr.contains("let him work"),
         "{stderr}"
     );
+}
+
+/// Nonstop, the default: while awake, the binary steps back to back, each step as soon as the
+/// last ends, with no event and no clock.
+#[test]
+fn nonstop_steps_back_to_back() {
+    let root = root("thn");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let script = pai_model_standin::Script::parse(
+        &serde_json::json!({
+            "turns": [{"again": true, "first_ms": 10, "every_ms": 1, "say": RECORD}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let key = files.path().join("key");
+    private(&key, standin.token());
+    let settings = files.path().join("second.json");
+    private(
+        &settings,
+        &serde_json::json!({
+            "llm_base_url": standin.base_url(),
+            "llm_model": "the-voices-own",
+            "llm_credential_file": key,
+        })
+        .to_string(),
+    );
+    let mut steps = bus
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    // Muted, with the slide unknown: thinking goes on, as the one sleep rule has it.
+    let picture = serde_json::json!({"people_in_view": 1, "muted": true, "privacy": "unknown"});
+    // Said again and again, as pai-world says it: a kept state that runs out.
+    let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saying = {
+        let stop = std::sync::Arc::clone(&stop_world);
+        thread::spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = world.publish_json(monotonic_us(), &picture);
+                thread::sleep(Duration::from_millis(200));
+            }
+        })
+    };
+    let mut program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let first = next_step(&mut steps, &mut program);
+    let began = Instant::now();
+    let mut last = first;
+    for _ in 0..5 {
+        last = next_step(&mut steps, &mut program);
+    }
+    stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
+    saying.join().unwrap();
+    // Five more within a second or so: no 5 s clock between them.
+    assert!(
+        began.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        began.elapsed()
+    );
+    assert!(last.id.ends_with("-6"), "{}", last.id);
+    let _ = program.0.kill();
+    let stderr = program.stderr();
+    assert!(
+        stderr.contains(
+            "pai-thought: started, a step on thought/step as soon as the last ends while awake"
+        ),
+        "{stderr}"
+    );
+}
+
+/// The one sleep rule in the program itself, with no model and no network, on a scene's clock:
+/// 15 minutes of nobody and it says asleep; its name, a touch, an arrival and a reminder come
+/// due each wake it, and a voice alone doesn't.
+#[test]
+fn with_no_model_it_still_sleeps_after_fifteen_minutes_and_wakes_by_the_rule() {
+    let root = root("ths");
+    let files = tempfile::tempdir().unwrap();
+    let clock = files.path().join("scene-clock");
+    let set = |us: u64| {
+        let next = files.path().join("next");
+        std::fs::write(&next, format!("{us} {}", 1_766_500_000_000 + us / 1_000)).unwrap();
+        std::fs::rename(next, &clock).unwrap();
+    };
+    const START: u64 = 100_000_000;
+    set(START);
+    let reading = pai_mind::clock::Reading::attach(&clock).unwrap();
+    let (wall, monotonic) = (reading.clone(), reading);
+    let bus = Bus::new(root.path())
+        .unwrap()
+        .clocks(move || wall.now().1, move || monotonic.now().0)
+        .boot_id(Some("scene"));
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+        .unwrap();
+    let mut program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .args(["--boot-id", "scene", "--bus-root"])
+            .arg(root.path())
+            .arg("--clock-file")
+            .arg(&clock)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    // The newest state said at `now` or after, in the scene's time.
+    let mut said = |now: u64| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Some(message) = bus.latest(ThoughtState::TOPIC).unwrap()
+                && let Some(state) = ThoughtState::fresh_in(&message, now)
+                && state.at_us >= now
+            {
+                return state;
+            }
+            if let Some(status) = program.0.try_wait().unwrap() {
+                panic!("pai-thought ended, {status}: {}", program.stderr());
+            }
+            assert!(Instant::now() < deadline, "no thought/state at {now}");
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let quarter = 15 * 60 * 1_000_000;
+    assert!(!said(START).asleep);
+    set(START + quarter - 1);
+    assert!(!said(START + quarter - 1).asleep);
+    let slept = START + quarter + 1_000_000;
+    set(slept);
+    let state = said(slept);
+    assert!(state.asleep);
+    assert_eq!(state.since_us, slept);
+    let mut lines = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut events = bus
+        .publisher_declared(
+            WorldEvent::TOPIC,
+            &WorldEvent::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let mut due = bus
+        .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
+        .unwrap();
+    let mut now = slept;
+    for (what, wakes) in [
+        ("voice", false),
+        ("name", true),
+        ("touch", true),
+        ("arrival", true),
+        ("reminder", true),
+    ] {
+        now += quarter + 5_000_000;
+        set(now);
+        assert!(said(now).asleep, "before the {what}");
+        match what {
+            "voice" => {
+                let line = HearingLine {
+                    line: "line-1".into(),
+                    r#final: true,
+                    called: Called {
+                        open: false,
+                        why: None,
+                    },
+                    who: None,
+                    start_us: now - 1_000_000,
+                };
+                lines.publish_json(now, &line).unwrap();
+            }
+            "name" => {
+                let name = NameHeard {
+                    score: 0.95,
+                    ago_ms: 0,
+                };
+                names.publish_json(now, &name).unwrap();
+            }
+            "touch" => {
+                let touch = WorldEvent {
+                    kind: WorldEventKind::Touch,
+                    at_us: now,
+                    r#ref: None,
+                };
+                events.publish_json(now, &touch).unwrap();
+            }
+            "arrival" => {
+                let picture = serde_json::json!({"people_in_view": 1});
+                world.publish_json(now, &picture).unwrap();
+            }
+            _ => {
+                let reminder = serde_json::json!({
+                    "stamp": {"clock_id": "scene", "at_us": now, "sequence": 1},
+                    "store_id": "0123456789abcdef0123456789abcdef",
+                    "revision": 1, "enabled": true, "ready": true,
+                    "pending": 1, "waiting_for_clock": 0,
+                    "oldest": {"id": 1, "delivery": 1, "due_unix_ms": 1_766_500_000_000_i64, "late": false}
+                });
+                due.publish_json(now, &reminder).unwrap();
+            }
+        }
+        // The scene's clock stands still: half a second of the host's is ten of its looks.
+        let deadline = Instant::now() + Duration::from_millis(if wakes { 10_000 } else { 500 });
+        let mut woke = false;
+        while !woke && Instant::now() < deadline {
+            woke = !said(now).asleep;
+        }
+        assert_eq!(woke, wakes, "{what}");
+        now += 1_000_000;
+        set(now);
+    }
 }

@@ -2,6 +2,8 @@
 
 This page lists every topic, service and program that comes, goes or changes writer in the layout being built for 17:00 on 23 Dec 2026. The plan is the PM's 09:40 post on #12464, and the shapes are rows 14 to 19 of the design page. Each piece's own PR changes its rows in [the contract](brain-v3-contract.md) and takes its number in the version line. This page is the checklist that keeps the numbers apart and gives every topic one writer, and it records which pieces have landed. It is piece K (first-hey), read by Reviewer 1 or 4.
 
+**The layers' names** (the product owner, PM 11:31): **the shared world** (`pai-world`, once "the shared picture"), **the shared action** (`pai-act`), and **actions** (once "acts": basic actions, skills and tasks). Programs and topics keep their names.
+
 **When this page and a merged contract row disagree, the contract row is right**, and this page is corrected. A shape below that is still open is marked **open**, with the person who settles it.
 
 ## The contract's numbers
@@ -11,22 +13,28 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.49 | `thought/step` comes nonstop while awake: the next as soon as the last ends | B | Core Loop-140c | #12525 | no |
 | 0.50 | `stop/heard`, from `pai-stop`, the stop model as its own sense | E | Hear | | no |
 | 0.51 | the record's `timer` kind (`{kind: timer, what: label, args: {seconds}}`), sent on as a `schedule/call` set | B | core-loop-m2 | #12547 | no |
-| 0.52 | `act/request` and `pai-act`, the shared action layer; `pai-choice` goes | A | Quiet 2 (lead), Peter-actor (the rank) | | no |
+| 0.52 | `pai-act`, the shared action, and its two topics: `act/request` (what the lamp's minds ask; stays on the lamp) and `act/turns` (each turn's `id`, `cause`, `from`, device, given, cut, busy or held, code and time, with no `what`, `args` or `answers`, so it may leave the lamp; PM 10:46 item 4); `pai-choice` goes | A | Quiet 2 (lead, #12573); Core Loop-140c (`pai-thought`'s side, #12568) | #12568, #12573 | no |
 | 0.53 | `thought/listening`, the brain's "for me" answer for a line | D | Hearing (Dec 22) | #12542 | no |
-| 0.54 | `thought/state`, awake or asleep, in place of `mood/state`'s `asleep` | B, C | Mood (Dec 22), Core Loop-140c | #12537 | no |
-| 0.55 | `thought/mood`, the feeling, in place of `pai-mood`'s | B, C | Mood (Dec 22), Core Loop-140c | #12537 | no |
+| 0.54 | `thought/state`, awake or asleep, from `pai-thought`: **for a while only**, landing with #12537 and going with #12577 (PM 11:46) | B, C | Mood (Dec 22), Core Loop-140c | #12537 | no |
+| 0.55 | `thought/mood`, the feeling, from `pai-thought`: **for a while only**, as 0.54 | B, C | Mood (Dec 22), Core Loop-140c | #12537 | no |
 | 0.56 | `call/verdict` gains `kind` (`start`, `stop`, `pause` or none), and `why: faced` becomes `for_me`. Builder 4 adds the field to `pai_msgs` with the gate; Hearing's `pai-call` writes it | D, G | Hearing (Dec 22), Builder 4 | #12542 | no |
 | 0.57 | `gate/hold` gains `stop: {line, at_us}`: a person's stop, said with `scopes: ["all"]` and `why: "stop"` for 3 s. Every output's act under way ends at once, a person's own included | G | Builder 4 | | no |
+| 0.58 | `memory/note`, a private service: `pai-memory` provides it, `pai-act` alone calls it, `{id: <step>-<n>, cause: <step>, what, about?}` gives `{taken}` or `{taken: false, why}`, onto today's page or the person's. Memory reads notes from `thought/step` until then, so nothing is lost or written twice | I | Builder 2b | #12563 | no |
+| 0.59 | `body/lease`, kept, on change and each second (good for 3 s), from `pai-body` alone: `{state: "free" \| "held" \| "suspended", why, since_us}`, the lease `lease.rs` already keeps. `pai-act` reads it: while the SDK holds the head, ranks 3 to 6 are `busy` for the head and a stop still goes through. The SDK's hold stays while someone talks to the lamp; only the voice's care hold suspends it (PM 10:46 item 3; #12566 closes into it) | H | Builder 4 | #12570 | no |
+| 0.60 | `search/ask`, served by `pai-search` (user `pai`), the mind's `web_search` (#12287, carried to the tip; its old draft number 0.34 goes back) | the B build | Builder 2b, Core Loop-140c | #12287 | no |
 
-The next free number is 0.58. A change that only admits a new caller or writer changes no message's shape, so it takes no number of its own. Its row changes with the piece that needs it.
+| 0.61 | **`mood/state` stays the one mood topic, now from `pai-thought`**, in the same shape (the feeling, `awake`, `energy`, `warmth`, `asleep` from the stream's own sleep rule), so the SDK's `mood_state` and `pai-expression` change nothing. `pai-mood`, the needs and `mood/impulses` go; `thought/state` and `thought/mood` come out (PM 11:46) | C, M | Mood (Dec 22), Core Loop-140c | #12577 | no |
+| 0.62 | `memory/routines`, a private service: `pai-memory` provides it, `pai-tasks` alone calls it. It writes a person's `## Routines` section whole, in the fixed form ("coffee, around 9:30, weekdays"; `pai_msgs::routines`, #12575): a fact for the moment, never a rule (PM 11:16) | I | Builder 2b | #12584 | no |
+
+The next free number is 0.63.
 
 ## New topics
 
 | Topic | Kind | Written by | Read by | Shape |
 |---|---|---|---|---|
-| `act/request` | event | `pai-thought`, `pai-attention`, `pai-expression`, `pai-talk`. These are the only topic's writers by design; `pai-act` reads it from those units alone | `pai-act` alone | `{id, at_us, cause, kind, what, args, answers, from}` (Core Loop-140c, 09:39). `id` is `<step>-<n>`, the id `robot/outcome` names. `kind` is one of the record's: `body`, `light`, `talk`, `skill`, `task`, `note`, `timer`. `from` is `thought`, `attention`, `expression` or `talk`. **Open, Quiet 2:** the shape itself, and whether `rank()` lives in `pai-msgs` or in `pai-act` |
-| `thought/state` | kept; at each change and each second, good for 2.5 s | `pai-thought` | `pai-expression` | `{at_us, asleep, since_us}` (Mood, 09:20). Asleep after 15 minutes with nobody seen or heard; someone coming, the name or a touch wakes it |
-| `thought/mood` | kept; only when it changes | `pai-thought` | `pai-expression` | `{at_us, felt: "glad" \| "lively" \| "low" \| null, since_us}` (Mood, 09:20). A feeling stays 30 s before another replaces it, and goes to null 90 s after a step last named it |
+| `act/request` | event | `pai-thought`, `pai-attention`, `pai-expression`, `pai-talk`. These are the only topic's writers by design; `pai-act` reads it from those units alone | `pai-act` alone | `{id, at_us, cause, kind, what, args, answers, from}` (Core Loop-140c, 09:39). `id` is `<step>-<n>`, the id `robot/outcome` names. `kind` is one of the record's: `body`, `light`, `talk`, `skill`, `task`, `note`, `timer`. **The shape is #12568's** (PM 10:46 item 2): `{id, at_us, cause: id \| null, from, action}`, `action` being the record's own `StepAction` (`kind`, `what`, `args`, `answers`), one action type everywhere. `from` is `thought`, `attention`, `expression`, `talk` or `app` (for later: people's apps keep their direct paths, so `app` has no sender yet). `rank()` lives in `pai-msgs` beside it. `act/request` stays on the lamp |
+| `thought/state` | kept; at each change and each second, good for 2.5 s | `pai-thought` | `pai-expression` | `{at_us, asleep, since_us}` (Mood, 09:20). Asleep after 15 minutes with nobody seen or heard; someone coming, the name or a touch wakes it. **Goes with #12577**, into `mood/state` (PM 11:46) |
+| `thought/mood` | kept; only when it changes | `pai-thought` | `pai-expression` | `{at_us, felt: "glad" \| "lively" \| "low" \| null, since_us}` (Mood, 09:20). A feeling stays 30 s before another replaces it, and goes to null 90 s after a step last named it. **Goes with #12577**, into `mood/state` (PM 11:46) |
 | `thought/listening` | event; just before each step's record | `pai-thought` | `pai-call` alone, in place of `thought/step` | `{step, line, for_me, at_us}`, for each line a `talk` of that step answers, with no words (Hearing, 09:35, #12542) |
 | `stop/heard` | **open, Hear** | `pai-stop` | `pai-call` | a stop or a pause ("stop"; "wait", "hold on"), from the stop model (#828). Until it reaches a lamp, after 500 played lines and an office hour, the words decide as now |
 
@@ -36,8 +44,8 @@ The next free number is 0.58. A change that only admits a new caller or writer c
 |---|---|---|
 | `call/verdict` | gains `kind`: `start` (the name), `stop` and `pause` (while the lamp speaks or is paused), or none. `pai-talk` acts on start and pause, and `pai-gate` on stop. For any other line, `thought/listening` decides. The facing and speaking-mouth checks go, and `humans/faces/tracked` with them (Hearing, 09:36) | D |
 | `thought/step` | stays the full record, for the Stream screen, the journal and memory. `pai-choice`, `pai-call`, `pai-mind`, `pai-learn` and `pai-mood` no longer read it | A, B, D |
-| `body/move` | one caller for the stream's and the reflexes' moves: `pai-act`, in `pai-choice`'s place, with the same cap (at most `conversation`, never `person`, never a drawn move). `pai-body`'s door lists it (`body/src/claims.rs`; Builder 4, 09:22; #12544) | A, H |
-| `light/request` | `pai-act` writes it, in `pai-choice`'s and `pai-expression`'s place. A person's own light (`light/command`) stays outside the rank | A, H |
+| `body/move` | `pai-act` joins the door's callers in `pai-choice`'s place, with the same cap (at most `conversation`, never `person`, never a drawn move; `body/src/claims.rs`, #12544). Nobody else is removed. The body's older ways for people's apps stay: `body/mood`, `body/gaze` and the lease socket. While a paired computer holds the head, the body tells an ask of `skill` or lower `held` (#12557) | A, H |
+| `light/request` | `pai-act` writes it for the lamp's own minds, in `pai-choice`'s and `pai-expression`'s place. **People's apps keep writing it** until they send `act/request`: `pai-control` (a paired computer), `pai-bridge` and `pai-cloud` (the app's preview), at least until rc12's freeze ends on 10 Jan. `pai-skills` stays too. `pai-light` checks no writer (PM 10:05 item 2; Peter-actor 09:59) | A, H |
 | `mind/moment` | called by `pai-act` in `pai-choice`'s place (a `talk`) | A, F |
 | `skills/run` | called by `pai-act`, in `pai-choice`'s place. `pai-mind` stays a caller until `pai-talk`'s words go through `pai-act` (Builder 3, #12540) | A, I |
 | `tasks/run`, `tasks/prepare`, `tasks/status` | called by `pai-act`. A task offer is a `prepare`; the yes is a confirm within 120 s, only for a line `pai-call` said was for the lamp (Brain Loop, 09:29) | A, I |
@@ -45,14 +53,14 @@ The next free number is 0.58. A change that only admits a new caller or writer c
 | `body/gaze_command` | unchanged: the aim keeps flowing from `pai-attention`. Only the start of a turn to someone goes through `act/request`, at rank 2 (Peter-actor, 09:41) | H |
 | `gate/hold` | gains `stop` (0.57): `pai-gate` says it on a fresh `call/verdict` from `pai-call` alone with `kind: "stop"`, so a stop reaches the motors without waiting on `pai-act`. `pai-body` cuts the gesture under way and every `body/move` claim, and the head eases where it is. Breathing and the gaze go on (Builder 4, 09:46) | G |
 
-**The rank** (Peter-actor, 09:41): 1 stop and safety (`safety`), 2 turning to you (`attention`, `conversation`), 3 speaking (`talk`, `conversation`), 4 the brain's moves (`thought`, `skill`), 5 breathing (`expression`, `idle`). A person's own asks stay outside it and above it. **Open, the PM:** that last point.
+**The rank** (PM 10:05 item 2 and 10:23, on Peter-actor's 09:41): 1 stop and safety, 2 the SDK, a developer's program (the phone app's few controls sit here too, a nice-to-have), 3 turning to you, 4 speaking, 5 the brain's moves and a running skill, 6 breathing. `pai-act` learns that a computer holds the head from `pai-body`'s report of the lease. **No writer check in #12543, #12544 or #12545 may drop a people's-app writer.**
 
 ## Topics and programs that go
 
 | Name | Why | Piece |
 |---|---|---|
 | `pai-choice`, and `policy/decisions` | `pai-act` gives the turns and decides nothing | A, M |
-| `pai-mood`, `mood/impulses` and `mood/state` | `pai-thought` says the state and the feeling | C, M |
+| `pai-mood`, `mood/impulses` and the needs | `pai-thought` writes `mood/state` in their place (0.61). #12577 (Mood, stacked on #12537) takes out the program, its unit, `mood/impulses`, the needs, and then `thought/state` and `thought/mood`; an update takes `pai-mood` off lamps that have it. **`mood/state` itself stays** | C, M |
 | `skills/impulses` | its one reader was `pai-choice`. **Open, Quiet 2 and Builder 3:** gone, or read by `pai-act` | A, I |
 | `pai-learn`, and `learn/notes` | the stream writes its own lessons into memory with its note action (PM 08:46). The crate is still on the branch. **Open, the PM:** who takes it out, with M or on its own | M |
 
@@ -60,13 +68,12 @@ The next free number is 0.58. A change that only admits a new caller or writer c
 
 | Program | Unit and user | Piece |
 |---|---|---|
-| `pai-act` | **open, the PM, by 10:15:** its own unit (`pai-act.service`, the PM's 09:39 and 09:49), or a part of `pai-thought` (Quiet 2's 09:45 `Carrier` in `thought/src/acts/`). Every caller list waits on it | A, M |
+| `pai-act` | **its own program, `os/crates/act`, unit `pai-act.service` as user `pai`** (PM 10:05 item 1; Quiet 2, 10:39). Quiet 2's `Carrier` (#12556) is its core, run by `pai-act`'s own `main`. Every caller list names `pai-act.service` as `pai` | A, M |
 | `pai-stop` | **open, Hear** | E, M |
 
 ## Callers named before 09:39
 
-These PRs admit `pai-thought` as a caller, under the 09:16 shape. Under 09:39 the caller is `pai-act`:
-- **#12543** (Hearing): `mind/moment` takes `pai-thought.service`.
-- **#12545** (Brain Loop): `tasks/*` take `pai-thought.service`.
-
-Each wants `pai-act`'s unit once Quiet 2 names it.
+These PRs were built to the 09:16 shape, where `pai-thought` was the caller. Under 09:39 the caller is `pai-act.service`, and each holds until `pai-act` exists (PM 09:49):
+- **#12543** (Hearing, a draft again): `mind/moment`.
+- **#12544** (Peter-actor, a draft): `body/move`.
+- **#12545** (Brain Loop): `tasks/*`, now naming `pai-act.service` as `pai` at `0d89fdb3c0`.

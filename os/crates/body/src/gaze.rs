@@ -185,6 +185,15 @@ const ARRIVAL_US: u64 = 1_500_000;
 /// or a face taken up again after presence lost it mid-rise): its moment
 /// begins again once the lamp stands still.
 const OWED_US: u64 = 10_000_000;
+/// A folded lamp that rises within this long of someone's arrival turns its
+/// base toward them as it rises, from the sights it took folded and still,
+/// rather than only once it stands (the PM's 09:40 on #12464, item H:
+/// "turning while rising, the folded lamp's 1.5 s"). It rises after six
+/// sights of a face, about 1.5 s in. Only the yaw: the rise itself changes
+/// the head's pitch, so a sight's height taken folded says nothing of where
+/// the face will be. Once it stands still, the owed moment makes the rest of
+/// the turn as before, now a small one.
+const RISE_TURN_US: u64 = 3_000_000;
 
 #[derive(Clone, Debug)]
 pub struct Gaze {
@@ -218,6 +227,18 @@ pub struct Gaze {
     /// Whether the last step was awake: the first awake step still reads
     /// the fold's stillness.
     was_awake: bool,
+    /// The last sights across the picture taken folded and still, and when
+    /// the newest was: what the base turns by as the lamp rises
+    /// ([`RISE_TURN_US`]).
+    folded: [f32; SIGHTS as usize],
+    /// How many folded sights are kept (at most [`SIGHTS`]), and the slot
+    /// the next one goes in, which wraps: the ring always holds the newest.
+    folded_sights: u8,
+    folded_next: u8,
+    folded_at: Option<u64>,
+    /// The arrival whose base was turned as the lamp rose: until it stands
+    /// still that turn is held, not let go.
+    rise_turned: Option<u64>,
 }
 
 impl Gaze {
@@ -236,6 +257,11 @@ impl Gaze {
             judged: None,
             turned: false,
             was_awake: false,
+            folded: [0.0; SIGHTS as usize],
+            folded_sights: 0,
+            folded_next: 0,
+            folded_at: None,
+            rise_turned: None,
         }
     }
 
@@ -261,6 +287,12 @@ impl Gaze {
             Some(Seen { face: Some(sight) }) => {
                 self.face_at = Some(now_us);
                 self.face_x = sight.x.is_finite().then_some(sight.x);
+                if !awake && still && sight.x.is_finite() {
+                    self.folded[usize::from(self.folded_next)] = sight.x.clamp(-1.0, 1.0);
+                    self.folded_next = (self.folded_next + 1) % SIGHTS;
+                    self.folded_sights = (self.folded_sights + 1).min(SIGHTS);
+                    self.folded_at = Some(now_us);
+                }
                 if still && sight.x.is_finite() && sight.y.is_finite() {
                     self.recent[usize::from(self.sights) % usize::from(SIGHTS)] =
                         [sight.x.clamp(-1.0, 1.0), sight.y.clamp(-1.0, 1.0)];
@@ -273,7 +305,10 @@ impl Gaze {
                     }
                 }
             }
-            Some(Seen { face: None }) => self.forget(),
+            Some(Seen { face: None }) => {
+                self.forget();
+                self.folded_sights = 0;
+            }
             None => {}
         }
         // Someone arriving at a folded lamp is owed the turn: a folded lamp
@@ -321,10 +356,38 @@ impl Gaze {
                 self.owed = None;
             }
         }
+        // A folded lamp rising for someone who just arrived turns its base
+        // toward them as it rises ([`RISE_TURN_US`]), once, from the sights
+        // it took folded; and holds that turn until it stands still, when
+        // the owed moment makes the rest.
+        if let Some((at, _)) = self.owed
+            && awake
+            && self.rise_turned != Some(at)
+            && now_us.saturating_sub(at) <= RISE_TURN_US
+            && self.folded_sights >= SIGHTS
+            && self
+                .folded_at
+                .is_some_and(|folded| now_us.saturating_sub(folded) <= FRESH_US)
+        {
+            let mut across = self.folded;
+            across.sort_by(f32::total_cmp);
+            let off = across[across.len() / 2];
+            if off.abs() > NEAR[0] {
+                self.offset[0] = (self.offset[0] + self.looking.turn[0] * off * SHARE)
+                    .clamp(-self.looking.reach[0], self.looking.reach[0]);
+            }
+            self.rise_turned = Some(at);
+            self.folded_sights = 0;
+        }
+        let holding_rise_turn = awake
+            && self
+                .owed
+                .is_some_and(|(at, _)| self.rise_turned == Some(at));
         // Someone arriving at a lamp at rest is turned to as someone
         // talking is, for a moment.
         let attending = matches!(mood, Mood::Listening | Mood::Speaking)
-            || (mood == Mood::Resting && self.arriving(now_us));
+            || (mood == Mood::Resting && self.arriving(now_us))
+            || holding_rise_turn;
         if attending || mood == Mood::Thinking {
             self.attended_at = Some(now_us);
         }
@@ -680,18 +743,22 @@ mod tests {
     /// is owed too.
     #[test]
     fn a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen() {
-        for (arrivals, rise, ended, turns) in [
-            (&[2.0][..], 3.5, false, true),
-            (&[2.0], 10.0, false, false),
-            (&[2.0], 3.5, true, false),
-            (&[2.0, 10.0], 11.0, false, true),
-            (&[3.0], 1.0, false, true),
-            (&[3.5], 3.5, false, true),
+        // (arrivals, rise, ended, turns once standing, turns its base as it
+        // rises): the base turns as it rises only for an arrival within
+        // `RISE_TURN_US` of the rise, with fresh sights taken folded.
+        for (arrivals, rise, ended, turns, rise_turns) in [
+            (&[2.0][..], 3.5, false, true, true),
+            (&[2.0], 10.0, false, false, false),
+            (&[2.0], 3.5, true, false, false),
+            (&[2.0, 10.0], 11.0, false, true, true),
+            (&[3.0], 1.0, false, true, false),
+            (&[3.5], 3.5, false, true, true),
         ] {
             let stood = rise + 6.0;
             let mut gaze = Gaze::new(LOOKING);
             let mut offset = [0.0; 2];
             let (mut moved_at, mut first) = (None::<u64>, None::<f32>);
+            let (mut rising, mut held) = (Vec::new(), None::<[f32; 2]>);
             for step in 1..=(20.0 * 50.0) as u64 {
                 let now = step * 20_000;
                 let t = now as f32 / 1e6;
@@ -717,20 +784,78 @@ mod tests {
                 let next = gaze.step(seen, Mood::Resting, awake, still_us, now);
                 if next != offset {
                     moved_at = Some(now);
-                    first.get_or_insert(t);
+                    if t < stood {
+                        rising.push((t, next));
+                    } else {
+                        first.get_or_insert(t);
+                    }
+                }
+                if t < stood {
+                    held = Some(next);
                 }
                 offset = next;
+            }
+            let case = format!("arrivals {arrivals:?}, rise {rise}, ended {ended}");
+            if rise_turns {
+                // One turn of the base as it begins to rise, toward the face
+                // (`SHARE` of it), its pitch left to the rise; held until it
+                // stands.
+                let [(at, turned)] = rising[..] else {
+                    panic!("{case}: turned as it rose {rising:?}");
+                };
+                assert!((rise..=rise + 0.1).contains(&at), "{case}: at {at}");
+                assert!((130.0..=150.0).contains(&turned[0]), "{case}: {turned:?}");
+                assert_eq!(turned[1], 0.0, "{case}: the pitch is the rise's");
+                assert_eq!(held, Some(turned), "{case}: let go before it stood");
+            } else {
+                assert!(rising.is_empty(), "{case}: turned as it rose {rising:?}");
             }
             match first {
                 Some(at) if turns => {
                     let after = at - stood;
-                    assert!((0.3..=1.2).contains(&after), "rise {rise}: {after}");
+                    assert!((0.3..=1.2).contains(&after), "{case}: {after}");
                 }
                 None if !turns => {}
-                _ => {
-                    panic!("arrivals {arrivals:?}, rise {rise}, ended {ended}: turned at {first:?}")
-                }
+                _ => panic!("{case}: turned at {first:?}"),
             }
+        }
+    }
+
+    /// The base turns toward where the face is as the lamp rises, not where
+    /// it was: a face that moves across the picture over many folded sights
+    /// before the rise is turned to by its last three (Reviewer 4's HOLD on
+    /// #12553: past six sights the ring kept two stale ones).
+    #[test]
+    fn the_turn_as_it_rises_follows_the_newest_folded_sights() {
+        for sights in [3, 7, 10, 20] {
+            let mut gaze = Gaze::new(LOOKING);
+            let mut now = 0;
+            // Folded and still: the face walks from the left edge to 200
+            // counts right of the middle, the last three sights there.
+            for n in 0..sights {
+                now += 250_000;
+                let bearing = if n + 3 >= sights {
+                    200.0
+                } else {
+                    -300.0 + 20.0 * n as f32
+                };
+                gaze.step(
+                    shown([bearing, 0.0], [0.0; 2]),
+                    Mood::Resting,
+                    false,
+                    10_000_000,
+                    now,
+                );
+            }
+            gaze.arrive(now);
+            now += 20_000;
+            // The first awake step still reads the fold's stillness.
+            let turned = gaze.step(None, Mood::Resting, true, 10_000_000, now);
+            let want = LOOKING.turn[0] * (200.0 / LOOKING.turn[0]) * SHARE;
+            assert!(
+                (turned[0] - want).abs() < 1.0,
+                "{sights} sights: {turned:?}, want {want}"
+            );
         }
     }
 

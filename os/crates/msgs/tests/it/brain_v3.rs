@@ -683,11 +683,26 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         "quiet_hours_over",
         "health",
         "laughed",
+        "called",
     ] {
         let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
         assert_eq!(
             event.kind.is_the_lamps_own(),
             kind == "outcome" || kind == "task_began"
+        );
+        assert_eq!(
+            event.kind.starts_a_step(),
+            [
+                "arrived",
+                "left",
+                "face_came",
+                "facing",
+                "touch",
+                "called",
+                "laughed"
+            ]
+            .contains(&kind),
+            "{kind}"
         );
     }
     assert!(WorldEvent { at_us: 0, ..event }.check().is_err());
@@ -1960,6 +1975,24 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
         value["actions"] = json!([{"kind": kind, "what": "x"}]);
         let read: ThoughtStep = serde_json::from_value(value).unwrap();
         assert_eq!(read.check(), Ok(()), "{kind}");
+    }
+    // A timer (0.51): a label and whole seconds from now, 1 to a year.
+    let timer = |args: Value| {
+        let mut value = step();
+        value["actions"] = json!([{"kind": "timer", "what": "tea", "args": args}]);
+        serde_json::from_value::<ThoughtStep>(value)
+            .unwrap()
+            .check()
+    };
+    assert_eq!(timer(json!({"seconds": 600})), Ok(()));
+    for bad in [
+        json!({}),
+        json!({"seconds": 0}),
+        json!({"seconds": 1.5}),
+        json!({"seconds": "600"}),
+        json!({"seconds": ThoughtStep::TIMER_SECONDS_MOST + 1}),
+    ] {
+        assert!(timer(bad.clone()).is_err(), "{bad}");
     }
     // The stream never words a line: there is no `voice` kind.
     for kind in ["dance", "voice"] {
