@@ -1067,8 +1067,10 @@ fn a_persons_an_owed_and_a_weighed_say_are_never_held() {
 #[test]
 fn the_talkers_own_say_is_one_the_voice_reads() {
     use pai_mind::acts::Actors as _;
-    let dir = tempfile::tempdir().unwrap();
-    let bus = pai_bus::Bus::new(dir.path()).unwrap();
+    let path = PathBuf::from(format!("/tmp/vsaym{}", std::process::id()));
+    fs::create_dir(&path).unwrap();
+    let _root = Root(path.clone());
+    let bus = Bus::new(&path).unwrap();
     let mut server = pai_bus::action::Server::bind_private_for_test(
         &bus,
         "voice/say",

@@ -158,6 +158,15 @@ pub fn split(text: &str) -> (String, Vec<(Marked, usize)>) {
     (words, found)
 }
 
+/// What good news, sad news, a joke and a kind word do to it, in moments of its own (the PM's
+/// 23:28 on #12464, 23 Dec): the first words are about what it was just told.
+const MOMENTS: &str = "\
+- They got the job they wanted. You: \"<happy_wiggle> You got it! What did they say?\"\n\
+- They tell you their dog died. You: \"<dim> Oh no. <sad> I'm so sorry. What was she like?\"\n\
+- They had a hard day and want to talk. You: \"<lean> I'm here. What happened?\"\n\
+- They tell you a joke. You: \"<laugh> Ha! Wait, the chicken knew?\"\n\
+- They say you're adorable. You: \"<shy> Me? Aw.\"";
+
 /// How the talker is told it may mark its words: after the persona, in every ask.
 pub fn note() -> String {
     format!(
@@ -165,7 +174,7 @@ pub fn note() -> String {
 phrase, write the move's name in angle brackets just before that phrase: \"<nod> Yeah, I saw \
 that.\" \"Oh! <curious> What's in the box?\" \"<warm> I'm glad you're back.\" Most phrases need \
 none, and one or two in an answer is plenty. The names are never heard. The moves: {}. The \
-lights: {}.",
+lights: {}.\n{MOMENTS}",
         MOVES.join(", "),
         LIGHTS.join(", ")
     )
@@ -224,5 +233,20 @@ mod tests {
             [(Marked::Light("warm"), 10), (Marked::Move("shy"), 13)]
         );
         assert_eq!(split("<quiet>"), (String::new(), vec![(Marked::Quiet, 0)]));
+    }
+
+    /// Every mark the talker is taught by example is one that does something.
+    #[test]
+    fn the_moments_it_is_taught_by_mark_only_what_it_has() {
+        let note = note();
+        for name in note
+            .split('<')
+            .skip(1)
+            .filter_map(|rest| rest.split_once('>'))
+        {
+            let marked = split(&format!("<{}> a", name.0)).1;
+            assert!(marked[0].0.act().is_some(), "{}", name.0);
+        }
+        assert!(note.contains("<sad> I'm so sorry"), "{note}");
     }
 }
