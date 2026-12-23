@@ -30,7 +30,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1917,14 +1917,14 @@ def within_limits(messages, report, since_us=0):
         f"{k} {lo}–{hi}" for k, (lo, hi) in widest.items()) if not out else f"{len(out)} past its limits: " + "; ".join(out[:4]))
 
 
-def scene_thought_curious(messages, report, args, requests):
-    """The curious moves reach the body (piece Q, #12592): a step asks peek, tilt, perk up and bob, and each plays as a
-    `robot/outcome` `did` for the stream's step, the head running one at a time."""
+def moves_played(messages, report, names):
+    """Each move in `names` asked by the stream's steps plays: a `robot/outcome` `did` for `move.NAME` caused by a step,
+    the head running one at a time, every joint inside `body/limits`."""
     steps_well_made(messages, report)
     ids = {m.payload.get("id") for m in steps(messages)}
     ours = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body"
             and (m.payload.get("cause") in ids or str(m.payload.get("ask", "")).rsplit("-", 1)[0] in ids)]
-    for name in CURIOUS_MOVES:
+    for name in names:
         went = [m for m in ours if m.payload.get("what") == f"move.{name}"]
         did = [m for m in went if m.payload.get("outcome") == "did"]
         report.check(bool(did), f"{name}-did", f"`move.{name}` did in {int(did[0].payload.get('took_ms') or 0)} ms" if did
@@ -1935,6 +1935,22 @@ def scene_thought_curious(messages, report, args, requests):
     report.check(not overlap, "one-at-a-time", "the head played one move at a time" if not overlap
                  else f"{overlap} move(s) began before the last ended")
     within_limits(messages, report)
+
+
+def scene_thought_curious(messages, report, args, requests):
+    """The curious moves reach the body (piece Q, #12592): a step asks peek, tilt, perk up and bob, and each plays as a
+    `robot/outcome` `did` for the stream's step, the head running one at a time, inside its limits."""
+    moves_played(messages, report, CURIOUS_MOVES)
+
+
+V1_MOVES = ("acknowledge", "confused", "curious", "excited", "fear", "greeting", "happy_wiggle", "laugh", "listening", "sad",
+            "scanning", "shock", "shy", "sleepy", "stretching")   # #12606's v1 names on `body/move`
+
+
+def scene_thought_v1_moves(messages, report, args, requests):
+    """v1's recorded moves (piece Q, #12606): the stream's steps ask each by name, and each plays as recorded, one at a
+    time, inside the joints' limits."""
+    moves_played(messages, report, V1_MOVES)
 
 
 REPLY_WORDS = {"thought-reply": "thanks for asking", "thought-reply-over": "i saw that too"}

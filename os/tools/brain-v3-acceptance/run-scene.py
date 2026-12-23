@@ -62,6 +62,7 @@ THOUGHT_MOOD = os.path.join(SCENE_FILES, "thought-mood.thought.json")
 FIRST_UNNAMED = os.path.join(SCENE_FILES, "first-unnamed.thought.json")
 THOUGHT_SAID = os.path.join(SCENE_FILES, "thought-said.model.json")
 THOUGHT_CURIOUS = os.path.join(SCENE_FILES, "thought-curious.thought.json")
+THOUGHT_V1_MOVES = os.path.join(SCENE_FILES, "thought-v1-moves.thought.json")
 THOUGHT_REPLY = os.path.join(SCENE_FILES, "thought-reply.model.json")
 THOUGHT_REPLY_OVER = os.path.join(SCENE_FILES, "thought-reply-over.model.json")
 # The same scripted stream for both: its listening says the line is for the lamp, so only the facing differs.
@@ -123,6 +124,7 @@ SCENES = {
     "first-stop-word": dict(file="first-stop-word.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "thought-said": dict(file="thought-said.scene", at="10:00", speed=1, run=("--brain", "--mind-script", THOUGHT_SAID)),
     "thought-curious": dict(file="thought-curious.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_CURIOUS)),
+    "thought-v1-moves": dict(file="thought-v1-moves.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_V1_MOVES)),
     "thought-reply": dict(file="thought-reply.scene", at="10:00", speed=1,
                           run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY)),
     "thought-reply-over": dict(file="thought-reply-over.scene", at="10:00", speed=1,

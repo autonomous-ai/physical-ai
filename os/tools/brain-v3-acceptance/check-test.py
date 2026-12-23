@@ -786,6 +786,25 @@ def first_minute_test():
     expect("thought-curious: all four did, one after another, passes", curious_scene(), 0, "PASS bob-did")
     expect("thought-curious: a dropped peek fails", curious_scene(dropped="peek"), 1, "FAIL peek-did")
     expect("thought-curious: a tilt over the peek fails", curious_scene(overlap=True), 1, "FAIL one-at-a-time")
+    def v1_scene(missing=None):
+        r = Recording().world(4.0)
+        names = check.V1_MOVES
+        t = 6.0
+        for k, name in enumerate(names):
+            r.add(t - 0.2, "thought/step", {"id": f"s{k}", "at_us": int((t - 0.2) * S), "cause": "change", "actions": [],
+                                             "answers": ANSWERS})
+            if name != missing:
+                r.outcome(t + 3.0, f"s{k}-1", f"s{k}", who="body", what=f"move.{name}", took_ms=2500)
+            t += 4.0
+        lim = [{"name": n, "min": 1000, "max": 3000, "home": 2048, "folded": None, "stand": None}
+               for n in ("base_yaw", "shoulder", "elbow", "head_roll", "head_pitch")]
+        r.add(t, "body/limits", {"joints": lim, "speed": 2000, "acceleration": 8000, "force": None, "heat_stop": 70, "stands": True})
+        r.add(t + 0.5, "body/joint_states", {"name": [j["name"] for j in lim], "position": [0.0] * 5, "velocity": [0.0] * 5,
+                                              "effort": [0.1] * 5, "commanded": [0.0] * 5})
+        r.world(160.0)
+        return r.run("thought-v1-moves")
+    expect("thought-v1-moves: all fifteen did, one at a time, passes", v1_scene(), 0, "PASS stretching-did")
+    expect("thought-v1-moves: sad never played fails", v1_scene(missing="sad"), 1, "FAIL sad-did")
     expect("thought-curious: the head inside its limits passes", curious_scene(), 0, "PASS within-limits")
     expect("thought-curious: the head pitched past its limit fails", curious_scene(past=True), 1, "FAIL within-limits")
 
