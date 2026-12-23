@@ -349,7 +349,7 @@ impl Mind {
         let (world, time, own, briefed, recalled) = tokio::join!(
             self.world(),
             self.time(),
-            self.own_lines(),
+            self.last_lines(None),
             self.briefed(&taken),
             self.recall(&id, &words)
         );
@@ -436,7 +436,7 @@ impl Mind {
         let (world, time, own, aware, recalled) = tokio::join!(
             self.world(),
             self.time(),
-            self.own_lines(),
+            self.last_lines(talk.answers.as_ref().map(|answers| answers.line.as_str())),
             self.aware(),
             self.recall(&id, &talk.what)
         );

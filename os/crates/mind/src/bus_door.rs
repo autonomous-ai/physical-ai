@@ -143,6 +143,8 @@ struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
     forgets: Option<pai_bus::Subscriber>,
     kept: VecDeque<(u64, String, bool)>,
+    /// When the newest forget came: 0 before any.
+    forgot_us: u64,
 }
 
 impl SaidLately {
@@ -158,6 +160,7 @@ impl SaidLately {
             }),
             forgets,
             kept: VecDeque::new(),
+            forgot_us: 0,
         }
     }
 }
@@ -313,7 +316,7 @@ impl BusSenses {
 
 /// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
 /// they were said and the day before it ([`crate::time::said_day`]) when the lamp's zone and
-/// clock are known (`now`), or a kept thing.
+/// clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
     let Some(entries) = reply["entries"].as_array() else {
         return Vec::new();
@@ -321,13 +324,16 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
     entries
         .iter()
         .filter_map(|entry| match entry["kind"].as_str() {
-            Some("kept") => entry["text"].as_str().map(|text| format!("kept: {text}")),
+            Some("kept") => entry["text"]
+                .as_str()
+                .map(|text| format!("kept{}: {text}", whose(entry))),
             Some("exchange") => {
                 let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
                 match (side("heard"), side("said")) {
                     (None, None) => None,
                     (heard, said) => Some(format!(
-                        "earlier{}, heard: {}; said: {}",
+                        "earlier{}{}, heard: {}; said: {}",
+                        whose(entry),
                         now.zip(entry["at_unix_ms"].as_u64())
                             .map(|((zone, now_ms), at)| format!(
                                 ", on {}",
@@ -342,6 +348,15 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
             _ => None,
         })
         .collect()
+}
+
+/// Whose a recalled entry is, against the person of this line: told only when memory knows.
+fn whose(entry: &Value) -> &'static str {
+    match entry["speaker"].as_str() {
+        Some("this") => ", from the person here now",
+        Some("other") => ", from somebody else",
+        _ => "",
+    }
 }
 
 /// Whether what memory recalled ahead of the line goes into the model's call. Off until memory
@@ -435,6 +450,7 @@ impl Senses for BusSenses {
             lines,
             forgets,
             kept,
+            forgot_us,
         } = &mut *said;
         if let Some(lines) = lines {
             while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
@@ -448,6 +464,7 @@ impl Senses for BusSenses {
         // Read after the lines, so a line is never kept past a forget that came after it.
         if let Some(forgets) = forgets {
             while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                *forgot_us = message.header.at_us.max(*forgot_us);
                 kept.retain(|(at_us, _, _)| *at_us > message.header.at_us);
             }
         }
@@ -460,10 +477,15 @@ impl Senses for BusSenses {
         kept.iter()
             .map(|(at_us, text, cut)| crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
+                theirs: false,
                 text: text.clone(),
                 cut: *cut,
             })
             .collect()
+    }
+
+    fn forgot_us(&self) -> u64 {
+        self.said.lock().map_or(0, |said| said.forgot_us)
     }
 
     fn aware(&self) -> Option<String> {
