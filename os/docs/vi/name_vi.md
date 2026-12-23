@@ -27,3 +27,16 @@ tên gọi được gắn đúng câu đã nói. Dòng nhật ký mỗi phút k�
 `behind_ms`, lần chờ lâu nhất trong phút.
 
 [Xem tài liệu tiếng Anh](../name.md)
+
+Với `--step-ms 10`, tám lưới bước dùng chung phần việc của
+`embedding_model.onnx` (`embed.rs`). Mô hình gồm các lớp tích chập không đệm
+theo thời gian, và cứ tám khung lại cho một embedding. Vì vậy mỗi hàng của
+mỗi lớp chỉ cần tính một lần cho mỗi khung, rồi mỗi lưới lấy embedding của
+76 khung kết thúc ở bước của nó. Các lớp được đọc từ chính tệp mô hình. Khi
+tải, kết quả được so với mô hình chạy nguyên khối. Nếu sai lệch quá 1 phần
+10.000, mọi lưới chạy cả mô hình như trước, và dòng khởi động ghi
+`embedding=whole(...)`. Một lưới chỉ lấy embedding dùng chung khi đúng 76
+khung của nó là các khung đã dùng để tính. Ngược lại, lưới đó chạy cả mô hình,
+nên mọi điểm số vẫn như trước. Trên 20 phút âm thanh văn phòng thu từ micro
+của đèn, kết quả giống hệt, còn thời gian CPU giảm từ 180 s xuống 28 s. Dòng
+`last minute:` đếm `shared_in_all=` và `whole_in_all=`.
