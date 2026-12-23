@@ -3598,8 +3598,11 @@ yet, and a later change joins it where the body takes a look.
   each joint's calibrated span, not degrees (Mood's table, c7981443745, and
   #12611's stops, which these match).
 - **The tipping:** a look is the lamp's own, so it leans back no farther
-  than 16 mm and sits no farther than 22 mm off the base's axis, with
-  0.25 mm to spare so the rounded counts stay inside.
+  than 16 mm and sits no farther than 18.7 mm off the base's axis (85% of
+  V1's 22 mm, as the body's own clips keep), with 0.25 mm to spare. Every
+  frame of a whole-arm look then stays clear of the 22 mm at which the body
+  refuses a move as it plays, from the real stood-up pose too: held to a
+  gesture's reach, the desk look once ended at 21.7 mm and was refused.
 - **The shape:** of the postures within 2° of the best, the one nearest
   V1's aim presets (`center`, `desk`, `wall`, `up`, `down`, `user`; its
   `left` and `right` are left out, which V1 calls wrong) or the stand pose,
