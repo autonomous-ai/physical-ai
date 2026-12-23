@@ -648,6 +648,19 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
         }
         // #11176 keeps the setup check and removes the opt-in file condition.
         "product/pai-bridge.service" => text
+            // Whether the robot has a light, without which camera/jpeg gives
+            // nothing: its profile copied out of the hidden /etc/pai.
+            .replacen(
+                "ExecStart=/opt/pai/bridge/current/pai-bridge --app-namespaces\n",
+                concat!(
+                    "# Whether this robot has a light, without which camera/jpeg gives nothing: its profile, copied out of /etc/pai\n",
+                    "# (hidden below) by root (the `+`) at each start. `-`: a lamp from before profiles has neither file.\n",
+                    "ExecStartPre=-+/usr/bin/install -D -m 0644 /etc/pai/robot.toml /run/pai-bridge-profile/robot.toml\n",
+                    "ExecStartPre=-+/usr/bin/install -D -m 0644 /etc/pai/ROBOT.md /run/pai-bridge-profile/ROBOT.md\n",
+                    "ExecStart=/opt/pai/bridge/current/pai-bridge --app-namespaces\n",
+                ),
+                1,
+            )
             .replacen(
                 "# Connect SDK is the kit switch; the organiser CLI writes the same setting.\n",
                 "# After setup the kit is on unless the owner disables it in the app or CLI.\n",

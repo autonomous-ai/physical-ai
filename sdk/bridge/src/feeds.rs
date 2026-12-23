@@ -442,6 +442,9 @@ pub struct Camera {
     pub kit: KitGate,
     /// Who the voice's words are taken from.
     pub voice: VoiceFrom,
+    /// Whether the robot has a light to show the camera is on
+    /// (`RobotFile::shows_camera`): with none, nothing is read or sent.
+    pub lit: bool,
     /// The frames' files opened so far by this camera's looks, as
     /// pai-control counts its own (`camera_topic::Topic::reads`).
     pub reads: Arc<AtomicU64>,
@@ -639,10 +642,14 @@ fn watch(camera: &Camera, voice: &Voice, told: &Told, stop: &Stop) {
     }
 }
 
-/// Whether the camera may be read now: the kit on, asked before anything
-/// else, the slide open and the lamp not muted.
+/// The robot's profile as the product's unit copies it out of `/etc/pai`,
+/// which the unit hides from the bridge.
+pub const PROFILE: &str = "/run/pai-bridge-profile/robot.toml";
+
+/// Whether the camera may be read now: a light to show it, the kit on, asked
+/// before anything else, the slide open and the lamp not muted.
 fn open(camera: &Camera, voice: &Voice) -> bool {
-    camera.kit.on() && voice.open(camera.bus.now().monotonic_us)
+    camera.lit && camera.kit.on() && voice.open(camera.bus.now().monotonic_us)
 }
 
 /// One look: nothing is read or sent unless the camera is [`open`], asked
@@ -907,6 +914,7 @@ mod tests {
             wanted: None,
             kit: KitGate::new(|| true),
             voice: VoiceFrom::Simulator,
+            lit: true,
             reads: Arc::default(),
         }
     }
@@ -1047,6 +1055,7 @@ mod tests {
             wanted,
             kit: KitGate::new(|| true),
             voice: VoiceFrom::Simulator,
+            lit: true,
             reads: Arc::default(),
         };
         let names = || {
@@ -1394,6 +1403,30 @@ mod tests {
             flows(&mut frames, &format!("{mute} ended"));
         }
         assert_eq!(bus.declaration("light/mark").unwrap(), None);
+    }
+
+    /// A robot whose profile declares no light gives no picture, though its
+    /// slide is open and it is not muted; with the lamp's profile it flows.
+    #[test]
+    fn a_robot_with_no_light_sends_nothing_and_a_lamp_s_frames_flow() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let shows = |profile: &str| pai_robot_file::RobotFile::shows_camera(&repo.join(profile));
+        let root = Root::new("unlit");
+        let bus = root.bus();
+        let unlit = Camera {
+            lit: shows("robots/reachy-mini/robot.toml"),
+            ..camera_of(&root, &bus)
+        };
+        let _eyes = Eyes::start(&bus, &unlit.folder);
+        let _says = Says::open(&bus);
+        let (_feed, mut frames) = subscribed(&Feeds::default(), &unlit);
+        shut(&unlit, &mut frames, "no light");
+        let lamp = Camera {
+            lit: shows("os/deploy/robots/lamp/robot.toml"),
+            ..unlit.clone()
+        };
+        let (_feed, mut frames) = subscribed(&Feeds::default(), &lamp);
+        flows(&mut frames, "a lamp");
     }
 
     #[test]

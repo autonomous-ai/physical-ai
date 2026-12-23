@@ -40,6 +40,10 @@ ExecCondition=/opt/pai/setup/current/pai-setup kit check
 #  Both words are taken only from pai-voice.service, as the kernel names each message's sender.
 # Each deployed program in a user, mount and PID namespace of its own, with its own /proc listing only its own
 # processes (util-linux's unshare, as the lamp's agents are started); one that can't be put in them doesn't start.
+# Whether this robot has a light, without which camera/jpeg gives nothing: its profile, copied out of /etc/pai
+# (hidden below) by root (the `+`) at each start. `-`: a lamp from before profiles has neither file.
+ExecStartPre=-+/usr/bin/install -D -m 0644 /etc/pai/robot.toml /run/pai-bridge-profile/robot.toml
+ExecStartPre=-+/usr/bin/install -D -m 0644 /etc/pai/ROBOT.md /run/pai-bridge-profile/ROBOT.md
 ExecStart=/opt/pai/bridge/current/pai-bridge --app-namespaces
 Restart=on-failure
 RestartSec=5s

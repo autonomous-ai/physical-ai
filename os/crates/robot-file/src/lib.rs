@@ -232,6 +232,17 @@ impl RobotFile {
         }
     }
 
+    /// Whether the robot whose profile is at `path` has a light that can show
+    /// its camera is on. A machine with neither file is a lamp from before
+    /// profiles, which has one; a profile that can't be read says none.
+    pub fn shows_camera(path: &Path) -> bool {
+        match Self::optional(path) {
+            Ok(Some(robot)) => robot.has(Part::Light),
+            Ok(None) => true,
+            Err(_) => false,
+        }
+    }
+
     pub fn read_robot(dir: &Path) -> Result<Self, String> {
         let file = Self::read(&dir.join("robot.toml"))?;
         file.check_folder(dir)?;

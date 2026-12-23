@@ -176,6 +176,10 @@ pub fn binary_frame(header: &Value, jpeg: &[u8]) -> Vec<u8> {
 /// Asks the ring for its mark (`light/mark`, `pai_msgs::RingMark`) for a
 /// client: `blink` once for a snapshot, else held [`MARK_HOLDS`] ahead.
 pub type Mark = Arc<dyn Fn(&str, bool) + Send + Sync>;
+/// Why a robot with no light gives no picture.
+pub const NO_LIGHT: &str =
+    "this robot has no light to show its camera is on, so the camera is not given";
+
 /// Whether the lamp is muted now (`voice/mute`).
 pub type Muted = crate::speaker::Muted;
 
@@ -292,6 +296,8 @@ pub struct Camera {
     topic: crate::camera_topic::Topic,
     private: Private,
     muted: Muted,
+    /// No light on this robot ([`Camera::unlit`]).
+    unlit: bool,
     /// Each client's stream: its turn, and whether it runs. Each `on` is a
     /// new turn, so a frame made by a stream that ended is never taken for
     /// the one that replaced it.
@@ -318,6 +324,7 @@ impl Camera {
             private,
             // Never, until [`Self::muting`] gives the lamp's word.
             muted: Arc::new(|| false),
+            unlit: false,
             streams: HashMap::new(),
             turns: 0,
             mark: None,
@@ -346,6 +353,12 @@ impl Camera {
         self.topic.reads()
     }
 
+    /// A robot with no light to show the camera is on: nothing is seen.
+    pub fn unlit(mut self) -> Self {
+        self.unlit = true;
+        self
+    }
+
     /// The lamp's mute: muted, nothing is seen.
     pub fn muting(mut self, muted: Muted) -> Self {
         self.muted = muted;
@@ -360,6 +373,9 @@ impl Camera {
     }
 
     fn mark(&self) -> Result<&Mark, Error> {
+        if self.unlit {
+            return Err(Error::new(ErrorCode::Refused, NO_LIGHT));
+        }
         self.mark.as_ref().ok_or_else(|| {
             Error::new(
                 ErrorCode::Refused,
@@ -961,6 +977,31 @@ mod tests {
                 .why
                 .contains("not shown on the ring")
         );
+    }
+
+    #[test]
+    fn a_robot_with_no_light_is_given_no_picture_and_a_lamp_is() {
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let shows = |profile: &str| pai_robot_file::RobotFile::shows_camera(&repo.join(profile));
+        assert!(!shows("robots/reachy-mini/robot.toml"));
+        assert!(shows("os/deploy/robots/lamp/robot.toml"));
+        assert!(shows("no/such/robot.toml"), "a lamp from before profiles");
+
+        let mut eyes = Eyes::new();
+        eyes.say(&frame());
+        let asked: Arc<Mutex<u32>> = Arc::default();
+        let camera = || {
+            let into = asked.clone();
+            eyes.camera(Arc::new(|| false))
+                .marking(Arc::new(move |_: &str, _| *into.lock().unwrap() += 1))
+        };
+        let mut unlit = camera().unlit();
+        assert_eq!(unlit.snapshot("c_1").unwrap_err().why, NO_LIGHT);
+        let events: Events = Arc::new(|_, _| {});
+        let refused = unlit.stream("c_1", true, Some(5), None, events);
+        assert_eq!(refused.unwrap_err().why, NO_LIGHT);
+        assert_eq!(*asked.lock().unwrap(), 0);
+        camera().snapshot("c_1").unwrap();
     }
 
     /// Arrivals `period` apart, every other one `early` before it is due,

@@ -523,6 +523,13 @@ impl Lamp {
         self
     }
 
+    /// The camera refused, after [`Self::seeing`]: this robot has no light to
+    /// show it is on.
+    pub fn camera_unlit(mut self) -> Self {
+        self.camera = self.camera.map(crate::camera::Camera::unlit);
+        self
+    }
+
     /// `pose` through pai-npu's `npu/app` on the bus.
     pub fn posing(mut self, npu: crate::npu::Npu) -> Self {
         self.npu = Some(npu);

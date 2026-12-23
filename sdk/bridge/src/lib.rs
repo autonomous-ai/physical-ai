@@ -115,6 +115,9 @@ pub struct Config {
     /// Who says the slide is open and the lamp not muted: the voice's
     /// service, or with `--kit-flag`, a simulator's voice.
     pub voice: VoiceFrom,
+    /// The robot's profile ([`feeds::PROFILE`]): whether it has a light,
+    /// without which `camera/jpeg` gives nothing.
+    pub profile: std::path::PathBuf,
 }
 
 impl Config {
@@ -130,6 +133,7 @@ impl Config {
             skills: skills::SkillsConfig::default(),
             kit: KitGate::lamp(),
             voice: VoiceFrom::Service,
+            profile: feeds::PROFILE.into(),
         }
     }
 }
@@ -227,6 +231,7 @@ impl Shared {
             wanted: feeds::wanted_file(|name| pai_env::var_os(name)),
             kit: self.config.kit.clone(),
             voice: self.config.voice,
+            lit: pai_robot_file::RobotFile::shows_camera(&self.config.profile),
             reads: Arc::default(),
         }
     }

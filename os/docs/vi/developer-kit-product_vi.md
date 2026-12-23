@@ -105,6 +105,12 @@ mà Bridge giữ ở mỗi lần nhìn camera, theo thứ tự này
   đến 3 s. Bất kể điều gì tắt tiếng đèn (đang ngủ, nút bấm, restart guard hay
   một app), camera đều đóng.
 
+- **Có đèn để báo** (`sdk/bridge`, như pai-control): robot có hồ sơ không khai
+  `[light]` (Reachy Mini) thì không có `camera/jpeg`. Unit chép
+  `/etc/pai/robot.toml` và `ROBOT.md` sang `/run/pai-bridge-profile/` mỗi lần
+  khởi động, vì nó che `/etc/pai`; đèn không có cả hai file vẫn giữ camera.
+  Chương trình đã triển khai vẫn có thể tự đọc thư mục khung hình của eyes.
+
 Lời chưa từng nghe thấy, quá cũ hoặc không đọc được đều tính là đóng, nên khung
 đầu tiên có thể chờ đến một giây cho lời `voice/mute` kế tiếp. Bridge chỉ nhận
 cả hai từ `pai-voice.service`, theo người gửi mà kernel nêu cho mỗi tin nhắn;

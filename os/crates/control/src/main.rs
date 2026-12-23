@@ -536,6 +536,13 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                 .fast_frames(sink_for_lamp),
             None => lamp,
         };
+        let robot = std::path::Path::new(pai_robot_file::ROBOT_PATH);
+        let lamp = if pai_robot_file::RobotFile::shows_camera(robot) {
+            lamp
+        } else {
+            eprintln!("pai-control: {}", pai_control::camera::NO_LIGHT);
+            lamp.camera_unlit()
+        };
         Box::new(match on_lease {
             Some((looks, follow)) => lamp.looking(looks).following(follow),
             None => lamp,

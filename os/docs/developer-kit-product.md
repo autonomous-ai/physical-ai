@@ -103,6 +103,12 @@ conditions Bridge holds at every look of the camera, in this order
   Whatever mutes the lamp closes the camera: asleep, a button, the restart
   guard or an app.
 
+- **A light to show it** (`sdk/bridge`, as pai-control): a robot whose profile
+  declares no `[light]` (Reachy Mini) gets no `camera/jpeg`. The unit copies
+  `/etc/pai/robot.toml` and `ROBOT.md` to `/run/pai-bridge-profile/` at each
+  start, since it hides `/etc/pai`; a lamp with neither file keeps its camera.
+  A deployed program can still read the eyes' frame folder itself.
+
 A word never heard, too old or unreadable counts as closed, so a first frame
 can wait up to a second for the voice's next mute. Bridge takes both only from
 `pai-voice.service`, as the kernel names each message's sender; a simulator

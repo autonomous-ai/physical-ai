@@ -21,6 +21,8 @@ pai-msgs = { path = "../msgs" }
 # The parts it routes to: light requests on the bus, the monotonic clock.
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }
+# Whether this robot has a light: with none, no camera.
+pai-robot-file = { path = "../robot-file" }
 # The quiet hours, one definition with pai-skills (#3924).
 pai-local-time = { path = "../local-time" }
 # `express`: the feelings skill's moves held to the body's own check
