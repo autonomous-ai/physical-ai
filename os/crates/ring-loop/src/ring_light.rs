@@ -757,7 +757,8 @@ impl RingLight {
     pub fn dims_words(&self) -> bool {
         self.requested.as_ref().is_some_and(|light| {
             let mind = (self.asking.as_ref()).is_some_and(|(ask, _)| ask.claim.source == MIND);
-            let down = !light.on || light.level == 1 || light.level < self.now.level;
+            let under = self.now.on && light.level < self.now.level;
+            let down = !light.on || light.level == 1 || under;
             mind && down && self.testing.is_none()
         })
     }
@@ -2409,6 +2410,11 @@ mod tests {
             glows.publish_json(1, &asked).unwrap();
             assert_eq!(taken(&mut ring, &mut at), Lit::of(true, "blue", level));
             assert_eq!(ring.dims_words(), dims, "{source} at {level}");
+            // Over a light the person put off, a light at 2 is one turned up.
+            if level == 2 {
+                ring.now.on = false;
+                assert!(!ring.dims_words());
+            }
             ring.tick(until);
             assert!(!ring.dims_words());
         }
