@@ -222,7 +222,7 @@ class Hub:
         if raw.get("k") == "m":
             if DEBUG and raw.get("w"):
                 DEBUG.wire(raw["w"], now_ms())
-        elif raw.get("k") == "s" and isinstance(raw.get("units"), list):
+        elif DEBUG and raw.get("k") == "s" and isinstance(raw.get("units"), list):
             self.take_units(raw["units"], raw.get("t") if isinstance(raw.get("t"), int) else now_ms())
 
     def take_units(self, rows, at):
