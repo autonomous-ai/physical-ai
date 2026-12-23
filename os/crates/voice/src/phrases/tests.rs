@@ -158,6 +158,34 @@ fn what_still_comes_of_an_older_answer_leaves_the_newer_ones_marks() {
 }
 
 #[test]
+fn an_exact_lines_phrases_wait_for_the_pieces_before_them() {
+    let phrases = Phrases::default();
+    let words = vec!["One sentence. ".to_owned(), "Another one.".to_owned()];
+    assert!(!phrases.has(7));
+    phrases.line(7, "line-7", &[mark("nod", 0), mark("lean", 14)], words);
+    assert!(phrases.has(7));
+    let sound = SECOND as u64;
+    // Its first piece is in; the next is being rendered.
+    phrases.laid(7, &[sound], sound);
+    let (playing, now) = at(900);
+    assert_eq!(
+        read(&phrases.tick(Some(7), playing, now)),
+        [("nod".into(), 10_000)]
+    );
+    phrases.laid(7, &[sound, 2 * sound], 2 * sound);
+    assert_eq!(
+        read(&phrases.tick(Some(7), playing, now)),
+        [("lean".into(), 11_000)]
+    );
+    // Cut, it is told at once: nothing says the rest of it later.
+    assert_eq!(
+        read(&phrases.tick(None, None, 11_100_000)),
+        [("Cut".into(), 11_100)]
+    );
+    assert!(phrases.has(7), "and is never taken again");
+}
+
+#[test]
 fn a_place_counts_unicode_characters_never_bytes() {
     let phrases = Phrases::default();
     // "Ừ, chào bạn. " is 13 characters and 18 bytes.

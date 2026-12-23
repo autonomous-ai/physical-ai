@@ -289,6 +289,46 @@ impl Phrases {
         });
     }
 
+    /// An exact line is `request`'s reply: its marks, told under `of`, and
+    /// its words by the pieces its sound comes in ([`Self::laid`]).
+    pub fn line(&self, request: u64, of: &str, marks: &[WordMark], words: Vec<String>) {
+        for mark in marks {
+            self.mark(request, of, mark.clone());
+        }
+        self.on(request, |answer| {
+            // Nothing says it later in another's place: a cut is told at once.
+            answer.sounded = true;
+            answer.pieces = words
+                .into_iter()
+                .map(|words| Piece {
+                    words,
+                    ..Piece::default()
+                })
+                .collect();
+        });
+    }
+
+    /// Whether `request`'s answer is held, or was.
+    pub fn has(&self, request: u64) -> bool {
+        let held = self.held();
+        let answer = held.answer.as_ref().map(|answer| answer.request);
+        answer == Some(request) || held.over == Some(request)
+    }
+
+    /// Where in an exact line's sound each of its pieces done so far ends,
+    /// and how much of its sound has come.
+    pub fn laid(&self, request: u64, ends: &[u64], put: u64) {
+        self.on(request, |answer| {
+            let mut from = 0;
+            for (at, piece) in answer.pieces.iter_mut().enumerate() {
+                let end = ends.get(at).copied().unwrap_or(put);
+                piece.samples = end.saturating_sub(from);
+                piece.over = at < ends.len();
+                from = from.max(end);
+            }
+        });
+    }
+
     /// What is told now: the phrases of the reply in hand (`reply`) that
     /// start within [`VoicePhrase::AHEAD_US`], and the end of an answer that
     /// is no reply's any more. `playing` is none while nothing plays, or

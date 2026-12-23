@@ -11156,7 +11156,7 @@ fn conversation_with_gate_inner(
                 // ([`crate::phrases::Phrases::tick`]); a gap in its sound is
                 // no cut.
                 let failed = matches!(current.cloud.outcome, Some(RequestOutcome::Failed { .. }));
-                let how = if failed {
+                let how = if failed || current.notice.fed_whole() == Some(false) {
                     pai_msgs::PhrasesEnd::Cut
                 } else {
                     pai_msgs::PhrasesEnd::Done
@@ -11393,6 +11393,21 @@ fn conversation_with_gate_inner(
             sounding_until = Some((piece.turn, until_us));
         }
         if let Some(bus) = bus_out.as_mut() {
+            let exact = reply
+                .as_ref()
+                .filter(|current| current.notice.origin() == SpeechOrigin::ExactLine);
+            if let Some(current) = exact {
+                let turn = current.owner.turn();
+                if !phrases.has(turn)
+                    && let Some(marked) = current.say.as_ref().and_then(crate::say::Ticket::marked)
+                {
+                    phrases.line(turn, marked.of, marked.marks, marked.words);
+                }
+                if phrases.has(turn) {
+                    let (ends, put) = current.notice.laid();
+                    phrases.laid(turn, &ends, put);
+                }
+            }
             // Held back for a person, what waits has no time to play at.
             let playing = reply
                 .as_ref()
@@ -11400,10 +11415,11 @@ fn conversation_with_gate_inner(
                 .and_then(|current| {
                     let (_, until_us) =
                         sounding_until.filter(|(turn, _)| *turn == current.owner.turn())?;
-                    Some(crate::phrases::Playing {
-                        handed: current.handed,
-                        until_us,
-                    })
+                    let handed = match current.notice.origin() {
+                        SpeechOrigin::ExactLine => current.notice.handed(),
+                        _ => current.handed,
+                    };
+                    Some(crate::phrases::Playing { handed, until_us })
                 });
             let turn = reply.as_ref().map(|current| current.owner.turn());
             bus.phrases(phrases.tick(turn, playing, clock), clock);
@@ -14712,7 +14728,7 @@ fn play_stream(
             )?;
             return Ok(None);
         }
-        crate::say::Admitted::Opened { by, ticket, feed } => (by, ticket, feed),
+        crate::say::Admitted::Opened { by, ticket, feed } => (by, *ticket, feed),
     };
     record(
         trace,
