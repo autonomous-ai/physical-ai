@@ -204,6 +204,9 @@ pub struct Turns {
     /// The step's later moves passed over since last asked, each with its
     /// code: they waited behind a turn that ended or was taken.
     passed_over: Vec<(ActRequest, &'static str)>,
+    /// When the last person's stop was taken (`gate/stop`'s `at_us`): a
+    /// request made before it gets no turn.
+    stopped_at_us: Option<u64>,
 }
 
 impl Turns {
@@ -223,6 +226,14 @@ impl Turns {
         let action = &request.action;
         if action.kind == ActionKind::Intention {
             return Taken::Passed("not_ours");
+        }
+        // Asked before a person's stop: it goes no further, a person's own
+        // app's included (`gate/stop`, contract 0.57).
+        if self
+            .stopped_at_us
+            .is_some_and(|stopped| request.at_us < stopped)
+        {
+            return Taken::Passed("held");
         }
         if let Some(why) = held(request, gate) {
             return Taken::Passed(why);
@@ -409,6 +420,19 @@ impl Turns {
             done.push((None, Taken::Given(ask)));
         }
         done
+    }
+
+    /// A person's stop, taken at `at_us` (`gate/stop`): every turn ends, as
+    /// every part ends what it has under way, and nothing waits on: a step's
+    /// later moves and the talks waiting for a verdict are returned, to be
+    /// passed over as `held` (the gate holds `all` just after a stop). A
+    /// request made before the stop gets no turn after it.
+    pub fn stop(&mut self, at_us: u64) -> Vec<ActRequest> {
+        self.stopped_at_us = Some(self.stopped_at_us.map_or(at_us, |was| was.max(at_us)));
+        self.held.clear();
+        let mut dropped: Vec<ActRequest> = self.following.drain(..).collect();
+        dropped.extend(self.waiting_verdict.drain(..).map(|(request, _)| request));
+        dropped
     }
 
     /// How many requests wait behind the head's turn.
@@ -1232,6 +1256,56 @@ mod tests {
     /// A talk answering a line waits for `pai-call`'s verdict: it goes once
     /// the line is called for the lamp, and is passed over if it isn't, or if
     /// no verdict comes within `VERDICT_WITHIN_US`.
+    /// A person's stop ends every turn and what waits: a step's later moves
+    /// and a talk still waiting for its verdict go no further, so nothing
+    /// asked before "stop" is said or played after it. What is asked after
+    /// it goes as ever (the gate's own hold just after a stop is its own).
+    #[test]
+    fn a_stop_ends_every_turn_and_what_waits() {
+        let mut turns = Turns::new();
+        let (gate, no) = (open(), &unjudged);
+        let at = |id: &str, cause: &str, kind: &str, what: &str, at_us: u64| {
+            let mut request = req(id, cause, "thought", kind, what);
+            request.at_us = at_us;
+            request
+        };
+        let nod = at("s1-0", "s1", "body", "nod", 10);
+        assert!(matches!(
+            turns.request(&nod, &gate, no, 10),
+            Taken::Given(_)
+        ));
+        let lean = at("s1-1", "s1", "body", "lean", 10);
+        assert_eq!(turns.request(&lean, &gate, no, 10), Taken::Follows);
+        let mut answer = at("s1-2", "s1", "talk", "tell him the time", 10);
+        answer.action.answers = Some("line-9".into());
+        assert_eq!(turns.request(&answer, &gate, no, 10), Taken::Waits);
+        let dropped = turns.stop(100);
+        assert_eq!(
+            dropped.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["s1-1", "s1-2"]
+        );
+        assert_eq!(turns.waiting(), 0);
+        // Nothing left waits for the verdict, and the head is free.
+        assert!(turns.poll(&gate, &|_| Some(true), 200).is_empty());
+        let late = at("s0-0", "s0", "body", "glance", 90);
+        assert_eq!(turns.request(&late, &gate, no, 200), Taken::Passed("held"));
+        let mut app = at("a1", "a", "body", "nod", 90);
+        app.from = ActFrom::App;
+        assert_eq!(turns.request(&app, &gate, no, 200), Taken::Passed("held"));
+        let after = at("s2-0", "s2", "body", "nod", 150);
+        assert!(matches!(
+            turns.request(&after, &gate, no, 200),
+            Taken::Given(_)
+        ));
+        // An older stop read late moves nothing back.
+        turns.stop(50);
+        let between = at("s3-0", "s3", "light", "warm", 80);
+        assert_eq!(
+            turns.request(&between, &gate, no, 300),
+            Taken::Passed("held")
+        );
+    }
+
     #[test]
     fn a_talk_answering_a_line_waits_for_its_verdict() {
         let answering = |id: &str, line: &str| {

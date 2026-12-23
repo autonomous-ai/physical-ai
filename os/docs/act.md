@@ -29,7 +29,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `act/request`, from its writers alone, as the kernel names them
     (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
     `pai-expression` (pai), and the talker (`pai-mind`, root);
-  - `gate/senses` and `gate/hold`, from `pai-gate` alone, and `body/lease`,
+  - `gate/senses`, `gate/hold` and `gate/stop`, from `pai-gate` alone, and `body/lease`,
     from `pai-body` alone: what holds the lamp, and the head's lease, count
     only from their one writer;
   - `world/state`;
@@ -129,6 +129,13 @@ light and a paired computer's moves go as before.
   claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and
   10 s for the rest (`HOLDS_US`). `args.lasts_ms` shortens it, never past that.
+- **A person's stop** (`gate/stop`, from `pai-gate.service` alone, each `id`
+  once and only within 1 s of its `at_us`): every turn ends, as every part
+  ends what it has under way. A step's later moves and the talks still waiting
+  for a verdict go no further, each told `passed` as `held` (the gate holds
+  `all` for 3 s just after a stop), and no request made before the stop gets a
+  turn after it, a person's own app's included. So a talk waiting for its
+  verdict is never said after "stop".
 - **Not carried yet:** `task`, `note` and `timer` are let go until their
   parts' asks are agreed. An `intention` stays in the stream (`not_ours`).
 
