@@ -1419,6 +1419,8 @@ fn ids_and_lists_are_bounded() {
             what: "greet him".into(),
             answers: None,
             args: Default::default(),
+            // Work it offers (contract 0.108).
+            task: Some("compare small sofas".into()),
         }),
         ..moment.clone()
     };
@@ -1436,6 +1438,10 @@ fn ids_and_lists_are_bounded() {
         },
         MindTalk {
             what: "x".repeat(MindTalk::WHAT_MOST + 1),
+            ..talk.talk.clone().unwrap()
+        },
+        MindTalk {
+            task: Some(" ".into()),
             ..talk.talk.clone().unwrap()
         },
         MindTalk {

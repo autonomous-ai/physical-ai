@@ -6603,6 +6603,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         what: "tell him the package came".into(),
         answers: None,
         with: String::new(),
+        task: None,
     };
     let (tx, rx) = std::sync::mpsc::channel();
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
@@ -6675,6 +6676,81 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     assert_eq!(model.asked().len(), 1);
 }
 
+/// A step's `task` (contract 0.108): the talker has the work prepared, asks about it, and the
+/// person's yes to the whole question starts it; nothing starts before, and no cut question, no
+/// refused prepare and no other work waiting ever leaves an offer of the lamp's own.
+#[tokio::test]
+async fn the_streams_work_is_offered_and_starts_on_a_persons_yes_alone() {
+    let handed = Handed::answering(Ok(()));
+    let model = Scripted::new(turns(vec![
+        vec![Turn::says(&["I could look up small sofas. ", "Shall I?"])],
+        confirming().into(),
+        vec![
+            Turn::says(&["I could find a lamp shade. ", "Shall I?"]),
+            Turn::says(&["Okay, I won't."]),
+            Turn::says(&["I could find a lamp shade. ", "Sha"]).ending(End::Failed),
+        ],
+    ]));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(Aware(None)),
+        kept.clone(),
+        Arc::new(Stage::default()),
+        handed.clone(),
+    );
+    let talk = |id: &str, work: &str| {
+        let asked: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id": id, "what": "offer to help", "task": work}))
+                .unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let (mind, talk) = (mind.clone(), mind.talk_of(&asked));
+        async move {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let decision = mind
+                .talk_by(talk, by, move |taken| tx.send(taken).unwrap())
+                .await;
+            (decision, rx.recv().unwrap())
+        }
+    };
+    let waits = |mind: &Mind| mind.offer.lock().unwrap().is_some();
+    let (offer, taken) = talk("s-7-1", "Compare small sofas under $500").await;
+    assert!(offer.said && taken.said, "{offer:?}");
+    assert_eq!(offer.acts, [task("prepare", "accepted")]);
+    let words = &model.asked()[0].words;
+    assert!(
+        words.contains("not started yet: Compare small sofas"),
+        "{words}"
+    );
+    assert_eq!(handed.asks()[0].2, "Compare small sofas under $500");
+    assert_eq!(
+        handed.asks()[0].1.claim.priority,
+        pai_msgs::Priority::Conversation
+    );
+    assert!(handed.runs().is_empty(), "asked, not started");
+    assert!(waits(&mind));
+    // Its own next idea waits, and the one asked about stays.
+    let (second, taken) = talk("s-8-1", "Find a lamp shade").await;
+    assert_eq!(second.quiet.as_deref(), Some(moment::quiet::NOT_OFFERED));
+    assert_eq!(second.acts, [task("prepare", "offer_waits")]);
+    assert!(taken.taken.is_empty() && handed.asks().len() == 1);
+    // The person's yes starts it.
+    let (yes, _) = hear(&mind, said_by("l-1", "yes please", None)).await;
+    assert_eq!(yes.acts, [task("run", "accepted")]);
+    assert_eq!(handed.runs().len(), 1);
+    // A plain no drops the next. A question cut leaves nothing a yes could mean.
+    talk("s-9-1", "Find a lamp shade").await;
+    assert!(waits(&mind));
+    let (no, _) = hear(&mind, said_by("l-2", "no thanks", None)).await;
+    assert_eq!(no.acts, [task("cancel", "accepted")]);
+    assert!(!waits(&mind));
+    let (cut, _) = talk("s-10-1", "Find a lamp shade").await;
+    assert!(cut.said && !waits(&mind), "{cut:?}");
+    let (failed, taken) = talk("s-11-1", "fail this").await;
+    assert_eq!(failed.acts, [task("prepare", "stale_guard")]);
+    assert!(!failed.said && taken.taken.is_empty() && !waits(&mind));
+}
+
 /// A `talk` that answers a person's line: the model reads their words, and the decision names
 /// the line, so `pai-world` links the reply to it as for a line answered by `mind/hear`.
 #[tokio::test]
@@ -6696,6 +6772,7 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
             words: "have you seen my keys?".into(),
         }),
         with: String::new(),
+        task: None,
     };
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
     let decision = mind.talk_by(talk, by, |_| {}).await;
@@ -6725,6 +6802,7 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     let (mind, _, _) = lamp(vec![Turn::says(&["Hello."])]);
     hear(&mind, line("h-1.2-3", "where are my keys?")).await;
     let talk = |answers: &str| pai_msgs::MindTalk {
+        task: None,
         id: "t-1.2-0".into(),
         what: "tell her they're on the shelf".into(),
         answers: Some(answers.into()),
@@ -6776,6 +6854,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
             words: "what time is it?".into(),
         }),
         with: String::new(),
+        task: None,
     };
     let (tx, rx) = std::sync::mpsc::channel();
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
@@ -6995,6 +7074,7 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
     let stage = Arc::new(Stage::default());
     let mind = bare(&model, &stage);
     let asked = pai_msgs::MindTalk {
+        task: None,
         id: "s-7-1".into(),
         what: "say the rain stopped".into(),
         answers: None,

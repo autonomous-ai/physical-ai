@@ -1411,6 +1411,55 @@ impl Mind {
         }
     }
 
+    /// The work a `talk` of the stream's offers (contract 0.108), prepared by pai-tasks under the
+    /// lamp's own claim: its act for the decision, and the offer to keep once it is asked whole.
+    /// None without work. Not prepared while other work waits for its yes: what a person asked
+    /// for is never let go for the lamp's own idea.
+    async fn offer_of(
+        &self,
+        id: &str,
+        cause: &str,
+        task: Option<&str>,
+    ) -> Option<(Act, Option<Offer>)> {
+        let task = task?.trim().to_owned();
+        let act = |why: &str| Act::new("tasks", "prepare", Some(why.to_owned()));
+        let Some(tasks) = self.tasks.clone() else {
+            return Some((act("unavailable"), None));
+        };
+        let waiting = self.offer.lock().map_or(true, |offer| {
+            offer
+                .as_ref()
+                .is_some_and(|held| held.at.elapsed() <= tasks::CONFIRM_WITHIN)
+        });
+        if waiting {
+            return Some((act("offer_waits"), None));
+        }
+        let generation = self.revoked.load(Ordering::SeqCst);
+        let (now, clock_id) = self.actors.clock();
+        let ask = TaskAsk {
+            id: format!("{id}-a1"),
+            cause: Some(cause.to_owned()),
+            claim: pai_msgs::Claim {
+                source: "pai-mind".to_owned(),
+                priority: pai_msgs::Priority::Conversation,
+                clock_id,
+                until_us: now.saturating_add(acts::CLAIM_US),
+            },
+        };
+        let prepared = match blocking(move || tasks.prepare(&ask, &task)).await {
+            Ok(prepared) => prepared,
+            Err(code) => return Some((act(&tasks::short_code(&code)), None)),
+        };
+        let offer = Offer {
+            line: cause.to_owned(),
+            who: None,
+            prepared,
+            at: std::time::Instant::now(),
+            generation,
+        };
+        Some((act("accepted"), Some(offer)))
+    }
+
     /// A task function the model called: its act for the decision (the answer's code as its
     /// setting) and what the model is told. [`tasks::START_TASK`] with its work is prepared by
     /// pai-tasks; any offer before it is let go first, whatever the prepare's answer, and the new
