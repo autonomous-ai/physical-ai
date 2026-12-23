@@ -561,13 +561,35 @@ fn recalled_entries_become_lines_for_the_model() {
         {"kind": "other"}
     ]});
     assert_eq!(
-        bus_door::recalled_lines(&reply),
+        bus_door::recalled_lines(&reply, None),
         [
             "earlier, heard: how do I take my coffee; said: Black.",
             "kept: takes coffee black"
         ]
     );
-    assert!(bus_door::recalled_lines(&json!({"ok": false})).is_empty());
+    assert!(bus_door::recalled_lines(&json!({"ok": false}), None).is_empty());
+}
+
+/// With the lamp's zone and clock, a recalled exchange says the day it was said and the day
+/// before it, so "yesterday" in it reads from that day; a kept thing as before.
+#[test]
+fn a_recalled_exchange_says_its_day_and_the_day_before() {
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    // Now: Sunday 20 December 2026 there; the line Thursday 17 December, the kept thing 1 December.
+    const NOW: u64 = 1_797_769_920_000;
+    let reply = json!({"entries": [
+        {"kind": "exchange", "id": 1, "at_unix_ms": NOW - 3 * 86_400_000,
+            "heard": "my sister came over yesterday", "said": "Nice."},
+        {"kind": "kept", "id": 2, "at_unix_ms": 1_796_059_800_000_u64, "text": "sister visits often"}
+    ]});
+    assert_eq!(
+        bus_door::recalled_lines(&reply, Some((&zone, NOW))),
+        [
+            "earlier, on Thursday 17 December (the day before was Wednesday 16 December), heard: \
+             my sister came over yesterday; said: Nice.",
+            "kept: sister visits often"
+        ]
+    );
 }
 
 /// What memory recalled ahead of the line (its `about_me`): who they are,
@@ -581,14 +603,14 @@ fn a_recall_made_ahead_becomes_lines_for_the_model() {
         {"kind": "observation", "category": "preference", "id": 7, "at_unix_ms": 1, "text": "prefers tea"}
     ]});
     assert_eq!(
-        bus_door::ahead_lines(&reply),
+        bus_door::ahead_lines(&reply, None),
         [
             "about them: Sails on weekends.",
             "kept: likes short answers",
             "known: prefers tea"
         ]
     );
-    assert!(bus_door::ahead_lines(&json!({"ok": true, "entries": []})).is_empty());
+    assert!(bus_door::ahead_lines(&json!({"ok": true, "entries": []}), None).is_empty());
 }
 
 /// The recall kept ahead is asked by the line's own id, never as the newest line's, so a recall

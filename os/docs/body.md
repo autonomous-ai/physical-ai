@@ -1815,6 +1815,15 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   `"lively": true` on the mood socket (`Asked::lively`): the body drops it while pai-control holds it
   (`dropped: pai-control holds it`). Every other gesture is taken under the lease as before, so level 1
   is today exactly.
+- **A head held by a paired computer.** While pai-control's holder holds the head with a look or a
+  pose (`held` with an `aim`: `look`, `follow`, a computer's `joints`; or a `pose` of the roll and the
+  arm), the move service's asks up to the conversation's are dropped the same way (`dropped:
+  pai-control holds it`, told `held`): what `pai-act` sends through `body/move` waits for the holder,
+  as the PM's rank has it (10:05 and 10:23 on #12464: 2 the SDK, above 3 turning to you, 4 speaking, 5
+  the brain's moves, 6 breathing; the laptop team's c7976934787). A person's own ask and safety's
+  still play; so do the holder's own, through the mood socket; and with no look held, a skill's move
+  plays as before. The voice's own nods on the mood socket are as before until the voice asks through
+  `pai-act` (test `a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks`).
 
 ### Kept still for someone (`{"quiet":true}`, #7689)
 
@@ -1943,8 +1952,12 @@ taken or dropped by the same rules, and a look alone never stands a folded
 lamp up. A face across the room is not a reason to get up; being spoken to,
 somebody sitting in front of it for a second, or a gesture asked is. When
 whether a face in view is looked at changes, the journal says so once, with
-why (paused, asleep, folded or folding, neither listening nor speaking), and the
-face line every five seconds says it too:
+why (paused, asleep, folded or folding, held by pai-control, neither listening
+nor speaking), and the face line every five seconds says it too. Held by
+pai-control's lease, the head is the holder's even before it asks a look, or
+when it asks only a pose: the gaze doesn't turn it, and it stays where it was.
+The SDK ranks above turning to someone, and only a stop goes through (the PM's
+10:46 and 11:04 on #12464):
 
 ```text
 pai-body: step N a face is not looked at: folded or folding
@@ -2004,6 +2017,21 @@ between them:
   same, while the gaze's own turn to the person owes nothing. The turn a
   restarted moment makes owes no other. An arrival still raises nothing by itself (test
   `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
+- **The base turns toward them as it rises** (the PM's 09:40 on #12464, piece
+  H: turning while rising). A folded lamp rises after six sights of a face,
+  about 1.5 s in, and the rise takes up to 6 s, so a turn made only once it
+  stood came 6 to 7 s after the person did. Now, for an arrival within 3 s of
+  the rise (`gaze::RISE_TURN_US`), the first awake step turns the base by
+  `SHARE` of where the last three sights taken folded and still put the face
+  across the picture (their middle one), if no older than 1.5 s. It holds that
+  turn through the rise, instead of letting go as after talk. Only the yaw: the rise moves
+  the head's pitch, so a sight's height taken folded says nothing of where
+  the face will be. Once the lamp stands still, the owed moment makes the
+  rest of the turn as before, now a small correction. The same test, with a
+  face 200 counts to one side: one base turn of 130 to 150 counts in the
+  rise's first 0.1 s, pitch untouched, held until it stands, then the
+  correction 0.3 to 1.2 s after. Not yet run on a lamp: the folded camera's
+  picture across is taken to turn with the base as the standing one does.
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. Not yet run on a lamp.
@@ -4904,7 +4932,10 @@ own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 
 For `look_at_face`, Body uses the face already selected by the gaze feed,
 with the same camera calibration and six-second sight limit as the lease.
-An explicit empty sight clears it immediately. A sight taken while the head
+An explicit empty sight doesn't clear it: `pai-attention` says one after any
+look that misses its focused face, and that wiped a face seen a quarter of a
+second before (17 of 25 looks dropped on the main test lamp, 23 Dec). The face
+lapses at the sight limit instead. A sight taken while the head
 moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
 the aim taken while still either: that aim is where the face is, so a look
 asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or

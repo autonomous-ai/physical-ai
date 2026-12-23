@@ -253,9 +253,8 @@ with its own enabled default. The 21 included skills are listed in
 The product no longer supplies `humans/posture` or `humans/doing_more`,
 so the bundle omits Posture and the four seen reactions. Sit back still
 uses the local leaning-in signal. Earlier installations retain their files.
-Night sleep (#940) is on: when the lamp sleeps at night, moved out of
-Expression ([alive.md](alive.md#night-sleep-is-a-skill)), with Expression's
-built-in sleep as the fallback for one release.
+Night sleep (#940) is still installed, and Expression refuses its rest: `pai-thought`
+says when the lamp sleeps ([alive.md](alive.md#one-sleep-rule)).
 Startle (#2822) is the startle's move, Expression's glance at a sudden
 sound: Expression reads its `[startle]` when it starts and plays it as its
 reflex ([expression.md](expression.md#the-startle-a-glance-at-a-sudden-sound));
