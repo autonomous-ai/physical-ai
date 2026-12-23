@@ -60,8 +60,13 @@ pub const PICTURE_EVERY: Duration = Duration::from_secs(3);
 /// it the camera has stopped (a mute closes the eyes, the lamp sleeps), and the stream sees
 /// nothing.
 pub const PICTURE_KEEPS: Duration = Duration::from_secs(10);
-/// The most bytes of one picture: a larger one is never shown (the lamp sends small ones).
-pub const FRAME_MOST_BYTES: usize = 256 * 1024;
+/// The most bytes of one picture: a larger one is never shown (`camera/glimpse`'s own most).
+pub const FRAME_MOST_BYTES: usize = pai_msgs::camera_glimpse::MOST_BYTES;
+/// How long before a picture is due the stream asks for it, so it has come by then.
+pub const PICTURE_LEAD: Duration = Duration::from_secs(1);
+/// After the route refuses a step that carried a picture, how long the stream asks without
+/// pictures before it tries them again (the PM's 15:35 on #12464: that step goes on without it).
+pub const PICTURES_PAUSE: Duration = Duration::from_secs(600);
 
 /// The opening used when no opening file is given: the robot's own files
 /// (`os/deploy/robots/lamp/thought/`), in their order: who it is, its days in steps, its
@@ -334,6 +339,9 @@ pub enum Out {
     Dropped(u64, usize),
     /// The day so far was swapped in for this many older exchanges.
     Summarised(usize),
+    /// The route refused the step for its picture: it goes on without, and this many have been
+    /// refused so far.
+    ImagesRefused(u64, u64),
 }
 
 /// The conversation: the opening, the day so far, and the exchanges since.
@@ -449,6 +457,11 @@ impl Conversation {
         {
             self.picture = None;
         }
+    }
+
+    /// Lets the picture go now.
+    pub fn let_picture_go(&mut self) {
+        self.picture = None;
     }
 
     /// Whether the conversation holds a picture now.
@@ -604,6 +617,8 @@ struct Running {
     took: (usize, usize, usize),
     /// The picture this moment showed, its `data:` URL and time: kept with its exchange.
     picture: Option<(String, u64)>,
+    /// Whether the ask carried a picture, its own or the history's.
+    seeing: bool,
     call: Call,
 }
 
@@ -658,8 +673,15 @@ pub struct Stream {
     waiting_frame: Option<Frame>,
     /// When a picture last went into a moment.
     shown_us: Option<u64>,
-    /// A look finished since the last picture: the next moment takes one at once.
-    look_done: bool,
+    /// A change came, or a look finished, since the last picture: the next moment takes one at
+    /// once, and one is asked for now.
+    picture_wanted: bool,
+    /// Until when the stream asks without pictures, the route having refused one.
+    pictures_off_until_us: Option<u64>,
+    /// How many steps the route refused for their picture, since the start.
+    images_refused: u64,
+    /// Steps begun, and how many of them carried a picture, since the counts were last taken.
+    seen_counts: (u64, u64),
     /// How many were let go past [`MOST_KEPT`] since the last whole step.
     let_go: usize,
     /// The newest change's id since the last whole step.
@@ -716,7 +738,10 @@ impl Stream {
             frames: Vec::new(),
             waiting_frame: None,
             shown_us: None,
-            look_done: false,
+            picture_wanted: false,
+            pictures_off_until_us: None,
+            images_refused: 0,
+            seen_counts: (0, 0),
             let_go: 0,
             cause_id: None,
         }
@@ -780,6 +805,58 @@ impl Stream {
         self.said.clear();
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
+    }
+
+    /// Whether to ask the camera for a picture now: none is waiting, and one is due within
+    /// [`PICTURE_LEAD`] or wanted at once (a change, a finished look). The caller asks only while
+    /// awake, one at a time.
+    pub fn wants_picture(&self, now_us: u64) -> bool {
+        self.waiting_frame.is_none()
+            && self
+                .pictures_off_until_us
+                .is_none_or(|until| now_us >= until)
+            && (self.picture_wanted
+                || self.shown_us.is_none_or(|shown| {
+                    now_us.saturating_sub(shown) + PICTURE_LEAD.as_micros() as u64
+                        >= PICTURE_EVERY.as_micros() as u64
+                }))
+    }
+
+    /// The camera said it has no picture (shut, muted, or its frame stale): the stream sees
+    /// nothing from now, the conversation's picture let go at once (Reviewer 1 on #12668).
+    pub fn no_picture(&mut self) {
+        self.waiting_frame = None;
+        // The moment's own picture, shown or about to be: never kept, never sent again. The ask
+        // under way has gone, but its picture won't be kept with its exchange (Reviewer 1's HOLD
+        // on #12676), and a step that fails won't take it to the next.
+        self.frames.clear();
+        if let Some(running) = self.running.as_mut() {
+            running.picture = None;
+        }
+        self.conversation.let_picture_go();
+    }
+
+    /// The camera's permission was taken back (a no on `voice/camera_permit`, or no yes for its
+    /// `LIFESPAN`): the stream sees nothing from now. Every picture goes, and a step whose ask
+    /// carries one is let go at once, its moment's words and events kept for the next step, so
+    /// nothing more with a picture leaves the lamp (blue's privacy read on #12668). Says the step
+    /// let go.
+    pub fn eyes_closed(&mut self) -> Option<Out> {
+        self.no_picture();
+        if !self.running.as_ref().is_some_and(|running| running.seeing) {
+            return None;
+        }
+        // Dropping the call aborts its request; nothing of it is taken.
+        let running = self.running.take()?;
+        self.pending = true;
+        Some(Out::Cut(running.id))
+    }
+
+    /// Steps begun, and how many carried a picture, since the last time these were taken: the
+    /// journal's once-a-minute count, so a lamp's read can tell pictures go (Pipeline on #12464,
+    /// c7989143620). Counts only, never a picture.
+    pub fn take_seen_counts(&mut self) -> (u64, u64) {
+        std::mem::take(&mut self.seen_counts)
     }
 
     pub fn stepping(&self) -> bool {
@@ -912,11 +989,17 @@ impl Stream {
             .shown_us
             .is_none_or(|shown| now_us.saturating_sub(shown) >= PICTURE_EVERY.as_micros() as u64)
             || cause == Cause::Change
-            || self.look_done;
+            || self.picture_wanted;
+        let pictures_off = self
+            .pictures_off_until_us
+            .is_some_and(|until| now_us < until);
+        if pictures_off {
+            self.waiting_frame = None;
+        }
         if due && let Some(frame) = self.waiting_frame.take() {
             self.frames = vec![frame];
             self.shown_us = Some(now_us);
-            self.look_done = false;
+            self.picture_wanted = false;
         }
         self.conversation.let_old_picture_go(now_us, PICTURE_KEEPS);
         let picture = self
@@ -927,6 +1010,9 @@ impl Stream {
         let ask = self
             .conversation
             .ask_seeing(&self.moment(cause, view, now_us), &images);
+        let seeing = !images.is_empty() || self.conversation.sees();
+        self.seen_counts.0 += 1;
+        self.seen_counts.1 += u64::from(seeing);
         let id = self.next_id;
         self.next_id += 1;
         let cause_id = match cause {
@@ -944,6 +1030,7 @@ impl Stream {
             line: self.line(cause),
             took: (self.events.len(), self.lines.len(), self.frames.len()),
             picture,
+            seeing,
             call: Call::start(&self.model, ask, STEP_WITHIN),
         });
     }
@@ -974,7 +1061,7 @@ impl Stream {
             .iter()
             .any(|did| did.went == "did" && did.what.contains("look"))
         {
-            self.look_done = true;
+            self.picture_wanted = true;
         }
         self.did.extend(std::mem::take(&mut fresh.did));
         self.learned.extend(std::mem::take(&mut fresh.learned));
@@ -1040,6 +1127,9 @@ impl Stream {
             fresh.cause_id = Some(cause);
         }
         let changed = fresh.changed();
+        if changed {
+            self.picture_wanted = true;
+        }
         if changed && fresh.cause_id.is_some() {
             self.cause_id = fresh.cause_id;
         }
@@ -1131,6 +1221,18 @@ impl Stream {
                         Err(why) => out.push(Out::Refused(running.id, why)),
                     }
                 }
+                // The route refused a step that carried a picture: the step goes on at once
+                // without it, its moment kept, and pictures rest for `PICTURES_PAUSE` (the PM's
+                // 15:35 on #12464: nothing hangs and nothing is lost).
+                Err(why) if refused(&why) && running.seeing => {
+                    self.images_refused += 1;
+                    self.frames.clear();
+                    self.waiting_frame = None;
+                    self.conversation.let_picture_go();
+                    self.pictures_off_until_us = Some(now_us + PICTURES_PAUSE.as_micros() as u64);
+                    self.pending = true;
+                    out.push(Out::ImagesRefused(running.id, self.images_refused));
+                }
                 Err(why) => {
                     // A request the service refuses (a 4xx) is let go with its moment, so the
                     // next step never sends it again; a step that failed on the way (no answer,
@@ -1138,6 +1240,13 @@ impl Stream {
                     if refused(&why) {
                         self.taken(running.took);
                     }
+                    // A step that carried a picture tells its failure without the service's own
+                    // words: they may speak of the picture (blue's privacy read on #12668).
+                    let why = if running.seeing {
+                        without_words(&why)
+                    } else {
+                        why
+                    };
                     out.push(Out::Failed(running.id, why));
                 }
             }
@@ -1215,6 +1324,17 @@ impl Stream {
             });
         }
     }
+}
+
+/// A failure's reason with only its status, `type` and `code`: the service's `param`, `message`
+/// and `detail` are left out.
+pub fn without_words(why: &str) -> String {
+    let cut = ["param=", "message=", "detail="]
+        .iter()
+        .filter_map(|field| why.find(field))
+        .min()
+        .unwrap_or(why.len());
+    why[..cut].trim_end_matches([' ', ':']).to_owned()
 }
 
 /// Whether a step's failure is the service refusing the request itself (`status 4xx`), not a
