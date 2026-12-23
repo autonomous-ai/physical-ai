@@ -108,6 +108,19 @@ impl Act {
     /// on `bus`. `note` is told what is worth a journal line: codes, never
     /// words.
     pub fn open(bus: &Bus, note: Box<dyn Fn(String) + Send>) -> io::Result<Self> {
+        Self::open_on(bus, bus, note)
+    }
+
+    /// As [`Act::open`], its asks of the parts (`body/move`, `mind/moment`,
+    /// `skills/run`) going out on `asks`: on a scene, the bus on the host's
+    /// clock. Every part's server judges a call by the host's clock, so one
+    /// stamped on the scene's reads as another boot's and is dropped with no
+    /// answer.
+    pub fn open_on(
+        bus: &Bus,
+        asks: &Bus,
+        note: Box<dyn Fn(String) + Send>,
+    ) -> io::Result<Self> {
         let (answers_in, answers) = mpsc::channel();
         Ok(Self {
             turns: turns::Turns::new(),
@@ -147,7 +160,7 @@ impl Act {
                 &pai_msgs::Decision::declaration(),
                 BUS_NAME,
             )?,
-            parts: parts(bus.clone(), answers_in),
+            parts: parts(asks.clone(), answers_in),
             answers,
             senses_at: None,
             hold_at: None,
