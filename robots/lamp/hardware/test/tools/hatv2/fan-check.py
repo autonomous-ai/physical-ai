@@ -159,8 +159,12 @@ def main():
         print(f"LIVE|{'yes' if live else 'no'}", flush=True)
         sys.exit(0 if live else 2)
     if not live:
-        out("FAIL", "pwm5 not live (" + ("no pwm0 at 2527000" if not pc else "channel 5 refuses to turn on") +
-            "): the pwm5 overlay takes effect only after it is in /boot/orangepiEnv.txt and the lamp powers off and on", 2)
+        # the fan still turns, at full speed, with no PWM on its line (lamp-d152: 4510 RPM): only its speed is not
+        # set, so say how fast it turns
+        lfd = tacho_open()
+        turns = "tacho held by another program" if lfd is None else f"the fan turns at {rpm_tacho(lfd)} RPM, full speed with no PWM"
+        out("FAIL", "the fan's speed cannot be set yet, pwm5 not live (" + ("no pwm0 at 2527000" if not pc else "channel 5 refuses to turn on") +
+            f"; {turns}): the pwm5 overlay takes effect only after it is in /boot/orangepiEnv.txt and the lamp powers off and on", 2)
     drive = Drive(pc)
     if "--full" in sys.argv[1:]:
         drive.set(100)
