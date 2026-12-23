@@ -69,13 +69,17 @@ pub fn goes_on(name: &str) -> bool {
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
 /// what was asked ([`all_did`]), or it is a motion under way ([`goes_on`]). A second call could
-/// only say the same move again ("Like this!", then "I'm wiggling!").
+/// only say the same move again ("Like this!", then "I'm wiggling!"). Never when the actor gave
+/// something to be worded (`next`: a skill's note, the answer the person asked for).
 pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
     !results.is_empty()
         && calls.len() == results.len()
         && calls.iter().zip(results).all(|(call, result)| {
-            all_did(std::slice::from_ref(result))
-                || (goes_on(&call.name) && result["ok"] == true && result["state"] == "started")
+            result["next"].is_null()
+                && (all_did(std::slice::from_ref(result))
+                    || (goes_on(&call.name)
+                        && result["ok"] == true
+                        && result["state"] == "started"))
         })
 }
 
@@ -128,6 +132,10 @@ pub trait Actors: Send + Sync + 'static {
     /// `pai-skills`' `tools.json` as it is now: null by default, or when it can't be read.
     fn skills(&self) -> Value {
         Value::Null
+    }
+    /// The running apps, whose tools the model may call: none by default.
+    fn apps(&self) -> Option<&dyn crate::app_tools::Apps> {
+        None
     }
     /// Words said through the voice (`voice/say`), caused by `cause` (the decision's id): the
     /// goal's id once the voice has taken them, within `within` (the ask's own deadline: past it
@@ -354,7 +362,7 @@ fn told(reply: Result<Value, String>) -> Value {
                 .or(body["ok"].as_bool())
                 .unwrap_or(false);
             let mut told = json!({"ok": taken});
-            for field in ["why", "error", "result", "say", "message"] {
+            for field in ["why", "error", "result", "say", "message", "next"] {
                 if !body[field].is_null() {
                     told[field] = body[field].clone();
                 }
@@ -455,6 +463,8 @@ pub struct BusActors {
     outcomes: Arc<crate::outcomes::Kept>,
     /// `pai-skills`' folder, read for each line: named at the mind's start alone.
     skills: PathBuf,
+    /// The running apps, through pai-control.
+    apps: crate::app_tools::BusApps,
 }
 
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
@@ -486,6 +496,7 @@ impl BusActors {
     /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them.
     pub fn with_outcomes(bus: Bus, outcomes: Arc<crate::outcomes::Kept>) -> Self {
         Self {
+            apps: crate::app_tools::BusApps::new(bus.clone()),
             bus,
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
@@ -648,6 +659,10 @@ impl Actors for BusActors {
 
     fn skills(&self) -> Value {
         skills_file(&self.skills).unwrap_or(Value::Null)
+    }
+
+    fn apps(&self) -> Option<&dyn crate::app_tools::Apps> {
+        Some(&self.apps)
     }
 }
 

@@ -68,6 +68,8 @@ struct Stage {
     settings: Vec<Value>,
     /// `pai-skills`' `tools.json`.
     skills: Value,
+    /// The running apps, played.
+    apps: Option<app_tools::tests::Played>,
     /// What the voice was asked to say, by call id.
     said: Mutex<Vec<(String, String)>>,
     /// Each say's cause, in the order asked.
@@ -186,6 +188,9 @@ impl acts::Actors for Stage {
     }
     fn outcome(&self, ask: &str, until: std::time::Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+    fn apps(&self) -> Option<&dyn app_tools::Apps> {
+        self.apps.as_ref().map(|apps| apps as &dyn app_tools::Apps)
     }
     fn cut(&self, decisions: &[String]) -> Option<String> {
         self.outcomes.cut_of(decisions)
@@ -1545,6 +1550,50 @@ fn acting_in(
     (mind, model, kept, stage)
 }
 
+/// A running app's tool, called by the model for what the person said: the app is asked once, its
+/// answer is worded, the round that words it can call nothing, and the decision names the app.
+#[tokio::test]
+async fn a_running_apps_tool_is_called_and_its_answer_worded() {
+    let stage = Stage {
+        apps: Some(app_tools::tests::Played {
+            running: vec![app_tools::tests::coach()],
+            answer: Ok(json!({"saved": "three days a week"})),
+            asked: Mutex::default(),
+        }),
+        ..Stage::default()
+    };
+    let (mind, model, kept, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("gym_coach_set_plan", json!({"days": 3})),
+            Turn::says(&["Three days a week it is."]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(&mind, line("l-74", "I want to train three days a week")).await;
+    assert_eq!(out.concat().trim(), "Three days a week it is.");
+    let asked = model.asked();
+    assert!(
+        asked[0]
+            .tools
+            .iter()
+            .any(|tool| tool == "gym_coach_set_plan")
+    );
+    assert!(asked[1].tools.is_empty());
+    let told = asked[1].messages.last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(told.contains("From the app Gym Coach"), "{told}");
+    assert!(told.contains("three days a week"), "{told}");
+    let calls = stage.apps.as_ref().unwrap().asked.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].2, json!({"days": 3}));
+    let acts = kept.all().last().unwrap().acts.clone();
+    assert_eq!(
+        acts,
+        [Act::new("apps", "call", Some("gym-coach".to_owned()))]
+    );
+}
+
 fn volume_down() -> Value {
     json!({"name": "volume_down", "description": "Turn the volume down.",
            "parameters": {"type": "object", "properties": {"step": {"type": "string"}}}})
@@ -1785,6 +1834,76 @@ async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
         .find(|message| message["tool_calls"].is_array())
         .unwrap();
     assert_eq!(told["tool_calls"][0]["function"]["name"], "give_pep_talk");
+}
+
+/// A skill whose answer is its note ("what can you do?") gives the note back, and it is worded
+/// even after a first word was heard and the run is done: that word was not the answer.
+#[tokio::test]
+async fn a_skills_note_is_worded_by_the_talker() {
+    let stage = Stage {
+        skills: json!({
+            "tools": [{"name": "lamp_help", "description": "How to use this lamp."}],
+            "skills": {"lamp_help": "faq"},
+        }),
+        ..Stage::default()
+    }
+    .answering(
+        acts::SKILLS_RUN,
+        Ok(json!({"accepted": true, "next": "Answer from these notes: it dances."})),
+    )
+    .ending(acts::SKILLS_RUN, Duration::ZERO, Went::Did, None);
+    let (mind, model, ..) = acting(
+        vec![
+            Turn::says(&["Ooh, lots."]).calling("lamp_help", json!({})),
+            Turn::says(&["I can dance!"]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(&mind, line("l-72", "what can you do")).await;
+    assert_eq!(out.concat().trim(), "Ooh, lots. I can dance!");
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let told = asked[1].messages.last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(told.contains("it dances"), "{told}");
+}
+
+/// A developer's skill that lights for half a minute beside its note, with nothing said yet: the
+/// note is worded without waiting for the skill to end.
+#[tokio::test]
+async fn a_note_beside_a_long_skill_is_worded_without_waiting_for_its_end() {
+    let stage = Stage {
+        skills: json!({
+            "tools": [{"name": "pep_talk", "description": "A pep talk."}],
+            "skills": {"pep_talk": "pep-talk"},
+        }),
+        ..Stage::default()
+    }
+    .answering(
+        acts::SKILLS_RUN,
+        Ok(json!({"accepted": true, "next": "Give a short pep talk."})),
+    );
+    let (mind, model, ..) = acting(
+        vec![
+            Turn::says(&[]).calling("pep_talk", json!({})),
+            Turn::says(&["You've got this."]),
+        ],
+        stage,
+    );
+    let from = std::time::Instant::now();
+    let (_, out) = hear(&mind, line("l-73", "give me a pep talk")).await;
+    assert!(
+        from.elapsed() < Duration::from_millis(1_200),
+        "{:?}",
+        from.elapsed()
+    );
+    assert_eq!(out.concat().trim(), "You've got this.");
+    let asked = model.asked();
+    let told = asked[1].messages.last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(told.contains("short pep talk"), "{told}");
 }
 
 /// The list is read from the folder given at the start, each time: a skill installed since is

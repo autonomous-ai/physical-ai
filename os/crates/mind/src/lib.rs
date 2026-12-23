@@ -12,6 +12,7 @@
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
 //! with the contract's names and shapes, until they are.
 pub mod acts;
+pub mod app_tools;
 pub mod bus_door;
 pub mod caller;
 pub mod clauses;
@@ -360,6 +361,8 @@ pub struct Mind {
     actors: Arc<dyn Actors>,
     /// Where long work goes; none, and the model is offered no task function.
     tasks: Option<Arc<dyn Tasks>>,
+    /// The tools each running app's last answer named: those alone are offered next.
+    app_named: Arc<std::sync::Mutex<app_tools::Named>>,
     /// The work prepared last, until it is started, declined, lapses or another is prepared.
     offer: std::sync::Mutex<Option<Offer>>,
     /// Bumped, under the offer's lock, by every task start and every plain no, whether or not an
@@ -577,6 +580,7 @@ impl Mind {
             publishing: std::sync::Mutex::new(publishing),
             actors,
             tasks,
+            app_named: Arc::default(),
             offer: std::sync::Mutex::new(None),
             revoked: AtomicU64::new(0),
             newest: AtomicU64::new(0),
@@ -752,7 +756,7 @@ impl Mind {
             timed(self.world()),
             timed(self.time()),
             timed(self.recall(&line.line, &line.words)),
-            timed(async { tokio::join!(self.settings(), self.skills()) }),
+            timed(async { tokio::join!(self.settings(), self.skills(), self.apps_running()) }),
             timed(self.aware()),
             timed(self.last_lines(Some(&line.line)))
         );
@@ -760,7 +764,7 @@ impl Mind {
         let (world, time, recalled, offered, aware) =
             (world.0, time.0, recalled.0, offered.0, aware.0);
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog) = offered;
+        let (offered, catalog, running) = offered;
         let settings = rules::settings(&offered);
         let skills = acts::skill_functions(&catalog, &settings);
         let reminders = settings
@@ -787,6 +791,17 @@ impl Mind {
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
         // through pai-cloud's search, and worded in the next round: never an agent's task.
         tools.push(search::tool());
+        // The running apps' own tools: a name the lamp's own functions have stays theirs.
+        let apps = {
+            let taken: Vec<Value> = tools.iter().cloned().chain(tasks::tools(true)).collect();
+            let named = self
+                .app_named
+                .lock()
+                .map(|named| named.clone())
+                .unwrap_or_default();
+            app_tools::offered(&running, &named, &line.words, &taken)
+        };
+        tools.extend(app_tools::functions(&apps));
         if let Some(tasks) = &self.tasks {
             let waiting = if self.declined(line, answer) {
                 system.push_str("\n\n");
@@ -822,7 +837,9 @@ impl Mind {
                 .iter()
                 .map(|call| acts::as_run(call.clone(), &skills))
                 .collect();
-            let results = self.act(turn, id, line, &settings, &calls, answer).await;
+            let results = self
+                .act(turn, id, line, (&settings, &apps), &calls, answer)
+                .await;
             if let Some(asked) = self.asks_after_all(answer).await {
                 return asked;
             }
@@ -1071,7 +1088,7 @@ impl Mind {
         turn: u64,
         id: &str,
         line: &Line,
-        settings: &[Value],
+        (settings, apps): (&[Value], &[app_tools::Offered]),
         calls: &[Call],
         answer: &mut Answer,
     ) -> Vec<Value> {
@@ -1114,6 +1131,12 @@ impl Mind {
                 results.push(self.web_search(line, call).await);
                 continue;
             }
+            if let Some(app) = apps.iter().find(|app| app.function == call.name) {
+                let (act, result) = self.app_call(app, call).await;
+                answer.acts.extend(act);
+                results.push(result);
+                continue;
+            }
             if let Some(tasks) = &self.tasks
                 && matches!(call.name.as_str(), tasks::START_TASK | tasks::CONFIRM_TASK)
             {
@@ -1142,8 +1165,10 @@ impl Mind {
                         && result["ok"] == true
                         && pai_actions::server::has_outcome(&calls[at].name)
                     {
-                        // With nothing heard yet, a motion's end is not waited for: silence.
-                        let most = if acts::goes_on(&calls[at].name) && !answer.heard {
+                        // With nothing heard yet, the end of a motion, or of a skill whose note
+                        // is there to be worded, is not waited for: silence.
+                        let goes_on = acts::goes_on(&calls[at].name) || !result["next"].is_null();
+                        let most = if goes_on && !answer.heard {
                             outcomes::MOTION_WAIT
                         } else {
                             outcomes::OUTCOME_WAIT
@@ -1364,6 +1389,34 @@ impl Mind {
         tokio::task::spawn_blocking(move || actors.settings())
             .await
             .unwrap_or_default()
+    }
+
+    /// The running apps' tools, as pai-control lists them.
+    async fn apps_running(&self) -> Vec<pai_msgs::AppsTools> {
+        let actors = self.actors.clone();
+        tokio::task::spawn_blocking(move || {
+            actors
+                .apps()
+                .map(app_tools::Apps::running)
+                .unwrap_or_default()
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    /// A running app's tool the model called: its act for the decision when the app was asked, and
+    /// what the model is told, which it words as data from the app.
+    async fn app_call(&self, app: &app_tools::Offered, call: &Call) -> (Option<Act>, Value) {
+        let (actors, named) = (self.actors.clone(), self.app_named.clone());
+        let (one, args) = (app.clone(), call.args.clone());
+        let (asked, told) = tokio::task::spawn_blocking(move || match actors.apps() {
+            Some(apps) => app_tools::call(apps, &named, &one, &args),
+            None => (false, serde_json::json!({"ok": false, "why": "not_there"})),
+        })
+        .await
+        .unwrap_or_else(|_| (false, serde_json::json!({"ok": false, "why": "failed"})));
+        let act = asked.then(|| Act::new("apps", "call", Some(app.app.clone())));
+        (act, told)
     }
 
     async fn world(&self) -> Option<Value> {

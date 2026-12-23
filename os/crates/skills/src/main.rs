@@ -2608,8 +2608,15 @@ impl ImpulseSide {
         let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
         let mut calls = run.calls.clone();
         leave_out_the_say(body, &mut calls);
+        let mut note = None;
         if by_function && act == ActFor::Person {
-            leave_out_the_note(&mut calls);
+            note = leave_out_the_note(&mut calls)
+                // One that comes with the lamp makes what was asked, and its note is only a cue
+                // for a line beside it, which the mind says itself; an installed one's is what
+                // its developer wrote to be said. One made here is untrusted words.
+                .filter(|_| {
+                    !engine.comes_with_the_lamp(skill) && !runner.made.borrow().contains(skill)
+                });
         }
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
@@ -2626,8 +2633,31 @@ impl ImpulseSide {
             engine.ran_now(skill, now_us);
         }
         self.running.insert(skill.to_owned(), Asked::of(body, id));
+        // Nothing but the note for the asker's line: given back with the answer, as the voice's
+        // own call is told it (`tool_call`), and the run is over.
+        if by_function
+            && act == ActFor::Person
+            && !runner.made.borrow().contains(skill)
+            && let [Call::Say(note)] = calls.as_slice()
+        {
+            publish_events(&mut run, out);
+            publish(
+                out,
+                SkillEvent {
+                    skill: skill.to_owned(),
+                    stage: SkillStage::Done,
+                    why: "note given to its asker".into(),
+                    allowed: None,
+                },
+            );
+            self.run_ended(skill, "");
+            return json!({"accepted": true, "next": note});
+        }
         start_or_queue(run, calls, true, runs, out, runner);
-        json!({"accepted": true})
+        match note {
+            Some(note) => json!({"accepted": true, "next": note}),
+            None => json!({"accepted": true}),
+        }
     }
 
     /// A run `skills/run` let through ended: its outcome, with the ask's id
@@ -2682,17 +2712,24 @@ fn leave_out_the_say(body: &serde_json::Value, calls: &mut Vec<Call>) {
 /// A function's run a person asked of the mind: its `say` is the note for the line of whoever
 /// called it, and the mind says that line itself, so what the run makes goes at once, never held
 /// for a spoken line (the PM's ruling, 23 Dec: "stand up" never reached the body, its note never
-/// begun under the mind's own answer). A run that makes nothing but words keeps them.
-fn leave_out_the_note(calls: &mut Vec<Call>) {
+/// begun under the mind's own answer). The note left out, if any. A run that makes nothing but
+/// words keeps them: its note is the answer, and goes back to the mind to word.
+fn leave_out_the_note(calls: &mut Vec<Call>) -> Option<String> {
     let words = |call: &Call| {
         matches!(
             call,
             Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
         )
     };
-    if calls.iter().any(|call| !words(call) && *call != Call::Look) {
-        calls.retain(|call| !words(call));
+    if !calls.iter().any(|call| !words(call) && *call != Call::Look) {
+        return None;
     }
+    let note = calls.iter().find_map(|call| match call {
+        Call::Say(note) => Some(note.clone()),
+        _ => None,
+    });
+    calls.retain(|call| !words(call));
+    note
 }
 
 /// Whose a `skills/run` ask is, as the gate weighs it: a person's when its
