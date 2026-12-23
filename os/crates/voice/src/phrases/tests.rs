@@ -259,14 +259,37 @@ fn a_speech_tag_takes_no_time_and_a_piece_not_started_goes_with_the_next() {
     );
     phrases.piece(7, Some("Bye now"));
     phrases.samples(7, SECOND);
+    phrases.piece_over(7);
     let (playing, now) = at(10);
     let told = read(&phrases.tick(Some(7), playing, now));
-    assert_eq!(told, [("nod".into(), 10_000), ("lean".into(), 10_000)]);
+    assert_eq!(told, [("nod".into(), 10_000)]);
+    // The second piece's first word, after the first's in one sound of a
+    // second: 11 of its 18 characters in.
+    let (playing, now) = at(400);
+    let told = read(&phrases.tick(Some(7), playing, now));
+    assert_eq!(told, [("lean".into(), 10_611)]);
     // A mark after the last word goes as the words end, not when cut.
     assert_eq!(
         read(&phrases.ended(7, PhrasesEnd::Done, 11_000_000)),
         [("end".into(), 11_000), ("Done".into(), 11_000)]
     );
+}
+
+#[test]
+fn a_piece_not_started_waits_through_a_wait_sound() {
+    let phrases = Phrases::default();
+    phrases.mark(7, "line-7", mark("nod", 0));
+    phrases.piece(7, Some("Hello. "));
+    phrases.piece_over(7);
+    phrases.piece(7, None);
+    phrases.samples(7, SECOND);
+    let (playing, now) = at(10);
+    assert!(phrases.tick(Some(7), playing, now).is_empty());
+    phrases.piece(7, Some("Bye now"));
+    phrases.samples(7, SECOND);
+    let (playing, now) = at(800);
+    let told = read(&phrases.tick(Some(7), playing, now));
+    assert_eq!(told, [("nod".into(), 11_000)]);
 }
 
 #[test]
