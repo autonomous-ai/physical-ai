@@ -655,10 +655,16 @@ mod tests {
         for share in [500, 3000, 7500] {
             grant.share_bps = share;
             let step = check(&github, &sign(&grant), host, 100, None).unwrap();
-            assert_eq!(step.allowed, member(host, &grant.github_envelope_sha256, share));
+            assert_eq!(
+                step.allowed,
+                member(host, &grant.github_envelope_sha256, share)
+            );
         }
         grant.share_bps = ALL + 1;
-        assert_eq!(check(&github, &sign(&grant), host, 100, None).unwrap_err(), NOT_THIS);
+        assert_eq!(
+            check(&github, &sign(&grant), host, 100, None).unwrap_err(),
+            NOT_THIS
+        );
         grant.share_bps = 0;
         grant.revision = 2;
         let pause = check(&cdn, &sign(&grant), host, 100, Some(&a.receipt)).unwrap();
