@@ -6801,6 +6801,58 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
     );
 }
 
+/// Heard is not answered: when the talker's own answer came to nothing (its model failed or came
+/// back empty, or the line had no words), the stream's talk answers the line, and the person isn't
+/// left in silence. One that comes while the talker is still at it waits to see.
+#[tokio::test]
+async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
+    let talk = || moment::Talk {
+        id: "t-1.2-0".into(),
+        what: "say you are sorry about his dog".into(),
+        answers: Some(moment::Answers {
+            line: "h-1.2-3".into(),
+            words: String::new(),
+        }),
+        with: String::new(),
+    };
+    // As long as `pai-act` gives a talk.
+    let by = || std::time::Instant::now() + Duration::from_secs(3);
+    let sick = "my dog is very sick";
+    for (words, first) in [
+        (sick, Some(Turn::says(&["   "]))),
+        (sick, Some(Turn::says(&[]).ending(End::Failed))),
+        ("", None),
+    ] {
+        let script = first
+            .into_iter()
+            .chain([Turn::says(&["Oh no, I'm sorry."])]);
+        let model = Scripted::new(script.collect());
+        let stage = Arc::new(Stage::default());
+        let mind = bare(&model, &stage);
+        let (heard, _) = hear(&mind, line("h-1.2-3", words)).await;
+        assert!(!heard.said, "{words:?}");
+        let decision = mind.talk_by(talk(), by(), |_| {}).await;
+        assert!(decision.said, "{words:?}: {:?}", decision.quiet);
+        assert_eq!(stage.said.lock().unwrap().len(), 1, "{words:?}");
+    }
+    // Still at it when the talk comes: the talk waits, and goes or not by how that ends.
+    for (end, says) in [
+        (moment::LineEnd::Silent, true),
+        (moment::LineEnd::Answered, false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Oh no, I'm sorry."])]);
+        let stage = Arc::new(Stage::default());
+        let mind = bare(&model, &stage);
+        mind.line_is("h-1.2-3", moment::LineEnd::Answering);
+        let ends = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            mind.line_is("h-1.2-3", end);
+        };
+        let (decision, ()) = tokio::join!(mind.talk_by(talk(), by(), |_| {}), ends);
+        assert_eq!(decision.said, says, "{end:?}");
+    }
+}
+
 /// A mind over `model` with nothing around it but `stage`.
 fn bare(model: &Arc<Scripted>, stage: &Arc<Stage>) -> Arc<Mind> {
     Mind::new(
