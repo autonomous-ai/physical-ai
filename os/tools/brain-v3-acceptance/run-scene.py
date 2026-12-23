@@ -140,8 +140,10 @@ SCENES = {
     "alone-awake": dict(file="alone-awake.scene", at="14:00", speed=10, run=("--brain",)),
     "act-rank": dict(file="act-rank.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_RANK)),
     "first-pause": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
-    # The hold scenes (first-hold-silent, -wait, -stop) come back with #12618's `stop sound`: their files and these
-    # entries go in together, and their checks stay in check.py meanwhile.
+    "first-hold-silent": dict(file="first-hold-silent.scene", at="10:00", speed=1,
+                              run=("--brain", "--mind-script", FIRST_PAUSE, "--thought-script", THOUGHT_NONSTOP)),
+    "first-hold-wait": dict(file="first-hold-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
+    "first-hold-stop": dict(file="first-hold-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "thought-mood": dict(file="thought-mood.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_MOOD)),
     "first-stop-word": dict(file="first-stop-word.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "thought-said": dict(file="thought-said.scene", at="10:00", speed=1, run=("--brain", "--mind-script", THOUGHT_SAID)),
