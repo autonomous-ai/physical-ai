@@ -20,6 +20,12 @@ pub const KEPT_FOR: Duration = Duration::from_secs(10 * 60);
 /// One heard before any line began names none: the first line handed over within this is it.
 pub const ITS_LINE_WITHIN: Duration = Duration::from_secs(2);
 
+/// How long after a line that cut the lamp's words came its verdict may still be on its way:
+/// `pai-call` judges it from the same final words the voice hands over, and nothing orders the
+/// two. Nothing is said or done for such a line before this. The model is asked meanwhile, and its
+/// first words mostly take longer.
+pub const JUDGED_WITHIN: Duration = Duration::from_millis(300);
+
 /// The last pause or stop `pai-call` judged, and when it came here.
 #[derive(Debug, Clone)]
 pub struct Judged {
@@ -62,7 +68,8 @@ impl Calls {
 }
 
 /// The last answer, as far as the model has written it.
-struct Telling {
+#[derive(Clone)]
+pub struct Telling {
     line: String,
     decision: String,
     words: String,
@@ -120,6 +127,25 @@ impl Held {
     pub fn asks_for_quiet(&self, line: &str, last: Option<&Judged>) -> Option<CallKind> {
         let last = last.filter(|last| !last.reopened)?;
         self.is_its_line(line, last).then_some(last.kind)
+    }
+
+    /// As [`Held::asks_for_quiet`], for a line already being answered: only a verdict that names it.
+    /// One that names none may be of the person's next words, over this very answer.
+    pub fn asks_after_all(line: &str, last: Option<&Judged>) -> Option<CallKind> {
+        last.filter(|last| !last.reopened && last.line == line)
+            .map(|last| last.kind)
+    }
+
+    /// The last answer as it is held now, to be put back by [`Held::put_back`].
+    pub fn now(&self) -> Option<Telling> {
+        self.telling.lock().ok()?.clone()
+    }
+
+    /// The line being answered was the "wait" after all: what it let go is held again.
+    pub fn put_back(&self, before: Option<Telling>) {
+        if let Ok(mut telling) = self.telling.lock() {
+            *telling = before;
+        }
     }
 
     fn is_its_line(&self, line: &str, last: &Judged) -> bool {

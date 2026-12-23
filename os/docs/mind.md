@@ -66,6 +66,9 @@ no stop: the person may want the rest.
   asked. A pause that names no line is the first line handed over within 2 s of it.
 - A line judged a stop is answered with nothing too (`stopped`), however its words were written: "stop"
   heard as "top" is no question. A later verdict that calls the same line opens it again.
+- The verdict and the line come from the same words, and nothing orders them. So the verdict is looked at again
+  before each word and act of the answer, and a line that cut the lamp's words has nothing said for it in its
+  first 300 ms (`JUDGED_WITHIN`). The model is asked at once all the same.
 - The next line is given one note, once, in place of the cut-in's: what the person heard of the last
   answer and what they did not (`mind/hear`'s `cut`; without it, only what was being said). The model
   decides: go on from there, or answer the new thing and let the rest go.
