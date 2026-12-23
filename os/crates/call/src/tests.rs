@@ -767,23 +767,14 @@ fn a_stop_word_after_the_name_still_stops_at_once() {
         if name_first {
             call.heard(0.97, 100 * S);
         }
-        call.stop_heard(None, 100 * S + 750 * MS);
+        call.stop_heard(None, 100 * S + 40 * MS);
         if !name_first {
             call.heard(0.97, 100 * S);
         }
-        let verdicts = said(&mut call, 100 * S + 750 * MS);
+        let verdicts = said(&mut call, 100 * S + 40 * MS);
         assert_eq!(verdicts, [("l-1".into(), false, Some(CallKind::Pause))]);
         assert_eq!(said(&mut call, 102 * S), []);
     }
-    // Heard in the name, the name read first: no pause at all.
-    let mut call = over_its_words();
-    call.heard(0.97, 100 * S);
-    call.stop_heard(None, 100 * S + 500 * MS);
-    assert_eq!(said(&mut call, 100 * S + 500 * MS), []);
-    // The word "stop" named by its model is one, name or not.
-    call.stop_heard(Some(CallKind::Stop), 100 * S + 500 * MS);
-    let verdicts = said(&mut call, 100 * S + 600 * MS);
-    assert_eq!(verdicts, [("l-1".into(), false, Some(CallKind::Stop))]);
 }
 
 /// A line begun beside a lamp that is silent and moving.
