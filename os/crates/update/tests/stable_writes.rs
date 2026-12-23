@@ -507,6 +507,19 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // The Gemini Live route's removal (23 Dec): lamp-52e6's comments naming
+    // it, and no setting.
+    (
+        "lamp-52e6/pai-voice.service",
+        "relay; Gemini Live is not used. Live stays a per-lamp setting: a drop-in with\n\
+         # Environment=PAI_VOICE_ROUTE=gemini. It needs",
+        "relay. It needs",
+    ),
+    (
+        "lamp-52e6/pai-voice.service",
+        "does not start, and never falls back to Live: pai-selftest's",
+        "does not start: pai-selftest's",
+    ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.
     (
