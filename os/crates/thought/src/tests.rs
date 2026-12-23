@@ -1042,3 +1042,29 @@ fn only_the_eight_kinds_start_a_step() {
         assert!(!kind.starts_a_step(), "{kind:?}");
     }
 }
+
+#[test]
+fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
+    let record = record::parse(
+        "thought: x\nactions:\n- timer: tea {\"seconds\": 600}\n- talk: say it's set",
+    )
+    .unwrap();
+    let [timer, talk] = &record.actions[..] else {
+        panic!("{:?}", record.actions);
+    };
+    assert_eq!((timer.kind, timer.what.as_str()), (Kind::Timer, "tea"));
+    assert_eq!(timer.args.get("seconds"), Some(&json!(600)));
+    assert_eq!(talk.kind, Kind::Talk);
+    // No seconds, or seconds the contract refuses: only the timer goes, and the talk stands.
+    for loose in [
+        "tea for ten minutes",
+        "tea {\"seconds\": 0}",
+        "tea {\"minutes\": 10}",
+    ] {
+        let record = record::parse(&format!(
+            "thought: x\nactions:\n- timer: {loose}\n- talk: say it's set"
+        ))
+        .unwrap();
+        assert_eq!((record.actions.len(), record.dropped), (1, 1), "{loose}");
+    }
+}

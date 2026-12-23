@@ -62,6 +62,7 @@ fn kind_name(kind: ActionKind) -> &'static str {
         ActionKind::Task => "task",
         ActionKind::Note => "note",
         ActionKind::Intention => "intention",
+        ActionKind::Timer => "timer",
     }
 }
 
@@ -350,7 +351,7 @@ impl Steps {
                 taken.push(passed("too_many"));
                 continue;
             }
-            if matches!(kind, "note" | "intention") {
+            if matches!(kind, "note" | "intention" | "timer") {
                 taken.push(passed("not_ours"));
                 continue;
             }
