@@ -154,6 +154,10 @@ struct Script {
     /// How many listeners were asked for, and whether those made say their
     /// socket has closed ([`Listener::open`]).
     listened: AtomicUsize,
+    /// Speech to text is the split (`Services::splits`).
+    splits: bool,
+    /// Each model a listener was opened for by `listen_as`, in order.
+    models: Mutex<Vec<crate::second_config::SttModel>>,
     closed: Arc<AtomicBool>,
     /// Each listener's stream drops after this many samples sent, as a
     /// connection lost mid-line does (#1844's D); `None`, never.
@@ -294,6 +298,18 @@ impl Services for Script {
     }
     fn turn_begins(&self) {
         self.turns_begun.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn splits(&self) -> bool {
+        self.splits
+    }
+
+    fn listen_as(
+        &self,
+        model: crate::second_config::SttModel,
+    ) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
+        self.models.lock().unwrap().push(model);
+        self.listen()
     }
 
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
@@ -19095,6 +19111,91 @@ async fn an_agents_answer_cut_by_a_wordless_line_before_a_sound_is_said_in_its_p
     engine.submit(end(2));
     assert_eq!(said_by(&mut engine, 2).await.concat(), "Your timer is set.");
     assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
+/// The speech split (the PM's 15:26 on #12464): a line nobody was talking with the lamp in is
+/// heard by Parakeet, and once it is answered (so called), Nova reads its kept sound again and
+/// the mind is asked with Nova's words; a line in a conversation (after the lamp's words) is
+/// Nova's from its first sound, with no re-read.
+#[tokio::test]
+async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversations_is_novas() {
+    use crate::second_config::SttModel;
+    let script = Arc::new(Script {
+        agent_route: true,
+        splits: true,
+        heard: Mutex::new(
+            [
+                Ok("what's the whether".to_owned()),
+                Ok("What's the weather?".to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new([vec![text("Sunny."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    assert_eq!(
+        *script.models.lock().unwrap(),
+        [SttModel::Parakeet, SttModel::Nova],
+        "Parakeet heard it, Nova re-read it"
+    );
+    assert_eq!(
+        script.asked.lock().unwrap()[0],
+        vec![Message::user("What's the weather?".to_owned())],
+        "the mind is asked with Nova's words"
+    );
+
+    let script = Arc::new(Script {
+        agent_route: true,
+        splits: true,
+        heard: Mutex::new([Ok("And tomorrow?".to_owned())].into()),
+        chats: Mutex::new([vec![text("Rain."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    let mut follows = start(1);
+    if let ProviderInput::Start { follows_on, .. } = &mut follows {
+        *follows_on = true;
+    }
+    engine.submit(follows);
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    assert_eq!(
+        *script.models.lock().unwrap(),
+        [SttModel::Nova],
+        "no re-read"
+    );
+    assert_eq!(
+        script.asked.lock().unwrap()[0],
+        vec![Message::user("And tomorrow?".to_owned())]
+    );
+}
+
+/// Under the split, a re-read that hears nothing (or Nova down) leaves Parakeet's words to
+/// answer: the line is never held up or dropped for it.
+#[tokio::test]
+async fn under_the_split_a_reread_that_hears_nothing_leaves_parakeets_words() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        splits: true,
+        heard: Mutex::new([Ok("Set a timer.".to_owned()), Ok(String::new())].into()),
+        chats: Mutex::new([vec![text("Done."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    assert_eq!(
+        script.asked.lock().unwrap()[0],
+        vec![Message::user("Set a timer.".to_owned())]
+    );
 }
 
 /// tests-9674 on #11876 (the main test lamp, 22 Dec 02:06, request 611): a

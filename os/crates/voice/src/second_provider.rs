@@ -11184,6 +11184,45 @@ async fn say_owed_care_line(shared: &Shared, request: u64, heard_at: Instant) {
     }
 }
 
+/// The most of a line's sound kept for its re-read: 12 s at 16 kHz, a long line and its start.
+pub const REREAD_MOST_SAMPLES: usize = 12 * 16_000;
+/// The longest a re-read is waited for; past it, the line's own words answer.
+pub const REREAD_WITHIN: Duration = Duration::from_millis(2_500);
+
+/// The speech split's re-read (the PM's 15:26 on #12464): a line Parakeet heard that is about
+/// to be answered, so was called, read again whole by Nova from its kept `sound` (which starts
+/// with the line's pre-roll). Its words, or none, and then the line's own words answer: Nova
+/// down, late or hearing nothing never holds the answer up past [`REREAD_WITHIN`].
+async fn reread(shared: &Shared, request: u64, sound: &[i16]) -> Option<String> {
+    use crate::second_config::SttModel;
+    if sound.is_empty() {
+        return None;
+    }
+    let started = Instant::now();
+    let read = async {
+        let listener = shared.services.listen_as(SttModel::Nova).await.ok()?;
+        // 20 ms frames, at once: the sound is already heard.
+        for frame in sound.chunks(320) {
+            listener.send(frame).ok()?;
+        }
+        listener.finish(request).await.ok()
+    };
+    let words = tokio::time::timeout(REREAD_WITHIN, read)
+        .await
+        .ok()
+        .flatten();
+    let words = words.filter(|words| !words.trim().is_empty());
+    eprintln!(
+        "pai-voice second: request {request}: re-read by nova: {} in {} ms",
+        match &words {
+            Some(words) => format!("{} words", words.split_whitespace().count()),
+            None => "none, its own words answer".to_owned(),
+        },
+        started.elapsed().as_millis()
+    );
+    words
+}
+
 /// A spoken turn: listen until the queue closes, then answer the words.
 /// With `checked` (the sound mark, when sounds are checked), a short sound
 /// not heard as a short word is not answered; with a [`Heed`], words it
@@ -11237,10 +11276,27 @@ async fn spoken(
     } else {
         "opened"
     };
-    let connected = match kept {
-        Some(listener) => Ok(listener),
-        None => shared.services.listen().await,
+    // The speech split (`SttModel::Split`, the PM's 15:26 on #12464): a line in a conversation
+    // (the next line's socket kept from the last, after the lamp's words, cutting in or over
+    // its voice) is Nova's from its first sound; any other line is Parakeet's, re-read by Nova
+    // from its kept sound if it is answered ([`reread`]).
+    let heard_by = shared.services.splits().then(|| {
+        let conversation =
+            kept.is_some() || marks.follows_on || marks.cut_in || marks.over_the_lamps_voice;
+        if conversation {
+            crate::second_config::SttModel::Nova
+        } else {
+            crate::second_config::SttModel::Parakeet
+        }
+    });
+    let connected = match (kept, heard_by) {
+        (Some(listener), _) => Ok(listener),
+        (None, Some(model)) => shared.services.listen_as(model).await,
+        (None, None) => shared.services.listen().await,
     };
+    // A Parakeet line's sound, kept for its re-read, at most `REREAD_MOST_SAMPLES`.
+    let mut kept_sound: Vec<i16> = Vec::new();
+    let keep_sound = heard_by == Some(crate::second_config::SttModel::Parakeet);
     let mut listener = match connected {
         Ok(listener) => listener,
         Err(error) => {
@@ -11366,6 +11422,10 @@ async fn spoken(
                     if let Err(error) = listener.send(&samples) {
                         shared.stages(request, &Times::new(begun, shared.measure_stages)).await;
                         return shared.fail(request, FailedStage::InputOpen, &error).await;
+                    }
+                    if keep_sound {
+                        let room = REREAD_MOST_SAMPLES.saturating_sub(kept_sound.len());
+                        kept_sound.extend_from_slice(&samples[..samples.len().min(room)]);
                     }
                 }
                 // Only time is lost if it can't go: the End asks anyway.
@@ -13827,6 +13887,11 @@ async fn spoken(
         }
     }
     if let Some(words) = agent_words {
+        // A Parakeet line answered was called: Nova reads it again, whole, before it is.
+        let words = match keep_sound {
+            true => reread(&shared, request, &kept_sound).await.unwrap_or(words),
+            false => words,
+        };
         // Care and the exclusion from memory apply to every mind.
         // The regional line is delivered separately from the reply.
         if let Some(care) = &shared.care {
@@ -14563,6 +14628,11 @@ async fn spoken(
     }
     let lease = kept_cut.as_ref().and(scope.clone());
     let kept_times = kept_cut.as_ref().map(|_| times.clone());
+    // A Parakeet line answered was called: Nova reads it again, whole, before it is.
+    let text = match keep_sound {
+        true => reread(&shared, request, &kept_sound).await.unwrap_or(text),
+        false => text,
+    };
     answer(
         &shared,
         (request, scope),
@@ -18533,6 +18603,17 @@ impl Services for LettingGo {
     }
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.0.listen()
+    }
+
+    fn listen_as(
+        &self,
+        model: crate::second_config::SttModel,
+    ) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
+        self.0.listen_as(model)
+    }
+
+    fn splits(&self) -> bool {
+        self.0.splits()
     }
     fn chat(
         &self,
