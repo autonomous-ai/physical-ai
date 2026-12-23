@@ -1064,7 +1064,7 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
-    // What was heard of the answer cut last, from contract 0.61; absent from a voice before it.
+    // What was heard of the answer cut last, from contract 0.63; absent from a voice before it.
     assert_eq!(ask.cut, None);
     let after: MindHearRequest = contract(
         json!({"line": "line-5", "words": "go on", "called": {"open": true, "why": "window"},

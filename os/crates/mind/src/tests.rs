@@ -2254,6 +2254,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         read_back: false,
         heard: false,
         stopped: None,
+        over: false,
+        before: None,
     };
     let ended = mind
         .answer(0, "d-1", &line("l-41", "dance"), &mut answer)
@@ -4597,17 +4599,7 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
             Arc::new(Stage::default()),
         );
         hear(&mind, line("l-1", "tell me a story")).await;
-        senses.0.keep(pai_msgs::CallVerdict {
-            line: "l-2".into(),
-            called: pai_msgs::Called {
-                open: false,
-                why: None,
-            },
-            score: None,
-            waited_ms: 200,
-            at_us: 1,
-            kind: Some(kind),
-        });
+        senses.0.keep(judged_as("l-2", false, Some(kind)));
         let cut = Some(pai_msgs::CutHeard {
             line: "l-1".into(),
             heard: 14,
@@ -4628,6 +4620,103 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
         assert_eq!(asked[1].system.contains(note), holds, "{kind:?}");
         assert!(!asked[2].system.contains("asked you to wait"), "once");
     }
+}
+
+fn judged_as(line: &str, open: bool, kind: Option<pai_msgs::CallKind>) -> pai_msgs::CallVerdict {
+    pai_msgs::CallVerdict {
+        line: line.into(),
+        called: pai_msgs::Called {
+            open,
+            why: open.then_some(pai_msgs::CalledWhy::Window),
+        },
+        score: None,
+        waited_ms: 200,
+        at_us: 1,
+        kind,
+    }
+}
+
+/// The verdict that comes after the line (Reviewers 1 and 4 on #12569): nothing is said for it, and
+/// what a "wait" cut is still held for the next line.
+#[tokio::test]
+async fn a_verdict_behind_its_line_still_ends_it_with_nothing_said() {
+    for (kind, why) in [
+        (pai_msgs::CallKind::Pause, quiet::PAUSED),
+        (pai_msgs::CallKind::Stop, quiet::STOPPED),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["What do you mean?"]),
+            Turn::says(&["Then a ship came."]),
+        ]);
+        let senses = Arc::new(Called::default());
+        let mind = Mind::new(
+            model.clone(),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let over = |id: &str, words: &str| Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+            }),
+            ..line(id, words)
+        };
+        let late = senses.clone();
+        let behind = tokio::spawn(async move {
+            tokio::time::sleep(held::JUDGED_WITHIN / 3).await;
+            late.0.keep(judged_as("l-2", false, Some(kind)));
+        });
+        let (heard, out) = hear_how(&mind, over("l-2", "top")).await;
+        behind.await.unwrap();
+        assert_eq!(heard.ended, why);
+        assert_eq!(heard.decision.quiet.as_deref(), Some(why));
+        assert!(out.is_empty(), "{out:?}");
+        hear(&mind, over("l-3", "go on")).await;
+        let asked = model.asked();
+        let held = asked[2]
+            .system
+            .contains("They heard: \"Once upon a time.\"");
+        assert_eq!(held, kind == pai_msgs::CallKind::Pause, "{kind:?}");
+    }
+}
+
+/// "Stop, what time is it?": the stop comes first, and the verdict that opens the line again a
+/// moment behind it. It is answered.
+#[tokio::test]
+async fn a_line_opened_again_behind_its_stop_is_answered() {
+    let senses = Arc::new(Called::default());
+    let mind = Mind::new(
+        Scripted::new(vec![Turn::says(&["It's ten."])]),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    senses
+        .0
+        .keep(judged_as("l-2", false, Some(pai_msgs::CallKind::Stop)));
+    let late = senses.clone();
+    let behind = tokio::spawn(async move {
+        tokio::time::sleep(held::JUDGED_WITHIN / 3).await;
+        late.0.keep(judged_as("l-2", true, None));
+    });
+    let (heard, out) = hear_how(&mind, line("l-2", "stop, what time is it?")).await;
+    behind.await.unwrap();
+    assert_eq!(heard.ended, ended::WHOLE);
+    assert_eq!(out.concat(), "It's ten.");
+}
+
+/// A stop that names no line, heard over this very answer, is of the person's next words: the
+/// answer is the voice's to cut, not taken for the stop itself.
+#[tokio::test]
+async fn a_verdict_that_names_no_line_never_ends_the_answer_under_way() {
+    let stop = judged_as("", false, Some(pai_msgs::CallKind::Stop));
+    let calls = crate::held::Calls::default();
+    calls.keep(stop);
+    let last = calls.last();
+    assert_eq!(held::Held::asks_after_all("l-1", last.as_ref()), None);
 }
 
 /// `call/verdict` reaches the mind off the bus.
