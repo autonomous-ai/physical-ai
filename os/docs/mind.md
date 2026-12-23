@@ -19,7 +19,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What the stream is aware of (`thought/step`, event) | `pai-thought` (contract 0.33), its one writer, checked by the kernel on a lamp | each line and each `talk`: the newest step's, while it is under 60 s old by its own `at_us` | yes: its `awareness` answer, at most 600 characters, as the lamp's own stream of thought |
 | The impulses standing (`skills/impulses`, `mood/impulses`, kept) | `pai-skills`, `pai-mood` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
-| The voice's newest line (`hearing/turn`, kept) and its verdict on it (`voice/turn`) | `pai-world` today, for `pai-voice`; `pai-voice` | before a round's acts, every 50 ms while a newer line is under way (contract 0.20) | no: the acts wait on them (rules below) |
+| The voice's newest line (`hearing/turn`, kept) its verdict on it (`voice/turn`), and whether it was heard whole with no words (`voice/heard`: the words are not kept) | `pai-world` today, for `pai-voice`; `pai-voice` | before a round's acts, every 50 ms while a newer line is under way (contract 0.20) | no: the acts wait on them (rules below) |
 | How each act went (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-skills`, `pai-tasks`; and the end of the mind's own words: `pai-voice` (a say) and `pai-world` (a reply the voice said for a line) | after a round's acts, kept by ask (the newest 64) | yes: each act's `state` in the result the model is told; and, on the line after a cut-in, a note that the person cut in |
 | What a person is doing (`world/doing`) | `pai-world` (#11858) | not read yet. Contract 0.5: on the lamp only, to hold or let be, **never in a prompt** until the product owner rules | never |
 
@@ -150,9 +150,14 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
     the answer in that line's place;
   - **judged answered**: they wait until that line reaches the mind and supersedes them, or the
     voice lets the answer go (a cut), so none is asked, however long the voice waited for a name;
+  - **heard whole with no words** (`voice/heard`, finished and empty: room sound): they are asked at
+    once;
   - **no verdict yet**: they wait while the line is open, and 4 s past its end, the voice's final
-    and its wait for a name after the words (2.5 s, up to 3 s), as a line with no words (room
-    sound) gets no verdict: then they are asked.
+    and its wait for a name after the words (2.5 s, up to 3 s): then they are asked.
+
+  **A round of only moves and heights (`move`, `set_pose`) never waits**: asked twice, the body
+  plays one again and nothing is set twice (on 23 Dec a look asked for by voice came 14 s late,
+  behind an 11 s line of room sound).
 
   Still under way after 15 s (a television, a fan), they are asked, as a person speaking over the
   answer would have been heard long before. The voice reads an answer on past a line of room sound
