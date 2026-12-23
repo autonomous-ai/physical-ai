@@ -890,3 +890,30 @@ fn a_stop_is_for_a_move_begun_while_the_line_was_said() {
         assert_eq!(said(&mut call, 102 * S).len(), taken, "{moved_ms} ms");
     }
 }
+
+/// A line typed on the lamp itself (`hearing/line` alone, no `hearing/turn`)
+/// is called at once, for `typed`, whatever its words are with the lamp
+/// quiet, and the next line carries on from it.
+#[test]
+fn a_typed_line_is_called_at_once() {
+    for words in ["do a happy wiggle", "stop", "wait"] {
+        let mut call = Call::new();
+        let line = HearingLine {
+            line: "l-typed-1".into(),
+            r#final: true,
+            called: Called {
+                open: true,
+                why: Some(CalledWhy::Typed),
+            },
+            who: None,
+            start_us: 100 * S,
+            words: Some(words.into()),
+            sound: None,
+        };
+        assert_eq!(line.check(), Ok(()));
+        call.words(&line, 100 * S);
+        assert_eq!(why(&mut call, 100 * S), Some(CalledWhy::Typed), "{words}");
+        begun(&mut call, "l-2", 101 * S);
+        assert_eq!(why(&mut call, 101 * S), Some(CalledWhy::Window), "{words}");
+    }
+}

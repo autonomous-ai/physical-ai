@@ -192,6 +192,14 @@ heard and the false calls over a day.
   `cargo test --locked -p pai-call` from `os/`. `call/verdict`'s shape is
   held by `pai-msgs`' contract test.
 
+## A typed line
+
+A line typed on the lamp itself comes on `hearing/line` already called, with
+its words (`why: "typed"`, final at once, the voice's `typed_line`). It skips
+the name: `pai-call` calls it at once, for `typed`, and it opens the
+conversation as a call by name does. The voice answers it without waiting
+for that verdict.
+
 ## Not yet
 
 - No place in the product build: on a lamp it runs as Brain v3's added part

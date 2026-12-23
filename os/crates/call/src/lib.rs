@@ -132,6 +132,8 @@ struct Line {
     for_the_lamp: bool,
     /// How its words open.
     opening: asked::Opening,
+    /// Typed on the lamp itself, so for the lamp.
+    typed: bool,
     /// Begun while the lamp's words were paused.
     in_a_pause: bool,
     /// The stop or pause heard in it so far.
@@ -223,6 +225,7 @@ impl Call {
             ended_us: None,
             for_the_lamp: false,
             opening: asked::Opening::default(),
+            typed: false,
             in_a_pause: self.paused_us.is_some(),
             asked: asked.map(|heard| heard.kind),
             asked_of_words: asked.is_some_and(|heard| heard.of_words),
@@ -311,6 +314,7 @@ impl Call {
         };
         let kind = asked::stop_or_pause(words);
         let line = &mut self.lines[index];
+        line.typed = heard.called.why == Some(CalledWhy::Typed);
         match (line.asked, kind) {
             // One word, or none: the stop itself, written wrong ("Top."). What
             // the model heard stands, and the line is never answered. Not so
@@ -564,7 +568,10 @@ impl Call {
             let Some((called, score)) = self.judge(line, now_us) else {
                 continue;
             };
-            let a_call = matches!(called.why, Some(CalledWhy::Name | CalledWhy::Touch));
+            let a_call = matches!(
+                called.why,
+                Some(CalledWhy::Name | CalledWhy::Touch | CalledWhy::Typed)
+            );
             if a_call {
                 self.called_us = Some(line.ended_us.unwrap_or(now_us));
             }
@@ -626,7 +633,9 @@ impl Call {
             || since(self.words_ended_us, WINDOW_US)
             || since(self.paused_us, WINDOW_US)
             || since(self.called_us, CALL_CARRIES_US);
-        let why = if tapped {
+        let why = if line.typed {
+            Some(CalledWhy::Typed)
+        } else if tapped {
             Some(CalledWhy::Touch)
         } else if going_on {
             Some(CalledWhy::Window)
