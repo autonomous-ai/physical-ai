@@ -38,7 +38,7 @@ pub(super) struct Yeses {
     offers: BTreeMap<u64, Offer>,
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(test)))]
 fn subscribe(bus: &Bus) -> io::Result<Subscriber> {
     bus.subscribe_from(
         CallVerdict::TOPIC,
@@ -49,8 +49,9 @@ fn subscribe(bus: &Bus) -> io::Result<Subscriber> {
 }
 
 /// Off Linux the kernel names no sender, so a writer list would take nothing on a developer's
-/// machine: read typed, as `pai-memory` reads the steps there. A lamp is Linux.
-#[cfg(not(target_os = "linux"))]
+/// machine: read typed, as `pai-memory` reads the steps there. A lamp is Linux. A test on Linux is
+/// no `pai-call.service`, so it is read typed there too, as `pai-mind` reads this topic.
+#[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe(bus: &Bus) -> io::Result<Subscriber> {
     bus.subscribe_typed(CallVerdict::TOPIC, NAME, CallVerdict::TYPE)
 }
