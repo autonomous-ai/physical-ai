@@ -186,6 +186,26 @@ nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn k
 nhìn khi được gọi và nhường tay người dùng có mã cục bộ. Vòng điều khiển
 servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như cũ.
 
+## Khi người bảo dừng (`gate/stop`, hợp đồng 0.57)
+
+Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `pai-gate` báo việc này trên
+`gate/stop`, từ phán quyết loại `stop` của `pai-call` hoặc từ cú bấm. Body chỉ nhận nó từ
+`pai-gate.service`, qua datagram, không bao giờ từ giá trị đã lưu (`stop_in.rs`), và không chờ
+`pai-act`, Voice hay bộ chọn. Ngay trong bước nhận được (`Asked::stopped`):
+
+- **Cái đang chạy dừng ngay,** lui ra nhẹ nhàng, dù ai yêu cầu: của skill, của chính đèn, của cuộc
+  trò chuyện hay của chính người đó. Chỉ động tác an toàn chạy tiếp. `robot/outcome` của nó là
+  `cut`, lý do `stop`, do `person` (`body::STOPPED`).
+- **Cái đang chờ bị bỏ,** cử chỉ được yêu cầu đúng bước ấy cũng vậy: `dropped`, lý do `stop`, do
+  `person` (`body::STOP_DROPPED`).
+- **Không có cử động lúc nghỉ trong 3 s** sau đó (`GateStop::HOLDS`), vì `pai-gate` giữ các hành
+  động của chính đèn trong khoảng ấy. Hết 3 s, các cử động lúc nghỉ chạy lại.
+- **Đèn vẫn sống:** đầu trở về tư thế của nó, hơi thở vẫn tiếp tục, và đèn vẫn nhìn theo khuôn mặt.
+  Dừng không có nghĩa là đứng đơ.
+
+Mỗi lần dừng (theo `id`) chỉ được xử lý một lần. Body không có bus thì không nhận lệnh dừng nào và
+chạy như trước.
+
 ## Giữ yên khi đèn trả lời
 
 Theo phát hiện của PM trên #11876 (20/12): khi Voice đang nghĩ hoặc đang nói, Body giữ các cử
@@ -210,3 +230,4 @@ Cử chỉ lấp chỗ đã chạy trước khi câu trả lời bắt đầu th
 - **Chống đổ:** cái nhìn là của chính đèn, nên ngả ra sau không quá 16 mm và lệch khỏi trục đế không quá 22 mm, chừa 0,25 mm để số đếm sau khi làm tròn vẫn ở trong.
 - **Dáng:** trong các tư thế cách hướng tốt nhất không quá 2°, chọn tư thế gần nhất với các tư thế ngắm của V1 hoặc tư thế đứng, đế quay về hướng nhìn và đầu thẳng với nó. `close: true` chọn camera thấp nhất, để đọc một trang giấy, đế vẫn giữ gần thẳng.
 - **Đạt được:** nhìn thẳng xuống bàn (88°, camera cao 23 cm; với `close` là 16 cm), ngang phía trước, 90° trái hoặc phải, 150° trái và 143° phải, 30°, 60° và thẳng lên trần: đều trong 0,2°. Phía sau 28° hướng lên: trong 2°, vì đế dừng ở dải đã hiệu chỉnh của V1. Các con số milimét là của luật chống đổ V1 trên khối lượng ước tính của V1; nghiên cứu an toàn lúc 16:00 sẽ thay chúng.
+- **Trong tầm với hiện tại của thân** (`aim::aim_within(look, base)`): cùng phép ngắm, với góc quay của đế giữ trong một dải số đếm, như tầm quay riêng của thân hai bên vị trí gốc khi bản đồ tầm với của đèn chưa phủ góc quay (480 số đếm, 42°, #12607). Hướng nhìn trong dải thì giống như với toàn bộ giới hạn. Vượt dải, đế dừng ở đầu dải, cánh tay và khớp lăn của đầu làm phần còn lại: với ±480 quanh 2.048, 60° và 90° bên trái đạt trong 0,1° và 0,5°, nhìn xuống chếch một bên trong 0,1°, 150° bên trái trong 0,1°, ngả ra sau qua đế. Dải vượt giới hạn bị cắt về giới hạn. `aim` là `aim_within` với toàn bộ giới hạn của đế.

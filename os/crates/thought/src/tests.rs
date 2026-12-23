@@ -460,8 +460,8 @@ async fn a_new_moment_never_cuts_a_step_and_waits_for_the_next() {
         asked[1].words
     );
     assert!(asked[2].words.contains("\"lamp?\"") && !asked[2].words.contains("\"mm\""));
-    // Every step whole; the two rests leave only their count, the third, which acts, its line.
-    assert_eq!(stream.conversation().exchanges(), 1);
+    // Every step whole; the two rests fold into one exchange, the third, which acts, its own.
+    assert_eq!(stream.conversation().exchanges(), 2);
 }
 
 /// Memory's pages that come later go into the opening in place: the history stays.
@@ -830,11 +830,12 @@ async fn nonstop_steps_back_to_back_and_a_failure_waits() {
     assert_eq!(crate::stream::failed_wait(9), Duration::from_secs(60));
 }
 
-/// A rest leaves only a count in the history (the PM's 08:01, #12464 c7974271836): 300 quiet
-/// steps back to back stay under 2,000 characters and ask no summary, and an arrival in the
-/// middle keeps its line, with the calm before it counted.
+/// Rests are kept in the history, a run of them folded into one exchange with its count and the
+/// newest record (tests-9674, #12464 c7983432178: kept as a count alone, the model saw only
+/// actions and copied them). 300 quiet steps back to back stay under 2,000 characters and ask no
+/// summary, and an arrival in the middle keeps its own exchange between the two runs.
 #[tokio::test]
-async fn three_hundred_quiet_steps_leave_only_a_count() {
+async fn three_hundred_quiet_steps_fold_into_two_exchanges_around_the_arrival() {
     let rest = "seeing: an empty desk\nthought: nothing new\nactions: none\n";
     let mut turns: Vec<Turn> = (0..150).map(|_| Turn::says(&[rest])).collect();
     turns.push(Turn::says(&[RECORD]));
@@ -875,19 +876,28 @@ async fn three_hundred_quiet_steps_leave_only_a_count() {
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
     assert_eq!(steps, 301, "every step ended");
-    assert_eq!(stream.conversation().exchanges(), 1);
+    assert_eq!(stream.conversation().exchanges(), 3);
     assert!(
         stream.conversation().chars() < 2_000,
         "{}",
         stream.conversation().chars()
     );
     let next = stream.conversation().ask("now");
-    let kept = next.messages[1]["content"].as_str().unwrap();
+    let content = |at: usize| next.messages[at]["content"].as_str().unwrap().to_owned();
+    // The first run of rests: its count, and the rest's own record, "actions: none".
     assert!(
-        kept.starts_with("(150 quiet steps since). A moment (change)"),
-        "{kept}"
+        content(1).starts_with("(150 quiet moments like this) A moment (clock)"),
+        "{}",
+        content(1)
     );
-    assert!(kept.contains("arrived (track-1)"), "{kept}");
+    assert!(content(2).contains("actions: none"), "{}", content(2));
+    // The arrival, which acted, between the two runs.
+    assert!(content(3).contains("arrived (track-1)"), "{}", content(3));
+    assert!(
+        content(5).starts_with("(150 quiet moments like this) A moment (clock)"),
+        "{}",
+        content(5)
+    );
 }
 
 #[tokio::test]
@@ -1202,10 +1212,10 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b""), "");
 }
 
-/// Only the seven kinds the contract names start a step at once (0.46): not the lamp's
+/// Only the eight kinds the contract names start a step at once (0.47): not the lamp's
 /// own doing, not what each line in a busy room brings.
 #[test]
-fn only_the_seven_kinds_start_a_step() {
+fn only_the_eight_kinds_start_a_step() {
     use pai_msgs::WorldEventKind as K;
     for kind in [
         K::Arrived,
@@ -1215,6 +1225,7 @@ fn only_the_seven_kinds_start_a_step() {
         K::Touch,
         K::Called,
         K::Laughed,
+        K::FacedLine,
     ] {
         assert!(kind.starts_a_step(), "{kind:?}");
     }
@@ -1231,6 +1242,48 @@ fn only_the_seven_kinds_start_a_step() {
     ] {
         assert!(!kind.starts_a_step(), "{kind:?}");
     }
+}
+
+/// `thought/listening`: one answer for each line a talk of the step answers, a yes only when its
+/// `listening` starts `for me:`.
+#[test]
+fn a_step_says_of_each_line_it_answers_whether_it_was_for_the_lamp() {
+    let step = |listening: &str, actions: serde_json::Value| -> pai_msgs::ThoughtStep {
+        serde_json::from_value(json!({
+            "id": "s-1", "at_us": 1, "cause": "clock",
+            "answers": {"seeing": "", "listening": listening, "people": "", "mood": "",
+                        "awareness": "", "thought": "", "habits": "", "selection": "",
+                        "learning": ""},
+            "actions": actions,
+        }))
+        .unwrap()
+    };
+    let talk = json!([{"kind": "talk", "what": "tell him", "answers": "l-1"}]);
+    for (heard, for_me) in [
+        ("for me: he asks the time", true),
+        (" For me: he asks the time", true),
+        ("he asks the time", false),
+        ("not for me: he is on a call", false),
+        ("", false),
+    ] {
+        let said = crate::stream::listening(&step(heard, talk.clone()), 7);
+        assert_eq!(said.len(), 1, "{heard}");
+        assert_eq!(said[0].check(), Ok(()));
+        assert_eq!(
+            (said[0].line.as_str(), said[0].step.as_str()),
+            ("l-1", "s-1")
+        );
+        assert_eq!((said[0].for_me, said[0].at_us), (for_me, 7), "{heard}");
+    }
+    // Two talks on one line say it once; the lamp's own talk and a move answer nobody.
+    let twice = json!([talk[0], talk[0], {"kind": "talk", "what": "greet him"},
+        {"kind": "body", "what": "nod"}]);
+    assert_eq!(
+        crate::stream::listening(&step("for me: x", twice), 7).len(),
+        1
+    );
+    let own = json!([{"kind": "talk", "what": "greet him"}]);
+    assert!(crate::stream::listening(&step("for me: x", own), 7).is_empty());
 }
 
 #[test]
@@ -1458,4 +1511,84 @@ async fn what_people_did_after_its_acts_is_told_by_the_act() {
     until_said(&mut stream, 640_000_001, &awake()).await;
     let words = model.asked()[1].words.clone();
     assert!(!words.contains("What people did"), "{words}");
+}
+
+/// A moment with nothing new says so plainly, and each moment carries the notes the stream wrote
+/// in the last ten minutes, so a quiet room reads as quiet and the same note isn't written
+/// again (the PM's 13:46 on #12464). A forget lets the notes go.
+#[tokio::test]
+async fn a_quiet_moment_says_nothing_new_and_tells_its_own_notes() {
+    let with_note =
+        "seeing: an empty desk\nthought: he likes tea\nactions:\n- note: he likes green tea\n";
+    let mut turns = vec![Turn::says(&[with_note])];
+    turns.extend((0..6).map(|_| Turn::says(&[RECORD])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    // The first step has no step before it: no "nothing new" line.
+    until_said(&mut stream, 5_000_000, &awake()).await;
+    until_said(&mut stream, 5_000_001, &awake()).await;
+    let asked = model.asked();
+    assert!(
+        !asked[0].words.contains("Nothing new"),
+        "{}",
+        asked[0].words
+    );
+    // The second, begun as the first ended with nothing come: said plainly, with its note.
+    let words = asked[1].words.clone();
+    assert!(
+        words.contains("Nothing new since your last step (0 s ago).\n"),
+        "{words}"
+    );
+    assert!(
+        words.contains(
+            "Notes you wrote in the last 10 minutes:\n  - 0 s ago: \"he likes green tea\"\n"
+        ),
+        "{words}"
+    );
+    // A line came while the third step ran: the fourth tells it, and says no "nothing new".
+    stream.poll(6_000_000, &awake(), heard("hello"));
+    until_said(&mut stream, 9_000_000, &awake()).await;
+    until_said(&mut stream, 9_000_001, &awake()).await;
+    let words = model.asked()[3].words.clone();
+    assert!(
+        !words.contains("Nothing new") && words.contains("\"hello\""),
+        "{words}"
+    );
+    assert!(words.contains("he likes green tea"), "{words}");
+    // A forget lets the notes go.
+    stream.afresh("opening".into());
+    stream.forget_said();
+    stream.poll(10_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 10_000_001, &awake()).await;
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(!words.contains("Notes you wrote"), "{words}");
+}
+
+/// A run of rests folds into one exchange with its count and the newest record; an act ends the
+/// run, and the next rest starts a new one.
+#[test]
+fn a_run_of_rests_folds_into_one_exchange() {
+    let mut conversation = Conversation::new("opening".into());
+    conversation.keep_rest("A moment (clock)".into(), "actions: none".into());
+    conversation.keep_rest(
+        "A moment (clock)".into(),
+        "thought: still quiet\nactions: none".into(),
+    );
+    conversation.keep(
+        "A moment (change). events: arrived (t-1)".into(),
+        RECORD.into(),
+    );
+    conversation.keep_rest("A moment (clock)".into(), "actions: none".into());
+    assert_eq!(conversation.exchanges(), 3);
+    let ask = conversation.ask("now");
+    assert_eq!(
+        ask.messages[1]["content"],
+        "(2 quiet moments like this) A moment (clock)"
+    );
+    assert_eq!(
+        ask.messages[2]["content"],
+        "thought: still quiet\nactions: none"
+    );
+    assert_eq!(ask.messages[5]["content"], "A moment (clock)");
 }

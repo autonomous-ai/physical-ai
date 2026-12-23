@@ -81,19 +81,21 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
   <button id="fwd" title="One step on (→)">step ▶</button>
   <input id="scrub" type="range" min="0" max="1000" value="1000" title="The last 10 minutes">
   <span id="when" class="q">—</span>
+  <span id="hold" class="q"></span>
 </header>
 <main>
   <div>
     <section class="pane"><h2>The flow (picture 09), live: a box lights as data passes; click a topic for its newest message</h2>
       <div id="flow"></div>
     </section>
-    <section class="pane"><h2>Steps of the stream, newest first</h2><div id="steps" class="q">No step yet.</div></section>
+    <section class="pane"><h2>Steps of the stream, newest first</h2><div id="rest" class="kv q"></div><div id="steps" class="q">No step yet.</div></section>
   </div>
   <div>
     <section class="pane"><h2 id="msghead">A topic's newest message</h2><pre id="msg" class="q">Click a topic above.</pre></section>
     <section class="pane"><h2>Camera and audio</h2>
       <div class="media" id="media"><div class="q">Loading the camera and audio panes…</div></div>
     </section>
+    <section class="pane"><h2>The shared action: pai-act's turns by rank, the last 10 minutes</h2><div id="act" class="q">No turn from pai-act yet.</div></section>
     <section class="pane"><h2>Body and voice: plain facts, the last minute and the last 10</h2><div id="body" class="q">No move or own line yet.</div></section>
     <section class="pane"><h2>The shared world: people, faces, events</h2><div id="world" class="q">Nothing from pai-world yet.</div></section>
     <section class="pane"><h2>Curious: what it noticed, asked and learned</h2><div id="curious" class="q">Nothing yet.</div></section>
@@ -117,7 +119,7 @@ const FLOW = [
   {arrow:"raw data: frames, audio, touch"},
   {id:"senses", name:"2. Senses", what:"pai-eyes, pai-ears, pai-voice, pai-name, pai-stop, pai-controls, pai-air, pai-posture",
    topics:["humans/faces/tracked", "ears/classes", "hearing/line", "name/heard", "stop/heard", "controls/touch",
-           "controls/state", "air/state", "body/posture"], fam:["humans/", "ears/", "hearing/", "name/", "stop/"]},
+           "controls/state", "air/state", "body/posture", "eyes/saw"], fam:["humans/", "ears/", "hearing/", "name/", "stop/"]},
   {arrow:"to the shared world"},
   {id:"world", name:"3. The shared world", what:"pai-world: all of it in one picture of now", topics:["world/state", "world/events"],
    fam:["world/", "room/"]},
@@ -141,7 +143,7 @@ const FLOW = [
     {id:"tasks", name:"6c. Tasks", what:"pai-tasks", topics:["tasks/run", "tasks/status"], fam:["tasks/"]},
   ]},
   {arrow:"robot/outcome: every part says what it did, back to pai-act and the stream"},
-  {id:"outcome", name:"Outcomes", what:"what each part did", topics:["robot/outcome"], fam:["robot/"]},
+  {id:"outcome", name:"Outcomes", what:"what each part did, and what the person did next", topics:["robot/outcome", "learn/notes"], fam:["robot/", "learn/"]},
 ];
 const LAYERS = [];
 FLOW.forEach(x => x.row ? LAYERS.push(...x.row) : x.id && LAYERS.push(x));
@@ -353,8 +355,56 @@ function stepJournal(id){
   }
   return out;
 }
-const TURN = {given: "ok", cut: "warn", busy: "warn"}, OUT = {did: "ok", dropped: "warn", failed: "bad", cut: "warn"};
+const TURN = {given: "ok", follows: "q", waits: "q", passed: "warn"}, OUT = {did: "ok", dropped: "warn", failed: "bad", cut: "warn"};
+// pai-act's rank by who asked (pai_msgs::ActFrom's rank; 1 is a stop, outside act/request)
+const RANK = {app: 2, attention: 3, talk: 4, thought: 5, expression: 6};
+const RANK_NAME = {2: "the SDK", 3: "turning to you", 4: "speaking", 5: "the brain's moves", 6: "breathing"};
+function renderAct(t){
+  const turns = (byTopic.get("act/turns") || []).filter(x => x[0] <= t && x[0] > t - WINDOW_MS);
+  const asks = (byTopic.get("act/request") || []).filter(x => x[0] <= t && x[0] > t - WINDOW_MS);
+  if (!turns.length && !asks.length) return;
+  const rows = {};
+  for (const [, b] of asks){ const r = rows[b.from] = rows[b.from] || {asked: 0, given: 0, follows: 0, waits: 0, passed: 0, why: {}}; r.asked++; }
+  for (const [, b] of turns){
+    const r = rows[b.from] = rows[b.from] || {asked: 0, given: 0, follows: 0, waits: 0, passed: 0, why: {}};
+    if (b.turn in r) r[b.turn]++;
+    if (b.turn === "passed" && b.why) r.why[b.why] = (r.why[b.why] || 0) + 1;
+  }
+  const body = Object.entries(rows).sort((a, b) => (RANK[a[0]] || 9) - (RANK[b[0]] || 9)).map(([from, r]) =>
+    `<tr><td class="mono">${esc(RANK[from] || "?")}</td><td>${esc(from)} <span class="q">${esc(RANK_NAME[RANK[from]] || "")}</span></td>` +
+    `<td class="mono">${r.asked}</td><td class="mono ok">${r.given}</td><td class="mono">${r.follows + r.waits}</td><td class="mono warn">${r.passed}</td>` +
+    `<td class="mono q">${esc(Object.entries(r.why).sort((a, b) => b[1] - a[1]).map(([w, n]) => n + " " + w).join(", "))}</td></tr>`).join("");
+  const html = `<table><thead><tr><th>Rank</th><th>From</th><th>Asked</th><th>Given</th><th>Waiting</th><th>Passed</th><th>Why passed</th></tr></thead><tbody>${body}</tbody></table>`;
+  if ($("act").dataset.h !== html){ $("act").dataset.h = html; $("act").innerHTML = html; $("act").classList.remove("q"); }
+}
+function renderHold(t){
+  const h = latest("gate/hold", t);
+  const on = h && Array.isArray(h[1].scopes) && h[1].scopes.length;
+  const html = on ? `<span class="warn">held: ${esc(h[1].scopes.join(", "))}${h[1].why ? " (" + esc(h[1].why) + ")" : ""} since ${esc(clock(h[0]))}</span>` : "";
+  if ($("hold").innerHTML !== html) $("hold").innerHTML = html;
+}
+// The share of steps that end in rest (no action), and the actions asked with nobody in view: plain facts over
+// the last 10 minutes, for the done bar's "most steps rest when nothing is new".
+function renderRest(t){
+  const all = (byTopic.get("thought/step") || []).filter(x => x[0] <= t && x[0] > t - WINDOW_MS);
+  if (!all.length) return;
+  let rest = 0, alone = 0, aloneActs = {};
+  for (const [at, b] of all){
+    const acts = b.actions || [];
+    if (!acts.length){ rest++; continue; }
+    const ws = latest("world/state", at);
+    const nobody = ws && ws[1].state && ws[1].state.people_in_view === 0;
+    if (nobody){ alone++; for (const a of acts) aloneActs[a.kind] = (aloneActs[a.kind] || 0) + 1; }
+  }
+  const pct = Math.round(rest / all.length * 100);
+  const kinds = Object.entries(aloneActs).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${esc(k)}`).join(", ");
+  const html = `<span>last 10 min:</span> <b>${all.length}</b> steps, <b class="${pct >= 90 ? "ok" : "warn"}">${pct}%</b> ended in rest` +
+    ` · <span>steps that acted with nobody in view:</span> <b>${alone}</b>${kinds ? ` <span class="q">(${kinds})</span>` : ""}`;
+  if ($("rest").dataset.h !== html){ $("rest").dataset.h = html; $("rest").innerHTML = html; $("rest").classList.remove("q"); }
+}
+
 function renderSteps(t){
+  renderRest(t);
   const steps = (byTopic.get("thought/step") || []).filter(x => x[0] <= t).slice(-25).reverse();
   if (!steps.length) return;
   const cards = steps.map(([at, b], i) => {
@@ -362,6 +412,7 @@ function renderSteps(t){
     const j = stepJournal(b.id);
     const ws = latest("world/state", at);
     const evs = between("world/events", prevAt, at), lines = between("hearing/line", prevAt, at);
+    const saw = between("eyes/saw", prevAt, at);
     const ans = b.answers || {};
     const answers = Object.entries(ans).filter(([, v]) => v).map(([k, v]) => `<div class="kv"><span>${esc(k)}:</span> ${esc(v)}</div>`).join("");
     const acts = (b.actions || []).map((a, n) => {
@@ -369,17 +420,20 @@ function renderSteps(t){
       const turn = (byTopic.get("act/turns") || []).filter(x => x[1].id === aid).pop();
       const outc = (byTopic.get("robot/outcome") || []).filter(x => x[1].ask === aid).pop();
       const choice = j.cact && j.cact[aid];
+      const next = (byTopic.get("learn/notes") || []).filter(x => x[1].after === aid).pop();
       return `<div class="act"><b>${esc(a.kind)}</b> ${esc(a.what)}${a.answers ? ` <span class="q">(answers ${esc(a.answers)})</span>` : ""}` +
         (a.args && Object.keys(a.args).length ? ` <span class="mono q">${esc(JSON.stringify(a.args)).slice(0, 120)}</span>` : "") +
-        (turn ? ` · pai-act: <span class="${TURN[turn[1].turn] || ""}">${esc(turn[1].turn)}</span>${turn[1].why ? " " + esc(turn[1].why) : ""}` : "") +
+        (turn ? ` · pai-act: <span class="${TURN[turn[1].turn] || ""}">${esc(turn[1].turn)}</span>${turn[1].why ? " " + esc(turn[1].why) : ""} <span class="q">rank ${esc(RANK[turn[1].from] || "?")}</span>` : "") +
         (choice ? ` · <span class="warn">${esc(choice.how)} ${esc(choice.code || "")}</span>` : "") +
         (outc ? ` · <span class="${OUT[outc[1].outcome] || ""}">${esc(outc[1].outcome)}</span>${outc[1].why ? " " + esc(outc[1].why) : ""}${outc[1].took_ms != null ? ` <span class="q">${esc(outc[1].took_ms)} ms</span>` : ""}` : "") +
+        (next ? ` · then the person: <b>${esc(next[1].what)}</b> <span class="q">within ${esc(next[1].within_ms)} ms</span>` : "") +
         `</div>`;
     }).join("");
     const ended = j.tend ? `<span class="warn">${esc(j.tend.how)} ${esc(j.tend.why || "")}</span>` : j.tstep ? `<span class="ok">done</span>` : `<span class="q">running</span>`;
     const inp = `<div class="kv"><span>cause:</span> ${esc(b.cause)}${b.cause_id ? ` <span class="mono q">${esc(b.cause_id)}</span>` : ""}</div>` +
       `<div class="kv"><span>people in view:</span> ${ws && Array.isArray(ws[1].people) ? ws[1].people.length : "?"}</div>` +
       (evs.length ? `<div class="kv"><span>events since the step before:</span> ${esc(evs.map(e => e[1].kind || "?").join(", "))}</div>` : "") +
+      saw.map(x => `<div class="kv"><span>the eyes saw ${esc(clock(x[0]))}:</span> ${esc(x[1].text)}</div>`).join("") +
       lines.map(l => `<div class="kv"><span>line ${esc(clock(l[0]))}:</span> <span class="mono">${esc(l[1].line || "")}</span> ` +
         `${l[1].called ? (l[1].called.open ? `<span class="ok">called</span> ${esc(l[1].called.why || "")}` : `<span class="q">not called</span>`) : ""}` +
         `${l[1].who ? ` <span class="q">who: ${esc(l[1].who)}</span>` : ""}</div>`).join("");
@@ -418,6 +472,8 @@ function render(){
   if (cursor == null) $("scrub").value = 1000;
   else $("scrub").value = Math.max(0, Math.round((t - (newest - WINDOW_MS)) / WINDOW_MS * 1000));
   renderFlow(t);
+  renderHold(t);
+  renderAct(t);
   renderBody(t);
   renderWorld(t);
   renderCurious(t);

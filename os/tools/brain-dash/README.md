@@ -217,6 +217,13 @@ and open `http://127.0.0.1:<port>/debug`; without the flag, `/debug` doesn't exi
     the shared action, actions, outcomes). A layer lights for 1.5 s when one of its topics carries a message, and
     each topic pill flashes. Click a pill for that topic's newest message, whole. Topics outside the picture are
     listed under "Every other topic seen", with their counts.
+  - **The shared action:** `pai-act`'s turns over the last 10 minutes by rank (the SDK, turning to you, speaking,
+    the brain's moves, breathing): asked (`act/request`), given, waiting (`follows`, `waits`) and passed, with the
+    why codes. Each step card's action shows its turn and rank, and what the person did next (`learn/notes`).
+  - **The gate's hold** in the header while `gate/hold` holds a scope, and **what the eyes saw** (`eyes/saw`) in
+    each step card's "In".
+  - **The rest share:** over the last 10 minutes, how many steps there were, the share that ended in rest (no
+    action; green from 90%), and how many acted with nobody in view (`world/state`'s `people_in_view` 0), by kind.
   - **Each step as a card:** what went in (its cause, the people in view, the events and heard lines since the step
     before), what came out (its answers), and each action with `pai-act`'s turn (`act/turns`: given, cut, busy),
     `pai-choice`'s fate while it runs, and what happened (`robot/outcome`), plus the step's time from the journal.
@@ -256,8 +263,10 @@ no unit.
   - **read whole, on the lamp, for a fixed list of fields** (`FIELDS` and `RECEIPT` in the loop; anything else in
     the message is dropped there): `world/state` (numbers and states, never `felt`), `policy/decisions`,
     `name/heard` (score), `voice/state`, `voice/timing`, `voice/turn`, `hearing/line` (its id, final, called and
-    why, start; never `who`), `mind/decision` (ids, cause, acts as actor, verb and setting codes, said, quiet),
-    `robot/outcome`, `world/events`, `learn/notes`, `mood/state` (`asleep` and the needs, never `felt`), `thought/state` (`asleep` and `since_us`; `thought/mood` isn't read, so its feeling stays on the lamp), and every
+    why, start; never `who`; from a recording only since contract 0.42, when it joined what stays on the lamp),
+    `mind/decision` (ids, cause, acts as actor, verb and setting codes, said, quiet),
+    `robot/outcome`, `world/events`, `learn/notes`, `mood/state` (`asleep` and the needs, never `felt`),
+    `thought/state` (`asleep` and `since_us`; `thought/mood` isn't read, so its feeling stays on the lamp), and every
     `<name>/done` receipt. **`thought/step` is the one topic of `STAYS_ON_THE_LAMP` the loop reads** (`CURIOUS`), for
     the Curious panel, and only the lamp's own words leave: the `seeing` answer, each `note`'s text and each talk
     answering no line, as one line of at most 480 bytes. Never `listening`, `people`, `habits` or `thought` (what it
