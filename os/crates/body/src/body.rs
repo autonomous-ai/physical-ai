@@ -7640,9 +7640,35 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // (`Bus::window`), so a pose is held inside it, never asked past it
     // (piece Q: a stood-up head may look down as far as its wider reach).
     let own_pitch = bus.windows[Joint::WristPitch.index()];
+    // Stood, the head's pitch is held no nearer its up stop than its own servo's stored limit less
+    // the margin, where the servo stores one, in place of the floor tuned for lamp-4ace's head
+    // (1,670): on lamp-06c1's stand that floor left 102 counts of room up, and the mood's lift and
+    // a move up could not both fit (Reviewer 4 on #12747; Brain Loop's CAD check, c7994716963:
+    // nothing meets the lamp lifting a stood head from 1,772 to 1,200). Never above the floor;
+    // folded, the floor and the pitch window bound the head as before. A range not read, or 0 to
+    // 4,095, keeps the floor.
+    let stood_floor: u16 = {
+        let read = match (report.own_ranges, pitch_limits) {
+            (Some(ranges), _) => Ok(ranges[Joint::WristPitch.index()]),
+            (None, Some(range)) => Ok(range),
+            (None, None) => bus.position_limits(Joint::WristPitch),
+        };
+        match read {
+            Ok((min, max)) if (min, max) != (0, ENCODER_MAX) && min < max && max <= ENCODER_MAX => {
+                limits.pitch_floor.min(min.saturating_add(OWN_RANGE_MARGIN))
+            }
+            _ => limits.pitch_floor,
+        }
+    };
+    if stood_floor != limits.pitch_floor {
+        eprintln!(
+            "pai-body: stood, the head's pitch floor is {stood_floor}, its servo's own limit less {OWN_RANGE_MARGIN} (folded, {})",
+            limits.pitch_floor
+        );
+    }
     let bounds = |home: [f32; 3], stand: f32, stand_roll: f32| -> ([f32; 3], [f32; 3]) {
         let (floor, ceiling) = if head_share(stand) > 0.0 {
-            (f32::from(limits.pitch_floor), 4_095.0)
+            (f32::from(stood_floor), 4_095.0)
         } else {
             (
                 f32::from(limits.pitch_window.0),
@@ -10929,9 +10955,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // map still holding the goal below. Otherwise the pose's own bounds.
             let (low_bound, high_bound) = match (index, app, aimed.is_some()) {
                 (0, Some(reach), true) if stand >= 1.0 && !fold_waits_for_head => (
-                    low[0].min(
-                        (home_now[0] - f32::from(reach.low[0])).max(f32::from(limits.pitch_floor)),
-                    ),
+                    low[0].min((home_now[0] - f32::from(reach.low[0])).max(f32::from(stood_floor))),
                     high[0].max((home_now[0] + f32::from(reach.high[0])).min(4_095.0)),
                 ),
                 _ => (low[index], high[index]),
@@ -11047,7 +11071,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     velocity[index] = 0.0;
                 }
             }
-            let least = if index == 0 {
+            let least = if index == 0 && head_share(stand) > 0.0 {
+                f32::from(stood_floor)
+            } else if index == 0 {
                 f32::from(limits.pitch_floor)
             } else {
                 0.0
