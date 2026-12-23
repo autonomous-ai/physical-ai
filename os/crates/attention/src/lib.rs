@@ -296,12 +296,14 @@ impl Attention {
     /// sight, and the focus and the caller move to it.
     pub fn faces(&mut self, faces: &Faces, at_us: u64) {
         self.looked_us = Some(at_us);
+        let inherits = self.kept_by_body(faces, at_us);
         for face in &faces.faces {
             if face.id.is_empty() {
                 continue;
             }
             let mut first = self.seen.get(&face.id).map(|seen| seen.first_us);
-            if let Some(old) = face.follows.as_deref().filter(|old| *old != face.id) {
+            let follows = face.follows.as_deref().or(inherits.as_deref());
+            if let Some(old) = follows.filter(|old| *old != face.id) {
                 if let Some(was) = self.seen.remove(old) {
                     first = Some(first.map_or(was.first_us, |f| f.min(was.first_us)));
                 }
@@ -315,10 +317,42 @@ impl Attention {
                         *caller = face.id.clone();
                     }
                 }
+                // The same person: a turn already asked for them stands.
+                if let Some((asked, _)) = self.asked.as_mut()
+                    && asked == old
+                {
+                    *asked = face.id.clone();
+                }
             }
             let seen = Seen::of(face, first.unwrap_or(at_us), at_us);
             self.seen.insert(face.id.clone(), seen);
         }
+    }
+
+    /// The held face a look's one new face is taken for (`follows`, as the
+    /// eyes say it of a track they lost): when the held face is out of the
+    /// look but the person stayed near ([`Self::near`]), the only face in
+    /// the look, new to the lamp, is the same person turned back, not someone
+    /// who came. Two faces in the look, or the eyes' own `follows`: no guess.
+    fn kept_by_body(&self, faces: &Faces, at_us: u64) -> Option<String> {
+        let held = self.held.as_ref()?;
+        let [face] = faces.faces.as_slice() else {
+            return None;
+        };
+        (self.near(at_us)
+            && !face.id.is_empty()
+            && face.id != held.track
+            && face.follows.is_none()
+            && !self.seen.contains_key(&face.id)
+            && self.seen.contains_key(&held.track))
+        .then(|| held.track.clone())
+    }
+
+    /// Whether the eyes' body model saw a person near at most [`GONE_US`]
+    /// before `now_us`: someone is in view for as long as a face is kept.
+    fn near(&self, now_us: u64) -> bool {
+        self.near_us
+            .is_some_and(|at| now_us.saturating_sub(at) < GONE_US)
     }
 
     /// A run of the eyes' body model read at `at_us` (`humans/bodies/tracked`):
@@ -474,9 +508,13 @@ impl Attention {
     /// Works the focus out at `now_us`, and forgets faces long gone.
     fn settle(&mut self, now_us: u64) {
         let best = self.best(now_us);
+        // The held face out of view stays held while the person stays near
+        // (they looked away, or down at the desk): losing a face for a moment
+        // isn't leaving (the PM's plan, 23 Dec 17:34, B1).
+        let near = self.near(now_us);
         let current = self.held.as_ref().and_then(|held| {
             let seen = self.seen.get(&held.track)?;
-            (now_us.saturating_sub(seen.last_us) < GONE_US)
+            (now_us.saturating_sub(seen.last_us) < GONE_US || near)
                 .then(|| (held.clone(), self.reason(&held.track, seen, now_us)))
         });
         self.held = match (current, best) {
@@ -519,8 +557,10 @@ impl Attention {
         } else {
             self.nobody_since = None;
         }
-        self.seen
-            .retain(|_, seen| now_us.saturating_sub(seen.last_us) < FORGET_US);
+        let held = self.held.as_ref().map(|held| held.track.clone());
+        self.seen.retain(|track, seen| {
+            now_us.saturating_sub(seen.last_us) < FORGET_US || held.as_ref() == Some(track)
+        });
         let caller_gone = self
             .called
             .as_ref()
@@ -599,9 +639,7 @@ impl Attention {
     /// id, or the scene's).
     pub fn ask(&mut self, now_us: u64, boot: &str) -> Option<ActRequest> {
         self.settle(now_us);
-        let near = self
-            .near_us
-            .is_some_and(|at| now_us.saturating_sub(at) < GONE_US);
+        let near = self.near(now_us);
         let Some(held) = &self.held else {
             // No face held, but a person near: someone who came close with
             // their face out of the picture is turned to once, for arriving,

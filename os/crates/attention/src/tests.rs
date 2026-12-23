@@ -938,3 +938,68 @@ fn a_person_far_is_no_turn_and_one_who_looks_away_and_back_is_not_turned_to_agai
         Some(("arrived".to_owned(), "look".to_owned()))
     );
 }
+
+/// Losing a face for a moment isn't leaving (the PM's plan, 23 Dec 17:34,
+/// B1): while the body model sees the person near, the focus stays on them
+/// with their face out of view, and the one new face the eyes then give is
+/// taken for them, with no new arrival and no second turn. With nobody near,
+/// a lost face goes after a second, as before.
+#[test]
+fn a_person_who_looks_away_stays_the_focus_while_their_body_is_near() {
+    let mut attention = Attention::new();
+    let near = || body(&[(LEFT_SHOULDER, 0.75, 0.5), (RIGHT_SHOULDER, 0.3, 0.5)]);
+    attention.bodies(&near(), T0);
+    look(&mut attention, T0 + 20 * MS, vec![face("f1", 0.5, 0.3)]);
+    assert!(asked(&mut attention, T0 + 20 * MS).is_some());
+    // Five seconds looking down at the desk: still the focus, for the same
+    // reason, and no turn.
+    for n in 1..=20 {
+        let at = T0 + n * 250 * MS;
+        attention.bodies(&near(), at);
+        look(&mut attention, at + 20 * MS, vec![]);
+        assert_eq!(
+            focus(&mut attention, at + 20 * MS),
+            on("f1", Why::Arrived),
+            "{n}"
+        );
+        assert_eq!(asked(&mut attention, at + 20 * MS), None, "{n}");
+    }
+    // The eyes lost the track and give a new one: the same person.
+    let back = T0 + 5_250 * MS;
+    attention.bodies(&near(), back);
+    look(&mut attention, back + 20 * MS, vec![face("f9", 0.5, 0.3)]);
+    assert_eq!(
+        focus(&mut attention, back + 20 * MS),
+        on("f9", Why::Arrived)
+    );
+    assert_eq!(asked(&mut attention, back + 20 * MS), None);
+    // Nobody near: the face goes after a second, and the focus with it.
+    look(&mut attention, back + 270 * MS, vec![]);
+    attention.bodies(&body(&[]), back + 270 * MS);
+    assert_eq!(
+        focus(&mut attention, back + 900 * MS),
+        on("f9", Why::Arrived)
+    );
+    assert_eq!(focus(&mut attention, back + 1_100 * MS), (None, None));
+}
+
+/// Two faces in the look while the focused one is out of view: no guess at
+/// which is them. Each is its own face, as the eyes give it.
+#[test]
+fn two_new_faces_while_the_focus_is_out_of_view_are_not_taken_for_it() {
+    let mut attention = Attention::new();
+    let near = || body(&[(LEFT_SHOULDER, 0.75, 0.5), (RIGHT_SHOULDER, 0.3, 0.5)]);
+    attention.bodies(&near(), T0);
+    look(&mut attention, T0 + 20 * MS, vec![face("f1", 0.5, 0.3)]);
+    attention.bodies(&near(), T0 + 500 * MS);
+    look(&mut attention, T0 + 520 * MS, vec![]);
+    attention.bodies(&near(), T0 + 750 * MS);
+    look(
+        &mut attention,
+        T0 + 770 * MS,
+        vec![face("f2", 0.3, 0.3), face("f3", 0.7, 0.2)],
+    );
+    let (track, _) = focus(&mut attention, T0 + 770 * MS);
+    assert_ne!(track.as_deref(), Some("f1"));
+    assert!(attention.ask(T0 + 770 * MS, "0f3c-boot").is_some());
+}
