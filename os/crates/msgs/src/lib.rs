@@ -110,7 +110,8 @@ pub use brain_thought::*;
 /// person's microphone, for the ring alone), and the stream's steps
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), and every line heard (`hearing/line`, contract 0.42: what each
-/// person in the room said, who and when).
+/// person in the room said, who and when), and whether each was said to the
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
