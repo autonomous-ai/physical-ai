@@ -402,6 +402,12 @@ From the moment the voice decides the person's line is over to the lamp's first 
 ssh LAMP 'sudo -n python3 -I - --split 04:30' < os/tools/brain-v3-bench/reply_hops.py
 ```
 
+The lamp's journal turns over within the hour, so copy it right after a test. `--copy FILE` reads the copy, in `short`, `short-precise`, `short-iso` or `short-unix` form, from the last 24 hours:
+
+```
+python3 -I os/tools/brain-v3-bench/reply_hops.py --copy FILE --split 06:37
+```
+
 The silence the voice waits out before it decides isn't counted, as the journal doesn't hold it. So this can't show a change in how a turn's end is judged. The bench's times run from the end of the played line and do.
 
 Each side is a table of the median, the 90th percentile and the most, with the slow answers' (past 3 s) medians beside them, so the hop that makes them slow stands out. Its test, `reply-hops-test.py`, also checks that `pai-voice` and `pai-mind` still write the lines it reads.
