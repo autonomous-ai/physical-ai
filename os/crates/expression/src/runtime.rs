@@ -380,21 +380,6 @@ pub fn input_from_message(
     })
 }
 
-/// What Mood's last state says at `now_us` (#1670): the lamp's one breath's
-/// phase, and how lively the idle layer's moves are. Both `None` for no
-/// state, or one from anyone but Mood, not valid, before its stamp or past
-/// its 2.5 s ([`pai_msgs::MoodState::fresh_in`]).
-pub fn mood_in(message: Option<&pai_bus::Message>, now_us: u64) -> (Option<f64>, Option<f32>) {
-    let Some(mood) = message.and_then(|message| pai_msgs::MoodState::fresh_in(message, now_us))
-    else {
-        return (None, None);
-    };
-    (
-        mood.breath_at(now_us).map(|(phase, _)| phase),
-        Some(mood.liveliness()),
-    )
-}
-
 /// What the stream says the lamp feels at `now_us` (`thought/mood`), for the
 /// head (`feeling.rs`), good for as long as a state is: none without a fresh
 /// `thought/state` that is awake ([`pai_msgs::ThoughtMood::felt_in`]).
@@ -415,21 +400,6 @@ pub fn felt_in(
 /// ([`pai_msgs::ThoughtState::fresh_in`]).
 pub fn asleep_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<bool> {
     Some(pai_msgs::ThoughtState::fresh_in(message?, now_us)?.asleep)
-}
-
-/// The journal's line when the idle layer takes Mood's liveliness: only from
-/// a fresh state, so with Mood off it says nothing (`pai_msgs::MoodTaken`).
-pub fn liveliness_line(
-    said: &mut pai_msgs::MoodTaken,
-    liveliness: Option<f32>,
-    now_us: u64,
-) -> Option<String> {
-    let Some(liveliness) = liveliness else {
-        said.gone();
-        return None;
-    };
-    said.due(liveliness, now_us)
-        .then(|| format!("pai-expression: Mood's liveliness {liveliness:.2}"))
 }
 
 /// One owner, held by the OS even when the process is killed. The file is
@@ -562,13 +532,11 @@ pub struct Service {
     /// Asked before each time of day is given: only a clock it says is
     /// set gives one (`--kernel-clock`, #830). None: every clock does.
     clock_set: Option<fn() -> Option<bool>>,
-    /// Mood's last state, read four times a second, for the lamp's one
-    /// breath (#1670), and when it was last looked for.
-    mood: Option<(Bus, Option<u64>, Option<pai_bus::Message>)>,
-    /// The newest `thought/state` and `thought/mood`, read as often.
+    /// Where `thought/state` and `thought/mood` are read, four times a
+    /// second, and when they last were.
+    thought_bus: Option<(Bus, Option<u64>)>,
+    /// The newest of each.
     thought: [Option<pai_bus::Message>; 2],
-    /// The liveliness last said in the journal (`pai_msgs::MoodTaken`).
-    mood_said: pai_msgs::MoodTaken,
     /// With `--head-touch`, where `voice/privacy` is read at each request
     /// from the head: a closed privacy switch is no look up (#711).
     privacy: Option<Bus>,
@@ -664,9 +632,8 @@ impl Service {
             local: None,
             last_daytime: None,
             clock_set: None,
-            mood: None,
+            thought_bus: None,
             thought: [None, None],
-            mood_said: pai_msgs::MoodTaken::default(),
             privacy: None,
             clock_unset: false,
             pause: pai_body::pause_in::PauseIn::on(bus.clone()),
@@ -794,7 +761,7 @@ impl Service {
 
     /// Read the local time of day, from the wall clock this many minutes east
     /// of UTC, at once and every minute: the ring glows with a feeling only by
-    /// day (`glow::by_day`). Sleep is Mood's and has no hour.
+    /// day (`glow::by_day`). Sleep is the one sleep rule's and has no hour.
     pub fn with_local_time(self, utc_offset_minutes: i32) -> Self {
         self.with_local(crate::local_time::LocalTime::Offset(utc_offset_minutes))
     }
@@ -806,13 +773,10 @@ impl Service {
         self
     }
 
-    /// Breathes the head with the lamp's one breath where Mood keeps it,
-    /// and makes the idle layer's moves livelier or quieter as Mood says
-    /// (#1670, `mood/state`): the same phase the ring's resting breath takes
-    /// ([`pai_msgs::MoodState::breath_in`]). With no fresh mood, the plain
-    /// breath on the boot clock, as before.
-    pub fn with_mood_breath(mut self, bus: &Bus) -> Self {
-        self.mood = Some((bus.clone(), None, None));
+    /// Follows the stream (`pai-thought`): the head sleeps and wakes by
+    /// `thought/state`, and shows what `thought/mood` says the lamp feels.
+    pub fn with_thought(mut self, bus: &Bus) -> Self {
+        self.thought_bus = Some((bus.clone(), None));
         self
     }
 
@@ -845,20 +809,13 @@ impl Service {
             }
         }
         let mut felt = None;
-        if let Some((bus, looked, state)) = self.mood.as_mut() {
+        if let Some((bus, looked)) = self.thought_bus.as_mut() {
             if looked.is_none_or(|at| began.saturating_sub(at) >= 250_000) {
                 *looked = Some(began);
-                // A bus that cannot be read is no mood.
-                *state = bus.latest(pai_msgs::MoodState::TOPIC).ok().flatten();
+                // A bus that cannot be read says nothing.
                 self.thought = [pai_msgs::ThoughtState::TOPIC, pai_msgs::ThoughtMood::TOPIC]
                     .map(|topic| bus.latest(topic).ok().flatten());
             }
-            let (phase, liveliness) = mood_in(state.as_ref(), began);
-            if let Some(line) = liveliness_line(&mut self.mood_said, liveliness, began) {
-                eprintln!("{line}");
-            }
-            self.engine.set_mood_breath(phase);
-            self.engine.set_mood_liveliness(liveliness);
             self.engine
                 .set_rule_asleep(asleep_in(self.thought[0].as_ref(), began));
             felt = felt_in(self.thought[1].as_ref(), self.thought[0].as_ref(), began);
@@ -1518,7 +1475,7 @@ mod unplug_tests {
                 )
                 .unwrap();
             fixture.service.local = Some(crate::local_time::LocalTime::Offset(noon));
-            fixture.service.mood = Some((bus.clone(), None, None));
+            fixture.service.thought_bus = Some((bus.clone(), None));
             fixture.service.glow = Some((asks, crate::glow::Glow::default()));
             let mut ring = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
             let stamp = ClockStamp {

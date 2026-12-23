@@ -585,48 +585,14 @@ mod sleep_name {
         assert!(runtime::input_from_message(&activity, 10_000_000, 1_250, "test", 8).is_err());
     }
 
-    /// #1670, through the service and its bus: with Mood's state saying the
-    /// lamp's one breath is fully in, the head holds at the top of a breath,
-    /// where the plain clock's breath goes on rising and falling.
-    #[test]
-    fn the_service_breathes_the_head_with_moods_breath_from_the_bus() {
-        const STEP_US: u64 = 250_000;
-        let (mut plain, mut mood) = (SleepingService::new(), SleepingService::with_mood(0.5));
-        // In, past the layer's blend and the breath's catch-up.
-        for _ in 0..30 {
-            plain.step_by(STEP_US);
-            mood.step_by(STEP_US);
-        }
-        let (mut low, mut high) = (f64::MAX, f64::MIN);
-        for _ in 0..30 {
-            let held = mood.pitch_by(STEP_US);
-            assert!((held - -0.03).abs() < 1e-3, "{held}");
-            let pitch = plain.pitch_by(STEP_US);
-            low = low.min(pitch);
-            high = high.max(pitch);
-        }
-        assert!(high - low > 0.01, "{low} {high}");
-        // #1749: Mood at its most lively, through the same bus: the same
-        // breath 1.3 times as large (energy 1), held at the top.
-        let mut lively = SleepingService::with_mood_energy(0.5, 0.7);
-        for _ in 0..30 {
-            lively.step_by(STEP_US);
-        }
-        for _ in 0..30 {
-            let held = lively.pitch_by(STEP_US);
-            assert!((held - -0.039).abs() < 1e-3, "{held}");
-        }
-    }
-
     /// The one sleep rule over the bus: the head bows by `thought/state`'s
-    /// `asleep` and lifts when it says awake, with no `mood/state` at all; the
-    /// rule gone quiet lifts nothing.
+    /// `asleep` and lifts when it says awake; the rule
+    /// gone quiet lifts nothing.
     #[test]
     fn the_head_follows_the_sleep_rule_on_the_bus() {
         let mut lamp = SleepingService::new();
         lamp.sleep();
         lamp.state = Voice::Resting;
-        assert!(lamp.mood.is_none(), "Mood says nothing here");
         lamp.rule = false;
         for _ in 0..50 {
             assert!(has(&lamp.step(), "asleep"), "the rule quiet for 10 s");
@@ -650,11 +616,6 @@ mod sleep_name {
         turn: Publisher,
         /// With `serve --head-touch`: the head's requests and `voice/privacy`.
         head: Option<(Publisher, Publisher)>,
-        /// With the lamp's one breath read (#1670): Mood's state, said each
-        /// step at this phase and this energy.
-        mood_says: Publisher,
-        /// The breath's phase and Mood's energy, once it speaks.
-        mood: Option<(f32, f32)>,
         /// The one sleep rule (`thought/state`): whether it speaks, and what
         /// it says.
         rule_says: Publisher,
@@ -681,26 +642,6 @@ mod sleep_name {
 
         /// As [`Self::with`], and with `serve --head-touch` when `head`.
         fn with_head(change: fn(runtime::Service) -> runtime::Service, head: bool) -> Self {
-            Self::build(change, head, None)
-        }
-
-        /// A service that reads the lamp's one breath, and Mood saying it at
-        /// `phase` each step (#1670).
-        fn with_mood(phase: f32) -> Self {
-            Self::with_mood_energy(phase, 0.3)
-        }
-
-        /// As [`Self::with_mood`], with Mood's energy at `energy`, which
-        /// sets both the breath's pace and the moves' liveliness.
-        fn with_mood_energy(phase: f32, energy: f32) -> Self {
-            Self::build(|service| service, false, Some((phase, energy)))
-        }
-
-        fn build(
-            change: fn(runtime::Service) -> runtime::Service,
-            head: bool,
-            mood: Option<(f32, f32)>,
-        ) -> Self {
             let root = Root::new();
             // On the fixture's own clocks, whose wall moves only with each
             // step (#1386).
@@ -712,7 +653,7 @@ mod sleep_name {
             catalogue.check().unwrap();
             let mut service = runtime::Service::new(&bus, catalogue, true, "test")
                 .unwrap()
-                .with_mood_breath(&bus);
+                .with_thought(&bus);
             if head {
                 service = service.with_head_touch(&bus).unwrap();
             }
@@ -765,14 +706,6 @@ mod sleep_name {
                         .unwrap(),
                     )
                 }),
-                mood_says: bus
-                    .publisher_declared(
-                        pai_msgs::MoodState::TOPIC,
-                        &pai_msgs::MoodState::declaration(),
-                        "mood",
-                    )
-                    .unwrap(),
-                mood,
                 rule_says: bus
                     .publisher_declared(
                         pai_msgs::ThoughtState::TOPIC,
@@ -917,41 +850,11 @@ mod sleep_name {
                 };
                 self.rule_says.publish_json(self.now_us, &state).unwrap();
             }
-            if let Some((phase, energy)) = self.mood {
-                let state = pai_msgs::MoodState {
-                    stamp: ClockStamp {
-                        clock_id: "test".into(),
-                        at_us: self.now_us,
-                        sequence: self.now_us,
-                    },
-                    session_id: "mood-session".into(),
-                    awake: if self.asleep { 0.1 } else { 0.7 },
-                    energy,
-                    warmth: 0.6,
-                    asleep: self.asleep,
-                    attention: None,
-                    familiarity: pai_msgs::Familiarity::Unknown,
-                    familiar: None,
-                    felt: None,
-                    breath: Some(pai_msgs::MoodBreath {
-                        phase,
-                        pace: pai_msgs::mood_pace(0.7, energy, self.asleep),
-                    }),
-                };
-                self.mood_says.publish_json(987_654_321, &state).unwrap();
-            }
             let now_us = self.now_us;
             let output = self.service.step(|| now_us, wall);
             assert_eq!(self.service.counts.refused, 0);
             assert_eq!(self.service.counts.input_errors, 0);
             output
-        }
-
-        /// The head's pitch at a step that admits a new Mood state.
-        fn pitch_by(&mut self, step_us: u64) -> f64 {
-            self.step_by(step_us)
-                .body
-                .map_or(0.0, |body| body.offsets.head_pitch)
         }
 
         /// The rule says it sleeps, and the head bows over its 4 s.
@@ -1203,10 +1106,7 @@ mod sleep_name {
         let lines = fs::read_to_string(&journal).unwrap();
         assert!(status.success(), "journal fixture failed: {lines}");
         assert_eq!(
-            lines
-                .lines()
-                .filter(|line| !line.contains("Mood's liveliness"))
-                .collect::<Vec<_>>(),
+            lines.lines().collect::<Vec<_>>(),
             ["pai-expression: ignored sleeping name (1): no validated person speech within +/-2 s"]
         );
     }
@@ -1503,92 +1403,6 @@ fn a_closed_switch_reads_from_the_last_privacy_lease_said() {
     assert!(runtime::privacy_muted_in(latest()));
 }
 
-/// #1670: the service takes the lamp's one breath and its liveliness from
-/// Mood's state only: fresh, valid and from `mood`; else neither.
-#[test]
-fn mood_in_reads_only_a_fresh_valid_state_from_mood() {
-    use pai_msgs::{Familiarity, MOOD_STATE_TTL_US, MoodBreath, MoodState};
-    let root = Root::new();
-    let bus = Bus::new(&root.0).unwrap();
-    let latest = || bus.latest(MoodState::TOPIC).unwrap();
-    assert_eq!(runtime::mood_in(latest().as_ref(), 5_000_000), (None, None));
-    let state = |energy: f32, sequence: u64| MoodState {
-        stamp: ClockStamp {
-            clock_id: "boot".into(),
-            at_us: 5_000_000,
-            sequence,
-        },
-        session_id: "s".into(),
-        awake: 0.85,
-        energy,
-        warmth: 0.6,
-        asleep: false,
-        attention: None,
-        familiarity: Familiarity::Unknown,
-        familiar: None,
-        felt: None,
-        breath: Some(MoodBreath {
-            phase: 0.5,
-            pace: pai_msgs::mood_pace(0.85, energy, false),
-        }),
-    };
-    let mut mood = bus
-        .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
-        .unwrap();
-    mood.publish_json(1, &state(0.70, 1)).unwrap();
-    // At its stamp: its phase, and the most lively.
-    assert_eq!(
-        runtime::mood_in(latest().as_ref(), 5_000_000),
-        (Some(0.5), Some(0.5))
-    );
-    // Before its stamp or past its 2.5 s: nothing.
-    assert_eq!(runtime::mood_in(latest().as_ref(), 4_999_999), (None, None));
-    assert_eq!(
-        runtime::mood_in(latest().as_ref(), 5_000_000 + MOOD_STATE_TTL_US),
-        (None, None)
-    );
-    // Calm: the catalogue's own style.
-    mood.publish_json(2, &state(0.30, 2)).unwrap();
-    assert_eq!(
-        runtime::mood_in(latest().as_ref(), 5_000_000),
-        (Some(0.5), Some(0.0))
-    );
-    // From anyone but Mood: nothing.
-    bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "replay")
-        .unwrap()
-        .publish_json(3, &state(0.70, 3))
-        .unwrap();
-    assert_eq!(runtime::mood_in(latest().as_ref(), 5_000_000), (None, None));
-}
-
-/// The journal says the liveliness the idle layer takes from Mood, first and
-/// on a change, and nothing with no fresh state: Mood off writes nothing new
-/// (the first builder on #1722, 03:54).
-#[test]
-fn the_liveliness_taken_is_said_and_nothing_with_mood_off() {
-    let mut said = pai_msgs::MoodTaken::default();
-    for at in [0, 60_000_000, 600_000_000] {
-        assert_eq!(runtime::liveliness_line(&mut said, None, at), None);
-    }
-    assert_eq!(
-        runtime::liveliness_line(&mut said, Some(-0.31), 1).as_deref(),
-        Some("pai-expression: Mood's liveliness -0.31")
-    );
-    assert_eq!(
-        runtime::liveliness_line(&mut said, Some(-0.3), 120_000_000),
-        None
-    );
-    assert!(runtime::liveliness_line(&mut said, Some(0.5), 120_000_000).is_some());
-    // A change 59 s after the last line waits for the minute.
-    assert_eq!(
-        runtime::liveliness_line(&mut said, Some(-0.3), 179_000_000),
-        None
-    );
-    // Mood gone, then back at the same liveliness: said again after a minute.
-    assert_eq!(runtime::liveliness_line(&mut said, None, 200_000_000), None);
-    assert!(runtime::liveliness_line(&mut said, Some(0.5), 200_000_001).is_some());
-}
-
 /// The feeling in the ring, through the service and its bus (`glow.rs`).
 mod feeling_light {
     use super::*;
@@ -1641,7 +1455,7 @@ mod feeling_light {
                 .unwrap()
                 .with_local_time(offset)
                 .with_gate(&bus)
-                .with_mood_breath(&bus)
+                .with_thought(&bus)
                 .with_feeling_light(&bus);
             let publisher = |topic: &str, declared, source: &str| {
                 bus.publisher_declared(topic, &declared, source).unwrap()
