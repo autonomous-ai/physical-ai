@@ -5108,6 +5108,11 @@ if the lamp made it: when every joint it asks 20 counts or more of went less
 than half as far as asked, the move ends `failed`, `why` `servo`, and the
 journal names the joint (`travel.rs`). So a `look_up` on a head already at the
 highest it lifts is `failed`, and a `nod` there, which still goes down, is `did`.
+When the body's own bounds held it, so that no such joint's written goal went
+half as far as asked either (the head's upward floor or window, the reach),
+the `why` is `reach`, not `servo`, and the journal adds the goal the bounds
+held it to (Peter-actor on #12464, c7994411350). A goal written and not
+followed stays `servo`.
 What Body itself cuts from a turn, at the base's own reach, is not counted as
 asked.
 Expiry drops a waiting move or eases a playing one out. Hand, pause,
