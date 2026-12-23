@@ -9601,6 +9601,7 @@ impl Engine {
                 look_of,
                 news,
                 moment,
+                typed,
                 ..
             } => {
                 // A written line is a person's for a cut make (#10680).
@@ -9843,6 +9844,20 @@ impl Engine {
                     if quoted && shared.services.agent_route() {
                         return agent_reply::say_quote(&shared, request, &text).await;
                     }
+                    // A line typed on the lamp itself (`crate::typed_line`): its words are what
+                    // the person said, whole, so they go on `voice/heard` with this request, as
+                    // a spoken line's final words do.
+                    if typed
+                        && !shared
+                            .emit(ProviderOutput::Transcript {
+                                request: None,
+                                text: text.clone(),
+                                finished: true,
+                            })
+                            .await
+                    {
+                        return;
+                    }
                     let text = match told {
                         Some((ask, hits)) => {
                             look_told_text(&shared, request, &ask, hits, text).await
@@ -9859,6 +9874,7 @@ impl Engine {
                             quoted,
                             news,
                             moment,
+                            typed,
                         },
                         None,
                         picture,
@@ -17291,6 +17307,9 @@ enum Asker {
         quoted: bool,
         news: bool,
         moment: bool,
+        /// A person's line typed on the lamp itself (`crate::typed_line`), not the lamp's:
+        /// told to the mind as called for `typed`, and never one of the walk's fixed lines.
+        typed: bool,
     },
     /// A due reminder, said as the Live route says it: a note to say it, and
     /// no tool runs (`provider_worker::reminder_note`); `timer` for a timer
@@ -21801,6 +21820,7 @@ async fn answer(
             looking: false,
             search: false,
             quoted: false,
+            typed: false,
             ..
         }
     );
@@ -28195,6 +28215,7 @@ mod requested_audio_tests {
                     quoted: false,
                     news: false,
                     look_of: None,
+                    typed: false,
                 });
             } else {
                 engine.submit(ProviderInput::Start {
@@ -28399,6 +28420,7 @@ mod requested_audio_tests {
                     quoted: false,
                     news: false,
                     look_of: None,
+                    typed: false,
                 });
             } else {
                 engine.submit(ProviderInput::Start {

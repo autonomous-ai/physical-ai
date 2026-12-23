@@ -392,6 +392,7 @@ async fn after_the_lamps_own_turn(own: OwnTurn) -> bool {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         })
         .unwrap();
     assert!(matches!(
@@ -493,6 +494,7 @@ async fn after_queued_news(cancelled: bool) -> bool {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         })
         .unwrap();
     assert!(matches!(
@@ -2133,6 +2135,7 @@ async fn an_agent_task_news_note_reaches_the_service_untagged() {
             look_of: None,
             news: true,
             moment: false,
+            typed: false,
         })
         .unwrap();
     assert!(matches!(

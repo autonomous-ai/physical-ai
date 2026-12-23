@@ -146,6 +146,7 @@ impl PauseIn {
             {
                 self.taken_at_us = verdict.at_us;
                 asked.pause = true;
+                crate::typed_line::settled(&verdict.line);
             }
         }
         for _ in 0..8 {
@@ -157,6 +158,7 @@ impl PauseIn {
                 && stop.id != self.stopped
                 && stop.fresh(now_us)
             {
+                crate::typed_line::settled(&stop.id);
                 self.stopped = stop.id;
                 asked.stop = true;
             }
