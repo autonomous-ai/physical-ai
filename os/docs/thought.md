@@ -122,15 +122,30 @@ followed: `What people did just after your acts, in the last 10 minutes:`, then
 slows the lamp on them, which `pai-choice` did by rule (the PM's 13:35 on #12464). They start no
 step.
 
+**When nothing came** since the last whole step (no event, line or frame), the moment says so
+plainly: `Nothing new since your last step (4 s ago).`, so a quiet room reads as quiet. **The notes it
+wrote** in the last ten minutes are told too, each with its age: `Notes you wrote in the last 10
+minutes:`, then `  - 2 min ago: "he likes green tea"` (the `note` actions of its own published
+steps, `NOTES_KEEPS`, at most `NOTES_MOST` = 12), so it doesn't write the same note again (the
+PM's 13:46 on #12464: 98% of steps acted and 97 notes were written in 10 minutes in an empty
+room). A forget lets the notes go with its own lines; a wake keeps them.
+
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
 
 At most 12 of each are told; older ones are counted. After a step that did something (one action
 or more) the moment stays in the history as one line, without the picture, with the model's
-record. **A step that ends in rest leaves only a count** (the PM's 08:01, #12464 c7974271836):
-no exchange, and the next kept line begins "(N quiet steps since)". So the history grows with
-what happens, not with the clock: 300 quiet steps leave nothing but that count, and ask no
-summary.
+record. **A step that ends in rest is kept too, a run of plain ones folded into one exchange**
+(`Conversation::keep_rest`): the newest rest's line, marked `(N quiet moments like this)`, and its
+own record (`actions: none`). A plain rest is one whose moment held nothing new (no event, line
+heard or frame). A rest whose moment held something keeps its own exchange, so a muttered line or
+a buzz stays in view and the quiet after it starts a new run (tests-9674, #12641 c7983976973). An
+act ends the run and keeps its own exchange. The model copies the
+answers it sees, so rest has to be among them: kept as a count alone ("(N quiet steps since)", the
+PM's 08:01), every answer in view was an action, and on the desk in the lamp's exact moment shape
+the stream rested 4% of the time against 99% with the rests kept (tests-9674, #12464
+c7983432178). A long quiet still stays one exchange: 300 quiet steps around an arrival are three
+exchanges, under 2,000 characters, and ask no summary.
 
 **Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
 the next step starts as soon as the last one ends, about one a second, each carrying everything
