@@ -1842,9 +1842,13 @@ def scene_first_pause(messages, report, args, requests):
         return
     at = waits[0].at_us
     states = on(messages, "voice/state")
-    report.check(state_before(states, at) == "speaking", "speaking-at-the-wait",
-                 "the voice was speaking at the wait" if state_before(states, at) == "speaking"
-                 else "the voice wasn't speaking at the wait, so the scene shows nothing")
+    before = [m for m in states if m.at_us <= at]
+    then = before[-1] if before else None
+    report.check(state_before(states, at) == "speaking", "speaking-at-the-wait", "the voice was speaking at the wait"
+                 if state_before(states, at) == "speaking" else f"the voice was {then.payload.get('state') if then else 'never said'}"
+                 + (f" since n={then.n}, {(at - then.at_us) / 1000:.0f} ms before the wait" if then else "")
+                 + "; the last speaking began " + next((f"{(at - m.at_us) / 1000:.0f} ms before" for m in reversed(before)
+                                                         if m.payload.get("state") == "speaking"), "never") + ", so the scene shows nothing")
     pauses = [m for m in on(messages, "call/verdict") if m.payload.get("kind") == "pause" and abs(m.at_us - at) <= 2_000_000]
     report.check(bool(pauses), "verdict-pause", f"`call/verdict` kind pause at {ns(pauses)}" if pauses
                  else "no `call/verdict` kind pause within 2 s of the wait")
@@ -1931,8 +1935,10 @@ def scene_first_stop_word(messages, report, args, requests):
         report.check(False, "second-stop", f"{len(stops)} heard \"stop\" alone; the scene says two")
         return
     decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and stops[0].at_us <= m.at_us]
-    report.check(not decided, "stops-not-answered", "neither stop was handed to the talker as a line" if not decided
-                 else f"a stop was answered as a line: `mind/decision` at {ns(decided)}")
+    spoke = [m for m in decided if m.payload.get("said")]
+    report.check(not spoke, "stops-not-answered", (f"neither stop was answered: {len(decided)} decision(s), each `said: false`"
+                 if decided else "neither stop was handed to the talker") if not spoke
+                 else f"a stop was answered: `mind/decision` with `said: true` at {ns(spoke)}")
 
 
 SAID_BLOCK = "what you said in the last 10 minutes"   # #12595's block in the moment

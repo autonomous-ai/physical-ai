@@ -777,7 +777,7 @@ def first_minute_test():
     expect("first-stop: stopped in 0.6 s passes", stop().run("first-stop"), 0, "PASS stopped-within-1s")
     expect("first-stop: stopped, but with no stop verdict, fails", stop(verdict=False).run("first-stop"), 1, "FAIL verdict-stop")
 
-    def stop_word(answered=False, okay=False):
+    def stop_word(answered=False, okay=False, quiet_decision=False):
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
         r.add(16.0, "voice/state", {"state": "speaking"})
@@ -788,6 +788,10 @@ def first_minute_test():
         r.add(27.0, "voice/heard", {"text": "stop", "finished": True})
         if answered:
             r.add(28.0, "mind/decision", {"id": "d2", "cause": "line", "cause_id": "l2", "acts": [], "said": True, "quiet": None})
+        if quiet_decision:
+            # As `pai-mind` does on #12593: the second stop handed over, decided quiet (`said: false`, `quiet: stopped`).
+            r.add(27.3, "mind/decision", {"id": "d2", "cause": "line", "cause_id": "l2", "acts": [], "said": False,
+                                          "quiet": "stopped"})
         if okay:
             r.add(22.6, "voice/state", {"state": "speaking"}).add(23.4, "voice/state", {"state": "resting"})
         r.world(45.0)
@@ -883,6 +887,7 @@ def first_minute_test():
 
     expect("first-stop-word: quiet in 400 ms, neither stop answered, passes", stop_word(), 0, "PASS stops-not-answered")
     expect("first-stop-word: the second stop answered as a line fails", stop_word(answered=True), 1, "FAIL stops-not-answered")
+    expect("first-stop-word: the second stop decided quiet passes", stop_word(quiet_decision=True), 0, "PASS stops-not-answered")
     expect("first-stop-word: a fixed okay after the stop fails", stop_word(okay=True), 1, "FAIL stays-stopped")
     expect("first-stop: stopped in 2 s fails", stop(stopped_s=22.0).run("first-stop"), 1, "FAIL stopped-within-1s")
     expect("first-stop: speaking again fails", stop(again_s=24.0).run("first-stop"), 1, "FAIL stays-stopped")
