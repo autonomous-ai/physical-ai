@@ -93,7 +93,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     assert_eq!(example.answers.mood, "excited");
     assert_eq!(
         example.answers.notes,
-        "he seems happy; ask more about this photo"
+        "(what is new here, what you still want to know, how he seems)"
     );
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
     // Several at once, and no `note` action: what it means to bring up is in its running notes.
@@ -2547,6 +2547,40 @@ fn every_move_the_opening_names_is_a_move() {
         .filter(|name| !name.is_empty())
         .collect();
     assert_eq!(moves.len(), 22, "{moves:?}");
+    // The examples' notes say what a note is for and never give a sample: the model copied one,
+    // a puppy nobody had mentioned, into its own notes (tests-9674 on #12464, c8001226461).
+    let notes: Vec<&str> = opening
+        .lines()
+        .filter_map(|line| line.strip_prefix("my notes: "))
+        .collect();
+    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert!(
+        notes[1..].iter().all(|note| note.starts_with('(')),
+        "{notes:?}"
+    );
+    // `look` turns to the face in view whatever it aims at, so the opening never teaches "look
+    // at" a thing: it names the side instead (Reviewer 4 on #12773).
+    assert!(!opening.contains("look at the") && !opening.contains("looked at the"));
+    // A move is its name and nothing after it: with words after, it plays nothing. The one place
+    // that shows such a line says never to write it (Reviewer 1 on #12773).
+    for with_words in [
+        "look left at",
+        "looked left at",
+        "look up at",
+        "looked up at",
+    ] {
+        let shown = opening.matches(with_words).count();
+        let warned = opening.matches("never \"look left at the plant\"").count();
+        assert_eq!(
+            shown,
+            if with_words == "look left at" {
+                warned
+            } else {
+                0
+            },
+            "{with_words}"
+        );
+    }
     for name in moves {
         let record = record::parse(&format!("actions:\n- body: {name}\n")).unwrap();
         assert_eq!((record.actions.len(), record.dropped), (1, 0), "{name}");
