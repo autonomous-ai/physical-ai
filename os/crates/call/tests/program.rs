@@ -3,7 +3,9 @@
 //! `thought/listening` from `pai-thought`'s own unit, which no test is.
 #![cfg(not(target_os = "linux"))]
 use pai_bus::{Bus, Subscriber, monotonic_us};
-use pai_msgs::{CallVerdict, CalledWhy, HearingTurn, ThoughtListening};
+use pai_msgs::{
+    CallKind, CallVerdict, CalledWhy, HearingTurn, StopHeard, ThoughtListening, VoiceState,
+};
 use serde_json::json;
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
@@ -84,4 +86,64 @@ fn the_program_calls_a_line_the_stream_says_is_for_the_lamp_and_no_other() {
     assert!(took < Duration::from_millis(150), "{took:?}");
     let (other, _) = said(false);
     assert!(!other.called.open, "{other:?}");
+}
+
+/// A stop and a pause the model hears while the lamp speaks, before any line
+/// has begun: said within 100 ms, as their kind.
+#[test]
+fn the_program_says_a_stop_and_a_pause_as_soon_as_they_are_heard() {
+    let root = std::path::PathBuf::from(format!("/tmp/pcall-{}-stop", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = Bus::new(&root).unwrap();
+    let mut verdicts = bus.subscribe(CallVerdict::TOPIC, "test").unwrap();
+    let mut voice = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+        .unwrap();
+    let mut stops = bus
+        .publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop")
+        .unwrap();
+    let _running = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-call"))
+            .args(["--bus-root", root.to_str().unwrap()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let up_by = Instant::now() + Duration::from_secs(10);
+    while bus.subscribers(ThoughtListening::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < up_by, "pai-call never listened");
+        sleep(Duration::from_millis(10));
+    }
+    let mut state = |state: &str| {
+        voice
+            .publish_json(monotonic_us(), &json!({"state": state}))
+            .unwrap();
+        sleep(Duration::from_millis(100));
+    };
+    // A hearing that doesn't say its word is a stop.
+    for (heard, kind) in [
+        (
+            json!({"score": 0.97, "ago_ms": 0, "word": "pause"}),
+            CallKind::Pause,
+        ),
+        (
+            json!({"score": 0.97, "ago_ms": 0, "word": "stop"}),
+            CallKind::Stop,
+        ),
+        (json!({"score": 0.97, "ago_ms": 0}), CallKind::Stop),
+    ] {
+        state("listening");
+        state("speaking");
+        let asked = Instant::now();
+        stops.publish_json(monotonic_us(), &heard).unwrap();
+        let verdict = verdict(&mut verdicts, Duration::from_secs(5)).expect("a verdict");
+        let took = asked.elapsed();
+        println!("{kind:?} said {took:?} after it was heard");
+        assert_eq!(verdict.kind, Some(kind));
+        assert!(!verdict.called.open, "{verdict:?}");
+        assert!(took < Duration::from_millis(100), "{took:?}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
 }

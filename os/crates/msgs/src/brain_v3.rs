@@ -420,7 +420,7 @@ pub struct HeardSound {
 }
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
-/// said to it or not. Written by `pai-voice`; read by `pai-thought` (its
+/// said to it or not. Written by `pai-voice`; read by `pai-thought` and `pai-call` (its
 /// words), `pai-attention`, `pai-world`, `pai-learn` and `pai-memory` (never
 /// them). `who` is null unless the eyes saw that person saying the line:
 /// never just the one face in view. It never leaves the lamp

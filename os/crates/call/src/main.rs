@@ -8,8 +8,8 @@
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_call::{Call, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
-    Actor, CallVerdict, Diagnostic, HearingTurn, Level, NameHeard, RobotOutcome, ThoughtListening,
-    TouchEvent, TouchGesture, TouchSource, VoiceState,
+    Actor, CallKind, CallVerdict, Diagnostic, HearingLine, HearingTurn, Level, NameHeard,
+    RobotOutcome, StopHeard, ThoughtListening, TouchEvent, TouchGesture, TouchSource, VoiceState,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -75,6 +75,14 @@ fn a_tap(touch: &TouchEvent) -> bool {
         && matches!(touch.source, TouchSource::Head | TouchSource::Primary)
 }
 
+/// Which word the stop model heard, read beside the checked [`StopHeard`]:
+/// a hearing that doesn't say is a stop.
+#[derive(serde::Deserialize)]
+struct Word {
+    #[serde(default)]
+    word: Option<CallKind>,
+}
+
 /// What the stream took each line for, taken from `pai-thought` alone, as the kernel names it
 /// (Linux, every lamp): it decides that a line is answered.
 #[cfg(target_os = "linux")]
@@ -103,6 +111,8 @@ fn run(root: PathBuf) -> std::io::Result<()> {
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
+    let mut stops = bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)?;
+    let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     let mut thought = listening(&bus)?;
     let mut out =
         bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), PUBLISHER)?;
@@ -142,6 +152,24 @@ fn run(root: PathBuf) -> std::io::Result<()> {
                 Ok(heard) if heard.check().is_ok() => {
                     let ago_us = u64::from(heard.ago_ms) * 1_000;
                     call.heard(heard.score, monotonic_us().saturating_sub(ago_us));
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut stops, &mut counts, |message| {
+            match (message.parse::<StopHeard>(), message.parse::<Word>()) {
+                (Ok(heard), Ok(word)) if heard.check().is_ok() => {
+                    call.stop_heard(word.word.unwrap_or(CallKind::Stop), monotonic_us());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut lines, &mut counts, |message| {
+            match message.parse::<HearingLine>() {
+                Ok(line) if line.check().is_ok() => {
+                    call.words(&line, monotonic_us());
                     true
                 }
                 _ => false,
@@ -197,9 +225,10 @@ fn run(root: PathBuf) -> std::io::Result<()> {
             } else {
                 counts.not_called += 1;
             }
-            let judged = match verdict.called.why {
-                Some(why) => format!("called by {why:?}"),
-                None => "not called".to_owned(),
+            let judged = match (verdict.kind, verdict.called.why) {
+                (Some(kind @ (CallKind::Stop | CallKind::Pause)), _) => format!("asked: {kind:?}"),
+                (_, Some(why)) => format!("called by {why:?}"),
+                (_, None) => "not called".to_owned(),
             };
             let best = verdict
                 .score

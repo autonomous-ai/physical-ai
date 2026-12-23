@@ -9,6 +9,7 @@ publish.workspace = true
 pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
+serde.workspace = true
 signal-hook = "0.4"
 
 [dev-dependencies]

@@ -35,10 +35,12 @@ the detector missed: the bridge.
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks: a line begun over its words goes on with them, and a tap while it speaks stops it |
 | `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
+| `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a stop). Its bar is the model's owner's. Nothing says it until `pai-stop` lands |
+| `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
 | `thought/listening` | whether the brain took a line as said to the lamp (`for_me`). From `pai-thought` alone, no words |
 
 It says `call/verdict` once for each line: `{line, called: {open, why},
-score, waited_ms, at_us}`.
+score, waited_ms, at_us, kind}`, and one more for a stop or a pause in it.
 
 ## The rules
 
@@ -56,7 +58,9 @@ A line is called, in this order:
    "in Hanoi"). A stop ends that carry.
 3. **`name`**: `pai-name` heard the name at 0.9 or more, begun no earlier
    than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
-   Lamp." was heard 1.93 s in on 26 Nov).
+   Lamp." was heard 1.93 s in on 26 Nov). Or the line's words open with
+   "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
+   the detector missed it. The verdict's `kind` is `start`.
 
 4. **`for_me`**, any other line: the brain says so (`thought/listening`,
    `for_me`): a step's `listening` answer started with `for me:`, and its
@@ -76,8 +80,34 @@ The numbers of the first three are the voice's own. A turn a paired computer ope
 lamp opened itself, have no topic `pai-call` reads yet, so the voice calls
 those lines itself.
 
-The voice's check for "Hey Lamp" in the transcribed words stays in the
-voice, because it needs the words that this verdict comes before.
+The voice keeps its own check for "Hey Lamp" in the transcribed words, and
+its own stop by words, until this one is shown on a lamp.
+
+## Stop and pause
+
+The product owner's design (the PM on #12464, 23 Dec 09:34): each is heard
+by a model, with the words as backup, and `pai-call` decides.
+
+- **Only while the lamp speaks**, and a stop also while it is paused. At any
+  other time "stop" and "wait" are ordinary words.
+- **By the model** (`stop/heard`): said at once, even before the voice is
+  sure someone speaks. Its verdict then has an id of its own,
+  `heard-<time>`, and the line it opened is not called.
+- **By the words** (`src/asked.rs`): only when the whole line asks nothing
+  else. "Lamp, stop." and "that is enough" stop; "wait" and "hold on a
+  second" pause; "stop the timer" and "wait, is that it" are requests.
+  Words come after the line, so they don't stop what the lamp began to say
+  since.
+- **The verdict** has the `kind`, and `open: false`: it is acted on, never
+  answered. `pai-gate` says a stop on `gate/stop`; the pause is the talker's.
+- **The newest verdict on a line stands.** A line over the lamp's words is
+  called by the window as it begins, then stopped. If its words then ask
+  more ("stop, what time is it?"), or the model was wrong, one more verdict
+  calls it.
+- A line begun within 20 s of a pause goes on with the conversation.
+
+**The lamp's own voice** can set the model off when a story has "stop" or
+"wait" in it. Nothing here tells that apart: it is for `pai-stop` to measure.
 
 ## How fast
 
@@ -90,6 +120,9 @@ From the line's start to its verdict:
   name ends, plus at most 10 ms.
 - **`for_me`**: as soon as the stream's answer is read, plus at most 10 ms. How
   long that takes is the stream's: its next step may be 5 s away.
+- **A stop or a pause**: as soon as `stop/heard` is read, plus at most 10 ms: 11
+  to 24 ms from the hearing to the verdict on a Mac. By the words, as
+  soon as the final `hearing/line` is.
 - **Not called**: 8 s after its end. Nothing waits on it but a step's talk
   that answers the line, which goes only on a yes. **If the voice is ever to
   hold a line until its verdict, it can wait only on the first three:** the
@@ -103,10 +136,10 @@ heard and the false calls over a day.
 ## The code
 
 - **`src/lib.rs`**: the decider, with no bus in it. `Call` takes `turn()`,
-  `heard()`, `tapped()`, `said()` and `thought()`, and `take(now_us)` gives the verdicts
-  due, each line's once, in the order the lines began. `voice()` is told what
+  `heard()`, `stop_heard()`, `words()`, `tapped()`, `said()` and `thought()`, and `take(now_us)` gives the verdicts
+  due, in the order the lines began. `src/asked.rs` reads the words. `voice()` is told what
   the voice does. It keeps at most 32 lines, 16 hearings and 8 taps.
-- **`src/main.rs`**: the program. It reads the six topics, feeds the
+- **`src/main.rs`**: the program. It reads the eight topics, feeds the
   decider, says each verdict and logs it, and says how it is on
   `diagnostics` once a second (with `called`, `not_called` and `waiting`).
   It stops on SIGTERM or SIGINT and says so.

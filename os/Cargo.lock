@@ -3046,6 +3046,7 @@ dependencies = [
  "pai-bus",
  "pai-env",
  "pai-msgs",
+ "serde",
  "serde_json",
  "signal-hook",
 ]
