@@ -171,8 +171,9 @@ pub trait Senses: Send + Sync + 'static {
     /// What memory recalls for these words, one line each for the model; empty when memory is
     /// away or refuses.
     fn recall(&self, line: &str, words: &str) -> Vec<String>;
-    /// TEST ONLY (`PAI_TEST_WHO`, [`bus_door::talk_note`]): the named speaker's habits note at a
-    /// talk's open, as the voice tells it; empty by default and without the test's speaker.
+    /// TEST ONLY (`PAI_TEST_WHO`, [`bus_door::talk_note`]): the named speaker's note, opened at a
+    /// talk's first line and kept for each line of it, as the voice tells it; empty by default and
+    /// without the test's speaker.
     fn talk_note(&self) -> String {
         String::new()
     }
@@ -523,7 +524,7 @@ impl Mind {
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
-        // TEST ONLY: the test's speaker's habits at a talk's open; empty otherwise.
+        // TEST ONLY: the test's speaker's note, on every line of their talk; empty otherwise.
         system.push_str(&habits);
         // The person cut in on the last words: this line is answered knowing it, once.
         if let Some(cut) = self.actors.cut(&self.spoken.recent()) {
@@ -1083,11 +1084,13 @@ impl Mind {
         told
     }
 
-    /// TEST ONLY: [`Senses::talk_note`] within [`RECALL_WITHIN`]; empty when late.
+    /// TEST ONLY: [`Senses::talk_note`] a little past its open's own wait
+    /// ([`bus_door::TEST_NOTE_WITHIN`]), so its own late is the one told; empty when late.
     async fn talk_note(&self) -> String {
         let senses = self.senses.clone();
         let asked = tokio::task::spawn_blocking(move || senses.talk_note());
-        match tokio::time::timeout(RECALL_WITHIN, asked).await {
+        let within = bus_door::TEST_NOTE_WITHIN + Duration::from_millis(250);
+        match tokio::time::timeout(within, asked).await {
             Ok(Ok(told)) => told,
             _ => String::new(),
         }

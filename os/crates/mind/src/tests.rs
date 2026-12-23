@@ -5146,23 +5146,23 @@ fn a_test_speaker_recall_is_told_as_the_voice_told_lines_with_their_day() {
     assert_eq!(
         bus_door::told_lines(&reply, true, NOW, Some(&zone)),
         [
-            "Hey Lamp, my dentist visit is tomorrow (they said earlier on Monday 21 December; the day before was Sunday 20 December)",
-            "Noted. (you said earlier on Monday 21 December; the day before was Sunday 20 December)",
-            "Prefers tea. (noticed about them earlier on Monday 22 December 2025; the day before was Sunday 21 December 2025)",
+            "Hey Lamp, my dentist visit is tomorrow (they said earlier on Monday 21 December; the day before was Sunday 20 December; the day after was Tuesday 22 December)",
+            "Noted. (you said earlier on Monday 21 December; the day before was Sunday 20 December; the day after was Tuesday 22 December)",
+            "Prefers tea. (noticed about them earlier on Monday 22 December 2025; the day before was Sunday 21 December 2025; the day after was Tuesday 23 December 2025)",
             "kept: dentist on Wednesday",
         ]
     );
     assert_eq!(
         bus_door::told_lines(&reply, false, NOW, Some(&zone))[0],
-        "Hey Lamp, my dentist visit is tomorrow (someone here said earlier on Monday 21 December; the day before was Sunday 20 December)"
+        "Hey Lamp, my dentist visit is tomorrow (someone here said earlier on Monday 21 December; the day before was Sunday 20 December; the day after was Tuesday 22 December)"
     );
 }
 
 /// TEST ONLY: an exchange's `next` and `changed_by` are told right after it, each with its said
-/// day, unless the search gives it as its own entry; each day says the day before it, across a
-/// month's and a year's end.
+/// day, unless the search gives it as its own entry; each day says the day before and the day
+/// after it, across a month's and a year's end, a day after today told as today.
 #[test]
-fn a_test_speaker_recall_tells_next_and_changed_lines_with_the_day_before() {
+fn a_test_speaker_recall_tells_next_and_changed_lines_with_the_day_before_and_after() {
     // 2026-12-22, a Tuesday, at noon UTC.
     const NOW: u64 = 1_797_940_800_000;
     const DAY: u64 = 86_400_000;
@@ -5181,27 +5181,49 @@ fn a_test_speaker_recall_tells_next_and_changed_lines_with_the_day_before() {
     assert_eq!(
         bus_door::told_lines(&reply, true, NOW, Some(&zone)),
         [
-            "We go to the lake tomorrow (they said earlier on Tuesday 1 December; the day before was Monday 30 November)",
-            "And we take the kayak (they said earlier on Tuesday 1 December; the day before was Monday 30 November)",
-            "Scratch the lake, the river instead (they said earlier on Monday 21 December; the day before was Sunday 20 December)",
-            "My sister came over yesterday (they said earlier on Thursday 1 January; the day before was Wednesday 31 December 2025)",
-            "She left this morning (they said earlier on Tuesday 22 December; the day before was Monday 21 December)",
+            "We go to the lake tomorrow (they said earlier on Tuesday 1 December; the day before was Monday 30 November; the day after was Wednesday 2 December)",
+            "And we take the kayak (they said earlier on Tuesday 1 December; the day before was Monday 30 November; the day after was Wednesday 2 December)",
+            "Scratch the lake, the river instead (they said earlier on Monday 21 December; the day before was Sunday 20 December; the day after was Tuesday 22 December)",
+            "My sister came over yesterday (they said earlier on Thursday 1 January; the day before was Wednesday 31 December 2025; the day after was Friday 2 January)",
+            "She left this morning (they said earlier on Tuesday 22 December; the day before was Monday 21 December; the day after was Tuesday 22 December)",
+        ]
+    );
+}
+
+/// TEST ONLY: a said day's day after crosses a month's and a year's end by date arithmetic.
+#[test]
+fn a_test_speaker_recall_tells_the_day_after_across_a_month_and_a_year_end() {
+    // 2026-12-22, a Tuesday, at noon UTC.
+    const NOW: u64 = 1_797_940_800_000;
+    const DAY: u64 = 86_400_000;
+    let line = |id: u64, at: u64, heard: &str| json!({"kind":"exchange","id":id,"at_unix_ms":at,"heard":heard,"said":""});
+    // Monday 30 November 2026, and Wednesday 31 December 2025.
+    let reply = json!({"entries": [
+        line(1, NOW - 22 * DAY, "The movers come tomorrow"),
+        line(2, NOW - 356 * DAY, "Fireworks at midnight"),
+    ]});
+    let zone = pai_local_time::LocalTime::Offset(0);
+    assert_eq!(
+        bus_door::told_lines(&reply, true, NOW, Some(&zone)),
+        [
+            "The movers come tomorrow (they said earlier on Monday 30 November; the day before was Sunday 29 November; the day after was Tuesday 1 December)",
+            "Fireworks at midnight (they said earlier on Wednesday 31 December 2025; the day before was Tuesday 30 December 2025; the day after was Thursday 1 January)",
         ]
     );
 }
 
 /// TEST ONLY: with a speaker set, a talk's first line opens their note on memory's socket and
-/// tells its habits as the voice does, and a line soon after asks nothing; without one, memory is
-/// never asked and nothing is told.
+/// tells its habits as the voice does, and a line soon after is told the same note without asking
+/// again; without one, memory is never asked and nothing is told.
 #[test]
 fn a_test_speaker_is_told_their_habits_at_a_talk_open_and_none_is_told_nothing() {
     use std::io::{BufRead, Write};
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("memory.sock");
     let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-    let last = std::sync::Mutex::new(None);
+    let last = std::sync::Mutex::new(bus_door::Talk::default());
     assert_eq!(bus_door::talk_note(&socket, None, &last), "");
-    assert!(last.lock().unwrap().is_none());
+    assert!(last.lock().unwrap().last.is_none());
     let who = "p-0123456789abcdef";
     let memory = std::thread::spawn(move || {
         let mut asks = Vec::new();
@@ -5226,7 +5248,7 @@ fn a_test_speaker_is_told_their_habits_at_a_talk_open_and_none_is_told_nothing()
     assert_eq!(told, bus_door::habits_note(Some(&snapshot)));
     assert!(told.starts_with("\n\nHabits seen over several days\n"));
     assert!(told.ends_with("\n- makes tea at seven\n"));
-    assert_eq!(bus_door::talk_note(&socket, Some(who), &last), "");
+    assert_eq!(bus_door::talk_note(&socket, Some(who), &last), told);
     let asks = memory.join().unwrap();
     assert_eq!(asks[0]["op"], "session_open");
     assert_eq!(asks[0]["person"], who);
@@ -5234,6 +5256,71 @@ fn a_test_speaker_is_told_their_habits_at_a_talk_open_and_none_is_told_nothing()
     assert_eq!(asks[1]["op"], "session_close");
     assert_eq!(asks[1]["session"], asks[0]["session"]);
     assert_eq!(bus_door::habits_note(None), "");
+}
+
+/// TEST ONLY: memory's socket answering every ask with a note holding one habit, `text`, until
+/// dropped; the asks it took, by op.
+fn a_test_memory(socket: &std::path::Path, text: &'static str) -> Arc<Mutex<Vec<String>>> {
+    use std::io::{BufRead, Write};
+    let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
+    let asks = Arc::new(Mutex::new(Vec::new()));
+    let took = asks.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { return };
+            let mut line = String::new();
+            std::io::BufReader::new(&stream)
+                .read_line(&mut line)
+                .unwrap();
+            let ask: serde_json::Value = serde_json::from_str(&line).unwrap();
+            let note = json!({"habits": [{"text": text}]});
+            let answer = json!({"ok": true, "snapshot": {"note": note.to_string()}});
+            took.lock()
+                .unwrap()
+                .push(ask["op"].as_str().unwrap().to_owned());
+            let _ = (&stream).write_all(format!("{answer}\n").as_bytes());
+        }
+    });
+    asks
+}
+
+/// TEST ONLY: a talk's later lines are each told the note its first line opened, asking memory
+/// once; a line past the idle, or another speaker's, opens a new talk and its note afresh; an open
+/// memory never answered is tried again on the talk's next line.
+#[test]
+fn a_test_speakers_note_is_kept_for_every_line_of_a_talk_and_a_new_talk_reopens_it() {
+    let opens = |asks: &Arc<Mutex<Vec<String>>>| {
+        asks.lock()
+            .unwrap()
+            .iter()
+            .filter(|op| *op == "session_open")
+            .count()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("memory.sock");
+    let talk = Mutex::new(bus_door::Talk::default());
+    let who = "p-0123456789abcdef";
+    // Memory away at the talk's first line: nothing told, and its next line asks again.
+    assert_eq!(bus_door::talk_note(&socket, Some(who), &talk), "");
+    let asks = a_test_memory(&socket, "makes tea at seven");
+    let note = bus_door::talk_note(&socket, Some(who), &talk);
+    assert!(note.ends_with("\n- makes tea at seven\n"), "{note}");
+    for _ in 0..3 {
+        assert_eq!(bus_door::talk_note(&socket, Some(who), &talk), note);
+    }
+    assert_eq!(opens(&asks), 1);
+    // The talk went idle: the next line opens a new talk and asks again.
+    talk.lock().unwrap().last = std::time::Instant::now().checked_sub(bus_door::TEST_TALK_IDLE);
+    assert_eq!(bus_door::talk_note(&socket, Some(who), &talk), note);
+    assert_eq!(opens(&asks), 2);
+    assert_eq!(bus_door::talk_note(&socket, Some(who), &talk), note);
+    assert_eq!(opens(&asks), 2);
+    // Another speaker's line opens their own talk.
+    assert_eq!(
+        bus_door::talk_note(&socket, Some("p-fedcba9876543210"), &talk),
+        note
+    );
+    assert_eq!(opens(&asks), 3);
 }
 
 /// TEST ONLY: at a talk's open the speaker's note is told beside its habits: its facts, about and
@@ -5270,7 +5357,7 @@ fn a_test_speakers_note_facts_about_and_summary_are_told_before_their_habits() {
         }
         asks
     });
-    let last = std::sync::Mutex::new(None);
+    let last = std::sync::Mutex::new(bus_door::Talk::default());
     let told = bus_door::talk_note(&socket, Some("p-0123456789abcdef"), &last);
     let known = bus_door::known_note(Some(&snapshot));
     assert_eq!(

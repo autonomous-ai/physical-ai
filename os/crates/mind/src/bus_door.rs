@@ -78,8 +78,8 @@ pub struct BusSenses {
     briefs: Mutex<(Option<Client>, Briefs)>,
     /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
     verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
-    /// TEST ONLY: when the last line came, for [`talk_note`].
-    talk_last: Mutex<Option<Instant>>,
+    /// TEST ONLY: the talk now, for [`talk_note`].
+    talk: Mutex<Talk>,
 }
 
 /// The voice's verdicts kept, newest last.
@@ -114,7 +114,7 @@ impl BusSenses {
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, std::collections::HashMap::new())),
             verdicts: Mutex::new((verdicts, VecDeque::new())),
-            talk_last: Mutex::new(None),
+            talk: Mutex::default(),
         }
     }
 
@@ -379,7 +379,8 @@ const HIT_CHARS: usize = 160;
 
 /// TEST ONLY: a search's entries as the voice tells a turn's told lines, with
 /// `PAI_MEMORY_HITS_TOLD=on` as the product unit sets (`remember.rs` `journal_told_traced`),
-/// in the search's rank: "{text} ({who} earlier on {day}; the day before was {day before})", the day the line was said
+/// in the search's rank: "{text} ({who} earlier on {day}; the day before was {day before}; the
+/// day after was {day after})", the day the line was said
 /// (`at_unix_ms`) in the lamp's `zone` ([`said_on`]). An exchange gives each side as its own line
 /// (the voice tells the one sharing more words: the mind tells both, as [`recalled_lines`]), the
 /// person's "they said" in their own search (`theirs`), "someone here said" in the room's, the
@@ -388,8 +389,9 @@ const HIT_CHARS: usize = 160;
 /// [`recalled_lines`] tells it. An exchange's `next` (`follow_ms`, the same person's next exchange)
 /// and `changed_by` (`changes`, its newest later change) are told right after it, alike, unless
 /// the search gives that exchange as its own entry or it was told already (by id). Each day
-/// also says the day before it, by date arithmetic, so a time said in the line ("yesterday")
-/// reads from the day it was said. Not copied: the voice's shared-word, private and secret
+/// also says the day before and the day after it, by date arithmetic (a day after today told as
+/// today, as [`said_on`] clamps it), so a time said in the line ("yesterday", "tomorrow") reads
+/// from the day it was said. Not copied: the voice's shared-word, private and secret
 /// checks, its marks, its order of a change before its line, and `PAI_TOLD_DATES`'s dates put
 /// in the text.
 pub fn told_lines(
@@ -409,9 +411,10 @@ pub fn told_lines(
         let day = local_day(at).min(today);
         (!text.is_empty()).then(|| {
             format!(
-                "{text} ({who} earlier on {}; the day before was {})",
+                "{text} ({who} earlier on {}; the day before was {}; the day after was {})",
                 said_on(today, day),
-                said_on(today, day - 1)
+                said_on(today, day - 1),
+                said_on(today, day + 1)
             )
         })
     };
@@ -505,9 +508,11 @@ pub const TEST_MEMORY_SOCKET: &str = "/run/pai-memory/memory.sock";
 /// TEST ONLY: a line this long after the last opens a new talk, as the voice's conversation goes
 /// idle (`pai-voice` `remember.rs`, `CONVERSATION_IDLE`).
 pub const TEST_TALK_IDLE: Duration = Duration::from_secs(45);
-/// TEST ONLY: the note's read, within the line's [`crate::RECALL_WITHIN`], as the voice's 300 ms
-/// (`remember::FIRST_READ`).
-const TEST_NOTE_WITHIN: Duration = Duration::from_millis(300);
+/// TEST ONLY: the note's read at a talk's open. Not the voice's 300 ms (`remember::FIRST_READ`):
+/// on the lamp 8 of 12 opens at 300 ms came back none (working opens took 0.09-0.32 s, late ones
+/// 0.32-0.40 s). Within the test speaker's recall wait ([`words_wait`]), which the line's first
+/// ask waits for alongside it, so it adds no wait of its own past the recall's.
+pub const TEST_NOTE_WITHIN: Duration = Duration::from_secs(2);
 /// TEST ONLY: a rich note's cap, as the product's voice opens a known person's
 /// (`remember::RICH_NOTE_BYTES`, `PAI_MEMORY_NOTE_RICH` on).
 const TEST_NOTE_BYTES: u64 = 16_384;
@@ -618,51 +623,86 @@ fn socket_exchange(socket: &std::path::Path, ask: &Value, within: Duration) -> O
     serde_json::from_str(&answer).ok()
 }
 
-/// TEST ONLY: at a talk's open (the first line, or the first [`TEST_TALK_IDLE`] after the last)
-/// with a speaker `who` set, their note opened on memory's `socket` and its habits told as the
-/// voice tells them ([`habits_note`]); the session is closed again at once. Without `who`,
-/// nothing is asked and nothing is told.
-pub fn talk_note(
-    socket: &std::path::Path,
-    who: Option<&str>,
-    last: &Mutex<Option<Instant>>,
-) -> String {
+/// TEST ONLY: the talk [`talk_note`] keeps: when its last line came, whose it is, its note once
+/// opened, and its lines so far.
+#[derive(Default)]
+pub struct Talk {
+    pub(crate) last: Option<Instant>,
+    who: String,
+    note: Option<String>,
+    lines: u64,
+}
+
+/// TEST ONLY: with a speaker `who` set, their note for every line of a talk. A talk opens at the
+/// first line, the first [`TEST_TALK_IDLE`] after the last (as the voice's conversation goes
+/// idle), or another speaker's line; its first line opens their note on memory's `socket` (the
+/// session closed again at once) and the talk keeps it for each line after, as the mind asks the
+/// model one line at a time. An open memory never answered is tried again on the talk's next
+/// line. Without `who`, nothing is asked and nothing is told.
+pub fn talk_note(socket: &std::path::Path, who: Option<&str>, talk: &Mutex<Talk>) -> String {
     let Some(who) = who else {
         return String::new();
     };
-    let opens = match last.lock() {
-        Ok(mut last) => {
-            let now = Instant::now();
-            let before = last.replace(now);
-            before.is_none_or(|before| now.duration_since(before) >= TEST_TALK_IDLE)
-        }
-        Err(_) => false,
-    };
-    if !opens {
+    let Ok(mut talk) = talk.lock() else {
         return String::new();
+    };
+    let now = Instant::now();
+    if talk.who != who
+        || talk
+            .last
+            .is_none_or(|before| now.duration_since(before) >= TEST_TALK_IDLE)
+    {
+        *talk = Talk {
+            who: who.to_owned(),
+            ..Talk::default()
+        };
     }
+    talk.last = Some(now);
+    talk.lines += 1;
+    if talk.note.is_none() {
+        talk.note = open_note(socket, who);
+    }
+    let told = talk.note.clone().unwrap_or_default();
+    eprintln!(
+        "pai-mind: TEST talk note: kept for line {}, {} bytes",
+        talk.lines,
+        told.len()
+    );
+    told
+}
+
+/// TEST ONLY: `who`'s note opened on memory's `socket` within [`TEST_NOTE_WITHIN`] and told as the
+/// voice tells it: what it holds beside its habits ([`known_note`]), then its habits
+/// ([`habits_note`]), only the habits when both are over [`TEST_NOTE_BYTES`]. None when memory
+/// never answered.
+fn open_note(socket: &std::path::Path, who: &str) -> Option<String> {
     let session = crate::new_id("mind-note").replace('.', "-");
     let answer = socket_exchange(socket, &note_open(who, &session), TEST_NOTE_WITHIN);
     let snapshot = answer
         .as_ref()
         .filter(|answer| answer["ok"] == true)
         .and_then(|answer| answer.get("snapshot"));
-    let (known, told) = (known_note(snapshot), habits_note(snapshot));
+    let (known, habits) = (known_note(snapshot), habits_note(snapshot));
     eprintln!(
         "pai-mind: TEST talk note: {}, {} bytes of habits",
         if answer.is_some() { "opened" } else { "none" },
-        told.len()
+        habits.len()
     );
     // Its own line: the kits match the habits line whole.
     eprintln!("pai-mind: TEST talk note facts: {} bytes", known.len());
-    // The note first, then its habits, as the voice tells them.
-    let told = known + &told;
     let (socket, close) = (
         socket.to_owned(),
         json!({"op": "session_close", "session": session, "person": who}),
     );
     std::thread::spawn(move || socket_exchange(&socket, &close, Duration::from_secs(2)));
-    told
+    answer?;
+    // The note first, then its habits, as the voice tells them.
+    let told = known + &habits;
+    Some(if told.len() as u64 > TEST_NOTE_BYTES {
+        habits
+    } else {
+        told
+    })
 }
 
 impl BusSenses {
@@ -686,7 +726,7 @@ impl Senses for BusSenses {
         talk_note(
             std::path::Path::new(TEST_MEMORY_SOCKET),
             test_who().as_deref(),
-            &self.talk_last,
+            &self.talk,
         )
     }
     fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
