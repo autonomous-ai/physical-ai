@@ -182,6 +182,14 @@ jobs:
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-v1-moves --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "the hold: a hearing over its words holds the body at once, and wait lifts it"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-hold-wait --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "the hold: a hearing over its words holds the body at once, and stop makes it gate/stop"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-hold-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "the lamp speaks first: his answer 5 s later, with no name, is called by the window and answered"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-reply --root "$HOME/.lampsim" --no-build
