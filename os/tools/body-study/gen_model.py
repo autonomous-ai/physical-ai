@@ -50,7 +50,7 @@ side = {
     'unmodelled': {'mass_kg': round(OTHER_KG, 3), 'com_m': [0.0, 0.0, OTHER_Z], 'note': "the spec's 7 kg less the plate and the CAD: speaker, fan, camera, mics, HAT, wiring, screws"},
     'feet': {'centres_m': FOOT, 'pad_diameter_m': 0.008},
 }
-stops = HERE / 'stops.json'
+stops = HERE / 'results' / 'stops.json'
 if stops.exists():
     side['joint_stops_deg'] = json.loads(stops.read_text())
 (OS / 'deploy/robots/lamp/body-study.json').write_text(json.dumps(side, indent=1) + '\n')

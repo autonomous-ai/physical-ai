@@ -63,7 +63,7 @@ and sideways there is room. Distance of the centre of mass inside the feet's squ
 | v2 stand (lamp-06c1) | 73 | 74 | 70 |
 | v1 centre (yaw 0, pitch 45, elbow 77, head 21, roll 12) | 69 | 72 | 63 |
 | v1 desk look | 61 | 68 | 49 |
-| stretched forward (pitch 121, elbow −20, head 0) | 57 | 65 | 42 |
+| stretched forward (pitch 121, elbow −20, head 0; not reachable: the head meets the desk) | 57 | 65 | 42 |
 | stretched back (pitch −4, elbow 139, head −63) | 24 | 46 | **−16: tips** |
 | worst in v1's clamp (pitch −4, elbow 139, head −28) | **23** | **46** | **−17.5** |
 | worst in v1's used range, a grid corner (pitch 16, elbow 130, head −59) | 29 | 49 | −8 |
@@ -137,12 +137,38 @@ The product owner's questions, within v1's used range and 10 mm inside the feet,
 
 - **Straight down at the desk, close enough to read a page: yes.** At yaw −46, base pitch 64, elbow 19, head pitch 22, roll 12 the camera looks 87° down from about 20 cm above the desk. Its picture then covers about 32 × 24 cm at about 4 pixels a millimetre. **v2 today: no.**
 - **Straight up at the ceiling: yes** (yaw −46, base pitch 35, elbow 90, head pitch −59, roll 12: 87° up). **v2 today: no;** the top of its picture is 62° up.
-- **Far left and far right: all the way round**, near level (v1 used: 176° left and 177° right, within 20° of level). **v2 today: 29° each way.**
+- **Far left and far right: all the way round**, near level, with nothing touching (the sweep). 176° left at 16° up (yaw −31, base pitch 16, elbow 130, head pitch −59, roll −39), and 176° right at 18° up (yaw 30, roll 53, the rest the same). Plain sideways, 90° each way, as v1's `left` and `right` presets do. **v2 today: 29° each way.**
 - **Behind itself: yes**, 171° round at 25° up (yaw −46, base pitch 16, elbow 120, head pitch −59, roll −39). **v2 today: no.**
 
 ## Self-collision
 
-(The CAD sweep's per-joint stops and the grid over v1's clamp go here.)
+The CAD swept for the head and arm meeting the base, each other or the desk (`sweep.py`,
+`stops2.py`, `grid2.py`, `posecheck.py`; `results/stops.json`, `grid_overlaps.json`, `posecheck.json`).
+- **How:** each link's solids from `lamp.stp`, meshed at 0.2 mm and sampled at about 1 mm (1.8 M points), moved by the URDF's kinematics, with nearest-point gaps by KD-tree. A sampled gap can read up to about 0.5 mm wide, so **under 0.3 mm means the surfaces cross.**
+- **The designed running gaps:** arm-1 passes the swivel and arm-2 at a constant 0.5 mm, and the neck passes arm-2 at 1.8–3.4 mm. They are not hits.
+
+**Each joint alone** (2° steps; the first overlap, from v1's centre and from the CAD pose):
+
+| joint | from v1's centre (URDF °) | from the CAD pose | what meets |
+|---|---|---|---|
+| base yaw | none within ±180 | none | spins freely |
+| base pitch + | 129 | 130 | the head shell on the desk |
+| base pitch − | −25 | −26 | arm-1 on the base shell |
+| elbow + | none within 180° of the start | 195 | the head on the desk (CAD pose) |
+| elbow − | 11 | −25 | the head shell on arm-1 (v1's centre); arm-1 on arm-2 |
+| head pitch + | 49 | 44 | the head on arm-2 / arm-1 |
+| head pitch − | −111 | −110 | the neck on arm-2 |
+| head roll ± | none (the head and neck stay 1.75 mm apart all round) | none | — |
+
+**v1's clamp alone is not safe.** Over a grid of it (22,400 poses: yaw ±112, base pitch −3.6..120.6,
+elbow −19.8..138.6, head pitch −62.9..40.3, roll ±69), **4,142 poses (18.5%) overlap.** Every one involves
+the head: into the desk (about 1,750 poses), against arm-1 or its bearing (1,680), the swivel or the shoulder servo
+(1,430), or the base shell (1,240). The worst is base pitch 120.6 with the elbow at −19.8, the head 71–83 mm through
+the base and the desk. So the stops are not per-joint limits: a pose is checked whole.
+
+**The poses this study names:**
+- v2's stand, v1's eight aim presets, and the answers' straight down, straight up and behind all stand clear (at most the designed gaps).
+- The "stretched forward" pose of the tipping tables does not: the head is 19 mm into the desk.
 
 ## What this allows, until the lamp is weighed
 
@@ -150,6 +176,6 @@ The product owner's questions, within v1's used range and 10 mm inside the feet,
 2. **Acceleration:** base pitch at most **150** (≈ 23 rad/s²) without the plate, which is safe everywhere but the clamp's stretched-back corner (there 15 rad/s²). The other four joints, and every joint with the plate, up to the servo's 254.
 3. **Holding:** don't hold a pose in the base pitch's over-rated regions (above). Pass through them.
 4. **Speed:** the servo's own top speed (270°/s unloaded at 12 V; less under load), not v2's 26°/s.
-5. **Range:** v1's clamp (`SAFETY.md`, Mood's table), less what the collision sweep refuses.
+5. **Range:** v1's clamp (`SAFETY.md`, Mood's table), less the 18.5% of it that overlaps. Check each pose and clip against the sweep (`posecheck.py`, or the grid in `grid_overlaps.json`) until `pai-body` carries a collision model of its own.
 
 These go wider, or narrower, once #12610's weights are in. The plate adds about 22 mm at the back.

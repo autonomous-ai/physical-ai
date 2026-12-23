@@ -143,5 +143,779 @@
    ]
   ],
   "pad_diameter_m": 0.008
+ },
+ "joint_stops_deg": {
+  "levels_mm": [
+   2.0,
+   1.0,
+   0.3
+  ],
+  "starts_deg": {
+   "cad_pose": [
+    0.0,
+    29.72,
+    25.36,
+    -74.35,
+    0.0
+   ],
+   "v1_centre_urdf": [
+    0.0,
+    45.0,
+    77.4,
+    21.2,
+    11.6
+   ]
+  },
+  "stops": {
+   "cad_pose": {
+    "base_yaw": {
+     "+": {
+      "2.0": null,
+      "1.0": null,
+      "0.3": null
+     },
+     "-": {
+      "2.0": null,
+      "1.0": null,
+      "0.3": null
+     }
+    },
+    "base_pitch": {
+     "+": {
+      "2.0": {
+       "angle_deg": 127.72,
+       "contacts": [
+        {
+         "a": "desk",
+         "b": "head",
+         "min_mm": 0.689495770182404,
+         "n": 1187,
+         "parts_a": [
+          "desk z=0"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      },
+      "1.0": {
+       "angle_deg": 127.72,
+       "contacts": [
+        {
+         "a": "desk",
+         "b": "head",
+         "min_mm": 0.689495770182404,
+         "n": 1187,
+         "parts_a": [
+          "desk z=0"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      },
+      "0.3": {
+       "angle_deg": 129.72,
+       "contacts": [
+        {
+         "a": "desk",
+         "b": "head",
+         "min_mm": -10.123788812297903,
+         "n": 22642,
+         "parts_a": [
+          "desk z=0"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      }
+     },
+     "-": {
+      "2.0": {
+       "angle_deg": 5.719999999999999,
+       "contacts": [
+        {
+         "a": "swivel",
+         "b": "lower_arm",
+         "min_mm": 1.721265984185259,
+         "n": 4,
+         "parts_a": [
+          "swivel part"
+         ],
+         "parts_b": [
+          "arm-1"
+         ]
+        }
+       ]
+      },
+      "1.0": {
+       "angle_deg": 1.7199999999999989,
+       "contacts": [
+        {
+         "a": "swivel",
+         "b": "lower_arm",
+         "min_mm": 0.8912351393048346,
+         "n": 25,
+         "parts_a": [
+          "swivel part"
+         ],
+         "parts_b": [
+          "arm-1"
+         ]
+        }
+       ]
+      },
+      "0.3": {
+       "angle_deg": -26.28,
+       "contacts": [
+        {
+         "a": "base",
+         "b": "lower_arm",
+         "min_mm": 0.12253600419433255,
+         "n": 1094,
+         "parts_a": [
+          "base shell"
+         ],
+         "parts_b": [
+          "arm-1"
+         ]
+        }
+       ]
+      }
+     }
+    },
+    "elbow_pitch": {
+     "+": {
+      "2.0": {
+       "angle_deg": 195.36,
+       "contacts": [
+        {
+         "a": "desk",
+         "b": "head",
+         "min_mm": -4.191888283935498,
+         "n": 4990,
+         "parts_a": [
+          "desk z=0"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      },
+      "1.0": {
+       "angle_deg": 195.36,
+       "contacts": [
+        {
+         "a": "desk",
+         "b": "head",
+         "min_mm": -4.191888283935498,
+         "n": 4990,
+         "parts_a": [
+          "desk z=0"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      },
+      "0.3": {
+       "angle_deg": 195.36,
+       "contacts": [
+        {
+         "a": "desk",
+         "b": "head",
+         "min_mm": -4.191888283935498,
+         "n": 4990,
+         "parts_a": [
+          "desk z=0"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      }
+     },
+     "-": {
+      "2.0": {
+       "angle_deg": 17.36,
+       "contacts": [
+        {
+         "a": "lower_arm",
+         "b": "upper_arm",
+         "min_mm": 1.4338052814632847,
+         "n": 4,
+         "parts_a": [
+          "arm-1"
+         ],
+         "parts_b": [
+          "arm-2"
+         ]
+        }
+       ]
+      },
+      "1.0": {
+       "angle_deg": 15.36,
+       "contacts": [
+        {
+         "a": "lower_arm",
+         "b": "upper_arm",
+         "min_mm": 0.8702946950864354,
+         "n": 14,
+         "parts_a": [
+          "arm-1"
+         ],
+         "parts_b": [
+          "arm-2"
+         ]
+        }
+       ]
+      },
+      "0.3": {
+       "angle_deg": -24.64,
+       "contacts": [
+        {
+         "a": "lower_arm",
+         "b": "upper_arm",
+         "min_mm": 0.05162289120994905,
+         "n": 3959,
+         "parts_a": [
+          "arm-1"
+         ],
+         "parts_b": [
+          "arm-2"
+         ]
+        }
+       ]
+      }
+     }
+    },
+    "wrist_pitch": {
+     "+": {
+      "2.0": {
+       "angle_deg": -54.349999999999994,
+       "contacts": [
+        {
+         "a": "upper_arm",
+         "b": "neck",
+         "min_mm": 1.9772286323439525,
+         "n": 2,
+         "parts_a": [
+          "arm-2"
+         ],
+         "parts_b": [
+          "neck"
+         ]
+        }
+       ]
+      },
+      "1.0": {
+       "angle_deg": 41.650000000000006,
+       "contacts": [
+        {
+         "a": "lower_arm",
+         "b": "head",
+         "min_mm": 0.4021421942319824,
+         "n": 217,
+         "parts_a": [
+          "arm-1"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      },
+      "0.3": {
+       "angle_deg": 43.650000000000006,
+       "contacts": [
+        {
+         "a": "lower_arm",
+         "b": "head",
+         "min_mm": 0.08114253718253113,
+         "n": 380,
+         "parts_a": [
+          "arm-1"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      }
+     },
+     "-": {
+      "2.0": {
+       "angle_deg": -100.35,
+       "contacts": [
+        {
+         "a": "upper_arm",
+         "b": "neck",
+         "min_mm": 1.9289213773909535,
+         "n": 2,
+         "parts_a": [
+          "arm-2"
+         ],
+         "parts_b": [
+          "neck"
+         ]
+        }
+       ]
+      },
+      "1.0": {
+       "angle_deg": -106.35,
+       "contacts": [
+        {
+         "a": "upper_arm",
+         "b": "neck",
+         "min_mm": 0.9302832360157374,
+         "n": 46,
+         "parts_a": [
+          "arm-2"
+         ],
+         "parts_b": [
+          "neck"
+         ]
+        }
+       ]
+      },
+      "0.3": {
+       "angle_deg": -110.35,
+       "contacts": [
+        {
+         "a": "upper_arm",
+         "b": "neck",
+         "min_mm": 0.1358200062269202,
+         "n": 137,
+         "parts_a": [
+          "arm-2"
+         ],
+         "parts_b": [
+          "neck"
+         ]
+        }
+       ]
+      }
+     }
+    },
+    "wrist_roll": {
+     "+": {
+      "2.0": {
+       "angle_deg": 116.0,
+       "contacts": [
+        {
+         "a": "neck",
+         "b": "head",
+         "min_mm": 1.9298190002700113,
+         "n": 1,
+         "parts_a": [
+          "neck"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      },
+      "1.0": null,
+      "0.3": null
+     },
+     "-": {
+      "2.0": {
+       "angle_deg": -110.0,
+       "contacts": [
+        {
+         "a": "neck",
+         "b": "head",
+         "min_mm": 1.9958126759270107,
+         "n": 1,
+         "parts_a": [
+          "neck"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      },
+      "1.0": null,
+      "0.3": null
+     }
+    }
+   },
+   "v1_centre_urdf": {
+    "base_yaw": {
+     "+": {
+      "2.0": null,
+      "1.0": null,
+      "0.3": null
+     },
+     "-": {
+      "2.0": null,
+      "1.0": null,
+      "0.3": null
+     }
+    },
+    "base_pitch": {
+     "+": {
+      "2.0": {
+       "angle_deg": 129.0,
+       "contacts": [
+        {
+         "a": "desk",
+         "b": "head",
+         "min_mm": -5.066261681397862,
+         "n": 4264,
+         "parts_a": [
+          "desk z=0"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      },
+      "1.0": {
+       "angle_deg": 129.0,
+       "contacts": [
+        {
+         "a": "desk",
+         "b": "head",
+         "min_mm": -5.066261681397862,
+         "n": 4264,
+         "parts_a": [
+          "desk z=0"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      },
+      "0.3": {
+       "angle_deg": 129.0,
+       "contacts": [
+        {
+         "a": "desk",
+         "b": "head",
+         "min_mm": -5.066261681397862,
+         "n": 4264,
+         "parts_a": [
+          "desk z=0"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      }
+     },
+     "-": {
+      "2.0": {
+       "angle_deg": 7.0,
+       "contacts": [
+        {
+         "a": "swivel",
+         "b": "lower_arm",
+         "min_mm": 1.9690652890229434,
+         "n": 1,
+         "parts_a": [
+          "swivel part"
+         ],
+         "parts_b": [
+          "arm-1"
+         ]
+        }
+       ]
+      },
+      "1.0": {
+       "angle_deg": 1.0,
+       "contacts": [
+        {
+         "a": "swivel",
+         "b": "lower_arm",
+         "min_mm": 0.844240034006143,
+         "n": 27,
+         "parts_a": [
+          "swivel part"
+         ],
+         "parts_b": [
+          "arm-1"
+         ]
+        }
+       ]
+      },
+      "0.3": {
+       "angle_deg": -25.0,
+       "contacts": [
+        {
+         "a": "base",
+         "b": "lower_arm",
+         "min_mm": 0.06736103039143865,
+         "n": 535,
+         "parts_a": [
+          "base shell"
+         ],
+         "parts_b": [
+          "arm-1"
+         ]
+        }
+       ]
+      }
+     }
+    },
+    "elbow_pitch": {
+     "+": {
+      "2.0": {
+       "angle_deg": 217.4,
+       "contacts": [
+        {
+         "a": "lower_arm",
+         "b": "upper_arm",
+         "min_mm": 1.2700927542429468,
+         "n": 7,
+         "parts_a": [
+          "arm-1"
+         ],
+         "parts_b": [
+          "arm-2"
+         ]
+        }
+       ]
+      },
+      "1.0": {
+       "angle_deg": 219.4,
+       "contacts": [
+        {
+         "a": "lower_arm",
+         "b": "upper_arm",
+         "min_mm": 0.7043039581144074,
+         "n": 19,
+         "parts_a": [
+          "arm-1"
+         ],
+         "parts_b": [
+          "arm-2"
+         ]
+        }
+       ]
+      },
+      "0.3": null
+     },
+     "-": {
+      "2.0": {
+       "angle_deg": 17.400000000000006,
+       "contacts": [
+        {
+         "a": "lower_arm",
+         "b": "upper_arm",
+         "min_mm": 1.4538361743601604,
+         "n": 4,
+         "parts_a": [
+          "arm-1"
+         ],
+         "parts_b": [
+          "arm-2"
+         ]
+        }
+       ]
+      },
+      "1.0": {
+       "angle_deg": 15.400000000000006,
+       "contacts": [
+        {
+         "a": "lower_arm",
+         "b": "upper_arm",
+         "min_mm": 0.8676121774267481,
+         "n": 14,
+         "parts_a": [
+          "arm-1"
+         ],
+         "parts_b": [
+          "arm-2"
+         ]
+        }
+       ]
+      },
+      "0.3": {
+       "angle_deg": 11.400000000000006,
+       "contacts": [
+        {
+         "a": "lower_arm",
+         "b": "head",
+         "min_mm": 0.03352181581094557,
+         "n": 187,
+         "parts_a": [
+          "arm-1"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      }
+     }
+    },
+    "wrist_pitch": {
+     "+": {
+      "2.0": {
+       "angle_deg": 43.2,
+       "contacts": [
+        {
+         "a": "upper_arm",
+         "b": "neck",
+         "min_mm": 1.936188847395124,
+         "n": 2,
+         "parts_a": [
+          "arm-2",
+          "wrist servo"
+         ],
+         "parts_b": [
+          "neck"
+         ]
+        }
+       ]
+      },
+      "1.0": {
+       "angle_deg": 49.2,
+       "contacts": [
+        {
+         "a": "upper_arm",
+         "b": "head",
+         "min_mm": 0.03385865560198619,
+         "n": 1562,
+         "parts_a": [
+          "arm-2"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      },
+      "0.3": {
+       "angle_deg": 49.2,
+       "contacts": [
+        {
+         "a": "upper_arm",
+         "b": "head",
+         "min_mm": 0.03385865560198619,
+         "n": 1562,
+         "parts_a": [
+          "arm-2"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      }
+     },
+     "-": {
+      "2.0": {
+       "angle_deg": 9.2,
+       "contacts": [
+        {
+         "a": "upper_arm",
+         "b": "neck",
+         "min_mm": 1.9076593713908363,
+         "n": 8,
+         "parts_a": [
+          "arm-2"
+         ],
+         "parts_b": [
+          "neck"
+         ]
+        }
+       ]
+      },
+      "1.0": {
+       "angle_deg": -106.8,
+       "contacts": [
+        {
+         "a": "upper_arm",
+         "b": "neck",
+         "min_mm": 0.8268823071566981,
+         "n": 51,
+         "parts_a": [
+          "arm-2"
+         ],
+         "parts_b": [
+          "neck"
+         ]
+        }
+       ]
+      },
+      "0.3": {
+       "angle_deg": -110.8,
+       "contacts": [
+        {
+         "a": "upper_arm",
+         "b": "neck",
+         "min_mm": 0.2348268140254096,
+         "n": 150,
+         "parts_a": [
+          "arm-2"
+         ],
+         "parts_b": [
+          "neck"
+         ]
+        }
+       ]
+      }
+     }
+    },
+    "wrist_roll": {
+     "+": {
+      "2.0": {
+       "angle_deg": 115.6,
+       "contacts": [
+        {
+         "a": "neck",
+         "b": "head",
+         "min_mm": 1.9563340607546638,
+         "n": 1,
+         "parts_a": [
+          "neck"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      },
+      "1.0": null,
+      "0.3": null
+     },
+     "-": {
+      "2.0": {
+       "angle_deg": -110.4,
+       "contacts": [
+        {
+         "a": "neck",
+         "b": "head",
+         "min_mm": 1.9809033934764864,
+         "n": 1,
+         "parts_a": [
+          "neck"
+         ],
+         "parts_b": [
+          "head shell"
+         ]
+        }
+       ]
+      },
+      "1.0": null,
+      "0.3": null
+     }
+    }
+   }
+  }
  }
 }
