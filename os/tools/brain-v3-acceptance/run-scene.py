@@ -270,6 +270,9 @@ def read(folder, name):
         return ""
 
 
+RECORDER_FILE_WITHIN_S = 20
+
+
 def wait_alive(process, seconds, what, folder, log):
     """Waits `seconds`, and fails if the process ends in them, with the last of its log."""
     end = time.monotonic() + seconds
@@ -386,6 +389,10 @@ def run(arguments):
             os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene", "record-all", "--max-mb", "700",
             recording], "rec.log", environment, folder)
         wait_alive(recorder, arguments.recorder_wait, "the recorder (pai-bus record-all)", folder, "rec.log")
+        # Its file is its first act: on a loaded computer, play nothing before it is there.
+        until = time.monotonic() + RECORDER_FILE_WITHIN_S
+        while not os.path.isfile(recording) and recorder.poll() is None and time.monotonic() < until:
+            time.sleep(0.05)
         if SIM_PATHS_LINE not in read(folder, "sim.log") + read(folder, "rec.log"):
             raise Failed("these programs are not a sim-paths build (pai-bus says nothing of it): "
                          f"build with --features {FEATURES}, as this script does without --no-build")

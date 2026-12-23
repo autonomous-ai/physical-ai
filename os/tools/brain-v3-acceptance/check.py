@@ -1231,13 +1231,19 @@ def nonstop(report, times, start, end, what):
                  f"(at most {NONSTOP_GAP_US / 1e6:.0f})")
 
 
+def scene_end(messages):
+    """[the scene's own last message]: the recording's last one can carry the host's clock (the acts' asks, #12548), which
+    runs on past the scene."""
+    return sorted((m for topic in ("world/state", "world/events", "thought/step") for m in on(messages, topic)),
+                  key=lambda m: m.at_us)[-1:]
+
+
 def scene_thought_nonstop(messages, report, args, requests):
     """Nonstop (#12525): while awake, the next step starts as the last ends. Every step here asks a nod and a light, and no
     rule paces them (PM 09:54: no rates, no caps; the brain decides): the acts are shown, not counted against a number,
     with what would look robotic (the same move again at once, or a move at nobody) said for a person to judge."""
     steps_well_made(messages, report)
-    # The scene's own end: the recording's last message can carry the host's clock (the acts' asks, #12548), which runs on past it.
-    went = sorted((m for topic in ("world/state", "world/events", "thought/step") for m in on(messages, topic)), key=lambda m: m.at_us)[-1:]
+    went = scene_end(messages)
     came = events(messages, "arrived", "face_came")
     if not need(report, came, "arrived", "`world/events` arrival"):
         return
@@ -1646,7 +1652,7 @@ def scene_alone_awake(messages, report, args, requests):
     went = events(messages, "left")
     if not need(report, went, "left", "`world/events` leaving"):
         return
-    start, end = went[0].at_us, messages[-1].at_us
+    start, end = went[0].at_us, scene_end(messages)[-1].at_us
     slept = [at for at, asleep in moods(messages) if asleep and at >= start]
     report.check(not slept, "stays-awake", "awake all through the time alone" if not slept
                  else f"asleep {(slept[0] - start) / 1e6 / 60:.0f} min after he left")

@@ -338,7 +338,8 @@ def done_bar(messages, steps, rows):
     # topic's first row, or right after its opening kept value, says nothing of the recording. The first kind is counted
     # apart: a real restart shows on the source's topics that were heard before it. A boot id is made for each publisher,
     # so a source's topics never share one and can't be compared.
-    seen, opening, real, first_marks = Counter(), {}, [], Counter()
+    # apart too: a mark right after an opening message, since a program that spoke once and then restarted looks the same.
+    seen, opening, real, first_marks, after_opening = Counter(), {}, [], Counter(), Counter()
     last, reboots, kept = {}, Counter(), {}
     ordered = sorted(rows, key=lambda r: r.get("n", 0))
     began = min((r.get("recv_us") or 0 for r in ordered), default=0)
@@ -349,7 +350,9 @@ def done_bar(messages, steps, rows):
         if r.get("restarted"):
             if not seen[key]:
                 first_marks[source] += 1
-            elif not after_kept:
+            elif after_kept:
+                after_opening[source] += 1
+            else:
                 real.append(r)
         if boot:
             kept.setdefault(boot, set()).add(source)
@@ -366,6 +369,8 @@ def done_bar(messages, steps, rows):
         + f"; {len(kept)} boot id(s) among the sources"
         + (f"; {sum(first_marks.values())} mark(s) on a topic's first row, not judged"
            f" ({', '.join(f'{k} {v}' for k, v in first_marks.most_common(5))})" if first_marks else "")
+        + (f"; {sum(after_opening.values())} mark(s) right after a topic's opening message, not judged"
+           f" ({', '.join(f'{k} {v}' for k, v in after_opening.most_common(5))})" if after_opening else "")
         + (f"; the self-test's timer runs apart ({runs} start(s))" if runs else ""))
 
     # pai-act's turns by rank: given, follows, waits, passed (and why), and the given ones that ended cut.

@@ -27,22 +27,23 @@ ROWS = (
 COUNTS = re.compile(r"run-scene: ([a-z0-9-]+): (\d+) PASS, (\d+) FAIL, (\d+) WARN")
 FOLDER = re.compile(r"run-scene: ([a-z0-9-]+): folder ")
 FAILED = re.compile(r"run-scene: FAILED: (.*)")
+CUT_OFF = "didn't finish"   # started, and its counts never came: the job was cut or cancelled in it
 FAIL = re.compile(r"\bFAIL ([a-z0-9-]+): (.*)")
 
 
 def read(path):
-    """{scene: (passed, failed, [fail names], why it didn't play or None)}"""
+    """{scene: (passed, failed, [fail names], why it says nothing, or None)}: a scene with a folder and no counts was cut off."""
     found, scene = {}, None
     with open(path, errors="replace") as log:
         for line in log:
             if m := FOLDER.search(line):
                 scene = m.group(1)
-                found[scene] = [0, 0, [], None]
+                found[scene] = [0, 0, [], CUT_OFF]
             elif scene and (m := FAILED.search(line)):
                 found[scene][3] = m.group(1)[:80]
             elif m := COUNTS.search(line):
                 row = found.setdefault(m.group(1), [0, 0, [], None])
-                row[0], row[1] = int(m.group(2)), int(m.group(3))
+                row[0], row[1], row[3] = int(m.group(2)), int(m.group(3)), None
                 scene = None
             elif scene and (m := FAIL.search(line)) and m.group(1) not in found[scene][2]:
                 found[scene][2].append(m.group(1))
@@ -68,7 +69,7 @@ def main(argv):
         for s in ran:
             passed, failed, names, why = found[s]
             if why:
-                bad.append(f"`{s}` didn't play")
+                bad.append(f"`{s}` " + (CUT_OFF if why == CUT_OFF else "didn't play"))
             elif failed:
                 bad.append(f"`{s}` {', '.join(names[:3]) or str(failed) + ' failed'}")
         missing = [s for s in scenes if s not in found]
