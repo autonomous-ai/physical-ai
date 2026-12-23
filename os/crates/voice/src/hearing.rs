@@ -758,6 +758,8 @@ struct Microphones {
     /// The newest lease's `microphone_generation`: a new one at each close
     /// and each opening, so it tells of a close whose lease was lost.
     generation: Option<u64>,
+    /// How many of `voice/mute` had come too old to be read, so far.
+    mutes_expired: u64,
 }
 
 /// The lease is renewed every 10 ms: none for this long, and it is shut
@@ -787,6 +789,12 @@ impl Microphones {
                 }
                 self.muted = value.muted;
             }
+        }
+        // The bus only counts those it passed over as too old, and one may
+        // have been a mute: what was said until now is not told.
+        if mute.expired() != self.mutes_expired {
+            self.mutes_expired = mute.expired();
+            self.opened_us = self.opened_us.max(pai_bus::monotonic_us());
         }
         while let Ok(Some(message)) = lease.recv(std::time::Duration::ZERO) {
             // The lease lasts 50 ms, so one read late is still the newest
