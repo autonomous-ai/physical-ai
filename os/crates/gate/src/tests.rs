@@ -599,6 +599,8 @@ fn a_hearing_unsure_of_its_word_holds_the_body_until_the_words_tell() {
     // Heard before its line began: the line's first verdict, unsure too,
     // lifts nothing; another line's doesn't either; its words do.
     let mut gate = heard("");
+    gate.verdict(&judged("line-1", None, 10 * S + 50_000), 10 * S + 50_000);
+    assert_eq!(held(&gate, 10 * S + 50_000), body);
     gate.verdict(&unsure("line-2", None, 10 * S + 100_000), 10 * S + 100_000);
     gate.verdict(&judged("line-1", None, 10 * S + 200_000), 10 * S + 200_000);
     assert_eq!(held(&gate, 10 * S + 200_000), body);
@@ -623,6 +625,19 @@ fn after_a_stop_the_asleep_hold_comes_back() {
     assert_eq!(
         held(&gate, 13 * S),
         (vec!["own".to_owned()], Some("asleep".to_owned()))
+    );
+    // One that may be a stop holds the body beside it, not in its place.
+    let maybe = CallVerdict {
+        unsure: true,
+        ..judged("line-2", Some(CallKind::Pause), 14 * S)
+    };
+    assert_eq!(gate.verdict(&maybe, 14 * S), None);
+    assert_eq!(
+        held(&gate, 14 * S),
+        (
+            vec!["own".to_owned(), "move".to_owned()],
+            Some("maybe_stop".to_owned())
+        )
     );
 }
 

@@ -184,10 +184,7 @@ impl Gate {
             if verdict.unsure {
                 // The line it was heard before the start of.
                 maybe.line.clone_from(&verdict.line);
-            } else if verdict.kind == Some(CallKind::Stop)
-                || maybe.line.is_empty()
-                || maybe.line == verdict.line
-            {
+            } else if verdict.kind == Some(CallKind::Stop) || maybe.line == verdict.line {
                 self.maybe = None;
             }
         }
@@ -262,7 +259,7 @@ impl Gate {
     }
 
     /// `gate/hold` at `now_us`: `all` for a while after a stop, `move` while
-    /// a hearing may be one, else `own` while the lamp is asleep.
+    /// a hearing may be one, and `own` while the lamp is asleep.
     pub fn hold(&self, now_us: u64) -> GateHold {
         if let Some(stop) = &self.stop
             && now_us.saturating_sub(stop.at_us) < GateStop::HOLDS.as_micros() as u64
@@ -272,24 +269,20 @@ impl Gate {
                 why: Some(GateStop::WHY.to_owned()),
             };
         }
+        let (mut scopes, mut why) = (Vec::new(), None);
+        if let Some((true, at_us)) = self.asleep
+            && now_us.saturating_sub(at_us) < REST_GONE_US
+        {
+            scopes.push(OWN.to_owned());
+            why = Some("asleep".to_owned());
+        }
         if self.maybe.as_ref().is_some_and(|maybe| {
             now_us.saturating_sub(maybe.at_us) < GateStop::HOLDS.as_micros() as u64
         }) {
-            return GateHold {
-                scopes: vec![GateScope::Move.as_str().to_owned()],
-                why: Some(GateHold::MAYBE_STOP.to_owned()),
-            };
+            scopes.push(GateScope::Move.as_str().to_owned());
+            why = Some(GateHold::MAYBE_STOP.to_owned());
         }
-        match self.asleep {
-            Some((true, at_us)) if now_us.saturating_sub(at_us) < REST_GONE_US => GateHold {
-                scopes: vec![OWN.to_owned()],
-                why: Some("asleep".to_owned()),
-            },
-            _ => GateHold {
-                scopes: Vec::new(),
-                why: None,
-            },
-        }
+        GateHold { scopes, why }
     }
 }
 

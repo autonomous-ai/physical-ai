@@ -131,7 +131,7 @@ The gate is the one place that says whether the lamp may take anything in. It on
 | `light` | its own light |
 | `all` | every output, as `own`; named for a reader that holds by output |
 
-**While the lamp may have been told to stop** (0.67), `move` is held with `why: "maybe_stop"`: the stop model heard "stop" or "wait" and the words haven't told which. It ends as soon as they do, or after 3 s.
+**While the lamp may have been told to stop** (0.67), `move` is held with `why: "maybe_stop"` (beside `own` when asleep): the stop model heard "stop" or "wait" and the words haven't told which. It ends as soon as they do, or after 3 s.
 
 **No scope ever holds what is owed (a reminder, a timer, an agent's news) or what a person asked** (a line said to the lamp, a tap, a hand, the app). `all` included. A reader asks `GateHold::holds(act, output)`, where `act` is `own`, `owed` or `person` and `output` is `speak`, `move` or `light`, and never weighs the scopes itself.
 

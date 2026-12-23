@@ -57,22 +57,29 @@ impl FaceTarget {
             .replace(head)
             .is_none_or(|old| (0..2).all(|i| (head[i] - old[i]).abs() < 1.));
         let Some(seen) = seen else { return };
-        self.last = match (seen.face, looking) {
-            (Some(face), Some(lens)) if face.x.is_finite() && face.y.is_finite() => {
-                if still {
-                    Some((now, face_target(head, lens.turn, face.x, face.y)))
-                } else {
-                    // A sight taken while the head moves is blurred by the
-                    // move and is no new aim, but the face is still there:
-                    // the aim taken still stands (it is where the face is,
-                    // not where the head was), until its sight limit. So a
-                    // look asked during the arrival's turn or a gesture
-                    // turns to the face, not "no face in view".
-                    self.last
-                }
-            }
-            _ => None,
+        let Some(lens) = looking else {
+            self.last = None;
+            return;
         };
+        match seen.face {
+            Some(face) if still && face.x.is_finite() && face.y.is_finite() => {
+                self.last = Some((now, face_target(head, lens.turn, face.x, face.y)));
+            }
+            // A sight taken while the head moves is blurred by the move and
+            // is no new aim, but the face is still there: the aim taken still
+            // stands (it is where the face is, not where the head was), until
+            // its sight limit. So a look asked during the arrival's turn or a
+            // gesture turns to the face, not "no face in view".
+            //
+            // An empty sight is no new aim either, and doesn't wipe the one
+            // taken: `pai-attention` says it after any look that misses its
+            // focused face, so a face seen a quarter of a second before was
+            // "no face in view" for the brain's `look_at_face` (17 of 25 on
+            // the main test lamp at 11:30 on 23 Dec, Pipeline's read on
+            // #12464). The aim lapses at its sight limit instead, as the
+            // lease's look at a face reads its own.
+            _ => {}
+        }
     }
 
     pub fn turn(
@@ -593,8 +600,8 @@ mod tests {
     }
 
     /// A look asked while the head moves (the arrival's turn, a gesture)
-    /// still finds the face: a sight in motion keeps the aim taken still; an
-    /// empty sight clears it; the aim lapses after its sight limit.
+    /// still finds the face: a sight in motion keeps the aim taken still, and
+    /// so does an empty sight; the aim lapses after its sight limit.
     #[test]
     fn a_face_seen_while_the_head_moves_keeps_the_aim_taken_still() {
         use std::time::Duration;
@@ -619,9 +626,24 @@ mod tests {
         target.observe(ms(200), Some(face(0.3)), Some(lens), [60.0, 0.0]);
         target.observe(ms(300), Some(face(0.1)), Some(lens), [150.0, 0.0]);
         assert_eq!(target.turn(ms(300), lens, [150.0, 0.0]), Some([150.0, 0.0]));
-        // An empty sight clears it, moving or not.
+        // An empty sight leaves it, moving or not: the face was there a
+        // moment ago.
         target.observe(ms(400), Some(Seen { face: None }), Some(lens), [200.0, 0.0]);
-        assert_eq!(target.turn(ms(400), lens, [200.0, 0.0]), None);
+        assert_eq!(target.turn(ms(400), lens, [200.0, 0.0]), Some([100.0, 0.0]));
+        target.observe(ms(500), Some(Seen { face: None }), Some(lens), [200.0, 0.0]);
+        assert_eq!(target.turn(ms(500), lens, [200.0, 0.0]), Some([100.0, 0.0]));
+        // Only empty sights after it: gone at the sight limit.
+        let mut at = ms(500);
+        while at <= ms(100) + crate::lease::FACE_IN_VIEW {
+            at += ms(100);
+            target.observe(at, Some(Seen { face: None }), Some(lens), [200.0, 0.0]);
+        }
+        assert_eq!(target.turn(at, lens, [200.0, 0.0]), None);
+        // A lamp with no lens keeps none.
+        let mut target = FaceTarget::default();
+        target.observe(ms(0), Some(face(0.5)), Some(lens), [0.0, 0.0]);
+        target.observe(ms(100), Some(face(0.5)), None, [0.0, 0.0]);
+        assert_eq!(target.turn(ms(100), lens, [0.0, 0.0]), None);
         // Kept only through motion, never past the sight limit.
         let mut target = FaceTarget::default();
         target.observe(ms(0), Some(face(0.5)), Some(lens), [0.0, 0.0]);
