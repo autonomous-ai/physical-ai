@@ -532,16 +532,19 @@ pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
 }
 
 /// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
-/// #12464, 23 Dec: both brains always have the list). The list is everyone's who talks here, so
-/// whose a name is, is only what its own sentence says. Nothing when there is no list.
+/// #12464, 23 Dec: both brains always have the list). It comes after what memory recalled, and
+/// its heading is core-loop-m2's: with only old lines of a wrong name recalled, the talker used
+/// that name in 0 of 48 answers, and in 36 with a heading that didn't say the list is the newer
+/// (24 Dec). Nothing when there is no list.
 pub fn learned_note(learned: &[String]) -> String {
     if learned.is_empty() {
         return String::new();
     }
     let mut text = String::from(
-        "\n\nWhat you have learned about the people here, from talking with them. You bring one up \
-when it fits what they just said. \"The person\" is one of them; a name is theirs only where a \
-line says they are called that:",
+        "\n\nWhat you know of the person you live with, from talking with them, kept up to date. \
+Where an older memory says otherwise, even in your own words, this is right, and what it replaced \
+is gone. You bring one up when it fits what they just said. Someone who gives another name is a \
+guest:",
     );
     for line in learned {
         text.push_str("\n- ");
