@@ -413,6 +413,8 @@ pub struct Stream {
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
     /// are told at the wake. A fresh conversation keeps them.
     before_waking: Vec<(u64, String)>,
+    /// The newest of those events' ref, with when, for the first step's `cause_id`.
+    before_waking_cause: Option<(u64, String)>,
     /// The history's length when a summary last failed: tried again only once it grows.
     summary_failed_at: Option<usize>,
     /// Since the last whole step.
@@ -464,6 +466,7 @@ impl Stream {
             failures: 0,
             quiet: 0,
             before_waking: Vec::new(),
+            before_waking_cause: None,
             summary_failed_at: None,
             events: Vec::new(),
             lines: Vec::new(),
@@ -618,6 +621,11 @@ impl Stream {
             // The world's events, never a line or a frame, are kept a moment for the wake.
             let keep_from = now_us.saturating_sub(WAKE_KEEPS.as_micros() as u64);
             self.before_waking.retain(|(at, _)| *at >= keep_from);
+            if !fresh.events.is_empty()
+                && let Some(cause) = fresh.cause_id
+            {
+                self.before_waking_cause = Some((now_us, cause));
+            }
             self.before_waking
                 .extend(fresh.events.into_iter().map(|event| (now_us, event)));
             let over = self.before_waking.len().saturating_sub(MOST_PER_MOMENT);
@@ -635,6 +643,12 @@ impl Stream {
         if !before.is_empty() {
             before.append(&mut fresh.events);
             fresh.events = before;
+        }
+        if let Some((at, cause)) = self.before_waking_cause.take()
+            && at >= keep_from
+            && fresh.cause_id.is_none()
+        {
+            fresh.cause_id = Some(cause);
         }
         let changed = fresh.changed();
         if changed && fresh.cause_id.is_some() {

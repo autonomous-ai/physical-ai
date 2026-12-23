@@ -665,6 +665,9 @@ async fn the_event_that_woke_it_is_told_in_the_first_step() {
     asleep.awake = false;
     let event = |what: &str| Fresh {
         events: vec![what.into()],
+        cause_id: what
+            .split_once('(')
+            .map(|(_, rest)| rest.trim_end_matches(')').to_owned()),
         ..Fresh::default()
     };
     stream.poll(1_000_000, &asleep, event("left (track-0)"));
@@ -679,6 +682,8 @@ async fn the_event_that_woke_it_is_told_in_the_first_step() {
         panic!("{out:?}");
     };
     assert_eq!(step.cause, Cause::Change);
+    // It keeps the event's ref (Mood's note on #12525).
+    assert_eq!(step.cause_id.as_deref(), Some("track-1"));
     let words = &model.asked()[0].words;
     assert!(words.contains("arrived (track-1)"), "{words}");
     assert!(
