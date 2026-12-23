@@ -42,6 +42,30 @@ pub const MOST_SOURCES: usize = 16;
 /// cue a new pairing shows.
 pub const SDK: &str = "control:";
 
+/// The one system service of the lamp's a request may name a paired
+/// computer from ([`SDK`]), as the kernel names its sender: pai-control's. A
+/// request that names one from another of the lamp's services ([`PART`]) is
+/// refused ([`sent_by_its_own`]).
+pub const SDK_UNIT: &str = "pai-control.service";
+
+/// How every service of the lamp's own is named: its parts
+/// (`pai-skills.service`) and an installed app's (`pai-app@….service`).
+pub const PART: &str = "pai-";
+
+/// Whether `request` may stand as the source it names, sent by `unit`: the
+/// system service the kernel named as its sender (`pai_bus::caller`). Only
+/// pai-control's may name a paired computer ([`SDK`]), which stands over the
+/// lamp's own lights ([`standing`]), so a part or an app that calls itself
+/// `control:…` from its own service is refused. With no service named (not
+/// Linux, a person's own shell, or a sender already gone when it is read,
+/// whose cgroup can't be read any more), or a service that isn't the lamp's
+/// (a CI runner, and the virtual lamp's programs under one), a request is
+/// taken as it names itself, as every request was before.
+pub fn sent_by_its_own(request: &LightRequest, unit: Option<&str>) -> bool {
+    !request.claim.source.starts_with(SDK)
+        || unit.is_none_or(|unit| unit == SDK_UNIT || !unit.starts_with(PART))
+}
+
 /// The person's own preview from the app while they drag its colour
 /// (`pai-cloud`'s `SOURCE`, at `conversation`): the person's, so over the
 /// SDK's light as their own light is.
@@ -303,14 +327,24 @@ impl Requests {
     }
 
     /// Its asker asked for another light in its place, unless it had lapsed
-    /// by then.
+    /// by then. A light the ring showed was done, as one given back is:
+    /// nobody cut it, its asker went on to its next. The stream asks one
+    /// about every second, and reads how each went.
     fn replaced(&mut self, held: &mut Held, now_us: u64) {
-        if held.request.claim.holds_at(&self.clock_id, now_us) {
+        let shown = held.reached && held.told.is_none() && !self.given_way(held);
+        if !shown && held.request.claim.holds_at(&self.clock_id, now_us) {
             let by = Some(held.request.claim.source.clone());
             self.say(held, Went::Cut, Some("replaced"), by);
         } else {
             self.over(held);
         }
+    }
+
+    /// A request whose sender may not name its source
+    /// ([`sent_by_its_own`]): never taken, and one with an `id` is told
+    /// `dropped`, why `refused`. What its source holds stays as it was.
+    pub fn refuse_sender(&mut self, request: &LightRequest, now_us: u64) {
+        self.refuse(request, "refused", now_us);
     }
 
     /// An ask that was never taken.
@@ -616,6 +650,40 @@ mod tests {
         // The person's own light: everything below it gives way.
         requests.person_asked(13 * S);
         assert_eq!(colour(&requests, 14 * S), None, "the person's light");
+    }
+
+    #[test]
+    fn only_pai_controls_service_may_name_a_paired_computer() {
+        let from =
+            |source: &str, unit| sent_by_its_own(&request(source, Priority::Skill, S, "red"), unit);
+        assert!(from("control:c_1", Some(SDK_UNIT)));
+        assert!(from("control:pairing", Some(SDK_UNIT)));
+        for unit in [
+            "pai-skills.service",
+            "pai-choice.service",
+            "pai-act.service",
+            "pai-expression.service",
+            "pai-cloud.service",
+            "pai-bridge.service",
+            "pai-app@glow.service",
+            "pai-app-net@glow.service",
+        ] {
+            assert!(!from("control:c_1", Some(unit)), "{unit}");
+            // Its own source stays its own.
+            assert!(from("skill:glow", Some(unit)), "{unit}");
+        }
+        // With no service named, or one that isn't the lamp's (the CI
+        // runner the virtual lamp and these tests run under), as the source
+        // says, as before.
+        assert!(from("control:c_1", None));
+        assert!(from(
+            "control:c_1",
+            Some("actions.runner.org-lamp.arm64-1.service")
+        ));
+        assert!(from("control:c_1", Some("ssh.service")));
+        // pai-control's own may name another source; that one stands by its
+        // priority alone.
+        assert!(from("skill:glow", Some(SDK_UNIT)));
     }
 
     #[test]
@@ -1060,8 +1128,42 @@ mod tests {
         assert_eq!(look(&mut requests, 40 * S), []);
     }
 
-    /// Another `id` from the same asker is a new ask: the one before it was
-    /// cut by that asker, and the new one is a claim of its own, so the
+    /// The stream's lights as the lamp plays them, a new ask about each second
+    /// for 10 s, the same light or another: each was shown until the next, so
+    /// each is done (23 Dec, 496 asked in ten minutes and 3 told `did`). One
+    /// that another's light is over when its asker goes on was not.
+    #[test]
+    fn a_light_that_was_shown_is_done_when_its_asker_asks_for_the_next() {
+        let mut requests = Requests::new(BOOT);
+        let mut went = Vec::new();
+        for n in 0..60 {
+            let at = n * S;
+            let colour = if n % 3 == 0 { "blue" } else { "warm" };
+            let asked = ask("pai-choice", &format!("s{n}-0"), at + 10 * S, colour);
+            let light = asked.light.clone();
+            assert!(requests.take(asked, at, false));
+            went.extend(look(&mut requests, at));
+            requests.reached("pai-choice", &light);
+        }
+        went.extend(look(&mut requests, 80 * S));
+        assert_eq!(went.len(), 60);
+        assert!(went.iter().all(|end| end.1 == Went::Did), "{went:?}");
+
+        let mut over = ask("skill:b", "b-1", 95 * S, "red");
+        over.claim.priority = Priority::Person;
+        requests.take(ask("pai-choice", "h-1", 95 * S, "blue"), 85 * S, false);
+        requests.reached("pai-choice", &Light::new(true, "blue", 3).unwrap());
+        requests.take(over, 86 * S, false);
+        requests.outranked(86 * S, |_, _| {});
+        requests.take(ask("pai-choice", "h-2", 96 * S, "warm"), 87 * S, false);
+        assert_eq!(
+            look(&mut requests, 87 * S),
+            told("h-1", Went::Cut, Some("replaced"), Some("pai-choice"))
+        );
+    }
+
+    /// Another `id` from the same asker is a new ask: the one before it, never
+    /// shown, was cut by that asker, and the new one is a claim of its own, so the
     /// person's earlier light is not over it.
     #[test]
     fn another_id_is_a_new_ask_and_cuts_the_one_before_it() {

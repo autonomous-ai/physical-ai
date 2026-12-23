@@ -79,8 +79,13 @@ Khi tắt chế độ giữ, đèn bỏ nhận diện ngay nếu không đọc �
 ## Trợ lý cục bộ (#10529)
 
 Chọn `PAI_SECOND_CHAT=agent` và đặt `PAI_SECOND_AGENT_URL` thành
-`http://127.0.0.1:<cổng>/v1` hoặc `http://[::1]:<cổng>/v1`. Cổng phải khác
-0. Tuyến này không dùng khóa trò chuyện cá nhân. Sau khi kiểm tra tiếng gọi,
+`bus:mind/hear`, giá trị duy nhất được nhận, so đúng từng chữ: giọng nói hỏi
+`pai-mind` trên bus của đèn qua lời hỏi riêng `mind/hear`. Dạng cũ
+`http://127.0.0.1:<cổng>/v1` hay `http://[::1]:<cổng>/v1` bị từ chối như mọi
+giá trị khác. Unit sản phẩm đặt sẵn hai dòng này từ quy định 1 ngày 23/12/2026:
+mind trả lời mọi câu. Tuyến này không dùng khóa mô hình cá nhân: nếu người dùng
+có khóa riêng, giọng nói để khóa đó không dùng và ghi một dòng nhật ký, không từ
+chối khởi động. Sau khi kiểm tra tiếng gọi,
 tiếng vọng, quyền riêng tư và lệnh dừng, đèn chỉ chuyển câu cuối cùng của
 người nói. Đèn không gửi câu tạm, ảnh, ghi chú bộ nhớ, danh sách công cụ hay
 khóa dịch vụ. Nếu lỗi, đèn không tự gửi lại câu đó cho mô hình khác.
@@ -1894,9 +1899,9 @@ Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị
 
 ## Nhịp thở chung (#10529)
 
-Khi chạy, `pai-mood` luôn gửi `mood/state` cho vòng sáng và phần đầu.
-Dịch vụ chỉ đọc loại biểu cảm còn hiệu lực từ `humans/seems`. Khi dữ liệu
-tâm trạng hết hạn, vòng sáng và phần đầu trở về nhịp thở bình thường.
+`pai-thought` luôn gửi `mood/state` cho vòng sáng và phần đầu, nên cả hai
+thở cùng một nhịp. Khi dữ liệu hết hạn, cả hai trở về nhịp thở 5,2 s bình
+thường. `pai-mood` đã bị gỡ ngày 23/12/2026.
 
 ## Mức năng lượng (#10529)
 

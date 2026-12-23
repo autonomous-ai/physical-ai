@@ -19,7 +19,8 @@ const BAD: &str = "unverified product unit inventory";
 /// target, both withdrawn by a return. 21233's camera socket and template
 /// have no new unit: the move retires them ([`RETIRED`]).
 /// Brain v3's new parts on `first/brain-v3` (`pai-posture`, `pai-gate`,
-/// `pai-attention`, `pai-learn`, `pai-choice`, `pai-light`) are added the same way: no lamp has any of them
+/// `pai-attention`, `pai-learn`, `pai-choice`, `pai-light`, `pai-mind`, `pai-thought`, `pai-call`) are added
+/// the same way: no lamp has any of them
 /// (`BRAIN_V3_ADDED`), and so is setup's one-shot that publishes the owner's language on the bus
 /// (`pai-setup-language`, #10709's A41). A new part's unit in `deploy/product` takes a line
 /// here and its pair in `original-units.txt`.
@@ -31,6 +32,9 @@ pub(super) const ADDED: &[&str] = &[
     "lamp-learn.service",
     "lamp-choice.service",
     "lamp-light.service",
+    "lamp-mind.service",
+    "lamp-thought.service",
+    "lamp-call.service",
     "lamp-setup-language.service",
 ];
 /// Of [`ADDED`], Brain v3's parts: the old names of units no build before
@@ -43,6 +47,9 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
     "lamp-learn.service",
     "lamp-choice.service",
     "lamp-light.service",
+    "lamp-mind.service",
+    "lamp-thought.service",
+    "lamp-call.service",
     "lamp-setup-language.service",
 ];
 /// 21233's units no build carries now (#10152: the eyes' camera socket and
@@ -58,12 +65,14 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
 /// removed on `first/brain-v3` (it decided nothing, 20 Dec 2026), so a move
 /// retires it as it retires the old camera's. So is the old decision model,
 /// `lamp-policy.service` (the owner's split, 20 Dec 2026: its choice is
-/// `pai-choice`, a unit no lamp has, which the move adds).
+/// `pai-choice`, a unit no lamp has, which the move adds). So is
+/// `lamp-mood.service` (23 Dec 2026): `pai-thought` sleeps and feels now.
 pub(super) const RETIRED: &[&str] = &[
     "lamp-eyes-camera.socket",
     "lamp-eyes-camera@.service",
     "lamp-addons.service",
     "lamp-policy.service",
+    "lamp-mood.service",
 ];
 
 /// Whether an activation link names a [`RETIRED`] unit.

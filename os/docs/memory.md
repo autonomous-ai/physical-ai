@@ -46,7 +46,8 @@ notifications. Callers that still use sockets need no changes.
 |---|---|---|---|
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
-| `memory/recall` | same | pai-mind.service as root (Brain v3) | The same; never remember or forget |
+| `memory/remember` | same | pai-mind.service as root (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Nothing else |
+| `memory/recall` | same | pai-mind.service as root (Brain v3) | The same; never forget |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
@@ -70,6 +71,12 @@ without another mutation or notification. The cache is local to the running
 server. Socket requests and bus writes invalidate retained recall replies so
 a retry cannot recover text that was forgotten. A failed call returns an
 error code. The caller's unit and UID come from the kernel.
+
+**Whose a recall is** (the PM's 21:18 item 3 on #12464): each entry of a recall's reply on the
+bus also says `speaker`, where `pai-mind` reads it. Every request is for one person, so all of an
+answer is one person's: `"this"` when the ask names a person (every entry is theirs), `"unknown"`
+when it names none, `everyone` or every person (`null`), since the room's lines carry no speaker.
+Memory never says `"other"` yet. The socket's answers are unchanged.
 
 ### The owner's name
 
@@ -137,6 +144,15 @@ They start with `--bus-root`.
   takes neither "an" nor "AN".
 - **Kept as long as the journal's days** (`--keep-days`): an older day's page
   is removed, once a day, at the first note of a new day.
+- **A note from the shared action layer** through the private ask `memory/note`
+  (the Dec 22 build, piece I), from `pai-act.service` as `pai` alone:
+  `{id, cause, what, about?}`, the step's `note` action as `pai-act` carries it. The
+  line goes where a step's note goes (today's page, or the person's page when `about`
+  names them), and the answer is `{taken}`, or `{taken: false, why}` with `full`
+  (the page at its size), `none` (no pages kept) or `failed`; an ask that isn't one
+  line is a bad request. Until `pai-act` carries notes, memory goes on taking them
+  from `thought/step` as above; the switch that has `pai-act` carry them stops that
+  reading, so no note is written twice.
 - **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service` as root alone:
   `yesterday` (the newest day before today with a page), `today`, `place`,
   `self`, or `person` with memory's id for them. The answer is the page as

@@ -109,7 +109,9 @@ pub use brain_thought::*;
 /// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
 /// person's microphone, for the ring alone), and the stream's steps
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
-/// words).
+/// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
+/// person in the room said, who and when), and whether each was said to the
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -123,7 +125,10 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     FacesGaze::TOPIC,
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
-    ThoughtMood::TOPIC,
+    ActRequest::TOPIC,
+    HearingLine::TOPIC,
+    ThoughtListening::TOPIC,
+    CallVerdict::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -288,11 +293,15 @@ pub use world::*;
 
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
+pub mod memory_note;
 /// `memory/page`: the lamp's plain pages, memory's private service for the
 /// stream's opening (the Dec 22 build's piece 13).
 pub mod memory_page;
 /// `memory/person`: a person's name, memory's private service (#10709's A42).
 pub mod memory_person;
+/// A person's routines in their page's one form (the Dec 22 build, "Routines").
+pub mod routines;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
 pub mod required_face;
@@ -2113,8 +2122,8 @@ impl Pause {
     }
 }
 
-/// The stand a person asked for by voice (`body/stand_asked`, #4135): a
-/// share of the lamp's own factory stand in percent, 1 to 100 (the stand as
+/// The stand last asked for (`body/stand_asked`, #4135), by voice or an app:
+/// a share of the lamp's own factory stand in percent, 1 to 100 (the stand as
 /// made), as pai-body's `--stand-share`. Never 0: a lamp that folds is
 /// resting, not standing low. Kept until the next one, or until the bus is made
 /// again at power-up, as [`Pause`]; pai-body takes it in place of its
@@ -3330,7 +3339,10 @@ mod tests {
                 super::FacesGaze::TOPIC,
                 super::VoiceLevel::TOPIC,
                 super::ThoughtStep::TOPIC,
-                super::ThoughtMood::TOPIC
+                super::ActRequest::TOPIC,
+                super::HearingLine::TOPIC,
+                super::ThoughtListening::TOPIC,
+                super::CallVerdict::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3338,6 +3350,10 @@ mod tests {
         assert_eq!(super::WorldDoing::TOPIC, "world/doing");
         assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
         assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
+        assert_eq!(super::ActRequest::TOPIC, "act/request");
+        assert_eq!(super::HearingLine::TOPIC, "hearing/line");
+        assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
+        assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state

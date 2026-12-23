@@ -28,10 +28,14 @@
 //!
 //! It also aims the head (`body/gaze_command`, `pai-body` its reader): after
 //! each look of the eyes, the focused face as a sight when it is in that look
-//! and near enough ([`NEAR`]), else no face. A face is the eyes' passing id: the
-//! focus never carries a name.
+//! and near enough ([`NEAR`]). A look with no face at all, while the eyes see
+//! a person near (`humans/bodies/tracked`), aims at where that person's head
+//! must be ([`head_of`]): someone close at the desk, their face above the
+//! picture, is looked up at until the face is in it, and the face then takes
+//! over. Else no face. A face is the eyes' passing id: the focus never carries
+//! a name.
 use pai_bus::{Declaration, Kind};
-use pai_msgs::{Face, Faces, SpeakingState};
+use pai_msgs::{Bodies, Body, Face, Faces, SpeakingState};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -70,6 +74,19 @@ const FORGET_US: u64 = 10 * GONE_US;
 /// the room: the head is not turned to them. The eyes' own aim drew the line
 /// here (`pai_eyes::sight::LEAST_SIZE`).
 pub const NEAR: f32 = 0.15;
+/// A person's body read longer ago than this is not aimed at: a look's
+/// body comes with it, a few tens of ms apart.
+pub const PERSON_FRESH_US: u64 = 500_000;
+/// A body point the model is less sure of than this is not used.
+pub const POINT_SURE: f32 = 0.3;
+/// The camera's picture is 4:3 (1280 by 960): a length across, as a share of
+/// the width, is this many times that share of the height.
+const WIDTH_TO_HEIGHT: f32 = 4.0 / 3.0;
+/// The middle of a head sits about this many shoulder widths above the line
+/// between the shoulders (about 25 cm over 40 cm on an adult).
+const HEAD_OVER_SHOULDERS: f32 = 0.6;
+/// A face is about this share of the shoulders' width, as tall.
+const FACE_OF_SHOULDERS: f32 = 0.5;
 /// Said again this often when nothing changes.
 pub const HEARTBEAT_US: u64 = 1_000_000;
 /// A change is said at most this often.
@@ -236,6 +253,9 @@ pub struct Attention {
     said: Option<(Option<String>, Option<Why>, u64)>,
     /// When the eyes last looked (any faces, or none).
     looked_us: Option<u64>,
+    /// Where the newest person's head must be ([`head_of`]), and when it
+    /// was read: none when the newest run found nobody near.
+    person: Option<(Sight, u64)>,
 }
 
 impl Attention {
@@ -271,6 +291,17 @@ impl Attention {
             let seen = Seen::of(face, first.unwrap_or(at_us), at_us);
             self.seen.insert(face.id.clone(), seen);
         }
+    }
+
+    /// A run of the eyes' body model read at `at_us` (`humans/bodies/tracked`):
+    /// where the surest person's head must be, if they are near.
+    pub fn bodies(&mut self, bodies: &Bodies, at_us: u64) {
+        self.person = bodies
+            .bodies
+            .iter()
+            .max_by(|a, b| a.score.total_cmp(&b.score))
+            .and_then(head_of)
+            .map(|sight| (sight, at_us));
     }
 
     /// The lamp's name heard at `at_us`: who called is the face seen then
@@ -497,8 +528,10 @@ impl Attention {
 
     /// The head's aim at `now_us`, said after each look (`body/gaze_command`):
     /// the focused face, when the eyes' last look has it and it is
-    /// [`NEAR`], else no face. A focused face missing from the look is held
-    /// as the focus for [`GONE_US`], but no aim is made from where it was.
+    /// [`NEAR`]. A focused face missing from the look is held as the focus
+    /// for [`GONE_US`], but no aim is made from where it was. A look with no
+    /// face in it at all, while a person near was read in the last
+    /// [`PERSON_FRESH_US`]: where that person's head must be. Else no face.
     pub fn aim(&mut self, now_us: u64) -> Gaze {
         self.settle(now_us);
         let face = self
@@ -512,7 +545,17 @@ impl Attention {
                 size: seen.height.min(1.0),
                 turned: 0.0,
             });
-        Gaze { face }
+        let no_face_in_look = !self
+            .seen
+            .values()
+            .any(|seen| Some(seen.last_us) == self.looked_us);
+        let person = self
+            .person
+            .filter(|(_, at)| no_face_in_look && now_us.saturating_sub(*at) <= PERSON_FRESH_US)
+            .map(|(sight, _)| sight);
+        Gaze {
+            face: face.or(person),
+        }
     }
 
     /// The focus, if it is to be said at `now_us`: at once when the face or
@@ -534,6 +577,57 @@ impl Attention {
         self.said = Some((focus.track.clone(), focus.why, now_us));
         Some(focus)
     }
+}
+
+/// Where a person's head must be, from their body's points, as a sight
+/// (`pai_body::gaze::Sight`), or none when they are too far to turn to
+/// ([`NEAR`]) or the points say nothing of where the head is. The head's own
+/// points (nose, eyes, ears) when the model is sure of any; else above the
+/// shoulders, by their width; a head above the picture is aimed at its top
+/// edge, so the head tilts up until the face is in view. Its size is the
+/// face's height that the shoulders' width gives, as the faces carry it;
+/// with one shoulder seen, just [`NEAR`].
+pub fn head_of(body: &Body) -> Option<Sight> {
+    let sure = |range: std::ops::Range<usize>| -> Vec<[f32; 2]> {
+        body.keypoints
+            .get(range)
+            .unwrap_or_default()
+            .iter()
+            .filter(|point| point.score >= POINT_SURE)
+            .map(|point| [point.x, point.y])
+            .collect()
+    };
+    let mean = |points: &[[f32; 2]]| -> [f32; 2] {
+        let n = points.len() as f32;
+        let [x, y] = points
+            .iter()
+            .fold([0.0, 0.0], |[x, y], [px, py]| [x + px, y + py]);
+        [x / n, y / n]
+    };
+    let (head, shoulders) = (sure(0..5), sure(5..7));
+    // The shoulders' width as a share of the picture's height.
+    let width = (shoulders.len() == 2).then(|| {
+        let [[ax, ay], [bx, by]] = [shoulders[0], shoulders[1]];
+        ((ax - bx) * WIDTH_TO_HEIGHT).hypot(ay - by)
+    });
+    let [x, y] = if !head.is_empty() {
+        mean(&head)
+    } else if !shoulders.is_empty() {
+        let [x, y] = mean(&shoulders);
+        [
+            x,
+            y - HEAD_OVER_SHOULDERS * width.unwrap_or(NEAR / FACE_OF_SHOULDERS),
+        ]
+    } else {
+        return None;
+    };
+    let size = width.map_or(NEAR, |width| width * FACE_OF_SHOULDERS);
+    (size >= NEAR && x.is_finite() && y.is_finite()).then(|| Sight {
+        x: (x * 2.0 - 1.0).clamp(-1.0, 1.0),
+        y: (y * 2.0 - 1.0).clamp(-1.0, 1.0),
+        size: size.min(1.0),
+        turned: 0.0,
+    })
 }
 
 /// A face's area as a whole number of ten-thousandths of the picture, so two

@@ -189,8 +189,13 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `voice/level` is the nineteenth (contract 0.23): how loud the person is,
 /// drawn from their microphone, for the ring of light alone. `thought/step`
 /// is the twentieth (contract 0.33): the stream's steps, in words, for the
-/// readers its row names alone.
-pub const NEVER_READ: [&str; 21] = [
+/// readers its row names alone. `hearing/line` is the twenty-first (contract
+/// 0.42): the words of every line heard in the room, said to the lamp or not,
+/// for the lamp's own thought. `thought/listening` and `call/verdict` are the
+/// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
+/// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
+/// asks of `pai-act`, a talk's or a note's words among them.
+pub const NEVER_READ: [&str; 24] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -211,7 +216,10 @@ pub const NEVER_READ: [&str; 21] = [
     pai_msgs::RobotOutcome::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
-    pai_msgs::ThoughtMood::TOPIC,
+    pai_msgs::HearingLine::TOPIC,
+    pai_msgs::ThoughtListening::TOPIC,
+    pai_msgs::CallVerdict::TOPIC,
+    pai_msgs::ActRequest::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
@@ -13043,6 +13051,9 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// [`tools_file`] with requested audio said by the caller, for
 /// deterministic tests. Package validation uses the loader and does not
 /// grant execution or advertisement.
+/// `skills` gives, by tool, the skill it runs, for the talker (`pai-mind`),
+/// which asks for it by that name on `skills/run`; a `[stop]` function and
+/// `stay_plugged_in` run no skill and aren't in it.
 /// Body and core metadata follow the same enabled/media filters and first
 /// emitted name as the tools; an omitted definition cannot add a body grant
 /// or core priority.
@@ -13060,6 +13071,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     let mut moving: Vec<&str> = Vec::new();
     let mut core: Vec<&str> = Vec::new();
     let mut searches = serde_json::Map::new();
+    let mut runs = BTreeMap::new();
     for skill in skills.iter().filter(|skill| skill.enabled) {
         if skill.requested_audio().is_some() && !enabled {
             continue;
@@ -13067,6 +13079,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
         if let Some(name) = &skill.tool
             && !tools.iter().any(|tool| tool["name"] == *name)
         {
+            runs.insert(name.as_str(), skill.name.as_str());
             if skill.permissions.body {
                 moving.push(name);
             }
@@ -13331,6 +13344,10 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     }
     if !searches.is_empty() {
         file["searches"] = Value::Object(searches);
+    }
+    // For the talker, which runs a skill by its name on `skills/run`.
+    if !runs.is_empty() {
+        file["skills"] = json!(runs);
     }
     if !whens.is_empty() {
         // By name, as the tools are.

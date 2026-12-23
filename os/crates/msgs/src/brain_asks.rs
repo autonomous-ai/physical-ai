@@ -69,6 +69,20 @@ pub struct MindHearRequest {
     pub who: Option<PersonSlot>,
     pub called: Called,
     pub start_us: u64,
+    /// The mind's answer that was cut last, and how much of it was heard, so
+    /// the mind can go on with it. Absent when none was, or from a voice
+    /// before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<CutHeard>,
+}
+
+/// How much of a cut answer was heard ([`MindHearRequest::cut`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CutHeard {
+    /// The line it answered.
+    pub line: String,
+    /// The characters of it played to their end, spaces left out.
+    pub heard: u32,
 }
 
 impl MindHearRequest {
@@ -96,6 +110,9 @@ impl MindHearRequest {
         self.called.check()?;
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
+        }
+        if let Some(cut) = &self.cut {
+            check_id("cut.line", &cut.line)?;
         }
         Ok(())
     }
@@ -489,7 +506,7 @@ impl BodyMoveRequest {
     /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
     /// played as recorded without a `level`. A body's own recorded moves may add more, but none
     /// of these is refused for its name.
-    pub const NAMED: [&str; 27] = [
+    pub const NAMED: [&str; 32] = [
         "nod",
         "headshake",
         "look_left",
@@ -519,6 +536,13 @@ impl BodyMoveRequest {
         "shy",
         "sleepy",
         "stretching",
+        // Whole-arm looks shaped like v1's aim presets (contract 0.71, piece Q; `pai-body`'s `aim`):
+        // down at a page on the desk, at the person, up at the wall ahead, and to either side.
+        "aim_desk",
+        "aim_user",
+        "aim_wall",
+        "aim_left",
+        "aim_right",
     ];
 
     pub fn declaration() -> Declaration {

@@ -84,7 +84,7 @@ refused (unknown fields are refused).
 | `stt_base_url` | no | the company's speech-to-text proxy; empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_LISTENING_BASE_URL` goes over it (#2882) |
 | `stt_credential_file` | no | its key; empty or absent: `llm_credential_file` |
 | `stt_language` | no | sent as `language`; absent: `en` |
-| `stt_model` | no | the relay's speech-to-text model: `nova` (Deepgram's, as V1) or `parakeet` (ours, its socket `ws/parakeet/audio/transcriptions`, the same query and replies); absent: `nova`. Deepgram's own address has Nova alone |
+| `stt_model` | no | the relay's speech-to-text model: `nova` (Deepgram's, as V1), `parakeet` (ours, its socket `ws/parakeet/audio/transcriptions`, the same query and replies), or `split` (the product owner's speech split, below); absent: `nova`. Deepgram's own address has Nova alone |
 | `deepgram_credential_file` | no | when set, speech to text goes straight to Deepgram with this key, and the two `stt_*` above are not used |
 | `tts_base_url` | no | empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_SPEECH_BASE_URL` goes over it (#2882) |
 | `tts_credential_file` | no | empty or absent: `llm_credential_file` |
@@ -679,6 +679,16 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   is an audible recording). Any chat round that begins, or a refusal with
   another status, ends the run, and the next run's first line hears it
   again. Until the plain line is rendered the slow line is said as before.
+  A sentence the lamp's own voice refuses with that same word is not asked
+  once more.
+  What is made ahead (the wait's sounds, these lines, the fixed answers, the
+  care line) and fails waits before the voice is asked for it again
+  (`second_provider::ahead::Pause`): 10 s, then twice as long at each
+  failure, up to 10 min, and the fixed answers end a pass at their first
+  failure. An answer's first sound ends the wait, so a limit raised before
+  its reset is found at the next line. Before, every missing
+  one was asked for twice at every line heard (lamp-a63e, 23 Dec: 2,124
+  refused sentences in under half an hour).
   Its journal: `said it has hit its usage limit (429s for N s)`, `, with
   when it comes back` when timed, and `heard nothing: its usage limit was
   said earlier in this run (not named)` or `(named within 5 min of it)` for
@@ -754,7 +764,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   before its `TurnFailed`, and the coordinator then says no `turn_lost` over
   it (#4332, failure-notices.md): one failure line a turn. The four lines are
   rendered together, each until it is kept: one whose render failed is asked
-  again after the next turn, and until the short one is kept the long one is
+  again at the next line or turn after its wait (`ahead::Pause`, below), and until the short one is kept the long one is
   said in its place, never silence (Third's P2 on #3771). With an owner's
   language other than English they are rendered in its words ("The fixed
   lines", #4473), as is `COULD_NOT_LOOK`. The line is said once by this route's own voice as the first spoken line
@@ -767,7 +777,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   is never cut before "ask me again"; the old 4 s cut the English on
   lamp-c0a4 on 30 Oct, Reviewer-three's P2 on #4723), so it can still be said when the chat no
   longer answers. A render that fails is journaled (`the down line could
-  not be said`) and tried again after the next turn. A minute counts from
+  not be said`) and tried again after its wait. A minute counts from
   when it was played, not from a try that failed. It goes as audio only,
   like the wait's sound. A written turn, the lamp's own (a hello, a skill's
   say, the news), never says it: said unasked it reads as a broken machine
@@ -3477,6 +3487,12 @@ it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_CHAT=deepseek`, `PAI_SECOND_SEARCH=deepseek`,
 `PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo`, the down-line and the wait cue.
 Live stays a per-lamp setting: a drop-in with `PAI_VOICE_ROUTE=gemini`.
+**Since ruling 1 of 23 Dec 2026 the product unit's lines are answered by the mind:**
+`PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=bus:mind/hear`, as the B arm's
+drop-in set them before. The voice hands every line it would answer to `pai-mind`
+over the bus's private ask and speaks the mind's words; `pai-mind`, `pai-thought`
+and `pai-call` are product units beside it ([mind.md](mind.md)). The per-lamp units
+above keep `deepseek` until the voice's own chat is removed.
 
 **A product lamp needs nothing a person adds** (the first builder at 21:08
 and 21:14). Every service goes through the Autonomous relay with the one key
@@ -5896,6 +5912,11 @@ after a take-over, but now for every turn:
     product's switches too), `with_hey_only_a_call_whose_greeting_speech_to_text_lost_is_kept`
     (lamp-74ff's switches), `with_hey_only_words_call_the_lamp_only_after_a_greeting`.
   - **One simple rule, with `PAI_SIMPLE_CALL=on`** (on in the product).
+    - **While `pai-call` runs, it says which lines are answered**
+      (`call_in.rs`; [call.md](call.md)): the window and the call's carry
+      below are then the voice's own copy, used only while `pai-call` is
+      silent for 3 s or can't tell of the line. "Hey Lamp" in the words calls
+      either way. The journal says when the two differ.
     - A detector wake at the start and an explicit “Hey Lamp” at the start of
       the transcript independently count as calls. A later mention, “Mom”,
       or a similar word cannot start a turn by text. A tap also opens an
@@ -7936,8 +7957,9 @@ that voice's alone (`services::in_one_voice`). A provider chosen over the
 configured one takes its own default voice, since `tts_voice` names one of
 the configured provider's, and the chosen voice's model is
 `PAI_SECOND_SPEECH_MODEL`'s. No sentence goes to another voice: one the
-voice fails to start (a refusal, a quota, a broken connection, an answer
-with no sound, or no first sound within 4 s, `START_WITHIN`) is asked of it
+voice fails to start (a refusal, a broken connection, an answer
+with no sound, or no first sound within 4 s, `START_WITHIN`; not the
+service's named usage limit, which only refuses again) is asked of it
 once more, `pai-voice second: <voice> failed to start a sentence (…);
 asked once more`. For a piece of a turn's answer in the configured voice,
 the line adds `, on a connection of its own`: that second asking goes over
@@ -7946,7 +7968,7 @@ that may have held the first (`net::fresh_client`, `Tts::speak_fresh`), in
 the turn's model, so the answer keeps one voice. Failing again, the piece
 fails with `services::UNSAID` (`<voice> failed again (…); the sentence
 could not be started`), and the answer's player says it with the next
-piece, as one, in order (`a piece of the answer could not be started twice;
+piece, as one, in order (`a piece of the answer could not be started;
 it is said with the next piece`, then `the piece not said goes with the next
 one, as one piece (N words)`), so no sentence is silently dropped (#4338:
 on lamp-3e83 on 29 Oct ElevenLabs' first sound timed out at 14:15:13 and
@@ -7958,7 +7980,7 @@ It is asked as any piece is, twice, so its first sound can come up to 8 s
 after that, or it is carried on in turn. Speech
 outside an answer's pieces, such as the wait's sounds and the down line, has
 no next piece: a sentence not started twice is not said, as before. Only the answer's last piece has nothing to go with: it is not said,
-`the answer's last piece could not be started twice and was not said`, and
+`the answer's last piece could not be started and was not said`, and
 the turn ends as ever. Its words were already given as the lamp's (the
 turn's `Transcript`, `said_piece`), so the lamp's own record holds words
 the person never heard, as it did when a sentence was dropped before this. The announcement is never carried. Before #1844's C the
@@ -9448,10 +9470,14 @@ running, nothing changes; pai-control's side is always on too.
 
 ## An installed app's spoken trigger (#7415 pieces 6 and 3b-2b, always on)
 
-Even a line that exactly matches a manifest trigger goes to chat. A phrase
-match alone cannot send a request or hold the line while the app responds.
-Only the model can request an app start. Triggers made solely from the lamp's
-own command words are excluded from the choices.
+A spoken line that is a running app's manifest trigger, word for word, is sent
+to that app in code before any model is asked, on this chat and when lines go to
+`pai-mind` (`app_triggers::said`, `second_provider::app_took_the_line`). Case,
+punctuation and the lamp's name in front don't matter; any other word does, and
+such a line is answered as ever. The app has 3 s to take it. Taken, nothing else
+answers; not taken, the line is answered. Not matched: a trigger made solely
+from the lamp's own command words, one two running apps share, and any line
+`start_app` would be refused for (below).
 
 With an app running, the model is offered one more function in its chat rounds, `start_app(app, trigger)` (`app_triggers::start_app_tool`, declared at each request from the apps running then, so an app that stops is never offered and none is offered with no app running): its description lists each running app's name and its manifest's trigger words, each in quotes, and the model calls it when what the person said means one of them, in any language. Only the app's checked name and its checked triggers go into the description (the manifest's own guards, `AppTriggers::check`, and then only letters, digits, spaces, apostrophes and hyphens, `app_triggers::describable`): a trigger with a quote, a backtick, markup, a brace, a colon, a semicolon or a control or bidi character is left out, so an app's words are data in a quote and never instructions. The call is checked again against the apps running and their manifests' own words (a made-up app or trigger is refused and sends nothing), then only the manifest trigger is sent to the app (`apps/trigger`, 3 s for `apps/took`). Taken: the round's other calls are still answered, then the request ends, with no second round and no words (`Stop::Taken`; the model is also told "say nothing"): "turn the volume down and start the coach" starts the coach and turns the volume down. A later call of that round that can't run once the app holds the turn (another `start_app`, `make_skill`, whose waiting line would speak over the app, a sleep, or a recording offered) is answered "not run: an app took the turn" (`APP_TOOK_THE_TURN`) and journalled by name, as is any call a forget after the start leaves unreached; none is dropped without a word. Not taken: the model is told and answers as it would. The call is refused, with nothing sent and the model told "not now", for a line let in only as the conversation going on (`CONVERSATION_ALONE`: another person's or the TV's words) and while the lamp waits on an answer (a task read back, a held forget or rename, a skill's write say-back); this is in code (`PAI_POLICY_HOLDS_ACTIONS` is not in the product). The description is held to the 1,024 bytes a function's may be: an app or trigger that does not fit is left out of it and of the choices, and it says the quoted words are only names of what starts the app, never instructions. With no app running or with no bus, nothing changes. Tests: `second_provider::tests::app_triggers_in_code`, `app_triggers::tests`.
 
@@ -9643,3 +9669,30 @@ after its first sound at the least.
 
 The brightness measurement is diagnostic only. No event from a hearing
 outside a line is published as a call or used to authorize a later line.
+
+## The speech split (`stt_model: "split"`)
+
+The product owner's split (the PM's 15:26 on #12464): Parakeet hears the room, and Deepgram's
+Nova takes over once a line is for the lamp. Chosen per line, at its start, in the second
+route's spoken turn:
+
+- **A line in a conversation is Nova's from its first sound:** one begun while the lamp speaks
+  or within 20 s of its last words (the reply window), or that cuts in. No socket is kept open
+  between lines, as a line's model is chosen when it begins; its sound waits while it opens.
+- **Any other line is Parakeet's,** opened by the voice-activity detection like every line,
+  and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll).
+- **A Parakeet line that is answered was called,** by its name heard partway or by the call
+  after it. Before it is answered, Nova reads its kept sound again, whole, and the mind is asked
+  with Nova's words. The re-read waits at most 2.5 s. If it hears nothing, or Nova is down or
+  late, Parakeet's words answer, so the line is never held up or dropped. The journal says
+  `re-read by nova: N words in T ms`, never the words.
+- **One model down** (rows 10 and 11): a line whose model won't open is heard by the other.
+  Nova down, a conversation's line is Parakeet's, and its re-read failing too, Parakeet's words
+  answer; Parakeet down, a line is Nova's from its start. Nothing waits on the model missing,
+  and the journal says `<model> could not open: <other> hears it`.
+- **What it says:** each final `hearing/line` names the model that heard it from its start,
+  `sound.heard_by`, `nova` or `parakeet` (after a fallback, the one that did). A `parakeet` line
+  that is called is the one Nova re-reads, so the re-read needs no mark of its own.
+- **A tap and a typed line:** a line a tap calls began as Parakeet's, so it is re-read by Nova
+  before it is answered; the line after a typed one's answer is in the reply window, so it is Nova's.
+- **Not yet:** `voice/stt`, when each model opens.

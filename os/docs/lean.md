@@ -252,9 +252,16 @@ from the same file:
 
 Body reads both through [`cog.rs`](../crates/body/src/cog.rs): `worst_moving`
 goes over a whole clip as it is played, and `past_stops` judges a pose. **They
-refuse nothing.** On V1's estimated masses their numbers rank the clips; they
-do not say how close a real lamp is to tipping. A measured model takes the
-file's place when there is one.
+refuse nothing.** `worst_moving` reads the [body study](body-study.md)'s lamp,
+`deploy/robots/lamp/lean-cad.json`: masses from the CAD, 4.0 kg in all, on the
+four real feet. Nothing in it is weighed yet. The 22 mm and 16 mm rules stay on
+V1's own model, which they were set on.
+
+As the body plays them, all 20 built-in clips at levels 1 to 5 keep the weight at
+least 19.8 mm inside the feet (`laugh` at level 5); the study asks for 10. No
+frame, held still, works a joint past its rated 0.98 N·m. In passing, `caring`
+at level 5 and `surprised` at level 4 ask 1.83 and 1.79 N·m of the base pitch,
+just over the 1.76 the servo's cap gives, so there it may lag a little.
 
 **V1's stops.** `lean-first-software.json` holds V1's `motion.joint_limits`
 (`robots/lamp/SAFETY.md` on `main`). V1 called them degrees, but it ran with

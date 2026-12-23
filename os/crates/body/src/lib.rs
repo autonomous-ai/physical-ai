@@ -41,13 +41,16 @@ pub mod presence_in;
 pub mod sleep_in;
 pub mod stand_in;
 #[cfg(unix)]
+pub mod stop_in;
 pub mod stop_signal;
 
 pub mod aim;
+pub mod aim_run;
 pub mod blend;
 pub mod calibration;
 pub mod clips;
 pub mod cog;
+pub mod collide;
 pub mod command;
 pub mod control;
 pub mod curious;

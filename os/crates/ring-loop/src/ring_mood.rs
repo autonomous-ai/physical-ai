@@ -1,8 +1,7 @@
 //! The lamp's one breath, from its inner state, for the eye at rest (#1670,
 //! `docs/creature.md` "Its inner state": "mood shows only as pace and
-//! warmth"). Mood (`pai-mood`, `mood/state`) keeps the breath, its phase and
-//! its pace: a little quicker with energy, slower as the lamp dozes, the
-//! slowest asleep, and the plain 5.2 s when calm and awake. The ring's resting
+//! warmth"). The mood (`mood/state`, from `pai-thought`) keeps the breath, its
+//! phase and its pace: a little quicker with energy, the slowest asleep, and the plain 5.2 s when calm and awake. The ring's resting
 //! breath and Expression's head (`alive.rs`) both take their phase from it
 //! ([`pai_msgs::MoodState::breath_in`]), so the lamp breathes as one; with
 //! no fresh mood both breathe the plain breath on the boot clock, as before.
@@ -230,7 +229,11 @@ mod tests {
         // Nothing said yet: the plain breath.
         assert_eq!(mood.tick(pai_ipc::monotonic_us()), None);
         let mut said = bus
-            .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+            .publisher_declared(
+                MoodState::TOPIC,
+                &MoodState::declaration(),
+                MoodState::SOURCE,
+            )
             .unwrap();
         let at = pai_ipc::monotonic_us();
         said.publish_json(1, &stamped(0.25, MOOD_PACE_QUICKEST, at, 1))

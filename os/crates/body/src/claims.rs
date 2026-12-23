@@ -139,14 +139,30 @@ pub fn socket_rank(priority: Priority) -> Priority {
     priority.min(Priority::Skill)
 }
 
-/// Keep the existing arbitration untouched between two legacy asks.
+/// Keep the existing arbitration untouched between two legacy asks. Between two claimed asks the
+/// higher rank wins, and at the person's rank a newer ask from the same asker takes over its own
+/// older one (`by_the_person_again`).
 pub(crate) fn wins(new: Owner, old: Owner, external: bool) -> Option<bool> {
     match (tag(new.1), tag(old.1)) {
         (None, None) => None,
         (None, Some(_)) => Some(socket_rank(new.0) > old.0),
         (Some(_), None) if external => Some(new.0 > socket_rank(old.0)),
-        (Some(_), _) => Some(new.0 > old.0),
+        (Some(_), _) => Some(new.0 > old.0 || by_the_person_again(new, old)),
     }
+}
+
+/// A move the person asked for while another they asked for still plays (piece Q, the PM's 14:59
+/// on #12464: "do a curious move" said again was dropped "busy, person" three times in five): both
+/// at the person's rank, from the same asker (the talker's, `pai-mind`, which asks at that rank
+/// only under the line it answers). The person's newer ask is the one that plays; the older ends
+/// as cut. Any other asker's, and the brain's own moves at a lower rank, still give way.
+fn by_the_person_again(new: Owner, old: Owner) -> bool {
+    new.0 == Priority::Person
+        && old.0 == Priority::Person
+        && new
+            .1
+            .zip(old.1)
+            .is_some_and(|(new, old)| new.as_str() == old.as_str())
 }
 
 pub type Move = (&'static Clip, Priority, Source);
@@ -201,6 +217,7 @@ fn admitted(
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
             .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
+            .or_else(|| crate::aim_run::marker(&ask.r#move))
             .or_else(|| clips::named(&ask.r#move))
             .or_else(|| moves.named(&ask.r#move))
             .ok_or(REFUSED)?,
@@ -245,12 +262,16 @@ struct End {
 }
 
 fn reason(why: &str) -> &'static str {
-    if why == "dropped: no face in view" {
+    if why == crate::body::STOPPED || why == crate::body::STOP_DROPPED {
+        "stop"
+    } else if why == "dropped: no face in view" {
         "no_face"
     } else if why == "dropped: waiting for a hand" {
         "waiting"
     } else if why.contains("would tip") {
         "anti_tip"
+    } else if why == crate::aim_run::NOT_CLEAR {
+        "collides"
     } else if why == crate::moves::REPLACED {
         "replaced"
     } else if why.contains("servo reads in a row were missed") {
@@ -362,7 +383,16 @@ impl Ledger {
             let (outcome, why) = if cut {
                 (Went::Cut, Some("interrupted"))
             } else if glimpse.gesture_short {
-                (Went::Failed, Some("servo"))
+                // Held by the body's own bounds, it's the reach; a goal
+                // written and not followed is the servo's.
+                (
+                    Went::Failed,
+                    Some(if glimpse.gesture_held {
+                        "reach"
+                    } else {
+                        "servo"
+                    }),
+                )
             } else {
                 (Went::Did, None)
             };
@@ -666,6 +696,8 @@ impl Door {
         simulated: bool,
         mut outcomes: Outcomes,
     ) -> io::Result<Self> {
+        // The whole-arm looks' grid, made off the motor loop (`aim_run::warm`).
+        crate::aim_run::warm();
         let (send, asks) = mpsc::sync_channel(LIMIT);
         let (results, ends) = mpsc::sync_channel::<End>(LIMIT);
         let (legacy, events) = mpsc::sync_channel::<End>(256);
@@ -1043,5 +1075,53 @@ mod simulated_tests {
         assert_eq!(peer(&body, &body), None);
         assert!(!simulated_port("pai-sim", &body));
         std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod person_tests {
+    use super::*;
+    use crate::moves::MoveTag;
+
+    fn claimed(name: &str, ticket: u64) -> Option<Source> {
+        let mut source = Source::new(name)?;
+        source.claim = Some(MoveTag {
+            ticket,
+            until_us: 1,
+        });
+        Some(source)
+    }
+
+    /// The PM's 14:59: a move the person asked for while another they asked for still plays is
+    /// the one that plays; anyone else's at the person's rank, and every lower rank, still waits.
+    #[test]
+    fn the_persons_newer_ask_takes_over_their_own_and_nothing_else() {
+        let person = Priority::Person;
+        let mind = |ticket| (person, claimed("mind", ticket));
+        assert_eq!(wins(mind(2), mind(1), true), Some(true));
+        // Another asker at the person's rank: as before, the one playing keeps it.
+        assert_eq!(
+            wins(mind(2), (person, claimed("other", 1)), true),
+            Some(false)
+        );
+        // The brain's own, at the conversation's rank, still gives way to the person's.
+        assert_eq!(
+            wins((Priority::Conversation, claimed("mind", 2)), mind(1), true),
+            Some(false)
+        );
+        // And the conversation's own newer ask over its older one is as before.
+        let talk = |ticket| (Priority::Conversation, claimed("mind", ticket));
+        assert_eq!(wins(talk(2), talk(1), true), Some(false));
+        // A legacy socket ask is untouched.
+        assert_eq!(
+            wins((person, Source::new("mind")), mind(1), true),
+            Some(false)
+        );
+    }
+
+    /// A look refused as it would meet the lamp or the desk says so, not `held`.
+    #[test]
+    fn a_look_with_no_clear_way_is_told_as_collides() {
+        assert_eq!(super::reason(crate::aim_run::NOT_CLEAR), "collides");
     }
 }

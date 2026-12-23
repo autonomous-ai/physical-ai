@@ -1668,8 +1668,10 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     }
     // 38 since pai-addons and pai-policy, two of them, were retired (Brain v3,
     // 20 Dec 2026), with pai-choice added; 40 with pai-light and the owner's language
-    // published at boot (pai-setup-language, #10709's A41).
-    assert_eq!(gated.len(), 40, "{gated:?}");
+    // published at boot (pai-setup-language, #10709's A41); 39 since pai-mood
+    // was retired (23 Dec 2026); 42 with pai-mind, pai-thought and pai-call in the
+    // product by ruling 1 of 23 Dec 2026.
+    assert_eq!(gated.len(), 42, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -6004,12 +6006,6 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
             "{arg}"
         );
     }
-    let mood = include_str!("../../../deploy/product/pai-mood.service");
-    assert!(mood.lines().any(
-        |line| line.starts_with("ExecStart=") && line.contains("pai-mood serve --zone system")
-    ));
-    assert!(!mood.contains("PAI_MOOD"));
-    assert!(!mood.contains("--enable"));
 }
 
 /// A light show a person asks for comes with the product (#5745): Light
