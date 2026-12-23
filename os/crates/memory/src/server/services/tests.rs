@@ -797,5 +797,127 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
         worker.join().unwrap();
     }
     let (_, _, callers) = Operation::Page.descriptor();
-    assert_eq!(callers, &[THOUGHT]);
+    assert_eq!(callers, &[THOUGHT, MIND, LEARN]);
+}
+
+/// `pai-learn` (contract 0.100) reads the talk that's new, writes its list as the `learned`
+/// page and reads it back, and does nothing else: through the application's server loop, Days
+/// store and bus, `pai-learn` as the caller.
+#[test]
+fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lml{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let path = scratch.0.join("m");
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let mut server = Server::bind(&path).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(LEARN.unit.into()),
+            };
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+        })
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    let steps = Bus::new(scratch.0.join("b"))
+        .unwrap()
+        .subscribe_typed(
+            pai_msgs::ThoughtStep::TOPIC,
+            "memory",
+            pai_msgs::ThoughtStep::TYPE,
+        )
+        .unwrap();
+    server.keeping_pages_on(steps, pages, |_| {}).unwrap();
+    let stop = server.stopper();
+    let options = Options {
+        dir: store_dir,
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    // Two lines of the room's, as the mind journals them (here by the socket).
+    for (n, heard) in ["I'm Sam", "My dog is called Biscuit"].iter().enumerate() {
+        let line = json!({"op":"append","at_unix_ms":NOW - 60_000 + n as u64,"heard":heard,"said":"Nice!"});
+        assert_eq!(socket(&path, line)["ok"], true);
+    }
+    let mut recall = client(&bus, Operation::Recall);
+    let mut remember = client(&bus, Operation::Remember);
+    let mut page = client(&bus, Operation::Page);
+    let new = recall
+        .call(
+            "a1",
+            &json!({"op":"exchanges_after","after":0,"limit":10}),
+            WAIT,
+        )
+        .unwrap();
+    let exchanges = new["exchanges"].as_array().unwrap();
+    assert_eq!(exchanges.len(), 2, "{new}");
+    assert_eq!(exchanges[0]["heard"], "I'm Sam");
+    let after = exchanges[0]["id"].as_u64().unwrap();
+    let newer = recall
+        .call("a2", &json!({"op":"exchanges_after","after":after}), WAIT)
+        .unwrap();
+    assert_eq!(newer["exchanges"].as_array().unwrap().len(), 1);
+    // Its list, written whole and read back.
+    let list =
+        json!({"op":"learned","list":["The person is called Sam.","Has a dog called Biscuit."]});
+    assert_eq!(
+        remember.call("l1", &list, WAIT).unwrap(),
+        json!({"ok":true,"kept":2})
+    );
+    let learned = page.call("p1", &json!({"page":"learned"}), WAIT).unwrap();
+    assert_eq!(
+        learned["text"],
+        "# What the lamp has learned\n\n- The person is called Sam.\n- Has a dog called Biscuit.\n"
+    );
+    // Nothing else: no search, no other write, no forget, no list of another shape.
+    for (n, body) in [
+        json!({"query":"dog"}),
+        json!({"op":"recall","query":"dog"}),
+        json!({"op":"kept"}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(recall.call(&format!("r{n}"), body, WAIT).is_err(), "{body}");
+    }
+    for (n, body) in [
+        json!({"text":"x"}),
+        json!({"op":"append","heard":"x","at_unix_ms":NOW}),
+        json!({"op":"learned","list":"Sam"}),
+        json!({"op":"learned","list":[1]}),
+        json!({"op":"learned","list":[],"person":PERSON}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(
+            remember.call(&format!("w{n}"), body, WAIT).is_err(),
+            "{body}"
+        );
+    }
+    let (_, _, callers) = Operation::Forget.descriptor();
+    assert!(!callers.contains(&LEARN));
+    stop.stop();
+    worker.join().unwrap();
 }
