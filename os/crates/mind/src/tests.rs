@@ -3285,7 +3285,10 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
         "whole, in one ask"
     );
     // An ask caused by the decision, so the voice's outcome for it names the decision.
-    assert_eq!(*stage.said_causes.lock().unwrap(), [decision.id.clone()]);
+    assert_eq!(
+        *stage.said_causes.lock().unwrap(),
+        std::slice::from_ref(&decision.id)
+    );
     let asked = model.asked();
     assert_eq!(asked.len(), 1, "one model call");
     assert!(asked[0].words.contains("welcome-back") && asked[0].words.contains("away_min"));
