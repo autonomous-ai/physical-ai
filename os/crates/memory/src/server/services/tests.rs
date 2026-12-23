@@ -1272,6 +1272,23 @@ fn the_stream_has_a_moment_kept_with_its_picture() {
     let told = page.call("p1", &json!({"page":"moments"}), WAIT).unwrap();
     let told = told["text"].as_str().unwrap();
     assert!(told.ends_with("A birthday (felt happy)\n"), "{told}");
+    // The stream's own hand-over (`pai_thought::moment::hand`), as `pai-thought` sends it.
+    let ready = pai_thought::moment::Ready {
+        id: "s-7".into(),
+        moment: pai_msgs::memory_moment::Moment {
+            op: pai_msgs::memory_moment::OP.into(),
+            at_unix_ms: NOW + 1_000,
+            feeling: Some(pai_msgs::FeltKind::Happy),
+            text: "She got the job\nShe holds a letter up.".into(),
+        },
+        jpeg: jpeg.clone(),
+    };
+    assert_eq!(pai_thought::moment::hand(&mut remember, &ready), Ok(()));
+    let file = kept_in.join(format!("{}.jpg", NOW + 1_000));
+    assert_eq!(fs::read(file).unwrap(), jpeg);
+    let told = page.call("p2", &json!({"page":"moments"}), WAIT).unwrap();
+    let told = told["text"].as_str().unwrap();
+    assert!(told.ends_with("She got the job (felt happy)\n"), "{told}");
     // No picture, another write, or a field of its own: refused.
     assert!(remember.call("m2", &ask, WAIT).is_err());
     for (n, body) in [
