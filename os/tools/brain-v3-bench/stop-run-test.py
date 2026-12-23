@@ -70,6 +70,24 @@ class StopRun(unittest.TestCase):
         self.assertEqual(out["stop_words_the_lamp_said"], 6)
         self.assertNotIn("boat", json.dumps(out))
 
+    def test_a_line_is_told_by_what_the_lamp_was_doing(self):
+        def piece(start_s, end_s):
+            sound = {"start_us": int(start_s * 1e6), "end_us": int(end_s * 1e6)}
+            return json.dumps({"header": {"topic": "voice/playout"},
+                               "payload_b64": base64.b64encode(json.dumps(sound).encode()).decode()})
+
+        # The recorder's 50 s are 1,000 s of the wall clock. One saying, with a second's pause in it.
+        rows = [json.dumps({"recording": {"format": 1, "recv_us": 50000000, "recv_unix_ms": 1000000}}),
+                piece(60, 64), piece(65, 70), "cut off"]
+        self.assertEqual(stop_run.read_recording(rows), (0, [[1010000, 1020000]]))
+        line = dict(part="over", word="Stop.", far=False)
+        played = [dict(line, start_ms=ms, end_ms=ms + 400) for ms in (1005000, 1014500, 1022000, 1026000)]
+        journal = stop_run.read_journal([said(1014900, "heard a stop word: score=0.930")])
+        part = stop_run.count(journal, played, rows)["parts"]["over Stop."]
+        self.assertEqual(part["lamp_was"], {"silent": {"played": 2, "heard": 0}, "speaking": {"played": 1, "heard": 1},
+                                            "just_after": {"played": 1, "heard": 0}})
+        self.assertNotIn("lamp_was", stop_run.count(journal, played)["parts"]["over Stop."])
+
     def test_the_asks_own_stop_words_are_not_the_lamps(self):
         journal = stop_run.read_journal([
             said(1500, "heard a stop word: score=0.930"), said(9000, "its own word: score=0.950"),

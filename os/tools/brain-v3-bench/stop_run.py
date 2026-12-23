@@ -50,6 +50,10 @@ APART_S = 5.0      # between lines with the lamp silent
 OWN_STORY_S = 75.0
 # A hearing belongs to a line from its start to this long after its end.
 LATE_MS = 1000
+# A pause in the lamp's own sound up to this long is still one saying.
+PAUSE_MS = 1500
+# pai-stop's LISTENS_ON_US: how long after its sound a line still counts as just after it.
+JUST_AFTER_MS = 5000
 BARS = (0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
 SAID = re.compile(r"^pai-stop: (heard a stop word|its own word|near a stop word): score=([0-9.]+)(?: .*)?$")
 KINDS = {"heard a stop word": "heard", "its own word": "own", "near a stop word": "near"}
@@ -126,23 +130,50 @@ def own_offsets(rows):
     return out
 
 
-def own_words(recording):
-    """How many stop words the lamp's own words had: the lines it said (`voice/line`),
-    a skill's or a computer's among them. Never the words."""
-    count = 0
+def read_recording(recording):
+    """(how many stop words the lamp's own words had, when it sounded). The words are those of the
+    lines it said (`voice/line`), a skill's or a computer's among them; never the words themselves.
+    The sound is `voice/playout`'s pieces as [start, end] in Unix ms, a story's short pauses closed;
+    the recording's first line ties its clock to the wall."""
+    words, base, pieces = 0, None, []
     for raw in recording:
+        if '"voice/line"' not in raw and '"voice/playout"' not in raw and '"recording"' not in raw:
+            continue
         try:
             row = json.loads(raw)
-            if (row.get("header") or {}).get("topic") == "voice/line":
-                line = json.loads(base64.b64decode(row["payload_b64"]))
-                count += len(OWN_WORDS.findall(line.get("text") or ""))
+            if "recording" in row:
+                base = row["recording"]["recv_unix_ms"] - row["recording"]["recv_us"] / 1000.0
+                continue
+            topic = (row.get("header") or {}).get("topic")
+            if topic not in ("voice/line", "voice/playout"):
+                continue
+            said = json.loads(base64.b64decode(row["payload_b64"]))
+            if topic == "voice/line":
+                words += len(OWN_WORDS.findall(said.get("text") or ""))
+            elif base is not None:
+                pieces.append([base + said["start_us"] / 1000.0, base + said["end_us"] / 1000.0])
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
-    return count
+    sounds = []
+    for start, end in sorted(pieces):
+        if sounds and start - sounds[-1][1] <= PAUSE_MS:
+            sounds[-1][1] = max(sounds[-1][1], end)
+        else:
+            sounds.append([start, end])
+    return words, sounds
+
+
+def lamp_was(sounds, ms):
+    """What the lamp was doing at `ms`: "speaking", "just_after" (within JUST_AFTER_MS) or "silent"."""
+    ended = [end for start, end in sounds if start <= ms]
+    since = ms - max(ended) if ended else float("inf")
+    return "speaking" if since <= 0 else "just_after" if since <= JUST_AFTER_MS else "silent"
 
 
 def count(journal, played, recording=None):
-    """The counts: for each part and word, how many were played and heard, and at each bar."""
+    """The counts: for each part and word, how many were played and heard, and at each bar. With a
+    recording, also how many of each were played, and heard, by what the lamp was doing as they began."""
+    said, sounds = read_recording(recording) if recording is not None else (None, None)
     used, parts, stories = set(), {}, {"asks": 0, "heard": 0, "own": 0, "near": 0}
     for line in played:
         if line["part"] == "own":
@@ -164,6 +195,10 @@ def count(journal, played, recording=None):
         used.update(hits)
         kinds = {journal[n][1] for n in hits}
         part["heard"] += "heard" in kinds
+        if sounds is not None:
+            was = part.setdefault("lamp_was", {}).setdefault(lamp_was(sounds, line["start_ms"]), {"played": 0, "heard": 0})
+            was["played"] += 1
+            was["heard"] += "heard" in kinds
         part["taken_as_own"] += "own" in kinds and "heard" not in kinds
         best = max((journal[n][2] for n in hits), default=0.0)
         for bar in BARS:
@@ -172,7 +207,7 @@ def count(journal, played, recording=None):
     out = {"parts": parts, "own_stories": stories,
            "outside_any_line": {k: sum(kind == k for _, kind, _ in rest) for k in ("heard", "own", "near")}}
     if recording is not None:
-        out["stop_words_the_lamp_said"] = own_words(recording)
+        out["stop_words_the_lamp_said"] = said
     return out
 
 
