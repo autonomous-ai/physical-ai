@@ -1,4 +1,4 @@
-//! Awake or asleep, and the feeling held: `thought/state` and `thought/mood`.
+//! Awake or asleep, and the feeling held: `mood/state`.
 //!
 //! One rule, with no clock and no model (the product owner's, 23 Dec 2026): someone seen or
 //! heard keeps the lamp awake; after [`SLEEP_AFTER_US`] of nobody it sleeps; someone who comes,
@@ -7,8 +7,9 @@
 use crate::Failed;
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
-    FeltKind, HearingLine, NameHeard, ScheduleDue, ThoughtMood, ThoughtState, ThoughtStep, Voice,
-    VoiceState, WorldEvent, WorldEventKind, WorldState,
+    ClockStamp, Familiarity, Felt, FeltKind, HearingLine, MOOD_BREATH_US, MoodBreath, MoodState,
+    NameHeard, ScheduleDue, ThoughtStep, Voice, VoiceState, WorldEvent, WorldEventKind, WorldState,
+    mood_pace, plain_breath_phase,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,6 +23,13 @@ pub const FELT_HOLD_US: u64 = 90_000_000;
 /// The least a feeling stays before another takes its place: the head comes into one and goes
 /// from it over about two seconds each, so names that change each step would leave it bobbing.
 pub const FELT_STAYS_US: u64 = 30_000_000;
+/// `energy` and `warmth` at rest, and as each feeling holds: glad's are what a smile moved them
+/// by, and lively's goes half way to the quickest breath. They leave the lamp and `felt` doesn't,
+/// so low has calm's: no number may tell a program that someone here is low.
+const CALM: (f32, f32) = (0.30, 0.60);
+const GLAD: (f32, f32) = (0.40, 0.63);
+const LIVELY: (f32, f32) = (0.50, 0.60);
+const LOW: (f32, f32) = CALM;
 /// The least sure `pai-name` is for its word to be the lamp's name.
 const NAME_SCORE: f32 = 0.9;
 const TICK: Duration = Duration::from_millis(50);
@@ -39,11 +47,12 @@ struct Held {
 #[derive(Debug)]
 pub struct Rest {
     asleep: bool,
-    since_us: u64,
     /// When someone was last seen or heard, or woke it.
     around_us: u64,
     held: Option<Held>,
-    felt_since_us: u64,
+    /// The lamp's one breath, moved on at the feeling's pace.
+    breath: f64,
+    breath_us: u64,
 }
 
 impl Rest {
@@ -51,10 +60,10 @@ impl Rest {
     pub fn new(now_us: u64) -> Self {
         Self {
             asleep: false,
-            since_us: now_us,
             around_us: now_us,
             held: None,
-            felt_since_us: now_us,
+            breath: plain_breath_phase(now_us),
+            breath_us: now_us,
         }
     }
 
@@ -77,10 +86,7 @@ impl Rest {
 
     /// Its name, a touch, or a reminder come due.
     pub fn wake(&mut self, now_us: u64) {
-        if self.asleep {
-            self.asleep = false;
-            self.since_us = now_us;
-        }
+        self.asleep = false;
         self.around_us = now_us;
     }
 
@@ -99,7 +105,6 @@ impl Rest {
                     since_us: now_us,
                     until_us,
                 });
-                self.felt_since_us = now_us;
             }
         }
     }
@@ -109,30 +114,68 @@ impl Rest {
     pub fn tick(&mut self, now_us: u64, busy: bool) {
         if !self.asleep && !busy && now_us.saturating_sub(self.around_us) >= SLEEP_AFTER_US {
             self.asleep = true;
-            self.since_us = now_us;
         }
         if self
             .held
             .is_some_and(|held| self.asleep || now_us >= held.until_us)
         {
             self.held = None;
-            self.felt_since_us = now_us;
         }
     }
 
-    pub fn state(&self, now_us: u64) -> ThoughtState {
-        ThoughtState {
-            at_us: now_us,
+    pub fn felt(&self) -> Option<FeltKind> {
+        self.held.map(|held| held.kind)
+    }
+
+    /// `awake`, `energy` and `warmth`, which say the feeling as numbers.
+    fn levels(&self) -> (f32, f32, f32) {
+        if self.asleep {
+            return (0.0, CALM.0, CALM.1);
+        }
+        let (energy, warmth) = match self.felt() {
+            Some(FeltKind::Glad) => GLAD,
+            Some(FeltKind::Lively) => LIVELY,
+            Some(FeltKind::Low) => LOW,
+            None => CALM,
+        };
+        (1.0, energy, warmth)
+    }
+
+    fn pace(&self) -> f32 {
+        let (awake, energy, _) = self.levels();
+        mood_pace(awake, energy, self.asleep)
+    }
+
+    /// Moves the breath on to `now_us` at the pace it has had: before anything changes, so that
+    /// a new pace goes on from where the breath is.
+    fn breathe(&mut self, now_us: u64) {
+        let gone = now_us.saturating_sub(self.breath_us) as f64;
+        self.breath = (self.breath + gone / MOOD_BREATH_US as f64 * f64::from(self.pace())).fract();
+        self.breath_us = self.breath_us.max(now_us);
+    }
+
+    /// `mood/state` as it is now, its breath as [`Self::breathe`] last moved it.
+    pub fn mood(&self, stamp: ClockStamp, session_id: &str) -> MoodState {
+        let (awake, energy, warmth) = self.levels();
+        MoodState {
+            felt: self.held.map(|held| Felt {
+                kind: held.kind,
+                until_us: held.until_us,
+            }),
+            breath: Some(MoodBreath {
+                // A phase that rounds up to 1 as f32 is the last below it.
+                phase: (self.breath as f32).min(1.0 - f32::EPSILON),
+                pace: self.pace(),
+            }),
+            stamp,
+            session_id: session_id.to_owned(),
+            awake,
+            energy,
+            warmth,
             asleep: self.asleep,
-            since_us: self.since_us,
-        }
-    }
-
-    pub fn mood(&self, now_us: u64) -> ThoughtMood {
-        ThoughtMood {
-            at_us: now_us,
-            felt: self.held.map(|held| held.kind),
-            since_us: self.felt_since_us,
+            attention: None,
+            familiarity: Familiarity::Unknown,
+            familiar: None,
         }
     }
 }
@@ -173,20 +216,22 @@ impl Keeper {
         let told = Arc::clone(&asleep);
         let (steps, named) = mpsc::channel();
         let mut rest = Rest::new(now_us());
-        says.say(&rest, now_us());
+        says.say(&mut rest, now_us());
         let thread = std::thread::Builder::new()
             .name("rest".into())
             .spawn(move || {
                 while !stop.load(Ordering::Relaxed) {
                     std::thread::sleep(TICK);
                     let now = now_us();
+                    // Before anything changes the pace.
+                    rest.breathe(now);
                     senses.take(&mut rest, now);
                     for kind in named.try_iter() {
                         rest.named(kind, now);
                     }
                     rest.tick(now, senses.busy());
                     told.store(rest.asleep(), Ordering::Relaxed);
-                    says.say(&rest, now);
+                    says.say(&mut rest, now);
                 }
             })
             .map_err(|error| format!("the rest thread: {error}"))?;
@@ -322,69 +367,92 @@ fn waiting(subscriber: &mut Subscriber, writer: &str) -> Vec<Message> {
     taken
 }
 
-/// What it says: the state at each change and every second, the feeling only when it changes.
+/// The host's boot, whose clock a stamp is on; a development host that says none is `host`.
+fn boot_id() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
+        .map(|id| id.trim().to_owned())
+        .ok()
+        .filter(|id| !id.is_empty())
+        .unwrap_or_else(|| "host".to_owned())
+}
+
+/// What it says: `mood/state`, at each change and every second.
 struct Says {
-    state: pai_bus::Publisher,
     mood: pai_bus::Publisher,
-    state_said: Option<(bool, u64)>,
-    felt_said: Option<Option<FeltKind>>,
+    clock_id: String,
+    session_id: String,
+    sequence: u64,
+    said: Option<Said>,
     failing: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Said {
+    asleep: bool,
+    felt: Option<FeltKind>,
+    at_us: u64,
 }
 
 impl Says {
     fn on(bus: &Bus, source: &str, scene: bool) -> Result<Self, Failed> {
-        let open = |topic: &str, declaration: pai_bus::Declaration| {
-            let mut publisher = bus
-                .publisher_declared(topic, &declaration, source)
-                .map_err(|error| format!("{topic}: {error}"))?;
-            if scene {
-                publisher.stamp_monotonic_clock();
-            }
-            Ok::<_, Failed>(publisher)
-        };
+        let mut mood = bus
+            .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), source)
+            .map_err(|error| format!("{}: {error}", MoodState::TOPIC))?;
+        if scene {
+            mood.stamp_monotonic_clock();
+        }
         Ok(Self {
-            state: open(ThoughtState::TOPIC, ThoughtState::declaration())?,
-            mood: open(ThoughtMood::TOPIC, ThoughtMood::declaration())?,
-            state_said: None,
-            felt_said: None,
+            mood,
+            clock_id: boot_id(),
+            session_id: format!("thought-{}", std::process::id()),
+            sequence: 0,
+            said: None,
             failing: false,
         })
     }
 
     /// Said again at the next look when the bus refused it.
-    fn say(&mut self, rest: &Rest, now_us: u64) {
-        let mut failed = None;
-        let state = rest.state(now_us);
-        let changed = self.state_said.map(|(asleep, _)| asleep) != Some(state.asleep);
-        if changed
-            || self
-                .state_said
-                .is_some_and(|(_, at)| now_us.saturating_sub(at) >= SAY_EVERY_US)
+    fn say(&mut self, rest: &mut Rest, now_us: u64) {
+        rest.breathe(now_us);
+        let changed = self
+            .said
+            .is_none_or(|said| said.asleep != rest.asleep() || said.felt != rest.felt());
+        if !changed
+            && self
+                .said
+                .is_some_and(|said| now_us.saturating_sub(said.at_us) < SAY_EVERY_US)
         {
-            match self.state.publish_json(now_us, &state) {
-                Ok(_) => {
-                    if changed && self.state_said.is_some() {
-                        let word = if state.asleep { "asleep" } else { "awake" };
-                        eprintln!("pai-thought: {word}");
-                    }
-                    self.state_said = Some((state.asleep, now_us));
+            return;
+        }
+        let stamp = ClockStamp {
+            clock_id: self.clock_id.clone(),
+            at_us: now_us,
+            sequence: self.sequence + 1,
+        };
+        match self
+            .mood
+            .publish_json(now_us, &rest.mood(stamp, &self.session_id))
+        {
+            Ok(_) => {
+                if self.said.is_some_and(|said| said.asleep != rest.asleep()) {
+                    let word = if rest.asleep() { "asleep" } else { "awake" };
+                    eprintln!("pai-thought: {word}");
                 }
-                Err(error) => failed = Some(format!("{}: {error}", ThoughtState::TOPIC)),
+                self.sequence += 1;
+                self.said = Some(Said {
+                    asleep: rest.asleep(),
+                    felt: rest.felt(),
+                    at_us: now_us,
+                });
+                self.failing = false;
+            }
+            Err(error) => {
+                if !self.failing {
+                    eprintln!("pai-thought: not said: {}: {error}", MoodState::TOPIC);
+                }
+                self.failing = true;
             }
         }
-        let mood = rest.mood(now_us);
-        if self.felt_said != Some(mood.felt) {
-            match self.mood.publish_json(now_us, &mood) {
-                Ok(_) => self.felt_said = Some(mood.felt),
-                Err(error) => failed = Some(format!("{}: {error}", ThoughtMood::TOPIC)),
-            }
-        }
-        if let Some(why) = &failed
-            && !self.failing
-        {
-            eprintln!("pai-thought: not said: {why}");
-        }
-        self.failing = failed.is_some();
     }
 }
 
@@ -402,10 +470,7 @@ mod tests {
         rest.tick(20 * S + SLEEP_AFTER_US - 1, false);
         assert!(!rest.asleep());
         rest.tick(20 * S + SLEEP_AFTER_US, false);
-        let state = rest.state(20 * S + SLEEP_AFTER_US + S);
-        assert!(state.asleep);
-        assert_eq!(state.since_us, 20 * S + SLEEP_AFTER_US);
-        assert_eq!(state.check(), Ok(()));
+        assert!(rest.asleep());
     }
 
     #[test]
@@ -423,7 +488,6 @@ mod tests {
             rest.tick(at, false);
             assert_eq!(rest.asleep(), !wakes, "{who}");
             if wakes {
-                assert_eq!(rest.state(at).since_us, at);
                 rest.tick(at + SLEEP_AFTER_US - 1, false);
                 assert!(!rest.asleep(), "{who}: a whole 15 minutes again");
             }
@@ -442,16 +506,16 @@ mod tests {
     #[test]
     fn a_feeling_stays_thirty_seconds_and_goes_ninety_after_its_last_name() {
         let mut rest = Rest::new(S);
-        let felt = |rest: &Rest| rest.mood(S).felt;
+        let felt = Rest::felt;
         rest.named(FeltKind::Glad, 10 * S);
         rest.named(FeltKind::Low, 39 * S);
         assert_eq!(felt(&rest), Some(FeltKind::Glad));
         rest.named(FeltKind::Glad, 39 * S);
         rest.tick(39 * S + FELT_HOLD_US - 1, false);
         assert_eq!(
-            rest.mood(S).since_us,
-            10 * S,
-            "the same name keeps its start"
+            felt(&rest),
+            Some(FeltKind::Glad),
+            "the same name holds it on"
         );
         rest.named(FeltKind::Low, 40 * S);
         assert_eq!(felt(&rest), Some(FeltKind::Low));
@@ -459,7 +523,6 @@ mod tests {
         assert_eq!(felt(&rest), Some(FeltKind::Low));
         rest.tick(40 * S + FELT_HOLD_US, false);
         assert_eq!(felt(&rest), None);
-        assert_eq!(rest.mood(S).since_us, 40 * S + FELT_HOLD_US);
     }
 
     #[test]
@@ -468,9 +531,9 @@ mod tests {
         rest.named(FeltKind::Lively, SLEEP_AFTER_US);
         rest.tick(S + SLEEP_AFTER_US, false);
         assert!(rest.asleep());
-        assert_eq!(rest.mood(S).felt, None);
+        assert_eq!(rest.felt(), None);
         rest.named(FeltKind::Glad, 2 * SLEEP_AFTER_US);
-        assert_eq!(rest.mood(S).felt, None);
+        assert_eq!(rest.felt(), None);
     }
 
     /// A feeling is no company: steps that name one each second never keep it awake.
@@ -480,6 +543,54 @@ mod tests {
         rest.named(FeltKind::Glad, SLEEP_AFTER_US);
         rest.tick(S + SLEEP_AFTER_US, false);
         assert!(rest.asleep());
+    }
+
+    /// `mood/state` in its whole shape, which programs read: valid awake, asleep and with each
+    /// feeling, and a breath that goes on from where it is when the pace changes.
+    #[test]
+    fn the_mood_said_is_whole_and_its_breath_never_leaps() {
+        let mut rest = Rest::new(S);
+        let said = |rest: &mut Rest, at_us: u64| {
+            rest.breathe(at_us);
+            let stamp = ClockStamp {
+                clock_id: "boot".into(),
+                at_us,
+                sequence: 1,
+            };
+            let mood = rest.mood(stamp, "s");
+            assert_eq!(mood.check(), Ok(()));
+            mood
+        };
+        let calm = said(&mut rest, 2 * S);
+        assert_eq!((calm.awake, calm.energy, calm.warmth), (1.0, 0.3, 0.6));
+        assert!((calm.breath_at(2 * S).unwrap().0 - plain_breath_phase(2 * S)).abs() < 1e-6);
+        for (kind, pace) in [
+            (FeltKind::Lively, 1.125),
+            (FeltKind::Glad, 1.0625),
+            (FeltKind::Low, 1.0),
+        ] {
+            let mut rest = Rest::new(S);
+            let before = said(&mut rest, 3 * S);
+            rest.named(kind, 3 * S);
+            let after = said(&mut rest, 3 * S);
+            assert_eq!(after.felt.unwrap().kind, kind);
+            let (was, now) = (before.breath.unwrap(), after.breath.unwrap());
+            assert_eq!(was.phase, now.phase, "{kind:?}");
+            assert!((now.pace - pace).abs() < 1e-6, "{kind:?} {}", now.pace);
+        }
+        let mut low = Rest::new(S);
+        low.named(FeltKind::Low, 2 * S);
+        let low = said(&mut low, 2 * S);
+        assert_eq!(
+            (low.awake, low.energy, low.warmth, low.breath),
+            (calm.awake, calm.energy, calm.warmth, calm.breath),
+            "low shows in `felt` alone, which stays on the lamp"
+        );
+        rest.breathe(S + SLEEP_AFTER_US);
+        rest.tick(S + SLEEP_AFTER_US, false);
+        let slept = said(&mut rest, S + SLEEP_AFTER_US);
+        assert!(slept.asleep && slept.awake == 0.0 && slept.felt.is_none());
+        assert_eq!(slept.breath.unwrap().pace, pai_msgs::MOOD_PACE_SLOWEST);
     }
 
     #[test]

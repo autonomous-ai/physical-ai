@@ -26,6 +26,7 @@ use pai_msgs::{Claim, Priority, RobotOutcome};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -232,16 +233,18 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
     let mut tools = vec![
         function(
             "move",
-            "Make one small move of your head: a nod for yes, a headshake for no, a look one way, \
-             or look_at_face to turn to the person when they ask you to look at them. Only when \
-             it fits what was said.",
+            "Make one move with your head and body, by its name. When someone asks you for a move, \
+             make the one they name or the nearest to it: \"do a happy wiggle\" is happy_wiggle, \
+             \"do a curious move\" is curious, \"look at me\" is look_at_face. On your own, make \
+             one when it fits what was said: a nod for yes, a headshake for no.",
             json!({"type": "object", "properties": {"move": {"type": "string", "enum": MOVES}},
                    "required": ["move"]}),
         ),
         function(
             "run_skill",
             "Start one of your skills by its name, when the person asks for it. Not for timers, \
-             reminders, the volume, the light or your height: those have their own functions.",
+             reminders, the volume, the light, your height or a move by its name: those have \
+             their own functions.",
             json!({"type": "object", "properties": {
                 "skill": {"type": "string"},
                 "args": {"type": "object", "description": "numbers, states and yes or no only"}},
@@ -433,6 +436,8 @@ pub struct BusActors {
     clients: Mutex<HashMap<&'static str, Client>>,
     /// The actors' outcomes, as `robot/outcome` brings them.
     outcomes: Arc<crate::outcomes::Kept>,
+    /// `pai-skills`' folder, read for each line: named at the mind's start alone.
+    skills: PathBuf,
 }
 
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
@@ -468,6 +473,15 @@ impl BusActors {
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
             outcomes,
+            skills: SKILLS_FOLDER.into(),
+        }
+    }
+
+    /// These actors with `pai-skills`' folder at `folder` ([`SKILLS_FOLDER`] unless given).
+    pub fn with_skills(self, folder: PathBuf) -> Self {
+        Self {
+            skills: folder,
+            ..self
         }
     }
 
@@ -607,25 +621,22 @@ impl Actors for BusActors {
     }
 
     fn skills(&self) -> Value {
-        skills_file(&self.bus).unwrap_or(Value::Null)
+        skills_file(&self.skills).unwrap_or(Value::Null)
     }
 }
 
 /// The most of `pai-skills`' `tools.json` read, as the voice reads it.
 const MOST_SKILLS_BYTES: u64 = 65_536;
 
-/// `pai-skills`' `tools.json`, where it says on `skills/tools` it keeps it: one regular file in
-/// its folder, never through a link. None when it isn't there or isn't that.
-fn skills_file(bus: &Bus) -> Option<Value> {
-    use pai_msgs::SkillTools;
-    let said = bus.latest(SkillTools::TOPIC).ok()??;
-    let file = std::path::PathBuf::from(said.parse::<SkillTools>().ok()?.file);
-    if file.file_name()? != "tools.json" {
-        return None;
-    }
-    let folder = pai_bus::files::dir(file.parent()?).ok()?;
-    let bytes =
-        pai_bus::files::read_regular_at(&folder, file.file_name()?, MOST_SKILLS_BYTES).ok()??;
+/// `pai-skills`' own folder on a lamp (its unit's `RuntimeDirectory`), which holds its `tools.json`.
+pub const SKILLS_FOLDER: &str = "/run/pai-skills";
+
+/// `folder`'s `tools.json`: one regular file, never through a link. None when it isn't there or
+/// isn't that.
+fn skills_file(folder: &Path) -> Option<Value> {
+    let folder = pai_bus::files::dir(folder).ok()?;
+    let bytes = pai_bus::files::read_regular_at(&folder, "tools.json".as_ref(), MOST_SKILLS_BYTES)
+        .ok()??;
     if bytes.len() as u64 > MOST_SKILLS_BYTES {
         return None;
     }

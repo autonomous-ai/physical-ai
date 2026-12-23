@@ -336,6 +336,7 @@ fn line(id: &str, words: &str) -> Line {
         words: words.to_owned(),
         who: None,
         start_us: 1,
+        cut: None,
     }
 }
 
@@ -552,6 +553,10 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     assert!(speaking.contains("You talk like a curious kid: short, warm, everyday words"));
     assert!(speaking.contains("How you sound, in a few moments:"));
     assert!(speaking.contains("You: \"Is that coffee?\""));
+    // Asked what it can't find out, it wonders as a friend does; it isn't told to speak of looking
+    // it up (the PM's 19:31 on #12464: "I don't have a live weather source").
+    assert!(speaking.contains("You: \"Can't tell from my desk. Is it raining?\""));
+    assert!(!speaking.contains("have to look it up"));
     // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
     // "show me how you look when you're curious" were answered in words and no move was asked).
     assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
@@ -1666,17 +1671,22 @@ async fn a_skills_note_is_worded_by_the_talker() {
     assert!(told.contains("it dances"), "{told}");
 }
 
-/// The list is read where `pai-skills` says on the bus it keeps it, each time: a skill installed
-/// since is there on the next line. None said, or no file there, and there is no list.
+/// The list is read from the folder given at the start, each time: a skill installed since is
+/// there on the next line. No file there, one too long or a link, and there is no list; and a
+/// path said on the bus is not followed.
 #[test]
-fn the_installed_skills_are_read_where_the_bus_says_they_are_kept() {
+fn the_installed_skills_are_read_from_their_own_folder_alone() {
     use acts::Actors;
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let actors = acts::BusActors::with_outcomes(bus.clone(), Arc::default());
-    assert_eq!(actors.skills(), Value::Null);
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("tools.json");
+    let actors = acts::BusActors::with_outcomes(bus.clone(), Arc::default())
+        .with_skills(folder.path().to_owned());
+    let list = |name: &str| json!({"tools": [{"name": name}], "skills": {name: name}});
+    let elsewhere = tempfile::tempdir().unwrap();
+    let other = elsewhere.path().join("tools.json");
+    std::fs::write(&other, list("not_ours").to_string()).unwrap();
     bus.publisher_declared(
         pai_msgs::SkillTools::TOPIC,
         &pai_msgs::SkillTools::declaration(),
@@ -1686,17 +1696,19 @@ fn the_installed_skills_are_read_where_the_bus_says_they_are_kept() {
     .publish_json(
         1,
         &pai_msgs::SkillTools {
-            file: file.to_string_lossy().into_owned(),
+            file: other.to_string_lossy().into_owned(),
         },
     )
     .unwrap();
     assert_eq!(actors.skills(), Value::Null);
     for name in ["dance", "give_pep_talk"] {
-        let list = json!({"tools": [{"name": name}], "skills": {name: name}});
-        std::fs::write(&file, list.to_string()).unwrap();
-        assert_eq!(actors.skills(), list);
+        std::fs::write(&file, list(name).to_string()).unwrap();
+        assert_eq!(actors.skills(), list(name));
     }
     std::fs::write(&file, vec![b' '; 70_000]).unwrap();
+    assert_eq!(actors.skills(), Value::Null);
+    std::fs::remove_file(&file).unwrap();
+    std::os::unix::fs::symlink(&other, &file).unwrap();
     assert_eq!(actors.skills(), Value::Null);
 }
 
@@ -1904,6 +1916,47 @@ async fn the_moves_are_the_contracts_named_moves_and_go_by_those_names() {
         told.as_deref(),
         Some(r#"{"ok":false,"why":"unknown_move"}"#)
     );
+}
+
+/// A person asking for a move by voice gets that move: each name the body plays (v1's recorded
+/// moves among them) goes to `body/move` as it is, at the person's priority, and the function's
+/// own words say it is the whole body's and for a move someone asks for. The first words said "one
+/// small move of your head", and "a happy wiggle" never reached the body (#12464, 23 Dec).
+#[tokio::test]
+async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
+    for name in pai_msgs::BodyMoveRequest::NAMED {
+        let stage = Stage::default()
+            .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
+            .ending(acts::BODY_MOVE, Duration::ZERO, Went::Did, None);
+        let (mind, _, _, stage) = acting(
+            vec![
+                Turn::says(&[]).calling("move", json!({"move": name})),
+                Turn::says(&[]),
+            ],
+            stage,
+        );
+        hear(&mind, line("l-60", "do that move")).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), 1, "{name}");
+        assert_eq!(asked[0].0, "body/move", "{name}");
+        assert_eq!(asked[0].2["move"], name);
+        assert_eq!(asked[0].2["claim"]["priority"], "person", "{name}");
+    }
+    let tools = acts::tools(&[], &[]);
+    let told = tools[0]["function"]["description"].as_str().unwrap();
+    assert!(told.contains("head and body"), "{told}");
+    assert!(told.contains("someone asks you for a move"), "{told}");
+    assert!(!told.contains("small move of your head"), "{told}");
+    // Every move the words name is one the body plays.
+    for name in [
+        "happy_wiggle",
+        "curious",
+        "look_at_face",
+        "nod",
+        "headshake",
+    ] {
+        assert!(told.contains(name) && acts::MOVES.contains(&name), "{name}");
+    }
 }
 
 /// "Look at me" is a body move: the head turned to the person (`look_at_face`, the contract's
@@ -2523,6 +2576,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         read_back: false,
         heard: false,
         stopped: None,
+        over: false,
+        before: None,
     };
     let ended = mind
         .answer(0, "d-1", &line("l-41", "dance"), &mut answer)
@@ -4866,6 +4921,209 @@ async fn the_line_after_a_cut_in_is_told_of_it_once() {
         "the line after the cut"
     );
     assert!(!asked[2].system.contains(repair::CUT_NOTE), "told once");
+}
+
+/// [`Given`]'s world with what `pai-call` judged last.
+#[derive(Default)]
+struct Called(crate::held::Calls);
+
+impl Senses for Called {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn judged(&self) -> Option<crate::held::Judged> {
+        self.0.last()
+    }
+}
+
+/// Piece F of #12464's plan: a "wait" over the answer is answered with nothing, the model not
+/// asked, and the next line is given what was heard and what was not, so the model can go on.
+/// What the line after that is given has nothing of it. A line judged a stop is answered with
+/// nothing too, whatever its words were written as, and holds nothing.
+#[tokio::test]
+async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
+    for (kind, words, why) in [
+        (pai_msgs::CallKind::Pause, "wait", quiet::PAUSED),
+        (pai_msgs::CallKind::Stop, "top", quiet::STOPPED),
+    ] {
+        let holds = kind == pai_msgs::CallKind::Pause;
+        let model = Scripted::new(vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["Then a ship came."]),
+            Turn::says(&["It's ten."]),
+            Turn::says(&["Yes."]),
+        ]);
+        let senses = Arc::new(Called::default());
+        let mind = Mind::new(
+            model.clone(),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        hear(&mind, line("l-1", "tell me a story")).await;
+        senses.0.keep(judged_as("l-2", false, Some(kind)));
+        let cut = Some(pai_msgs::CutHeard {
+            line: "l-1".into(),
+            heard: 14,
+        });
+        let after = |id: &str, words: &str| Line {
+            cut: cut.clone(),
+            ..line(id, words)
+        };
+        let (heard, out) = hear_how(&mind, after("l-2", words)).await;
+        assert_eq!(heard.ended, why);
+        assert_eq!(heard.decision.quiet.as_deref(), Some(why));
+        assert!(out.is_empty(), "{out:?}");
+        assert_eq!(model.asked().len(), 1, "the model isn't asked");
+        hear(&mind, after("l-3", "go on")).await;
+        hear(&mind, after("l-4", "what time is it")).await;
+        let asked = model.asked();
+        let note = "They heard: \"Once upon a time.\" They did not yet hear: \"Then a ship came.\"";
+        assert_eq!(asked[1].system.contains(note), holds, "{kind:?}");
+        assert!(!asked[2].system.contains("asked you to wait"), "once");
+    }
+}
+
+fn judged_as(line: &str, open: bool, kind: Option<pai_msgs::CallKind>) -> pai_msgs::CallVerdict {
+    pai_msgs::CallVerdict {
+        line: line.into(),
+        called: pai_msgs::Called {
+            open,
+            why: open.then_some(pai_msgs::CalledWhy::Window),
+        },
+        score: None,
+        waited_ms: 200,
+        at_us: 1,
+        kind,
+        unsure: false,
+    }
+}
+
+/// The verdict that comes after the line (Reviewers 1 and 4 on #12569): nothing is said for it, and
+/// what a "wait" cut is still held for the next line.
+#[tokio::test]
+async fn a_verdict_behind_its_line_still_ends_it_with_nothing_said() {
+    for (kind, why) in [
+        (pai_msgs::CallKind::Pause, quiet::PAUSED),
+        (pai_msgs::CallKind::Stop, quiet::STOPPED),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["What do you mean?"]),
+            Turn::says(&["Then a ship came."]),
+        ]);
+        let senses = Arc::new(Called::default());
+        let mind = Mind::new(
+            model.clone(),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let over = |id: &str, words: &str| Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+            }),
+            ..line(id, words)
+        };
+        let late = senses.clone();
+        let behind = tokio::spawn(async move {
+            tokio::time::sleep(held::JUDGED_WITHIN / 3).await;
+            late.0.keep(judged_as("l-2", false, Some(kind)));
+        });
+        let (heard, out) = hear_how(&mind, over("l-2", "top")).await;
+        behind.await.unwrap();
+        assert_eq!(heard.ended, why);
+        assert_eq!(heard.decision.quiet.as_deref(), Some(why));
+        assert!(out.is_empty(), "{out:?}");
+        hear(&mind, over("l-3", "go on")).await;
+        let asked = model.asked();
+        let held = asked[2]
+            .system
+            .contains("They heard: \"Once upon a time.\"");
+        assert_eq!(held, kind == pai_msgs::CallKind::Pause, "{kind:?}");
+    }
+}
+
+/// "Stop, what time is it?": the stop comes first, and the verdict that opens the line again a
+/// moment behind it. It is answered.
+#[tokio::test]
+async fn a_line_opened_again_behind_its_stop_is_answered() {
+    let senses = Arc::new(Called::default());
+    let mind = Mind::new(
+        Scripted::new(vec![Turn::says(&["It's ten."])]),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    senses
+        .0
+        .keep(judged_as("l-2", false, Some(pai_msgs::CallKind::Stop)));
+    let late = senses.clone();
+    let behind = tokio::spawn(async move {
+        tokio::time::sleep(held::JUDGED_WITHIN / 3).await;
+        late.0.keep(judged_as("l-2", true, None));
+    });
+    let (heard, out) = hear_how(&mind, line("l-2", "stop, what time is it?")).await;
+    behind.await.unwrap();
+    assert_eq!(heard.ended, ended::WHOLE);
+    assert_eq!(out.concat(), "It's ten.");
+}
+
+/// A stop that names no line, heard over this very answer, is of the person's next words: the
+/// answer is the voice's to cut, not taken for the stop itself.
+#[tokio::test]
+async fn a_verdict_that_names_no_line_never_ends_the_answer_under_way() {
+    let stop = judged_as("", false, Some(pai_msgs::CallKind::Stop));
+    let calls = crate::held::Calls::default();
+    calls.keep(stop);
+    let last = calls.last();
+    assert_eq!(held::Held::asks_after_all("l-1", last.as_ref()), None);
+}
+
+/// `call/verdict` reaches the mind off the bus.
+#[test]
+fn a_pause_on_the_bus_reaches_the_mind() {
+    let root = std::path::Path::new("/tmp").join(format!("mind-pause-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let senses = crate::bus_door::BusSenses::new(bus.clone());
+    let mut call = bus
+        .publisher_declared(
+            pai_msgs::CallVerdict::TOPIC,
+            &pai_msgs::CallVerdict::declaration(),
+            "call",
+        )
+        .unwrap();
+    assert!(senses.judged().is_none());
+    let verdict = pai_msgs::CallVerdict {
+        line: String::new(),
+        called: pai_msgs::Called {
+            open: false,
+            why: None,
+        },
+        score: None,
+        waited_ms: 0,
+        at_us: 1,
+        kind: Some(pai_msgs::CallKind::Pause),
+        unsure: false,
+    };
+    call.publish_json(pai_bus::monotonic_us(), &verdict)
+        .unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while senses.judged().is_none() && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        senses.judged().map(|j| j.kind),
+        Some(pai_msgs::CallKind::Pause)
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// A cut that is no person's cut-in on the mind's words tells the next line nothing: a higher

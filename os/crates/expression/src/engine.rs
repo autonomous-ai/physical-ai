@@ -871,7 +871,7 @@ impl Engine {
         }
     }
 
-    /// Whether the one sleep rule says the lamp sleeps (`thought/state`'s
+    /// Whether the one sleep rule says the lamp sleeps (`mood/state`'s
     /// `asleep`), or `None` with none: the head sleeps and wakes by it.
     pub fn set_rule_asleep(&mut self, asleep: Option<bool>) {
         if let Some(life) = &mut self.life {
@@ -879,7 +879,7 @@ impl Engine {
         }
     }
 
-    /// What the stream says the lamp feels (`thought/mood`): shown in the head while it holds (`feeling.rs`).
+    /// What the stream says the lamp feels (`mood/state`): shown in the head while it holds (`feeling.rs`).
     pub fn set_felt(&mut self, felt: Option<pai_msgs::Felt>) {
         self.feeling.set(felt);
     }
