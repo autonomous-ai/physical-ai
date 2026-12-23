@@ -170,6 +170,38 @@ the base and the desk. So the stops are not per-joint limits: a pose is checked 
 - v2's stand, v1's eight aim presets, and the answers' straight down, straight up and behind all stand clear (at most the designed gaps).
 - The "stretched forward" pose of the tipping tables does not: the head is 19 mm into the desk.
 
+**A quick check, as spheres** (`spheres.py`, `results/spheres.json`): each link's cloud covered by
+128 spheres in its own URDF frame (k-means, each radius its farthest point plus 1 mm). The check tests the
+head and neck against the base, swivel and arm-1, the upper arm against the base and swivel, and every
+moving link against the desk. The head and arm-2 never meet in the sweep, so that pair is left out: at
+the wrist their spheres always touch.
+- **On the grid:** it catches all 4,142 overlaps and refuses 888 poses besides (4.0%), 695 of them closer than 2 mm on the cloud.
+- **Between the grid's points** (`between.py`, `results/between.json`; 3,000 random poses inside the
+  swept range, 466 of which overlap on the cloud), it misses none and refuses 117 besides (3.9%). The grid
+  cell read whole (colliding when any of its 32 corners does) misses none either, but refuses 337 besides (11.2%).
+
+## The whole-arm aim against these limits
+
+`aimcheck/` (a host-only crate on `pai-body` and `pai-lean`) prints what `pai-body`'s `aim` makes of 396 looks:
+- every 15° round;
+- every 10° from 80° down to 70° up;
+- seven close looks;
+- the five named moves.
+
+For each it gives the counts and every frame of `aim::frames` from the stand, with `pai-lean`'s tipping and
+joint loads on `lean-cad.json` and `lean-cad-plate.json`. Then `aimcheck.py` checks every frame on the cloud
+(`results/aim_check.json`).
+
+- **Tipping, loads, speed: inside.** Worst clearance standing 57.6 mm (4.0 kg) / 65.6 mm (7.0 kg), moving
+  51.9 / 62.3 mm. The most a look holds is 0.72 N·m, under the servo's rated 0.98. The peak while moving is 0.93 N·m.
+  Speed is at most 1.15 rad/s and acceleration 3.4 rad/s², against the servo's 4.7 rad/s and the 23 rad/s² of acceleration 150.
+- **Self-collision: 32 of the 396 looks end with the head in the lamp or the desk.** Every frame that overlaps belongs to one of
+  those 32 looks, so the ease from the stand adds none.
+  - **All seven close looks, `aim_desk` among them:** at counts 1861, 2783, 1981, 2040, 2198, the head meets the base shell, and 33 of its 63 frames overlap.
+  - **24 looks behind, 150° to 180° round, from 80° down to 20° up:** the head meets the base, swivel or arm-1. The ones from 10° up also take the head 2.8 to 4.9 mm into the desk on the way. The close look 90° left ends 6.7 mm into it.
+  - **The other four named moves stand clear,** `aim_wall` within 1.8 mm.
+- The sphere check refuses all 32 of those, and 6 of the other 364.
+
 ## What this allows, until the lamp is weighed
 
 1. **Tipping:** check each pose and clip with `pai-lean` on `lean-cad.json` (4.0 kg, the stricter case), the real feet square with a 10 mm margin, in place of v1's 22 mm radius. Inside v1's clamp it refuses nothing, and it still guards what goes beyond it.

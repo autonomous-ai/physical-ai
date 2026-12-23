@@ -49,6 +49,7 @@ pub mod blend;
 pub mod calibration;
 pub mod clips;
 pub mod cog;
+pub mod collide;
 pub mod command;
 pub mod control;
 pub mod curious;
