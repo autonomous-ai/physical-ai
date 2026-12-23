@@ -179,10 +179,12 @@ pub mod quiet {
     pub const STOPPED: &str = "stopped";
 }
 
-/// One line the lamp said, as the talker is told it.
+/// One line said lately, by the lamp or to it, as the talker is told it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Own {
     pub ago: Duration,
+    /// The person's, said to the lamp; else the lamp's own.
+    pub theirs: bool,
     pub text: String,
     /// Cut short: `text` is what was written, not all of what was said.
     pub cut: bool,
@@ -195,14 +197,14 @@ pub const OWN_KEEPS: Duration = Duration::from_secs(600);
 pub const OWN_MOST: usize = 12;
 pub const OWN_CHARS: usize = 300;
 
-/// The lamp's own last lines as the talker is told them, each with how long ago, so it goes on
-/// from what it said and asked (the product owner heard "what kind" four times, 23 Dec). Nothing
-/// when it said nothing.
+/// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
+/// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
+/// and from what it was answered. Nothing when nothing was said.
 pub fn own_lines_note(lines: &[Own]) -> String {
     if lines.is_empty() {
         return String::new();
     }
-    let mut text = String::from("\n\nWhat you said in the last 10 minutes, oldest first:");
+    let mut text = String::from("\n\nWhat was said in the last 10 minutes, oldest first:");
     for line in lines {
         let ago = line.ago.as_secs();
         let ago = if ago < 60 {
@@ -212,7 +214,8 @@ pub fn own_lines_note(lines: &[Own]) -> String {
         };
         let words: String = line.text.chars().take(OWN_CHARS).collect();
         text.push_str(&format!(
-            "\n- {ago}: \"{}\"{}",
+            "\n- {ago}, {}: \"{}\"{}",
+            if line.theirs { "they said" } else { "you said" },
             words.replace('"', "'").replace(['\n', '\r'], " "),
             if line.cut { " (cut short)" } else { "" }
         ));
@@ -260,6 +263,11 @@ pub trait Senses: Send + Sync + 'static {
     /// default, or where they can't be read.
     fn own_lines(&self) -> Vec<Own> {
         Vec::new()
+    }
+    /// When memory last forgot, on [`clock::now_us`]'s clock: what was said to the lamp before it
+    /// is let go too. Read after [`Senses::own_lines`], which takes the forgets in.
+    fn forgot_us(&self) -> u64 {
+        0
     }
     /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
     /// (a line not renewed for 500 ms is over): none by default, or where it can't be read.
@@ -365,7 +373,7 @@ pub struct Mind {
     said_impulses: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// The lines heard lately, by id with their words, newest last ([`LINES_KEPT`]): a stream's
     /// `talk` that answers one names it by id only, and its words are read here.
-    lines: std::sync::Mutex<std::collections::VecDeque<(String, String)>>,
+    lines: std::sync::Mutex<std::collections::VecDeque<(String, String, u64)>>,
 }
 
 /// How many lines heard are kept for a `talk` that answers one: far more than a step names.
@@ -584,7 +592,7 @@ impl Mind {
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
         if let Ok(mut lines) = self.lines.lock() {
-            lines.push_back((line.line.clone(), line.words.clone()));
+            lines.push_back((line.line.clone(), line.words.clone(), clock::now_us()));
             while lines.len() > LINES_KEPT {
                 lines.pop_front();
             }
@@ -714,7 +722,7 @@ impl Mind {
             timed(self.recall(&line.line, &line.words)),
             timed(self.settings()),
             timed(self.aware()),
-            timed(self.own_lines())
+            timed(self.last_lines(Some(&line.line)))
         );
         answer.reads = Some([world.1, time.1, recalled.1, offered.1, aware.1, own.1]);
         let (world, time, recalled, offered, aware) =
@@ -1297,14 +1305,36 @@ impl Mind {
         lines
             .iter()
             .rev()
-            .find(|(id, _)| id == line)
-            .map(|(_, words)| words.clone())
+            .find(|(id, _, _)| id == line)
+            .map(|(_, words, _)| words.clone())
     }
-    async fn own_lines(&self) -> Vec<Own> {
+
+    /// The lamp's own last lines and the ones said to it, oldest first, but for `now`: the line
+    /// being answered, which the model is given as the person's words.
+    async fn last_lines(&self, now: Option<&str>) -> Vec<Own> {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.own_lines())
-            .await
-            .unwrap_or_default()
+        let (mut said, forgot_us) =
+            tokio::task::spawn_blocking(move || (senses.own_lines(), senses.forgot_us()))
+                .await
+                .unwrap_or_default();
+        let now_us = clock::now_us();
+        if let Ok(mut lines) = self.lines.lock() {
+            lines.retain(|(_, _, at_us)| *at_us > forgot_us);
+            said.extend(
+                lines
+                    .iter()
+                    .filter(|(id, words, _)| Some(id.as_str()) != now && !words.trim().is_empty())
+                    .map(|(_, words, at_us)| Own {
+                        ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
+                        theirs: true,
+                        text: words.trim().to_owned(),
+                        cut: false,
+                    })
+                    .filter(|line| line.ago < OWN_KEEPS),
+            );
+        }
+        said.sort_by_key(|line| std::cmp::Reverse(line.ago));
+        said
     }
     async fn aware(&self) -> Option<String> {
         let senses = self.senses.clone();
