@@ -258,6 +258,7 @@ mod tests {
             waited_ms: 0,
             at_us: 1,
             kind,
+            unsure: false,
         };
         let held = Held::default();
         for named in ["l-2", ""] {

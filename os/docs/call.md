@@ -35,7 +35,7 @@ the detector missed: the bridge.
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks: a line begun over its words goes on with them, and a tap while it speaks stops it |
 | `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
-| `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a stop). Its bar is the model's owner's. Nothing says it until `pai-stop` lands |
+| `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). Its bar is the model's owner's. Nothing says it until `pai-stop` lands |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
 | `thought/listening` | whether the brain took a line as said to the lamp (`for_me`). From `pai-thought` alone, no words |
 
@@ -101,6 +101,13 @@ by a model, with the words as backup, and `pai-call` decides.
 - **By the model** (`stop/heard`): said at once, even before the voice is
   sure someone speaks. Its verdict then has no `line`, and the
   line it opened is not called.
+- **A hearing that doesn't name its word** (the one-score model can't tell
+  "stop" from "wait") is a pause with `unsure` (contract 0.67, the PM's
+  rulings at 13:07 and 13:16 on #12464, 23 Dec). The voice goes quiet and
+  `pai-gate` holds the motors at once. The line's words then make it a stop,
+  or end the doubt with one more verdict: a line that asks more is called, and
+  a "wait" gets one with no `kind`, never a second pause. With no words, or one
+  written wrong, the pause stands and the motors' hold ends after 3 s.
 - **By the words** (`src/asked.rs`): only when the whole line asks nothing
   else. "Lamp, stop." and "that is enough" stop; "wait" and "hold on a
   second" pause; "stop the timer" and "wait, is that it" are requests.

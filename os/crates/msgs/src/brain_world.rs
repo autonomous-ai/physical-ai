@@ -719,6 +719,10 @@ impl GateHold {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "gate/hold";
     pub const SCOPES_MOST: usize = 16;
+    /// `why` while it holds `move` because the lamp may have been told to
+    /// stop (contract 0.67): the stop model heard "stop" or "wait" and the
+    /// line's words haven't told which.
+    pub const MAYBE_STOP: &str = "maybe_stop";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
