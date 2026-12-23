@@ -211,6 +211,30 @@ nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn k
 nhìn khi được gọi và nhường tay người dùng có mã cục bộ. Vòng điều khiển
 servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như cũ.
 
+
+## Hơi thở của cánh tay lúc nghỉ
+
+Khi đứng thẳng và không có việc gì, cánh tay hạ xuống một chút theo đường gập của nó rồi lên lại, không bao giờ cao hơn mức được yêu cầu (`crate::breath`, quyết định 23:07 ngày 23/12 của PM trên #12464). Một hơi thở bằng 0,13 quãng đường gập (`SWING`), khoảng 60 đơn vị ở vai.
+
+- **Vì sao là cánh tay:** hơi thở của Expression nâng đầu 1,7 độ, mà đầu của đèn đang đứng gần như hết chỗ để nâng. Trong 69 trên 109 quãng yên của một phiên, mục tiêu của đầu không đổi.
+- **Cảm xúc chỉ đổi tốc độ và chiều cao** (`look`, đọc `felt` trên `mood/state`, `crate::felt_in`):
+
+| Cảm xúc | Đỉnh hơi thở, phần đường gập | Một hơi thở |
+|---|---|---|
+| không có, curious, confused | 0,08 | 5,2 s |
+| excited | 0 | 3,4 s |
+| surprised | 0 | 3,8 s |
+| happy, amused, playful | 0 | 4,4 s |
+| scared | 0,16 | 3,8 s |
+| shy | 0,16 | 6,0 s |
+| sad | 0,18 | 7,5 s |
+| sleepy | 0,20 | 9,0 s |
+
+- **Khi đang nói chuyện, hoặc khi chỉ có đầu chuyển động (gật đầu), nó ngừng đung đưa ngay tại chỗ,** và chỉ chiều cao đi theo cảm xúc, trong khoảng 1,5 s: đèn đứng cao hơn khi có tin vui và thấp hơn khi có tin buồn. Không động cơ nào chạy chỉ vì có người nói. Cuộc nói chuyện bắt đầu khi chưa có hơi thở thì vẫn không có, cho đến khi đèn cảm thấy điều gì.
+- **Dừng dần trong 2 s** khi có động tác của cánh tay, lúc ngồi xuống, ứng dụng giữ thân, hoặc khi đầu đang cúi quá thấp. Khi ứng dụng giữ thân, cảm xúc đổi không làm đèn chuyển động. Sau đó hơi thở trở lại.
+- **Đứng yên đúng chỗ** trong 3 s sau lệnh dừng của người, khi đèn được giữ yên cho ai đó, khi có tay trên cánh tay, và khi động tác của một ứng dụng đang chạy: động tác ấy giữ nguyên hình dạng, và cảm xúc đổi trong lúc đó không đổi chiều cao.
+- **Có người làm việc dưới đèn thì hơi thở vẫn tiếp tục.** Đèn được yêu cầu ngồi thấp, đèn đang gập, đèn không có bus và đèn chạy `--rest-glance off` thì không thở.
+
 ## Khi người bảo dừng (`gate/stop`, hợp đồng 0.57)
 
 Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `pai-gate` báo việc này trên
