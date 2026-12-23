@@ -149,7 +149,12 @@ fn main() -> ExitCode {
             Act::open(&bus, Box::new(|line| eprintln!("pai-act: {line}"))).map(|act| (act, now))
         });
         let (mut act, now) = match opened {
-            Ok(opened) => opened,
+            Ok((mut act, now)) => {
+                if args.clock.is_some() {
+                    act.stamp_on_scene_clock();
+                }
+                (act, now)
+            }
             Err(error) => {
                 eprintln!("pai-act: the bus didn't open: {error}; again in 5 s");
                 thread::sleep(AGAIN_AFTER);
