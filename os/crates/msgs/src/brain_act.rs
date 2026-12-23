@@ -56,8 +56,11 @@ impl ActTurn {
     pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
     /// Why one was passed over: codes only, never words, since this topic
     /// may leave the lamp.
-    pub const WHYS: [&str; 10] = [
+    pub const WHYS: [&str; 11] = [
         "busy",
+        // A step's later move whose move before it ended cut, dropped or
+        // failed: the plan ends there.
+        "before_ended",
         "leased",
         "held",
         "shut",
