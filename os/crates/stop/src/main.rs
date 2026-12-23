@@ -3,14 +3,19 @@
 //! lamp is saying the word itself. See `docs/stop-word.md`. It runs until
 //! SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Notice, Subscriber, monotonic_us};
-use pai_msgs::{Audio, Diagnostic, Level, LineSource, SaidLine, Speech, StopHeard, VoicePlayout};
+use pai_msgs::{
+    Acting, Audio, BodyPosture, Diagnostic, Level, LineSource, SaidLine, SkillEvent, Speech,
+    StopHeard, Voice as VoiceIs, VoicePlayout, VoiceState,
+};
 use pai_name::{
     follows::{Follows, Source},
     hear::{Hearer, STEP},
     quiet::{LEAD, Quiet},
     said::GAP,
 };
-use pai_stop::{LEAST, MODEL, Nears, Once, STEP_MS, own::Own};
+use pai_stop::{
+    LEAST, LISTENS_ON_US, MODEL, Nears, Once, STEP_MS, own::Own, speech::Speech as Speaks,
+};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -52,7 +57,14 @@ struct Voice {
     said: Subscriber,
     lines: Subscriber,
     playout: Subscriber,
+    state: Subscriber,
+    posture: Subscriber,
+    skills: Subscriber,
+    acting: Acting,
     own: Own,
+    /// Until when the models run ([`LISTENS_ON_US`]).
+    listens_until_us: u64,
+    speaking: bool,
 }
 
 impl Voice {
@@ -61,11 +73,41 @@ impl Voice {
             said: bus.subscribe_typed(SAID, NAME, Speech::TYPE)?,
             lines: bus.subscribe_typed(SaidLine::TOPIC, NAME, SaidLine::TYPE)?,
             playout: bus.subscribe_typed(VoicePlayout::TOPIC, NAME, VoicePlayout::TYPE)?,
+            state: bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?,
+            posture: bus.subscribe_typed(BodyPosture::TOPIC, NAME, BodyPosture::TYPE)?,
+            skills: bus.subscribe_typed(SkillEvent::TOPIC, NAME, SkillEvent::TYPE)?,
+            acting: Acting::new(),
             own: Own::new(),
+            listens_until_us: 0,
+            speaking: false,
         })
     }
 
+    /// Whether the lamp speaks, moves or runs a skill, or did a moment ago.
+    fn listens(&self) -> bool {
+        let now_us = monotonic_us();
+        // A body nobody tells of may be moving.
+        now_us <= self.listens_until_us || self.acting.moves(now_us).is_none()
+    }
+
     fn read(&mut self) {
+        let speaking = &mut self.speaking;
+        take(&mut self.state, |message| {
+            if let Ok(state) = message.parse::<VoiceState>() {
+                *speaking = state.state == VoiceIs::Speaking;
+            }
+        });
+        let acting = &mut self.acting;
+        take(&mut self.posture, |message| {
+            if let Ok(posture) = message.parse::<BodyPosture>() {
+                acting.posture(&posture, monotonic_us());
+            }
+        });
+        take(&mut self.skills, |message| {
+            if let Ok(event) = message.parse::<SkillEvent>() {
+                acting.skill(&event, monotonic_us());
+            }
+        });
         let own = &mut self.own;
         take(&mut self.said, |message| {
             if let Ok(Speech {
@@ -94,6 +136,14 @@ impl Voice {
                 }
             }
         });
+        let now_us = monotonic_us();
+        let moves = self.acting.moves(now_us) == Some(true);
+        if self.speaking || moves || self.acting.runs(now_us) {
+            self.listens_until_us = self.listens_until_us.max(now_us + LISTENS_ON_US);
+        }
+        if let Some(sounds_us) = self.own.sounds_until_us() {
+            self.listens_until_us = self.listens_until_us.max(sounds_us + LISTENS_ON_US);
+        }
     }
 }
 
@@ -105,9 +155,17 @@ struct Counts {
     lost: u64,
     heard: u64,
     own: u64,
+    /// The model's words with nobody speaking.
+    bare: u64,
 }
 
-fn report(coming: bool, source_gone: bool, failed: Option<&str>, counts: &Counts) -> Diagnostic {
+fn report(
+    resting: bool,
+    coming: bool,
+    source_gone: bool,
+    failed: Option<&str>,
+    counts: &Counts,
+) -> Diagnostic {
     let (level, message) = match failed {
         Some(why) => (Level::Error, format!("its models stopped working: {why}")),
         None if source_gone => (
@@ -119,9 +177,11 @@ fn report(coming: bool, source_gone: bool, failed: Option<&str>, counts: &Counts
     };
     let each_ms = counts.busy.as_secs_f64() * 1e3 / counts.steps.max(1) as f64;
     Diagnostic::new(level, NAME, &message)
+        .with("resting", resting)
         .with("sound", if coming { "coming" } else { "none" })
         .with("heard", counts.heard)
         .with("its_own_words", counts.own)
+        .with("no_speech", counts.bare)
         .with("ms_a_step", format!("{each_ms:.1}"))
         .with("sound_lost", counts.lost)
 }
@@ -146,6 +206,8 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
         started.elapsed().as_millis()
     ));
     let mut once = Once::new(LEAST);
+    let mut bare = Once::new(LEAST);
+    let mut speaks = Speaks::new();
     let mut nears = Nears::default();
     let mut source = Source::default();
     let mut counts = Counts::default();
@@ -153,6 +215,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
     let mut source_gone = false;
     let mut failed: Option<String> = None;
     let mut reported: Option<Instant> = None;
+    let mut resting = true;
     while !stop.load(Ordering::Relaxed) {
         let message = sound.recv(Duration::from_millis(100))?;
         let now = Instant::now();
@@ -164,6 +227,27 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
             }
         }
         voice.read();
+        if resting == voice.listens() {
+            resting = !resting;
+            // What it held is of before the rest.
+            hearer.forget();
+            once.forget();
+            bare.forget();
+            speaks.forget();
+            nears = Nears::default();
+        }
+        if reported.is_none_or(|at| now.duration_since(at) >= REPORT) {
+            reported = Some(now);
+            let coming = last_sound.is_some_and(|at| now.duration_since(at) < GAP);
+            let _ = health.publish_json(
+                monotonic_us(),
+                &report(resting, coming, source_gone, failed.as_deref(), &counts),
+            );
+            // Alive while no word is heard, so that a quiet hour never
+            // takes the topic for gone (#891).
+            let _ = heard.alive();
+            (counts.steps, counts.busy, counts.lost) = (0, Duration::ZERO, 0);
+        }
         if let Some(message) = message
             && failed.is_none()
         {
@@ -184,13 +268,19 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                         counts.lost += u64::from(follows == Follows::Lost);
                         hearer.forget();
                         once.forget();
+                        bare.forget();
+                        speaks.forget();
                         nears = Nears::default();
                     }
                     last_sound = Some(now);
+                    if resting {
+                        continue;
+                    }
                     let block: Vec<i16> = samples
                         .chunks_exact(2)
                         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                         .collect();
+                    speaks.hear(&block);
                     match hearer.hear(&block) {
                         Ok(given) => {
                             counts.busy += now.elapsed();
@@ -200,13 +290,27 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                 if let Some(best) = nears.score(score.name) {
                                     log(&format!("near a stop word: score={best:.3}"));
                                 }
-                                if !once.score(score.name, now) {
+                                // A word counts from the step there is
+                                // speech with it, if its score is still up.
+                                let spoke = speaks.spoke();
+                                if bare.score(score.name, now) && !spoke {
+                                    counts.bare += 1;
+                                    log(&format!(
+                                        "a stop word with no speech: score={:.3}",
+                                        score.name
+                                    ));
+                                }
+                                let with_speech = if spoke { score.name } else { 0.0 };
+                                if !once.score(with_speech, now) {
                                     continue;
                                 }
                                 let score = score.name.clamp(0.0, 1.0);
-                                if voice.own.is_saying(monotonic_us()) {
+                                if let Some(own) = voice.own.word_at(monotonic_us()) {
                                     counts.own += 1;
-                                    log(&format!("its own word: score={score:.3}"));
+                                    log(&format!(
+                                        "its own word: score={score:.3} heard_s={:.1} due_s={:.1} pace_learnt={}",
+                                        own.heard_s, own.due_s, own.learnt
+                                    ));
                                     continue;
                                 }
                                 counts.heard += 1;
@@ -232,18 +336,6 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                 // Not sound of the kind this listens to: passed over.
                 _ => counts.lost += 1,
             }
-        }
-        if reported.is_none_or(|at| now.duration_since(at) >= REPORT) {
-            reported = Some(now);
-            let coming = last_sound.is_some_and(|at| now.duration_since(at) < GAP);
-            let _ = health.publish_json(
-                monotonic_us(),
-                &report(coming, source_gone, failed.as_deref(), &counts),
-            );
-            // Alive while no word is heard, so that a quiet hour never
-            // takes the topic for gone (#891).
-            let _ = heard.alive();
-            (counts.steps, counts.busy, counts.lost) = (0, Duration::ZERO, 0);
         }
     }
     // Stopped on purpose: pai-health forgets the part rather than count its
