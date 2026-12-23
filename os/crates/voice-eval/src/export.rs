@@ -703,6 +703,7 @@ const VOICE_STATES: [&str; 4] = ["resting", "listening", "thinking", "speaking"]
 /// name in their own code. Any other topic is counted as `other`, so a topic
 /// name never carries anything else into `left-out.json`.
 const BUS_TOPICS: &[&str] = &[
+    "act/request",
     "actions/coverage",
     "actions/done",
     "addon/ask",
@@ -729,6 +730,7 @@ const BUS_TOPICS: &[&str] = &[
     "body/gesture",
     "body/hand",
     "body/joint_states",
+    "body/lease",
     "body/limits",
     "body/mood_command",
     "body/move/reply",

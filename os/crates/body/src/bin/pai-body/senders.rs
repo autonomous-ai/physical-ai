@@ -213,6 +213,14 @@ impl Judge {
         }
     }
 
+    /// Whether `who` may name its asks pai-control's (`control:<client>`,
+    /// `pai_body::moves::from_control`), the only asks whose `replace` the
+    /// body takes, and the lease holder's own: pai-control, or the
+    /// developer's own program, which stands for every part.
+    pub fn names_control(who: Who) -> bool {
+        matches!(who, Who::Part(Unit::Control) | Who::Own)
+    }
+
     /// A request's claim held to `who`'s ceiling: the priority it gets, the
     /// `replace` it gets, and whether either was lowered.
     pub fn clamp(&mut self, who: Who, priority: Priority, replace: bool) -> (Priority, bool, bool) {
