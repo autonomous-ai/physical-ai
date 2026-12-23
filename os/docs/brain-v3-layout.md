@@ -11,7 +11,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | Number | What it covers | Piece | Owner | PR | Merged |
 |---|---|---|---|---|---|
 | 0.49 | `thought/step` comes nonstop while awake: the next as soon as the last ends | B | Core Loop-140c | #12525 | yes, `429430c191` |
-| 0.50 | `stop/heard`, from `pai-stop`, the stop model as its own sense | E | Stop (Dec 23) | PRNUM | no |
+| 0.50 | `stop/heard`, from `pai-stop`, the stop model as its own sense | E | Stop (Dec 23) | #12621 | no |
 | 0.51 | the record's `timer` kind (`{kind: timer, what: label, args: {seconds}}`), sent on as a `schedule/call` set | B | core-loop-m2 | #12547 | yes, `659358c09f` |
 | 0.52 | `pai-act`, the shared action, and its two topics: `act/request` (what the lamp's minds ask; stays on the lamp) and `act/turns` (each turn's `id`, `cause`, `from`, device, given, cut, busy or held, code and time, with no `what`, `args` or `answers`, so it may leave the lamp; PM 10:46 item 4); `pai-choice` goes | A | Quiet 2 (lead, #12573); Core Loop-140c (`pai-thought`'s side, #12568) | #12568, #12573 | no |
 | 0.53 | `thought/listening`, the brain's "for me" answer for a line | D | Hearing (Dec 22) | #12542 | no |
@@ -69,7 +69,7 @@ The next free number is 0.63.
 | Program | Unit and user | Piece |
 |---|---|---|
 | `pai-act` | **its own program, `os/crates/act`, unit `pai-act.service` as user `pai`** (PM 10:05 item 1; Quiet 2, 10:39). Quiet 2's `Carrier` (#12556) is its core, run by `pai-act`'s own `main`. Every caller list names `pai-act.service` as `pai` | A, M |
-| `pai-stop` | its own program, `os/crates/stop`, unit `pai-stop.service` as user `pai` (Stop (Dec 23), PRNUM). It enters the arm in a PR of its own | E, M |
+| `pai-stop` | its own program, `os/crates/stop`, unit `pai-stop.service` as user `pai` (Stop (Dec 23), #12621). It enters the arm in a PR of its own | E, M |
 
 ## Callers named before 09:39
 
