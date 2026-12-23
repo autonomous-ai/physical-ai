@@ -8,8 +8,8 @@ numbers (`n`) it rests on; any FAIL makes the exit status 1.
 
     check.py SCENE RECORDING [--asked model.asked.jsonl] [--line TEXT] [--stand standing] [--speed 10]
 
-SCENE is one of: line, posture, reminder, reminder-stalled, hello,
-company-unanswered, company-answered, hello-asleep.
+SCENE is one of: line, posture, reminder, reminder-stalled,
+company-unanswered, company-answered.
 Times are the bus header's `at_us` (the scene's clock); `recv_us` when a
 header has none. Shapes are the contract's (docs/brain-v3-contract.md).
 `--speed` is the one the scene was played at (`pai-sim scene --speed`): a
@@ -26,12 +26,14 @@ import os
 import re
 import sys
 
-SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
-          "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
+SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered", "company-answered",
+          "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
-          "thought-laugh", "thought-note",
+          "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word")
+# The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
+HELLO_SKILL = "welcome-back"
 # The contract's own topics: none may carry a person's words, but `hearing/line`'s `words` on a final line (contract 0.42).
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -65,8 +67,6 @@ RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outc
 # recording must go on after it ends for "one lean" to show a rest.
 OWN_TOPICS = ("mood/impulses", "skills/impulses")
 LOOK_BACK_US = 8_000_000
-# The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
-HELLO_SKILL = "welcome-back"
 RESTS_SHOWN_US = 30 * 60 * 1_000_000
 # When the choice gives a go (contract 0.10, "When the choice gives a go"): the
 # openings each kind of impulse may go at, and how long something owed waits
@@ -636,158 +636,6 @@ def scene_reminder_stalled(messages, report, args, requests):
         plain_in_time(messages, report, got[1], got[2])
 
 
-def came_back(messages, report):
-    """Scene 5's case: the person left and arrived again (`world/events`)."""
-    events = on(messages, "world/events")
-    left = [m for m in events if m.payload.get("kind") == "left"]
-    back = [m for m in events if m.payload.get("kind") == "arrived" and left and m.at_us > left[0].at_us]
-    return report.check(bool(back), "came-back",
-                        f"`world/events` left at n={left[0].n if left else None}, arrived again at n={back[0].n if back else None}")
-
-
-def hello_said(messages, report):
-    """Scenes 5 and 9: the person came back, and one hello was said at an opening."""
-    if not came_back(messages, report):
-        return None
-    got = said_once_at_an_opening(messages, report, "moment",
-                                  lambda i: i.get("skill") == HELLO_SKILL, need_wait=False)
-    if not got:
-        return None
-    _, goes, _ = got
-    for go in goes:
-        world = latest_before(messages, "world/state", go.at_us)
-        opening = reading(world)
-        report.check(opening == "settled", "hello-opening", f"`world/state`'s facts at the go: {opening} (want settled: here, and nobody talking)")
-    return got
-
-
-def scene_hello(messages, report, args, requests):
-    """Scene 5: the hello is the mind's words. A plain hello is scene 9's way, when the model stalls; here it
-    would mean the mind was never let word it (on a Mac, `mind/moment` refusing the choice, #12053)."""
-    got = hello_said(messages, report)
-    if not got:
-        return
-    ident, _, caused = got
-    mind = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == ident]
-    worded = [m for m in mind if m.payload.get("said") and not m.payload.get("quiet")]
-    report.check(len(mind) == 1 and len(worded) == 1, "mind-worded",
-                 f"`mind/decision` for the hello: {[(m.payload.get('said'), m.payload.get('quiet')) for m in mind]} "
-                 f"({ns(mind)}; want one, `said` with no `quiet`)")
-    ids = {m.payload.get("id") for m in worded}
-    plain = [m for m in caused if m.payload.get("cause") not in ids]
-    report.check(bool(caused) and not plain, "said-by-the-mind",
-                 "the hello said is the mind's decision's" if caused and not plain
-                 else f"the hello said is not the mind's: cause {[m.payload.get('cause') for m in plain]} ({ns(plain)})"
-                 if plain else "no hello said")
-
-
-def scene_hello_stalled(messages, report, args, requests):
-    """Scene 5's hello with a model that never answers: the mind gives up in time, and the skill says it plain."""
-    got = hello_said(messages, report)
-    if not got:
-        return
-    ident, goes, caused = got
-    mind = [m for m in on(messages, "mind/decision") if m.payload.get("cause_id") == ident]
-    late = [m for m in mind if m.payload.get("quiet") == MIND_LATE]
-    report.check(bool(late) and len(late) == len(mind), "mind-was-late",
-                 f"`mind/decision` for the hello: {[m.payload.get('quiet') for m in mind]} (want only `{MIND_LATE}`; "
-                 "anything else, and the scene doesn't make the case)")
-    plain_in_time(messages, report, goes, caused)
-    if requests is not None:
-        sent = [r for r in requests if HELLO_SKILL in request_text(r)]
-        report.check(len(sent) == 1, "mind-was-asked", f"the scripted model was asked for the hello {len(sent)} time(s) (it stalls)")
-
-
-# The mind's code for a moment whose first words weren't ready by the choice's deadline (`mind/src/moment.rs`, `quiet`).
-MIND_LATE = "late"
-# The choice's codes for a wait the gate's hold made, and one its shut senses made (`choice/src/lib.rs`, `decide`),
-# how long what the gate says lasts, and the gate's code for a closed slide (`gate/src/lib.rs`).
-GATE_HOLDS = "gate_holds"
-SENSES_SHUT = "senses_shut"
-SLIDE_CLOSED = "slide"
-GATE_LASTS_US = 3_000_000
-
-
-def holds_own(hold):
-    """Whether a `gate/hold` holds the lamp's own acts on every output (contract 0.9, "What a hold holds")."""
-    return hold is not None and bool({"own", "all"} & set(hold.payload.get("scopes") or []))
-
-
-def scene_hello_asleep(messages, report, args, requests):
-    """Scene 5's events on a lamp asleep: the gate holds `own`, so the hello waits and nothing of it is done."""
-    raised = hello_raised(messages, report)
-    if not raised:
-        return
-    at_first, holds, awake = gate_kept(messages, "gate/hold", raised, holds_own)
-    report.check(bool(at_first) and not awake, "asleep",
-                 f"`gate/hold` held `own` from the hello to the end ({len(holds)} said)" if at_first and not awake
-                 else "the lamp wasn't held asleep, so the scene doesn't make the case: make the clock with --at 23:30 "
-                 + (f"({ns(awake)})" if awake else "(no `gate/hold` before the hello)"))
-    hello_held(messages, report, raised, GATE_HOLDS)
-
-
-def scene_hello_slide_closed(messages, report, args, requests):
-    """Scene 5's return with the privacy slide closed: the gate's senses are shut, so the hello waits, unsaid."""
-    raised = hello_raised(messages, report)
-    if not raised:
-        return
-    at_first, said, bad = gate_kept(messages, "gate/senses", raised,
-                                    lambda m: m.payload.get("open") is False and m.payload.get("why") == SLIDE_CLOSED)
-    report.check(bool(at_first) and not bad, "slide-closed",
-                 f"`gate/senses` was shut by the slide from the hello to the end ({len(said)} said)" if at_first and not bad
-                 else "the gate didn't read the slide closed all through, so the scene doesn't make the case "
-                 + (f"(why {sorted({str(m.payload.get('why')) for m in bad})}, {ns(bad)})" if bad else "(no `gate/senses` before the hello)"))
-    world = latest_before(messages, "world/state", min(found[0].at_us for found in raised.values()))
-    seen = world.payload.get("privacy") if world else None
-    report.check(seen == "closed", "world-agrees", f"`world/state.privacy` at the hello: {seen} (want closed)")
-    hello_held(messages, report, raised, SENSES_SHUT)
-
-
-def hello_raised(messages, report):
-    """The hellos raised once the person came back, by id, each with the messages that raised it."""
-    if not came_back(messages, report):
-        return None
-    raised = {}
-    for m in on(messages, "skills/impulses"):
-        for i in m.payload.get("impulses") or []:
-            if i.get("kind") == "moment" and i.get("skill") == HELLO_SKILL:
-                raised.setdefault(i.get("id"), []).append(m)
-    report.check(bool(raised), "impulse", f"a `moment` impulse on `skills/impulses`: {sorted(raised)}")
-    return raised
-
-
-def gate_kept(messages, topic, raised, wanted):
-    """What the gate said on `topic` at the first hello and since, and where it wasn't `wanted`. What it says
-    lapses after 3 s (`GateHold`), so a gate gone silent says nothing."""
-    first = min(found[0].at_us for found in raised.values())
-    at_first = latest_before(messages, topic, first)
-    said = [m for m in [at_first] + [m for m in on(messages, topic) if m.at_us > first] if m]
-    bad = [m for m in said if not wanted(m)]
-    # The end is the last message on the gate's own clock: a stand-in's audio on the host's clock is not the gate's silence
-    # (at one times it runs on past the scene's end, and every gap after the last hold looked 30 s long).
-    clock = said[-1].clock if said else None
-    end = max(m.at_us for m in messages if m.clock == clock) if said else max(m.at_us for m in messages)
-    times = [m.at_us for m in said] + [end]
-    bad += [m for m, after in zip(said, times[1:]) if after - m.at_us > GATE_LASTS_US and m not in bad]
-    return at_first, said, bad
-
-
-def hello_held(messages, report, raised, code):
-    """The hello waited because of `code`, never went, and nothing was done for it."""
-    decisions = [m for m in on(messages, "policy/decisions") if m.payload.get("impulse") in raised]
-    waits = [m for m in decisions if m.payload.get("verdict") == "wait"]
-    held = [m for m in waits if m.payload.get("why") == code]
-    report.check(bool(held), "held", f"`policy/decisions` wait, `{code}`, for the hello: {len(held)} ({ns(held)})" if held
-                 else f"no wait for `{code}`: waits for {sorted({m.payload.get('why') or '' for m in waits})} ({ns(waits)})")
-    goes = [m for m in decisions if m.payload.get("verdict") == "go"]
-    report.check(not goes, "no-go", "the choice let no hello through" if not goes else f"a go for a held hello ({ns(goes)})")
-    # A hello is one run, so a look or a glow for it counts as much as a word.
-    causes = set(raised) | {m.payload.get("id") for m in on(messages, "mind/decision") if m.payload.get("cause_id") in raised}
-    acts = [m for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "did" and m.payload.get("cause") in causes]
-    report.check(not acts, "nothing-done", "nothing was said, moved or lit for it" if not acts
-                 else f"done for a held hello: {sorted({m.payload.get('what') or '' for m in acts})} ({ns(acts)})")
-
-
 def own_impulses(messages, skill):
     """The lamp's own impulses of `skill`, by id, each with the messages that raised it."""
     found = {}
@@ -1155,6 +1003,38 @@ def page_lines(path):
             return page.read().splitlines()
     except FileNotFoundError:
         return None
+
+
+def scene_thought_welcome(messages, report, args, requests):
+    """The hello on a return, picked by the stream: `welcome-back`'s trigger only offers its run; a step of the stream
+    names the skill, and the hello is said once. Nothing of it before the person has come back."""
+    left = [m for m in on(messages, "world/events") if m.payload.get("kind") == "left"]
+    back = [m for m in on(messages, "world/events") if left and m.payload.get("kind") == "arrived" and m.n > left[0].n]
+    report.check(bool(back), "came-back", "`world/events` left, then arrived again" if back else "nobody left and came back")
+    if not back:
+        return
+    skill = [m for m in on(messages, "skills/events") if m.payload.get("skill") == HELLO_SKILL]
+
+    def stage(name):
+        return [m for m in skill if m.payload.get("stage") == name]
+
+    early = [m for m in skill if m.n < back[0].n]
+    report.check(not early, "not-before", "nothing of the skill before the return" if not early else f"{ns(early)}")
+    offered = [m for m in stage("triggered") if m.n > back[0].n]
+    report.check(len(offered) == 1, "offered", f"its trigger fired on the return: {len(offered)} ({ns(offered)})")
+    picks = [m for m in on(messages, "thought/step")
+             if any(a.get("kind") == "skill" and a.get("what") == HELLO_SKILL for a in m.payload.get("actions") or [])]
+    report.check(len(picks) == 1 and picks[0].n > back[0].n, "picked",
+                 f"a `thought/step` asked for the skill, after the return: {len(picks)} ({ns(picks)})")
+    if not picks:
+        return
+    let = [m for m in stage("answered") if m.payload.get("allowed") is True and m.n > picks[0].n]
+    report.check(bool(offered) and len(let) == 1, "let-through", f"the offered run was let through: {len(let)} ({ns(let)})")
+    said = [m for m in on(messages, "robot/outcome")
+            if m.payload.get("who") == "skills" and m.payload.get("what") == "say"]
+    good = [m for m in said if m.payload.get("outcome") == "did" and m.payload.get("cause") == picks[0].payload.get("id")]
+    report.check(len(said) == 1 and len(good) == 1, "said-once",
+                 f"one hello said, the step's own: {len(good)} of {len(said)} ({ns(said)})")
 
 
 def scene_thought_note(messages, report, args, requests):
