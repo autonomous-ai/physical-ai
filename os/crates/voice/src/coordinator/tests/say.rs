@@ -1654,24 +1654,24 @@ fn the_unplug_skills_exact_line_answers_the_conversation_it_is_in() {
 /// The product owner's session, 23 Dec: the mind's answer to a person's line
 /// must begin within 8 s, and the conversation it answers held it for up to
 /// 45 s, so it was never said. Asked as an answer it plays in that
-/// conversation, once the person and the lamp are quiet; the mind's own
-/// line still waits for the conversation to end.
+/// conversation, once the person and the lamp are quiet; another part's
+/// line still waits for the conversation to end (the mind's own line:
+/// [`the_minds_own_line_is_said_within_a_conversation`]).
 #[test]
 fn the_minds_answer_plays_in_the_conversation_it_answers() {
     let mut owner = resting_owner();
     let (mut reply, mut trace) = (None, SessionState::default());
     let admission = InputAdmission::default();
-    let (mut own, own_answered) =
-        crate::say::Says::exact_for_test(crate::say::MIND_SKILL, vec![400; 480]);
+    let (mut other, other_answered) = crate::say::Says::exact_for_test("control", vec![400; 480]);
     let talking = crate::say::SoundNow {
         conversing: true,
-        ..sound_now(&mut owner, &reply, &admission, &own)
+        ..sound_now(&mut owner, &reply, &admission, &other)
     };
     assert!(
-        !take_exact(&mut own, &talking, &mut owner, &mut reply, &mut trace),
-        "its own line waits"
+        !take_exact(&mut other, &talking, &mut owner, &mut reply, &mut trace),
+        "another part's line waits"
     );
-    assert!(own_answered.try_recv().is_err(), "still waiting");
+    assert!(other_answered.try_recv().is_err(), "still waiting");
     let (mut says, answered) =
         crate::say::Says::answers_exact_for_test(crate::say::MIND_SKILL, vec![400; 480]);
     let (mut cared, _cared_answered) =

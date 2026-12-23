@@ -44,6 +44,17 @@ pub const ANSWER_START_WITHIN_US: u64 = 8_000_000;
 /// The rest of what the lamp says of its own, asked while its first words still play: with 3 s it ran out whenever they
 /// lasted longer (24 Dec, #12464).
 pub const REST_START_WITHIN_US: u64 = ANSWER_START_WITHIN_US;
+/// How long the words asked as `call_id` have to begin: the first are `-s1`, the rest `-s2` (`Mind::say`).
+pub(crate) fn start_within_us(call_id: &str, answers: bool) -> u64 {
+    if answers {
+        ANSWER_START_WITHIN_US
+    } else if call_id.ends_with("-s1") {
+        SAY_START_WITHIN_US
+    } else {
+        REST_START_WITHIN_US
+    }
+}
+
 /// How long an actor has to take or refuse an ask.
 pub const ASK_LIMIT: Duration = Duration::from_millis(1_500);
 /// How long a claim holds: the act starts within it, or not at all.
@@ -649,14 +660,7 @@ impl Actors for BusActors {
         // Begun soon or not at all: words for a moment that has passed read as a machine's.
         // On the voice's own host clock, which the voice judges it by, whatever clock the mind
         // runs on.
-        let start_within_us = if answers {
-            ANSWER_START_WITHIN_US
-        } else if !call_id.ends_with("-s1") {
-            // The first words are `-s1`, the rest `-s2` (`Mind::say`).
-            REST_START_WITHIN_US
-        } else {
-            SAY_START_WITHIN_US
-        };
+        let start_within_us = start_within_us(call_id, answers);
         let start_before_us = pai_bus::monotonic_us().saturating_add(start_within_us);
         // An ask like every other (contract, "An ask, a claim, an outcome"): its cause, so the
         // voice ends it with one `robot/outcome` that names the decision, and a claim at `skill`,
