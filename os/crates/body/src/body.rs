@@ -8020,7 +8020,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Of the joints held in `easing`, those that stopped short of a goal
     // which went on without them: nothing moved them, so no hand is on them
     // unless they feel one (`felt`).
-    let mut stopped_short = [false; 3];
+    let mut stopped_short: [Option<ReachStop>; 3] = [None; 3];
+    // Such a joint that a move was asked of meanwhile: it plays, but not past
+    // where it stopped until this step, when its hold would have ended. What
+    // stopped it may be a hand that only blocks it (blue on #12464).
+    let mut own_side: [Option<(ReachStop, u64)>; 3] = [None; 3];
     let mut eased_at = [0u64; EASES_ALLOWED];
     // A stop each head or base joint met short of its own goal ([`ReachStop`]).
     let mut reach_stops: [Option<ReachStop>; 3] = [None; 3];
@@ -8679,7 +8683,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // such a one, at 132 to 180, and a move asked within two seconds of
         // one was dropped as `a hand holds it`.
         let in_hand_now = (0..3)
-            .any(|index| easing[index] > 0 && (felt[index] || !stopped_short[index]))
+            .any(|index| easing[index] > 0 && (felt[index] || stopped_short[index].is_none()))
             || test_held;
         // An unprompted gesture, a skill's or idle life's, is an invitation:
         // whatever `--arbitration`, it ends the moment a conversation begins
@@ -9691,9 +9695,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     },
                 ),
                 None => {
-                    // The move is the head's to make too, from where it is.
+                    // The move is the head's to make too, from where it is,
+                    // on its own side of where it stopped.
                     for index in 0..3 {
-                        if stopped_short[index] && !felt[index] {
+                        if let Some(stop) = stopped_short[index].filter(|_| !felt[index]) {
+                            own_side[index] = Some((stop, report.steps + u64::from(easing[index])));
                             easing[index] = 0;
                         }
                     }
@@ -11226,6 +11232,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     velocity[index] = 0.0;
                 }
             }
+            own_side[index] = own_side[index].filter(|(_, until)| report.steps < *until);
+            if let Some((stop, _)) = own_side[index]
+                && stop.keep(commanded[index]) != commanded[index]
+            {
+                commanded[index] = stop.keep(commanded[index]);
+                velocity[index] = 0.0;
+            }
             let least = if index == 0 && head_share(stand) > 0.0 {
                 floor_at(stand)
             } else if index == 0 {
@@ -11318,7 +11331,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 sum = cut;
             }
-            if let Some(stop) = reach_stops[index] {
+            for stop in reach_stops[index]
+                .into_iter()
+                .chain(own_side[index].map(|(stop, _)| stop))
+            {
                 sum = stop.keep(sum);
             }
             goals[index] = sum.round().clamp(least, 4_095.0) as u16;
@@ -12440,7 +12456,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             report.peak_load[index] = report.peak_load[index].max(is.load);
             if !held[index] {
                 held_still[index] = (is.position, 0);
-                stopped_short[index] = false;
+                stopped_short[index] = None;
             }
             let (strained, astray) = if gesture_cooling > 0 {
                 (
@@ -12713,8 +12729,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     } else {
                         near_goal_at[index].saturating_sub(is.position)
                     };
-                    let unmoved = left_by_goal && !touched && away <= STALL_SLACK;
-                    gave_at[index] = if pushed && !unmoved {
+                    // Judged by its own bound, not the higher one a gesture
+                    // allows: a hand at 400 on a gesture is one.
+                    let alone = left_by_goal
+                        && !touched
+                        && away <= STALL_SLACK
+                        && is.load <= limits.load[index];
+                    gave_at[index] = if pushed && !alone {
                         written[index]
                     } else {
                         is.position
@@ -12732,9 +12753,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     let short = left_by_goal && written[index].abs_diff(is.position) > STALL_SLACK;
                     short_of_goal[index] =
                         short.then_some((is.position, under, report.steps, tried));
-                    // Judged by its own bound, not the higher one a gesture
-                    // allows: a hand at 400 on a gesture is one.
-                    stopped_short[index] = short && unmoved && is.load <= limits.load[index];
+                    stopped_short[index] = (short && alone).then_some(ReachStop {
+                        at: is.position,
+                        under,
+                        since: report.steps,
+                        stand,
+                        tried: true,
+                    });
                     if short && again {
                         if reach_stops[index].is_none_or(|stop| stop.at != is.position) {
                             eprintln!(

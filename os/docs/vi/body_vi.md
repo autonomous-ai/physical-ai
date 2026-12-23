@@ -260,7 +260,8 @@ hoặc năm phút trôi qua (#11876). Điểm dừng đó có thể không có t
 
 Đầu tự dừng trước đích như vậy, không bị kéo ra xa đích và tải dưới giới hạn,
 không được coi là có tay giữ: đèn không báo có tay, và một động tác được yêu
-cầu lúc đó vẫn chạy từ vị trí hiện tại của đầu.
+cầu lúc đó vẫn chạy từ vị trí hiện tại của đầu. Trong hai giây đó đầu không
+đi quá chỗ đã dừng, vì vật chặn có thể là một bàn tay.
 
 Vì vậy, chuyển động đầu tiên muốn vượt qua điểm dừng được thử một lần, dù
 là của đèn hay của ứng dụng. Nếu vượt qua được, điểm dừng bị quên. Nếu gặp

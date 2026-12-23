@@ -28667,6 +28667,22 @@ fn mood_at_a_stop(
     moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new(), |_| None)
 }
 
+/// A move whose head goes well past the stops these tests set, for a second.
+static REACHES_UP: Clip = Clip {
+    name: "reaches_up",
+    step_ms: 250,
+    frames: &[
+        [0; 5],
+        [-60, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-60, 0, 0, 0, 0],
+        [0; 5],
+    ],
+};
+
 /// [`mood_at_a_stop`], the stop gone from `until`, the curious move named
 /// asked at each of `asks`,
 #[expect(clippy::too_many_arguments, reason = "one fixture, each a knob")]
@@ -28720,8 +28736,11 @@ fn moves_at_a_stop(
         move || Some((mood, 0)),
         move || {
             let due = asks.front().is_some_and(|(at, _)| asked_at.get() >= *at);
-            let due = if due { asks.pop_front() } else { None }
-                .map(|(_, name)| crate::curious::played(name, 1).unwrap());
+            let due = if due { asks.pop_front() } else { None }.map(|(_, name)| {
+                crate::curious::played(name, 1)
+                    .or_else(|| (name == REACHES_UP.name).then_some(&REACHES_UP))
+                    .unwrap()
+            });
             Asked {
                 held,
                 gesture: due,
@@ -28772,6 +28791,105 @@ fn a_head_that_stopped_short_of_its_goal_is_in_no_hand_and_plays_a_move() {
     };
     assert_eq!(played(170), (1, false));
     assert_eq!(played(300).0, 0);
+}
+
+/// What stopped the head may be a hand that only blocks it, which reads as
+/// the end of its travel does. A move asked then plays, but for the two
+/// seconds its hold would have lasted the head's goal never goes past where
+/// it stopped, so it does not push at that hand (blue on #12464,
+/// c8002890746).
+#[test]
+fn a_move_asked_of_a_head_that_stopped_short_does_not_push_past_where_it_stopped() {
+    let ms = Duration::from_millis;
+    let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
+    let stop = free.iter().map(|step| step.1).min().unwrap() + 30;
+    let blocked = Some(f32::from(stop));
+    let (_, seen) = mood_at_a_stop(Mood::Listening, 30, blocked, 170);
+    let gave = seen.iter().find(|step| step.3 == 1).expect("it stops").0;
+    let (report, seen) = moves_at_a_stop(
+        Mood::Listening,
+        30,
+        blocked,
+        170,
+        None,
+        false,
+        vec![(gave + ms(500), "reaches_up")],
+        |_| None,
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.gestures, 1, "{report:?}");
+    let held = |step: &&AtStop| step.0 > gave + ms(100) && step.0 < gave + ms(1_900);
+    for step in seen.iter().filter(held) {
+        assert!(
+            step.1 + STALL_SLACK >= stop,
+            "at {:?} the goal {} is past the stop {stop}",
+            step.0,
+            step.1
+        );
+    }
+}
+
+/// A hand that blocks the base firmly while a move turns it, at a load over
+/// its own bound though under what a move is allowed, is said as a hand, so
+/// an app's hold ends for it (blue on #12464, c8002890746). At a load under
+/// the bound it reads as the end of the base's travel, and is not.
+#[test]
+fn a_firm_hand_that_blocks_a_joint_in_a_move_is_said_as_a_hand() {
+    static TURNS: Clip = Clip {
+        name: "turns_far",
+        step_ms: 400,
+        frames: &[
+            [0; 5],
+            [0, 0, 120, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 120, 0, 0],
+            [0; 5],
+        ],
+    };
+    let secs = Duration::from_secs;
+    let bound = gesture_limits().load[2];
+    for (load, hand) in [(400, true), (bound - 10, false)] {
+        assert!(
+            (load > bound) == hand && load > STALL_LOAD,
+            "{load}, {bound}"
+        );
+        let (mut lamp, mut clock) = folded(secs(24));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        // It is kept at home, where the move finds it.
+        lamp.hand = Some((secs(11), secs(17), YAW, f32::from(HOME[2])));
+        lamp.strains = vec![(secs(12), secs(17), YAW, load)];
+        let time = clock.time.clone();
+        let mut turns = Some(&TURNS);
+        let (mut said, mut played) = (false, false);
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                give_way: Some(GiveWay::Return),
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Listening, 0)),
+            move || Asked {
+                gesture: (time.get() >= secs(11)).then(|| turns.take()).flatten(),
+                ..Asked::default()
+            },
+            |glimpse| {
+                played |= glimpse.gesture == Some("turns_far");
+                said |= glimpse.hand;
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{load}: {report:?}");
+        assert!(played && report.eased[2] >= 1, "{load}: {report:?}");
+        assert_eq!(said, hand, "{load}: {report:?}");
+    }
 }
 
 /// lamp-dbda, 21 Dec (#11876): its head's pitch lifts no farther than about
