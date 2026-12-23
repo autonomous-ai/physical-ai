@@ -1363,6 +1363,87 @@ fn a_call_is_answered_or_said_why_not() {
     assert!(server.join().unwrap().is_none());
 }
 
+/// `record-all` makes no service's listening folder: a call sent before the
+/// server started leaves `request` without `subs`, which a private server must
+/// own to start (`pai-search` was kept out by one root had made). Once a
+/// public service's server listens, its calls are recorded. A plain topic
+/// named `request` (`act/request`) is recorded with no listener at all.
+#[test]
+fn record_all_leaves_a_services_folder_for_its_server_to_make() {
+    let root = Root::new();
+    let kept = Root::new();
+    fs::create_dir_all(&kept.0).unwrap();
+    let bus = root.bus();
+    let call = |name: &str, private: bool| {
+        let client = if private {
+            pai_bus::service::Client::new_private(&bus, name, "pai_msgs/Try", "test")
+        } else {
+            pai_bus::service::Client::new(&bus, name, "pai_msgs/Try", "test")
+        };
+        client
+            .unwrap()
+            .call("one", &serde_json::json!({}), Duration::from_millis(100))
+    };
+    // Nobody serves either yet.
+    assert!(call("search/ask", true).is_err());
+    assert!(call("light/try", false).is_err());
+    let marker = Declaration::new("pai_msgs/Speech", 1, Kind::Event);
+    let mut plain = bus
+        .publisher_declared("act/request", &marker, "mind")
+        .unwrap();
+    let _marker = bus
+        .publisher_declared("voice/heard", &marker, "voice")
+        .unwrap();
+    let file = kept.0.join("all.jsonl");
+    let recorder = Running::start(
+        &root,
+        &["record-all", file.to_str().unwrap(), "--seconds", "4"],
+    );
+    // It listens to what comes after both by name, so it has passed them.
+    until("the recorder on voice/heard", || {
+        root.sockets("voice/heard").len() == 1
+    });
+    assert_eq!(root.sockets("act/request").len(), 1);
+    plain
+        .publish_json(pai_bus::monotonic_us(), &serde_json::json!({"id": "a"}))
+        .unwrap();
+    for name in ["search/ask", "light/try"] {
+        assert!(!root.0.join(name).join("request/subs").exists(), "{name}");
+    }
+    let _private = pai_bus::service::Server::bind_private(
+        &bus,
+        "search/ask",
+        "pai_msgs/Try",
+        "search",
+        &[pai_bus::Writer::same_user()],
+    )
+    .unwrap();
+    let _public = pai_bus::service::Server::bind(
+        &bus,
+        "light/try",
+        "pai_msgs/Try",
+        "light",
+        &[pai_bus::Writer::same_user()],
+    )
+    .unwrap();
+    until("the recorder on light/try/request", || {
+        root.sockets("light/try/request").len() == 2
+    });
+    assert_eq!(root.sockets("search/ask/request").len(), 1);
+    assert!(call("light/try", false).is_err());
+    let ended = recorder.output();
+    assert!(ended.status.success(), "{}", text(&ended.stderr));
+    let recorded = fs::read_to_string(&file).unwrap();
+    assert!(recorded.contains(r#""topic":"light/try/request""#));
+    let plain = r#""topic":"act/request","#;
+    assert!(
+        recorded
+            .lines()
+            .any(|line| line.contains(plain) && line.contains("payload_b64"))
+    );
+    assert!(!recorded.contains(r#""topic":"search/ask/request""#));
+}
+
 /// `record-all` (Brain v3's rig): every topic in one file, the ones that
 /// appear after it starts too, each line numbered in the order it was read,
 /// two topics' messages interleaved as they were sent, a payload that is not
