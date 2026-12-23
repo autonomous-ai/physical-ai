@@ -123,3 +123,11 @@ ghi lại. Nếu giọng nói bị sập hoặc bị buộc dừng, không yêu 
 được báo kết thúc: bên gửi thấy yêu cầu biến mất khỏi `voice/say/status`, và
 câu còn nợ được yêu cầu lại, như mục "What must not be lost" của hợp đồng.
 Kiểm thử: `say::action::tests`.
+
+## Câu trả lời chờ một quãng ngắt, không chờ im lặng
+
+Dòng nguyên văn có `answers` của `pai-mind` (câu trả lời cho lời một người)
+bắt đầu khi không còn câu nào đang mở và 0,3 giây không nghe ai nói; nó được
+chờ tối đa 8 giây. Lời khác của lamp vẫn cần trọn một giây không ai nói.
+Ngày 23/12 trong phòng có người nói liên tục, giây im lặng đó không đến và
+mọi câu trả lời đều hết hạn (`expired`).

@@ -33,26 +33,25 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-/// Until the program's main loop answers an ask. Its start takes seconds on a busy machine, and
-/// an ask it couldn't take in time is answered `busy`, the same again for the same id: so each
-/// try here has an id of its own, and the test's own ask comes after. The skill is none, so
-/// nothing runs.
-fn started(bus: &Bus) {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    for n in 0.. {
-        let id = format!("start-{n}");
-        let body = json!({"id": id, "cause": "start", "skill": "no-such-skill", "impulse": null,
-            "claim": {"source": "check", "priority": "skill",
+/// Waits until the program's loop has started. Until then it answers an ask `busy`, and still
+/// takes it, so the wait asks for a skill it doesn't have, on the host's clock.
+fn wait_until_started(host: &Bus) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    for attempt in 0.. {
+        let body = json!({"id": "warm", "cause": "warm", "skill": "no-such-skill", "impulse": null,
+            "claim": {"source": "mind", "priority": "person",
                       "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
                       "until_us": pai_bus::monotonic_us() + 10_000_000},
             "args": {}});
         let answer: Result<Value, _> =
-            pai_bus::service::Client::new_private(bus, "skills/run", "pai_msgs/SkillsRun", "test")
-                .and_then(|mut client| client.call(&id, &body, Duration::from_secs(3)));
-        if answer.as_ref().is_ok_and(|answer| answer["why"] != "busy") {
-            return;
+            pai_bus::service::Client::new_private(host, "skills/run", "pai_msgs/SkillsRun", "test")
+                .and_then(|mut client| {
+                    client.call(&format!("warm-{attempt}"), &body, Duration::from_secs(3))
+                });
+        match answer {
+            Ok(answer) if answer["why"] != "busy" => return,
+            other => assert!(Instant::now() < deadline, "not started: {other:?}"),
         }
-        assert!(Instant::now() < deadline, "{answer:?}");
         thread::sleep(Duration::from_millis(100));
     }
 }
@@ -268,7 +267,7 @@ fn a_held_skills_run_is_refused_and_leaves_no_ask_open() {
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
-    started(&bus);
+    wait_until_started(&bus);
 
     let mut ask = |call: &str, priority: &str| {
         // The service is there once the program is.
@@ -374,7 +373,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
-    started(&bus);
+    wait_until_started(&bus);
 
     // The service is bound once the program is up: ask until it answers.
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -572,7 +571,7 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
-    started(&host);
+    wait_until_started(&host);
     thread::sleep(Duration::from_millis(500));
 
     // The stream's actor asks on the host's clock, and is answered there,
@@ -627,6 +626,12 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
         told.iter()
             .any(|(_, outcome)| outcome["ask"] == "choice-s-1"),
         "no outcome for the ask: {told:?}"
+    );
+    // A refused ask's outcome too: the wait's own asks, for a skill that isn't there.
+    assert!(
+        told.iter()
+            .any(|(_, outcome)| outcome["ask"] == "warm" && outcome["outcome"] == "dropped"),
+        "no outcome for the refused ask: {told:?}"
     );
     let host_now = pai_bus::monotonic_us();
     for (header, outcome) in &told {
@@ -805,7 +810,7 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
-    started(&bus);
+    wait_until_started(&bus);
     // Down, then up: the second is refused `under_way` when the first never ends.
     for (n, (height, share)) in [("sit", 30), ("normal", 100)].into_iter().enumerate() {
         let id = format!("d-1-a{n}");
@@ -900,7 +905,7 @@ fn a_skill_that_is_only_its_note_gives_it_back_to_the_mind() {
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
-    started(&bus);
+    wait_until_started(&bus);
     // Twice: the first is over by the second, never `under_way`.
     for id in ["d-1-a1", "d-2-a1"] {
         // Its start takes seconds, more on a busy machine.
@@ -983,7 +988,7 @@ fn an_installed_skills_note_beside_its_moves_goes_back_to_the_mind() {
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
-    started(&bus);
+    wait_until_started(&bus);
     let deadline = Instant::now() + Duration::from_secs(60);
     let answer = loop {
         let body = json!({"id": "d-1-a1", "cause": "l-1", "skill": "pep-talk", "impulse": null,
