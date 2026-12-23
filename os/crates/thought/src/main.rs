@@ -5,8 +5,8 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::{
-    Actor, HearingLine, LearnNote, Online, RobotOutcome, SaidLine, ThoughtListening, ThoughtStep,
-    WorldEvent, WorldState,
+    Actor, HearingLine, LearnNote, LightShow, Online, RobotOutcome, SaidLine, ThoughtListening,
+    ThoughtStep, WorldEvent, WorldState,
 };
 use pai_thought::rest::Keeper;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
@@ -466,6 +466,10 @@ fn run(args: Args) -> Result<(), String> {
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
     // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
     let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
+    // What the ring of light shows now, from `pai-light` (the PM's 16:51 on #12464, item 3).
+    // Taken from `pai-light.service` alone, as the kernel names the sender.
+    let mut lights =
+        stream::lights(&bus, SOURCE).map_err(|error| format!("{}: {error}", LightShow::TOPIC))?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -539,6 +543,14 @@ fn run(args: Args) -> Result<(), String> {
             for (id, told) in take(&mut lines).iter().filter_map(line_told) {
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
+            }
+            if let Some(show) = take(&mut lights).iter().rev().find_map(|message| {
+                message
+                    .parse::<LightShow>()
+                    .ok()
+                    .filter(|show| show.check().is_ok())
+            }) {
+                fresh.light = stream::lit_of(&show, now);
             }
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
