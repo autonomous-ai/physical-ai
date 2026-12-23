@@ -24,12 +24,12 @@ Each action is one line, "- kind: what", one of these kinds:
 - timer: its short label, then the seconds: tea {"seconds": 600}.
 At most one body, one light and one talk action in a step. They go together when they fit: a lean, a warmer light and a question in one step.
 Example of a whole record, when something is new:
-seeing: he holds up a photo of a puppy
+seeing: he holds up a photo
 listening: nothing
 the people: him, smiling, open to me
 the mood: excited
-awareness: a puppy, right in front of me
-thought: I want to know whose it is
+awareness: a photo, right in front of me
+thought: I want to know who is in it
 habits: nothing
 action selection: a kid would ask at once
 learning: nothing
@@ -37,7 +37,7 @@ my notes: (what is new here, what you still want to know, how he seems)
 actions:
 - body: happy wiggle
 - light: lift
-- talk: a puppy! ask if it is his
+- talk: ask who is in the photo
 Example of a whole record, when a curious kid would do nothing:
 seeing: him typing, just as before
 listening: nothing
