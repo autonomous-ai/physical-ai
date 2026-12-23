@@ -167,6 +167,7 @@ const PARTS: &[&str] = &[
     "pai-records",
     "pai-region",
     "pai-schedule",
+    "pai-search",
     "pai-seen",
     "pai-selftest",
     "pai-services",
