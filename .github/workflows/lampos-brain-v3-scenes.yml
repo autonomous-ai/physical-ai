@@ -191,10 +191,6 @@ jobs:
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-turns --root "$HOME/.lampsim" --no-build
         continue-on-error: true
-      - name: "awake and asleep: muted is not asleep: it thinks on with someone in view"
-        if: steps.stream.outputs.here == 'yes' && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-muted --root "$HOME/.lampsim" --no-build
-        continue-on-error: true
       - name: "alone for 40 minutes, still awake: it keeps thinking, rests, and says nothing to nobody (sleep parked)"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py alone-awake --root "$HOME/.lampsim" --no-build
@@ -222,6 +218,17 @@ jobs:
       - name: "first minute: two minutes of silence and it rests"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-rest --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "the hello on a return: the stream picks welcome-back, and it is said once"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-welcome --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      # Sleep is parked while Brain v3 is in development (the PM's ruling 4 on #12464, 23 Dec): the lamp stays
+      # awake, so sleep-afternoon, sleep-night and sleep-wakes have nothing to show. The scenes and their checks
+      # stay in run-scene.py and check.py; their steps come back here with sleep.
+      - name: "awake and asleep: muted is not asleep: it thinks on with someone in view"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-muted --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "the action layer: a call, a stream move and breathing collide on the head, and the rank decides"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())

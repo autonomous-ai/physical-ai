@@ -216,6 +216,12 @@ Those are the same sums as the model's on that window.
   `Hearer::with_whole_model` turns the shared layers off, for
   comparisons (`tests/it/shared_models.rs`).
 
+**Behind, it dates a hearing by its sound.** Sound waits in the socket's queue
+when a step takes too long. A hearing's `ago_ms` counts that wait too, from the
+block's own time (`message.header.at_us`), so the name belongs to the line it was
+said in, not to the one going on when its turn came. The minute line ends with
+`behind_ms`, the longest wait of the minute.
+
 **Woken grids (historical comparison, #694).** Offline `pai-name check`
 and the replay example still accept `--wake` to reproduce older scores.
 The live process does not accept it. The measurements below predate

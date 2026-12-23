@@ -255,9 +255,9 @@ fn while_it_speaks_it_nods_on_stressed_words_sways_its_base_between_sentences_an
         });
         // A smooth nod's own steepest step bounds the head's: `nod` over
         // `nod_us`, in and out as a raised cosine, moves at most
-        // nod * PI / nod_us, 0.0105 rad a 20 ms tick for 0.075 over 0.45 s
-        // (24 Oct; 0.0061 for the old 0.035 over 0.36 s, under the 0.007 the
-        // base keeps). Anything past it is a jump, not a nod.
+        // nod * PI / nod_us, 0.0119 rad a 20 ms tick for 0.085 over 0.45 s
+        // (23 Dec; 0.0105 for 0.075 from 24 Oct, 0.0061 for the old 0.035
+        // over 0.36 s, under the 0.007 the base keeps). Anything past it is a jump, not a nod.
         let speaking = catalogue(true).speaking.expect("it speaks");
         let nod_step = speaking.nod.head_pitch.abs() * std::f64::consts::PI * 20_000.0
             / speaking.nod_us as f64;
