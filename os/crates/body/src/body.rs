@@ -7906,6 +7906,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // A fold waiting for a head held far down (`far_head_holds_fold`): since when (`far_fold_since_after`). A step it holds also
     // takes the app's wide pitch off a holder's look so the head comes in.
     let mut far_fold_since = None;
+    // The asked share in force when `pai-control`'s lease began to hold the
+    // body, kept while it holds (`Asked::held`).
+    let mut held_share: Option<Option<f32>> = None;
     // One that went on again: when, and the offsets it was held at, which
     // it eases from into its clip over `EASE_OUT` so it starts from still.
     let mut resumed: Option<(Duration, [f32; 5])> = None;
@@ -8103,6 +8106,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // What its eyes saw and a gesture asked of it, since the last step.
         let (mut asked_now, mut asked_by, mut asked_source) = asked();
+        // While an app holds the body by `pai-control`'s lease, a change of
+        // height waits: the share asked when the hold began stays, and one
+        // asked since (the stream's, a person's "sit down") is taken once the
+        // hold ends. The SDK ranks above the brain's moves and only a stop
+        // cuts it (the PM's 20:58 on #12464, c7995310410, item 1).
+        held_share = asked_now
+            .held
+            .then(|| held_share.unwrap_or(asked_now.stand_share));
+        if let Some(share) = held_share {
+            asked_now.stand_share = share;
+        }
         let deadlines = asked_now.deadlines;
         if deadlines.expired(asked_source)
             && let Some(clip) = asked_now.gesture.take()

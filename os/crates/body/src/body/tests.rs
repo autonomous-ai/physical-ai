@@ -19805,6 +19805,56 @@ fn a_stand_asked_lower_is_kept_and_back_as_made_when_it_is_gone() {
     assert_eq!(at(31), as_made);
 }
 
+/// While an app holds the body by `pai-control`'s lease, a lower stand asked
+/// (the stream's, a person's "sit down") waits: the arm stays at the height
+/// it had when the hold began, and goes to the asked share once the hold
+/// ends (the PM's 20:58 on #12464, item 1; blue's gap, c7994441613).
+#[test]
+fn a_stand_asked_while_an_app_holds_the_body_waits_for_the_hold_to_end() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(34));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut seen: Vec<(Duration, [u16; 2])> = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Speaking, 60)),
+        move || {
+            let at = time.get();
+            Asked {
+                held: at >= Duration::from_secs(6) && at < Duration::from_secs(20),
+                stand_share: (at >= Duration::from_secs(10)).then_some(0.6),
+                ..Asked::default()
+            }
+        },
+        |glimpse| seen.push((seen_at.get(), glimpse.arm_goals)),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let at = |secs: u64| {
+        seen.iter()
+            .rfind(|step| step.0 < Duration::from_secs(secs))
+            .unwrap()
+            .1
+    };
+    let as_made = at(9);
+    assert!(as_made[0] > 2_600 && as_made[1] > 2_530, "{as_made:?}");
+    // Asked at 10 s, held until 20 s: still standing as made.
+    for secs in [12, 16, 19] {
+        let held = at(secs);
+        assert!(held[0] > 2_600 && held[1] > 2_530, "{secs} s: {held:?}");
+    }
+    // The hold ended: smooth(0.6) of the way, as when nothing holds it.
+    let lowered = at(33);
+    assert!(lowered[0].abs_diff(2_439) <= 2, "{lowered:?}");
+    assert!(lowered[1].abs_diff(2_405) <= 2, "{lowered:?}");
+}
+
 /// The Reviewer-lead's P2 on #4278: an ask never stands the arm higher than
 /// the lamp's own `--stand-share` (a careful bring-up's 30 %), only lower.
 #[test]
@@ -25368,8 +25418,9 @@ fn a_look_the_reach_map_holds_is_answered_there_and_clamped() {
 }
 
 /// A held look far down on the app's reach (#9088: on in the product), then at 18 s a fold: `asleep` (a hand puts the lamp to
-/// sleep: a fold for safety) or `stand_share` 0 (an ordinary sit-down). Every step's (time, stand, pitch goal), and the pitch goal
-/// the lamp stood at before the look.
+/// sleep: a fold for safety) or `stand_share` 0 (an ordinary sit-down). An ordinary sit-down waits while the app holds the body
+/// (the PM's 20:58 on #12464), so there the hold ends at [`SIT_HOLD_ENDS`]. Every step's (time, stand, pitch goal), and the pitch
+/// goal the lamp stood at before the look.
 fn far_look_fold_run(asleep: bool) -> (Vec<(Duration, f32, u16)>, u16) {
     far_look_fold_run_with(asleep, true, false)
 }
@@ -25382,7 +25433,7 @@ fn far_look_fold_run_with(
     app_reach: bool,
     glance: bool,
 ) -> (Vec<(Duration, f32, u16)>, u16) {
-    let (mut lamp, mut clock) = folded(Duration::from_secs(34));
+    let (mut lamp, mut clock) = folded(Duration::from_secs(42));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
     for (servo, range) in lamp.servos.iter_mut().zip(PAI_75C9_RANGES) {
@@ -25421,7 +25472,7 @@ fn far_look_fold_run_with(
             let folding = at >= Duration::from_secs(18);
             let dropped = glance && folding;
             Asked {
-                held: !dropped,
+                held: !dropped && (asleep || at < SIT_HOLD_ENDS),
                 // 400 counts down from the pose: past today's `pitch_up` (the stood reach), inside the app's.
                 aim: (at >= Duration::from_secs(12) && !dropped).then_some([0.0, 400.0]),
                 expression: dropped.then_some([40.0, 0.0, 0.0]),
@@ -25452,12 +25503,21 @@ fn folding_under_a_far_head(seen: &[(Duration, f32, u16)]) -> Vec<(Duration, f32
         .collect()
 }
 
-/// An ordinary sit-down while a computer holds the head far down (the app's reach, #9088) waits: the head comes back inside
-/// today's reach first, then the arm folds, so the arm never folds under a head the reach map has not cleared (#8648's sit wait,
-/// carried; keyed on the far head, not a dev switch).
+/// When an ordinary sit-down's hold ends, in [`far_look_fold_run_with`].
+const SIT_HOLD_ENDS: Duration = Duration::from_secs(26);
+
+/// An ordinary sit-down while a computer holds the head far down (the app's reach, #9088) waits for the hold to end (the PM's
+/// 20:58 on #12464: a person's "sit down" waits while an app holds the body). Then the head comes back inside today's reach first,
+/// and the arm folds, so the arm never folds under a head the reach map has not cleared (#8648's sit wait, carried; keyed on the
+/// far head, not a dev switch).
 #[test]
 fn a_sit_down_from_a_held_far_look_brings_the_head_in_before_the_arm_folds() {
     let (seen, rest) = far_look_fold_run(false);
+    let held = seen
+        .iter()
+        .filter(|step| step.0 >= Duration::from_secs(18) && step.0 < SIT_HOLD_ENDS)
+        .find(|step| step.1 < 0.99);
+    assert_eq!(held, None, "the sit waits while the app holds");
     let far = seen
         .iter()
         .rfind(|step| step.0 < Duration::from_secs(18))
