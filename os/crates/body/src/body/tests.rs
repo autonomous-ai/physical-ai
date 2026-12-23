@@ -28868,14 +28868,13 @@ fn a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not() {
     // In counts: up from 10 s and further up from 20 s, which meets the stop
     // twice and has it kept, and further up again from 40 s. Each is more
     // than `WAKE_COUNTS` from the one before, so it is a new look to a hold.
-    // Let go at 80 s: asked still as the lamp folds to end the run at 90 s, it
-    // would push at the stop again, which the arm's move forgets.
+    // Asked still as the lamp folds to end the run at 90 s, where it no
+    // longer counts: the head does not push at the stop again.
     let look: fn(Duration) -> Option<[f32; 2]> = |at| match at.as_secs() {
         0..10 => None,
         10..20 => Some([0.0, -60.0]),
         20..40 => Some([0.0, -90.0]),
-        40..80 => Some([0.0, -120.0]),
-        _ => None,
+        _ => Some([0.0, -120.0]),
     };
     let run =
         |stop, until| moves_at_a_stop(Mood::Resting, 90, stop, 170, until, true, Vec::new(), look);

@@ -10839,7 +10839,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // Held by pai-control's lease, its holder's look in place of the
         // gaze's, inside the same bounds every pose keeps (#3504's `look`).
-        let aim = asked_now.aim.filter(|_| asked_now.held).map(|aim| {
+        // Not once the lamp is leaving: its head goes home with the fold. A
+        // look held on to the end pushed at a stop it had met for up to 2 s
+        // of the fold, and the end was said to be a joint off its goal.
+        let taken = asked_now.held && leaving.is_none();
+        let aim = asked_now.aim.filter(|_| taken).map(|aim| {
             if asked_now.aim_from_home {
                 aim_from_home(aim, home, home_now)
             } else {

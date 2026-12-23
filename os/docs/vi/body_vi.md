@@ -263,7 +263,7 @@ là của đèn hay của ứng dụng. Nếu vượt qua được, điểm dừ
 lại, nó được ghi nhớ ngay thêm năm phút và không chuyển động nào khác thử
 nữa. Các tư thế của chính đèn (tâm trạng, hướng nhìn) không thử. Ứng dụng
 đang giữ thân đèn được thử một lần với mỗi hướng nhìn hoặc tư thế mới, chứ
-không phải với tư thế đang giữ.
+không phải với tư thế đang giữ. Khi đèn đang kết thúc phiên chạy, hướng nhìn của ứng dụng không còn được tính: đầu trở về cùng lúc cánh tay gập.
 
 ## Hướng nhìn bằng cả cánh tay (`src/aim.rs`)
 

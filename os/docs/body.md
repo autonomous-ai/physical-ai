@@ -4477,7 +4477,7 @@ move tries it. A real stop costs one push more, not one a move, and moves
 away from it (a nod) still play. The lamp's
 own poses (the moods, its own look) never try it. An app that holds the body
 tries it once with each new look or pose it asks, and not with one it goes on
-asking (`a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not`). The journal says `gesture
+asking (`a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not`). Its look no longer counts once the lamp is ending its run: the head goes home with the fold. The journal says `gesture
 perk_up tries wrist_pitch once past the stop kept at 1736`
 (`a_move_gets_past_a_kept_stop_that_is_no_longer_there`,
 `a_kept_stop_that_is_real_is_tried_by_one_move_only`).
