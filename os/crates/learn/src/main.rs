@@ -392,6 +392,9 @@ fn ask_list(
                     Piece::Text(more) => text.push_str(&more),
                     Piece::Done => return Ok(()),
                     Piece::Failed(why) => return Err(why),
+                    Piece::UsageLimit(_) => {
+                        return Err(pai_mind::model::USAGE_LIMIT_WHY.to_owned());
+                    }
                     Piece::Calls(_) => {}
                 }
             }

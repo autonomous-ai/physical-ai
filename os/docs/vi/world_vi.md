@@ -15,6 +15,7 @@ cử động gì. Unit sản phẩm khởi động nó sau khi thiết lập.
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► Policy (bước 3, công tắc riêng)
  humans/gestures ──────┤                         │
+ ears/sudden ──────────┤                         │
  ears/classes ─────────┘                         └─► "điều tôi biết lúc này" của giọng nói (công tắc riêng)
 ```
 
@@ -99,7 +100,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 - **Không có gì của nó trong `world/state` hay `world/events`.** Kết quả đọc chỉ được nhận khi sự đồng ý seen-activity của chủ đèn còn hiệu lực (được nói là yes trong vòng 3 s), và kéo dài tối đa 15 s. Khi sự đồng ý hết hiệu lực (một lần no, hoặc không có tin trong 3 s), kết quả đọc bị bỏ ngay, và một lần yes sau đó không mang nó trở lại.
 - **Loại hoạt động đi trên `world/doing`** (`pai_msgs::WorldDoing`), được giữ lại, chỉ cho `pai-mind`: `{track, kind, sure, since_s}`. `track` là của khuôn mặt gần nhất, `kind` là loại mắt đọc dưới dạng mã, `sure` từ 0 đến 1, và `since_s` là thời gian loại đó đã kéo dài. Nó được gửi ngay khi có thay đổi và mỗi giây khi còn hiệu lực, và bị xoá ngay (`kind` `none`, không có track) khi kết quả đọc hết hạn hoặc sự đồng ý hết hiệu lực. Nó ở lại trên đèn (`STAYS_ON_THE_LAMP`), và không skill nào đọc nó (`NEVER_READ` của pai-skills).
 
-**Điều gì đã thay đổi: `world/events`.** Một topic sự kiện, `{kind, at_us, ref}`: mỗi khi có gì trong bức tranh thay đổi thì có một sự kiện. Chín loại khiến dòng suy nghĩ (`pai-thought`) bước ngay: `arrived`, `left`, `face_came`, `facing`, `touch`, `called`, `laughed`, `faced_line` và `hand_raised` (`WorldEventKind::starts_a_step`, #12464). Các loại còn lại chờ bước kế tiếp, kể cả `task_ended`, vì talker nói tin của task ngay: một câu nghe được kéo theo `talking`, `paused`, `conversation` và lúc chúng kết thúc, và nếu mỗi loại là một bước thì trong căn phòng đông người nói sẽ không còn nhịp nào.
+**Điều gì đã thay đổi: `world/events`.** Một topic sự kiện, `{kind, at_us, ref}`: mỗi khi có gì trong bức tranh thay đổi thì có một sự kiện. Mười loại khiến dòng suy nghĩ (`pai-thought`) bước ngay: `arrived`, `left`, `face_came`, `facing`, `touch`, `called`, `laughed`, `faced_line`, `hand_raised` và `sudden_sound` (`WorldEventKind::starts_a_step`, #12464). Các loại còn lại chờ bước kế tiếp, kể cả `task_ended`, vì talker nói tin của task ngay: một câu nghe được kéo theo `talking`, `paused`, `conversation` và lúc chúng kết thúc, và nếu mỗi loại là một bước thì trong căn phòng đông người nói sẽ không còn nhịp nào.
 
 | Về | `kind` | `ref` |
 |---|---|---|
@@ -108,7 +109,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | Lời nói | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused`, `called` (đèn nghe thấy tên mình: mỗi lần một sự kiện, cả khi đang trò chuyện) | không có |
 | Một câu | `faced_line`: một câu đã xong (`hearing/line`, bản cuối), và có người quay về phía đèn lúc câu được nói, từ 1 s trước khi câu bắt đầu đến khi xong. Khuôn mặt mà mắt thấy miệng không cử động thì không tính, còn miệng chưa đọc được thì có. Nó không nói câu đó là dành cho đèn: việc đó là của `pai-call` | id của câu |
 | Bàn tay | `touch`; `hand_on`, `hand_off` (một bàn tay bắt đầu đẩy thân đèn, hoặc buông ra, so với lần đọc trong vòng 1 s; sau một quãng im lặng chỉ việc đẩy được báo); `hand_raised` (người ở gần giơ tay lên với đèn, sau ít nhất 3 s không có: giơ cả hai tay là một lần) | không có |
-| Căn phòng | `room_quiet`, `room_busy`, `air` (`feel` của nó), `laughed` (một tiếng cười bắt đầu, sau ít nhất 3 s không có tiếng cười) | không có |
+| Căn phòng | `room_quiet`, `room_busy`, `air` (`feel` của nó), `laughed` (một tiếng cười bắt đầu, sau ít nhất 3 s không có tiếng cười), `sudden_sound` (một tiếng động ngắn bật lên khỏi sự yên tĩnh, như tiếng gõ hay đồ rơi, sau ít nhất 3 s không có; từ `ears/sudden`. Không tính tiếng mà tai gọi là dài, như một giọng nói bắt đầu, và không tính khi một cử chỉ của chính đèn đang chạy, vì có thể là tiếng động cơ của nó) | không có |
 | Task | `task_began`, `task_ended` | không có |
 | Chính đèn | `muted`, `unmuted`, `slide_shut`, `slide_open`, `quiet_hours`, `quiet_hours_over`, `health` | không có |
 | Một hành động kết thúc | `outcome` | id của yêu cầu |

@@ -520,7 +520,9 @@ impl Mind {
                                 Ok((first, Vec::new()))
                             };
                         }
-                        Some(Piece::Failed(_)) | None => return Err(quiet::MODEL),
+                        Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => {
+                            return Err(quiet::MODEL);
+                        }
                     }
                 }
             })
@@ -611,7 +613,7 @@ impl Mind {
                     break;
                 }
                 Some(Piece::Calls(_)) => {}
-                Some(Piece::Failed(_)) | None => break,
+                Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => break,
             }
         }
         let (words, marked) = marks::split(&rest.join(" "));

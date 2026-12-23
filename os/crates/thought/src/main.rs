@@ -367,6 +367,9 @@ async fn first_chat(chat: &ChatModel) -> Result<(), String> {
             match piece {
                 pai_mind::model::Piece::Done => return Ok(()),
                 pai_mind::model::Piece::Failed(why) => return Err(why),
+                pai_mind::model::Piece::UsageLimit(_) => {
+                    return Err(pai_mind::model::USAGE_LIMIT_WHY.to_owned());
+                }
                 _ => {}
             }
         }
@@ -601,7 +604,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
-                    // Only nine kinds start a step (contract 0.47, 0.101): the rest is told in the next
+                    // Only ten kinds start a step (contract 0.47, 0.101, 0.106): the rest is told in the next
                     // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
                     // otherwise start the next step at once), and not the `talking`, `paused`
                     // and `conversation` every line in a busy room brings.

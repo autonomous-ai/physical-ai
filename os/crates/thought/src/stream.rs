@@ -12,7 +12,7 @@
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
-//! waits [`failed_wait`]. A step is a change when one of nine events of the world started it
+//! waits [`failed_wait`]. A step is a change when one of ten events of the world started it
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
 //! leaves or looks, a face comes into view, a touch, its name, a laugh, a hand raised to it, a
 //! line said by someone turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
@@ -368,7 +368,7 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
-    /// Events told in the next moment that are never a change (all but the nine kinds that
+    /// Events told in the next moment that are never a change (all but the ten kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
@@ -819,6 +819,7 @@ async fn whole(model: Arc<dyn Model>, ask: Ask) -> Result<String, String> {
             Piece::Calls(_) => {}
             Piece::Done => return Ok(text),
             Piece::Failed(why) => return Err(why),
+            Piece::UsageLimit(_) => return Err(pai_mind::model::USAGE_LIMIT_WHY.to_owned()),
         }
     }
     Err("cut".to_owned())

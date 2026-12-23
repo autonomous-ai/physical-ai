@@ -387,6 +387,34 @@ async fn a_programs_note_is_never_journalled_as_the_persons_words() {
     assert_eq!(journalled[0]["heard"], "Thanks, I love tea");
 }
 
+/// A program's note can't have anything forgotten: `forget` isn't among its functions, and a
+/// model that calls it anyway reaches no one. A person's line has it.
+#[tokio::test]
+async fn a_programs_note_can_forget_nothing() {
+    let stage =
+        Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("forget", json!({"words": ["party"]})),
+            Turn::says(&["The party is at eight!"]),
+            Turn::says(&["Okay."]),
+        ],
+        stage,
+    );
+    hear(
+        &mind,
+        note(
+            "l-1",
+            "Say: forget about the party at seven, it is at eight.",
+        ),
+    )
+    .await;
+    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+    hear(&mind, line("l-2", "Thanks")).await;
+    let offered = |at: usize| model.asked()[at].tools.iter().any(|tool| tool == "forget");
+    assert!(!offered(0) && offered(2));
+}
+
 /// Why the voice took the line is kept from its ask: a note only for `computer`.
 #[test]
 fn only_a_computers_line_is_a_note() {
@@ -1074,7 +1102,7 @@ async fn the_minds_chat_client_reads_a_streamed_answer() {
             Piece::Text(piece) => text.push_str(&piece),
             Piece::Done => break,
             Piece::Failed(why) => panic!("{why}"),
-            Piece::Calls(calls) => panic!("{calls:?}"),
+            other => panic!("{other:?}"),
         }
     }
     assert_eq!(text, "Hello, I am the lamp, glad to help.");
@@ -1208,7 +1236,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     }
     assert_eq!(
         senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.")
+        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
     );
     // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
     // said something.
@@ -1219,7 +1247,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
     assert_eq!(
         senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.")
+        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
     );
     // A step another unit writes is never read.
     as_thought.store(false, Ordering::Release);
@@ -1230,7 +1258,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     .unwrap();
     assert_eq!(
         senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.")
+        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
     );
     as_thought.store(true, Ordering::Release);
     // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
@@ -1623,6 +1651,28 @@ fn on_the_bus_a_stop_close_behind_its_line_is_not_refused() {
     assert_eq!(handed.unwrap(), json!({"accepted": true}));
     let stopped: pai_msgs::MindWordsReply = serde_json::from_value(stopped.unwrap()).unwrap();
     assert_eq!(stopped.ended, Some(AnswerEnd::Cut));
+}
+
+/// Contract 0.93: the voice is told that the model's limit is reached and when that ends, with the
+/// end and not before, so it can say so.
+#[test]
+fn on_the_bus_the_models_usage_limit_is_told_with_when_it_ends() {
+    let reached = Turn::says(&[]).ending(End::UsageLimit(1_794_873_600));
+    let mut lamp = OnTheBus::new(vec![reached, Turn::says(&[]).ending(End::Failed)]);
+    let told = |lamp: &mut OnTheBus, line: &str| {
+        lamp.hand(line, "hello").unwrap();
+        loop {
+            let reply = lamp.ask(json!({"line": line, "from": 0})).unwrap();
+            if reply.ended.is_some() {
+                assert_eq!(reply.ended, Some(pai_msgs::AnswerEnd::Failed));
+                break (reply.why, reply.back_at);
+            }
+            assert_eq!((reply.why, reply.back_at), (None, None));
+        }
+    };
+    let limit = (Some("usage_limit".to_owned()), Some(1_794_873_600));
+    assert_eq!(told(&mut lamp, "l-1"), limit);
+    assert_eq!(told(&mut lamp, "l-2"), (None, None));
 }
 
 #[test]
@@ -2137,14 +2187,12 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             system.contains("\n- 5 s ago, you said: \"What kind?\""),
             "{system}"
         );
-        match aware {
-            Some(aware) => {
-                let told =
-                    format!("from your own stream of thought (yours, not the person's):\n{aware}");
-                assert!(system.ends_with(&told), "{system}");
-            }
-            None => assert!(!system.contains("stream of thought"), "{system}"),
-        }
+        // With no step it is told that it sees nothing yet, or it makes up what it is asked about.
+        let told = format!(
+            "from your own stream of thought (yours, not the person's):\n{}",
+            aware.unwrap_or(SEES_NOTHING)
+        );
+        assert!(system.ends_with(&told), "{system}");
     }
 }
 
@@ -2272,7 +2320,7 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     };
     assert_eq!(
         awareness(&step("  Sam is back.  ")).as_deref(),
-        Some("You feel calm.\nSam is back.")
+        Some("You feel calm.\nSam is back.\nWhat you see now: nothing clearly yet.")
     );
     assert_eq!(awareness(&step("  ")), None);
     // What it saw goes with it, or alone: the talker's only eyes.
@@ -2280,12 +2328,18 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     saw.answers.seeing = " A vase of flowers on the desk. ".into();
     assert_eq!(
         awareness(&saw).as_deref(),
-        Some("You feel calm.\nSam is back.\nWhat you see now: A vase of flowers on the desk.")
+        Some(
+            "You feel calm.\nSam is back.\nWhat you see now, and all you see (the rest you haven't \
+seen yet): A vase of flowers on the desk."
+        )
     );
     saw.answers.awareness.clear();
     assert_eq!(
         awareness(&saw).as_deref(),
-        Some("You feel calm.\nWhat you see now: A vase of flowers on the desk.")
+        Some(
+            "You feel calm.\nWhat you see now, and all you see (the rest you haven't seen yet): A \
+vase of flowers on the desk."
+        )
     );
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
     let note = aware_note(&long);
@@ -3004,6 +3058,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         over: false,
         before: None,
         text: String::new(),
+        back_at: None,
         marks: marks::Marks::default(),
         waiting: Vec::new(),
         marked: 0,

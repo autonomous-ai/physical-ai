@@ -851,6 +851,11 @@ fn a_forget_between_the_tidys_read_and_write_refuses_the_write() {
     for forget in [
         Pages::forget_person as fn(&Pages, &str) -> io::Result<()>,
         |pages: &Pages, _: &str| pages.forget_all(),
+        |pages: &Pages, _: &str| {
+            let gone = pages.forget_about(&[vec!["coffee".to_owned()]])?;
+            assert_eq!(gone, 1);
+            fs::remove_file(pages.root.join("people").join("owner.md"))
+        },
     ] {
         assert!(pages.note_about("owner", now, "likes coffee").unwrap());
         let read = pages.tidy_read("owner", 14, now).unwrap();

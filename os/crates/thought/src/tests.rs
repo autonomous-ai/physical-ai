@@ -82,8 +82,8 @@ fn a_record_with_bold_labels_reads_the_same() {
 }
 
 /// The record's own examples in the robot's opening (`record.md`), each from its line
-/// "Example of a whole record" to the next such line or the end: a happy step with
-/// actions, a sad one, then a step where nothing is new.
+/// "Example of a whole record" to the next such line or the end: something new, bad news, then a
+/// step where nothing is new.
 fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
     let mut examples = Vec::new();
@@ -116,7 +116,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         "the stream never words a line"
     );
     let examples = openings_examples();
-    assert_eq!(examples.len(), 2, "{examples:?}");
+    assert_eq!(examples.len(), 3, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
     assert_eq!(example.answers.mood, "excited");
     assert_eq!(
@@ -127,8 +127,17 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     // Several at once, and no `note` action: what it means to bring up is in its running notes.
     assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk]);
     assert_eq!(example.actions[0].what, "happy_wiggle");
+    // Bad news is met by coming close, a dimmer light and a word (the PM's 03:16, 24 Dec).
+    let sad = record::parse(examples[1]).unwrap();
+    assert_eq!(sad.answers.mood, "sad");
+    let acts: Vec<(Kind, &str)> = sad.actions[..2]
+        .iter()
+        .map(|action| (action.kind, action.what.as_str()))
+        .collect();
+    assert_eq!(acts, [(Kind::Body, "lean"), (Kind::Light, "dim")]);
+    assert_eq!(sad.actions[2].kind, Kind::Talk);
     // A step where a curious kid would do nothing takes no action.
-    let quiet = record::parse(examples[1]).unwrap();
+    let quiet = record::parse(examples[2]).unwrap();
     assert_eq!(quiet.answers.selection, "no action");
     assert!(quiet.actions.is_empty());
 }
@@ -694,6 +703,7 @@ async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
     let model = Scripted::new(vec![
         Turn::says(&["Sure, here you go."]),
         Turn::says(&["seeing: x"]).ending(End::Failed),
+        Turn::says(&[]).ending(End::UsageLimit(1_794_873_600)),
     ]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(0, &awake(), Fresh::default());
@@ -702,6 +712,14 @@ async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
     stream.poll(10_000_000, &awake(), Fresh::default());
     let out = until_said(&mut stream, 10_000_001, &awake()).await;
     assert!(matches!(out.as_slice(), [Out::Failed(2, _)]), "{out:?}");
+    // The service's usage limit is told as the status it came with, and refuses no request.
+    stream.poll(40_000_000, &awake(), Fresh::default());
+    let out = until_said(&mut stream, 40_000_001, &awake()).await;
+    let [Out::Failed(3, why)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(why, "status 429: code=usage_limit");
+    assert!(!crate::stream::refused(why));
 }
 
 #[test]
@@ -1364,10 +1382,10 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b""), "");
 }
 
-/// Only the nine kinds the contract names start a step at once (0.47): not the lamp's
+/// Only the ten kinds the contract names start a step at once (0.47): not the lamp's
 /// own doing, not what each line in a busy room brings.
 #[test]
-fn only_the_nine_kinds_start_a_step() {
+fn only_the_ten_kinds_start_a_step() {
     use pai_msgs::WorldEventKind as K;
     for kind in [
         K::Arrived,
@@ -1379,6 +1397,7 @@ fn only_the_nine_kinds_start_a_step() {
         K::Laughed,
         K::FacedLine,
         K::HandRaised,
+        K::SuddenSound,
     ] {
         assert!(kind.starts_a_step(), "{kind:?}");
     }
@@ -2717,7 +2736,7 @@ fn every_move_the_opening_names_is_a_move() {
         .lines()
         .filter_map(|line| line.strip_prefix("my notes: "))
         .collect();
-    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert_eq!(notes.len(), 4, "{notes:?}");
     assert!(
         notes[1..].iter().all(|note| note.starts_with('(')),
         "{notes:?}"

@@ -163,7 +163,9 @@ Only safety and privacy, never a pace:
   (`world/state`) hold the lamp's own speech.
 - A talk that answers a line waits for `pai-call`'s verdict on that line,
   which comes just after the stream's step, and goes only if the line was for
-  the lamp. With no verdict within 8 s it's passed over.
+  the lamp. A pause `pai-call` is still `unsure` of is no verdict: "Hey Lamp"
+  itself can sound like a stop, so the talk waits for the next one. With no
+  verdict within 8 s it's passed over.
 - A person's own app (`from: app`) is never held by the lamp's own holds, nor
   by the lease, which is often its own.
 

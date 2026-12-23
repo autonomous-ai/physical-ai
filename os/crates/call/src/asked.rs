@@ -59,6 +59,12 @@ pub fn stop_or_pause(text: &str) -> Option<CallKind> {
     kind
 }
 
+/// The words are the lamp's name and nothing else ("Lamp.").
+pub fn only_the_name(text: &str) -> bool {
+    let words = plain(text);
+    matches!(words.as_slice(), [word] if NAMES.contains(&word.as_str()))
+}
+
 /// How a line's words open, for its call.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opening {

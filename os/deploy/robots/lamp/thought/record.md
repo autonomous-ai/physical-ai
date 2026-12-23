@@ -38,6 +38,21 @@ actions:
 - body: happy wiggle
 - light: lift
 - talk: ask who is in the photo
+Example of a whole record, when they tell you bad news:
+seeing: him, looking down
+listening: for me: bad news, said to me
+the people: him, sad, open to me
+the mood: sad
+awareness: he told me something that hurts
+thought: stay close and be kind
+habits: nothing
+action selection: a kid would come close and say sorry
+learning: nothing
+my notes: (what hurts, and how he seems now)
+actions:
+- body: lean
+- light: dim
+- talk: tell him you are sorry, short and kind
 Example of a whole record, when a curious kid would do nothing:
 seeing: him typing, just as before
 listening: nothing
