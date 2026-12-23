@@ -5,8 +5,8 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::{
-    Actor, EyesSaw, HearingLine, Online, RobotOutcome, SaidLine, ThoughtStep, WorldEvent,
-    WorldState,
+    Actor, EyesSaw, HearingLine, LearnNote, Online, RobotOutcome, SaidLine, ThoughtStep,
+    WorldEvent, WorldState,
 };
 use pai_thought::rest::Keeper;
 use pai_thought::route::{self, DEFAULT_MODEL};
@@ -439,6 +439,8 @@ fn run(args: Args) -> Result<(), String> {
     // What a look saw, in words, from the eyes alone: the stream never sees a frame (the PM's
     // 13:07 on #12464).
     let mut saw = saw_reader(&bus).map_err(|error| format!("{}: {error}", EyesSaw::TOPIC))?;
+    // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
+    let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -508,6 +510,7 @@ fn run(args: Args) -> Result<(), String> {
                 {
                     fresh.did.push(stream::Did {
                         at_us: now,
+                        ask: outcome.ask.clone(),
                         what: outcome.what.clone(),
                         went: serde_json::to_value(outcome.outcome)
                             .ok()
@@ -524,6 +527,21 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.saw = Some(stream::Saw {
                         at_us: now,
                         text: seen.text,
+                    });
+                }
+            }
+            for message in take(&mut notes) {
+                if let Ok(note) = message.parse::<LearnNote>()
+                    && note.check().is_ok()
+                {
+                    fresh.learned.push(stream::Learned {
+                        at_us: now,
+                        after: note.after.clone(),
+                        what: serde_json::to_value(note.what)
+                            .ok()
+                            .and_then(|what| what.as_str().map(str::to_owned))
+                            .unwrap_or_default(),
+                        within_ms: note.within_ms,
                     });
                 }
             }
