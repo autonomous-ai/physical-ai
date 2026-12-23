@@ -19231,11 +19231,11 @@ async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversa
         ..Script::default()
     });
     let (mut engine, _, _) = scripted(script.clone());
-    let mut follows = start(1);
-    if let ProviderInput::Start { follows_on, .. } = &mut follows {
-        *follows_on = true;
-    }
-    engine.submit(follows);
+    engine
+        .shared
+        .said_until_us
+        .store(monotonic_us(), Ordering::Relaxed);
+    engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
     until_the_agent_asked(&mut engine, &script, 1).await;
@@ -19248,6 +19248,69 @@ async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversa
         script.asked.lock().unwrap()[0],
         vec![Message::user("And tomorrow?".to_owned())]
     );
+}
+
+/// Under the split a spare socket never makes a room line a conversation's: with one asked for,
+/// room lines one after the other are each Parakeet's, and Nova is never opened.
+#[tokio::test]
+async fn under_the_split_a_spare_socket_never_makes_a_room_line_novas() {
+    use crate::second_config::SttModel;
+    let script = Arc::new(Script {
+        agent_route: true,
+        splits: true,
+        heard: Mutex::new(
+            ["one", "two", "three"]
+                .map(|words| Ok(words.to_owned()))
+                .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine
+        .heeding(Arc::new(|_, _, _, _, _| Some("no name")))
+        .keeping_a_listener_ready(true);
+    engine.listening(true, 0);
+    for request in [1, 2, 3] {
+        engine.submit(start(request));
+        engine.submit(audio(request, 1));
+        engine.submit(end(request));
+        turn(&mut engine).await;
+    }
+    assert_eq!(*script.models.lock().unwrap(), [SttModel::Parakeet; 3]);
+}
+
+/// Under the split a line begun in the reply window of the lamp's words is Nova's from its first
+/// sound, with no re-read; one begun after the window is Parakeet's.
+#[tokio::test]
+async fn under_the_split_a_line_in_the_reply_window_is_novas() {
+    use crate::second_config::SttModel;
+    let within = crate::follows_on::WITHIN_US;
+    for (ago_us, models) in [
+        (within / 2, vec![SttModel::Nova]),
+        (within + 1_000_000, vec![SttModel::Parakeet, SttModel::Nova]),
+    ] {
+        let script = Arc::new(Script {
+            agent_route: true,
+            splits: true,
+            heard: Mutex::new(
+                ["and now?", "And now?"]
+                    .map(|words| Ok(words.to_owned()))
+                    .into(),
+            ),
+            chats: Mutex::new([vec![text("Yes."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (mut engine, _, _) = scripted(script.clone());
+        engine
+            .shared
+            .said_until_us
+            .store(monotonic_us() - ago_us, Ordering::Relaxed);
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        until_the_agent_asked(&mut engine, &script, 1).await;
+        assert_eq!(*script.models.lock().unwrap(), models, "{ago_us} us after");
+    }
 }
 
 /// Under the split, one model down (rows 10 and 11 of the table): with Parakeet down, a line
@@ -19289,11 +19352,11 @@ async fn under_the_split_one_model_down_the_other_hears_the_line() {
         ..Script::default()
     });
     let (mut engine, _, _) = scripted(script.clone());
-    let mut follows = start(1);
-    if let ProviderInput::Start { follows_on, .. } = &mut follows {
-        *follows_on = true;
-    }
-    engine.submit(follows);
+    engine
+        .shared
+        .said_until_us
+        .store(monotonic_us(), Ordering::Relaxed);
+    engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
     until_the_agent_asked(&mut engine, &script, 1).await;

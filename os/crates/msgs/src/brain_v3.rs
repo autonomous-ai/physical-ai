@@ -417,6 +417,22 @@ pub struct HeardSound {
     /// (`ears/level`); absent when the ears said no level through it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub over_room_db: Option<u8>,
+    /// Under the speech split (`stt_model: "split"`), which model heard the
+    /// line from its start; absent otherwise. A line `nova` heard is one in a
+    /// conversation; one `parakeet` heard that is called is read again by
+    /// Nova, whole, before it is answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard_by: Option<HeardBy>,
+}
+
+/// The speech-to-text model that heard a line ([`HeardSound::heard_by`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HeardBy {
+    /// Deepgram's Nova.
+    Nova,
+    /// Parakeet, on our own GPUs.
+    Parakeet,
 }
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
