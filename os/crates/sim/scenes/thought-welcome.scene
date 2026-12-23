@@ -1,5 +1,5 @@
 # The hello on a return, the stream's own pick: someone sits, leaves for five and a half minutes (past welcome-back's five
-# with nobody, well short of the fifteen the lamp sleeps after) and sits down again. The skill's trigger only offers the
+# with nobody) and sits down again. The skill's trigger only offers the
 # run; the stream names it (`thought-welcome.thought.json`). Run it with `run-scene.py thought-welcome`.
 0:05 arrive
 0:08 sit
