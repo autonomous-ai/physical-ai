@@ -163,7 +163,7 @@ mod tests {
     use super::*;
 
     const SHOWN: &str = "Id=pai-voice.service\nActiveState=active\nType=exec\n\n\
-        Id=pai-mood.service\nActiveState=inactive\nType=simple\n\n\
+        Id=pai-light.service\nActiveState=inactive\nType=simple\n\n\
         Id=pai-services.service\nActiveState=inactive\nType=simple\n\n\
         Id=pai-air-clock.service\nActiveState=inactive\nType=oneshot\n\n\
         Id=pai-cloud.service\nActiveState=failed\nType=simple\n\n\
@@ -174,7 +174,7 @@ mod tests {
     fn wants() -> Vec<String> {
         [
             "pai-voice.service",
-            "pai-mood.service",
+            "pai-light.service",
             "pai-services.service",
             "pai-air-clock.service",
             "pai-cloud.service",
@@ -191,7 +191,7 @@ mod tests {
             waiting(&wants(), SHOWN),
             [
                 "pai-services.service",
-                "pai-mood.service",
+                "pai-light.service",
                 "pai-setup-keys.socket"
             ]
         );
@@ -217,7 +217,7 @@ mod tests {
             |argv| {
                 asked.push(argv.join(" "));
                 Ok(if argv.contains(&"--property=Wants".to_owned()) {
-                    "pai-voice.service pai-mood.service pai-services.service\n".into()
+                    "pai-voice.service pai-light.service pai-services.service\n".into()
                 } else {
                     SHOWN.into()
                 })
@@ -233,7 +233,7 @@ mod tests {
             [
                 "/usr/bin/systemctl show --property=Wants --value -- pai.target",
                 "/usr/bin/systemctl show --property=Id,ActiveState,Type -- pai-voice.service \
-                 pai-mood.service pai-services.service pai.target",
+                 pai-light.service pai-services.service pai.target",
             ]
         );
         assert_eq!(
@@ -244,7 +244,7 @@ mod tests {
                     START_WITHIN
                 ),
                 (
-                    "/usr/bin/systemctl start --no-block -- pai-mood.service".to_owned(),
+                    "/usr/bin/systemctl start --no-block -- pai-light.service".to_owned(),
                     START_WITHIN
                 ),
             ]
@@ -253,7 +253,7 @@ mod tests {
             lines,
             [
                 "started pai-services.service, which pai.target wants and was not running",
-                "started pai-mood.service, which pai.target wants and was not running",
+                "started pai-light.service, which pai.target wants and was not running",
             ]
         );
     }
@@ -278,7 +278,7 @@ mod tests {
         start(
             |argv| {
                 Ok(if argv.contains(&"--property=Wants".to_owned()) {
-                    "pai-services.service pai-mood.service".into()
+                    "pai-services.service pai-light.service".into()
                 } else {
                     SHOWN.into()
                 })
@@ -296,7 +296,7 @@ mod tests {
             lines,
             [
                 "pai-services.service could not be started (systemctl ended with exit status: 5); it starts at the next boot",
-                "started pai-mood.service, which pai.target wants and was not running",
+                "started pai-light.service, which pai.target wants and was not running",
             ]
         );
     }
