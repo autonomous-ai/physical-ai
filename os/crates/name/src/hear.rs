@@ -799,6 +799,7 @@ impl Hearer {
 
     fn with_classifier(directory: &Path, name: Plan) -> Result<Self, String> {
         let [mel, embedding, _] = FILES;
+        let mel = load(&directory.join(mel), &[1, CHUNK])?;
         let embedding_path = directory.join(embedding);
         let embedding_bytes = std::fs::read(&embedding_path)
             .map_err(|error| format!("{}: {error}", embedding_path.display()))?;
@@ -810,7 +811,7 @@ impl Hearer {
             .map(Shared::new);
         let mut hearer = Self {
             models: Models {
-                mel: load(&directory.join(mel), &[1, CHUNK])?,
+                mel,
                 embedding,
                 name,
                 stop: None,
