@@ -1448,6 +1448,8 @@ fn every_part_of_the_brain_has_a_product_unit() {
             named.push(name);
         }
     }
+    // A floor that the table was found and read: 11 since `pai-choice` was
+    // retired (#12548), its row gone and `pai-act` not yet a product unit.
     assert!(named.len() >= 11, "the table names {named:?}");
     let units: Vec<&str> = PRODUCT.iter().map(|(name, _)| *name).collect();
     for name in &named {
