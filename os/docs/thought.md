@@ -148,7 +148,7 @@ exchange or stops a moment saying "Nothing new". A picture is never journaled or
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may
 ask (`pai_msgs::camera_glimpse`, #12667; the JPEG goes to the stream alone as a sealed
-attachment, on no topic). `glimpse.rs` asks it on a thread of its own, one call at a time and at
+attachment, on no topic). `glimpse.rs` asks it for a small picture, 384 pixels on its longest side (`glimpse::LONGEST`: at the default 640 a picture cost each step about 0.7 s on the lamp, Pipeline on #12464), on a thread of its own, one call at a time and at
 most once a second, so the step loop never waits on the camera: while awake the loop asks when
 `Stream::wants_picture` says so (a second before a picture is due, or at once after a change or
 a finished look) and takes the answer at its next tick. A `no picture` answer (the camera shut,
