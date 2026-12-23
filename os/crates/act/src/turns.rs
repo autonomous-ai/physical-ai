@@ -331,6 +331,15 @@ impl Turns {
                 return Taken::Follows;
             }
             if rank(request.from) >= turn.rank {
+                // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
+                // waits it out, where it was lost. One only, as a second would land on other words.
+                if request.when.is_some()
+                    && turn.rank == rank(ActFrom::Attention)
+                    && self.following.is_empty()
+                {
+                    self.following.push_back(request.clone());
+                    return Taken::Follows;
+                }
                 return Taken::Passed("busy");
             }
             // A higher rank: what waited behind the turn it cuts goes too.
@@ -1349,6 +1358,53 @@ mod tests {
             turns.request(&marked("a2", "m2"), &open(), no, 20),
             Taken::Passed("busy")
         );
+        assert_eq!(turns.waiting(), 0);
+    }
+
+    /// A move marked on the lamp's first words waits out its turn to who spoke, 2 s at most, and then plays: a laugh at
+    /// a joke, a shy look at a kind word. A second one is `busy`, and a stop drops it.
+    #[test]
+    fn the_first_marked_move_waits_out_the_turn_to_who_spoke() {
+        let no = &unjudged;
+        let marked = |id: &str, what: &str| {
+            let mut request = req(id, "l-7", "talk", "body", what);
+            request.when = Some(pai_msgs::ActWhen {
+                of: "l-7".into(),
+                mark: id.into(),
+            });
+            request
+        };
+        let turned = || {
+            let mut turns = Turns::new();
+            let look = turn_to("t1-0", Some("called"));
+            assert!(matches!(
+                turns.request(&look, &open(), no, 0),
+                Taken::Given(_)
+            ));
+            let laugh = marked("m1", "laugh");
+            assert_eq!(turns.request(&laugh, &open(), no, 10), Taken::Follows);
+            turns
+        };
+        let laughs = |ask: &Ask| matches!(ask, Ask::Move { name, .. } if name == "laugh");
+        // The turn is done.
+        let mut turns = turned();
+        let second = marked("m2", "nod");
+        assert_eq!(
+            turns.request(&second, &open(), no, 20),
+            Taken::Passed("busy")
+        );
+        let next = turns.outcome("t1-0", &Went::Did, &open(), 1_000_000);
+        assert!(next.as_ref().is_some_and(laughs), "{next:?}");
+        // Or its 2 s are over with no word of how it went.
+        let mut turns = turned();
+        assert!(turns.poll(&open(), no, 1_999_999).is_empty());
+        let done = turns.poll(&open(), no, 2_000_000);
+        assert!(
+            matches!(&done[..], [(None, Taken::Given(ask))] if laughs(ask)),
+            "{done:?}"
+        );
+        let mut turns = turned();
+        assert_eq!(turns.stop(20).len(), 1);
         assert_eq!(turns.waiting(), 0);
     }
 
