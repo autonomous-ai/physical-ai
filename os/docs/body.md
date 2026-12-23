@@ -2573,10 +2573,11 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
 | sad | 0.18 | 7.5 s |
 | sleepy | 0.20 | 9.0 s |
 
-- **It goes, over 2 s,** for a move, a talk, a sit-down, an app's hold, or a head held too far down to sink under. Each of those plays from the height asked for, and a feeling that changes meanwhile moves nothing. It comes back after.
+- **In a talk, or under a move of the head alone (a nod), it stops swaying where it is,** and only the height follows what is felt, over about 1.5 s: the lamp stands taller for good news and lower for sad. No motor starts because someone talks. A talk that begins without a breath goes on without one until something is felt.
+- **It goes, over 2 s,** for a move of the arm, a sit-down, an app's hold, or a head held too far down to sink under. Each of those plays from the height asked for, and under an app's hold a feeling that changes moves nothing. It comes back after.
 - **It stays exactly where it is** for 3 s after a person's stop, while the lamp is kept still for someone, and with a hand on the arm.
 - **Someone working under the lamp does not stop it.** A lamp asked to sit lower, a folded one, one without the bus and one with `--rest-glance off` do not breathe.
-- Tests: `a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels`, `a_breath_goes_for_an_app_or_a_talk_and_comes_back`, `a_breath_kept_still_stays_where_it_was_and_goes_on`.
+- Tests: `a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels`, `in_a_talk_the_lamp_stands_as_tall_as_it_feels_and_does_not_sway`, `a_breath_goes_for_an_app_and_comes_back`, `a_breath_kept_still_stays_where_it_was_and_goes_on`.
 
 **With nobody in view, a line opened from rest is a call at most every 2 minutes** (`OPENED_ALONE_EVERY`):
 - **What it does:** a line the voice opens from rest within 2 minutes of the last such glance is no call at all: no glance, and no listening pose. A glance for the lamp's name still plays, and doesn't count. Expression's rest glances, breath and drift aren't touched.

@@ -90,12 +90,19 @@ impl Default for Breath {
 
 impl Breath {
     /// `step` seconds on, breathing as `look` says, or going with `None`.
-    pub fn step(&mut self, look: Option<Look>, step: f32) {
+    /// Not `sways`, it stops where in a breath it is, and only the height
+    /// follows what is felt.
+    pub fn step(&mut self, look: Option<Look>, sways: bool, step: f32) {
         let by = step / EASE_SECONDS;
         let Some(look) = look else {
             self.come = (self.come - by).max(0.0);
             return;
         };
+        if self.come == 0.0 && !sways && look == CALM {
+            // A talk that began without it goes on so, until something is
+            // felt: a calm lamp does not move because someone talks.
+            return;
+        }
         if self.come == 0.0 {
             *self = Self {
                 look,
@@ -106,7 +113,9 @@ impl Breath {
         let turn = (step / TURN_SECONDS).min(1.0);
         self.look.under += (look.under - self.look.under) * turn;
         self.look.seconds += (look.seconds - self.look.seconds) * turn;
-        self.phase = (self.phase + step / self.look.seconds).fract();
+        if sways {
+            self.phase = (self.phase + step / self.look.seconds).fract();
+        }
     }
 
     /// How far under its asked height the arm is now, as a share of its way
@@ -138,7 +147,7 @@ mod tests {
             let (mut top, mut bottom, mut fastest) = (f32::MAX, 0.0f32, 0.0f32);
             let mut last = 0.0;
             for step in 0..3_000 {
-                breath.step(Some(look(felt)), STEP);
+                breath.step(Some(look(felt)), true, STEP);
                 let now = breath.under() * WAY;
                 assert!(now >= 0.0, "{felt:?} stands taller than asked");
                 fastest = fastest.max((now - last).abs() / STEP);
@@ -168,6 +177,35 @@ mod tests {
         assert!(look(Some(FeltKind::Excited)).seconds < look(Some(FeltKind::Happy)).seconds);
     }
 
+    /// Good news in a talk shows: it stands taller, once, and does not sway.
+    #[test]
+    fn in_a_talk_only_the_height_follows_what_is_felt() {
+        let mut breath = Breath::default();
+        for _ in 0..600 {
+            breath.step(Some(CALM), true, STEP);
+        }
+        let calm = breath.under();
+        for _ in 0..500 {
+            breath.step(Some(CALM), false, STEP);
+        }
+        assert!((breath.under() - calm).abs() < 1e-4, "it swayed");
+        let mut last = calm;
+        for _ in 0..500 {
+            breath.step(Some(look(Some(FeltKind::Happy))), false, STEP);
+            assert!(breath.under() <= last, "taller, and only taller");
+            last = breath.under();
+        }
+        assert!((calm - last - CALM.under).abs() < 1e-3, "{calm} to {last}");
+        let mut none = Breath::default();
+        none.step(Some(CALM), false, STEP);
+        assert_eq!(none.under(), 0.0, "a talk does not begin it");
+        let sad = look(Some(FeltKind::Sad));
+        for _ in 0..500 {
+            none.step(Some(sad), false, STEP);
+        }
+        assert!((none.under() - sad.under).abs() < 1e-3, "sad news does");
+    }
+
     #[test]
     fn a_change_of_feeling_and_a_let_go_never_jump() {
         let mut breath = Breath::default();
@@ -179,7 +217,7 @@ mod tests {
                 2_000..3_000 => None,
                 _ => Some(CALM),
             };
-            breath.step(asked, STEP);
+            breath.step(asked, true, STEP);
             let now = breath.under() * WAY;
             assert!((now - last).abs() <= 4.0, "step {step}: {last} to {now}");
             last = now;

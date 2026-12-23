@@ -10583,24 +10583,33 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         // At rest it breathes with its arm (`crate::breath`): a little down its own way to the fold and up again, never above the
-        // height asked for. It goes on under the small shifts at rest, and goes for a move, a talk, a sit-down or an app's hold, so
-        // each of those plays from the height asked for. It stays where it is with a hand on the arm (a hold lasts only while what is
-        // wanted of the arm does not change), a read missed, or stillness asked. Never lower than a head held far down has room for.
+        // height asked for. It goes on under the small shifts at rest. In a talk, or under a move of the head alone, it stops swaying
+        // and only the height follows what is felt: good news shows, and no motor starts because someone talks. It goes for a move of
+        // the arm, a sit-down or an app's hold, so each of those plays from the height asked for. It stays where it is with a hand on
+        // the arm (a hold lasts only while what is wanted of the arm does not change), a read missed, or stillness asked. Never lower
+        // than a head held far down has room for.
         if let Some(up) = standing.filter(|_| !slumped && !arm_rests) {
-            let resting = limits.rest_glance
+            let shifts = playing.is_none_or(|(clip, _)| idle::is_move(clip));
+            let may = limits.rest_glance
                 && upright
-                && mood == Mood::Resting
                 && !asked_now.held
-                && playing.is_none_or(|(clip, _)| idle::is_move(clip));
+                && (shifts
+                    || playing.is_some_and(|(clip, _)| {
+                        clip.frames.iter().all(|frame| frame[3..] == [0, 0])
+                    }));
             let head_far =
                 commanded[0] > bounds(home_now, 1.0 - breath.under(), limits.stand_roll).1[0];
-            let look = asked_now.breath.filter(|_| resting && !head_far);
+            let look = asked_now.breath.filter(|_| may && !head_far);
             let kept = blind
                 || in_hand_now
                 || stalls[3..].iter().any(|stall| stall.hold.is_some())
                 || look.is_some_and(|asked| asked.still);
             if !kept || leaving.is_some() {
-                breath.step(look.map(|asked| asked.look), step);
+                breath.step(
+                    look.map(|asked| asked.look),
+                    shifts && mood == Mood::Resting,
+                    step,
+                );
             }
             let under = breath.under();
             for (index, goal) in arm_goals.iter_mut().enumerate() {

@@ -5077,11 +5077,11 @@ fn a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels() {
 
 /// While an app holds the body the lamp stands at the height asked for and
 /// does not breathe, and a feeling that changes meanwhile moves nothing
-/// (the SDK's c8000135267 on #12464). Talking, it stands as asked too.
+/// (the SDK's c8000135267 on #12464).
 #[test]
-fn a_breath_goes_for_an_app_or_a_talk_and_comes_back() {
+fn a_breath_goes_for_an_app_and_comes_back() {
     use pai_msgs::FeltKind;
-    for (mood, held) in [(Mood::Resting, true), (Mood::Listening, false)] {
+    for (mood, held) in [(Mood::Resting, true), (Mood::Listening, true)] {
         let told = move |at: Duration| match at.as_secs() {
             0..12 => (Mood::Resting, breathes(None), false),
             12..17 => (mood, breathes(Some(FeltKind::Happy)), held),
@@ -5097,6 +5097,41 @@ fn a_breath_goes_for_an_app_or_a_talk_and_comes_back() {
         let (low, high) = arm_between(&seen, 26, 33);
         assert!(high - low >= 55, "{mood:?}: after, {low} to {high}");
     }
+}
+
+/// Good news in a talk shows in the body (the PM's 23:49 on #12464: "the joy
+/// can't be seen"): the lamp stands taller while it speaks, and lower for
+/// sad news. It sways no more until the talk is over.
+#[test]
+fn in_a_talk_the_lamp_stands_as_tall_as_it_feels_and_does_not_sway() {
+    use pai_msgs::FeltKind;
+    let run = |felt| {
+        let told = move |at: Duration| match at.as_secs() {
+            0..12 => (Mood::Resting, breathes(None), false),
+            12..18 => (Mood::Speaking, breathes(None), false),
+            18..28 => (Mood::Speaking, breathes(felt), false),
+            _ => (Mood::Resting, breathes(None), false),
+        };
+        let (report, seen) = breathing_run(told, 40, true, None);
+        assert_eq!(report.stop, Stop::Cancelled, "{felt:?}: {report:?}");
+        let (low, high) = arm_between(&seen, 15, 18);
+        assert!(high - low <= 1, "{felt:?}: it swayed, {low} to {high}");
+        let (told_low, told_high) = arm_between(&seen, 26, 28);
+        assert!(
+            told_high - told_low <= 1,
+            "{felt:?}: {told_low} to {told_high}"
+        );
+        let (low_after, high_after) = arm_between(&seen, 32, 39);
+        assert!(high_after - low_after >= 55, "{felt:?}: it breathes again");
+        (high, told_high)
+    };
+    let (calm, happy) = run(Some(FeltKind::Happy));
+    assert!(
+        happy >= calm + 35,
+        "taller for good news: {calm} to {happy}"
+    );
+    let (calm, sad) = run(Some(FeltKind::Sad));
+    assert!(sad + 45 <= calm, "lower for sad news: {calm} to {sad}");
 }
 
 /// Kept still, by a person's stop or for someone, it stays exactly where the
