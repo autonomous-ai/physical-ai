@@ -1,5 +1,5 @@
 # lampOS learn: what a person did after each act the lamp did, from robot/outcome, hearing/line and
-# world/events, said on the bus as learn/notes for pai-policy and pai-mood
+# world/events, said on the bus as learn/notes for pai-choice and pai-thought
 # (docs/learn.md, docs/brain-v3.md). It reads three topics and publishes one,
 # with no servo, camera, microphone or speaker of its own, and no words.
 [Unit]

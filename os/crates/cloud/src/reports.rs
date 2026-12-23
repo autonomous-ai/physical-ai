@@ -138,7 +138,6 @@ pub const UNITS: &[&str] = &[
     "pai-learn.service",
     "pai-light.service",
     "pai-memory.service",
-    "pai-mood.service",
     "pai-name.service",
     "pai-npu.service",
     "pai-peek.service",

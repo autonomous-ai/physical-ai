@@ -119,14 +119,6 @@ fn play_on(scene: &str, on_scene_clock: bool) -> Played {
             "skills",
         )
         .unwrap();
-    // The lamp's own needs, from pai-mood, as `skills/impulses`' type.
-    let mut moods = bus
-        .publisher_declared(
-            choice::run::MOOD_IMPULSES,
-            &Declaration::new(SkillImpulses::TYPE, 0, Kind::Latest),
-            "mood",
-        )
-        .unwrap();
     let mut world = bus
         .publisher_declared(
             "world/state",
@@ -142,7 +134,7 @@ fn play_on(scene: &str, on_scene_clock: bool) -> Played {
         )
         .unwrap();
     if on_scene_clock {
-        for publisher in [&mut impulses, &mut moods, &mut world, &mut outcomes] {
+        for publisher in [&mut impulses, &mut world, &mut outcomes] {
             publisher.stamp_monotonic_clock();
         }
     }
@@ -237,17 +229,13 @@ fn play_on(scene: &str, on_scene_clock: bool) -> Played {
         let mut payload = line["payload"].clone();
         let now = now();
         match line["topic"].as_str().unwrap() {
-            topic @ ("skills/impulses" | "mood/impulses") => {
+            "skills/impulses" => {
                 for impulse in payload["impulses"].as_array_mut().unwrap() {
                     for field in ["since_us", "until_us"] {
                         impulse[field] = json!(start_us + impulse[field].as_u64().unwrap());
                     }
                 }
-                if topic == "mood/impulses" {
-                    moods.publish_json(now, &payload).unwrap();
-                } else {
-                    impulses.publish_json(now, &payload).unwrap();
-                }
+                impulses.publish_json(now, &payload).unwrap();
             }
             "world/state" => {
                 world.publish_json(now, &payload).unwrap();
@@ -358,15 +346,6 @@ fn at_an_arrival_the_reminder_goes_and_the_hello_is_the_streams() {
         "{:?}",
         played.runs
     );
-}
-
-/// The lamp's own needs on `mood/impulses` (pai-mood) are the stream's to
-/// act on now: company's lean, raised there, is never let through here.
-#[test]
-fn the_lamps_own_need_on_mood_impulses_is_never_let_through() {
-    let played = play("mood-lean-at-settled");
-    assert!(played.decisions.is_empty(), "{:?}", played.decisions);
-    assert!(played.runs.is_empty());
 }
 
 /// On the virtual lamp's scene clock (`--clock-file`, `--boot-id`): the

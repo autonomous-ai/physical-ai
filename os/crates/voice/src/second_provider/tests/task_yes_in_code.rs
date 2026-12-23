@@ -602,3 +602,232 @@ fn a_yes_whose_task_started_in_code_is_never_joined_to_the_line_that_cuts_it() {
         "started once"
     );
 }
+
+/// The #10738 legs on lamp-74ff (23 Dec): "Hey Lamp, yes, please." was cut
+/// while its join waited for a print, by a line of no words, which answered
+/// it in its place told nothing of the task waiting: the model got a bare
+/// yes, called nothing, and the task never started. Here request 2's
+/// search is under way when `words` (request 3) begin; a voice print for
+/// joining them is still to come, and request 4, a line of no words, cuts
+/// them in that wait and answers them in its place, the model answering
+/// with `rounds`. Its calls run as the worker runs them: `confirm_agent_task`
+/// through the tasks part. The yes and the no taken in code are wired as
+/// the worker wires them, and never take words answered in a held line's
+/// place: those are the model's to judge.
+fn cut_by_a_line_of_no_words(
+    ready: &Prepared,
+    words: &str,
+    rounds: Vec<Vec<net::Result<ChatEvent>>>,
+) -> Went {
+    let search = vec![
+        Ok(ChatEvent::ToolCalls(vec![call(
+            "c1",
+            "web_search",
+            json!({"query": "moon"}),
+        )])),
+        Ok(ChatEvent::Done),
+    ];
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Hmm, let me think.".to_owned()),
+                Ok(words.to_owned()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(std::iter::once(search).chain(rounds).collect()),
+        ..Script::default()
+    });
+    let (searching, searched) = std::sync::mpsc::channel();
+    let calls: Calls = Arc::default();
+    let seen = calls.clone();
+    let confirm_place = ready.place.clone();
+    let tools: ToolRunner = Arc::new(move |request, heard, name, args| {
+        seen.lock()
+            .unwrap()
+            .push((name.clone(), args.clone(), heard));
+        let searching = searching.clone();
+        let place = confirm_place.clone();
+        Box::pin(async move {
+            if name == "web_search" {
+                let _ = searching.send(());
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                return json!({"ok": true});
+            }
+            let call = pai_gemini::ToolCall {
+                id: "m".into(),
+                name,
+                args,
+            };
+            tokio::task::spawn_blocking(move || {
+                tasks::run(&place, &call, request, heard, PEER_WAIT).0
+            })
+            .await
+            .unwrap()
+        })
+    });
+    // Request 3's join waits for a print that never comes: another voice.
+    let (joining, joins) = std::sync::mpsc::channel();
+    let kept: Arc<Mutex<Vec<Kept>>> = Arc::default();
+    let keep = kept.clone();
+    let (yes_place, no_place, note_place) = (
+        ready.place.clone(),
+        ready.place.clone(),
+        ready.place.clone(),
+    );
+    let mut engine = Engine::with_clock(
+        script.clone(),
+        Arc::new(|| "SYSTEM".to_owned().into()),
+        tools,
+        Arc::new(Instant::now),
+    )
+    .announcing(false)
+    .taking_a_task_yes(Arc::new(
+        move |request, words: &str, person: Option<&str>| {
+            tasks::yes_taken(&yes_place, request, words, person)
+        },
+    ))
+    .declining_a_task_waiting(Arc::new(move |request, words: &str| {
+        tasks::declined(&no_place, request, words)
+    }))
+    .noting_a_task_waiting(Arc::new(move |request, words: &str| {
+        tasks::waiting_note(&note_place, request, words)
+    }))
+    .keeping_calls_by(Some(Arc::new(
+        move |request, name: &str, args: &Value, result| {
+            keep.lock()
+                .unwrap()
+                .push((request, name.to_owned(), args.clone(), result));
+        },
+    )))
+    .joining_cut_words(Arc::new(move |_, _| {
+        let _ = joining.send(());
+        Joined::Coming(Box::new(Joined::Not("two voices (cosine 0.12)".to_owned())))
+    }));
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            for input in spoken_line() {
+                engine.submit(input);
+            }
+            let until = std::time::Instant::now() + PEER_WAIT;
+            while searched.try_recv().is_err() {
+                assert!(std::time::Instant::now() < until, "no search");
+                let _ = tokio::time::timeout(Duration::from_millis(20), engine.next()).await;
+            }
+            engine.submit(start(3));
+            engine.retire_through(2);
+            engine.submit(audio(3, 1));
+            engine.submit(end(3));
+            while joins.try_recv().is_err() {
+                assert!(std::time::Instant::now() < until, "no join wait");
+                let _ = tokio::time::timeout(Duration::from_millis(5), engine.next()).await;
+            }
+            engine.submit(start(4));
+            engine.retire_through(3);
+            engine.submit(audio(4, 1));
+            engine.submit(end(4));
+            loop {
+                let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
+                    .await
+                    .expect("the fourth line's turn ends");
+                if matches!(event, ProviderOutput::TurnComplete { request: 4, .. }) {
+                    break;
+                }
+            }
+        });
+    // Only the chats of request 4's answer: request 2's own was told the
+    // task waiting from its own line.
+    let mut asked = script.asked.lock().unwrap().clone();
+    let words_asked = asked
+        .iter()
+        .position(|chat| chat.last() == Some(&Message::user(words)))
+        .unwrap_or_else(|| panic!("the cut words are answered in request 4's place: {asked:?}"));
+    let asked = asked.split_off(words_asked);
+    let ran = calls
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(name, ..)| name.clone())
+        .filter(|name| name != "web_search")
+        .collect();
+    let kept = kept.lock().unwrap().clone();
+    Went { ran, asked, kept }
+}
+
+/// Whether the model was told a task waits for the person's yes.
+fn told_task_waiting(went: &Went) -> bool {
+    went.asked
+        .iter()
+        .flatten()
+        .filter_map(|message| message.content.as_ref().and_then(Value::as_str))
+        .any(|content| content.contains(&format!("If they say yes now, call {}", tasks::CONFIRM)))
+}
+
+/// A yes cut that way reaches the model with the task waiting told, never
+/// taken in code: with no call from the model, nothing is confirmed and
+/// the task still waits.
+#[test]
+fn a_yes_cut_by_a_line_of_no_words_reaches_the_model_told_the_task_waits() {
+    let ready = prepared("cut-wordless-yes", confirms());
+    let went = cut_by_a_line_of_no_words(
+        &ready,
+        "Hey Lamp, yes, please.",
+        vec![vec![text("Okay."), Ok(ChatEvent::Done)]],
+    );
+    assert!(told_task_waiting(&went), "{:?}", went.asked);
+    assert!(!told_yes(&went), "never taken in code");
+    assert!(went.ran.is_empty(), "{:?}", went.ran);
+    assert!(went.kept.is_empty(), "{:?}", went.kept);
+    assert_eq!(ops(&ready, 2), ["status", "prepare"], "nothing confirmed");
+    assert_eq!(fake::pending_id(), Some(4));
+}
+
+/// Told so, the model's own `confirm_agent_task` in that answer starts the
+/// task, once, through the tasks part.
+#[test]
+fn a_yes_cut_by_a_line_of_no_words_starts_its_task_by_the_models_confirm() {
+    let ready = prepared("cut-wordless-confirm", confirms());
+    let went = cut_by_a_line_of_no_words(
+        &ready,
+        "Hey Lamp, yes, please.",
+        vec![
+            vec![
+                Ok(ChatEvent::ToolCalls(vec![call(
+                    "c2",
+                    tasks::CONFIRM,
+                    json!({}),
+                )])),
+                Ok(ChatEvent::Done),
+            ],
+            vec![text("Giving that to Claude Code."), Ok(ChatEvent::Done)],
+        ],
+    );
+    assert!(told_task_waiting(&went), "{:?}", went.asked);
+    assert!(!told_yes(&went), "never taken in code");
+    assert_eq!(went.ran, [tasks::CONFIRM]);
+    assert_eq!(
+        ops(&ready, 4),
+        ["status", "prepare", "status", "confirm"],
+        "started once, by the model's confirm"
+    );
+    assert_eq!(fake::pending_id(), None, "nothing waits after it");
+}
+
+/// A no cut the same way is the model's to judge too: told the task
+/// waits, nothing dropped in code.
+#[test]
+fn a_no_cut_by_a_line_of_no_words_is_not_taken_in_code() {
+    let ready = prepared("cut-wordless-no", confirms());
+    let went = cut_by_a_line_of_no_words(
+        &ready,
+        "No.",
+        vec![vec![text("Okay, I won't."), Ok(ChatEvent::Done)]],
+    );
+    assert!(told_task_waiting(&went), "{:?}", went.asked);
+    assert_eq!(ops(&ready, 2), ["status", "prepare"], "nothing cancelled");
+    assert_eq!(fake::pending_id(), Some(4));
+}
