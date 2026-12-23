@@ -185,7 +185,7 @@ the 4 newest exchanges.
 ## `thought/listening`
 
 For each line a `talk` of the step answers, `pai-thought` says on `thought/listening`
-(`pai_msgs::ThoughtListening`, contract 0.52) whether the line was said to the lamp: `{step, line,
+(`pai_msgs::ThoughtListening`, contract 0.53) whether the line was said to the lamp: `{step, line,
 for_me, at_us}`, `for_me` true when the step's `listening` answer starts with `for me:`. It goes out
 just before the step's record, and `pai-call` calls the line on a yes. No words. A step that answers
 no line says nothing here.
