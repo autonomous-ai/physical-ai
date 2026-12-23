@@ -1998,8 +1998,11 @@ between them:
   `still`), or once presence says nobody is there, nothing is owed. An
   arrival at a lamp already awake and moving is owed the same: a rise a tap
   or a voice began, or a face taken up again after presence lost it for
-  3.5 s mid-rise (ten's two cases on #12434). Each arrival is judged once,
-  so the turn its restarted moment makes owes no other. An arrival still raises nothing by itself (test
+  3.5 s mid-rise (ten's two cases on #12434). Each arrival is judged on
+  its first two steps, since the still count is a step late: a move begun
+  on the arrival's own step (a gesture) shows on the next and is owed the
+  same, while the gaze's own turn to the person owes nothing. The turn a
+  restarted moment makes owes no other. An arrival still raises nothing by itself (test
   `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
