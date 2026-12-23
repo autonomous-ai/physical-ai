@@ -39,6 +39,7 @@ import hashlib
 import io
 import json
 import math
+import queue
 import struct
 import sys
 import threading
@@ -73,19 +74,68 @@ class Parakeet:
         self.device = device
 
     def __call__(self, samples):
+        return self.many([samples])[0]
+
+    def many(self, clips):
+        """Several clips in one pass of the model, each padded to the longest; its words, in the same order."""
         import numpy as np
         torch = self.torch
-        audio = np.frombuffer(samples, dtype=np.int16).astype(np.float32) / 32768.0
-        signal = torch.from_numpy(audio).unsqueeze(0).to(self.device)
-        length = torch.tensor([signal.shape[1]], device=self.device)
+        audios = [np.frombuffer(c, dtype=np.int16).astype(np.float32) / 32768.0 for c in clips]
+        padded = np.zeros((len(audios), max(len(a) for a in audios)), dtype=np.float32)
+        for row, a in zip(padded, audios):
+            row[:len(a)] = a
+        signal = torch.from_numpy(padded).to(self.device)
+        length = torch.tensor([len(a) for a in audios], device=self.device)
         with torch.inference_mode():
             feats, feats_len = self.model.preprocessor(input_signal=signal, length=length)
             enc, enc_len = self.model.encoder(audio_signal=feats, length=feats_len)
             hyps = self.model.decoding.rnnt_decoder_predictions_tensor(encoder_output=enc,
                                                                       encoded_lengths=enc_len)
-        h = hyps[0] if isinstance(hyps, (list, tuple)) else hyps
-        h = h[0] if isinstance(h, (list, tuple)) else h
-        return " ".join((getattr(h, "text", h) or "").split())
+        # Older releases answer (best, all); a row may itself be its n best.
+        hyps = hyps[0] if isinstance(hyps, tuple) else hyps
+        rows = [h[0] if isinstance(h, (list, tuple)) else h for h in hyps]
+        return [" ".join((getattr(h, "text", h) or "").split()) for h in rows]
+
+
+class Batcher:
+    """One thread runs the model: the decodes waiting when it comes free go in one pass, up to `most` of them
+    and `most_s` seconds of audio once padded, so a long one does not pad many others to its length. Called
+    like a decoder, from any thread."""
+
+    def __init__(self, many, most=32, gather_s=0.01, most_s=960.0):
+        self.many, self.most, self.gather_s = many, most, gather_s
+        self.most_bytes = round(most_s * RATE) * 2
+        self.waiting = queue.SimpleQueue()
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def __call__(self, samples):
+        answer = concurrent.futures.Future()
+        self.waiting.put((samples, answer))
+        return answer.result()
+
+    def _run(self):
+        held = None  # the one that did not fit the last pass
+        while True:
+            batch = [held or self.waiting.get()]
+            held, longest = None, len(batch[0][0])
+            until = time.monotonic() + self.gather_s
+            while len(batch) < self.most:
+                try:
+                    asked = self.waiting.get(timeout=max(0.0, until - time.monotonic()))
+                except queue.Empty:
+                    break
+                if (len(batch) + 1) * max(longest, len(asked[0])) > self.most_bytes:
+                    held = asked
+                    break
+                batch.append(asked)
+                longest = max(longest, len(asked[0]))
+            try:
+                for (_, answer), text in zip(batch, self.many([samples for samples, _ in batch])):
+                    answer.set_result(text)
+            except Exception as error:  # each asker gets it, and the thread goes on
+                for _, answer in batch:
+                    if not answer.done():
+                        answer.set_exception(error)
 
 
 def level_db(frame):
@@ -244,12 +294,15 @@ def frame(opcode, data):
 
 class Server:
     """Each socket a `Stream`, run on a worker thread so the socket loop never waits on the model. Decodes
-    take one lock, so one GPU serves every socket in turn, and each socket's audio is taken in order."""
+    go through one `Batcher`, so those asked for together share a pass of the GPU, and each socket's audio is
+    taken in order."""
 
-    def __init__(self, decode, every_s=0.48, longest_s=30.0, log=sys.stderr):
-        self.decode, self.every_s, self.longest_s, self.log = decode, every_s, longest_s, log
-        self.gpu = threading.Lock()
-        self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=32)
+    def __init__(self, decode, every_s=0.48, longest_s=30.0, log=sys.stderr, batch=32):
+        self.every_s, self.longest_s, self.log = every_s, longest_s, log
+        many = getattr(decode, "many", lambda clips: [decode(c) for c in clips])
+        self.decode = Batcher(many, most=batch)
+        # A worker waits while its decode is in a pass, so there are more workers than a pass holds.
+        self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=4 * batch)
 
     async def handle(self, reader, writer):
         try:
@@ -283,10 +336,7 @@ class Server:
             return await self._answer(writer, "400 Bad Request", {"error": "send a 16 kHz mono 16-bit WAV file"})
 
         def decode():
-            if not samples:
-                return ""
-            with self.gpu:
-                return self.decode(samples)
+            return self.decode(samples) if samples else ""
 
         began = time.monotonic()
         text = await asyncio.get_running_loop().run_in_executor(self.pool, decode)
@@ -318,10 +368,9 @@ class Server:
         began, decodes, took, out = time.monotonic(), [0], [0.0], []
 
         def decode(samples):
-            with self.gpu:
-                t0 = time.monotonic()
-                text = self.decode(samples)
-                took[0] += time.monotonic() - t0
+            t0 = time.monotonic()
+            text = self.decode(samples)
+            took[0] += time.monotonic() - t0
             decodes[0] += 1
             return text
 
@@ -369,12 +418,13 @@ def main(argv=None):
     p.add_argument("--device", default="cuda")
     p.add_argument("--every", type=float, default=0.48)
     p.add_argument("--longest", type=float, default=30.0)
+    p.add_argument("--batch", type=int, default=32)
     a = p.parse_args(argv)
     host, _, port = a.listen.rpartition(":")
     decode = Parakeet(a.model, a.device)
     decode(b"\x00\x00" * RATE)  # the device's first-call cost, before any socket
     print(f"stt_server: {a.model} on {a.device}, listening on {a.listen}", file=sys.stderr, flush=True)
-    asyncio.run(serve(Server(decode, a.every, a.longest), host, int(port)))
+    asyncio.run(serve(Server(decode, a.every, a.longest, batch=a.batch), host, int(port)))
 
 
 if __name__ == "__main__":

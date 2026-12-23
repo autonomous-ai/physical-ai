@@ -5,6 +5,7 @@ unchanged. Standard library only.
     python3 -B -I os/tools/brain-v3-bench/stt-server-test.py
 """
 import asyncio
+import concurrent.futures
 import io
 import json
 import random
@@ -134,6 +135,47 @@ def wav(audio, rate=RATE):
         f.setframerate(rate)
         f.writeframes(audio)
     return out.getvalue()
+
+
+class BatcherTest(unittest.TestCase):
+    def ask(self, batcher, clips):
+        with concurrent.futures.ThreadPoolExecutor(len(clips)) as pool:
+            return list(pool.map(batcher, clips))
+
+    def test_decodes_asked_together_share_a_pass_and_each_gets_its_own_answer(self):
+        passes = []
+
+        def many(clips):
+            passes.append(len(clips))
+            return [str(len(c)) for c in clips]
+
+        batcher = stt_server.Batcher(many, most=4, gather_s=0.5)
+        clips = [voice(0.1 * n) for n in range(1, 5)]
+        self.assertEqual(self.ask(batcher, clips), [str(len(c)) for c in clips])
+        self.assertEqual(passes, [4])
+
+    def test_a_pass_holds_no_more_padded_audio_than_its_most(self):
+        passes = []
+
+        def many(clips):
+            passes.append(len(clips) * max(len(c) for c in clips))
+            return ["" for _ in clips]
+
+        batcher = stt_server.Batcher(many, most=8, gather_s=0.2, most_s=2.0)
+        self.ask(batcher, [voice(0.9) for _ in range(5)] + [voice(3.0)])
+        # A clip past the most on its own still goes, alone.
+        self.assertTrue(all(p <= 2 * RATE * 2 or p == 3 * RATE * 2 for p in passes), passes)
+
+    def test_a_failed_pass_is_each_askers_error_and_the_next_one_runs(self):
+        def many(clips):
+            if clips[0] == b"bad!":
+                raise RuntimeError("no memory")
+            return ["ok" for _ in clips]
+
+        batcher = stt_server.Batcher(many, gather_s=0.0)
+        with self.assertRaises(RuntimeError):
+            batcher(b"bad!")
+        self.assertEqual(batcher(b"good"), "ok")
 
 
 class SocketTest(unittest.TestCase):
