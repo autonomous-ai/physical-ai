@@ -60,8 +60,9 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.96 | `act/request` gains `when`, the mark it waits for, and the writer `pai-mind.service`; `act/turns` says `waits` | the 23 Dec build, point 2 | Quiet 2 | | no |
 | 0.97 | what `pai-thought` hands over with a `talk`: its feeling, moves and light, through `pai-act` to `mind/moment` | the 23 Dec build, point 2 | Core Loop-140c, World (Dec 22), Quiet 2 | | no |
 | 0.98 | `pai-talk` may change the lamp's one feeling, through its one writer | the 23 Dec build, point 2 | World (Dec 22), Core Loop-140c | | no |
+| 0.99 | `voice/stt`, a new event `pai-voice` alone writes: a speech-to-text model opened or closed under the speech split, and why, with no words | the 23 Dec build | Builder 2b | | no |
 
-The next free number is 0.99, and 0.100 comes after it. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
+The next free number is 0.100: the parts are whole numbers, so it comes after 0.99. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
 
 ## The action list
 
