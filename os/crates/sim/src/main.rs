@@ -1359,6 +1359,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let kit_camera = pai_env::var_os(pai_sim::eyes::KIT_WANTED_ENVIRONMENT)
         .map(std::path::PathBuf::from)
         .or_else(|| kit_wanted_here.clone());
+    // A computer looking through pai-control: the ring draws no mark for it (the red dot removed, #12464), so pai-control says its camera
+    // is wanted by writing this file while it looks (`PAI_CONTROL_CAMERA_WANTED_FILE`), as the kit's bridge writes `camera.wanted`.
+    let control_camera = dir.join("control-camera.wanted");
+    let _ = std::fs::remove_file(&control_camera);
+    let control_camera_seen = control_camera.clone();
     // The stand-in eyes (eyes.rs), for every lamp and its whole run: pai-control's camera, the real voice's look and the kit's
     // `camera/jpeg` take every picture from their `camera/image` (#10152), never from the lamp's own picture file (`DIR/sight.jpg`).
     // Their folder is made here, before pai-control is given it. They say a frame while the voice permits, the ring sees a mark or the
@@ -1380,9 +1385,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             let kit_looking =
                 pai_sim::eyes::kit_wants(kit_camera.as_deref(), std::time::SystemTime::now());
             let eyes_looking = eyes_on_page && pai_sim::page::connected();
-            let marked = ring.camera_marked_us != 0
-                && pai_ipc::monotonic_us().saturating_sub(ring.camera_marked_us) < 1_500_000;
-            // A client's mark (`--camera`) or the always switch opens any camera. The voice's permit (`voice/camera_permit`) opens only the SIMULATED head
+            // pai-control's file while a computer looks; the ring's mark goes with the mark's types (#12464, step 3).
+            let marked =
+                pai_sim::eyes::kit_wants(Some(&control_camera_seen), std::time::SystemTime::now())
+                    || (ring.camera_marked_us != 0
+                        && pai_ipc::monotonic_us().saturating_sub(ring.camera_marked_us)
+                            < 1_500_000);
+            // A client's look (`--camera`, pai-control's file) or the always switch opens any camera. The voice's permit (`voice/camera_permit`) opens only the SIMULATED head
             // (the MuJoCo world's): the host's own webcam is never opened for the voice's listening, only for a mark, a kit program's `camera/jpeg` or `--camera=always`.
             let (head_open, host_open) = pai_sim::eyes::camera_open(
                 camera_always,
@@ -1497,6 +1506,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
     children.push(
         watched_group(bin.join("pai-control"))
+            // Its camera's use, for the on-demand cameras above (`control_camera`).
+            .env("PAI_CONTROL_CAMERA_WANTED_FILE", &control_camera)
             // The door's pre-check of a pushed move finds the virtual lamp's own map as its body does (reach.rs): the same
             // switches, the file the body was given, and the body's unit with this user's file (`PAI_BODY_REACH_MAP_VIRTUAL`,
             // pai-sim's only), so a far move the body takes is not held to today's reach at the door.
