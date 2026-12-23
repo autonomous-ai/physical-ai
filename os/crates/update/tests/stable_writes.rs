@@ -341,9 +341,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // service it names, no path, with its comment, product only.
         // #10529 (#11323's redo) drops PAI_MEMORY_HITS_WITHIN_MS and its
         // comment, product only.
+        // The Gemini Live route's removal (23 Dec) drops PAI_PROVIDER_PATIENCE,
+        // which only its worker read, and the comments naming Live.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "52f793bb96d9905f7f63123a8ba3e1aad0bcc7818f836d022d861b779f0e2e99",
+            "fff93e1b6a89fe19377899fcbebbb50185781f40b5e3c56802ee9caeb48669d4",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -358,10 +360,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #10152's last units step sets lamp-4ace's PAI_EYES_WHO_SOCKET to
         // `eyes/who`, as the product's, with its comment: that lamp runs the
         // product's units from the feed, so its own are the October
-        // prototype's record (the PM's #11258 c7879222928).
+        // prototype's record (the PM's #11258 c7879222928). The Gemini Live
+        // route's removal (23 Dec) drops the comments naming it, nothing else.
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
-            "5ec0d4a3e90bbdf9763da2bec6a59c969768d1d073f12b61bbca915b89d17a43",
+            "9a7f4d95175b67b35af16529fa8856cf1c3e1410f8c7d28096ff66f59c7eb16c",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and

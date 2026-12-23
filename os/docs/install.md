@@ -1137,8 +1137,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    the file, and says so, since schedule would not start on it.
    Writes the voice's service, `/etc/pai/voice/provider.json`
    (`deploy/product/settings/voice-provider.json`: V1's route, the
-   campaign-api proxy's Gemini Live path, `resumption` off because the proxy
-   does not forward it). The voice's key, `/etc/pai/voice/credential`, is
+   campaign-api proxy's Gemini Live path, a route removed on 23 December; the
+   voice still reads the file's character, voice name and key path). The voice's key, `/etc/pai/voice/credential`, is
    the user's (the owner on #806, 2026-10-16 16:13): setup takes it, and a
    reset wipes it. On a lamp that ran V1, install copies V1's `llm_api_key`
    from `/root/config/config.json`, but only into a lamp that never had one

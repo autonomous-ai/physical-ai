@@ -2756,8 +2756,8 @@ static NOTE_RICH: OnceLock<bool> = OnceLock::new();
 /// A known person's note cap in bytes with [`NOTE_RICH_ENVIRONMENT`]: a
 /// whole number, at least [`NOTE_BYTES`] and at most [`RICH_NOTE_MOST`]
 /// (the memory's own most); unset or not a number, [`RICH_NOTE_BYTES`].
-/// Read on the second route alone: the room's note, and the Live route's
-/// person's ([`on_the_live_route`]), stay at [`NOTE_BYTES`].
+/// Read by the voice route's worker alone: the room's note stays at
+/// [`NOTE_BYTES`].
 pub const NOTE_BYTES_ENVIRONMENT: &str = "PAI_MEMORY_NOTE_BYTES";
 static NOTE_RICH_BYTES: OnceLock<u64> = OnceLock::new();
 pub const RICH_NOTE_BYTES: u64 = 16_384;
@@ -2826,25 +2826,10 @@ fn habits_field(open: &mut Value, person: Option<&str>, on: bool, owners: &[Stri
     }
 }
 
-/// Whether this process is the Live route's worker ([`on_the_live_route`]).
-static LIVE_ROUTE: OnceLock<bool> = OnceLock::new();
-
-/// Said by the Live route's worker before [`start`] (#9389): its session
-/// note stays at today's [`NOTE_BYTES`] with a rich note, since Gemini's
-/// instruction holds it within `pai_gemini::MAX_INSTRUCTION_BYTES`, and a
-/// longer one would be dropped whole.
-pub fn on_the_live_route() {
-    let _ = LIVE_ROUTE.set(true);
-}
-
 /// A known person's note cap for a new client (#9389): 0 without a rich
-/// note; on the Live route today's [`NOTE_BYTES`]; else `bytes`.
-fn person_note_cap(rich: bool, live: bool, bytes: u64) -> u64 {
-    match (rich, live) {
-        (false, _) => 0,
-        (true, true) => NOTE_BYTES,
-        (true, false) => bytes,
-    }
+/// note, else `bytes`.
+fn person_note_cap(rich: bool, bytes: u64) -> u64 {
+    if rich { bytes } else { 0 }
 }
 
 /// Set them once for this process, as [`start`] does from the environment;
@@ -8415,12 +8400,6 @@ pub fn kept_since_note_peek() -> bool {
 /// ([`DaysClient::wants_fresh_session`]); never without the Days client.
 pub fn wants_fresh_session() -> bool {
     days_client().is_some_and(DaysClient::wants_fresh_session)
-}
-
-/// [`wants_fresh_session`] for a Live reconnect
-/// ([`DaysClient::wants_fresh_live`]).
-pub fn wants_fresh_live() -> bool {
-    days_client().is_some_and(DaysClient::wants_fresh_live)
 }
 
 fn days_client() -> Option<&'static DaysClient> {
@@ -14108,11 +14087,7 @@ impl DaysClient {
             recall_v2: AtomicBool::new(recall_v2_on()),
             strength: AtomicBool::new(strength_on()),
             profile: AtomicBool::new(profile_on()),
-            note_rich: AtomicU64::new(person_note_cap(
-                note_rich_on(),
-                LIVE_ROUTE.get() == Some(&true),
-                note_rich_bytes(),
-            )),
+            note_rich: AtomicU64::new(person_note_cap(note_rich_on(), note_rich_bytes())),
             habits: AtomicBool::new(note_habits_on()),
             role: AtomicBool::new(role::on()),
             remember_once: AtomicBool::new(
@@ -16978,23 +16953,6 @@ impl DaysClient {
     /// sources bound stops it (#9797). A busy or poisoned context says no.
     pub fn wants_fresh_session(&self) -> bool {
         self.wants_fresh(DaysContext::wants_fresh)
-    }
-
-    /// [`Self::wants_fresh_session`] for a Live reconnect: only when
-    /// journalling stopped (a forget, a rule forgotten, a limit), never for a
-    /// lost write alone, since dropping Live's resumption costs what its
-    /// provider held beyond the thread (Friday's P3 on #2226). Never held back
-    /// by a failed fresh open, which only the second route's opens pay for:
-    /// dropping the handle costs no store call, and keeping it would bring
-    /// forgotten words back (Friday's P2). The context lock is waited for,
-    /// never held across I/O, and a poisoned one drops the handle: the
-    /// privacy side.
-    pub fn wants_fresh_live(&self) -> bool {
-        self.resumes.load(Ordering::Acquire)
-            && self
-                .context
-                .lock()
-                .map_or(true, |context| context.journal_inhibited)
     }
 
     fn wants_fresh(&self, wanted: impl Fn(&DaysContext) -> bool) -> bool {
@@ -29071,10 +29029,8 @@ mod tests {
     #[test]
     fn the_live_route_keeps_todays_note_size_with_a_rich_note() {
         for bytes in [NOTE_BYTES, 4_096, RICH_NOTE_BYTES, RICH_NOTE_MOST] {
-            assert_eq!(person_note_cap(false, false, bytes), 0);
-            assert_eq!(person_note_cap(false, true, bytes), 0);
-            assert_eq!(person_note_cap(true, true, bytes), NOTE_BYTES);
-            assert_eq!(person_note_cap(true, false, bytes), bytes);
+            assert_eq!(person_note_cap(false, bytes), 0);
+            assert_eq!(person_note_cap(true, bytes), bytes);
         }
     }
 
@@ -43545,10 +43501,8 @@ mod tests {
     /// Friday's P1 and P3s on #2226, through the calls a voice route makes,
     /// with the Days client as its worker starts it (in a child): a session
     /// told and a forget run as a tool call; then the second route's turn
-    /// opens anew (`opens_anew`) and Live's connect presents no resumption
-    /// (`presents_resumption`); the next session opened fresh resumes
-    /// journalling, and both are as before. A lost write alone opens the
-    /// second route's anew but leaves Live's resumption.
+    /// opens anew (`opens_anew`); the next session opened fresh resumes
+    /// journalling. A lost write alone opens it anew too.
     #[test]
     fn after_a_forget_the_next_session_is_asked_fresh_and_resumes_journalling() {
         if !in_resumes_child(
@@ -43559,10 +43513,9 @@ mod tests {
         }
         let (socket, opened) = resumes_child_memory("resumes-on");
         let opens_anew = crate::second_provider::worker::opens_anew;
-        let presents = crate::thread::presents_resumption;
         start(socket.clone(), None);
         assert!(!told_for_fresh_session(&socket, 1, None, true).contains("No memory note"));
-        assert!(!opens_anew(false) && presents(true), "nothing stopped yet");
+        assert!(!opens_anew(false), "nothing stopped yet");
         let (told, answered) = run(
             &socket,
             &call(FORGET, json!({"source_id":7})),
@@ -43570,31 +43523,25 @@ mod tests {
         );
         assert!(answered && told["forgotten"] == true, "{told}");
         assert!(opens_anew(false), "the second route's next turn opens anew");
-        assert!(
-            !presents(true),
-            "Live's next connect presents no resumption"
-        );
         assert!(!told_for_fresh_session(&socket, 2, None, true).contains("No memory note"));
-        assert!(!opens_anew(false) && presents(true), "resumed");
-        // A write whose answer is lost: the second route opens anew, Live
-        // keeps its resumption.
+        assert!(!opens_anew(false), "resumed");
+        // A write whose answer is lost: the next turn opens anew.
         let (_, answered) = run(
             &socket,
             &call(REMEMBER, json!({"text":"the umbrella is in the car"})),
             Duration::from_secs(2),
         );
         assert!(!answered);
-        assert!(opens_anew(false) && presents(true));
+        assert!(opens_anew(false));
         assert!(!told_for_fresh_session(&socket, 3, None, true).contains("No memory note"));
         assert!(!opens_anew(false));
         assert_eq!(opened.load(Ordering::Acquire), 3);
     }
 
-    /// Off, a forget leaves both routes as before: no turn opened anew, and
-    /// Live's resumption presented.
+    /// Off, a forget opens no turn anew.
     #[test]
-    fn with_the_switch_off_a_forget_changes_neither_route() {
-        if !in_resumes_child("with_the_switch_off_a_forget_changes_neither_route", "") {
+    fn with_the_switch_off_a_forget_opens_no_turn_anew() {
+        if !in_resumes_child("with_the_switch_off_a_forget_opens_no_turn_anew", "") {
             return;
         }
         let (socket, _) = resumes_child_memory("resumes-off");
@@ -43607,9 +43554,7 @@ mod tests {
         );
         assert_eq!(told["forgotten"], true, "{told}");
         assert!(!crate::second_provider::worker::opens_anew(false));
-        assert!(crate::thread::presents_resumption(true));
         assert!(crate::second_provider::worker::opens_anew(true));
-        assert!(!crate::thread::presents_resumption(false));
     }
 
     /// Friday's N13 on #3504: a forget stops the journal (the privacy
@@ -43737,16 +43682,13 @@ mod tests {
         let (socket, served) = memory("journal-resumes-backoff", 1, |_| json!({"ok":false}));
         let client = resumes_test_client(socket.clone(), true);
         let _ = client.context.lock().unwrap().inhibit(Stopped::Forgotten);
-        assert!(client.wants_fresh_session() && client.wants_fresh_live());
+        assert!(client.wants_fresh_session());
         assert!(
             client
                 .open_fresh_session_within(1, FIRST_READ, None, true)
                 .is_none()
         );
         assert!(!client.wants_fresh_session());
-        // Live's handle is dropped all the same: no store call, and the
-        // forgotten words go with it (Friday's P2 on #2226).
-        assert!(client.wants_fresh_live());
         *client.fresh_tried.lock().unwrap() = Some(Instant::now() - FRESH_RETRY);
         assert!(client.wants_fresh_session());
         served.join().unwrap();

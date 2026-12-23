@@ -1254,7 +1254,6 @@ fn run_policy_with_peers_held(
     };
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: lamp.end_silence_blocks,
         early_end_blocks: None,
@@ -2012,7 +2011,6 @@ fn run_with_endpoint(
     });
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,

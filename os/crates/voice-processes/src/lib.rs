@@ -21,7 +21,6 @@ pub enum Command {
     Directed,
     DirectedFixture,
     CameraInspect,
-    ProviderCheck,
     ScheduleConsumer,
     Worker,
     ShortTurns,
@@ -48,12 +47,11 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Command; 17] = [
+    pub const ALL: [Command; 16] = [
         Command::Serve,
         Command::Directed,
         Command::DirectedFixture,
         Command::CameraInspect,
-        Command::ProviderCheck,
         Command::ScheduleConsumer,
         Command::Worker,
         Command::ShortTurns,
@@ -74,7 +72,6 @@ impl Command {
             Command::Directed => "directed",
             Command::DirectedFixture => "directed-fixture",
             Command::CameraInspect => "camera-inspect",
-            Command::ProviderCheck => "provider-check",
             Command::ScheduleConsumer => "schedule-consumer",
             Command::Worker => "worker",
             Command::ShortTurns => "short-turns",

@@ -14,7 +14,7 @@ fn strings(words: &[&str]) -> Vec<String> {
 
 /// The tools this worker is given by `flags`, as `serve` takes them.
 fn tools_of(flags: &[String]) -> crate::tools::Settings {
-    let (_, files, _) = parse_flags(Path::new("/run/pai-voice"), flags).unwrap();
+    let (files, _) = parse_flags(Path::new("/run/pai-voice"), flags).unwrap();
     files.tools
 }
 

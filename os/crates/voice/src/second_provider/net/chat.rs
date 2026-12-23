@@ -432,49 +432,23 @@ impl Chat {
         Ok(chat)
     }
 
-    /// OpenRouter's OpenAI-compatible chat (`PAI_SECOND_CHAT=openrouter`):
+    /// OpenRouter's OpenAI-compatible chat, for the person's own key (#8420):
     /// `model` a slug of its public list, its providers tried fastest first
     /// (`provider.sort: "latency"`), thinking at `effort`
-    /// (`reasoning.effort`), and with `search` (`PAI_SECOND_SEARCH=openrouter`)
-    /// its web plugin on Exa (`plugins`, the `instant` mode, three results),
-    /// which searches before every answer. Read from OpenRouter's docs on 19
-    /// Oct. The lamp's tools and a look's picture go as for the relay.
-    pub fn openrouter(
-        model: &str,
-        effort: &str,
-        key: &str,
-        declare: Declare,
-        search: bool,
-    ) -> Result<Self> {
-        Self::openrouter_at(
-            crate::second_config::OPENROUTER_BASE_URL,
-            model,
-            effort,
-            key,
-            declare,
-            search,
-        )
-    }
-
+    /// (`reasoning.effort`). Read from OpenRouter's docs on 19 Oct. The
+    /// lamp's tools and a look's picture go as for the relay.
     pub(crate) fn openrouter_at(
         base_url: &str,
         model: &str,
         effort: &str,
         key: &str,
         declare: Declare,
-        search: bool,
     ) -> Result<Self> {
         let mut chat = Self::with(base_url, model, key, declare)?;
         chat.extra
             .insert("provider".into(), json!({"sort": "latency"}));
         chat.extra
             .insert("reasoning".into(), json!({"effort": effort}));
-        if search {
-            chat.extra.insert(
-                "plugins".into(),
-                json!([{"id": "web", "engine": "exa", "mode": "instant", "max_results": 3}]),
-            );
-        }
         Ok(chat)
     }
 
@@ -2119,7 +2093,7 @@ data: [DONE]
         assert_eq!(deltas.end().unwrap(), [ChatEvent::Done]);
     }
 
-    /// `PAI_SECOND_CHAT=gemini`: Google's OpenAI-compatible endpoint, the
+    /// The person's own Gemini model: Google's OpenAI-compatible endpoint, the
     /// key as a bearer token, thinking at its floor, the lamp's tools and a
     /// look's picture as an image part, as the configured chat sends them.
     #[test]
@@ -2226,23 +2200,22 @@ data: [DONE]
         assert!(back["tool_calls"][1].get("extra_content").is_none());
     }
 
-    /// `PAI_SECOND_CHAT=openrouter`: OpenRouter's chat, the pinned model,
-    /// its providers tried fastest first, thinking at the effort given, and
-    /// its web plugin on Exa only with the search switch; the lamp's tools
-    /// and a look's picture as an image part.
+    /// The person's own OpenRouter model: its providers tried fastest first,
+    /// thinking at the effort given, no web plugin; the lamp's tools and a
+    /// look's picture as an image part.
     #[test]
-    fn openrouter_is_asked_for_the_fastest_provider_and_searches_only_when_switched() {
+    fn openrouter_is_asked_for_the_fastest_provider_and_never_searches() {
         let tools: Vec<pai_gemini::Tool> = serde_json::from_value(json!([
             {"name": "light_on", "description": "Light on."}
         ]))
         .unwrap();
         let declare: Declare = Arc::new(move || tools.clone());
-        let plain = Chat::openrouter(
+        let plain = Chat::openrouter_at(
+            crate::second_config::OPENROUTER_BASE_URL,
             "deepseek/deepseek-v4.1-flash-1017",
             "none",
             "or-key",
-            declare.clone(),
-            false,
+            declare,
         )
         .unwrap();
         assert_eq!(plain.url, "https://openrouter.ai/api/v1/chat/completions");
@@ -2254,21 +2227,7 @@ data: [DONE]
         assert_eq!(body["tools"][0]["function"]["name"], "light_on");
         assert_eq!(body["messages"][0]["content"][1]["type"], "image_url");
         assert!(body.get("plugins").is_none());
-        let searching = Chat::openrouter(
-            "google/gemini-3.6-flash",
-            "minimal",
-            "or-key",
-            declare,
-            true,
-        )
-        .unwrap();
-        let body = searching.body(&[Message::user("Any news?")]);
-        assert_eq!(
-            body["plugins"],
-            json!([{"id": "web", "engine": "exa", "mode": "instant", "max_results": 3}])
-        );
-        assert_eq!(body["reasoning"], json!({"effort": "minimal"}));
-        assert!(searching.sees());
+        assert!(plain.sees());
     }
 
     /// `PAI_SECOND_CHAT=deepseek`: DeepSeek's own chat, thinking always set,

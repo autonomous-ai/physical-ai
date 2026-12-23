@@ -44,15 +44,6 @@ const EXPRESSION_CLOCK: &str = "second-route-boot";
 enum Live {
     /// `packets` of audio at End, then completion.
     Answer(usize),
-    /// TurnFailed(AwaitingResponse, fault) at End, before any audio.
-    Fail(Fault),
-    /// As `Fail`, then `packets` of audio for the same request: too late.
-    FailThenLate(Fault, usize),
-    /// The link becomes unavailable during the line, at capture frame 50.
-    DropLink,
-    /// As `DropLink` (at `link_drops_at` if set), and the line given to it
-    /// again on its new session is answered with `packets`: a reconnect.
-    Reconnect(usize),
     /// A skill's tool answered with a look (#941) in this session, then
     /// `packets` of audio.
     Look(usize, u64),
@@ -65,9 +56,6 @@ enum Live {
     Unclear,
     /// As `Unclear`, said of a cut-in over the lamp's answer (#828).
     UnclearCutIn,
-    /// A skill's tool answered with a look, then as `FailThenLate`: the
-    /// second route takes the turn.
-    LookFail(Fault, usize),
     /// `packets` of a holding phrase ("One moment."), then `HoldingAnswer`
     /// for session 1 before completion (`PAI_HOLDING_ANSWER`).
     Holding(usize),
@@ -160,7 +148,6 @@ enum When {
 #[derive(Clone)]
 struct Script {
     recording: Option<Arc<[i16]>>,
-    second: bool,
     /// `PAI_VOICE_ROUTE=second`: the second route alone, in `rig.provider`,
     /// with no Gemini worker (`second` is then not read).
     only: bool,
@@ -233,27 +220,11 @@ struct Script {
     first_look_holds: usize,
     /// Privacy reports muted once this many turns are settled.
     turns: usize,
-    /// The Live link is Ready again, with a new session, once this many
-    /// turns are settled.
-    live_back_after: Option<usize>,
-    /// Gemini's link is not Ready at startup: it is Ready at this capture
-    /// frame (10 ms each), or never.
-    live_late: Option<Option<u64>>,
+    /// The worker's link is never Ready.
+    link_never_ready: bool,
     /// The second route's worker exits as this many of its inputs arrive
     /// (1: on its Start) (#960).
     second_dies: Option<usize>,
-    /// The standby's worker exits at this capture frame (#960).
-    standby_dies_at: Option<u64>,
-    /// Privacy reports muted a second after the second route's worker
-    /// exited, instead of after `turns`.
-    mute_after_second_dies: bool,
-    /// The Live link is Ready again, with a new session, at this capture
-    /// frame, whatever turn is in hand.
-    live_back_at_frame: Option<u64>,
-    /// The Live worker exits at this capture frame, with no report.
-    live_dies_at: Option<u64>,
-    /// The capture frame a `DropLink` or `Reconnect` link drops at (50).
-    link_drops_at: Option<u64>,
     turn_taking: TurnTaking,
     /// How a written turn is answered.
     written: Written,
@@ -359,7 +330,6 @@ impl Script {
     fn question(live: Live) -> Self {
         Self {
             recording: None,
-            second: true,
             only: false,
             live: vec![live],
             second_packets: 12,
@@ -384,14 +354,8 @@ impl Script {
             first_look_waits: false,
             first_look_holds: 0,
             turns: 1,
-            live_back_after: None,
-            live_late: None,
+            link_never_ready: false,
             second_dies: None,
-            standby_dies_at: None,
-            mute_after_second_dies: false,
-            live_back_at_frame: None,
-            live_dies_at: None,
-            link_drops_at: None,
             turn_taking: TurnTaking::V1Baseline,
             written: Written::Ignore,
             mute_at_frame: None,
@@ -585,13 +549,6 @@ fn request_of(input: &ProviderInput) -> u64 {
     }
 }
 
-fn audio_count(inputs: &[ProviderInput], request: u64) -> usize {
-    inputs
-        .iter()
-        .filter(|input| matches!(input, ProviderInput::Audio { request: r, .. } if *r == request))
-        .count()
-}
-
 struct Peer {
     role: &'static str,
     channels: WorkerChannels,
@@ -658,11 +615,6 @@ struct Peers {
     ended: BTreeSet<u64>,
     settled: usize,
     audio_sequence: u64,
-    link_dropped: bool,
-    link_back: bool,
-    live_ready_sent: bool,
-    /// The capture frame at which the second route's worker exited.
-    second_died_at: Option<u64>,
     /// The session of the second route's last Start.
     second_session: u64,
     /// The second route has asked its look (`Script::second_looks`).
@@ -891,8 +843,6 @@ impl Peers {
             self.script.hand_stop = None;
             hand.send(hand_stop_state(monotonic_us()));
         }
-        // A voice still serving a second after its second route died can
-        // be muted then, which ends the run cleanly.
         if self
             .script
             .mute_at_frame
@@ -900,69 +850,8 @@ impl Peers {
         {
             self.muted.store(true, Ordering::SeqCst);
         }
-        if self.script.mute_at_frame.is_none() && self.settled >= self.script.turns
-            || (self.script.mute_after_second_dies
-                && self
-                    .second_died_at
-                    .is_some_and(|frame| self.frames >= frame + 100))
-        {
+        if self.script.mute_at_frame.is_none() && self.settled >= self.script.turns {
             self.muted.store(true, Ordering::SeqCst);
-        }
-        let live_back_due = self
-            .script
-            .live_back_after
-            .is_some_and(|after| self.settled >= after)
-            || self
-                .script
-                .live_back_at_frame
-                .is_some_and(|frame| self.frames >= frame);
-        if live_back_due
-            && self.link_dropped
-            && !self.link_back
-            && let Some(index) = self.index("provider")
-        {
-            self.link_back = true;
-            let _ = self.peers[index]
-                .channels
-                .control
-                .send(WorkerEvent::ProviderLink {
-                    link: ready_link(3, 2),
-                });
-        }
-        if let Some(Some(frame)) = self.script.live_late
-            && self.frames >= frame
-            && !self.live_ready_sent
-            && let Some(index) = self.index("provider")
-        {
-            self.live_ready_sent = true;
-            let _ = self.peers[index]
-                .channels
-                .control
-                .send(WorkerEvent::ProviderLink {
-                    link: ready_link(1, 1),
-                });
-        }
-        if self
-            .script
-            .live_dies_at
-            .is_some_and(|frame| self.frames >= frame)
-            && let Some(index) = self.index("provider")
-            && !self.peers[index].stopped
-        {
-            let peer = &mut self.peers[index];
-            peer.stopped = true;
-            peer.input.take();
-        }
-        if self
-            .script
-            .standby_dies_at
-            .is_some_and(|frame| self.frames >= frame)
-            && let Some(index) = self.index("second")
-            && !self.peers[index].stopped
-        {
-            let peer = &mut self.peers[index];
-            peer.stopped = true;
-            peer.input.take();
         }
         for index in 0..self.peers.len() {
             self.tick_peer(index, deadline)?;
@@ -1079,29 +968,6 @@ impl Peers {
         while crate::scenario_clock::instant() >= self.next_capture {
             self.frames += 1;
             let frame = self.frames;
-            if frame == self.script.link_drops_at.unwrap_or(50)
-                && !self.link_dropped
-                && matches!(
-                    self.script.live.first(),
-                    Some(Live::DropLink | Live::Reconnect(_))
-                )
-                && let Some(live) = self.index("provider")
-            {
-                self.link_dropped = true;
-                let link = ProviderLink {
-                    revision: 2,
-                    session: 1,
-                    observed_at_us: monotonic_us(),
-                    source_clock: None,
-                    state: ProviderLinkState::Unavailable {
-                        reason: Fault::Transport,
-                    },
-                };
-                let _ = self.peers[live]
-                    .channels
-                    .control
-                    .send(WorkerEvent::ProviderLink { link });
-            }
             let at = monotonic_us();
             let speech = self.speech(frame);
             let peer = &mut self.peers[index];
@@ -1233,7 +1099,6 @@ impl Peers {
                     .is_some_and(|after| self.seen.lock().unwrap().second.len() + 1 >= after)
             {
                 // Its process exits; it reads and says nothing more.
-                self.second_died_at.get_or_insert(self.frames);
                 let peer = &mut self.peers[index];
                 peer.stopped = true;
                 peer.input.take();
@@ -1732,24 +1597,8 @@ impl Peers {
                     let answer = position
                         .and_then(|p| self.script.live.get(p).copied())
                         .unwrap_or(Live::Answer(12));
-                    let fail = |reason| ProviderOutput::TurnFailed {
-                        request,
-                        stage: FailedStage::AwaitingResponse,
-                        reason,
-                    };
                     match answer {
                         Live::Answer(packets) => {
-                            self.audio(index, request, packets, LIVE);
-                            self.finish(index, request);
-                        }
-                        Live::Fail(reason) => self.peers[index].queued.push_back(fail(reason)),
-                        Live::FailThenLate(reason, packets) => {
-                            self.peers[index].queued.push_back(fail(reason));
-                            self.audio(index, request, packets, LIVE);
-                            self.finish(index, request);
-                        }
-                        Live::DropLink => {}
-                        Live::Reconnect(packets) => {
                             self.audio(index, request, packets, LIVE);
                             self.finish(index, request);
                         }
@@ -1791,7 +1640,7 @@ impl Peers {
                         | Live::CarriedAnswer(..)
                         | Live::PlayedThenPutBack(..)
                         | Live::LookPhrase { .. } => self.finish(index, request),
-                        Live::LookSilent | Live::LookUnclear | Live::LookFail(..) => {
+                        Live::LookSilent | Live::LookUnclear => {
                             let queued = &mut self.peers[index].queued;
                             queued.push_back(ProviderOutput::LookAsked {
                                 request,
@@ -1815,11 +1664,6 @@ impl Peers {
                                         why: "fixture".into(),
                                         cut_in: false,
                                     });
-                                    self.finish(index, request);
-                                }
-                                Live::LookFail(reason, packets) => {
-                                    queued.push_back(fail(reason));
-                                    self.audio(index, request, packets, LIVE);
                                     self.finish(index, request);
                                 }
                                 _ => unreachable!(),
@@ -2027,23 +1871,20 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         });
         worker
     };
-    // The workers are the ones the service's routes start (`spawn_rig`).
-    let routes = if script.only {
-        second::Routes::SecondOnly(PathBuf::from("/etc/second.json"))
-    } else {
-        second::Routes::Live {
-            standby: script.second.then(|| PathBuf::from("/etc/second.json")),
-        }
-    };
-    let workers = routes
-        .workers(
-            vec!["/etc/provider.json".to_owned()],
+    // The second route's worker is the one the service starts (`spawn_rig`).
+    let role = if script.only {
+        second::workers(
+            &["/etc/provider.json".to_owned()],
+            Path::new("/etc/second.json"),
             second::RouteFlags::default(),
         )
-        .unwrap();
+        .unwrap()
+        .role
+    } else {
+        "provider"
+    };
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         call_wait_blocks: None,
         cut_keeps_name: false,
         asker_first: crate::asker_first::Mode::Off,
@@ -2059,7 +1900,7 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         faint_level: script.faint_level,
         speaker: spawn("speaker"),
         capture: spawn("capture"),
-        provider: spawn(workers.role),
+        provider: spawn(role),
         privacy: spawn("privacy"),
         privacy_controls: false,
         capture_held: false,
@@ -2075,10 +1916,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         fixture_at_ms: None,
         endpoint: None,
     };
-    if workers.standby.is_some() {
-        let worker = spawn("second");
-        rig.second = Some(second::Route::standing_by(worker, ready_link(1, 1)));
-    }
     // What the voice says for Expression, on a bus of the run's own, kept by
     // a thread as it comes so that no subscriber's queue fills.
     let expression = script.expression.then(|| {
@@ -2184,7 +2021,7 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
             &mut startup,
         )
     });
-    if talk.is_none() && script.live_late.is_none() {
+    if talk.is_none() && !script.link_never_ready {
         startup
             .cloud
             .observe(ready_link(1, 1), monotonic_us())
@@ -2226,10 +2063,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         ended: BTreeSet::new(),
         settled: 0,
         audio_sequence: 0,
-        link_dropped: false,
-        link_back: false,
-        live_ready_sent: false,
-        second_died_at: None,
         second_session: 0,
         second_looked: false,
         second_made: false,
@@ -2301,17 +2134,7 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
     for ring in rig.ring.iter_mut() {
         exits.push(("ring", matches!(ring.try_exit(), Ok(Some(_)))));
     }
-    // After a switch either route's worker may be `rig.provider`.
-    let mut routes = vec![&mut rig.provider];
-    routes.extend(rig.second.as_mut().map(second::Route::worker_mut));
-    for worker in routes {
-        let role = if worker.role == "second" {
-            "second"
-        } else {
-            "provider"
-        };
-        exits.push((role, matches!(worker.try_exit(), Ok(Some(_)))));
-    }
+    exits.push((role, matches!(rig.provider.try_exit(), Ok(Some(_)))));
     drop(clock_scope);
     let expression = expression.map_or_else(Vec::new, |(root, done, keeper)| {
         done.store(true, Ordering::Release);
@@ -2337,7 +2160,7 @@ fn shape(run: &Run) -> BTreeSet<(String, Vec<String>)> {
     // (`the_answers_first_audio_is_recorded_after_a_wait_cue_never_at_it`).
     run.trace
         .iter()
-        .filter(|e| e["kind"] != "voice_route_switched" && e["kind"] != "answer_first_audio")
+        .filter(|e| e["kind"] != "answer_first_audio")
         .map(|e| {
             let mut keys: Vec<String> = e.as_object().unwrap().keys().cloned().collect();
             keys.sort();
@@ -2376,17 +2199,14 @@ fn a_tool_s_look_asks_the_eyes_once_its_first_audio_plays_and_a_plain_call_asks_
         std::env::temp_dir().join(format!("lamp-voice-loop-look-{}.jpg", std::process::id()));
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still));
     let looked = run(Script {
-        second: false,
         ..Script::question(Live::Look(12, 1))
     });
     let plain = run(Script {
-        second: false,
         ..Script::question(Live::Answer(12))
     });
     // The first builder's 22:32 P2: a call from a session that is no
     // longer the one ready is dropped, and says so.
     let elsewhere = run(Script {
-        second: false,
         ..Script::question(Live::Look(12, 99))
     });
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
@@ -2434,11 +2254,10 @@ fn a_tool_s_look_asks_the_eyes_once_its_first_audio_plays_and_a_plain_call_asks_
     assert_eq!(asks(&elsewhere), 0);
 }
 
-/// The reviewer's 23:47 P3 on #1172: a tool's look whose turn says nothing,
-/// is unclear, or is taken by the second route asks the eyes for nothing,
-/// and says why.
+/// The reviewer's 23:47 P3 on #1172: a tool's look whose turn says nothing
+/// or is unclear asks the eyes for nothing, and says why.
 #[test]
-fn a_tool_s_look_on_an_unsaid_unclear_or_handed_over_turn_asks_the_eyes_nothing() {
+fn a_tool_s_look_on_an_unsaid_or_unclear_turn_asks_the_eyes_nothing() {
     let _one = super::pilot_faults::one_session();
     let still = std::env::temp_dir().join(format!(
         "lamp-voice-loop-look-dropped-{}.jpg",
@@ -2446,25 +2265,15 @@ fn a_tool_s_look_on_an_unsaid_unclear_or_handed_over_turn_asks_the_eyes_nothing(
     ));
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still));
     let cases = [
-        (Live::LookSilent, false, "its answer said nothing"),
-        (Live::LookUnclear, false, "its turn is asked again"),
-        (
-            Live::LookFail(Fault::RateLimited, 6),
-            true,
-            "the session that made the call has gone",
-        ),
+        (Live::LookSilent, "its answer said nothing"),
+        (Live::LookUnclear, "its turn is asked again"),
     ];
     let runs: Vec<_> = cases
         .iter()
-        .map(|(live, second, _)| {
-            run(Script {
-                second: *second,
-                ..Script::question(*live)
-            })
-        })
+        .map(|(live, _)| run(Script::question(*live)))
         .collect();
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    for ((live, _, why), run) in cases.iter().zip(&runs) {
+    for ((live, why), run) in cases.iter().zip(&runs) {
         let kinds = |kind: &str| run.trace.iter().filter(|e| e["kind"] == kind).count();
         assert_eq!(kinds("look_asked"), 1, "{live:?}");
         assert_eq!(kinds("look_full_asked"), 0, "{live:?}");
@@ -2476,45 +2285,6 @@ fn a_tool_s_look_on_an_unsaid_unclear_or_handed_over_turn_asks_the_eyes_nothing(
             .collect();
         assert_eq!(dropped, [*why], "{live:?}");
     }
-}
-
-/// The reviewer's 01:57 P3 on #1172: once a tool's look is dropped because
-/// the second route took its turn, the second route's own "Let me take a
-/// look." on that turn asks for its own look.
-#[test]
-fn the_second_route_s_own_phrase_asks_its_look_after_the_tool_s_is_dropped() {
-    let _one = super::pilot_faults::one_session();
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-second-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still));
-    let run = run(Script {
-        second_says: Some("Let me take a look."),
-        ..Script::question(Live::LookFail(Fault::RateLimited, 6))
-    });
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let asked: Vec<_> = run
-        .trace
-        .iter()
-        .filter(|e| e["kind"] == "look_asked")
-        .map(|e| (e["turn"].as_u64(), e["by"].as_str()))
-        .collect();
-    assert_eq!(asked, [(Some(1), Some("tool")), (Some(1), None)]);
-    let dropped: Vec<_> = run
-        .trace
-        .iter()
-        .filter(|e| e["kind"] == "look_dropped")
-        .map(|e| e["by"].as_str().unwrap())
-        .collect();
-    assert_eq!(dropped, ["tool"]);
-    assert_eq!(
-        run.trace
-            .iter()
-            .filter(|e| e["kind"] == "look_full_asked")
-            .count(),
-        1
-    );
 }
 
 /// The look phrase's run through the loop (`PAI_LOOK_SAYS_AT_ONCE`): alone,
@@ -2531,7 +2301,6 @@ fn look_phrase(told: bool, then: PhraseThen) -> Run {
     TEST_EYES_ANSWER.set(true);
     let run = run(Script {
         only: true,
-        second: false,
         written: Written::Said(6),
         mute_at_frame: Some(2_600),
         limit: Duration::from_secs(60),
@@ -2629,7 +2398,6 @@ fn a_look_said_at_once_in_another_language_is_parked_and_goes_on() {
         TEST_LOOK_OUTLASTS.set(true);
         let run = run(Script {
             only: true,
-            second: false,
             speak_again: Some(When::Accepted(8)),
             live: vec![
                 Live::LookPhrase {
@@ -2677,9 +2445,8 @@ fn a_look_said_at_once_in_another_language_is_parked_and_goes_on() {
 /// A skill's look step on the second route (`PAI_SECOND_SKILL_LOOK`,
 /// #941): the look its worker asks for its own session is taken once the
 /// answer's first audio plays, never before it, and its still goes to that
-/// session as the `lamp_looks` written turn with the picture. Standing by
-/// with Gemini's link gone, and as the only route. Its answer plain, no
-/// look is asked.
+/// session as the `lamp_looks` written turn with the picture. Its answer plain, no look is
+/// asked.
 #[test]
 fn a_skills_look_on_the_second_route_takes_the_still_for_its_own_session() {
     let _one = super::pilot_faults::one_session();
@@ -2689,76 +2456,65 @@ fn a_skills_look_on_the_second_route_takes_the_still_for_its_own_session() {
     ));
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
     TEST_EYES_ANSWER.set(true);
-    let script = |only: bool, looks: bool| Script {
-        only,
-        second: !only,
+    let script = |looks: bool| Script {
+        only: true,
         second_looks: looks,
         // The look's turn has time to go before the run ends.
         mute_at_frame: Some(500),
         written: Written::Said(6),
-        ..Script::question(if only {
-            Live::Answer(12)
-        } else {
-            Live::DropLink
-        })
+        ..Script::question(Live::Answer(12))
     };
-    let standing_by = run(script(false, true));
-    let alone = run(script(true, true));
-    let plain = run(script(false, false));
+    let alone = run(script(true));
+    let plain = run(script(false));
     TEST_EYES_ANSWER.set(false);
     TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
     let _ = std::fs::remove_file(&still);
-    for (case, run) in [("standing by", &standing_by), ("alone", &alone)] {
-        let at = |kind: &str| {
-            run.trace
-                .iter()
-                .position(|e| e["kind"] == kind)
-                .unwrap_or_else(|| panic!("{case}: no {kind}: {}", run.summary()))
-        };
-        assert!(
-            run.trace
-                .iter()
-                .any(|e| e["kind"] == "look_asked" && e["by"] == "tool" && e["turn"] == 1),
-            "{case}"
-        );
-        let dropped: Vec<_> = run.events("look_dropped");
-        assert!(dropped.is_empty(), "{case}: {dropped:?}");
-        // Asked of the eyes once the answer is heard, not before.
-        assert!(at("speaker_first_write") < at("look_full_asked"), "{case}");
-        let still: Vec<_> = run.events("look_full_still");
-        assert_eq!(still.len(), 1, "{case}");
-        assert_eq!(still[0]["still"], true, "{case}");
-        // The look's written turn, on the second route's own session.
-        let session = run.seen.second.iter().find_map(|input| match input {
-            ProviderInput::Start { session, .. } => Some(*session),
-            _ => None,
-        });
-        let looks: Vec<_> = run
-            .seen
-            .second
+    let at = |kind: &str| {
+        alone
+            .trace
             .iter()
-            .filter_map(|input| match input {
-                ProviderInput::Written {
-                    session,
-                    text,
-                    look,
-                    ..
-                } => Some((Some(*session), text.as_str(), *look)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            looks,
-            [(session, crate::speak_up::LOOK_FULL_NOTE, true)],
-            "{case}"
-        );
-        assert!(
-            run.trace
-                .iter()
-                .any(|e| e["kind"] == "input_admitted" && e["admission_basis"] == "lamp_looks"),
-            "{case}"
-        );
-    }
+            .position(|e| e["kind"] == kind)
+            .unwrap_or_else(|| panic!("no {kind}: {}", alone.summary()))
+    };
+    assert!(
+        alone
+            .trace
+            .iter()
+            .any(|e| e["kind"] == "look_asked" && e["by"] == "tool" && e["turn"] == 1)
+    );
+    let dropped: Vec<_> = alone.events("look_dropped");
+    assert!(dropped.is_empty(), "{dropped:?}");
+    // Asked of the eyes once the answer is heard, not before.
+    assert!(at("speaker_first_write") < at("look_full_asked"));
+    let still: Vec<_> = alone.events("look_full_still");
+    assert_eq!(still.len(), 1);
+    assert_eq!(still[0]["still"], true);
+    // The look's written turn, on the second route's own session.
+    let session = alone.seen.second.iter().find_map(|input| match input {
+        ProviderInput::Start { session, .. } => Some(*session),
+        _ => None,
+    });
+    let looks: Vec<_> = alone
+        .seen
+        .second
+        .iter()
+        .filter_map(|input| match input {
+            ProviderInput::Written {
+                session,
+                text,
+                look,
+                ..
+            } => Some((Some(*session), text.as_str(), *look)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(looks, [(session, crate::speak_up::LOOK_FULL_NOTE, true)]);
+    assert!(
+        alone
+            .trace
+            .iter()
+            .any(|e| e["kind"] == "input_admitted" && e["admission_basis"] == "lamp_looks")
+    );
     assert!(plain.events("look_asked").is_empty());
     assert!(plain.events("look_full_asked").is_empty());
     assert!(
@@ -2784,7 +2540,6 @@ fn a_skills_look_on_the_second_route_is_dropped_when_the_person_speaks() {
     TEST_EYES_ANSWER.set(true);
     let run = run(Script {
         only: true,
-        second: false,
         second_looks: true,
         second_packets: 60,
         speak_again: Some(When::Accepted(8)),
@@ -2853,7 +2608,6 @@ fn a_searchs_ninth_chained_look_is_dropped() {
     TEST_EYES_ANSWER.set(true);
     let run = run(Script {
         only: true,
-        second: false,
         second_looks: true,
         look_answers: &[LookAnswer::Next; 8],
         turn_taking: TurnTaking::VadOnly,
@@ -2900,7 +2654,6 @@ fn a_look_asked_in_a_turn_that_is_no_searchs_is_still_dropped() {
     TEST_EYES_ANSWER.set(true);
     let run = run(Script {
         only: true,
-        second: false,
         second_looks: true,
         own_look: true,
         look_answers: &[LookAnswer::Next],
@@ -2947,7 +2700,6 @@ fn a_look_called_after_a_linked_service_read_is_taken() {
     TEST_EYES_ANSWER.set(true);
     let run = run(Script {
         only: true,
-        second: false,
         second_looks: true,
         own_look: true,
         second_service: true,
@@ -3009,7 +2761,6 @@ fn pushed_search_answering(
     TEST_EYES_ANSWER.set(true);
     let run = run(Script {
         only: true,
-        second: false,
         second_looks: true,
         look_answers,
         push,
@@ -3087,7 +2838,6 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
         });
         let run = run(Script {
             only: true,
-            second: false,
             pause: when,
             mute_at_frame: Some(1_100),
             written: Written::Said(6),
@@ -3223,162 +2973,24 @@ fn a_push_once_the_looks_picture_went_cuts_its_answer() {
     assert!(look_turns(&unpushed).len() >= 2, "{}", unpushed.summary());
 }
 
+/// Spoken over while the second route answers, the answer stops, and the
+/// speaker takes the authorities it takes with a plain voice worker.
 #[test]
-fn without_a_second_route_the_packets_and_records_are_as_before() {
+fn spoken_over_the_answer_stops_on_the_second_route_as_on_a_plain_worker() {
     let _one = super::pilot_faults::one_session();
-    let plain = run(Script {
-        second: false,
-        ..Script::question(Live::Answer(12))
-    });
-    plain.assert_clean();
-    assert!(plain.events("voice_route_switched").is_empty());
-    assert!(
-        plain
-            .trace
-            .iter()
-            .all(|e| e.get("standby").is_none() && e.get("route").is_none())
-    );
-    let standing_by = run(Script::question(Live::Answer(12)));
-    standing_by.assert_clean();
-    assert!(standing_by.events("voice_route_switched").is_empty());
-    assert!(standing_by.seen.second.is_empty());
-    assert_eq!(timeless(&plain.seen.live), timeless(&standing_by.seen.live));
-    assert_eq!(shape(&plain), shape(&standing_by));
-    assert_eq!(plain.played(1), standing_by.played(1));
-    assert!(plain.played(1).iter().all(|&v| v == LIVE));
-}
-
-/// (b) A spent quota before any audio: the second route is given the whole
-/// line and answers it, and the rest of the lamp sees the turn it would
-/// have seen had Gemini answered: the same authority at the speaker, the
-/// same ring phases, the same record of the finished turn.
-#[test]
-fn a_spent_quota_moves_the_line_to_the_second_route_and_nothing_else_changes() {
-    let _one = super::pilot_faults::one_session();
-    let live = run(Script::question(Live::Answer(12)));
-    live.assert_clean();
-    let switched = run(Script::question(Live::Fail(Fault::QuotaExceeded)));
-    switched.assert_clean();
-    let blocks = whole_line(&switched.seen.live, 1);
-    assert_eq!(whole_line(&switched.seen.second, 1), blocks);
-    // Over, and back to Gemini at rest if the run lasts long enough: its
-    // link never went. On the ARM64 runner the run once ended before the
-    // idle tick that goes back; going back has its own test below.
-    let switch = switched.events("voice_route_switched");
-    assert!(matches!(switch.len(), 1 | 2), "{switch:?}");
-    assert_eq!(switch[0]["why"], "live_turn_failed");
-    if let Some(back) = switch.get(1) {
-        assert_eq!(back["why"], "live_link_ready");
-    }
-    assert_eq!(switch[0]["reason"], json!(Fault::QuotaExceeded));
-    assert_eq!(switch[0]["replayed_commands"], blocks + 2);
-    assert_eq!(switched.played(1), vec![SECOND; 48]);
-    assert!(switched.events("provider_turn_failed").is_empty());
-    for run in [&live, &switched] {
-        assert_eq!(run.finished(1)["outcome"], "audio_written_unscored");
-    }
-    let keys = |run: &Run| {
-        let mut keys: Vec<_> = run
-            .finished(1)
-            .as_object()
-            .unwrap()
-            .keys()
-            .cloned()
-            .collect();
-        keys.sort();
-        keys
-    };
-    assert_eq!(keys(&live), keys(&switched));
-    assert_eq!(dedup(&live.seen.installs), dedup(&switched.seen.installs));
-    assert_eq!(dedup(&live.seen.phases), dedup(&switched.seen.phases));
-    assert!(dedup(&switched.seen.phases).contains(&RingPhase::Speaking));
-}
-
-/// (c) The link drops while the person is still speaking: the line is not
-/// abandoned but replayed to the second route, which hears all of it.
-#[test]
-fn a_link_dropped_mid_line_loses_nothing_of_the_question() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script::question(Live::DropLink));
-    run.assert_clean();
-    let sent_live = audio_count(&run.seen.live, 1);
-    assert!(sent_live > 0, "the drop came before any audio");
-    assert!(
-        !run.seen
-            .live
-            .iter()
-            .any(|i| matches!(i, ProviderInput::End { .. }))
-    );
-    let heard = whole_line(&run.seen.second, 1);
-    assert!(heard > sent_live, "{heard} <= {sent_live}");
-    assert!(run.events("provider_input_abandoned").is_empty());
-    assert_eq!(
-        run.events("voice_route_switched")[0]["why"],
-        "live_link_changed"
-    );
-    assert_eq!(run.finished(1)["outcome"], "audio_written_unscored");
-    assert_eq!(run.played(1), vec![SECOND; 48]);
-}
-
-/// (d) Gemini's answer that comes after its failure is never heard.
-#[test]
-fn gemini_audio_after_its_failure_is_dropped() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script::question(Live::FailThenLate(Fault::RateLimited, 6)));
-    run.assert_clean();
-    assert_eq!(run.played(1), vec![SECOND; 48]);
-    assert!(run.seen.chunks.iter().all(|c| c.value != LIVE));
-}
-
-/// (e) Once Gemini's link is Ready again, the next turn at rest is its.
-#[test]
-fn the_next_turn_goes_back_to_gemini_once_it_is_ready() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        speak_again: Some(When::Settled(1)),
-        turns: 2,
-        live_back_after: Some(1),
-        ..Script::question(Live::DropLink)
-    });
-    run.assert_clean();
-    let whys: Vec<_> = run
-        .events("voice_route_switched")
-        .iter()
-        .map(|e| e["why"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(whys, ["live_link_changed", "live_link_ready"]);
-    assert_eq!(run.played(1), vec![SECOND; 48]);
-    let second_turn = run.seen.live.iter().rev().find_map(|i| match i {
-        ProviderInput::Start {
-            request, session, ..
-        } => Some((*request, *session)),
-        _ => None,
-    });
-    let (turn, session) = second_turn.unwrap();
-    assert!(turn > 1);
-    assert_eq!(session, 2);
-    whole_line(&run.seen.live, turn);
-    assert!(!run.seen.second.iter().any(|i| request_of(i) == turn));
-    assert_eq!(run.played(turn), vec![LIVE; 48]);
-}
-
-/// (g) Spoken over while the second route answers, the answer stops as
-/// one of Gemini's does.
-#[test]
-fn spoken_over_the_second_routes_answer_stops_as_gemini_does() {
-    let _one = super::pilot_faults::one_session();
-    let script = |live| Script {
+    let script = |only| Script {
+        only,
         second_packets: 60,
         speak_again: Some(When::Accepted(8)),
         turns: 2,
         turn_taking: TurnTaking::VadOnly,
-        ..Script::question(live)
+        ..Script::question(Live::Answer(60))
     };
-    let live = run(script(Live::Answer(60)));
-    live.assert_clean();
-    let switched = run(script(Live::Fail(Fault::ServerRejected)));
-    switched.assert_clean();
-    for run in [&live, &switched] {
+    let plain = run(script(false));
+    plain.assert_clean();
+    let second = run(script(true));
+    second.assert_clean();
+    for run in [&plain, &second] {
         assert_eq!(run.finished(1)["outcome"], "user_interrupted");
         assert!(run.played(1).len() < 240, "{}", run.played(1).len());
         // The speaker took an authority without turn 1 once it was over.
@@ -3386,188 +2998,8 @@ fn spoken_over_the_second_routes_answer_stops_as_gemini_does() {
         let owned = installs.iter().position(|i| i.0 == Some(1)).unwrap();
         assert!(installs[owned..].iter().any(|i| i.0 != Some(1)));
     }
-    assert!(switched.played(1).iter().all(|&v| v == SECOND));
-    assert_eq!(dedup(&live.seen.installs), dedup(&switched.seen.installs));
-}
-
-/// (h) Gemini is Ready 1 s after the voice starts and the question began
-/// before that: it is held, then Gemini's, and the second route hears none
-/// of it (lampOS#779).
-#[test]
-fn a_question_before_geminis_first_ready_waits_for_it() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        live_late: Some(Some(100)),
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    assert!(run.events("voice_route_switched").is_empty());
-    let held = run.events("voice_route_held");
-    assert_eq!(held.len(), 1, "{held:?}");
-    assert_eq!(held[0]["to"], "live");
-    assert!(held[0]["held_ms"].as_u64().unwrap() < 3_000);
-    assert!(run.seen.second.is_empty());
-    whole_line(&run.seen.live, 1);
-    assert_eq!(run.played(1), vec![LIVE; 48]);
-}
-
-/// (i) Gemini is never Ready: after the hold the second route is given the
-/// whole line and answers it.
-#[test]
-fn a_question_goes_to_the_second_route_once_the_startup_hold_is_over() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        live_late: Some(None),
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    let held = run.events("voice_route_held");
-    assert_eq!(held.len(), 1, "{held:?}");
-    assert_eq!(held[0]["to"], "second");
-    assert!(
-        held[0]["held_ms"].as_u64().unwrap() >= crate::coordinator::second::STARTUP_HOLD_US / 1_000
-    );
-    let switch = run.events("voice_route_switched");
-    assert_eq!(switch.len(), 1, "{switch:?}");
-    assert_eq!(switch[0]["why"], "live_link_not_ready");
-    assert_eq!(switch[0]["turn"], 1);
-    let blocks = whole_line(&run.seen.second, 1);
-    assert_eq!(switch[0]["replayed_commands"], blocks + 2);
-    assert!(run.seen.live.is_empty());
-    assert_eq!(run.played(1), vec![SECOND; 48]);
-}
-
-/// lampOS#892: Gemini's worker is told to wait for room in its input queue
-/// only when a second route is configured, right after `--keep-link`.
-#[test]
-fn the_live_worker_waits_for_room_only_with_a_second_route() {
-    let options = DirectedOptions::parse(&[]).unwrap();
-    let config = std::path::Path::new("/private/provider.json");
-    let without = provider_arguments(
-        ProviderSource::Gemini(config),
-        &options,
-        Lifetime::Serve,
-        None,
-        false,
-    )
-    .unwrap();
-    assert!(
-        !without
-            .iter()
-            .any(|flag| flag == crate::provider_worker::WAIT_FOR_ROOM_FLAG)
-    );
-    let with = provider_arguments(
-        ProviderSource::Gemini(config),
-        &options,
-        Lifetime::Serve,
-        None,
-        true,
-    )
-    .unwrap();
-    let keep = with
-        .iter()
-        .position(|flag| flag == crate::provider_worker::KEEP_LINK_FLAG)
-        .unwrap();
-    assert_eq!(with[keep + 1], crate::provider_worker::WAIT_FOR_ROOM_FLAG);
-    let mut stripped = with.clone();
-    stripped.remove(keep + 1);
-    assert_eq!(stripped, without);
-}
-
-/// (j) #960: the second route's worker exits while it holds the turn. The
-/// route is dropped and that turn ends, and the voice goes on: the next
-/// turn is Gemini's, and the run ends by its scripted mute, not by the
-/// worker's exit.
-#[test]
-fn a_second_worker_that_exits_is_dropped_and_the_voice_goes_on() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        second_dies: Some(1),
-        speak_again: Some(When::Settled(1)),
-        turns: 2,
-        ..Script::question(Live::Fail(Fault::QuotaExceeded))
-    });
-    run.assert_clean();
-    assert_eq!(
-        run.events("voice_route_switched")[0]["why"],
-        "live_turn_failed"
-    );
-    let dropped = run.events("voice_route_dropped");
-    assert_eq!(dropped.len(), 1, "{}", run.summary());
-    assert_eq!(dropped[0]["active"], true);
-    assert_eq!(run.finished(1)["outcome"], "second_route_failed");
-    assert!(run.played(1).is_empty());
-    let turn = run
-        .seen
-        .live
-        .iter()
-        .rev()
-        .find_map(|i| match i {
-            ProviderInput::Start { request, .. } => Some(*request),
-            _ => None,
-        })
-        .unwrap();
-    assert!(turn > 1);
-    whole_line(&run.seen.live, turn);
-    assert_eq!(run.played(turn), vec![LIVE; 48]);
-}
-
-/// (k) #960: the standby's worker exits while Gemini is well: it is
-/// dropped, and Gemini's answer is untouched.
-#[test]
-fn a_standby_that_exits_is_dropped_and_gemini_answers() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        standby_dies_at: Some(5),
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    let dropped = run.events("voice_route_dropped");
-    assert_eq!(dropped.len(), 1, "{}", run.summary());
-    assert_eq!(dropped[0]["active"], false);
-    assert!(run.events("voice_route_switched").is_empty());
-    whole_line(&run.seen.live, 1);
-    assert_eq!(run.played(1), vec![LIVE; 48]);
-}
-
-/// (l) #960, the reviewer's P2: the active second worker exits mid-line
-/// while the question is still being said, with input queued for it that
-/// it never took. That input goes with the turn, and the voice goes on.
-#[test]
-fn a_second_worker_that_exits_mid_line_leaves_no_queued_input_behind() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        second_dies: Some(40),
-        mute_after_second_dies: true,
-        ..Script::question(Live::DropLink)
-    });
-    run.assert_clean();
-    let dropped = run.events("voice_route_dropped");
-    assert_eq!(dropped.len(), 1, "{}", run.summary());
-    assert_eq!(dropped[0]["active"], true);
-    assert_eq!(run.finished(1)["outcome"], "second_route_failed");
-    assert!(run.played(1).is_empty());
-}
-
-/// #7418, Heron's P2 on #8432: the second route's worker exits while a
-/// make of its own is thought on. Its makes went with it: the thinking
-/// ends as the route is dropped, not at the bound, nor at the mute.
-#[test]
-fn a_second_worker_that_exits_mid_make_rests_at_once() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        second_makes: true,
-        second_dies: Some(40),
-        mute_after_second_dies: true,
-        ..Script::question(Live::DropLink)
-    });
-    run.assert_clean();
-    assert_eq!(run.events("makes_under_way").len(), 1, "{}", run.summary());
-    let ended = run.events("make_held_ended");
-    assert_eq!(ended.len(), 1, "{}", run.summary());
-    assert_eq!(ended[0]["why"], "second_route_dropped");
-    let at = |kind: &str| run.trace.iter().position(|e| e["kind"] == kind).unwrap();
-    assert!(at("voice_route_dropped") < at("make_held_ended"));
+    assert!(second.played(1).iter().all(|&v| v == SECOND));
+    assert_eq!(dedup(&plain.seen.installs), dedup(&second.seen.installs));
 }
 
 /// #7418, Heron's P2 on #8432, through the loop: a hand Stop with no turn
@@ -3578,7 +3010,6 @@ fn a_hand_stop_ends_a_makes_thinking_with_no_turn() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
         only: true,
-        second: false,
         second_makes: true,
         murmur: Some(When::Settled(1)),
         hand_stop: Some(20),
@@ -3608,7 +3039,6 @@ fn a_capture_gap_keeps_a_makes_thinking_with_no_turn() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
         only: true,
-        second: false,
         second_makes: true,
         capture_stall: Some(When::Settled(1)),
         turn_taking: TurnTaking::VadOnly,
@@ -3625,72 +3055,6 @@ fn a_capture_gap_keeps_a_makes_thinking_with_no_turn() {
     );
 }
 
-/// (m) #960, lamp-4ace 09:03-09:06: on the second route in a busy room the
-/// lamp is never between turns. Gemini's link is Ready again while the
-/// second route still answers, and someone speaks over it: that new turn
-/// is Gemini's, not the second route's.
-#[test]
-fn a_turn_begun_while_the_second_route_answers_goes_to_gemini_once_ready() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        second_packets: 60,
-        speak_again: Some(When::Accepted(8)),
-        turns: 2,
-        live_back_at_frame: Some(85),
-        turn_taking: TurnTaking::VadOnly,
-        ..Script::question(Live::DropLink)
-    });
-    run.assert_clean();
-    let switches = run.events("voice_route_switched");
-    let whys: Vec<_> = switches
-        .iter()
-        .map(|e| e["why"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(
-        whys,
-        ["live_link_changed", "live_link_ready"],
-        "{switches:?}"
-    );
-    let (turn, session) = run
-        .seen
-        .live
-        .iter()
-        .rev()
-        .find_map(|i| match i {
-            ProviderInput::Start {
-                request, session, ..
-            } => Some((*request, *session)),
-            _ => None,
-        })
-        .unwrap();
-    assert!(turn > 1);
-    assert_eq!(session, 2);
-    assert_eq!(switches[1]["turn"], turn);
-    whole_line(&run.seen.live, turn);
-    assert!(!run.seen.second.iter().any(|i| request_of(i) == turn));
-    assert!(run.played(1).iter().all(|&v| v == SECOND));
-    assert_eq!(run.played(turn), vec![LIVE; 48]);
-}
-
-/// (n) The reviewer's P2 on #962: Gemini's worker, waiting while the second
-/// route is active, exits with no report. It is still a mandatory worker:
-/// the voice ends on it (and is restarted), rather than staying on the
-/// second route for good.
-#[test]
-fn geminis_worker_exiting_while_the_second_route_is_active_still_ends_the_voice() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        live_dies_at: Some(60),
-        ..Script::question(Live::DropLink)
-    });
-    let error = run.result.as_ref().unwrap_err().to_string();
-    assert!(
-        error.contains("provider worker exited"),
-        "{}",
-        run.summary()
-    );
-}
-
 /// `PAI_VOICE_ROUTE=second` (the owner, 19 Oct: Gemini Live against the
 /// cheaper second route, an A/B on lamp-4ace): the second route is the only
 /// voice from the first turn. No Gemini worker is started and nothing is
@@ -3702,12 +3066,10 @@ fn geminis_worker_exiting_while_the_second_route_is_active_still_ends_the_voice(
 fn the_second_route_alone_answers_a_spoken_request_and_no_gemini_worker_starts() {
     let _one = super::pilot_faults::one_session();
     let gemini = run(Script {
-        second: false,
         ..Script::question(Live::Answer(12))
     });
     gemini.assert_clean();
     let alone = run(Script {
-        second: false,
         only: true,
         ..Script::question(Live::Answer(12))
     });
@@ -3757,7 +3119,6 @@ fn the_answers_first_audio_is_recorded_after_a_wait_cue_never_at_it() {
             .collect()
     };
     let alone = run(Script {
-        second: false,
         only: true,
         second_cue: 4,
         second_says: Some("Sure."),
@@ -3772,7 +3133,6 @@ fn the_answers_first_audio_is_recorded_after_a_wait_cue_never_at_it() {
     );
     assert_eq!(alone.events("answer_first_audio").len(), 1);
     let gemini = run(Script {
-        second: false,
         ..Script::question(Live::Answer(12))
     });
     gemini.assert_clean();
@@ -3792,7 +3152,6 @@ fn the_answers_first_audio_is_recorded_after_a_wait_cue_never_at_it() {
 fn the_second_route_alone_exiting_ends_the_voice_as_gemini_does() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         second_dies: Some(1),
         ..Script::question(Live::Answer(12))
@@ -3828,7 +3187,6 @@ fn news_is_told_once_at_the_next_quiet_moment_on_the_second_route_as_on_live() {
         TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
         TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
         let run = run(Script {
-            second: false,
             only,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -3915,7 +3273,6 @@ fn news_past_its_wait_is_one_short_line_to_a_busy_room_and_whole_to_a_quiet_one(
         TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
         TEST_ROOM_BUSY.with(|room| room.set(busy));
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -3990,7 +3347,6 @@ fn with_news_8783(key: &str, short: Option<String>, ago: Duration, script: Scrip
     TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
     TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
     let run = run(Script {
-        second: false,
         only: true,
         written: Written::Said(12),
         limit: script.limit.max(Duration::from_secs(40)),
@@ -4283,7 +3639,6 @@ fn a_sign_ins_news_is_told_at_the_first_pause_without_the_switch() {
         );
         TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -4334,7 +3689,6 @@ fn settled_news_at_pause_is_said_once_after_the_answer() {
     TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
     TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
     let run = run(Script {
-        second: false,
         only: true,
         written: Written::Said(12),
         mute_at_frame: Some(800),
@@ -4383,7 +3737,6 @@ fn with_the_switch_on_a_sign_ins_news_goes_ahead_of_a_tasks() {
     TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
     TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
     let run = run(Script {
-        second: false,
         only: true,
         written: Written::Said(12),
         mute_at_frame: Some(800),
@@ -4429,7 +3782,6 @@ fn speech_holds_the_quiet_with_or_without_words_and_a_wordless_requests_tail_doe
         TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
         TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
         let run = run(Script {
-            second: false,
             live_hears: hears,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -4485,7 +3837,6 @@ fn a_skills_say_is_said_and_answered_spoken_on_the_second_route_as_on_live() {
             crate::say::Says::note_for_test("stretch", NOTE, crate::say::URGENT_FROM);
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         let run = run(Script {
-            second: false,
             only,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -4538,7 +3889,6 @@ fn a_marked_note_reaches_the_route_marked_and_an_unmarked_one_does_not() {
         let says = if marked { says.marked_for_test() } else { says };
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -4582,7 +3932,6 @@ fn stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_throug
         // Capture frames are 10 ms: the answer's turn finishes near 2.4 s,
         // the line is read near 7.4 s.
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             say_at_frame: Some((740, line)),
@@ -4676,7 +4025,6 @@ fn a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop() {
         // the note is read near 7.4 s, and the line at 40 s is heard as no
         // words, told idle, unanswered.
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             say_at_frame: Some((740, line)),
@@ -4754,7 +4102,6 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             speak_at,
@@ -4875,7 +4222,6 @@ fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
         let run = run(Script {
-            second: false,
             only: true,
             silent: true,
             written: Written::Said(12),
@@ -4955,7 +4301,6 @@ fn the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker() {
         TEST_AIR_FACTS.with(|on| on.set(air_facts));
         TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -5004,7 +4349,6 @@ fn a_holding_answer_is_asked_to_go_on_once_on_the_second_route_as_on_live() {
     let with = |on: bool, only: bool| {
         TEST_HOLDING_ANSWER.with(|holding| holding.set(on));
         let run = run(Script {
-            second: false,
             only,
             written: Written::Said(12),
             mute_at_frame: Some(900),
@@ -5065,7 +4409,6 @@ fn second_only_skill_line(
     let (says, line, answered) = crate::say::Says::line_for_test(line);
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         silent: true,
         say_at_frame: Some((at_frame, line)),
@@ -5099,7 +4442,6 @@ fn the_shutdowns_last_words_over_a_person_speaking_play_and_the_voice_goes_on() 
             crate::say::Says::skill_line_for_test(crate::say::SHUTDOWN_SKILL, words);
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         let run = run(Script {
-            second: false,
             only: true,
             speech_frames: 500,
             say_at_frame: Some((100, line)),
@@ -5225,7 +4567,6 @@ fn a_computers_turn_plays_the_cue_opens_the_reply_window_and_ends_on_nobody_or_a
         );
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         let run = run(Script {
-            second: false,
             only: true,
             silent: true,
             say_at_frame: Some((1_600, line)),
@@ -5296,7 +4637,6 @@ fn computers_turn_started_with(
     };
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         speech_frames: 0,
         speak_at: &[1_750],
@@ -5433,7 +4773,6 @@ fn computers_second_turn(
     };
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         speech_frames: 0,
         speak_at: &[1_750],
@@ -5566,7 +4905,6 @@ fn a_computers_turn_opens_at_once_after_a_line_that_drew_no_answer() {
     );
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         second_hears: Some(""),
         say_at_frame: Some((300, line)),
@@ -5602,7 +4940,6 @@ fn a_line_after_the_lamps_own_line_tells_the_route_when_it_was_last_heard() {
         );
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         let run = run(Script {
-            second: false,
             only: true,
             speech_frames: 0,
             say_at_frame: Some((100, line)),
@@ -5667,7 +5004,6 @@ fn a_computers_turn_opens_over_room_speech_with_no_conversation() {
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     TEST_ROOM_BUSY.with(|busy| busy.set(true));
     let run = run(Script {
-        second: false,
         only: true,
         second_hears: Some("so we went to the shop after work"),
         say_at_frame: Some((700, line)),
@@ -5717,7 +5053,6 @@ fn a_computers_turn_opens_after_the_lamps_own_words_alone_have_gone_quiet() {
     );
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         silent: true,
         say_at_frame: Some((1_600, line)),
@@ -5758,7 +5093,6 @@ fn a_computers_turn_is_refused_while_a_conversation_with_the_lamp_goes_on() {
         assert!(thread.going_on(std::time::Instant::now()));
     }
     let run = run(Script {
-        second: false,
         only: true,
         silent: true,
         say_at_frame: Some((100, line)),
@@ -5869,30 +5203,6 @@ fn an_expired_scheduled_say_or_an_early_hum_sends_nothing_on_second_only() {
     assert_eq!(run.events("skill_sound")[0]["plays"], false);
 }
 
-/// (p) #960, lamp-4ace (`server_go_away`): Gemini's link drops with no turn
-/// in hand and is Ready again 500 ms later; the question asked meanwhile
-/// waits for it, not for the second route.
-#[test]
-fn a_question_during_a_reconnect_at_rest_waits_for_gemini() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        link_drops_at: Some(10),
-        live_back_at_frame: Some(60),
-        ..Script::question(Live::Reconnect(12))
-    });
-    run.assert_clean();
-    assert!(
-        run.events("voice_route_switched").is_empty(),
-        "{}",
-        run.summary()
-    );
-    let held = run.events("voice_route_held");
-    assert_eq!(held.len(), 1, "{held:?}");
-    assert_eq!(held[0]["to"], "live");
-    assert!(run.seen.second.is_empty());
-    assert_eq!(run.played(1), vec![LIVE; 48]);
-}
-
 /// #828, the first builder at 05:07 on 19 October: with
 /// `PAI_MISHEARD_HUM=on`, a cut-in the worker held as misheard gets the
 /// lamp's "hm?" as a sound turn of its own, with the listening face, and no
@@ -5907,7 +5217,6 @@ fn with_the_switch_a_misheard_cut_in_hums_and_sends_no_model_turn() {
         let with = |on: bool, live: Live| {
             TEST_MISHEARD_HUM.with(|hum| hum.set(on));
             let run = run(Script {
-                second: false,
                 only,
                 written: Written::Said(6),
                 mute_at_frame: Some(900),
@@ -6009,7 +5318,6 @@ fn the_second_routes_answer_nods_and_sways_the_head_as_it_is_spoken() {
         }
     }
     let run = run(Script {
-        second: false,
         only: true,
         second_packets: 200,
         second_shape: Some(shape),
@@ -6110,7 +5418,6 @@ fn the_second_routes_answer_nods_and_sways_the_head_as_it_is_spoken() {
 fn a_stop_while_the_second_route_alone_is_mid_request_is_clean() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         second_holds: true,
         mute_at_frame: Some(300),
@@ -6137,7 +5444,6 @@ fn a_provider_worker_that_ignores_stop_is_killed_and_named() {
     let _one = super::pilot_faults::one_session();
     let (only, role) = (false, "provider");
     let run = run(Script {
-        second: false,
         only,
         ignores_stop: Some(role),
         ..Script::question(Live::Answer(12))
@@ -6181,7 +5487,6 @@ fn a_second_worker_that_ignores_stop_is_killed_and_the_mute_stays_a_mute() {
     let _one = super::pilot_faults::one_session();
     let role = "second";
     let run = run(Script {
-        second: false,
         only: true,
         ignores_stop: Some(role),
         ..Script::question(Live::Answer(12))
@@ -6230,7 +5535,6 @@ fn the_second_route_alone_with_its_services_refused_stays_up_past_the_startup_bu
     for start_offline in [true, false] {
         crate::session_lifetime::set_start_offline_for_test(Some(start_offline));
         let run = run(Script {
-            second: false,
             only: true,
             second_fails: Some(Fault::Transport),
             mute_at_frame: Some(past.as_millis() as u64 / 10),
@@ -6506,7 +5810,6 @@ fn a_stop_during_a_slow_tool_call_lets_the_second_worker_exit_within_its_deadlin
 fn the_second_route_alone_gives_mood_what_was_heard_and_the_voices_phases() {
     let _one = super::pilot_faults::one_session();
     let alone = run(Script {
-        second: false,
         only: true,
         second_hears: Some("what time is it"),
         ..Script::question(Live::Answer(12))
@@ -6575,7 +5878,6 @@ fn a_line_in_the_near_call_window_is_answered_on_either_route() {
     for only in [false, true] {
         for (name, speech_frames) in [(None, 60), (Some(200), 60), (Some(200), 180)] {
             let answered = run(Script {
-                second: false,
                 only,
                 near_window_ms: Some(0),
                 near_name_ms: name,
@@ -6607,7 +5909,6 @@ fn a_line_begun_while_the_step_waits_for_a_call_is_told_the_second_route() {
     let _one = super::pilot_faults::one_session();
     for window in [Some(0), None] {
         let run = run(Script {
-            second: false,
             only: true,
             near_window_ms: window,
             second_hears: Some("Lamp."),
@@ -6649,7 +5950,6 @@ fn a_bare_name_heard_by_text_reaches_the_step_as_its_call() {
     // call's, leave its place to it (the Reviewer-lead on #4006).
     for (window, late_words_first) in [(Some(0), false), (Some(0), true), (None, false)] {
         let run = run(Script {
-            second: false,
             only: true,
             near_window_ms: window,
             second_hears: Some("Lamp."),
@@ -6681,7 +5981,6 @@ fn a_bare_name_heard_by_text_reaches_the_step_as_its_call() {
 fn a_call_begun_after_the_prompt_and_heard_by_the_detector_still_reaches_the_step_by_text() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         near_window_ms: Some(0),
         near_name_ms: Some(800),
@@ -6717,7 +6016,6 @@ fn a_call_begun_after_the_prompt_and_heard_by_the_detector_still_reaches_the_ste
 fn a_line_begun_before_the_step_waits_is_told_as_its_call_once_it_does() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         near_window_ms: Some(500),
         near_opens_ms: Some(500),
@@ -6741,7 +6039,6 @@ fn a_line_begun_before_the_step_waits_is_told_as_its_call_once_it_does() {
 fn a_call_whose_words_come_back_after_the_next_line_began_still_reaches_the_step() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         near_window_ms: Some(0),
         second_hears: Some("Hey, Lamp."),
@@ -6768,7 +6065,6 @@ fn a_calls_start_is_its_own_lines_not_a_sound_before_it() {
     let _one = super::pilot_faults::one_session();
     const UNIX: u64 = 1_760_000_000_000;
     let run = run(Script {
-        second: false,
         only: true,
         near_window_ms: Some(0),
         murmur: Some(When::Settled(0)),
@@ -6794,7 +6090,6 @@ fn a_slow_call_whose_pause_ended_early_keeps_its_start() {
     let _one = super::pilot_faults::one_session();
     const UNIX: u64 = 1_760_000_000_000;
     let run = run(Script {
-        second: false,
         only: true,
         near_window_ms: Some(0),
         early_end_blocks: Some(20),
@@ -6838,7 +6133,6 @@ fn a_call_line_ended_early_tells_the_step_its_end_once() {
     let _one = super::pilot_faults::one_session();
     TEST_LINE_ENDS.with(|ends| ends.set(0));
     let run = run(Script {
-        second: false,
         only: true,
         near_window_ms: Some(0),
         early_end_blocks: Some(20),
@@ -6873,7 +6167,6 @@ fn a_call_line_ended_early_tells_the_step_its_end_once() {
 fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         open_name: true,
         second_hears: Some("Hey Lamp, my name is"),
@@ -6921,7 +6214,6 @@ fn the_line_just_after_the_bare_name_takes_the_turn_at_once() {
     let _one = super::pilot_faults::one_session();
     for on in [false, true] {
         let run = run(Script {
-            second: false,
             only: true,
             call_takes_next: on,
             second_hears: Some("Lamp."),
@@ -6971,7 +6263,6 @@ fn in_a_busy_room_a_sound_after_a_line_that_ends_before_its_name_is_held_as_befo
     let _one = super::pilot_faults::one_session();
     TEST_ROOM_BUSY.with(|busy| busy.set(true));
     let run = run(Script {
-        second: false,
         only: true,
         open_name: true,
         second_hears: Some("Hey Lamp, my name is"),
@@ -7016,7 +6307,6 @@ fn a_sentence_in_its_window_is_counted_and_not_answered_on_either_route() {
     let _one = super::pilot_faults::one_session();
     for only in [false, true] {
         let held = run(Script {
-            second: false,
             only,
             sentence_window_ms: Some((0, 15_000)),
             second_hears: Some("I usually sit at the desk by the window"),
@@ -7045,7 +6335,6 @@ fn a_sentence_in_its_window_is_counted_and_not_answered_on_either_route() {
             "{only}"
         );
         let after = run(Script {
-            second: false,
             only,
             sentence_window_ms: Some((0, 1)),
             second_hears: Some("I usually sit at the desk by the window"),
@@ -7074,7 +6363,6 @@ fn the_sentences_words_and_its_answer_are_counted_only_on_either_route() {
     let _one = super::pilot_faults::one_session();
     for only in [false, true] {
         let held = run(Script {
-            second: false,
             only,
             sentence_window_ms: Some((0, 15_000)),
             second_hears: Some("I usually sit at the zebrafinch desk by the window"),
@@ -7126,7 +6414,6 @@ fn a_real_coordinator_transcript_is_projected_before_shared_storage() {
     let _one = super::pilot_faults::one_session();
     const SECRET: &str = "COORDINATOR_PRIVATE_CANARY";
     let run = run(Script {
-        second: false,
         only: true,
         second_hears: Some(SECRET),
         ..Script::question(Live::Answer(12))
@@ -7223,8 +6510,7 @@ fn a_line_with_no_call_heard_offline_gets_the_outage_line() {
         // The line begins at 30 s, past the startup budget and the link's
         // grace, with nothing before it.
         let run = run(Script {
-            second: false,
-            live_late: Some(None),
+            link_never_ready: true,
             notices: true,
             speech_from: 3_000,
             mute_at_frame: Some(4_500),
@@ -7268,8 +6554,7 @@ fn a_short_offline_retry_after_an_outage_notice_gets_its_own_notice() {
     TEST_SIMPLE_CALL.with(|on| on.set(true));
     TEST_NAMED_LINES.with(|named| named.set(1));
     let run = run(Script {
-        second: false,
-        live_late: Some(None),
+        link_never_ready: true,
         notices: true,
         speech_from: 3_000,
         repeat_outage: true,
@@ -7309,7 +6594,6 @@ fn a_failed_line_with_no_call_gets_a_turn_lost_notice() {
         TEST_SIMPLE_CALL.with(|on| on.set(simple_call));
         TEST_NAMED_LINES.with(|lines| lines.set(named));
         let run = run(Script {
-            second: false,
             only: true,
             notices: true,
             second_fails: Some(Fault::Transport),
@@ -7353,7 +6637,6 @@ fn a_refusal_holds_lines_for_its_minute_then_a_line_is_sent_and_its_answer_ends_
     let _one = super::pilot_faults::one_session();
     super::super::model_refusing::set_for_test(Some(true));
     let run = run(Script {
-        second: false,
         only: true,
         second_fails: Some(Fault::QuotaExceeded),
         second_fails_first: Some(1),
@@ -7422,7 +6705,6 @@ fn a_refusal_on_refused_connections_whose_line_is_spoken_over_still_sends_the_li
         let run = run(Script {
             turn_taking,
             echo_evidence,
-            second: false,
             only: true,
             second_fails: Some(Fault::Transport),
             second_fails_first: Some(2),
@@ -7496,7 +6778,6 @@ fn a_refusals_try_spent_on_a_line_with_no_words_still_sends_the_ask_after_it() {
     let _one = super::pilot_faults::one_session();
     super::super::model_refusing::set_for_test(Some(true));
     let run = run(Script {
-        second: false,
         only: true,
         second_fails: Some(Fault::QuotaExceeded),
         second_fails_first: Some(1),
@@ -7543,7 +6824,6 @@ fn a_refusals_line_past_its_minute_that_fails_only_slow_holds_nothing_and_the_ne
     let _one = super::pilot_faults::one_session();
     super::super::model_refusing::set_for_test(Some(true));
     let run = run(Script {
-        second: false,
         only: true,
         second_fails: Some(Fault::QuotaExceeded),
         second_fails_first: Some(1),
@@ -7596,7 +6876,6 @@ fn a_say_while_refused(
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     super::super::model_refusing::set_for_test(Some(true));
     let run = run(Script {
-        second: false,
         only: true,
         written: Written::Said(12),
         second_fails: Some(Fault::QuotaExceeded),
@@ -7686,7 +6965,6 @@ fn a_quiet_opening_is_admitted_with_or_without_a_diagnostic_level() {
     for faint_level in [Some(210), None] {
         let run = run(Script {
             only: true,
-            second: false,
             turn_taking: TurnTaking::VadOnly,
             faint_level,
             ..Script::question(Live::Answer(12))
@@ -7759,7 +7037,6 @@ fn a_long_line_splits_without_a_gap_and_the_next_call_is_answered() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
         only: true,
-        second: false,
         turn_taking: TurnTaking::VadOnly,
         speech_frames: 15_000,
         speak_at: &[20 + 15_000 + 200],
@@ -7794,7 +7071,6 @@ fn a_capture_gap_after_a_segment_boundary_is_still_cut() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
         only: true,
-        second: false,
         turn_taking: TurnTaking::VadOnly,
         speech_frames: 12_200,
         speak_at: &[20 + 12_200 + 300],
@@ -7854,7 +7130,6 @@ fn parked_look_with(
     TEST_LOOK_OUTLASTS.set(outlasts);
     let mut script = Script {
         only: true,
-        second: false,
         second_looks: true,
         // A push ends a skill's search; the route's own look is no search.
         own_look: push.is_none(),
@@ -8424,7 +7699,6 @@ fn cut_look_answer_of(
     TEST_LOOK_ANSWER_OUTLASTS.set(on);
     let run = run(Script {
         only: true,
-        second: false,
         second_looks: true,
         own_look,
         look_answers,
@@ -8537,7 +7811,6 @@ fn a_look_answer_cut_after_its_holding_line_alone_goes_on() {
     // begins once 8 chunks of the holding line's 40 have been accepted.
     let run = run(Script {
         only: true,
-        second: false,
         second_looks: true,
         own_look: true,
         look_answers: &[LookAnswer::Other],
@@ -8718,7 +7991,6 @@ fn a_look_answer_cut_without_a_full_look_is_not_parked() {
     TEST_LOOK_ANSWER_OUTLASTS.set(true);
     let run = run(Script {
         only: true,
-        second: false,
         second_says: Some("Let me take a look."),
         first_look_waits: true,
         second_packets: 60,

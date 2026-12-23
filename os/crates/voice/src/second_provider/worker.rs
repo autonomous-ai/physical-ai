@@ -571,22 +571,19 @@ pub const DOWN_LINE_FLAG: &str = "--down-line";
 pub const ONLY_VOICE_FLAG: &str = "--only-voice";
 
 /// Where the coordinator reads which text model this route asks in place of
-/// the configured chat: `gemini` (Google's API, directly), `openrouter`
-/// (OpenRouter) or `deepseek` (DeepSeek's own API). Off unset or empty; any
+/// the configured chat: `deepseek` (DeepSeek's own API, or the relay's) or
+/// `agent` (the mind on the bus, or a local adapter). Off unset or empty; any
 /// other value is refused at start.
 pub const CHAT_ENVIRONMENT: &str = "PAI_SECOND_CHAT";
 pub const GEMINI_SPEECH_FLAG: &str = "--gemini-speech";
 /// Where the coordinator reads which web search the model may use:
-/// `deepseek` (DeepSeek's Search & Fetch, as functions), `openrouter`
-/// (OpenRouter's web plugin, with `PAI_SECOND_CHAT=openrouter` only) or
+/// `deepseek` (DeepSeek's Search & Fetch, as functions) or
 /// `exa` (`second.json`'s `search_url`). As [`CHAT_ENVIRONMENT`].
 pub const SEARCH_ENVIRONMENT: &str = "PAI_SECOND_SEARCH";
 
 /// The text model in place of the configured chat (`PAI_SECOND_CHAT`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatRoute {
-    Gemini,
-    OpenRouter,
     DeepSeek,
     Agent,
 }
@@ -605,7 +602,6 @@ pub enum SpeechRoute {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchRoute {
     DeepSeek,
-    OpenRouter,
     Exa,
 }
 
@@ -644,9 +640,7 @@ fn agent_chat_round_trips_through_worker_flags() {
 }
 
 /// Each choice's word in the environment, and its worker flag.
-const CHATS: [(ChatRoute, &str, &str); 4] = [
-    (ChatRoute::Gemini, "gemini", "--gemini-chat"),
-    (ChatRoute::OpenRouter, "openrouter", "--openrouter-chat"),
+const CHATS: [(ChatRoute, &str, &str); 2] = [
     (ChatRoute::DeepSeek, "deepseek", "--deepseek-chat"),
     (ChatRoute::Agent, "agent", "--agent-chat"),
 ];
@@ -655,9 +649,8 @@ const SPEECHES: [(SpeechRoute, &str, &str); 3] = [
     (SpeechRoute::ElevenLabs, "elevenlabs", "--elevenlabs-speech"),
     (SpeechRoute::OpenAi, "openai", "--openai-speech"),
 ];
-const SEARCHES: [(SearchRoute, &str, &str); 3] = [
+const SEARCHES: [(SearchRoute, &str, &str); 2] = [
     (SearchRoute::DeepSeek, "deepseek", "--deepseek-search"),
-    (SearchRoute::OpenRouter, "openrouter", "--openrouter-search"),
     (SearchRoute::Exa, "exa", "--exa-search"),
 ];
 
@@ -707,25 +700,16 @@ impl RouteFlags {
     /// The switches (all but `only_voice`) as `var` gives them from the
     /// service's environment (`coordinator::second`): the wait's sound and
     /// the down line always on; the others with one of their words, off
-    /// unset or empty, and refused with anything else, as is OpenRouter's
-    /// search without OpenRouter's chat, which it rides on.
+    /// unset or empty, and refused with anything else.
     pub fn from_values(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Result<Self, String> {
-        let route = Self {
+        Ok(Self {
             wait_cue: true,
             down_line: true,
             only_voice: false,
             chat: choice(CHAT_ENVIRONMENT, var(CHAT_ENVIRONMENT), &CHATS)?,
             speech: None,
             search: choice(SEARCH_ENVIRONMENT, var(SEARCH_ENVIRONMENT), &SEARCHES)?,
-        };
-        if route.search == Some(SearchRoute::OpenRouter)
-            && route.chat != Some(ChatRoute::OpenRouter)
-        {
-            return Err(format!(
-                "{SEARCH_ENVIRONMENT}=openrouter is OpenRouter's web plugin and needs {CHAT_ENVIRONMENT}=openrouter: the voice does not start"
-            ));
-        }
-        Ok(route)
+        })
     }
 
     /// The worker's flags for these switches, in order.
@@ -799,8 +783,7 @@ impl RouteFlags {
     }
 }
 
-/// Whether this route checks short sounds: as the Live route does, only
-/// with `--sounds-checked` and `--attention` together.
+/// Whether this route checks short sounds: only with `--sounds-checked` and `--attention` together.
 pub fn checks_sounds(files: &crate::provider_worker::Files) -> bool {
     files.attention && files.sounds_checked
 }
@@ -809,35 +792,27 @@ fn decline_offered(offered: bool, simple_call: bool) -> bool {
     offered && !simple_call
 }
 
-/// The `worker second` flags: the Live provider worker's, as
-/// `coordinator::provider_arguments` passes them, parsed by the same code,
-/// but for `--keep-link`: this route has no link to keep.
+/// The `worker second` flags, as `coordinator::provider_arguments` passes
+/// them.
 pub fn parse_flags(dir: &Path, flags: &[String]) -> io::Result<crate::provider_worker::Parsed> {
     let mut parsed = crate::provider_worker::parse_flags(dir, flags)?;
-    // One list of watches, the Live worker's: this route does not declare the
-    // tools, so none is set here that nothing would hear. One list for both
-    // routes is the coordinator's, later (#7761).
-    parsed.1.tools.watch = false;
+    // This route does not declare the watch tools, so no watch is set here
+    // that nothing would hear (#7761).
+    parsed.0.tools.watch = false;
     // `PAI_SIMPLE_CALL`: every line let out is the lamp's, so the model is
     // offered no `not_for_me`, and no note tells it a line may be people's
     // talk (the product owner, 27 Nov 2026).
-    parsed.1.tools.decline = decline_offered(
-        parsed.1.tools.decline,
+    parsed.0.tools.decline = decline_offered(
+        parsed.0.tools.decline,
         crate::second_provider::simple_call_on(),
     );
-    if parsed.1.keep_link {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "the second voice route has no link to keep",
-        ));
-    }
     Ok(parsed)
 }
 
 /// The key for Gemini's API: the voice unit's credential `gemini.key`
 /// (`LoadCredential=gemini.key:<file>`, in `credentials`, its
-/// `CREDENTIALS_DIRECTORY`), as OpenRouter's and DeepSeek's are; without
-/// it, the Live route's own when that is a Google API key. A credential
+/// `CREDENTIALS_DIRECTORY`), as DeepSeek's is; without it, the provider
+/// configuration's when that is a Google API key. A credential
 /// there but unreadable (not private, a link) is refused, never passed
 /// over. A relay's key is never sent to Google: without a Google key the
 /// worker does not start.
@@ -855,7 +830,7 @@ pub fn gemini_key(
         Some(file) => crate::second_config::credential(file),
         None => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Gemini chat and speech call Google directly and need a Google API key: the voice unit's credential gemini.key (LoadCredential=gemini.key:<file>); the Live route's key goes to a relay and is not given to Google",
+            "Gemini's speech calls Google directly and needs a Google API key: the voice unit's credential gemini.key (LoadCredential=gemini.key:<file>); the key in the provider configuration goes to a relay and is not given to Google",
         )),
     }
 }
@@ -1352,8 +1327,6 @@ pub(crate) fn text_model_said(
     match chat {
         None => config.llm_model.clone(),
         Some(ChatRoute::Agent) => "lamp-mind".to_owned(),
-        Some(ChatRoute::Gemini) => format!("Google's Gemini {}", config.gemini.chat_model),
-        Some(ChatRoute::OpenRouter) => format!("{}, through OpenRouter", hosted.openrouter_model),
         Some(ChatRoute::DeepSeek) => match hosted.own_chat {
             Some(chat) => format!(
                 "{}, with the owner's own key{}",
@@ -1381,9 +1354,9 @@ pub(crate) fn text_model_said(
 }
 
 /// The real services as `route` sets them: the configured chat and voice,
-/// or Gemini's, OpenRouter's or DeepSeek's in their place, each saying so in
-/// the journal once. OpenRouter's and DeepSeek's keys are the voice unit's
-/// credentials, in `credentials` (its `CREDENTIALS_DIRECTORY`).
+/// or DeepSeek's or the agent's chat and Gemini's voice in their place, each
+/// saying so in the journal once. DeepSeek's key is the voice unit's
+/// credential, in `credentials` (its `CREDENTIALS_DIRECTORY`).
 pub fn services(
     config: crate::second_config::SecondConfig,
     provider: &crate::config::ProviderConfig,
@@ -1414,7 +1387,6 @@ pub(crate) fn services_on_the_lamp(
     declare: super::net::Declare,
     (own_keys, phonon_at): (bool, &std::path::Path),
 ) -> io::Result<Net> {
-    use crate::second_config::{OPENROUTER_CREDENTIAL, unit_credential};
     let gemini = config.gemini.clone();
     let deepseek = (route.chat == Some(ChatRoute::DeepSeek))
         .then(|| deepseek_key(&config, credentials))
@@ -1436,7 +1408,8 @@ pub(crate) fn services_on_the_lamp(
         .tts_model
         .clone()
         .unwrap_or_else(|| super::net::default_model(config.tts_provider).to_owned());
-    let key = (route.chat == Some(ChatRoute::Gemini) || route.gemini_speech())
+    let key = route
+        .gemini_speech()
         .then(|| gemini_key(provider, credentials))
         .transpose()?;
     let routable = relay_routable(&config, route, key.as_ref());
@@ -1459,33 +1432,6 @@ pub(crate) fn services_on_the_lamp(
         None => {}
         Some(ChatRoute::Agent) => {
             eprintln!("pai-voice second: local agent answers (PAI_SECOND_CHAT=agent)");
-        }
-        Some(ChatRoute::Gemini) => {
-            if let Some(call) = call(&gemini.chat_model) {
-                net = net.chatting_with_gemini(&call).map_err(io::Error::other)?;
-            }
-            eprintln!(
-                "pai-voice second: the text model is Gemini ({}, thinking {}), called directly (PAI_SECOND_CHAT=gemini)",
-                gemini.chat_model,
-                super::net::GEMINI_REASONING
-            );
-        }
-        Some(ChatRoute::OpenRouter) => {
-            let key = unit_credential(credentials, OPENROUTER_CREDENTIAL)?;
-            let search = route.search == Some(SearchRoute::OpenRouter);
-            net = net
-                .chatting_with_openrouter(key.expose(), search)
-                .map_err(io::Error::other)?;
-            eprintln!(
-                "pai-voice second: the text model is {} through OpenRouter, the fastest provider first, reasoning {}{} (PAI_SECOND_CHAT=openrouter)",
-                hosted.openrouter_model,
-                hosted.openrouter_effort,
-                if search {
-                    ", searching the web on Exa before every answer (PAI_SECOND_SEARCH=openrouter)"
-                } else {
-                    ""
-                }
-            );
         }
         Some(ChatRoute::DeepSeek) => {
             if let Some(key) = &deepseek {
@@ -1635,7 +1581,7 @@ pub(crate) fn services_on_the_lamp(
 /// the configured voice speaks, listening when it is the relay's; speech and
 /// listening only with the relay's key, so a key of another service's in
 /// `second.json` never goes to the relay's near address; the route's own
-/// Gemini, chat or voice, only when it already goes through the relay with
+/// Gemini voice only when it already goes through the relay with
 /// the relay's key (`gemini_key`, never a Google key); for none whose address
 /// the voice unit's environment gave.
 pub(crate) fn relay_routable(
@@ -1657,7 +1603,7 @@ pub(crate) fn relay_routable(
             && !config.pinned.speech,
         listening: matches!(&config.stt, crate::second_config::Stt::Autonomous { key, .. } if *key == config.llm_key)
             && !config.pinned.listening,
-        gemini: (route.chat == Some(ChatRoute::Gemini) || route.gemini_speech())
+        gemini: route.gemini_speech()
             && gemini_key == Some(&config.llm_key)
             && config.gemini.base_url != crate::second_config::GEMINI_BASE_URL
             && !config.pinned.gemini,
@@ -1666,7 +1612,7 @@ pub(crate) fn relay_routable(
 
 /// The web search the model may call as its own functions, as `route` sets
 /// it: DeepSeek's Search & Fetch (its key the unit's `deepseek.key`), or the
-/// search service `second.json` names. OpenRouter's rides on its chat.
+/// search service `second.json` names.
 pub fn search_for(
     config: &crate::second_config::SecondConfig,
     route: RouteFlags,
@@ -1678,7 +1624,7 @@ pub fn search_for(
         return Ok(None);
     }
     let search = match route.search {
-        None | Some(SearchRoute::OpenRouter) => return Ok(None),
+        None => return Ok(None),
         Some(SearchRoute::DeepSeek) => {
             // DeepSeek's search is the lamp's own with the person's
             // OpenAI-compatible model (#8362), which has none.
@@ -6888,7 +6834,7 @@ pub(crate) fn facts(session: bool, room: Option<crate::room_told::Room>) -> Stri
 /// while it lasts, since each chat starts with nothing; empty when all is
 /// well, nothing fresh is known, or the switch is off.
 pub(crate) fn health_fact(
-    health: Option<&std::sync::Mutex<crate::health_told::HealthTold<()>>>,
+    health: Option<&std::sync::Mutex<crate::health_told::HealthTold>>,
 ) -> String {
     health
         .and_then(|health| health.lock().ok()?.now())
@@ -21124,14 +21070,14 @@ mod tests {
     #[test]
     fn the_second_worker_has_no_watch_tools() {
         let dir = Path::new("/run/pai-voice");
-        let (_, files, _) = parse_flags(dir, &strings(&["--tools", crate::watches::FLAG])).unwrap();
+        let (files, _) = parse_flags(dir, &strings(&["--tools", crate::watches::FLAG])).unwrap();
         assert!(!files.tools.watch);
     }
 
     #[test]
     fn the_second_worker_takes_the_task_switches_as_live_does() {
         let dir = Path::new("/run/pai-voice");
-        let (_, files, _) = parse_flags(
+        let (files, _) = parse_flags(
             dir,
             &strings(&[
                 "--tools",
@@ -21146,7 +21092,7 @@ mod tests {
         let place = files.tools.tasks.expect("the tasks part");
         assert_eq!(place.directory, Path::new("/run/pai-tasks"));
         assert!(place.who && place.lead_in && place.asked);
-        let (_, files, _) = parse_flags(
+        let (files, _) = parse_flags(
             dir,
             &strings(&["--tools", crate::agent_tasks::FLAG, "/run/pai-tasks"]),
         )
@@ -21159,7 +21105,7 @@ mod tests {
     #[test]
     fn the_second_worker_takes_the_same_voice_flags_together() {
         let dir = Path::new("/run/pai-voice");
-        let (_, files, _) = parse_flags(
+        let (files, _) = parse_flags(
             dir,
             &strings(&[
                 crate::same_voice::FLAG,
@@ -21172,7 +21118,7 @@ mod tests {
         assert_eq!(files.same_voice.as_deref(), Some(Path::new("/m.onnx")));
         assert!(files.same_voice_for_services);
         assert!(files.addressed, "the flag after them is still read");
-        let (_, files, _) = parse_flags(
+        let (files, _) = parse_flags(
             dir,
             &strings(&[crate::same_voice::FLAG, "/m.onnx", crate::addressed::FLAG]),
         )
@@ -21533,16 +21479,14 @@ mod tests {
     #[test]
     fn the_health_fact_is_empty_with_the_switch_off_and_when_nothing_is_known() {
         assert_eq!(health_fact(None), "");
-        let kept = std::sync::Mutex::new(crate::health_told::HealthTold::<()>::default());
+        let kept = std::sync::Mutex::new(crate::health_told::HealthTold::default());
         assert_eq!(health_fact(Some(&kept)), "");
     }
 
     #[test]
-    fn the_second_worker_takes_the_live_workers_flags_but_keep_link() {
+    fn the_second_worker_takes_the_coordinators_flags() {
         let dir = Path::new("/run/pai-voice");
         let flags = strings(&[
-            "--provider-continuation",
-            "kept-start",
             "--thread-file",
             "/run/pai-voice/thread.json",
             "--session-fact",
@@ -21562,7 +21506,7 @@ mod tests {
             "--bus-root",
             "/run/pai-bus",
         ]);
-        let (_, files, visual) = parse_flags(dir, &flags).unwrap();
+        let (files, visual) = parse_flags(dir, &flags).unwrap();
         assert_eq!(
             files.thread.as_deref(),
             Some(Path::new("/run/pai-voice/thread.json"))
@@ -21576,6 +21520,7 @@ mod tests {
         assert!(parse_flags(dir, &[]).is_ok());
         for refused in [
             strings(&["--keep-link"]),
+            strings(&["--provider-continuation", "kept-start"]),
             strings(&["--tools", "--unknown"]),
             strings(&["--clock", "--tools"]),
         ] {
@@ -29821,42 +29766,30 @@ mod tests {
             ..RouteFlags::default()
         };
         let dirs = Some(credentials.as_os_str());
-        for (route, name) in [
-            (chat(ChatRoute::OpenRouter), "openrouter.key"),
-            (chat(ChatRoute::DeepSeek), "deepseek.key"),
-        ] {
-            let error = super::services(config(), &provider, route, dirs, none.clone())
-                .err()
-                .unwrap()
-                .to_string();
-            assert!(error.contains(name), "{error}");
-        }
+        let route = chat(ChatRoute::DeepSeek);
+        let error = super::services(config(), &provider, route, dirs, none.clone())
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.contains("deepseek.key"), "{error}");
         let error = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs)
             .err()
             .unwrap()
             .to_string();
         assert!(error.contains("deepseek.key"), "{error}");
-        private(credentials.join("openrouter.key"), "or-secret\n");
         private(credentials.join("deepseek.key"), "ds-secret\n");
-        for route in [chat(ChatRoute::OpenRouter), chat(ChatRoute::DeepSeek)] {
-            assert!(super::services(config(), &provider, route, dirs, none.clone()).is_ok());
-            // Without the unit's credentials at all.
-            let error = super::services(config(), &provider, route, None, none.clone())
-                .err()
-                .unwrap()
-                .to_string();
-            assert!(error.contains("CREDENTIALS_DIRECTORY"), "{error}");
-            assert!(!error.contains("secret"), "{error}");
-        }
+        assert!(super::services(config(), &provider, route, dirs, none.clone()).is_ok());
+        // Without the unit's credentials at all.
+        let error = super::services(config(), &provider, route, None, none.clone())
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.contains("CREDENTIALS_DIRECTORY"), "{error}");
+        assert!(!error.contains("secret"), "{error}");
         let found = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs)
             .unwrap()
             .unwrap();
         assert!(found.answers(super::super::net::search::FETCH));
-        assert!(
-            super::search_for(&config(), search(SearchRoute::OpenRouter), dirs)
-                .unwrap()
-                .is_none()
-        );
         assert!(super::search_for(&config(), search(SearchRoute::Exa), dirs).is_err());
         assert!(
             super::search_for(&config(), RouteFlags::default(), dirs)

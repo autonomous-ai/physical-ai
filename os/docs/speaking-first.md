@@ -1,5 +1,8 @@
 # Speaking first
 
+> `pai-voice provider-check`, named on this page as how some things were
+> tried, was removed with the Gemini Live route on 23 December 2026.
+
 What the lamp says unasked, through the voice (`crates/voice/src/speak_up.rs`,
 with the eyes' `eyes/near` and a written request in `pai-gemini`): a
 look it said it would take, an ask again, a note given it by another part

@@ -1095,9 +1095,8 @@ struct PhysicalFile {
     /// Opt-in end-of-turn experiment (`smart-turn`); absent is the default.
     #[serde(default)]
     endpoint: Option<String>,
-    /// The voice route of a `directed` or `serve` run: "second" (the
-    /// default, the owner's 19 Oct 19:3x rule) or "live", only for a
-    /// comparison the first builder names on #1712.
+    /// The voice route of a `directed` or `serve` run: "second", the
+    /// default and the only one there is.
     #[serde(default)]
     voice_route: Option<String>,
     /// `LAMP_*` settings for the runtime's environment, copied from the

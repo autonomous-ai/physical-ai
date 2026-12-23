@@ -1,46 +1,33 @@
 //! The end sent early (`--early-end-ms`; docs/faster-answers.md, way 2),
-//! through the coordinator's own loop. Capture, privacy and speaker are
-//! emulated peers on the production channels, as in `endpoint_session`. The
-//! provider is the real Coordinated worker and Gemini session, started as
-//! `--provider-continuation kept-start` starts it, against the scripted
-//! service of `pai_gemini::testing`, which answers every request it is
-//! asked to and stops an answer when a new activity begins over it, as the
-//! real one does with `START_OF_ACTIVITY_INTERRUPTS`.
+//! through the coordinator's own loop. Capture, privacy, the speaker and the
+//! voice worker are emulated peers on the production channels, as in
+//! `endpoint_session`. The voice worker is scripted: it answers every
+//! request it is given an end for, and stops an answer when a new request
+//! begins over it, as the second route does.
 //!
 //! Capture blocks follow a 10 ms schedule, and each carries its own number
-//! as its samples, so that what reached the service can be read back block
+//! as its samples, so that what reached the worker can be read back block
 //! by block. The detector's decisions are counted in blocks and are exact;
-//! the times the service takes are asserted with room to spare. No audio
+//! the times the worker takes are asserted with room to spare. No audio
 //! device, cloud service or model is used. Each coordinator scenario
 //! explicitly selects bounded host scheduling tolerance for privacy; these
 //! are ordering tests, not measurements of the lamp's 50 ms privacy response.
 //!
-//! The scenarios run on one logical clock (#823): `scenario_clock` for the
-//! coordinator and its peers, and a paused Tokio clock for the provider
-//! worker, its Gemini session and the scripted service. All of them run on
-//! the test's thread inside the coordinator's step, and the clock moves
-//! 2 ms only once each has run, so a conversation of seconds takes a
-//! fraction of that. Child processes and their cleanup stay on the host
-//! clock.
+//! The scenarios run on one logical clock (#823, `scenario_clock`) for the
+//! coordinator and its peers. All of them run on the test's thread inside
+//! the coordinator's step, and the clock moves 2 ms only once each has run,
+//! so a conversation of seconds takes a fraction of that. Child processes
+//! and their cleanup stay on the host clock.
 use super::endpoint_session::one_session;
 use super::*;
 use crate::{
-    provider_worker::{Continuation, serve_coordinated_test},
+    provider_flow::{OutputSender, PACKET_SAMPLES},
+    provider_link::ProviderLinkState,
+    provider_worker::{FailedStage, Fault},
     wire::{CaptureTiming, ReferenceTiming, SpeakerChunk},
 };
 use pai_audio::ownership::PlaybackCursor;
-use pai_gemini::{
-    BarrierPolicy, Credential, RecoveryPolicy, Resumption, SessionConfig, Supervisor,
-    testing::{Dial, audio, connector, connector_with_capture_clock, sent_audio},
-};
-use std::{
-    rc::Rc,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
-    },
-};
-use tokio::sync::mpsc::UnboundedReceiver;
+use std::sync::{Arc, Mutex};
 
 const SPEECH: f32 = 0.95;
 const QUIET: f32 = 0.05;
@@ -49,53 +36,23 @@ const QUIET: f32 = 0.05;
 // freshness and the real 300 ms shared cleanup budget are intact.
 const FIXTURE_PRIVACY_FRESH_US: u64 = 100_000;
 const FIXTURE_CONVERSATION_WATCHDOG: Duration = Duration::from_secs(12);
-/// The host's bound on one scenario's logical clock: the provider's 3 s to
-/// be ready, the conversation's watchdog, and cleanup.
+/// The host's bound on one scenario's logical clock: the conversation's
+/// watchdog, and cleanup.
 const FIXTURE_SCENARIO_WATCHDOG: Duration = Duration::from_secs(20);
-/// One logical step, as `scenario_clock` takes it.
-const STEP: Duration = Duration::from_millis(2);
 /// Speech probability of each 10 ms capture block, by block number.
 type Script = fn(u64) -> f32;
 
-/// Acquisition time shared with both Gemini's sender and its session actor.
-/// Only the scenario pump advances it. Reads never sample or advance either
-/// runtime clock, and a retained connector never falls back to host time.
-struct CaptureClock {
-    origin: Instant,
-    elapsed_us: AtomicU64,
-}
-
-impl CaptureClock {
-    fn new(origin: Instant) -> Self {
-        Self {
-            origin,
-            elapsed_us: AtomicU64::new(0),
-        }
-    }
-
-    fn advance_to(&self, at: Instant) {
-        let elapsed = at.checked_duration_since(self.origin).unwrap();
-        let elapsed_us = u64::try_from(elapsed.as_micros()).unwrap();
-        assert!(elapsed_us >= self.elapsed_us.load(Ordering::SeqCst));
-        self.elapsed_us.store(elapsed_us, Ordering::SeqCst);
-    }
-}
-
-impl pai_gemini::testing::CaptureClock for CaptureClock {
-    fn now(&self) -> Instant {
-        self.origin + Duration::from_micros(self.elapsed_us.load(Ordering::SeqCst))
-    }
-}
-
-/// One client message, as the service received it.
+/// One message to the voice worker, as it received it.
 #[derive(Clone, Debug, PartialEq)]
 enum Wire {
     Start,
+    /// A start that says it goes on from the request given up just before.
+    GoesOn,
+    /// A start that says it may follow on from the lamp's last words.
+    FollowsOn,
     /// A capture block, by its number.
     Audio(i16),
     End,
-    /// A note written inside the request's activity.
-    Note(String),
     Other(String),
 }
 
@@ -105,13 +62,11 @@ struct Seen {
     /// Each block handed to the speaker: its turn, when, its first sample,
     /// and when by the coordinator's clock.
     chunks: Vec<(u64, Instant, i16, u64)>,
-    /// What the service received: on which connection, what, and when.
+    /// What the worker received: on which session, what, and when.
     wire: Vec<(usize, Wire, Instant)>,
-    /// Each answer the service began: its sample value and when.
+    /// Each answer the worker began: its sample value and when.
     answers: Vec<(i16, Instant)>,
     connections: usize,
-    /// Why the provider worker ended, if it ended by itself.
-    worker: Option<String>,
 }
 
 impl Seen {
@@ -119,7 +74,7 @@ impl Seen {
     fn block(&self, index: u64) -> Instant {
         self.capture_started.expect("capture started") + Duration::from_millis(10 * (index - 1))
     }
-    /// What connection `connection` received, in order.
+    /// What session `connection` received, in order.
     fn heard(&self, connection: usize) -> Vec<Wire> {
         self.wire
             .iter()
@@ -130,7 +85,11 @@ impl Seen {
     fn count(&self, what: &Wire) -> usize {
         self.wire.iter().filter(|(_, seen, _)| seen == what).count()
     }
-    /// When the `n`th (0-based) activityEnd was received.
+    /// How many requests began, of any kind.
+    fn starts(&self) -> usize {
+        self.count(&Wire::Start) + self.count(&Wire::GoesOn) + self.count(&Wire::FollowsOn)
+    }
+    /// When the `n`th (0-based) end was received.
     fn end_at(&self, n: usize) -> Instant {
         self.wire
             .iter()
@@ -154,7 +113,7 @@ impl Seen {
     }
 }
 
-/// How the scripted service answers.
+/// How the scripted worker answers.
 #[derive(Clone, Copy)]
 struct Service {
     /// The first sound of an answer, this long after its request's end.
@@ -163,8 +122,8 @@ struct Service {
     packets: usize,
     /// What the answer's words are.
     words: &'static str,
-    /// The first connection is closed this long after the `n`th end (from
-    /// 1) it receives, and that end is never answered: a link that drops.
+    /// The first session is lost this long after the `n`th end (from 1) it
+    /// receives, and that end is never answered: a link that drops.
     drop_after_end: Option<(usize, Duration)>,
 }
 
@@ -182,132 +141,195 @@ impl Service {
 /// The answers' sample values: 101 for the first begun, then 102, ...
 const FIRST_ANSWER: i16 = 101;
 
-fn interrupted() -> Value {
-    json!({"serverContent":{"interrupted":true}})
-}
-fn idle() -> Value {
-    json!({"serverContent":{"turnComplete":true,"interactionStatus":"IDLE"}})
-}
-
-fn wire(message: &Value) -> Wire {
-    let input = &message["realtimeInput"];
-    if input.get("activityStart").is_some() {
-        Wire::Start
-    } else if input.get("activityEnd").is_some() {
-        Wire::End
-    } else if let Some(samples) = sent_audio(message) {
-        assert!(samples.iter().all(|sample| *sample == samples[0]));
-        Wire::Audio(samples[0])
-    } else if let Some(text) = input.get("text").and_then(Value::as_str) {
-        Wire::Note(text.to_owned())
-    } else {
-        Wire::Other(message.to_string())
-    }
-}
-
-async fn serve_dials(
-    mut dials: UnboundedReceiver<Dial>,
+/// The scripted voice worker, run once a step.
+struct VoicePeer {
+    channels: WorkerChannels,
     service: Service,
     seen: Arc<Mutex<Seen>>,
-    stop: Arc<AtomicBool>,
-) {
-    let mut answers = 0i16;
-    while !stop.load(Ordering::SeqCst) {
-        let Ok(Some(dial)) = tokio::time::timeout(Duration::from_millis(20), dials.recv()).await
-        else {
-            continue;
-        };
-        let connection = {
-            let mut seen = seen.lock().unwrap();
-            seen.connections += 1;
-            seen.connections
-        };
-        one_connection(dial, connection, service, &seen, &stop, &mut answers).await;
-    }
+    output: OutputSender,
+    queued: VecDeque<ProviderOutput>,
+    session: usize,
+    audio_sequence: u64,
+    answers: i16,
+    ends: usize,
+    /// The request to answer, when, and with which sample.
+    due: Option<(u64, Instant, i16)>,
+    /// The request being answered, its sample, packets sent, and the next's time.
+    speaking: Option<(u64, i16, usize, Instant)>,
+    /// When the link drops, and the request it fails.
+    drop_at: Option<(Instant, u64)>,
 }
 
-async fn one_connection(
-    mut dial: Dial,
-    connection: usize,
-    service: Service,
-    seen: &Mutex<Seen>,
-    stop: &AtomicBool,
-    answers: &mut i16,
-) {
-    dial.service.accept().await;
-    // A handle, so that a link that drops is taken up again.
-    dial.service
-        .send(json!({"sessionResumptionUpdate":{
-            "newHandle":format!("early-end-{connection}"),"resumable":true}}))
-        .await;
-    let mut due: Option<(tokio::time::Instant, i16)> = None;
-    let mut speaking: Option<(i16, usize, tokio::time::Instant)> = None;
-    let mut drop_at = None;
-    let mut ends = 0;
-    while !stop.load(Ordering::SeqCst) {
-        if let Some(message) = dial.service.rest(Duration::from_millis(1)).await {
-            let what = wire(&message);
-            let now = tokio::time::Instant::now();
-            seen.lock().unwrap().wire.push((
-                connection,
-                what.clone(),
-                crate::scenario_clock::instant(),
-            ));
-            match what {
-                Wire::End => {
-                    ends += 1;
-                    match service.drop_after_end {
-                        Some((nth, after)) if connection == 1 && ends == nth => {
-                            drop_at = Some(now + after)
-                        }
-                        _ => {
-                            *answers += 1;
-                            due = Some((now + service.answer_after, FIRST_ANSWER - 1 + *answers));
-                        }
-                    }
-                }
-                // A new activity over an answer stops it.
-                Wire::Start if speaking.is_some() || due.is_some() => {
-                    speaking = None;
-                    due = None;
-                    dial.service.burst([interrupted(), idle()]).await;
-                }
+impl VoicePeer {
+    fn new(channels: WorkerChannels, service: Service, seen: Arc<Mutex<Seen>>) -> Self {
+        seen.lock().unwrap().connections = 1;
+        Self {
+            channels,
+            service,
+            seen,
+            output: OutputSender::default(),
+            queued: VecDeque::new(),
+            session: 1,
+            audio_sequence: 0,
+            answers: 0,
+            ends: 0,
+            due: None,
+            speaking: None,
+            drop_at: None,
+        }
+    }
+
+    fn step(&mut self) -> bool {
+        while let Some(control) = self.channels.control.receive::<Control>().unwrap() {
+            match control {
+                Control::ProviderOutputCapacity { through } => self.output.grant(through).unwrap(),
+                Control::Stop => return false,
                 _ => {}
             }
         }
-        let now = tokio::time::Instant::now();
-        if drop_at.is_some_and(|at| now >= at) {
-            dial.service.close(1012, "the link drops").await;
-            return;
+        let now = crate::scenario_clock::instant();
+        while let Some(input) = self.channels.data.receive::<ProviderInput>().unwrap() {
+            self.take(input, now);
         }
-        if let Some((at, value)) = due
+        self.drop_link(now);
+        self.answer(now);
+        while let Some(event) = self.queued.front() {
+            let channels = &mut self.channels;
+            match self.output.try_send(|| channels.data.send(event)) {
+                Ok(true) => {
+                    self.queued.pop_front();
+                }
+                Ok(false) | Err(_) => break,
+            }
+        }
+        true
+    }
+
+    fn take(&mut self, input: ProviderInput, now: Instant) {
+        let what = match input {
+            ProviderInput::Start {
+                request,
+                session,
+                continues_cut_off,
+                follows_on,
+                ..
+            } => {
+                assert_eq!(session, self.session as u64);
+                // A new request over an answer stops it.
+                self.due = None;
+                self.speaking = None;
+                self.queued.push_back(ProviderOutput::Started {
+                    request,
+                    session,
+                    waiting_for_barrier: false,
+                });
+                match (continues_cut_off, follows_on) {
+                    (false, false) => Wire::Start,
+                    (true, false) => Wire::GoesOn,
+                    (false, true) => Wire::FollowsOn,
+                    (true, true) => Wire::Other("goes on and follows on".into()),
+                }
+            }
+            ProviderInput::Audio { samples, .. } => {
+                assert!(samples.iter().all(|sample| *sample == samples[0]));
+                Wire::Audio(samples[0])
+            }
+            ProviderInput::End { request, .. } => {
+                self.ends += 1;
+                match self.service.drop_after_end {
+                    Some((nth, after)) if self.session == 1 && self.ends == nth => {
+                        self.drop_at = Some((now + after, request));
+                    }
+                    _ => {
+                        self.answers += 1;
+                        self.due = Some((
+                            request,
+                            now + self.service.answer_after,
+                            FIRST_ANSWER - 1 + self.answers,
+                        ));
+                    }
+                }
+                Wire::End
+            }
+            other => Wire::Other(format!("{other:?}")),
+        };
+        self.seen
+            .lock()
+            .unwrap()
+            .wire
+            .push((self.session, what, now));
+    }
+
+    /// The link drops: its request fails, and a new session is ready.
+    fn drop_link(&mut self, now: Instant) {
+        let Some((_, request)) = self.drop_at.filter(|(at, _)| now >= *at) else {
+            return;
+        };
+        self.drop_at = None;
+        let link = ProviderLink {
+            revision: 2,
+            session: 1,
+            observed_at_us: monotonic_us(),
+            source_clock: None,
+            state: ProviderLinkState::Unavailable {
+                reason: Fault::Transport,
+            },
+        };
+        for link in [link, ready_link(3, 2)] {
+            self.channels
+                .control
+                .send(WorkerEvent::ProviderLink { link })
+                .unwrap();
+        }
+        self.queued.push_back(ProviderOutput::TurnFailed {
+            request,
+            stage: FailedStage::AwaitingResponse,
+            reason: Fault::Transport,
+        });
+        self.session = 2;
+        self.seen.lock().unwrap().connections = 2;
+    }
+
+    fn answer(&mut self, now: Instant) {
+        if let Some((request, at, value)) = self.due
             && now >= at
         {
-            due = None;
-            speaking = Some((value, 0, now));
-            seen.lock()
-                .unwrap()
-                .answers
-                .push((value, crate::scenario_clock::instant()));
+            self.due = None;
+            self.speaking = Some((request, value, 0, now));
+            self.seen.lock().unwrap().answers.push((value, now));
         }
-        if let Some((value, sent, next)) = speaking.as_mut()
-            && now >= *next
-        {
-            dial.service.send(audio(*value, 960)).await;
-            if *sent == 0 {
-                dial.service
-                    .send(json!({"serverContent":{"outputTranscription":{"text":service.words}}}))
-                    .await;
-            }
-            *sent += 1;
-            *next += Duration::from_millis(40);
-            if *sent == service.packets {
-                dial.service
-                    .burst([json!({"serverContent":{"generationComplete":true}}), idle()])
-                    .await;
-                speaking = None;
-            }
+        let Some((request, value, sent, next)) = self.speaking.filter(|(.., next)| now >= *next)
+        else {
+            return;
+        };
+        self.audio_sequence += 1;
+        self.queued.push_back(ProviderOutput::Audio {
+            spoken: true,
+            request,
+            sequence: self.audio_sequence,
+            provider_event_at_us: monotonic_us(),
+            source_frames: PACKET_SAMPLES,
+            source_offset: 0,
+            samples: vec![value; PACKET_SAMPLES],
+        });
+        if sent == 0 {
+            self.queued.push_back(ProviderOutput::Transcript {
+                request: Some(request),
+                text: self.service.words.into(),
+                finished: false,
+            });
         }
+        self.speaking = if sent + 1 == self.service.packets {
+            self.queued
+                .push_back(ProviderOutput::GenerationComplete { request });
+            self.queued.push_back(ProviderOutput::TurnComplete {
+                request,
+                idle: true,
+            });
+            None
+        } else {
+            Some((request, value, sent + 1, next + Duration::from_millis(40)))
+        };
     }
 }
 
@@ -540,9 +562,10 @@ impl SpeakerPeer {
     }
 }
 
-/// Capture, privacy and the speaker, each run once a step. A peer told to
+/// The voice worker, capture, privacy and the speaker, each run once a step. A peer told to
 /// stop is dropped with its channels, as its process ends.
 struct PeripheralPeers {
+    voice: Option<VoicePeer>,
     capture: Option<CapturePeer>,
     privacy: Option<PrivacyPeer>,
     speaker: Option<SpeakerPeer>,
@@ -550,13 +573,15 @@ struct PeripheralPeers {
 
 impl PeripheralPeers {
     fn new(
-        channels: [WorkerChannels; 3],
+        channels: [WorkerChannels; 4],
         script: Script,
+        service: Service,
         seen: Arc<Mutex<Seen>>,
         retires: bool,
     ) -> Self {
-        let [capture, privacy, speaker] = channels;
+        let [voice, capture, privacy, speaker] = channels;
         Self {
+            voice: Some(VoicePeer::new(voice, service, seen.clone())),
             capture: Some(CapturePeer {
                 channels: capture,
                 script,
@@ -580,6 +605,9 @@ impl PeripheralPeers {
     }
 
     fn step(&mut self) {
+        if self.voice.as_mut().is_some_and(|peer| !peer.step()) {
+            self.voice = None;
+        }
         if self.capture.as_mut().is_some_and(|peer| !peer.step()) {
             self.capture = None;
         }
@@ -599,15 +627,12 @@ struct Session {
 }
 
 impl Session {
-    /// The session ran to its end; if not, why, with the provider worker's
-    /// own reason and the last records.
+    /// The session ran to its end; if not, why, with the last
+    /// records.
     fn ok(&self) {
         if let Err(error) = &self.result {
             let last: Vec<&Value> = self.trace.iter().rev().take(12).collect();
-            panic!(
-                "the session ended: {error}; the provider worker: {:?}; the last records, newest first: {last:#?}",
-                self.seen.worker
-            );
+            panic!("the session ended: {error}; the last records, newest first: {last:#?}");
         }
     }
     fn events(&self, kind: &str) -> Vec<&Value> {
@@ -649,9 +674,9 @@ impl Session {
             .min()
             .map(|at| self.after_block(last, at));
         eprintln!(
-            "{name}: connections {}; activityStart {}, audio blocks {audio}, activityEnd {}, other {other}; requests given up {}; answers begun {}, blocks played {}; last sound to first block handed to the speaker {first:?} ms",
+            "{name}: sessions {}; starts {}, audio blocks {audio}, ends {}, other {other}; requests given up {}; answers begun {}, blocks played {}; last sound to first block handed to the speaker {first:?} ms",
             seen.connections,
-            seen.count(&Wire::Start),
+            seen.starts(),
             seen.count(&Wire::End),
             self.given_up(),
             seen.answers.len(),
@@ -694,20 +719,6 @@ fn require_no_outer_scenario_clock() {
     );
 }
 
-/// Cancellation is expected only after this fixture requests it. A task panic
-/// must still fail the test, including one that happened before cleanup began.
-fn fixture_task_result<T>(
-    result: std::result::Result<T, tokio::task::JoinError>,
-    cancellation_requested: bool,
-) -> Option<T> {
-    match result {
-        Ok(value) => Some(value),
-        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
-        Err(error) if error.is_cancelled() && cancellation_requested => None,
-        Err(error) => panic!("fixture task cancelled without a fixture request: {error}"),
-    }
-}
-
 impl Setup {
     /// Today's lamp, but `vad-only`, whose own wait is the lamp's 600 ms
     /// and which leaves the lamp's own playback unmasked, so that a person
@@ -735,8 +746,7 @@ impl Setup {
     // Keep the scripted output identical while changing the active worker
     // seen by the coordinator, just as a standby swap changes it.
     fn run_for_role(self, role: &str) -> Session {
-        // Check before any process, provider runtime or sample producer
-        // starts: the scenario's logical clock is its own, entered below.
+        // Check before any process or sample producer starts: the scenario's logical clock is its own, entered below.
         require_no_outer_scenario_clock();
         let fixture_privacy =
             PrivacyGate::with_fixture_freshness(FIXTURE_PRIVACY_FRESH_US).unwrap();
@@ -746,69 +756,18 @@ impl Setup {
         let (provider, provider_peer_channels) = Worker::sleeping_fixture(&dir.path, role);
         let (privacy, privacy_peer_channels) = Worker::sleeping_fixture(&dir.path, "privacy");
         // Every child has crossed its startup barrier. From here the
-        // coordinator, its peers, the provider worker and the scripted
-        // service share one logical clock on this thread.
+        // coordinator and its peers share one logical clock on this thread.
         let scope = crate::scenario_clock::Scope::enter(FIXTURE_SCENARIO_WATCHDOG).unwrap();
-        let capture_clock = Arc::new(CaptureClock::new(crate::scenario_clock::instant()));
-        let _capture_scope =
-            crate::provider_worker::fixture_capture_clock::Scope::enter(capture_clock.clone());
         let mut owner = Controller::new(new_boot().unwrap(), now());
-        let boot = owner.snapshot(now()).unwrap().boot();
-        let stop = Arc::new(AtomicBool::new(false));
         let seen = Arc::new(Mutex::new(Seen::default()));
-        let service = self.service;
-        let script = self.script;
-        let peripheral_channels = [
+        let peer_channels = [
+            provider_peer_channels,
             capture_peer_channels,
             privacy_peer_channels,
             speaker_peer_channels,
         ];
-        // The real provider worker and session, and the scripted service, on
-        // a paused current-thread runtime that runs only inside a step.
-        let runtime = Rc::new(
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .start_paused(true)
-                .build()
-                .unwrap(),
-        );
-        let (worker, answering) = runtime.block_on(async {
-            let config = Continuation::KeptStart
-                .apply(
-                    SessionConfig::new(
-                        pai_gemini::GOOGLE_ENDPOINT,
-                        Credential::api_key("test-only").unwrap(),
-                    )
-                    .unwrap()
-                    .resumption(Resumption::Retain)
-                    .barrier_policy(BarrierPolicy::Require),
-                )
-                .unwrap();
-            let (connect, dials) = connector_with_capture_clock(
-                config,
-                pai_gemini::MAX_WIRE_BYTES * 2,
-                capture_clock.clone(),
-            );
-            let provider = Supervisor::new(
-                connect,
-                RecoveryPolicy {
-                    first_backoff: Duration::from_millis(20),
-                    max_backoff: Duration::from_millis(40),
-                    ..RecoveryPolicy::default()
-                },
-            )
-            .unwrap();
-            let worker = tokio::spawn(serve_coordinated_test(
-                provider_peer_channels,
-                boot,
-                provider,
-            ));
-            let answering = tokio::spawn(serve_dials(dials, service, seen.clone(), stop.clone()));
-            (worker, answering)
-        });
         let mut rig = Rig {
             expression_out: None,
-            second: None,
             microphone: crate::options::Microphone::Mic2,
             end_silence_blocks: self.end_silence_blocks,
             early_end_blocks: self.early_ms.map(|ms| ms / 10),
@@ -841,59 +800,23 @@ impl Setup {
             follows_on: self.follows_on,
             paused: Box::new(|| false),
         };
-        // The worker says it is ready before anything else. Until then only
-        // the provider's runtime runs; the logical clock stands.
-        let deadline = Instant::now() + Duration::from_secs(3);
-        loop {
-            runtime.block_on(tokio::task::yield_now());
-            match rig
-                .provider
-                .channels
-                .control
-                .receive::<WorkerEvent>()
-                .unwrap()
-            {
-                Some(WorkerEvent::Ready) => break,
-                Some(other) => panic!("before the worker was ready: {other:?}"),
-                None => assert!(
-                    Instant::now() < deadline,
-                    "the provider worker never started"
-                ),
-            }
-        }
-        // Start sample producers only after the real provider's Ready barrier.
-        // Startup cannot queue old privacy reads while the runtime is still
-        // initializing; source observations keep their acquisition timestamps.
-        let mut peers =
-            PeripheralPeers::new(peripheral_channels, script, seen.clone(), self.retires);
-        // Each step the provider's runtime first catches up with the step's
-        // logical instant, its timers firing in order on the way, then each
-        // peer runs; the clock moves only after. Cleanup holds the logical
-        // instant, while the provider's runtime goes on a step at a time so
-        // that its worker takes Stop as it would.
-        let tokio_origin = runtime.block_on(async { tokio::time::Instant::now() });
-        let logical_origin = crate::scenario_clock::instant();
+        let mut peers = PeripheralPeers::new(
+            peer_channels,
+            self.script,
+            self.service,
+            seen.clone(),
+            self.retires,
+        );
         scope
-            .set_pump({
-                let runtime = runtime.clone();
-                move |phase| {
-                    capture_clock.advance_to(crate::scenario_clock::instant());
-                    runtime.block_on(async {
-                        match phase {
-                            crate::scenario_clock::Phase::Run => {
-                                let at = crate::scenario_clock::instant() - logical_origin;
-                                tokio::time::sleep_until(tokio_origin + at).await;
-                            }
-                            crate::scenario_clock::Phase::Shutdown { .. } => {
-                                tokio::time::sleep(STEP).await
-                            }
-                        }
-                        tokio::task::yield_now().await;
-                    });
-                    peers.step();
-                    Ok(())
-                }
+            .set_pump(move |_| {
+                peers.step();
+                Ok(())
             })
+            .unwrap();
+        let mut startup = StartupEvents::default();
+        startup
+            .cloud
+            .observe(ready_link(1, 1), monotonic_us())
             .unwrap();
         let mut trace = SessionState::finite();
         let mut reply = None;
@@ -902,7 +825,7 @@ impl Setup {
             &mut owner,
             Lifetime::Finite(self.seconds),
             &mut trace,
-            StartupEvents::default(),
+            startup,
             &mut reply,
             &mut None,
             &Termination::inactive(),
@@ -910,24 +833,7 @@ impl Setup {
             fixture_privacy,
             Instant::now() + FIXTURE_CONVERSATION_WATCHDOG,
         );
-        // Stop future service sends before provider Stop can close its socket.
-        // Both tasks share one current-thread runtime; the provider and every
-        // peripheral peer remain active through the ordinary shared cleanup.
-        answering.abort();
         let _ = rig.shutdown(&mut trace);
-        stop.store(true, Ordering::SeqCst);
-        worker.abort();
-        runtime.block_on(async {
-            // Join both before propagating either panic, so no task is left
-            // running when this test unwinds.
-            let worker_result = worker.await;
-            let answering_result = answering.await;
-            // A worker that ended by itself says why.
-            if let Some(Err(error)) = fixture_task_result(worker_result, true) {
-                seen.lock().unwrap().worker = Some(error.to_string());
-            }
-            let _ = fixture_task_result(answering_result, true);
-        });
         drop(scope);
         let seen = std::mem::take(&mut *seen.lock().unwrap());
         Session {
@@ -941,38 +847,9 @@ impl Setup {
 mod fixture_policy_tests {
     use super::*;
 
-    #[tokio::test]
-    async fn requested_task_cancellation_is_accepted_and_normal_results_survive() {
-        let pending = tokio::spawn(std::future::pending::<()>());
-        pending.abort();
-        assert!(fixture_task_result(pending.await, true).is_none());
-        let completed = tokio::spawn(async { 7u8 });
-        assert_eq!(fixture_task_result(completed.await, false), Some(7));
-    }
-
-    #[tokio::test]
-    async fn task_panic_payload_propagates_even_when_cancellation_was_requested() {
-        struct TaskPanic;
-        let panicking: tokio::task::JoinHandle<()> =
-            tokio::spawn(async { std::panic::panic_any(TaskPanic) });
-        let result = panicking.await;
-        let propagated = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            fixture_task_result(result, true)
-        }));
-        assert!(propagated.unwrap_err().is::<TaskPanic>());
-    }
-
-    #[tokio::test]
-    #[should_panic(expected = "fixture task cancelled without a fixture request")]
-    async fn unrequested_task_cancellation_is_rejected() {
-        let pending = tokio::spawn(std::future::pending::<()>());
-        pending.abort();
-        let _ = fixture_task_result(pending.await, false);
-    }
-
     #[test]
     #[should_panic(expected = "no outer scenario clock: the fixture enters its own")]
-    fn a_scoped_clock_is_rejected_before_provider_or_child_startup() {
+    fn a_scoped_clock_is_rejected_before_child_startup() {
         let _scope = crate::scenario_clock::Scope::enter(FIXTURE_CONVERSATION_WATCHDOG).unwrap();
         Setup::lamp(Some(200), 4, one_question, Service::answering_after(150))
             .run_with_privacy_tolerance();
@@ -1070,14 +947,11 @@ fn request(from: u64, through: u64) -> Vec<Wire> {
     all.push(Wire::End);
     all
 }
-/// A successor's request: the same, with the note that it goes on from the
-/// request given up just before its end.
+/// A successor's request: the same, its start saying it goes on from the
+/// request given up.
 fn continuation(from: u64, through: u64) -> Vec<Wire> {
     let mut all = request(from, through);
-    all.insert(
-        all.len() - 1,
-        Wire::Note(crate::provider_worker::CUT_OFF_NOTE.to_owned()),
-    );
+    all[0] = Wire::GoesOn;
     all
 }
 
@@ -1124,9 +998,8 @@ fn quiet_to_the_end_the_answer_starts_when_the_lamp_is_sure_and_not_before() {
 /// The person goes on 0.3 s after they stopped: "Hey Lamp," (blocks 100 to
 /// 160), 300 ms of quiet, and the question (191 to 290). The end of the
 /// first part went at 200 ms; at the sixth block of speech again it is
-/// given up exactly as a continued utterance is. The service hears the
-/// first part, then (once its answer has begun and been stopped) the rest
-/// in a request of its own. Nothing of the first answer is played; the
+/// given up exactly as a continued utterance is. The worker hears the
+/// first part, then the rest in a request of its own. Nothing of the first answer is played; the
 /// second is, after the lamp is sure of the whole.
 fn name_then_question(block: u64) -> f32 {
     if (100..=160).contains(&block) || (191..=290).contains(&block) {
@@ -1146,20 +1019,16 @@ fn resumed_at_three_tenths(name: &str, setup: Setup) {
     assert_eq!(session.given_up(), 1);
     let given_up = &session.events("early_end_given_up")[0];
     assert_eq!(given_up["opening_blocks"], 16);
-    // The successor is told, just before its end, that it goes on from
-    // the request given up (docs/early-end-taken-back.md).
+    // The successor's start says it goes on from the request given up
+    // (docs/early-end-taken-back.md).
     let mut expected = request(76, 180);
-    let mut successor = request(181, 290 + 20);
-    successor.insert(
-        successor.len() - 1,
-        Wire::Note(crate::provider_worker::CUT_OFF_NOTE.to_owned()),
-    );
-    expected.extend(successor);
+    expected.extend(continuation(181, 290 + 20));
     assert_eq!(seen.heard(1), expected, "{:?}", seen.heard(1));
-    assert_eq!(seen.count(&Wire::Start), 2);
+    assert_eq!(seen.starts(), 2);
     assert_eq!(seen.count(&Wire::End), 2);
-    // Two answers were begun; only the second was heard.
-    assert_eq!(seen.answers.len(), 2);
+    // The first answer had not begun when it was given up; only the second
+    // was heard.
+    assert_eq!(seen.answers.len(), 1);
     assert_eq!(seen.played(FIRST_ANSWER), 0);
     assert_eq!(seen.played(FIRST_ANSWER + 1), 12 * 4);
     let first = session.after_block(290, seen.first_played(FIRST_ANSWER + 1).unwrap());
@@ -1222,8 +1091,7 @@ fn speech_resumed_at_three_tenths_under_the_lamps_duplex_policy() {
 /// 340) and is given up at the sixth block of speech again (196, 276 and
 /// 356), the 16 blocks heard since the end the successor's opening: the
 /// requests carry 76 to 180, 181 to 260, 261 to 340 and 341 to 470. Each
-/// successor is told, just before its own end, that it goes on from the
-/// request cut off; the first is not. The service answers 50 ms after each
+/// successor's start says it goes on from the request cut off; the first is not. The service answers 50 ms after each
 /// end, so each piece's answer has begun, and its sound is held by the lamp,
 /// when the person goes on, as at 13:45. Of the four answers begun only the
 /// last is heard, once the lamp is sure of the whole.
@@ -1249,15 +1117,14 @@ fn a_question_in_four_pieces_tells_each_successor_and_plays_only_the_last_answer
     let seen = &session.seen;
     assert_eq!(seen.connections, 1);
     // The first piece alone, then each successor from the end before it:
-    // the note once in each, just before its end, and never in the first.
+    // each start saying so, and never the first.
     let mut expected = request(76, 180);
     expected.extend(continuation(181, 260));
     expected.extend(continuation(261, 340));
     expected.extend(continuation(341, 450 + 20));
     assert_eq!(seen.heard(1), expected, "{:?}", seen.heard(1));
-    let note = Wire::Note(crate::provider_worker::CUT_OFF_NOTE.to_owned());
-    assert_eq!(seen.count(&note), 3);
-    assert_eq!(seen.count(&Wire::Start), 4);
+    assert_eq!(seen.count(&Wire::GoesOn), 3);
+    assert_eq!(seen.starts(), 4);
     assert_eq!(seen.count(&Wire::End), 4);
     // Four answers were begun; nothing of the three abandoned was played,
     // and the last was, after the lamp was sure of the whole.
@@ -1348,7 +1215,7 @@ fn only_the_active_agent_keeps_literal_answers_even_before_confirmation() {
             "snake_case is valid.",
             false,
         ),
-        ("gemini", "second", None, "snake_case is valid.", false),
+        ("deepseek", "second", None, "snake_case is valid.", false),
     ] {
         let previous =
             second::TEST_ENVIRONMENT.replace(Some(vec![("PAI_SECOND_CHAT", chat.into())]));
@@ -1449,7 +1316,7 @@ fn an_answer_that_arrives_after_the_lamp_is_sure_begins_400_ms_sooner_than_witho
 
 /// The link drops between the end sent early and the lamp being sure. The
 /// request fails there, nothing is played, nothing is sent again on the
-/// new connection, and the next question is heard and answered on it.
+/// new session, and the next question is heard and answered on it.
 fn two_questions(block: u64) -> f32 {
     if (100..=200).contains(&block) || (350..=450).contains(&block) {
         SPEECH
@@ -1587,36 +1454,26 @@ fn lamp_stop_over_an_answer_stops_it_and_only_the_answer_to_the_whole_is_played(
     session.ok();
     session.summary("Lamp, stop. over an answer", 380);
     let seen = &session.seen;
-    // Three requests: the question, "Lamp," (written at once over an
-    // answer that had begun) and "stop." (kept until the answer to "Lamp,"
-    // began, then written over it).
+    // Three requests: the question, "Lamp," over its answer, and
+    // "stop.".
     let heard = seen.heard(1);
-    assert_eq!(seen.count(&Wire::Start), 3, "{heard:?}");
+    assert_eq!(seen.starts(), 3, "{heard:?}");
     assert_eq!(seen.count(&Wire::End), 3, "{heard:?}");
     let starts: Vec<usize> = heard
         .iter()
         .enumerate()
-        .filter(|(_, what)| **what == Wire::Start)
+        .filter(|(_, what)| matches!(what, Wire::Start | Wire::GoesOn))
         .map(|(at, _)| at)
         .collect();
     // "Lamp," from its pre-roll to 200 ms after it; "stop." from then on.
     assert_eq!(heard[starts[1] + 1], Wire::Audio(276));
     assert_eq!(heard[starts[2] + 1], Wire::Audio(346));
     assert_eq!(*heard.last().unwrap(), Wire::End);
-    // "stop." goes on from "Lamp," given up: the model is told so just
-    // before its end, and no other request is.
-    assert_eq!(
-        heard[heard.len() - 2],
-        Wire::Note(crate::provider_worker::CUT_OFF_NOTE.to_owned())
-    );
-    assert_eq!(
-        heard
-            .iter()
-            .filter(|what| matches!(what, Wire::Note(_)))
-            .count(),
-        1
-    );
-    assert_eq!(heard[heard.len() - 3], Wire::Audio(380 + 20));
+    // "stop." goes on from "Lamp," given up: its start says so, and no
+    // other request's does.
+    assert_eq!(heard[starts[2]], Wire::GoesOn);
+    assert_eq!(seen.count(&Wire::GoesOn), 1);
+    assert_eq!(heard[heard.len() - 2], Wire::Audio(380 + 20));
     // The first answer played until "Lamp," was heard over it, and not a
     // block of it after: every one came before any block of a later turn,
     // and was taken by the speaker within its permit's lease of the
@@ -1800,15 +1657,8 @@ fn without_the_option_every_message_and_record_is_what_it_was() {
     let config = std::path::Path::new("/private/provider.json");
     for lifetime in [Lifetime::Serve, Lifetime::Finite(60)] {
         assert_eq!(
-            provider_arguments(ProviderSource::Gemini(config), &on, lifetime, None, false).unwrap(),
-            provider_arguments(
-                ProviderSource::Gemini(config),
-                &options,
-                lifetime,
-                None,
-                false
-            )
-            .unwrap()
+            provider_arguments(ProviderSource::Service(config), &on, None).unwrap(),
+            provider_arguments(ProviderSource::Service(config), &options, None).unwrap()
         );
         let mut with = run_start_record(&on, lifetime, false, false, None, None, false);
         let without = run_start_record(&options, lifetime, false, false, None, None, false);
@@ -1817,132 +1667,6 @@ fn without_the_option_every_message_and_record_is_what_it_was() {
         with.as_object_mut().unwrap().remove("early_end_ms");
         with["at_us"] = without["at_us"].clone();
         assert_eq!(with, without);
-    }
-}
-
-/// A name note told with a request whose end went early stays inside that
-/// request's own activity, just before its end. When the request is then
-/// given up, continued or abandoned, the next request is an activity of its
-/// own with no note in it; and a note offered once the early end has gone
-/// is refused, with the link left as it was (`docs/voice-review-2026-10-14.md`,
-/// finding 1). Through the supervisor and a real session, configured as
-/// `--provider-continuation kept-start` configures them, called in the
-/// order the provider worker calls them for the coordinator's early end:
-/// `retire` for a request continued by a newer owner, `discard` for one
-/// with no owner after it (`ProviderIntake::synchronize`). On a paused
-/// clock: the session's timers and each wait for quiet pass only once
-/// every task is idle (#823).
-#[tokio::test(start_paused = true)]
-async fn a_name_note_told_with_a_request_ended_early_does_not_survive_it() {
-    require_no_outer_scenario_clock();
-    use pai_gemini::{Notice, RequestId, testing::next_dial};
-    const NOTE: &str = crate::called::NOTE;
-    const WAIT: Duration = Duration::from_secs(3);
-    async fn everything(dial: &mut Dial, quiet: Duration) -> Vec<String> {
-        let mut all = Vec::new();
-        while let Some(message) = dial.service.try_receive(quiet).await {
-            all.push(if message["realtimeInput"]["text"] == NOTE {
-                "note".to_owned()
-            } else {
-                match wire(&message) {
-                    Wire::Start => "start".to_owned(),
-                    Wire::End => "end".to_owned(),
-                    Wire::Audio(value) => format!("audio of {value}"),
-                    // As this test read any other note before notes had
-                    // a kind of their own.
-                    Wire::Note(_) => message.to_string(),
-                    Wire::Other(other) => other,
-                }
-            });
-        }
-        all
-    }
-    for continued in [true, false] {
-        let config = Continuation::KeptStart
-            .apply(
-                SessionConfig::new(
-                    pai_gemini::GOOGLE_ENDPOINT,
-                    Credential::api_key("test-only").unwrap(),
-                )
-                .unwrap()
-                .resumption(Resumption::Retain)
-                .barrier_policy(BarrierPolicy::Require),
-            )
-            .unwrap();
-        let (dialer, mut dials) = connector(config);
-        let mut supervisor = Supervisor::new(
-            dialer,
-            RecoveryPolicy {
-                first_backoff: Duration::from_millis(20),
-                max_backoff: Duration::from_millis(40),
-                ..RecoveryPolicy::default()
-            },
-        )
-        .unwrap();
-        let (ready, mut dial) = tokio::join!(
-            async {
-                tokio::time::timeout(WAIT, supervisor.next())
-                    .await
-                    .expect("ready in time")
-            },
-            async {
-                let mut dial = next_dial(&mut dials).await;
-                dial.service.accept().await;
-                dial
-            }
-        );
-        assert!(matches!(ready, Ok(Notice::Ready { .. })), "{ready:?}");
-        let (one, two) = (RequestId::new(1).unwrap(), RequestId::new(2).unwrap());
-        // "Hey Lamp,": its sound, the note while it is heard, and its end
-        // after 200 ms of quiet.
-        supervisor.try_start(one).unwrap();
-        supervisor
-            .try_audio(one, 0, std::time::Instant::now(), &[1; 160])
-            .unwrap();
-        supervisor.try_note(one, NOTE).unwrap();
-        supervisor.try_end(one).unwrap();
-        // The name heard a moment later is not told: that request's sound
-        // has ended. The link stays.
-        assert!(supervisor.try_note(one, NOTE).is_err());
-        let mut sent = everything(&mut dial, Duration::from_millis(150)).await;
-        assert_eq!(sent, ["start", "audio of 1", "note", "end"]);
-        // The person goes on before the lamp is sure (continued), or the
-        // request is given up with nothing after it (abandoned) and someone
-        // speaks later.
-        if continued {
-            supervisor.retire(one);
-        } else {
-            supervisor.discard(one);
-        }
-        supervisor.try_start(two).unwrap();
-        supervisor
-            .try_audio(two, 0, std::time::Instant::now(), &[2; 160])
-            .unwrap();
-        // Kept until the given-up request's answer begins, then over it.
-        assert!(
-            everything(&mut dial, Duration::from_millis(100))
-                .await
-                .is_empty()
-        );
-        dial.service.send(audio(9, 960)).await;
-        sent.extend(everything(&mut dial, Duration::from_millis(150)).await);
-        dial.service.burst([interrupted(), idle()]).await;
-        supervisor.try_end(two).unwrap();
-        sent.extend(everything(&mut dial, Duration::from_millis(150)).await);
-        assert_eq!(
-            sent,
-            [
-                "start",
-                "audio of 1",
-                "note",
-                "end",
-                "start",
-                "audio of 2",
-                "end"
-            ],
-            "continued: {continued}"
-        );
-        assert!(supervisor.is_connected());
     }
 }
 
@@ -2028,7 +1752,7 @@ fn question_then_one_twenty_two_seconds_on(block: u64) -> f32 {
 /// #829, the first builder at 09:01, and El on #1278: with
 /// follows on an answer that plays to its end starts the clock in
 /// the coordinator. A question begun about 12 s after its last sound is
-/// marked in its record and sent with the note beside it; one about 22 s
+/// marked in its record and in its start; one about 22 s
 /// after is not. Without the switch neither is.
 #[test]
 fn with_the_switch_a_question_soon_after_the_answer_is_told_it_may_follow_on() {
@@ -2043,11 +1767,7 @@ fn with_the_switch_a_question_soon_after_the_answer_is_told_it_may_follow_on() {
         session.ok();
         session
     };
-    let noted = |session: &Session| {
-        session
-            .seen
-            .count(&Wire::Note(crate::follows_on::NOTE.to_owned()))
-    };
+    let noted = |session: &Session| session.seen.count(&Wire::FollowsOn);
     let marked = |session: &Session| {
         session
             .events("input_admitted")
