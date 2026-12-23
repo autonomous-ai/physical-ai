@@ -4313,6 +4313,9 @@ impl Tasks for Handed {
         if task.contains("fail") {
             return Err("stale_guard".into());
         }
+        if task.contains("slow") {
+            std::thread::sleep(Duration::from_millis(1_500));
+        }
         Ok(Prepared {
             id: 6 + asks.len() as u64,
             digest: "digest".into(),
@@ -6676,7 +6679,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     assert_eq!(model.asked().len(), 1);
 }
 
-/// A step's `task` (contract 0.108): the talker has the work prepared, asks about it, and the
+/// A step's `task` (contract 0.109): the talker has the work prepared, asks about it, and the
 /// person's yes to the whole question starts it; nothing starts before, and no cut question, no
 /// refused prepare and no other work waiting ever leaves an offer of the lamp's own.
 #[tokio::test]
@@ -6700,9 +6703,10 @@ async fn the_streams_work_is_offered_and_starts_on_a_persons_yes_alone() {
         handed.clone(),
     );
     let talk = |id: &str, work: &str| {
-        let asked: pai_msgs::MindTalk =
-            serde_json::from_value(json!({"id": id, "what": "offer to help", "task": work}))
-                .unwrap();
+        let asked: pai_msgs::MindTalk = serde_json::from_value(
+            json!({"id": id, "what": pai_msgs::MindTalk::OFFER_TASK, "task": work}),
+        )
+        .unwrap();
         let by = std::time::Instant::now() + Duration::from_secs(3);
         let (mind, talk) = (mind.clone(), mind.talk_of(&asked));
         async move {
@@ -6749,6 +6753,65 @@ async fn the_streams_work_is_offered_and_starts_on_a_persons_yes_alone() {
     let (failed, taken) = talk("s-11-1", "fail this").await;
     assert_eq!(failed.acts, [task("prepare", "stale_guard")]);
     assert!(!failed.said && taken.taken.is_empty() && !waits(&mind));
+}
+
+/// Work that can't be offered never takes the reply with it (Reviewer 1's HOLD on Quiet 2's
+/// half): a talk with something of its own to say, or that answers a person's line, is said in
+/// time and leaves no offer, whether the prepare is refused or slow; a bare offer isn't said.
+#[tokio::test]
+async fn a_talk_whose_work_cant_be_offered_is_still_said() {
+    let handed = Handed::answering(Ok(()));
+    let model = Scripted::new(vec![
+        Turn::says(&["I can help with dinner."]),
+        Turn::says(&["I can't get to that right now."]),
+        Turn::says(&["Pancakes sound good."]),
+    ]);
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(Aware(None)),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+        handed.clone(),
+    );
+    let bare = pai_msgs::MindTalk::OFFER_TASK;
+    for (id, what, work, answers, code, said) in [
+        (
+            "s-1-1",
+            "tell him you can help",
+            "fail this",
+            None,
+            "stale_guard",
+            true,
+        ),
+        ("s-2-1", bare, "fail this", None, "stale_guard", false),
+        ("s-3-1", bare, "fail this", Some("l-9"), "stale_guard", true),
+        (
+            "s-4-1",
+            "say pancakes sound good",
+            "a slow one",
+            None,
+            "late",
+            true,
+        ),
+    ] {
+        let asked: pai_msgs::MindTalk = serde_json::from_value(
+            json!({"id": id, "what": what, "task": work, "answers": answers}),
+        )
+        .unwrap();
+        // The time `pai-act` gives a talk.
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+        assert_eq!(decision.said, said, "{id}: {decision:?}");
+        assert_eq!(decision.acts, [task("prepare", code)], "{id}");
+        assert!(mind.offer.lock().unwrap().is_none(), "{id}");
+    }
+    let asked = model.asked();
+    assert_eq!(asked.len(), 3);
+    for ask in &asked {
+        assert!(ask.words.contains("can't take this work"), "{}", ask.words);
+        assert!(!ask.words.contains("ask if you should"), "{}", ask.words);
+    }
+    assert!(!asked[1].words.contains(bare), "{}", asked[1].words);
 }
 
 /// A `talk` that answers a person's line: the model reads their words, and the decision names
@@ -6818,7 +6881,9 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     );
     let unheard = mind.talk_of(&talk("h-9.9-9"));
     assert_eq!(unheard.answers.as_ref().unwrap().words, "");
-    assert!(moment::talk_ask(&unheard).ends_with("It answers what the person just said to you."));
+    assert!(
+        moment::talk_ask(&unheard, false).ends_with("It answers what the person just said to you.")
+    );
 }
 
 #[test]
@@ -6886,6 +6951,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
 #[tokio::test]
 async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
     let talk = || moment::Talk {
+        task: None,
         id: "t-1.2-0".into(),
         what: "say you are sorry about his dog".into(),
         answers: Some(moment::Answers {

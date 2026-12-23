@@ -168,8 +168,15 @@ pub struct Talk {
     pub answers: Option<Answers>,
     /// What the stream thought would go with it, as the talker is told it ([`with_it`]).
     pub with: String,
-    /// Work for the lamp's agent it offers (contract 0.108): asked about, never started here.
+    /// Work for the lamp's agent it offers (contract 0.109): asked about, never started here.
     pub task: Option<String>,
+}
+
+impl Talk {
+    /// Whether it is nothing but the offer of its work, and answers nobody.
+    fn only_offers(&self) -> bool {
+        self.answers.is_none() && self.what.trim() == pai_msgs::MindTalk::OFFER_TASK
+    }
 }
 
 /// The package the stream hands over with a `talk` (contract 0.97): how it feels, and the moves and
@@ -206,15 +213,24 @@ none.",
 }
 
 /// The model's ask for a `talk`: what to say, and the person's words when it answers them.
-pub fn talk_ask(talk: &Talk) -> String {
-    let mut text = format!("{TALK_ASK} {}", talk.what.trim());
+/// `offered`: the work it offers, if any, is prepared and can start on a yes.
+pub fn talk_ask(talk: &Talk, offered: bool) -> String {
+    let what = match talk.what.trim() {
+        pai_msgs::MindTalk::OFFER_TASK if !offered => "that you can't get to this right now",
+        what => what,
+    };
+    let mut text = format!("{TALK_ASK} {what}");
     text.push_str(&talk.with);
     if let Some(task) = &talk.task {
-        text.push_str(&format!(
-            "\nIt offers work your agent could do, not started yet: {}. Say what it is in a few \
-words and ask if you should.",
-            task.trim().trim_end_matches('.')
-        ));
+        let task = task.trim().trim_end_matches('.');
+        text.push_str(&if offered {
+            format!(
+                "\nIt offers work your agent could do, not started yet: {task}. Say what it is in \
+a few words and ask if you should."
+            )
+        } else {
+            format!("\nYour agent can't take this work right now: {task}.")
+        });
     }
     match &talk.answers {
         Some(answers) if !answers.words.trim().is_empty() => {
@@ -442,9 +458,10 @@ impl Mind {
     /// inside the deadline or never, a `talk` said at most once by its id, and answered taken by
     /// that id. With `answers` it is the answer to that person's line, and its decision names the
     /// line; without, the lamp's own line, a moment's decision named by the step's action. One that
-    /// offers work (contract 0.108) has it prepared first, and once the whole question is said the
-    /// work waits for the person's yes as any the mind offered does ([`crate::tasks`]); while
-    /// other work waits already, it isn't said.
+    /// offers work (contract 0.109) has it prepared first, and once the whole question is said the
+    /// work waits for the person's yes as any the mind offered does ([`crate::tasks`]). When it
+    /// can't be offered (refused, slow, or other work waits already), the talk is said without it;
+    /// one that is nothing but the offer, and answers nobody, isn't said.
     pub async fn talk_by(
         &self,
         talk: Talk,
@@ -512,13 +529,18 @@ impl Mind {
             self.aware(),
             self.recall(&id, &talk.what),
             self.learned(),
-            self.offer_of(&id, &cause_id, talk.task.as_deref())
+            self.offer_of(
+                &id,
+                &cause_id,
+                talk.task.as_deref(),
+                by.checked_sub(TO_WORD_IT)
+            )
         );
         let offer = match offer {
             None => None,
             Some((act, prepared)) => {
                 let _ = offered.set(act);
-                if prepared.is_none() {
+                if prepared.is_none() && talk.only_offers() {
                     let why = Some(quiet::NOT_OFFERED);
                     return self.quiet(&mut reply, nothing, decide(false, why)).await;
                 }
@@ -534,7 +556,7 @@ impl Mind {
         let wording = Wording {
             id: &id,
             system,
-            ask: talk_ask(&talk),
+            ask: talk_ask(&talk, offer.is_some()),
             ids: vec![talk.id.clone()],
             before: Vec::new(),
             by,
