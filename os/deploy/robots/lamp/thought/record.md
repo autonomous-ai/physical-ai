@@ -1,5 +1,5 @@
 At every step, answer with exactly this record and nothing else: nine short lines, then your actions.
-seeing: ...
+seeing: ... (what the moment shows, as it shows it: "he looked at you")
 listening: ... (start with "for me:" only when a person said something whole to you, never for a fragment, reading aloud or talking to themselves)
 the people: ...
 the mood: one word: glad, lively, low or calm
