@@ -442,8 +442,8 @@ fn the_gate_follows_only_the_voices_kept_mute() {
 }
 
 use pai_msgs::{
-    CallKind, CallVerdict, Called, ControlGesture, ControlIntent, ControlSource, GateStop, Gesture,
-    StopBy,
+    CallKind, CallVerdict, Called, CalledWhy, ControlGesture, ControlIntent, ControlSource,
+    GateStop, Gesture, StopBy,
 };
 
 /// `pai-call`'s verdict on `line` (empty: none), of `kind`, said at `at_us`.
@@ -489,7 +489,7 @@ const HOLDS_US: u64 = GateStop::HOLDS.as_micros() as u64;
 const FRESH_US: u64 = GateStop::FRESH.as_micros() as u64;
 
 #[test]
-fn a_line_judged_a_stop_is_said_once_and_holds_everything_for_a_while() {
+fn a_line_judged_a_stop_is_said_once_and_holds_everything() {
     let mut gate = read_unmuted();
     let stop = gate
         .verdict(
@@ -518,7 +518,7 @@ fn a_line_judged_a_stop_is_said_once_and_holds_everything_for_a_while() {
     let all = (vec!["all".to_owned()], Some("stop".to_owned()));
     assert_eq!(held(&gate, 10 * S + 1_000), all);
     assert_eq!(held(&gate, 10 * S + HOLDS_US), all);
-    assert_eq!(held(&gate, 10 * S + 1_000 + HOLDS_US), (vec![], None));
+    assert_eq!(held(&gate, 10 * S + 1_000 + HOLDS_US), all);
     // A press between, then the line's verdict read again: still one stop.
     assert!(gate.controls(&pressed(1, true), 11 * S).is_none());
     assert!(gate.controls(&pressed(2, true), 11 * S).is_some());
@@ -532,6 +532,53 @@ fn a_line_judged_a_stop_is_said_once_and_holds_everything_for_a_while() {
             .map(|stop| stop.id),
         Some("line-2".to_owned())
     );
+}
+
+/// After a stop the lamp stays quiet until someone speaks to it (the PM's
+/// 23:07 on #12464), however long that is; its first 3 s hold whatever comes.
+#[test]
+fn a_stop_holds_until_the_lamp_is_spoken_to() {
+    let all = (vec!["all".to_owned()], Some("stop".to_owned()));
+    let called = |line: &str, kind: Option<CallKind>, at_us: u64| CallVerdict {
+        called: Called {
+            open: true,
+            why: Some(CalledWhy::Name),
+        },
+        ..judged(line, kind, at_us)
+    };
+    let start = Some(CallKind::Start);
+    let stopped = || {
+        let mut gate = read_unmuted();
+        let stop = judged("line-1", Some(CallKind::Stop), 10 * S);
+        assert!(gate.verdict(&stop, 10 * S).is_some());
+        gate
+    };
+    // Long after, with only talk that isn't for the lamp: still held.
+    let mut gate = stopped();
+    gate.verdict(&judged("line-2", None, 20 * S), 20 * S);
+    assert_eq!(held(&gate, 600 * S), all);
+    // Spoken to: held no more.
+    gate.verdict(&called("line-3", start, 601 * S), 601 * S);
+    assert_eq!(held(&gate, 601 * S), (vec![], None));
+    // Spoken to at once: the first 3 s still hold.
+    let mut gate = stopped();
+    gate.verdict(&called("line-2", None, 11 * S), 11 * S);
+    assert_eq!(held(&gate, 11 * S), all);
+    assert_eq!(held(&gate, 10 * S + HOLDS_US), (vec![], None));
+    // The stop's own line, a pause, and an old verdict end nothing.
+    let mut gate = stopped();
+    gate.verdict(&called("line-1", start, 11 * S), 11 * S);
+    gate.verdict(&called("line-2", Some(CallKind::Pause), 12 * S), 12 * S);
+    gate.verdict(&called("line-3", start, 13 * S), 13 * S + FRESH_US);
+    assert_eq!(held(&gate, 60 * S), all);
+    // "Hey Lamp, stop" after a stop heard in the sound: called first, then a
+    // stop by its words, which holds anew.
+    let mut gate = read_unmuted();
+    gate.verdict(&judged("", Some(CallKind::Stop), 10 * S), 10 * S);
+    gate.verdict(&called("line-1", start, 11 * S), 11 * S);
+    let words = called("line-1", Some(CallKind::Stop), 12 * S);
+    assert!(gate.verdict(&words, 12 * S).is_some());
+    assert_eq!(held(&gate, 60 * S), all);
 }
 
 #[test]
@@ -603,7 +650,7 @@ fn a_hearing_unsure_of_its_word_holds_the_body_until_the_words_tell() {
     assert!(gate.verdict(&stop, 11 * S).is_some());
     let all = (vec!["all".to_owned()], Some("stop".to_owned()));
     assert_eq!(held(&gate, 11 * S), all);
-    assert_eq!(held(&gate, 11 * S + HOLDS_US), (vec![], None));
+    assert_eq!(held(&gate, 11 * S + HOLDS_US), all);
     // Heard before its line began: the line's first verdict, unsure too,
     // lifts nothing; another line's doesn't either; its words do.
     let mut gate = heard("");

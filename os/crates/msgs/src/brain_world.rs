@@ -596,7 +596,8 @@ impl GateStop {
     /// A stop, or the verdict that says it, older than this when read is not
     /// acted on.
     pub const FRESH: Duration = Duration::from_secs(1);
-    /// How long `gate/hold` holds `all` after a stop.
+    /// How long `gate/hold` holds `all` after a stop at the least: past it,
+    /// until someone speaks to the lamp.
     pub const HOLDS: Duration = Duration::from_secs(3);
     /// `gate/hold`'s why while it holds after a stop.
     pub const WHY: &str = "stop";
