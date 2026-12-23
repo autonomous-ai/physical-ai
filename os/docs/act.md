@@ -18,6 +18,13 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   lamp's user `pai`, on the bus alone (`crates/act/pai-act.service`, beside
   its crate until it joins the product build; the trial arm adds it). The
   parts take its asks from this unit and user.
+- **On the virtual lamp's scenes** it runs on the scene's clock
+  (`--clock-file FILE --boot-id ID`, which `pai-sim` gives every part in its
+  `SCENE_CLOCK_PARTS`), so the bus takes the scene's messages as this boot's.
+  Without it, every scene message is another boot's, expired and passed over
+  with no line, and the layer hears nothing. Its claims on the body and the
+  light stay on the host's clock, as every claim on a scene does. A lamp has
+  one clock and never passes the flag.
 - **It reads:**
   - `act/request`, from its writers alone, as the kernel names them
     (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
