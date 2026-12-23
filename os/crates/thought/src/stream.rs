@@ -90,8 +90,8 @@ pub fn failed_wait(failures: u32) -> Duration {
         .min(FAILED_WAIT_MOST)
 }
 
-/// The lamp's wakes, from the mood's own word: a wake is `mood/state` saying `asleep: false`
-/// after it last said `true`. A gap (offline, a state run out, `pai-mood` or `pai-world`
+/// The lamp's wakes, from the sleep rule's own word: a wake is it saying `asleep: false`
+/// after it last said `true`. A gap (offline, a state run out, `pai-world`
 /// restarting) changes nothing remembered, so a Wi-Fi drop with someone at the desk is no wake
 /// and keeps the conversation (Mood's HOLD on #12525). The first word after the start is no wake
 /// either: the conversation is fresh already.
@@ -101,7 +101,7 @@ pub struct Waking {
 }
 
 impl Waking {
-    /// The mood's newest `asleep`, or none when it said nothing fresh: whether the lamp woke.
+    /// The rule's newest `asleep`, or none: whether the lamp woke.
     pub fn saw(&mut self, asleep: Option<bool>) -> bool {
         let Some(asleep) = asleep else {
             return false;
@@ -113,10 +113,10 @@ impl Waking {
 }
 
 /// How long the world's events said while the lamp isn't awake are kept for its wake: what woke
-/// it is told in the first step, even when it came just before the mood said so.
+/// it is told in the first step, even when it came just before the rule said so.
 pub const WAKE_KEEPS: Duration = Duration::from_secs(2);
 
-/// The lamp as the newest `world/state`, `mood/state` and `robot/online` have it.
+/// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
 pub struct View {
     /// Awake ([`awake`]): only then does the stream step or keep what arrives.
@@ -128,21 +128,19 @@ pub struct View {
 }
 
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
-/// `robot/online` word (`online`) and the newest fresh `mood/state`'s `asleep` (`mood_asleep`):
-/// not muted, not in quiet hours, the privacy slide read open, no gate hold on the lamp's own
-/// acts (`own`, held while it sleeps), online, and the mood fresh and awake. No fresh world or
-/// mood is asleep.
-pub fn awake(world: Option<&Value>, online: Option<bool>, mood_asleep: Option<bool>) -> bool {
-    world.is_some() && online != Some(false) && mood_asleep == Some(false)
+/// `robot/online` word (`online`) and the one sleep rule ([`crate::rest`], `asleep`):
+/// awake by the rule, and online. With no fresh world it doesn't step.
+pub fn awake(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -> bool {
+    world.is_some() && online != Some(false) && asleep == Some(false)
 }
 
-/// The view from the newest fresh `world/state`, `robot/online` and `mood/state`'s `asleep`.
-pub fn view(world: Option<&Value>, online: Option<bool>, mood_asleep: Option<bool>) -> View {
+/// The view from the newest fresh `world/state`, `robot/online` and the one sleep rule.
+pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -> View {
     let Some(state) = world else {
         return View::default();
     };
     View {
-        awake: awake(world, online, mood_asleep),
+        awake: awake(world, online, asleep),
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
@@ -637,7 +635,7 @@ impl Stream {
             if let Some(running) = self.running.take() {
                 out.push(Out::Cut(running.id));
             }
-            // Falling asleep (the mood's, or offline) forgets what was waiting too: nothing
+            // Falling asleep (the rule's, or offline) forgets what was waiting too: nothing
             // said before it is told once the lamp wakes.
             self.forget();
             self.due_us = None;
