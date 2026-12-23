@@ -42,6 +42,8 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:        # `python3 -I serve.py` leaves the script's folder off the path: its own modules
+    sys.path.insert(0, HERE)    # (collect, debug, media and the rest) are imported from here all the same
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 HOST_ADDR = "127.0.0.1"
 LOOP_PY = os.path.join(HERE, "lamp_loop.py")

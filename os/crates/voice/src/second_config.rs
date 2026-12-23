@@ -22,6 +22,8 @@ struct Raw {
     #[serde(default)]
     stt_language: Option<String>,
     #[serde(default)]
+    stt_model: Option<String>,
+    #[serde(default)]
     deepgram_credential_file: Option<String>,
     #[serde(default)]
     tts_base_url: Option<String>,
@@ -293,6 +295,41 @@ pub enum Stt {
     Autonomous { base_url: String, key: Key },
 }
 
+/// Which model the relay's speech to text runs: `second.json`'s `stt_model`,
+/// `nova` (Deepgram's, as V1) or `parakeet` (ours, on our own GPUs; the
+/// PM's 12:23 and 12:49 on #12464). A model choice in the shipped settings,
+/// not a switch: no variable goes over it (the owner's rule).
+/// Both answer on Deepgram's socket, with the same query and the same
+/// replies; only the socket's path differs. Deepgram's own address, with a
+/// person's own key, has Nova alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SttModel {
+    #[default]
+    Nova,
+    Parakeet,
+}
+
+impl SttModel {
+    pub fn parse(name: &str) -> io::Result<Self> {
+        match name {
+            "nova" | "nova-3-general" => Ok(Self::Nova),
+            "parakeet" => Ok(Self::Parakeet),
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "stt_model is nova or parakeet",
+            )),
+        }
+    }
+
+    /// Its name in a journal line.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Nova => "nova",
+            Self::Parakeet => "parakeet",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TtsProvider {
     OpenAi,
@@ -319,6 +356,8 @@ pub struct SecondConfig {
     pub llm_key: Key,
     pub stt: Stt,
     pub stt_language: Option<String>,
+    /// The relay's speech-to-text model (`stt_model`).
+    pub stt_model: SttModel,
     /// Words speech to text is told to expect beside the lamp's name
     /// from the configuration file.
     pub stt_key_terms: Vec<String>,
@@ -586,6 +625,11 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
         llm_model: raw.llm_model,
         stt,
         stt_language: given(raw.stt_language),
+        stt_model: given(raw.stt_model)
+            .as_deref()
+            .map(SttModel::parse)
+            .transpose()?
+            .unwrap_or_default(),
         stt_key_terms: Vec::new(),
         tts_base_url: checked_service_url(tts_base_url)?,
         tts_key: key(&tts_file)?,
@@ -1184,6 +1228,23 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    /// The relay's speech-to-text model is Nova unless `stt_model` names
+    /// Parakeet; a name that is neither is refused.
+    #[test]
+    fn the_listening_model_is_nova_unless_parakeet_is_chosen() {
+        let (_, plain) = written("stt-model-none", "");
+        assert_eq!(load_from_path(&plain).unwrap().stt_model, SttModel::Nova);
+        let (_, nova) = written("stt-model-nova", r#","stt_model":"nova""#);
+        assert_eq!(load_from_path(&nova).unwrap().stt_model, SttModel::Nova);
+        let (_, chosen) = written("stt-model-file", r#","stt_model":"parakeet""#);
+        assert_eq!(
+            load_from_path(&chosen).unwrap().stt_model,
+            SttModel::Parakeet
+        );
+        let (_, bad) = written("stt-model-bad", r#","stt_model":"whisper""#);
+        assert!(load_from_path(&bad).is_err());
     }
 
     #[test]
