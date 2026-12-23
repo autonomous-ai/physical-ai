@@ -157,6 +157,12 @@ A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says
   moment told (a clock step after a failed one can tell a line again);
 - only a talk in a moment that told no line is the lamp's own and answers nobody.
 
+`tests/opening40.rs` reads forty answers Qwen 4 wrote with this opening, one for each of desk trial 3's
+synthetic cases (`tests/fixtures/opening40-qwen.jsonl`, written 23 Dec at the tip `4fcbcfb844`). It
+pins which ones `record::parse` refuses, and how many name their mood with one of the four words, so a
+change to the parser or the opening's form shows there. To refresh it, run the forty again and keep the
+first answer for each case.
+
 ## The day so far
 
 When the history passes 24,000 characters, a second call writes the day so far from all but the
