@@ -6,10 +6,16 @@
 //! After its step, the moment is kept in the history as one short line, so the history grows by
 //! a line and a record a step, never by a whole picture.
 //!
-//! When to step: at once on a change (an event of the world, a line heard), otherwise on the
-//! clock while awake ([`pace`]). Never while asleep (muted, or in quiet hours) or offline. A new
-//! change while a step runs cuts it: its request is dropped and its half answer with it, and the
-//! next step's moment holds everything since the last whole step.
+//! When to step: at once on one of seven events of the world (`world/events`, the kinds that
+//! [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives, leaves or looks, a face comes
+//! into view, a touch, its name, a laugh), otherwise on the clock while awake ([`pace`]).
+//! A line heard is part of the moment, like a frame, and waits for the next step: it never
+//! starts one. Never while asleep (muted, or in quiet hours) or offline. A step in flight is
+//! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
+//! it, and an event that came meanwhile starts that step as soon as this one ends. Only falling
+//! asleep or a forget lets a running step go, and [`STEP_WITHIN`] lets a stuck one go (the PM's
+//! design change, 23 Dec 06:50, #12464 c7972389981: in an office a line came every 1 to 3 s, and
+//! every step was cut before it ended).
 //!
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
@@ -30,8 +36,11 @@ pub const PACE_ALONE: Duration = Duration::from_secs(5);
 pub const PACE_TALKING: Duration = Duration::from_secs(10);
 /// With nobody in view.
 pub const PACE_EMPTY: Duration = Duration::from_secs(15);
-/// The most one step may take, request to its last word.
-pub const STEP_WITHIN: Duration = Duration::from_secs(20);
+/// The most one step may take, request to its last word: past it, the stuck step is let go
+/// and the next starts. Qwen 4's whole record takes about 1 s (0.63 s median in desk trial 3).
+pub const STEP_WITHIN: Duration = Duration::from_secs(10);
+/// The most the day-so-far summary may take: it writes more than a step, and no step waits on it.
+pub const SUMMARY_WITHIN: Duration = Duration::from_secs(30);
 /// The history's size, in characters, past which the older exchanges are summarised.
 pub const LONG_CHARS: usize = 24_000;
 /// The newest exchanges kept as they are when the older ones are summarised.
@@ -43,9 +52,6 @@ pub const MOST_LINE_CHARS: usize = 300;
 /// The most of each (events, lines, frames) kept between whole steps: while every step fails
 /// (the relay at its limit all night), older ones are let go and counted, never kept without end.
 pub const MOST_KEPT: usize = 4 * MOST_PER_MOMENT;
-/// A change cuts a running step only this young. Older, the step finishes and the change starts
-/// the next one at once, so a lively room can't cut every step before it lands.
-pub const CUT_WITHIN: Duration = Duration::from_millis(1_500);
 
 /// The opening used when no opening file is given: the robot's own files
 /// (`os/deploy/robots/lamp/thought/`), in their order: who it is, its days in steps, its
@@ -133,22 +139,25 @@ pub fn view(world: Option<&Value>, online: Option<bool>, mood_asleep: Option<boo
 /// What arrived since the last poll.
 #[derive(Clone, Debug, Default)]
 pub struct Fresh {
-    /// The world's changes: each starts a step at once, or cuts the one running.
+    /// The world's changes: each starts a step at once, or the next one as soon as the running
+    /// one ends.
     pub events: Vec<String>,
-    /// The lamp's own events (how its act went): told in the next moment, never a change, so a
-    /// step's own nod doesn't start the next step.
+    /// Events told in the next moment that are never a change (all but the seven kinds that
+    /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
+    /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
-    /// Each heard line as told, and beside it, in the same order, its `hearing/line` id.
+    /// Each heard line as told, and beside it, in the same order, its `hearing/line` id: told in
+    /// the next step, never a change.
     pub lines: Vec<String>,
     pub line_ids: Vec<String>,
     pub frames: Vec<String>,
-    /// The id of the newest change among these: a line's id, or an event's ref.
+    /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
 }
 
 impl Fresh {
     fn changed(&self) -> bool {
-        !self.events.is_empty() || !self.lines.is_empty()
+        !self.events.is_empty()
     }
 }
 
@@ -171,7 +180,7 @@ pub enum Out {
     Refused(u64, Refused),
     /// The step's call failed: a short reason.
     Failed(u64, String),
-    /// A new moment cut the step; its half answer is dropped.
+    /// Falling asleep or a forget let the step go; its half answer is dropped.
     Cut(u64),
     /// The day so far was swapped in for this many older exchanges.
     Summarised(usize),
@@ -273,11 +282,11 @@ struct Call {
 }
 
 impl Call {
-    fn start(model: &Arc<dyn Model>, ask: Ask) -> Self {
+    fn start(model: &Arc<dyn Model>, ask: Ask, within: Duration) -> Self {
         let (tx, answer) = oneshot::channel();
         let model = Arc::clone(model);
         let task = tokio::spawn(async move {
-            let said = match tokio::time::timeout(STEP_WITHIN, whole(model, ask)).await {
+            let said = match tokio::time::timeout(within, whole(model, ask)).await {
                 Ok(said) => said,
                 Err(_) => Err("no whole answer in time".to_owned()),
             };
@@ -350,7 +359,7 @@ pub struct Stream {
     run: String,
     /// When the clock's next step is due; none before the first poll awake.
     due_us: Option<u64>,
-    /// A change came while a step too old to cut ran: the next step starts at once.
+    /// An event came while a step ran: the next step starts as soon as it ends.
     pending: bool,
     /// The history's length when a summary last failed: tried again only once it grows.
     summary_failed_at: Option<usize>,
@@ -521,7 +530,7 @@ impl Stream {
             began: Instant::now(),
             line: self.line(cause),
             took: (self.events.len(), self.lines.len(), self.frames.len()),
-            call: Call::start(&self.model, ask),
+            call: Call::start(&self.model, ask, STEP_WITHIN),
         });
     }
 
@@ -561,15 +570,10 @@ impl Stream {
             running.took.1 = running.took.1.saturating_sub(let_go.1);
             running.took.2 = running.took.2.saturating_sub(let_go.2);
         }
-        if changed {
-            match &self.running {
-                Some(running) if running.began.elapsed() < CUT_WITHIN => {
-                    let running = self.running.take().expect("a step is running");
-                    out.push(Out::Cut(running.id));
-                }
-                Some(_) => self.pending = true,
-                None => {}
-            }
+        // A step in flight is never cut by a new moment: an event waits for it to end, and
+        // then starts the next step at once.
+        if changed && self.running.is_some() {
+            self.pending = true;
         }
         if let Some(running) = self.running.as_mut()
             && let Some(said) = running.call.taken()
@@ -672,7 +676,7 @@ impl Stream {
             self.summary_failed_at = None;
             self.summarising = Some(Summarising {
                 older,
-                call: Call::start(&self.model, ask),
+                call: Call::start(&self.model, ask, SUMMARY_WITHIN),
             });
         }
     }
