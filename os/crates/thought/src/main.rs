@@ -496,13 +496,25 @@ fn run(args: Args) -> Result<(), String> {
             }
             if asking.as_ref().is_some_and(|ask| ask.is_finished()) {
                 let finished = asking.take().expect("an ask was under way");
-                if let Ok(day) = finished.await
-                    && let Some(told) = refresh.took(&day, at)
-                {
-                    told_day(&day);
-                    stream.set_opening(pai_thought::day::with_day(&base_opening, told.as_deref()));
-                    day_told = told;
-                    eprintln!("pai-thought: the opening takes memory's newer pages");
+                if let Ok(day) = finished.await {
+                    // The first answer is said, pages or none, so a journal shows that memory
+                    // answers once it has missed at the start (Pipeline, #12464).
+                    let first = day.answered && !refresh.answered();
+                    if first {
+                        eprintln!("pai-thought: memory/page answers now");
+                        told_day(&day);
+                    }
+                    if let Some(told) = refresh.took(&day, at) {
+                        if !first {
+                            told_day(&day);
+                        }
+                        stream.set_opening(pai_thought::day::with_day(
+                            &base_opening,
+                            told.as_deref(),
+                        ));
+                        day_told = told;
+                        eprintln!("pai-thought: the opening takes memory's newer pages");
+                    }
                 }
             }
             if skills_asking.is_none() && skills_ask.due(at) {

@@ -4051,6 +4051,122 @@ fn an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still() {
     assert_eq!(run(false, false, false), None, "turned for a face alone");
 }
 
+/// World on #12464 (c7970951405), the virtual lamp's `first-arrival-awake`:
+/// someone came back while a shift at rest was moving the head, and the turn
+/// began 1.2 to 1.4 s after, past the 10:00 bar of a second. The gaze takes
+/// no sight while the head moves (`gaze::STILL_US`), so an arrival ends a
+/// shift under way, as a conversation beginning does, and the head turns
+/// within the second. Here the lamp, spoken to and left standing, begins its
+/// first shift on its own; someone arrives 0.3 s into it.
+#[test]
+fn an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second() {
+    // The first shift's start, and how long after the arrival the head
+    // began to turn, if anyone arrives and it does.
+    let run = |arrives: Option<Duration>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(200));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let looking = Looking::new([342, 200], [250, 120]).unwrap();
+        let limits = Limits::folded_with(Tuning {
+            reach: [100, 15, 30, 150],
+            speed: 120,
+            servo_speed: 300,
+            servo_acceleration: 60,
+        })
+        .unwrap();
+        let news_at = clock.time.clone();
+        let time = clock.time.clone();
+        let watched = clock.time.clone();
+        let mut last = Duration::ZERO;
+        let mut shift_began: Option<Duration> = None;
+        let mut turned: Option<Duration> = None;
+        // The most the head's pitch goal moved in one step after the arrival.
+        let mut jump = 0i32;
+        let mut pitch_was: Option<u16> = None;
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 3_600).idling(true).seeded(5)),
+            Some(looking),
+            move || {
+                Some(if news_at.get() < Duration::from_secs(2) {
+                    (Mood::Listening, 100)
+                } else {
+                    (Mood::Resting, 0)
+                })
+            },
+            move || {
+                let now = time.get();
+                let there = arrives.is_some_and(|at| now >= at);
+                // The eyes look every 150 ms, and presence says them at once.
+                let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                    last = now;
+                    Seen {
+                        face: there.then_some(crate::gaze::Sight {
+                            x: 0.4,
+                            y: 0.0,
+                            size: 0.2,
+                            turned: 0.0,
+                        }),
+                    }
+                });
+                Asked {
+                    seen,
+                    someone: Some(there),
+                    ..Asked::default()
+                }
+            },
+            |glimpse| {
+                let at = watched.get();
+                if shift_began.is_none()
+                    && glimpse
+                        .gesture
+                        .is_some_and(|name| idle::MOVES.iter().any(|shift| shift.name == name))
+                {
+                    shift_began = Some(at);
+                }
+                if arrives.is_some_and(|arrived| at >= arrived)
+                    && let Some(was) = pitch_was
+                {
+                    jump = jump.max((i32::from(glimpse.goals[0]) - i32::from(was)).abs());
+                }
+                pitch_was = Some(glimpse.goals[0]);
+                if let Some(arrived) = arrives
+                    && turned.is_none()
+                    && at >= arrived
+                    && glimpse.look[0] != 0.0
+                {
+                    turned = Some(at - arrived);
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        (shift_began, turned, jump)
+    };
+    let (began, ..) = run(None);
+    let began = began.expect("no shift at rest began on its own");
+    let arrives = began + Duration::from_millis(300);
+    let (again, turned, jump) = run(Some(arrives));
+    assert_eq!(
+        again,
+        Some(began),
+        "the shift began elsewhere with someone due"
+    );
+    let turned = turned
+        .expect("the head never turned to the arrival")
+        .as_secs_f32();
+    eprintln!(
+        "a shift began at {began:?}; someone came 0.3 s into it, the turn {turned:.2} s after"
+    );
+    assert!(turned <= 1.0, "{turned}");
+    // Stopped over `ARRIVAL_EASE`, not cut: cut, the head's pitch jumped 8
+    // counts in one step (ten on #12472).
+    eprintln!("the most the pitch moved in a step after the arrival: {jump}");
+    assert!(jump <= 3, "{jump}");
+}
+
 #[test]
 fn with_eyes_the_head_turns_to_the_face_while_it_listens_and_not_beyond_its_reach() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(14));
@@ -23412,7 +23528,7 @@ fn a_shift_eased_out_for_a_new_level_never_speeds_up() {
             loop {
                 steps += 1;
                 let before = at;
-                let done = ease_out_step(&mut at, steps, from, speed, cap);
+                let done = ease_out_step(&mut at, steps, from, speed, cap, EASE_OUT);
                 for index in 0..5 {
                     let moved = (at[index] - before[index]).abs();
                     assert!(

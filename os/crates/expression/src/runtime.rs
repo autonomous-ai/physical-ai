@@ -999,8 +999,14 @@ impl Service {
                         // seldom: which input, and why, is how a fault
                         // in whoever publishes it is found on a lamp.
                         let refused = self.counts.refused;
+                        // The topic too: a count alone doesn't say whether a
+                        // face or the world view at an arrival was among them
+                        // (the laptop Lead on #12464, 06:20).
                         if refused <= 5 || refused.is_power_of_two() {
-                            eprintln!("pai-expression: refused an input ({refused} so far): {why}");
+                            eprintln!(
+                                "pai-expression: refused an input on {} ({refused} so far): {why}",
+                                message.header.topic
+                            );
                         }
                     }
                 }
