@@ -1,9 +1,10 @@
 //! Activity's sink (#6543 phase 2): the frames' [`Sink`] that sends them to
 //! the perception service in bursts, and reads back what was seen.
 //!
-//! It sits inside the ring's mark ([`crate::mark::Marked`]) and behind the
-//! gate ([`crate::frames::Taker`]), so a frame reaches it only while the
-//! gate is clear and the ring said it drew the mark for that frame.
+//! It sits behind the gate ([`crate::frames::Taker`]), so a frame reaches it
+//! only while the gate is clear: the slide open and capture not muted, the
+//! opt-in, someone there. No ring's mark is asked (the product owner, 23 Dec:
+//! the red dot is removed).
 //!
 //! - **One burst of [`FRAMES`] frames every [`EVERY_US`]**, while it may
 //!   (the retreat below): it wants a frame ([`Sink::ready`]) only while a

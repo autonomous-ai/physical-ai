@@ -109,6 +109,8 @@ class Flags(unittest.TestCase):
     def test_answers_are_not_chatter(self):
         steps = [(i * 60, step("change", act("talk", "answer", answers="line-%d" % i))) for i in range(5)]
         self.assertEqual(side.count(steps, [], [], [], 1800)["flags"], [])
+        many = [(i * 45, step("change", act("talk", "answer", answers="line-%d" % i))) for i in range(40)]
+        self.assertEqual(side.count(many, [], [], [], 1800)["flags"], [])  # 80 answers an hour: still not chatter
 
     def test_the_same_act_in_a_row(self):
         steps = [(0, step("change", act("body", "nod"))), (9, step("change", act("body", "nod"))),
@@ -122,6 +124,22 @@ class Flags(unittest.TestCase):
         self.assertTrue(any(f.startswith("a stuck rhythm: clock steps every 10.0 s") for f in found), found)
         alive = [(t, step("clock")) for t in (0, 7, 19, 26, 40, 48, 61, 75)]
         self.assertEqual(side.count(alive, [], [], [], 1800)["flags"], [])
+
+
+class BodyMoves(unittest.TestCase):
+    def test_the_body_moves_are_counted_by_name_with_the_busiest_minute(self):
+        outcomes = [(0, {"who": "body", "outcome": "did", "what": "glance"}),
+                    (20, {"who": "body", "outcome": "did", "what": "called"}),
+                    (50, {"who": "body", "outcome": "did", "what": "glance"}),
+                    (55, {"who": "body", "outcome": "dropped", "what": "lean"}),
+                    (300, {"who": "body", "outcome": "did", "what": "Some Words here"}),
+                    (310, {"who": "voice", "outcome": "did", "what": "glance"})]
+        w = side.count([], outcomes, [], [], 1800, end=400)
+        self.assertEqual(w["body_moves"], {"glance": 2, "called": 1, "unnamed": 1})
+        self.assertEqual(w["body_busiest_minute"], 3)
+        text = watch.post(dict(w, start_unix=0), "lamp-x")
+        self.assertIn("by name:** glance 2, called 1, unnamed 1. Busiest minute: 3.", text)
+        self.assertNotIn("Words", text)
 
 
 class Follow(unittest.TestCase):

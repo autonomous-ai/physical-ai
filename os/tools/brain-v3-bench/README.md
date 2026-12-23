@@ -321,7 +321,7 @@ Item 22 on #11876: after each switch, twelve played scenes on the main test lamp
   - a fact;
   - a follow-up with no name, played at once after that answer, inside the 20 s window;
   - a line with no name, played 5 s after that window closes: heard, not answered;
-  - a look;
+  - a look: it passes on the look itself, or, with nobody in view, on the call's glance toward the voice (`move.called` `did`) with `look_at_face` dropped `no_face` (Builder 4, #12464), the living answer when there's no face to look at;
   - a light change that can happen: the check reads `light/state` first, and when the light is already orange (the warmest) it asks "a little cooler" instead of "warmer" (Mood (Dec 22), #12464). After every scene it asks the light back as it was, outside any scene's window and not judged;
   - the posture;
   - a sum;
@@ -366,6 +366,19 @@ the clips are recordings and stay on the machine that made them. Only `stt_score
   fillers, spelled numbers under a hundred as digits), the corpus's word error rate, "Lamp" and "Hey Lamp"
   heard on the call lines, the error on numbers and times, and the latency to the first and the final words,
   median and p90.
+- **Our own GPU's arm, `stt_server.py`** (the PM's 23 Dec 07:40, item 2): Parakeet TDT 0.6B as a service
+  with the socket of Deepgram's route, so the voice and the Deepgram arm use it with only the route changed
+  (`stt_arm_deepgram.py SET_DIR gpu.tsv --url <its route>`). It decodes the open stretch again every 0.48 s
+  as an interim result. A 300 ms pause (the query's `endpointing`) says it as final with `speech_final`, and
+  `Finalize` answers at once. It keeps and logs no audio and no words, only counts and times. It listens on
+  a private address, and the proxy in front checks the key. Decodes asked for at the same moment go to the model
+  in one pass (`--batch`, 32 at most), so one GPU carries many streams. `GET /metrics` answers counts and times
+  in Prometheus' text format, never words, names or addresses. Only the model needs NeMo and torch;
+  `stt-server-test.py` runs the rest with a stand-in decoder and no GPU. For a try by hand, a whole file
+  (16 kHz mono 16-bit WAV, up to 5 minutes) can be posted: `curl --data-binary @clip.wav
+  http://127.0.0.1:8765/v1/audio/transcriptions` answers `{"text": ..., "duration": ...}`.
+
+      python stt_server.py --listen 127.0.0.1:8765 --device cuda    # on the GPU host, behind the proxy
 
 ## The live watch (`live_watch.py`)
 
@@ -374,7 +387,7 @@ Item 3 of the PM's 03:05 on #11876: the stream on the main test lamp after each 
     python3 -I os/tools/brain-v3-bench/live_watch.py run --lamp lamp-XXXX --until 09:30 --out watch-out
     python3 -I os/tools/brain-v3-bench/live_watch.py post watch-out/watch-<stamp>.json
 
-- **Read:** each window runs `watch_side.py` on the lamp as root, with the code sent on stdin and nothing written on the lamp. It taps `thought/step`, `robot/outcome` and `mood/state` with `pai-bus tap` for the window, and follows `pai-thought`'s journal (`journalctl -f`) through the same time as it's written. The lamp's journal is capped and can turn over in under an hour, so reading it only at the window's end could lose the window's start.
+- **Read:** each window runs `watch_side.py` on the lamp as root, with the code sent on stdin and nothing written on the lamp. It taps `thought/step`, `robot/outcome` and `mood/state` with `pai-bus tap` for the window, and follows `pai-thought`'s journal (`journalctl -f`) through the same time as it's written. The lamp's journal is capped and can turn over in under an hour, so reading it only at the window's end could lose the window's start. Each post also counts the body's moves that played, by `pai-world`'s move code (glance, called, lean...), with the most in any one minute, so a lamp fidgeting on its own shows without a journal read; anything that isn't a code is counted as `unnamed`.
 - **The lock:** it takes none, and it plays nothing. It only reads, and joining.md says "Reads need no ask", so it never blocks a test that holds the lock.
 - **Each window's post:**
   - steps a minute by cause (`change`, `clock`), and the share of the window the lamp was asleep, by time: each `mood/state` holds until the next, since it may be said only on a change;
@@ -383,7 +396,7 @@ Item 3 of the PM's 03:05 on #11876: the stream on the main test lamp after each 
   - a step's whole time from `pai-thought`'s journal (median, 90th percentile, longest), with refusals, failures, cuts and steps not published;
   - acts ended on `robot/outcome`, by actor and outcome.
 - **Would look robotic:**
-  - more than 3 of the lamp's own remarks an hour, or more than 20 talks an hour;
+  - more than 3 of the lamp's own remarks an hour (answers never count: a window of tests answers many lines);
   - the same body or light word in 2 steps in a row;
   - own remarks in two steps in a row;
   - clock steps or body moves as even as a metronome (6 gaps or more, spread under 5%).
@@ -400,6 +413,12 @@ From the moment the voice decides the person's line is over to the lamp's first 
 
 ```
 ssh LAMP 'sudo -n python3 -I - --split 04:30' < os/tools/brain-v3-bench/reply_hops.py
+```
+
+The lamp's journal turns over within the hour, so copy it right after a test. `--copy FILE` reads the copy, in `short`, `short-precise`, `short-iso` or `short-unix` form, from the last 24 hours:
+
+```
+python3 -I os/tools/brain-v3-bench/reply_hops.py --copy FILE --split 06:37
 ```
 
 The silence the voice waits out before it decides isn't counted, as the journal doesn't hold it. So this can't show a change in how a turn's end is judged. The bench's times run from the end of the played line and do.

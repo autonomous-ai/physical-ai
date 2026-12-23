@@ -102,6 +102,27 @@ fn judged(
     verdict
 }
 
+/// With no detector hearing, no face and no window, "Hey, Hi or Hello Lamp"
+/// at the line's start is answered (the product owner's base rule); another
+/// spelling or place is held.
+#[test]
+fn hey_hi_or_hello_lamp_by_its_words_alone_is_answered() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for (heard, answered) in [
+        ("Hey Lamp, what time is it?", true),
+        ("Hi Lamp, what time is it?", true),
+        ("Hello, Lamp. What time is it?", true),
+        ("Hi Lamb, what time is it?", false),
+        ("Hello, what time is it?", false),
+        ("Tell her hello, Lamp.", false),
+    ] {
+        let mut heeding = heeding(true, None);
+        let nothing = signs(None, crate::room_told::Room::Unknown, vec![]);
+        let held = judged(&mut heeding, 1, monotonic_us(), heard, nothing);
+        assert_eq!(held.is_none(), answered, "{heard}: {held:?}");
+    }
+}
+
 #[test]
 fn simple_call_removes_the_decline_tool() {
     assert!(!decline_offered(true, true));

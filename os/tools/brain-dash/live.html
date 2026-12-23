@@ -145,8 +145,8 @@ svg.focus .port:not(.hl){opacity:.1}
 /* ticker */
 #app{grid-template-rows:auto 1fr}
 #body{display:grid;grid-template-columns:minmax(0,1fr) 344px;min-height:0;gap:0}
-#mainpane{display:grid;grid-template-rows:auto 1fr;min-height:0;min-width:0}
-#viewbar{display:flex;align-items:center;gap:14px;padding:2px 20px 8px}
+#mainpane{display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr);min-height:0;min-width:0}   /* one column no wider than the pane: the view bar would widen it under the side cards */
+#viewbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:2px 20px 8px}
 .seg{display:inline-flex;background:var(--card);border-radius:9px;padding:2px}
 .seg button{border:0;background:transparent;color:var(--text2);font:500 12.5px var(--sans);padding:5px 12px;border-radius:7px;cursor:pointer;white-space:nowrap}
 .seg button.on{background:#3a3a3c;color:#fff}
@@ -232,6 +232,28 @@ svg.focus .port:not(.hl){opacity:.1}
 .turns .done{color:var(--green)} .turns .failed{color:var(--red)} .turns .refused,.turns .cut{color:var(--orange)}
 .turns .q{color:var(--grey)} .turns .join{color:var(--faint);font-size:11px}
 .turns h3{font:600 13px var(--sans);color:var(--text);margin:22px 0 6px}
+.stream .sgrid{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));gap:10px 34px;margin:6px 0 14px;position:relative}
+.stream .sbox{border:1px solid var(--sep);border-radius:10px;padding:8px 10px;background:var(--bg);transition:box-shadow .35s,border-color .35s;position:relative;z-index:1}
+.stream .sbox b{display:block;font:600 13px var(--sans);color:var(--text)}
+.stream .sbox span{display:block;font-size:11px;color:var(--muted)}
+.stream .sbox.lit{border-color:var(--green);box-shadow:0 0 0 2px rgba(48,209,88,.35)}
+.stream .sbox.think.lit{border-color:#bf5af2;box-shadow:0 0 0 3px rgba(191,90,242,.4)}
+.stream .sbox.quiet{opacity:.55}
+.stream svg.sarrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.stream svg.sarrows path{fill:none;stroke:var(--sep);stroke-width:1.5;transition:stroke .35s}
+.stream svg.sarrows path.lit{stroke:var(--green);stroke-width:2.5}
+.stream svg.sarrows path.back{stroke-dasharray:4 4}
+.stream .sstate{display:flex;gap:22px;align-items:center;margin:4px 0 12px;flex-wrap:wrap}
+.stream .need{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.stream .need i{display:inline-block;width:70px;height:6px;border-radius:3px;background:var(--sep);overflow:hidden}
+.stream .need i u{display:block;height:100%;background:var(--blue,#0a84ff)}
+.stream .done{color:var(--green)} .stream .failed,.stream .refused{color:var(--red)} .stream .cut,.stream .dropped{color:var(--orange)}
+.stream .curious{border:1px solid var(--sep);border-radius:10px;padding:10px 12px;margin:0 0 14px}
+.stream .curious .chead{margin-bottom:8px;font-size:12.5px}
+.stream .ccols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.stream .ccol h4{margin:0 0 6px;font:600 11px var(--sans);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.stream .citem{font-size:12.5px;color:var(--text);padding:3px 0;border-bottom:.5px solid var(--sep)}
+.stream .q{color:var(--grey)} .stream .oc{display:inline-block;margin:0 8px 2px 0;white-space:nowrap}
 /* the Brain view: the design's diagram, live */
 .parts{position:relative}
 .parts svg{display:block}
@@ -451,7 +473,7 @@ svg.focus .port:not(.hl){opacity:.1}
   <div id="body">
     <section id="mainpane">
       <nav id="viewbar">
-        <div class="seg" id="views"><button data-view="parts" title="The design's diagram, live">Brain</button><button data-view="progs" title="Every program of the design, laid out from the contract's links">Programs</button><button data-view="brain" title="Every link of the design, program by program">Brain v3 links</button><button data-view="turns">Turns</button><button data-view="machine">Machine</button><button data-view="loop">The loop</button><button data-view="who">Who talks to whom</button><button data-view="table">Table</button></div>
+        <div class="seg" id="views"><button data-view="parts" title="The design's diagram, live">Brain</button><button data-view="progs" title="Every program of the design, laid out from the contract's links">Programs</button><button data-view="brain" title="Every link of the design, program by program">Brain v3 links</button><button data-view="stream" title="The stream of thought, live: the Dec 22 design's boxes, each step and how it went">Stream</button><button data-view="turns">Turns</button><button data-view="machine">Machine</button><button data-view="loop">The loop</button><button data-view="who">Who talks to whom</button><button data-view="table">Table</button></div>
         <span class="counts" id="counts"></span>
         <span class="bopts" id="bopts"><span class="seg small"><button data-bo="awaited" title="Links the design itself says are not built yet">Not yet</button><button data-bo="extra" title="Links on the lamp that the design does not have (today's code)">Not in the design</button></span></span>
         <span class="streams">Steady streams <span class="seg small" id="streams"><button data-s="faint">faint</button><button data-s="full">full</button></span></span>
@@ -1100,6 +1122,7 @@ function onMsgs(b){
   if (!model || !b || !b.m) return;
   const nowPerf = performance.now(), nowMac = Date.now();
   if (view === "brain"){ if (alt && alt.batch) alt.batch(b, nowPerf, nowMac); return; }
+  if (view === "stream"){ streamLight(b); return; }
   const shift = b.recv - b.lt;                       // the Mac's clock minus the lamp's
   for (const [topic, offs] of Object.entries(b.m)){
     const t = model.topics.get(topic);
@@ -1529,7 +1552,7 @@ const plain = id => PLAIN[id] || label(id);
 
 // the last view watched; the first time, the Brain view (?view=NAME opens another, below)
 let view = (() => { try { return localStorage.getItem("lampdash.view.v3") || "parts"; } catch (e) { return "parts"; } })();
-if (!["parts", "progs", "brain", "turns", "machine", "loop", "who", "table"].includes(view)) view = "parts";
+if (!["parts", "progs", "brain", "stream", "turns", "machine", "loop", "who", "table"].includes(view)) view = "parts";
 let alt = null, altKey = "", earlierOpen = true;
 function setView(v){
   view = v;
@@ -1554,6 +1577,7 @@ function renderAlt(){
   if (view === "brain") renderBrain();
   else if (view === "parts") renderParts();
   else if (view === "progs") renderProgs();
+  else if (view === "stream") renderStream();
   else if (view === "turns") renderTurns();
   else if (view === "table") renderTable();
   else if (view === "who") renderWho();
@@ -1614,6 +1638,129 @@ function turnMind(m){
   return (m.said ? `<b class="done">said</b>` : `<b class="q">quiet</b>`) + (m.quiet && !m.said ? ` <span class="q">${esc(m.quiet.replace(/_/g, " "))}</span>` : "") +
     (m.join === "time" ? ` <span class="join" title="joined by time: the mind names the line by its own id">by time</span>` : "");
 }
+// The Stream view (the Dec 22 design, picture 07): boxes lit by their topics' messages, the stream's state,
+// and a live timeline of its steps from pai-thought's and pai-choice's journals (codes only) and robot/outcome.
+const SBOXES = [
+  // The design's layout (brain-v3.md, rows 14 to 19): the senses into one picture, the stream thinking on it,
+  // and every wish to act (the stream's, the conversation's, the reflexes') through one action layer to the parts.
+  {id:"senses", col:1, row:1, name:"Senses", what:"hearing, the name, stop, the camera, touch", pre:["hearing/", "name/", "stop/", "ears/", "camera/", "eyes/", "touch/", "faces/"]},
+  {id:"world", col:2, row:1, name:"pai-world", what:"the shared world: the picture, its events", pre:["world/", "room/"]},
+  {id:"thought", col:3, row:1, name:"pai-thought", what:"the stream: thinks, sleeps, feels", pre:["thought/", "mood/"], think:true},
+  {id:"act", col:4, row:1, name:"pai-act", what:"the shared action: one turn a part, by rank", pre:["act/", "policy/"]},
+  {id:"call", col:2, row:2, name:"pai-call", what:"start, stop or pause", pre:["call/"]},
+  {id:"reflex", col:2, row:3, name:"Reflexes", what:"pai-attention, pai-expression", pre:["attention/", "expression/"]},
+  {id:"body", col:5, row:1, name:"Body", what:"pai-body: moves, looks", pre:["body/"]},
+  {id:"light", col:5, row:2, name:"Light", what:"pai-light and the ring", pre:["light/"]},
+  {id:"talker", col:5, row:3, name:"Talker", what:"pai-talk words every line", pre:["mind/", "talk/"]},
+  {id:"voice", col:4, row:3, name:"Voice", what:"pai-voice speaks", pre:["voice/", "say/"]},
+  {id:"skills", col:5, row:4, name:"Skills", what:"pai-skills: each skill's how", pre:["skills/"]},
+  {id:"tasks", col:4, row:4, name:"Tasks", what:"pai-tasks: agents' work", pre:["tasks/"]},
+  {id:"memory", col:3, row:4, name:"Memory", what:"pai-memory: pages, notes, timers", pre:["memory/", "learn/", "schedule/"]},
+];
+const SARROWS = [
+  ["senses", "world"], ["world", "thought"], ["senses", "call"], ["thought", "act"], ["call", "act"], ["reflex", "act"],
+  ["act", "body"], ["act", "light"], ["act", "talker"], ["talker", "voice"], ["act", "skills"], ["act", "tasks"],
+  ["act", "memory"], ["body", "world", "back"],
+];
+const SROBOT = "robot/outcome";
+const sLit = {};          // box id -> performance.now() until which it stays lit
+let sLastStep = 0;
+function sBoxOf(topic){
+  if (topic === SROBOT) return "outcome";
+  for (const b of SBOXES) if (b.pre.some(p => topic.startsWith(p))) return b.id;
+  return null;
+}
+function streamLight(b){
+  const until = performance.now() + 1500;
+  for (const [topic, offs] of Object.entries(b.m || {})){
+    if (!offs || !offs.length) continue;
+    const id = sBoxOf(topic);
+    if (id === "outcome"){ sLit.body = until; sLit.outcome = until; }
+    else if (id) sLit[id] = until;
+  }
+  sPaint();
+}
+function sPaint(){
+  const box = $("altview"), now = performance.now();
+  if (!box.querySelector(".stream")) return;
+  const lit = id => (sLit[id] || 0) > now;
+  box.querySelectorAll(".sbox").forEach(e => e.classList.toggle("lit", lit(e.dataset.b)));
+  box.querySelectorAll("svg.sarrows path").forEach(e => {
+    const [from, to] = e.dataset.a.split(">");
+    e.classList.toggle("lit", e.dataset.back ? lit("outcome") : lit(to) && (lit(from) || from === "thought" || from === "act"));
+  });
+}
+setInterval(() => { if (view === "stream") sPaint(); }, 300);
+function sArrows(){
+  const box = $("altview"), grid = box.querySelector(".sgrid"), svgA = box.querySelector("svg.sarrows");
+  if (!grid || !svgA) return;
+  const g = grid.getBoundingClientRect(), at = id => grid.querySelector(`.sbox[data-b="${id}"]`).getBoundingClientRect();
+  svgA.innerHTML = SARROWS.map(([f, t, back]) => {
+    const a = at(f), c = at(t);
+    const x1 = (a.left + a.right) / 2 - g.left, y1 = (a.top + a.bottom) / 2 - g.top;
+    const x2 = (c.left + c.right) / 2 - g.left, y2 = (c.top + c.bottom) / 2 - g.top;
+    const mx = (x1 + x2) / 2;
+    return `<path data-a="${f}>${t}"${back ? ' data-back="1" class="back"' : ""} d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/>`;
+  }).join("");
+  sPaint();
+}
+const S_CAUSE = c => c === "clock" ? "the clock" : c === "change" ? "an event" : (c || "—").replace(/_/g, " ");
+const S_END = {done:"done", cut:"cut", failed:"failed", refused:"refused"};
+function sAct(a){
+  const o = a.outcome, ch = a.choice;
+  const what = `<span class="mono">${esc(a.kind || "an action")}${a.what ? " " + esc(a.what) : ""}</span>`;   // a refusal's journal line names no kind
+  let how;
+  if (o) how = `<b class="${o.outcome === "did" ? "done" : esc(o.outcome)}">${esc(o.outcome)}</b>${o.why ? ` <span class="q">${esc(String(o.why).replace(/_/g, " "))}</span>` : ""}${o.by ? ` <span class="q">by ${esc(o.by)}</span>` : ""}${o.took_ms != null ? ` <span class="q">${esc(o.took_ms)} ms</span>` : ""}`;
+  else if (ch) how = `<b class="${ch.how === "refused" ? "refused" : "q"}">${esc(ch.how.replace(/_/g, " "))}</b> <span class="q">${esc((ch.code || "").replace(/_/g, " "))}</span>`;
+  else how = `<span class="q">sent, no outcome yet</span>`;
+  return `<span class="oc">${what}: ${how}</span>`;
+}
+function renderStream(){
+  const st = (lastFull && lastFull.stream) || {};
+  const box = $("altview");
+  if (st.error){ box.innerHTML = `<p class="mtx-head">The Stream view could not be made: ${esc(st.error)}</p>`; box.dataset.html = ""; return; }
+  const steps = st.steps || [], c = st.last_30_min || {}, s = st.state || {};
+  if (steps.length && steps[0].at !== sLastStep){ sLastStep = steps[0].at; sLit.thought = performance.now() + 1500; }
+  const need = (k, label) => s.needs && s.needs[k] != null ? `<span class="need">${label} <i><u style="width:${Math.round(Math.max(0, Math.min(1, s.needs[k])) * 100)}%"></u></i></span>` : "";
+  const state = `<div class="sstate"><b>${s.asleep == null ? `<span class="q">awake or asleep: not read yet</span>` : s.asleep ? "Asleep: no steps expected" : "Awake"}</b>` +
+    need("company", "company") + need("rest", "rest") + need("curiosity", "curiosity") +
+    `<span>Feeling: <b>${s.feeling ? esc(s.feeling) : `<span class="q">none named</span>`}</b></span>` +
+    `<span class="q">Last 30 min: ${c.steps || 0} steps, ${c.done || 0} done, ${c.cut || 0} cut, ${c.failed || 0} failed, ${c.refused || 0} refused${c.median_ms != null ? `, median ${c.median_ms} ms` : ""}</span></div>`;
+  const grid = `<div class="sgrid"><svg class="sarrows"></svg>` + SBOXES.map(b =>
+    `<div class="sbox${b.think ? " think" : ""}" data-b="${b.id}" style="grid-column:${b.col};grid-row:${b.row}"><b>${esc(b.name)}</b><span>${esc(b.what)}</span></div>`).join("") + `</div>`;
+  // The curious panel: what the lamp noticed, asked and learned, in its own words (lamp_loop.CURIOUS lets only
+  // these leave the lamp: never what it heard or whom it saw). Newest first, kept in memory only.
+  const cur = st.curious || [], cc = st.curious_30_min || {};
+  const col = (kinds, title, none) => {
+    const items = cur.filter(x => kinds.includes(x.kind)).slice(0, 8);
+    return `<div class="ccol"><h4>${title}</h4>` + (items.length ? items.map(x =>
+      `<div class="citem"><span class="mono q">${esc(clockOf(x.at))}</span> ${x.kind === "said" ? `<span class="q">said:</span> ` : ""}${esc(x.text)}</div>`).join("")
+      : `<div class="q">${none}</div>`) + `</div>`;
+  };
+  const curious = `<div class="curious"><div class="chead"><b>Curious</b> <span class="q">the lamp's own words, live: what it noticed, the questions it asked and what it learned. Last 30 min: ${cc.noticed || 0} noticed, ${cc.asked || 0} asked, ${cc.said || 0} said, ${cc.learned || 0} learned.</span></div>` +
+    `<div class="ccols">` + col(["noticed"], "Noticed", "nothing new seen yet") + col(["asked", "said"], "Asked", "no question of its own yet") +
+    col(["learned"], "Learned", "no note yet") + `</div></div>`;
+  const rows = steps.slice(0, 80).map(r => {
+    const said = Object.entries(r.said || {}).map(([k, v]) => `<span class="oc"><span class="mono">${esc(k || "step")}</span>: <span class="q">${esc(v.how.replace(/_/g, " "))} ${esc((v.code || "").replace(/_/g, " "))}</span></span>`).join("");
+    const acts = (r.acts || []).map(sAct).join("") + said;
+    return `<tr><td class="mono" title="${esc(r.id)}">${esc(clockOf(r.at))}</td><td>${esc(S_CAUSE(r.cause))}</td>` +
+      `<td class="r mono">${r.ms != null ? esc(r.ms) + " ms" : "—"}</td>` +
+      `<td><b class="${esc(r.end || "q")}">${esc(S_END[r.end] || "running")}</b>${r.why ? ` <span class="q">${esc(String(r.why).replace(/_/g, " "))}</span>` : ""}</td>` +
+      `<td class="r">${r.count != null ? esc(r.count) : "—"}</td><td>${r.mood ? esc(r.mood) : `<span class="q">—</span>`}</td>` +
+      `<td>${acts || `<span class="q">${r.end === "done" && r.count === 0 ? "a rest: no action" : "—"}</span>`}</td></tr>`;
+  }).join("");
+  const html = `<div class="stream"><p class="mtx-head">The stream of thought, live (the Dec 22 design). A box lights as its topics carry a message; pai-thought lights at each step. Steps come from pai-thought's and pai-choice's journals as codes, the curious panel from the step's own words (only those), and each action's outcome from <span class="mono">robot/outcome</span>. Nothing is saved, and no words leave the lamp.</p>` +
+    state + grid + curious +
+    `<table class="tbl"><thead><tr><th>When</th><th>Cause</th><th class="r">Took</th><th>How it ended</th><th class="r">Actions</th><th>Feeling</th><th>Each action and how it went</th></tr></thead><tbody>` +
+    (rows || `<tr><td colspan="7" class="q">No step seen since this page started watching. The stream steps only while awake.</td></tr>`) + `</tbody></table></div>`;
+  if (box.dataset.html === html) return;
+  const fresh = !box.querySelector(".stream");
+  box.dataset.html = html;
+  box.innerHTML = html;
+  sArrows();
+  if (fresh) setTimeout(sArrows, 50);
+}
+window.addEventListener("resize", () => { if (view === "stream") sArrows(); });
 function renderTurns(){
   const tr = (lastFull && lastFull.turns) || {};
   const box = $("altview");
@@ -2097,7 +2244,7 @@ function renderLoop(){
 const B_LANES = [
   {id:"senses", title:"Senses", sub:"raw data", cards:["pai-voice/hear", "pai-body/joints"]},
   {id:"detect", title:"Detectors", sub:"raw data into features", cards:["pai-name", "pai-posture", "pai-eyes", "pai-ears", "pai-controls", "pai-air"]},
-  {id:"world", title:"World", sub:"one picture · what is known", cards:["pai-world", "pai-memory", "pai-schedule", "pai-learn"]},
+  {id:"world", title:"World", sub:"the shared world · what is known", cards:["pai-world", "pai-memory", "pai-schedule", "pai-learn"]},
   {id:"decide", title:"Deciders", sub:"focus · feelings · gate · choice · mind", cards:["pai-attention", "pai-mood", "pai-gate", "pai-policy", "pai-mind"]},
   {id:"act", title:"Actors", sub:"one program per output", cards:["pai-voice/speak", "pai-body/servos", "pai-expression", "pai-light", "pai-actions", "pai-skills", "pai-tasks"]},
 ];

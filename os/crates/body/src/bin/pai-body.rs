@@ -2290,8 +2290,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .as_ref()
                     .map_or(0.0, |gaze| f32::from(gaze.reach[0])),
             ),
-            up: limits.pitch_up,
-            down: limits.pitch_down,
+            // A paired computer's look keeps the reach its SDK knows (`Limits::for_apps`).
+            up: limits.for_apps().pitch_up,
+            down: limits.for_apps().pitch_down,
         };
     }
     // One line to the journal on each change of mood, and twice a second
@@ -2923,6 +2924,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .is_some_and(|presence| presence.present()),
                 someone: presence_in.as_mut().and_then(|presence| presence.someone()),
                 quiet: quiet_now(),
+                heard: name.as_mut().is_some_and(|name| name.heard_line()),
             };
             // Read all the same, so that nothing kept from before the pause
             // is acted on after it.

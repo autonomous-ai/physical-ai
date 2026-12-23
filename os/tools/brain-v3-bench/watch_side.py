@@ -27,11 +27,11 @@ FAILED = re.compile(r"pai-thought: step \S+: failed: ")
 CUT = re.compile(r"pai-thought: step \S+: cut by ")
 UNPUBLISHED = re.compile(r"pai-thought: step \S+: not published: ")
 CLOSED = {"body": {"nod", "glance", "lean", "look", "turn away"}, "light": {"warm", "dim", "lift", "settle"}}
+CODE = re.compile(r"[a-z0-9_:.-]{1,40}")
 KINDS = ("body", "light", "skill", "talk", "task", "note", "intention")
 
 # What would look robotic to someone at the desk (the PM's 03:05), as numbers to flag.
 UNASKED_TALKS_PER_HOUR = 3  # the lamp's own remarks: rest is the default
-TALKS_PER_HOUR = 20
 METRONOME_CV = 0.05  # gaps between steps this even look like a clock, not a living thing
 METRONOME_MIN = 6
 SAME_ACT_RUN = 2  # the same body or light word in this many steps in a row
@@ -108,6 +108,16 @@ def count(steps, outcomes, moods, journal, seconds, end=None):
         k = "%s:%s" % (o.get("who") or "?", o.get("outcome") or "?")
         done[k] = done.get(k, 0) + 1
     out["outcomes"] = dict(sorted(done.items()))
+    # The body's moves that played, by the code pai-world gives them (glance, called, lean...): the lamp's
+    # own move names, never words. With the busiest minute, they show a lamp that fidgets on its own.
+    moved = sorted(t for t, o in outcomes if o.get("who") == "body" and o.get("outcome") == "did")
+    names = {}
+    for _, o in outcomes:
+        if o.get("who") == "body" and o.get("outcome") == "did":
+            n = o.get("what") if isinstance(o.get("what"), str) and CODE.fullmatch(o.get("what")) else "unnamed"
+            names[n] = names.get(n, 0) + 1
+    out["body_moves"] = dict(sorted(names.items(), key=lambda kv: (-kv[1], kv[0])))
+    out["body_busiest_minute"] = max((sum(1 for u in moved if t <= u < t + 60) for t in moved), default=0)
     if end is None:
         end = max([t for t, _ in moods] or [0])
     out["asleep_share"] = asleep_share(moods, end)
@@ -128,8 +138,8 @@ def flags(steps, out, hours):
     found = []
     if hours and out["talks_per_hour"].get("own", 0) > UNASKED_TALKS_PER_HOUR:
         found.append("chatter: %.1f own remarks an hour (more than %d)" % (out["talks_per_hour"]["own"], UNASKED_TALKS_PER_HOUR))
-    if hours and sum(out["talks_per_hour"].values()) > TALKS_PER_HOUR:
-        found.append("chatter: %.1f talks an hour (more than %d)" % (sum(out["talks_per_hour"].values()), TALKS_PER_HOUR))
+    # Answers are never chatter: a window of tests or a long talk with someone answers many lines
+    # (Pipeline's 06:43 table, #12464 c7973019620). Only the lamp's own remarks count.
     # The same body or light word in steps in a row.
     run, last, worst = 0, None, (0, None)
     for _, s in steps:
