@@ -22,6 +22,8 @@ struct Raw {
     #[serde(default)]
     stt_language: Option<String>,
     #[serde(default)]
+    stt_model: Option<String>,
+    #[serde(default)]
     deepgram_credential_file: Option<String>,
     #[serde(default)]
     tts_base_url: Option<String>,
@@ -261,6 +263,10 @@ pub const SPEECH_BASE_URL_ENV: &str = "PAI_SECOND_SPEECH_BASE_URL";
 /// key, is not the relay's and stays.
 pub const LISTENING_BASE_URL_ENV: &str = "PAI_SECOND_LISTENING_BASE_URL";
 pub const SPEECH_MODEL_ENV: &str = "PAI_SECOND_SPEECH_MODEL";
+/// The speech-to-text model through the relay, over `second.json`'s
+/// `stt_model`: `nova` (Deepgram's, as V1) or `parakeet` (ours, on our own
+/// GPUs; the PM's 12:23 and 12:49 on #12464). A model choice, not a switch.
+pub const LISTENING_MODEL_ENV: &str = "PAI_SECOND_LISTENING_MODEL";
 /// At most this many, each at most [`KEY_TERM_BYTES`].
 pub const MOST_KEY_TERMS: usize = 20;
 pub const KEY_TERM_BYTES: usize = 40;
@@ -293,6 +299,38 @@ pub enum Stt {
     Autonomous { base_url: String, key: Key },
 }
 
+/// Which model the relay's speech to text runs ([`LISTENING_MODEL_ENV`]).
+/// Both answer on Deepgram's socket, with the same query and the same
+/// replies; only the socket's path differs. Deepgram's own address, with a
+/// person's own key, has Nova alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SttModel {
+    #[default]
+    Nova,
+    Parakeet,
+}
+
+impl SttModel {
+    pub fn parse(name: &str) -> io::Result<Self> {
+        match name {
+            "nova" | "nova-3-general" => Ok(Self::Nova),
+            "parakeet" => Ok(Self::Parakeet),
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "stt_model is nova or parakeet",
+            )),
+        }
+    }
+
+    /// Its name in a journal line.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Nova => "nova",
+            Self::Parakeet => "parakeet",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TtsProvider {
     OpenAi,
@@ -319,6 +357,8 @@ pub struct SecondConfig {
     pub llm_key: Key,
     pub stt: Stt,
     pub stt_language: Option<String>,
+    /// The relay's speech-to-text model (`stt_model`, or [`LISTENING_MODEL_ENV`]).
+    pub stt_model: SttModel,
     /// Words speech to text is told to expect beside the lamp's name
     /// from the configuration file.
     pub stt_key_terms: Vec<String>,
@@ -586,6 +626,11 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
         llm_model: raw.llm_model,
         stt,
         stt_language: given(raw.stt_language),
+        stt_model: given(raw.stt_model)
+            .as_deref()
+            .map(SttModel::parse)
+            .transpose()?
+            .unwrap_or_default(),
         stt_key_terms: Vec::new(),
         tts_base_url: checked_service_url(tts_base_url)?,
         tts_key: key(&tts_file)?,
@@ -991,8 +1036,8 @@ fn gemini_model(name: String) -> io::Result<String> {
 
 impl SecondConfig {
     /// With [`AGENT_URL_ENV`],
-    /// [`SPEECH_BASE_URL_ENV`], [`LISTENING_BASE_URL_ENV`], and [`SPEECH_MODEL_ENV`]
-    /// as `var` gives them, over the file's; unset or
+    /// [`SPEECH_BASE_URL_ENV`], [`LISTENING_BASE_URL_ENV`], [`LISTENING_MODEL_ENV`] and
+    /// [`SPEECH_MODEL_ENV`] as `var` gives them, over the file's; unset or
     /// empty, the file's stay. Refused as the file's fields are, naming the
     /// variable.
     pub fn with_environment(mut self, var: impl Fn(&str) -> Option<OsString>) -> io::Result<Self> {
@@ -1027,6 +1072,9 @@ impl SecondConfig {
                 *base_url = url;
             }
             self.pinned.listening = true;
+        }
+        if let Some(model) = given(LISTENING_MODEL_ENV)? {
+            self.stt_model = SttModel::parse(&model).map_err(named(LISTENING_MODEL_ENV))?;
         }
         // The chosen voice's model: Gemini's, or the configured voice's
         // (ElevenLabs, OpenAI); only the voice in use reads its own (#1712:
@@ -1184,6 +1232,37 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    /// The relay's speech-to-text model is Nova unless `stt_model` or
+    /// [`LISTENING_MODEL_ENV`] names Parakeet; the variable is over the
+    /// file, and a name that is neither is refused, naming it.
+    #[test]
+    fn the_listening_model_is_nova_unless_parakeet_is_chosen() {
+        let (_, plain) = written("stt-model-none", "");
+        assert_eq!(load_from_path(&plain).unwrap().stt_model, SttModel::Nova);
+        let (_, chosen) = written("stt-model-file", r#","stt_model":"parakeet""#);
+        let chosen = load_from_path(&chosen).unwrap();
+        assert_eq!(chosen.stt_model, SttModel::Parakeet);
+        let (_, bad) = written("stt-model-bad", r#","stt_model":"whisper""#);
+        assert!(load_from_path(&bad).is_err());
+        let with = |value: &str| {
+            let value = value.to_owned();
+            load_from_path(&plain)
+                .unwrap()
+                .with_environment(move |name| {
+                    (name == LISTENING_MODEL_ENV).then(|| value.clone().into())
+                })
+        };
+        assert_eq!(with("parakeet").unwrap().stt_model, SttModel::Parakeet);
+        assert_eq!(with("nova").unwrap().stt_model, SttModel::Nova);
+        assert_eq!(with("").unwrap().stt_model, SttModel::Nova);
+        let refused = with("whisper").unwrap_err().to_string();
+        assert!(refused.contains(LISTENING_MODEL_ENV), "{refused}");
+        let over = chosen
+            .with_environment(|name| (name == LISTENING_MODEL_ENV).then(|| "nova".into()))
+            .unwrap();
+        assert_eq!(over.stt_model, SttModel::Nova);
     }
 
     #[test]
