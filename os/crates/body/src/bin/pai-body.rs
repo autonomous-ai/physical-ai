@@ -2789,7 +2789,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             .ok()
     });
     // One aim a step: the topic's while it speaks (pai-attention's aim, a
-    // skill's look), else the eyes' datagram (`targets::Aims`).
+    // skill's look), else the gaze socket's datagram (`targets::Aims`).
     let mut aims = pai_body::targets::Aims::default();
     let mut eyes = || {
         // Everything waiting, and only the newest of it counts.

@@ -557,6 +557,14 @@ const EDITED: &[(&str, &str, &str)] = &[
         " --known-file /run/pai-eyes/known",
         "",
     ),
+    // The head's aim is `pai-attention`'s alone, on `body/gaze_command`
+    // (#12761): the eyes send the body no aim, so their line names no body
+    // socket. pai-eyes takes an old line's --body-socket once and ignores it.
+    (
+        "product/pai-eyes.service",
+        " --body-socket /run/pai-body/gaze.sock",
+        "",
+    ),
     (
         "product/pai-cloud.service",
         "# The eyes' known file: beside it, their `tellable`, read just before guard mode's named text\n\
