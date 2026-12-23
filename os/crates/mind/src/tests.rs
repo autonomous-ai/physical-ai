@@ -68,6 +68,8 @@ struct Stage {
     settings: Vec<Value>,
     /// `pai-skills`' `tools.json`.
     skills: Value,
+    /// The running apps, played.
+    apps: Option<app_tools::tests::Played>,
     /// What the voice was asked to say, by call id.
     said: Mutex<Vec<(String, String)>>,
     /// Each say's cause, in the order asked.
@@ -180,6 +182,9 @@ impl acts::Actors for Stage {
     }
     fn outcome(&self, ask: &str, until: std::time::Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+    fn apps(&self) -> Option<&dyn app_tools::Apps> {
+        self.apps.as_ref().map(|apps| apps as &dyn app_tools::Apps)
     }
     fn cut(&self, decisions: &[String]) -> Option<String> {
         self.outcomes.cut_of(decisions)
@@ -1394,6 +1399,50 @@ fn acting_in(
     };
     let mind = Mind::new(model.clone(), Arc::new(senses), kept.clone(), stage.clone());
     (mind, model, kept, stage)
+}
+
+/// A running app's tool, called by the model for what the person said: the app is asked once, its
+/// answer is worded, the round that words it can call nothing, and the decision names the app.
+#[tokio::test]
+async fn a_running_apps_tool_is_called_and_its_answer_worded() {
+    let stage = Stage {
+        apps: Some(app_tools::tests::Played {
+            running: vec![app_tools::tests::coach()],
+            answer: Ok(json!({"saved": "three days a week"})),
+            asked: Mutex::default(),
+        }),
+        ..Stage::default()
+    };
+    let (mind, model, kept, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("gym_coach_set_plan", json!({"days": 3})),
+            Turn::says(&["Three days a week it is."]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(&mind, line("l-74", "I want to train three days a week")).await;
+    assert_eq!(out.concat().trim(), "Three days a week it is.");
+    let asked = model.asked();
+    assert!(
+        asked[0]
+            .tools
+            .iter()
+            .any(|tool| tool == "gym_coach_set_plan")
+    );
+    assert!(asked[1].tools.is_empty());
+    let told = asked[1].messages.last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(told.contains("From the app Gym Coach"), "{told}");
+    assert!(told.contains("three days a week"), "{told}");
+    let calls = stage.apps.as_ref().unwrap().asked.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].2, json!({"days": 3}));
+    let acts = kept.all().last().unwrap().acts.clone();
+    assert_eq!(
+        acts,
+        [Act::new("apps", "call", Some("gym-coach".to_owned()))]
+    );
 }
 
 fn volume_down() -> Value {

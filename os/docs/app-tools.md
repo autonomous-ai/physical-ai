@@ -161,6 +161,18 @@ runs the same ones, and the voice runs the link's own again at each read):
   Shall I?"). It is the only app-written text Lamp ever speaks, and only as
   that read-back. See "Rules" below.
 
+## The mind: the same tools, once it answers
+
+`pai-mind` offers a running app's tools too, on every line it answers
+(`crates/mind/src/app_tools.rs`; [mind.md](mind.md), "What it asks"). Held as
+below: the same names, checks, frame, bound (1,536 bytes), 5 s wait, `phrases`
+rule and `tools` in a result, and no `outside` tool. Different: there is no
+section in the notes, only each function's own description; a turn is not
+narrowed after a result, since the round that words a result is given no
+function and later lines are not told it; and nothing depends on whose turn it
+is, on the care hold, or on the lamp being private (while it is, no line is
+heard). pai-control doesn't check that last one either.
+
 ## The voice: a section of their own, beside the skills'
 
 Heron's part. Always on (`pai-apps-manage@` is inside `PAI_STORE_APPS`).
