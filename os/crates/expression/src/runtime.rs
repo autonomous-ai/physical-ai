@@ -395,26 +395,23 @@ pub fn mood_in(message: Option<&pai_bus::Message>, now_us: u64) -> (Option<f64>,
     )
 }
 
-/// What the stream says the lamp feels at `now_us` (`thought/mood`), for the
-/// head (`feeling.rs`), good for as long as a state is: none without a fresh
-/// `thought/state` that is awake ([`pai_msgs::ThoughtMood::felt_in`]).
-pub fn felt_in(
-    mood: Option<&pai_bus::Message>,
-    state: Option<&pai_bus::Message>,
-    now_us: u64,
-) -> Option<pai_msgs::Felt> {
-    let kind = pai_msgs::ThoughtMood::felt_in(mood?, state?, now_us)?;
+/// What `mood/state` says the lamp feels at `now_us`, for the head
+/// (`feeling.rs`), good for as long as a state is: none asleep, or with no
+/// fresh state ([`pai_msgs::MoodState::fresh_in`]).
+pub fn felt_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<pai_msgs::Felt> {
+    let mood = pai_msgs::MoodState::fresh_in(message?, now_us)?;
+    let felt = mood.felt.filter(|_| !mood.asleep)?;
     Some(pai_msgs::Felt {
-        kind,
-        until_us: now_us.saturating_add(pai_msgs::ThoughtState::TTL_US),
+        kind: felt.kind,
+        until_us: now_us.saturating_add(pai_msgs::MOOD_STATE_TTL_US),
     })
 }
 
 /// Whether the one sleep rule says the lamp sleeps at `now_us`
-/// (`thought/state`): `None` for no state, or one no reader may take
-/// ([`pai_msgs::ThoughtState::fresh_in`]).
+/// (`mood/state`): `None` for no state, or one no reader may take
+/// ([`pai_msgs::MoodState::fresh_in`]).
 pub fn asleep_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<bool> {
-    Some(pai_msgs::ThoughtState::fresh_in(message?, now_us)?.asleep)
+    Some(pai_msgs::MoodState::fresh_in(message?, now_us)?.asleep)
 }
 
 /// The journal's line when the idle layer takes Mood's liveliness: only from
@@ -565,8 +562,6 @@ pub struct Service {
     /// Mood's last state, read four times a second, for the lamp's one
     /// breath (#1670), and when it was last looked for.
     mood: Option<(Bus, Option<u64>, Option<pai_bus::Message>)>,
-    /// The newest `thought/state` and `thought/mood`, read as often.
-    thought: [Option<pai_bus::Message>; 2],
     /// The liveliness last said in the journal (`pai_msgs::MoodTaken`).
     mood_said: pai_msgs::MoodTaken,
     /// With `--head-touch`, where `voice/privacy` is read at each request
@@ -665,7 +660,6 @@ impl Service {
             last_daytime: None,
             clock_set: None,
             mood: None,
-            thought: [None, None],
             mood_said: pai_msgs::MoodTaken::default(),
             privacy: None,
             clock_unset: false,
@@ -850,8 +844,6 @@ impl Service {
                 *looked = Some(began);
                 // A bus that cannot be read is no mood.
                 *state = bus.latest(pai_msgs::MoodState::TOPIC).ok().flatten();
-                self.thought = [pai_msgs::ThoughtState::TOPIC, pai_msgs::ThoughtMood::TOPIC]
-                    .map(|topic| bus.latest(topic).ok().flatten());
             }
             let (phase, liveliness) = mood_in(state.as_ref(), began);
             if let Some(line) = liveliness_line(&mut self.mood_said, liveliness, began) {
@@ -860,8 +852,8 @@ impl Service {
             self.engine.set_mood_breath(phase);
             self.engine.set_mood_liveliness(liveliness);
             self.engine
-                .set_rule_asleep(asleep_in(self.thought[0].as_ref(), began));
-            felt = felt_in(self.thought[1].as_ref(), self.thought[0].as_ref(), began);
+                .set_rule_asleep(asleep_in(state.as_ref(), began));
+            felt = felt_in(state.as_ref(), began);
             self.engine.set_felt(felt);
         }
         // The zone or offset given, and a minute since the last (#820).
@@ -1504,7 +1496,7 @@ mod unplug_tests {
     /// asked to show a feeling either.
     #[test]
     fn a_lamp_ready_to_unplug_shows_no_feeling_in_the_ring() {
-        use pai_msgs::{FeltKind, JointState, LightRequest, ThoughtMood, ThoughtState};
+        use pai_msgs::{Familiarity, Felt, FeltKind, JointState, LightRequest, MoodState};
         for ready in [false, true] {
             let mut fixture =
                 Fixture::with_initial_voice(true, true, Catalogue::builtin(), false, false);
@@ -1542,28 +1534,32 @@ mod unplug_tests {
                     },
                 )
                 .unwrap();
-            bus.publisher_declared(ThoughtState::TOPIC, &ThoughtState::declaration(), "thought")
-                .unwrap()
-                .publish_json(
-                    1,
-                    &ThoughtState {
-                        at_us: 1_000_000,
-                        asleep: false,
-                        since_us: 1,
-                    },
-                )
-                .unwrap();
-            bus.publisher_declared(ThoughtMood::TOPIC, &ThoughtMood::declaration(), "thought")
-                .unwrap()
-                .publish_json(
-                    1,
-                    &ThoughtMood {
-                        at_us: 1_000_000,
-                        felt: Some(FeltKind::Glad),
-                        since_us: 1_000_000,
-                    },
-                )
-                .unwrap();
+            bus.publisher_declared(
+                MoodState::TOPIC,
+                &MoodState::declaration(),
+                MoodState::SOURCE,
+            )
+            .unwrap()
+            .publish_json(
+                1,
+                &MoodState {
+                    stamp: stamp.clone(),
+                    session_id: "mood".into(),
+                    awake: 1.0,
+                    energy: 0.4,
+                    warmth: 0.6,
+                    asleep: false,
+                    attention: None,
+                    familiarity: Familiarity::Unknown,
+                    familiar: None,
+                    breath: None,
+                    felt: Some(Felt {
+                        kind: FeltKind::Glad,
+                        until_us: 60_000_000,
+                    }),
+                },
+            )
+            .unwrap();
             bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
                 .unwrap()
                 .publish_json(

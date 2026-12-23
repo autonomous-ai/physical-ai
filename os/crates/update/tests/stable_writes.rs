@@ -292,9 +292,9 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-posture.service" => {
             Some("2dbde2617113b06dc349bec7fec7d8cd6455d5ac30b49591a2c3357acd06df81")
         }
-        // Its comment names `thought/state`, the sleep it reads now (#12537).
+        // It no longer waits for `pai-mood.service`, retired (#12577).
         "product/pai-gate.service" => {
-            Some("298e2ee0e096f93a80f69628084eca0d79e534445c667a90614aaad62cbc2e62")
+            Some("3ed73b6daaeacda84d5b624c01ee50bf2fb48025f08f2c8ab933e026ac045754")
         }
         "product/pai-attention.service" => {
             Some("e37a3808b9d49e197bb06ecfd8f7159a8a0e929b7b8495f912be1e4582b85541")
@@ -1306,7 +1306,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Brain v3's six new parts on `first/brain-v3` (`added_digest`), and
     // `pai-addons.service` and `pai-policy.service` gone (#11935, #11999).
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
-    assert_eq!(install::PRODUCT.len(), 71);
+    // `pai-mood.service` retired (#12577).
+    assert_eq!(install::PRODUCT.len(), 70);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1342,8 +1343,9 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // With Brain v3's six new parts on `first/brain-v3` (`added_digest`),
     // and `pai-addons.service` and `pai-policy.service` gone (#11935, #11999),
     // the product's and lamp-4ace's record's; and the owner's language one-shot
-    // (`pai-setup-language.service`, #10709's A41).
-    assert_eq!(build.units.len(), 86);
+    // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
+    // (#12577).
+    assert_eq!(build.units.len(), 85);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),
