@@ -193,30 +193,27 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     call("line-7");
     let heard_at = Instant::now();
     // Nonstop: the step under way ends, and the next is the call's.
+    let mut since = Vec::new();
     let second = loop {
         let step = next_step(&mut steps, &mut program);
+        since.push(step.id.clone());
         if step.cause == Cause::Change {
             break step;
         }
     };
     // The change names what caused it: the event's ref, the line's id.
     assert_eq!(second.cause_id.as_deref(), Some("line-7"));
-    // Whether the line was for the lamp, on its own topic, out before the step's record. Nonstop,
-    // a step between the line and its call may have answered it already; the first step answered
-    // no line and said nothing there.
-    loop {
-        let said: ThoughtListening = listening
-            .recv(Duration::ZERO)
-            .unwrap()
-            .expect("the call's step says its answer for the line")
-            .parse()
-            .unwrap();
-        assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
-        assert_ne!(said.step, first.id);
-        if said.step == second.id {
-            break;
-        }
-    }
+    // Whether the line was for the lamp, on its own topic, out before the step's record. It is
+    // the answer of the step that told the line: nonstop, the call's or one just before it, never
+    // the first.
+    let said: ThoughtListening = listening
+        .recv(Duration::ZERO)
+        .unwrap()
+        .expect("its answer for the line")
+        .parse()
+        .unwrap();
+    assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
+    assert!(since.contains(&said.step), "{} of {since:?}", said.step);
     assert!(
         heard_at.elapsed() < Duration::from_secs(2),
         "{:?}",
