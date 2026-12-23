@@ -17,7 +17,7 @@ room (noise, rain, thunder); nothing in V2 read it until now. Two things
 the owner asked for need it:
 
 - **Noise.** A knock, a clap, a door, something dropped: a living thing
-  hears it and glances up, then lets it go (the repository's rule 8, and
+  hears it and starts, then lets it go (the repository's rule 8, and
   V1's ladder for a loud noise, kept as cases in
   [v1-verdicts.md](v1-verdicts.md), sheet HAL-3.5).
 - **Who is close.** mic1 rose only 2 to 8 dB over its resting -51.5 dBFS

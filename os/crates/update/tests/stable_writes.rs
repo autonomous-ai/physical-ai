@@ -402,9 +402,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // lamp's sleep now. Text only: no key or value changes.
         // #12713 (Brain v3): pose has no "okay" of its own: its say step and
         // `speak = true` are gone, so the stand is asked at once.
+        // The startle ducks the head at a sudden sound (Brain v3, 24 Dec).
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "fd05987f670e203186187a006a27902b4fd948eae77b0d9cb1c43b20b0577dd1",
+            "fc507e62fab8cc7e5e3a1f7e9ff8756b6ab149c9b1b4e93316e06e628022c582",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

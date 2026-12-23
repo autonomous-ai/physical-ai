@@ -1,6 +1,5 @@
-# The startle (#2822): one glance at a sudden sound, a bang or something
-# dropped, then let go. Its move lives here, word for word what Expression's
-# catalogue had ("glance at a sound"); Expression reads `[startle]` once when
+# The startle (#2822): one flinch at a sudden sound, a bang or something
+# dropped, then let go. Its move lives here; Expression reads `[startle]` once when
 # it starts (`pai-expression serve`, from /var/lib/pai/skills/startle/)
 # and plays it as its reflex, within its own tick, because a startle answers
 # within 200 ms or not at all. pai-skills only checks this file: the skill
@@ -18,7 +17,7 @@ core = ["startle"]
 [startle]
 weight = 1.0
 delay_us = 0
-cooldown_us = 30000000              # one glance; the next bangs within 30 s get nothing
+cooldown_us = 30000000              # one flinch; the next bangs within 30 s get nothing
 stroke_us = 200000
 quiet_only = false
 stop_when_concentrating = true
@@ -29,17 +28,19 @@ at_us = 0
 offsets = { base_yaw = 0.0, shoulder = 0.0, elbow = 0.0, head_roll = 0.0, head_pitch = 0.0 }
 brightness = 0.0
 
-[[startle.keyframes]]               # the head up, quick
+# The head ducks, quick. Down, since a head that stands has no room to go up
+# (Builder 4 on #12464, c7995803831), and as far as its servos follow.
+[[startle.keyframes]]
 at_us = 250000
-offsets = { base_yaw = 0.0, shoulder = 0.0, elbow = 0.0, head_roll = 0.0, head_pitch = -0.07 }
+offsets = { base_yaw = 0.0, shoulder = 0.0, elbow = 0.0, head_roll = 0.0, head_pitch = 0.09 }
 brightness = 0.0
 
-[[startle.keyframes]]               # a slight tilt while it looks
-at_us = 800000
-offsets = { base_yaw = 0.0, shoulder = 0.0, elbow = 0.0, head_roll = 0.03, head_pitch = -0.07 }
+[[startle.keyframes]]               # it holds there, listening, a little tilted
+at_us = 900000
+offsets = { base_yaw = 0.0, shoulder = 0.0, elbow = 0.0, head_roll = 0.03, head_pitch = 0.09 }
 brightness = 0.0
 
-[[startle.keyframes]]               # and back to rest
-at_us = 1600000
+[[startle.keyframes]]               # and slowly up again, to see what it was
+at_us = 1900000
 offsets = { base_yaw = 0.0, shoulder = 0.0, elbow = 0.0, head_roll = 0.0, head_pitch = 0.0 }
 brightness = 0.0

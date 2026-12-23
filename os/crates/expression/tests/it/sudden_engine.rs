@@ -22,7 +22,7 @@ fn glance() -> Behaviour {
     startle::parse(include_str!("../../../../../skills/startle/skill.toml")).unwrap()
 }
 
-/// The glance the catalogues carried before #2822, frame for frame.
+/// The glance the catalogues carried before #2822, as a lamp may still have one.
 fn catalogues_glance_before() -> Behaviour {
     let frame = |at_us, offsets| Keyframe {
         at_us,
@@ -162,34 +162,34 @@ impl Lamp {
         });
     }
 
-    /// Ticks every 100 ms from `from` to `to`; whether the glance ran and
-    /// the highest the head went (the most negative pitch).
+    /// Ticks every 100 ms from `from` to `to`; whether the startle ran and
+    /// the lowest the head went (the most positive pitch).
     fn watch(&mut self, from: u64, to: u64) -> (bool, f64) {
-        let (mut ran, mut lifted) = (false, 0.0f64);
+        let (mut ran, mut ducked) = (false, 0.0f64);
         let mut at = from;
         while at <= to {
             let out = self.step(at);
             ran |= out.state.behaviours.iter().any(|name| name == GLANCE);
             if let Some(body) = out.body {
-                lifted = lifted.min(body.offsets.head_pitch);
+                ducked = ducked.max(body.offsets.head_pitch);
             }
             at += 100_000;
         }
-        (ran, lifted)
+        (ran, ducked)
     }
 }
 
 #[test]
-fn a_short_sudden_sound_turns_the_head_up_once_and_it_comes_back() {
+fn a_short_sudden_sound_ducks_the_head_once_and_it_comes_back() {
     let mut lamp = Lamp::new(true, Voice::Resting);
     lamp.step(1_000_000);
     lamp.sound(1_000_000, true);
-    let (ran, lifted) = lamp.watch(1_000_000, 2_400_000);
+    let (ran, ducked) = lamp.watch(1_000_000, 2_400_000);
     assert!(ran);
-    assert!(lifted < -0.05, "{lifted}");
+    assert!(ducked > 0.05, "{ducked}");
     // Back where it was once the clip is over.
-    let (ran, lifted) = lamp.watch(2_800_000, 3_400_000);
-    assert!(!ran && lifted.abs() < 1e-9, "{ran} {lifted}");
+    let (ran, ducked) = lamp.watch(3_200_000, 3_700_000);
+    assert!(!ran && ducked.abs() < 1e-9, "{ran} {ducked}");
 }
 
 #[test]
@@ -224,8 +224,8 @@ fn a_sound_while_the_lamp_thinks_gets_a_glance_as_a_person_would() {
 fn without_the_skills_startle_nothing_glances() {
     let mut with = Lamp::new(false, Voice::Resting);
     with.sound(500_000, true);
-    let (ran, lifted) = with.watch(500_000, 2_200_000);
-    assert!(!ran && lifted.abs() < 1e-9);
+    let (ran, ducked) = with.watch(500_000, 2_200_000);
+    assert!(!ran && ducked.abs() < 1e-9);
 }
 
 #[test]
@@ -247,43 +247,43 @@ fn a_glance_that_moves_the_body_or_lasts_or_repeats_is_refused() {
     assert!(eager.check().is_err());
 }
 
+/// With the product's own catalogue, and its limit on the head: the head goes
+/// down, never up, where a head that stands has no room, and ends at rest.
 #[test]
-fn the_startle_skills_file_is_the_glance_the_catalogues_had() {
-    assert_eq!(glance(), catalogues_glance_before());
-}
-
-/// The product's catalogue with the skill's startle glances at a short
-/// sound as the catalogue's own clip did before #2822: the same frames.
-#[test]
-fn the_product_with_the_skills_startle_glances_as_before() {
-    let product = include_str!("../../../../deploy/product/settings/expression.json");
-    let mut before = catalogue_from(product, false);
-    before.behaviours.push(catalogues_glance_before());
-    let mut after = catalogue_from(product, false);
-    after.behaviours.push(
+fn the_product_with_the_skills_startle_ducks_its_head() {
+    let mut product = catalogue_from(
+        include_str!("../../../../deploy/product/settings/expression.json"),
+        false,
+    );
+    product.behaviours.push(
         startle::read(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../../skills/startle/skill.toml"
         )))
         .unwrap(),
     );
-    let run = |catalogue: Catalogue| {
-        let mut lamp = Lamp::with(catalogue, Voice::Resting);
-        lamp.step(1_000_000);
-        lamp.sound(1_000_000, true);
-        (1..=24)
-            .map(|step| {
-                let out = lamp.step(1_000_000 + step * 100_000);
-                (
-                    out.state.behaviours.iter().any(|name| name == GLANCE),
-                    out.body.map(|body| body.offsets),
-                )
-            })
-            .collect::<Vec<_>>()
-    };
-    let (before, after) = (run(before), run(after));
-    assert!(after.iter().any(|(ran, _)| *ran));
-    assert_eq!(before, after);
+    let pitches: Vec<f64> = product
+        .behaviours
+        .last()
+        .unwrap()
+        .keyframes
+        .iter()
+        .map(|frame| frame.offsets.head_pitch)
+        .collect();
+    assert!(pitches.iter().all(|pitch| *pitch >= 0.0), "{pitches:?}");
+    // As far as the head's servos follow every time, or nobody sees it.
+    assert!(
+        pitches
+            .iter()
+            .any(|pitch| *pitch >= pai_expression::feeling::SEEN),
+        "{pitches:?}"
+    );
+    let mut lamp = Lamp::with(product, Voice::Resting);
+    lamp.step(1_000_000);
+    lamp.sound(1_000_000, true);
+    let (ran, ducked) = lamp.watch(1_000_000, 2_400_000);
+    assert!(ran && ducked > 0.05, "{ran} {ducked}");
+    assert!(!lamp.watch(3_200_000, 3_700_000).0);
 }
 
 /// No fallback: a catalogue file's own sudden clip (one written before
@@ -307,8 +307,8 @@ fn a_catalogues_own_sudden_clip_is_never_played() {
     );
     let mut lamp = Lamp::with(catalogue_from(&written.to_string(), false), Voice::Resting);
     lamp.sound(500_000, true);
-    let (ran, lifted) = lamp.watch(500_000, 2_200_000);
-    assert!(!ran && lifted.abs() < 1e-9);
+    let (ran, ducked) = lamp.watch(500_000, 2_200_000);
+    assert!(!ran && ducked.abs() < 1e-9);
     // Old catalogues with a retired remark also load without adding a clip.
     written["behaviours"][at]["trigger"] = "remarked".into();
     let (legacy, unread) = Catalogue::from_json_naming(&written.to_string()).unwrap();
@@ -349,8 +349,8 @@ fn a_glance_under_way_finishes_when_the_voice_turns_from_thinking_to_listening()
     assert!(lamp.watch(300_000, 600_000).0);
     // The turn ends: back to listening, as on lamp-4ace when the glance was cut at 0.48 s.
     lamp.state = Voice::Listening;
-    let (ran, lifted) = lamp.watch(700_000, 1_400_000);
-    assert!(ran && lifted < -0.05, "{ran} {lifted}");
+    let (ran, ducked) = lamp.watch(700_000, 1_400_000);
+    assert!(ran && ducked > 0.05, "{ran} {ducked}");
 }
 
 #[test]
@@ -366,8 +366,8 @@ fn someone_beginning_to_speak_does_not_cut_a_glance_short() {
         request: 11,
         speaking: true,
     }));
-    let (ran, lifted) = lamp.watch(600_000, 1_300_000);
-    assert!(ran && lifted < -0.05, "{ran} {lifted}");
+    let (ran, ducked) = lamp.watch(600_000, 1_300_000);
+    assert!(ran && ducked > 0.05, "{ran} {ducked}");
 }
 
 #[test]
@@ -379,8 +379,8 @@ fn held_by_the_gate_a_sound_gets_no_glance_then_or_after_the_hold_ends() {
     lamp.step(1_000_000);
     lamp.engine.set_own_held(true);
     lamp.sound(1_000_000, true);
-    let (ran, lifted) = lamp.watch(1_000_000, 2_400_000);
-    assert!(!ran && lifted.abs() < 1e-9, "{ran} {lifted}");
+    let (ran, ducked) = lamp.watch(1_000_000, 2_400_000);
+    assert!(!ran && ducked.abs() < 1e-9, "{ran} {ducked}");
     lamp.engine.set_own_held(false);
     assert!(!lamp.watch(2_500_000, 3_500_000).0);
     // A sound after the hold ends gets its glance, as before.
