@@ -2243,10 +2243,53 @@ fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
             (felt.head_roll - plain.head_roll - shape.head_roll).abs() < 1e-9,
             "{kind:?}"
         );
-        assert_eq!(
-            (felt.base_yaw, felt.shoulder, felt.elbow),
-            (plain.base_yaw, plain.shoulder, plain.elbow)
+        assert_eq!((felt.shoulder, felt.elbow), (plain.shoulder, plain.elbow));
+        // The base sways with it (`rhythm.rs`).
+        assert!(
+            (felt.base_yaw - plain.base_yaw).abs() <= pai_expression::rhythm::sway_of(kind).most,
+            "{kind:?}: {felt:?} beside {plain:?}"
         );
+    }
+}
+
+/// A feeling keeps its rhythm while someone talks to the lamp (the PM's
+/// 22:30 on #12464): in the listening pose the base sways to both sides, the
+/// head stays in the pose, and a lamp that feels nothing doesn't sway.
+#[test]
+fn a_feeling_sways_the_base_under_the_listening_pose() {
+    use pai_msgs::FeltKind;
+    let listening_in = |felt: Option<FeltKind>| {
+        let mut lamp = Lamp::new(on_the_product());
+        lamp.run(SECOND, |_, _| {});
+        lamp.engine.set_mood_breath(Some(0.5));
+        let until_us = lamp.now + 2 * MINUTE;
+        lamp.engine
+            .set_felt(felt.map(|kind| pai_msgs::Felt { kind, until_us }));
+        lamp.voice(Voice::Listening);
+        // The pose is in, and the wiggle joy begins with is over.
+        lamp.run(8 * SECOND, |_, _| {});
+        let mut seen = Vec::new();
+        lamp.run(20 * SECOND, |output, _| seen.push(asked(output)));
+        seen
+    };
+    assert!(listening_in(None).iter().all(|at| at.base_yaw == 0.0));
+    for kind in [
+        FeltKind::Lively,
+        FeltKind::Glad,
+        FeltKind::Curious,
+        FeltKind::Low,
+    ] {
+        let most = pai_expression::rhythm::sway_of(kind).most;
+        let seen = listening_in(Some(kind));
+        let (low, high) = seen.iter().fold((0.0_f64, 0.0_f64), |(low, high), at| {
+            (low.min(at.base_yaw), high.max(at.base_yaw))
+        });
+        assert!(
+            low < -0.5 * most && high > 0.5 * most && low >= -most && high <= most,
+            "{kind:?}: {low} to {high}, of {most}"
+        );
+        let (first, last) = (seen[0].head_roll, seen[seen.len() - 1].head_roll);
+        assert!((first - last).abs() < 1e-9, "{kind:?}: {first} then {last}");
     }
 }
 

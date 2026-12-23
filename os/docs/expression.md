@@ -246,6 +246,24 @@ fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
   body follows a turn this quick at about two thirds of its size, so about 2.8° and 3.4° to each side
   should show. Once each time joy is felt anew; a nod ends it in 250 ms. A standing head can't lift, being
   at the top of its reach already (Builder 4's finding on #12464, 23 Dec); the base always has room.
+- **Then it keeps a rhythm for as long as it lasts** (`rhythm.rs`, the PM's 22:30 on #12464, 23 Dec): the
+  base sways slowly from side to side, at rest and under the listening pose.
+
+  | Felt | To each side, at most | One sway |
+  |---|---|---|
+  | `lively` | 0.06 rad (3.4°) | 2.2 s |
+  | `glad` | 0.045 rad (2.6°) | 4 s |
+  | `curious` | 0.04 rad (2.3°) | 6 s |
+  | `low` | 0.035 rad (2.0°) | 9 s |
+
+  - Sways swell from 0.6 of that to all of it over 3.3 sways, so it doesn't read as a metronome.
+  - It starts from the middle once the wiggle is over, and comes and goes with the feeling: a nod takes
+    it away within 250 ms.
+  - While the lamp speaks it slows to a stop where it is, over 0.6 s, and goes on from there after. Speech
+    has its own sway, and the lamp's own movement has cut its answers.
+  - `pai-body` turns the base at rest only on a lamp that stands, and drops all of this while an app holds
+    the body or any move plays.
+  - The sizes are authored; none has been seen on a lamp.
 - It comes in over 1.5 s, eased, and goes over 2 s when the hold ends. A new feeling starts only
   once the old one has gone, so the head is never glad and low at once.
 - It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for

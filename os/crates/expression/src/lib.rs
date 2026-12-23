@@ -10,6 +10,7 @@ pub mod glow;
 pub mod local_time;
 pub mod notice;
 pub mod replay;
+pub mod rhythm;
 pub mod runtime;
 mod speaking;
 pub mod startle;

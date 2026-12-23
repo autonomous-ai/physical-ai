@@ -231,6 +231,19 @@ impl Feeling {
             .is_some_and(|felt| self.shown == Some(felt.kind) && self.share > 0.0)
     }
 
+    /// The feeling the head shows now and how much of it, eased, for its
+    /// rhythm (`rhythm.rs`).
+    pub fn showing(&self) -> Option<(FeltKind, f64)> {
+        self.shown
+            .map(|kind| (kind, crate::catalogue::ease(self.share)))
+            .filter(|(_, share)| *share > 0.0)
+    }
+
+    /// Whether the wiggle it began with is under way.
+    pub fn wiggles_now(&self) -> bool {
+        self.wiggling.is_some()
+    }
+
     /// How deep the lamp's breath goes in the head now, as a share of its
     /// own: it comes and goes with the pose, so it never jumps.
     pub fn breath(&self) -> f64 {

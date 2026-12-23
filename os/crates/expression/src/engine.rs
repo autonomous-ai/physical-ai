@@ -375,6 +375,8 @@ pub struct Engine {
     life: Option<Life>,
     /// What the lamp feels, in the head (Brain v3, `feeling.rs`).
     feeling: crate::feeling::Feeling,
+    /// Its sway in the base (`rhythm.rs`).
+    rhythm: crate::rhythm::Rhythm,
     /// Whether the ring may show it beside the head ([`Engine::may_glow`]).
     may_glow: crate::glow::May,
     routine: Option<rest::Rest>,
@@ -490,6 +492,7 @@ impl Engine {
             turn_said: false,
             life,
             feeling: crate::feeling::Feeling::default(),
+            rhythm: crate::rhythm::Rhythm::default(),
             may_glow: crate::glow::May::default(),
             routine: None,
             routine_paused: false,
@@ -1935,6 +1938,12 @@ impl Engine {
             .feeling
             .step(now_us, may_feel, behaviour, speaking_free);
         offsets = add(offsets, feeling, 1.0);
+        // Its rhythm: while it rests or listens, once the wiggle is over.
+        offsets.base_yaw += self.rhythm.step(
+            now_us,
+            self.feeling.showing(),
+            may_feel && !self.feeling.wiggles_now(),
+        );
         // The ring shows it only with the head (`glow.rs`): it begins at
         // rest as the head does, and goes on while the head may.
         let go_on = self.enabled && (may_feel || speaking_free) && !self.own_light_held;
