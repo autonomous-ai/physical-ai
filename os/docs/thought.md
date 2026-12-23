@@ -87,6 +87,18 @@ skills", never a skill's words.
 
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
+- the lamp's local time and weekday, `It is 09:32 on Tuesday.` (`stream::time_told`, the system's
+  zone through `pai-local-time`, followed as setup changes it; the scene's clock on the virtual
+  lamp). It is left out before the clock was ever set (before 2025), so a lamp up before the network
+  is never told a wrong hour;
+- each routine on the person's page due now: `A routine due now, from their page: - 09:30 mon-fri:
+  coffee`. The routines are the page's `## Routines` lines in the one fixed form, `- HH:MM DAYS:
+  what` (`pai_msgs::routines`, which the night's tidy writes through memory, at most 8), read again
+  whenever memory gives the page again (`day::routines`). A line in any other form is not a
+  routine, and no code reads a routine's words. One is due within 5 minutes either way of its time,
+  on its days, and never across midnight (`day::due`). Qwen with thinking off doesn't match a page's
+  times to the hour itself (tests-9674 on #12464), so the code does the sum and the model decides
+  what, if anything, to do;
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   mood, doing, the needs, how long since anyone spoke and `pai-world`'s one line of what is new);
 - the `world/events` since the last whole step. Only eight kinds start a step (below); the rest are

@@ -112,6 +112,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-light.service"),
     // What a person did after each act, for the choice and the mood (Brain v3, docs/learn.md).
     embedded!("pai-learn.service"),
+    // Brain v3's shared action layer: one turn for each device, by rank (docs/act.md), in pai-choice's place.
+    embedded!("pai-act.service"),
     // Brain v3's mind: the talker, which answers every line the voice hands it on `mind/hear`
     // (docs/mind.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
     embedded!("pai-mind.service"),
@@ -212,6 +214,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
 /// holds this list equal to `pai_cloud::reports::UNITS`, including the
 /// helpers installed by setup. No prefix drop-in reaches unlisted units.
 pub const EXIT_NOTE_UNITS: &[&str] = &[
+    "pai-act.service",
     "pai-actions.service",
     "pai-air-clock.service",
     "pai-air.service",
