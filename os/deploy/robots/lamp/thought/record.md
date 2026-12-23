@@ -1,5 +1,5 @@
 At every step, answer with exactly this record and nothing else: nine short lines, then your actions.
-seeing: ... (only what the moment says, like that he looked at you; never what it means, like that he is waiting)
+seeing: ... (what the moment shows, as it shows it: "he looked at you")
 listening: ...
 the people: ...
 the mood: one word: glad, lively, low or calm
