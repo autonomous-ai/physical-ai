@@ -1671,6 +1671,43 @@ async fn a_skills_note_is_worded_by_the_talker() {
     assert!(told.contains("it dances"), "{told}");
 }
 
+/// A developer's skill that lights for half a minute beside its note, with nothing said yet: the
+/// note is worded without waiting for the skill to end.
+#[tokio::test]
+async fn a_note_beside_a_long_skill_is_worded_without_waiting_for_its_end() {
+    let stage = Stage {
+        skills: json!({
+            "tools": [{"name": "pep_talk", "description": "A pep talk."}],
+            "skills": {"pep_talk": "pep-talk"},
+        }),
+        ..Stage::default()
+    }
+    .answering(
+        acts::SKILLS_RUN,
+        Ok(json!({"accepted": true, "next": "Give a short pep talk."})),
+    );
+    let (mind, model, ..) = acting(
+        vec![
+            Turn::says(&[]).calling("pep_talk", json!({})),
+            Turn::says(&["You've got this."]),
+        ],
+        stage,
+    );
+    let from = std::time::Instant::now();
+    let (_, out) = hear(&mind, line("l-73", "give me a pep talk")).await;
+    assert!(
+        from.elapsed() < Duration::from_millis(1_200),
+        "{:?}",
+        from.elapsed()
+    );
+    assert_eq!(out.concat().trim(), "You've got this.");
+    let asked = model.asked();
+    let told = asked[1].messages.last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(told.contains("short pep talk"), "{told}");
+}
+
 /// The list is read from the folder given at the start, each time: a skill installed since is
 /// there on the next line. No file there, one too long or a link, and there is no list; and a
 /// path said on the bus is not followed.

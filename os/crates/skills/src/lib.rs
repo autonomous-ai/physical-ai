@@ -10330,6 +10330,13 @@ impl Engine {
         &self.skills
     }
 
+    /// Whether `skill` ships with the lamp, rather than being put on by its owner.
+    pub fn comes_with_the_lamp(&self, skill: &str) -> bool {
+        self.skills
+            .iter()
+            .any(|loaded| loaded.name == skill && loaded.kind == SkillKind::Core)
+    }
+
     /// Why `skill` may not see the camera's picture at this call, beyond
     /// its `[permissions]`, or nothing. A core skill comes with the lamp;
     /// any other sees it only while the owner's yes is kept for it in
@@ -10337,11 +10344,7 @@ impl Engine {
     /// now: a yes taken back holds from the next call, nothing restarted.
     /// With no state folder no yes is kept, so none is given.
     pub fn picture_refused(&self, skill: &str) -> Option<String> {
-        if self
-            .skills
-            .iter()
-            .any(|loaded| loaded.name == skill && loaded.kind == SkillKind::Core)
-        {
+        if self.comes_with_the_lamp(skill) {
             return None;
         }
         let not_yet = || "the owner hasn't said yes to its camera".to_owned();

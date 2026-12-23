@@ -1071,8 +1071,10 @@ impl Mind {
                         && result["ok"] == true
                         && pai_actions::server::has_outcome(&calls[at].name)
                     {
-                        // With nothing heard yet, a motion's end is not waited for: silence.
-                        let most = if acts::goes_on(&calls[at].name) && !answer.heard {
+                        // With nothing heard yet, the end of a motion, or of a skill whose note
+                        // is there to be worded, is not waited for: silence.
+                        let goes_on = acts::goes_on(&calls[at].name) || !result["next"].is_null();
+                        let most = if goes_on && !answer.heard {
                             outcomes::MOTION_WAIT
                         } else {
                             outcomes::OUTCOME_WAIT
