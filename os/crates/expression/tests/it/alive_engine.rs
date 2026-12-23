@@ -20,6 +20,19 @@ fn catalogue() -> Catalogue {
     Catalogue::from_json(include_str!("../../alive-behaviours.json")).unwrap()
 }
 
+/// [`catalogue`] with the head's limits as the product has them (0.13 up or
+/// down): what the lamp feels is sized for those.
+fn on_the_product() -> Catalogue {
+    let product = Catalogue::from_json(include_str!(
+        "../../../../deploy/product/settings/expression.json"
+    ))
+    .unwrap();
+    let mut value = catalogue();
+    value.limits = product.limits;
+    value.check().unwrap();
+    value
+}
+
 fn speech_gated() -> Catalogue {
     let mut value = catalogue();
     value
@@ -2186,7 +2199,7 @@ fn no_drift_begins_within_thirty_seconds_of_a_shift_of_the_body() {
 fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
     use pai_expression::feeling;
     let held_in = |felt: Option<pai_msgs::FeltKind>| {
-        let mut lamp = Lamp::new(catalogue());
+        let mut lamp = Lamp::new(on_the_product());
         lamp.run(SECOND, |_, _| {});
         lamp.engine.set_mood_breath(Some(0.5));
         let until_us = lamp.now + MINUTE;
@@ -2266,7 +2279,7 @@ fn the_feeling_gives_the_head_back_while_the_lamp_thinks() {
 fn the_feeling_holds_the_head_still_while_the_lamp_speaks() {
     use pai_expression::feeling;
     let speaking_with = |glad: bool| {
-        let mut lamp = Lamp::new(catalogue());
+        let mut lamp = Lamp::new(on_the_product());
         lamp.run(SECOND, |_, _| {});
         lamp.engine.set_mood_breath(Some(0.5));
         if glad {
@@ -2305,7 +2318,7 @@ fn the_feeling_holds_the_head_still_while_the_lamp_speaks() {
 fn a_hold_on_the_lamps_own_moves_gives_the_feeling_back() {
     use pai_expression::feeling;
     let resting_with = |glad: bool, moves: bool, light: bool| {
-        let mut lamp = Lamp::new(catalogue());
+        let mut lamp = Lamp::new(on_the_product());
         lamp.run(SECOND, |_, _| {});
         lamp.engine.set_mood_breath(Some(0.5));
         lamp.engine.set_own_held_by(moves, light);
@@ -2353,7 +2366,7 @@ fn every_feeling_looks_like_itself_in_the_head() {
     .into_iter()
     .map(|(name, kind, energy, asleep)| {
         let awake = if asleep { 0.0 } else { 1.0 };
-        let mut lamp = Lamp::new(catalogue());
+        let mut lamp = Lamp::new(on_the_product());
         lamp.engine.set_rule_asleep(Some(asleep));
         lamp.engine
             .set_mood_liveliness(Some(mood_liveliness(awake, energy, asleep)));
@@ -2391,6 +2404,7 @@ fn every_feeling_looks_like_itself_in_the_head() {
         let (_, low, high, _) = shown.iter().find(|(name, ..)| *name == wanted).unwrap();
         high - low
     };
-    assert!(depth("excited") > 1.7 * depth("calm"), "{shown:?}");
+    // Its top just touches the head's limit, 0.13 up.
+    assert!(depth("excited") > 1.6 * depth("calm"), "{shown:?}");
     assert!(depth("sad") < 0.7 * depth("calm"), "{shown:?}");
 }
