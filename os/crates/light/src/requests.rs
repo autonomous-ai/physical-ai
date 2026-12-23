@@ -50,10 +50,11 @@ pub const SDK_UNIT: &str = "pai-control.service";
 /// Whether `request` may stand as the source it names, sent by `unit`: the
 /// system service the kernel named as its sender (`pai_bus::caller`). Only
 /// pai-control's may name a paired computer ([`SDK`]), which stands over the
-/// lamp's own lights ([`standing`]), so a skill or a part of the lamp that
-/// calls itself `control:…` is refused. With no service named (not Linux, a
-/// person's own shell, the virtual lamp's programs), a request is taken as
-/// it names itself, as every request was before.
+/// lamp's own lights ([`standing`]), so a part that calls itself
+/// `control:…` from its own service is refused. With no service named (not
+/// Linux, a person's own shell, the virtual lamp's programs, or a sender
+/// already gone when it is read, whose cgroup can't be read any more), a
+/// request is taken as it names itself, as every request was before.
 pub fn sent_by_its_own(request: &LightRequest, unit: Option<&str>) -> bool {
     !request.claim.source.starts_with(SDK) || unit.is_none_or(|unit| unit == SDK_UNIT)
 }

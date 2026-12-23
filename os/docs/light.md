@@ -49,10 +49,16 @@ was from the voice), with the SDK placed in it:
    begins `control:` is taken only from `pai-control.service`, as the kernel
    names its sender (`requests::sent_by_its_own`). One from any other part
    is refused, `dropped`, why `refused`, and counted as `not_theirs` in
-   pai-light's diagnostic, so a skill or a part of the lamp can't call itself
-   a computer to stand over the lamp's own lights. With no service named (a
-   person's own shell, a Mac, the virtual lamp's programs) a request is taken
-   as it names itself. The rest of `light/request` is not writer-checked: any
+   pai-light's diagnostic, so a part that names itself a computer from its
+   own service can't stand over the lamp's own lights. With no service named
+   (a person's own shell, a Mac, the virtual lamp's programs) a request is
+   taken as it names itself. **The limit:** the service is read from the
+   sender's `/proc/<pid>/cgroup` as pai-light reads the request, so a sender
+   that has already exited names none, and a part that sends from a child
+   that exits at once is still taken as a computer. This narrows the gap and
+   doesn't close it (a kernel-held pidfd would, `pai_bus::caller`). It makes
+   nothing worse: any part may still write at `safety` or `person`, which
+   stand over a computer anyway. The rest of `light/request` is not writer-checked: any
    part on the bus may still write it under any other name, as it may
    already write at `safety` or `person`.
 2. Among equals, the newest claim. A renewal keeps its claim's place.
