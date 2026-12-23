@@ -16,13 +16,13 @@ StartLimitBurst=5
 [Service]
 Type=simple
 # Root, as the voice: it reads the second route's settings and its key in /etc/pai/voice (0600 root),
-# the same fast model the voice asks today.
+# and the person's own model key in /etc/pai/voice/own when the app gave one (docs/own-keys.md).
 User=root
 Slice=pai-parts.slice
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
 # No --login-callers: on the lamp only pai-voice.service may use the chat door, and it uses mind/hear.
-ExecStart=/opt/pai/mind/current/pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config /etc/pai/voice/second.json
+ExecStart=/opt/pai/mind/current/pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config /etc/pai/voice/second.json --own-keys /etc/pai/voice/own
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
