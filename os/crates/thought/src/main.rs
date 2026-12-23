@@ -415,10 +415,11 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
-                    // Told, but starting no step: the lamp's own doing (a step's nod ends in
-                    // an outcome, which would otherwise start the next step at once), and
-                    // someone talking, which in an office is every second or two, like a line.
-                    if !stream::starts_a_step(event.kind) {
+                    // Only six kinds start a step (contract 0.45): the rest is told in the next
+                    // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
+                    // otherwise start the next step at once), and not the `talking`, `paused`
+                    // and `conversation` every line in a busy room brings.
+                    if !event.kind.starts_a_step() {
                         fresh.own.push(event_told(&event));
                     } else {
                         if let Some(reference) = &event.r#ref {

@@ -256,7 +256,7 @@ fn heard(words: &str) -> Fresh {
 /// A line heard and the world's event for it (a call, `ref` the line): a step at once.
 fn called(words: &str) -> Fresh {
     Fresh {
-        events: vec!["conversation (line-3)".into()],
+        events: vec!["called (line-3)".into()],
         cause_id: Some("line-3".into()),
         ..heard(words)
     }
@@ -957,23 +957,31 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b""), "");
 }
 
-/// Only news from the room starts a step at once: not the lamp's own doing, not someone talking.
+/// Only the six kinds the contract names start a step at once (0.45, #12489): not the lamp's
+/// own doing, not what each line in a busy room brings.
 #[test]
-fn only_the_rooms_news_starts_a_step() {
-    use crate::stream::starts_a_step;
+fn only_the_six_kinds_start_a_step() {
     use pai_msgs::WorldEventKind as K;
     for kind in [
         K::Arrived,
         K::Left,
-        K::FaceCame,
         K::Facing,
         K::Touch,
-        K::Conversation,
+        K::Called,
         K::Laughed,
     ] {
-        assert!(starts_a_step(kind), "{kind:?}");
+        assert!(kind.starts_a_step(), "{kind:?}");
     }
-    for kind in [K::Outcome, K::TaskBegan, K::Talking, K::TalkingOver] {
-        assert!(!starts_a_step(kind), "{kind:?}");
+    for kind in [
+        K::Outcome,
+        K::TaskBegan,
+        K::Talking,
+        K::TalkingOver,
+        K::Paused,
+        K::Conversation,
+        K::ConversationOver,
+        K::FaceCame,
+    ] {
+        assert!(!kind.starts_a_step(), "{kind:?}");
     }
 }

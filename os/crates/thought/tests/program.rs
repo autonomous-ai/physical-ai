@@ -112,7 +112,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     // The world's event for a line: a call, its ref the line.
     let mut call = |line: &str| {
         let event = WorldEvent {
-            kind: WorldEventKind::Conversation,
+            kind: WorldEventKind::Called,
             at_us: monotonic_us(),
             r#ref: Some(line.into()),
         };

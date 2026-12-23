@@ -6,8 +6,9 @@
 //! After its step, the moment is kept in the history as one short line, so the history grows by
 //! a line and a record a step, never by a whole picture.
 //!
-//! When to step: at once on an event of the world (`world/events`: someone arrives, leaves or
-//! looks, a touch, its name or a call, a laugh), otherwise on the clock while awake ([`pace`]).
+//! When to step: at once on one of six events of the world (`world/events`, the kinds that
+//! [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives, leaves or looks, a touch, its
+//! name, a laugh), otherwise on the clock while awake ([`pace`]).
 //! A line heard is part of the moment, like a frame, and waits for the next step: it never
 //! starts one. Never while asleep (muted, or in quiet hours) or offline. A step in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
@@ -141,9 +142,9 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
-    /// Events told in the next moment that are never a change ([`starts_a_step`]): the lamp's
-    /// own (how its act went), so a step's own nod doesn't start the next step, and someone
-    /// talking.
+    /// Events told in the next moment that are never a change (all but the six kinds that
+    /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
+    /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
     /// Each heard line as told, and beside it, in the same order, its `hearing/line` id: told in
     /// the next step, never a change.
@@ -679,15 +680,6 @@ impl Stream {
             });
         }
     }
-}
-
-/// Whether a `world/events` event starts a step at once: news from the room (someone arrives,
-/// leaves or looks, a touch, a call, a laugh). Not the lamp's own doing (its outcomes, a task it
-/// began), and not someone beginning or ending to talk, which comes with every line in a busy
-/// room: those are told in the next step, as a line heard is (#12464 c7972389981).
-pub fn starts_a_step(kind: pai_msgs::WorldEventKind) -> bool {
-    use pai_msgs::WorldEventKind as Kind;
-    !kind.is_the_lamps_own() && !matches!(kind, Kind::Talking | Kind::TalkingOver)
 }
 
 /// Whether a step's failure is the service refusing the request itself (`status 4xx`), not a
