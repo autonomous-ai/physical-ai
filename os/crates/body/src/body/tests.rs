@@ -5349,6 +5349,39 @@ fn a_hand_on_the_elbow_does_not_take_the_fold_past_its_pose() {
     );
 }
 
+/// Piece Q's wider pitch (`--reach 220,80,…`): stood up, a reading head may
+/// look down 220 counts, past what a pitch servo that stores a lower limit
+/// lets it (2,100 here, its window 2,080). The pose is held inside the
+/// servo's own window, never asked past it, so the run goes on rather than
+/// ending on `Stop::Window`.
+#[test]
+fn a_wider_pitch_stays_inside_the_servos_own_range_stood_up() {
+    let ms = Duration::from_millis;
+    let (report, seen) = speaking_run_with(
+        Mood::Reading,
+        [0.0; 3],
+        ms(9_000),
+        ms(10_000),
+        vec![],
+        |lamp, limits| {
+            lamp.servos[Joint::WristPitch.index()].range = (1_457, 2_100);
+            *limits = Limits {
+                own_ranges: true,
+                ..Limits::folded_with(Tuning {
+                    reach: [220, 80, 1, 250],
+                    speed: 120,
+                    servo_speed: 1_000,
+                    servo_acceleration: 60,
+                })
+                .unwrap()
+            };
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let deepest = seen.iter().map(|step| step.1.goals[0]).max().unwrap();
+    assert!((2_070..=2_080).contains(&deepest), "{deepest}");
+}
+
 /// Reading, a standing lamp looks down at the desk as far as its head may
 /// look down stood up, leans its arm forward, holds that, and comes back
 /// once it is not reading; what Expression asks of the head's pitch does
