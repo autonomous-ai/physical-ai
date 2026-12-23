@@ -343,8 +343,11 @@ pub fn note() -> String {
     format!(
         "\n\nYour body and your light speak with you. Where a person's body would move with a \
 phrase, write the move's name in square brackets just before that phrase: \"[nod] Yeah, I saw \
-that.\" \"Oh! [curious] What's in the box?\" \"[warm] I'm glad you're back.\" Most phrases need \
-none, and one or two in an answer is plenty. The names are never heard. The moves: {}. The \
+that.\" \"Oh! [curious] What's in the box?\" \"[warm] I'm glad you're back.\" In a short \
+answer, one or two is plenty. A story, or anything long, you tell with your whole body: about every \
+second sentence begins with a move or a light that acts out what happens in it, each time another \
+one. \"[look_left] Far down the road came a little cart.\" \"[peek] She opened the door, just a crack.\" \
+\"[shock] Bang! The lid flew off.\" \"[dim] And then it was very, very quiet.\" The names are never heard. The moves: {}. The \
 lights: {}.\n{MOMENTS}",
         MOVES.join(", "),
         LIGHTS.join(", ")
@@ -366,6 +369,24 @@ mod tests {
             }
         }
         out
+    }
+
+    /// A story is told with the whole body (the PM's 04:34 on #12464, 24 Dec): a move or a light at every second
+    /// sentence, each at its own sentence and all within what one answer may carry.
+    #[test]
+    fn a_story_has_a_move_at_every_second_sentence() {
+        let moves = ["look_left", "peek", "shock", "dim", "lean"];
+        let part = |n: usize| format!("[{}] Up he went. He looked around. ", moves[n % 5]);
+        let story: String = (0..30).map(part).collect();
+        let (words, found) = split(&story);
+        assert_eq!(
+            words,
+            "Up he went. He looked around. ".repeat(30).trim_end()
+        );
+        assert!(found.len() <= pai_msgs::WordMark::MOST);
+        let at: Vec<usize> = found.iter().map(|(_, at)| *at).collect();
+        assert_eq!(at, (0..30).map(|n| n * 30).collect::<Vec<_>>());
+        assert!(note().contains("A story, or anything long, you tell with your whole body"));
     }
 
     #[test]
