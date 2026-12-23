@@ -99,14 +99,15 @@ impl Reading {
 type Now = Box<dyn Fn() -> u64>;
 
 /// The bus on `root` (or the environment's), on the scene's clock when one
-/// is given, and the clock the loop runs on.
-fn open_bus(args: &Args) -> std::io::Result<(Bus, Now)> {
+/// is given; the same bus on the host's clock, for the asks; and the clock
+/// the loop runs on.
+fn open_bus(args: &Args) -> std::io::Result<(Bus, Bus, Now)> {
     let bus = match &args.root {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
     let Some((file, boot)) = &args.clock else {
-        return Ok((bus, Box::new(pai_ipc::monotonic_us)));
+        return Ok((bus.clone(), bus, Box::new(pai_ipc::monotonic_us)));
     };
     let first = read_clock(file).ok_or_else(|| {
         std::io::Error::new(
@@ -122,10 +123,11 @@ fn open_bus(args: &Args) -> std::io::Result<(Bus, Now)> {
         last: Mutex::new(first),
     });
     let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+    let asks = bus.clone();
     let bus = bus
         .clocks(move || wall.now().1, move || monotonic.now().0)
         .boot_id(Some(boot));
-    Ok((bus, Box::new(move || reading.now().0)))
+    Ok((bus, asks, Box::new(move || reading.now().0)))
 }
 
 fn main() -> ExitCode {
@@ -145,8 +147,13 @@ fn main() -> ExitCode {
     }
     eprintln!("pai-act: started, one turn per device by rank");
     while !stop.load(Ordering::Relaxed) {
-        let opened = open_bus(&args).and_then(|(bus, now)| {
-            Act::open(&bus, Box::new(|line| eprintln!("pai-act: {line}"))).map(|act| (act, now))
+        let opened = open_bus(&args).and_then(|(bus, asks, now)| {
+            Act::open_on(
+                &bus,
+                &asks,
+                Box::new(|line| eprintln!("pai-act: {line}")),
+            )
+            .map(|act| (act, now))
         });
         let (mut act, now) = match opened {
             Ok((mut act, now)) => {
