@@ -138,7 +138,7 @@ Only falling asleep or a forget lets a running step go. **A stuck step is let go
 starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
 whole steps; older ones are let go and counted in the next moment.
 
-**The acts go to `pai-act`** (`act/request`, contract 0.56; the design's row 19). After each
+**The acts go to `pai-act`** (`act/request`, contract 0.52; the design's row 19). After each
 published step, `pai-thought` sends one `act/request` for each action, in the record's order:
 `id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
 the record gives it (`stream::act_requests`). A rest sends none, and an `intention` stays in the
