@@ -11946,6 +11946,28 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         report.stalls[index] = report.stalls[index].saturating_add(1);
                     }
                     stopped_pushing[COMMANDED[index].index()] = true;
+                    // A move tried past a kept stop and pushed at it until
+                    // this rule stopped it: the stop is real, and kept again
+                    // at once. It keeps the joint from it in place of the
+                    // stall's hold, which would keep it from moves the other
+                    // way too (a nod) for as long as the pose stays.
+                    let under = written[index] < is.position;
+                    let met = short_of_goal[index].is_some_and(|(at, side, when, tried)| {
+                        tried
+                            && side == under
+                            && at.abs_diff(is.position) <= STALL_SLACK
+                            && report.steps - when < EASE_MEMORY_STEPS
+                    });
+                    if met && !stalls[index].carried {
+                        reach_stops[index] = Some(ReachStop {
+                            at: is.position,
+                            under,
+                            since: report.steps,
+                            stand,
+                            tried: true,
+                        });
+                        stalls[index].hold = None;
+                    }
                 }
             }
             if standing.is_some() {

@@ -28461,18 +28461,18 @@ fn an_intake_that_spends_a_millisecond_in_every_step_moves_no_stop_hand_or_let_g
 /// A standing lamp, with the product's give-way and slump, in `mood` for
 /// `seconds`; its head's pitch cannot lift (go under) `stop`, and reads
 /// `load` while its goal is under it. Each step's (time, pitch goal, pitch
-/// position, times eased).
+/// position, times eased, times stopped as a stall).
 fn mood_at_a_stop(
     mood: Mood,
     seconds: u64,
     stop: Option<f32>,
     load: u16,
-) -> (BodyReport, Vec<(Duration, u16, u16, u16)>) {
+) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
     moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new())
 }
 
-/// [`mood_at_a_stop`], the stop gone from `until`, `perk_up` asked at each
-/// of `asks`, and, `held`, an app holding the body (its lease) throughout.
+/// [`mood_at_a_stop`], the stop gone from `until`, the curious move named
+/// asked at each of `asks`, and, `held`, an app holding the body (its lease) throughout.
 fn moves_at_a_stop(
     mood: Mood,
     seconds: u64,
@@ -28480,8 +28480,8 @@ fn moves_at_a_stop(
     load: u16,
     until: Option<Duration>,
     held: bool,
-    asks: Vec<Duration>,
-) -> (BodyReport, Vec<(Duration, u16, u16, u16)>) {
+    asks: Vec<(Duration, &'static str)>,
+) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.floor_until = until;
     lamp.arm_moves = true;
@@ -28521,13 +28521,12 @@ fn moves_at_a_stop(
         None,
         move || Some((mood, 0)),
         move || {
-            let due = asks.front().is_some_and(|at| asked_at.get() >= *at);
-            if due {
-                asks.pop_front();
-            }
+            let due = asks.front().is_some_and(|(at, _)| asked_at.get() >= *at);
+            let due = if due { asks.pop_front() } else { None }
+                .map(|(_, name)| crate::curious::played(name, 1).unwrap());
             Asked {
                 held,
-                gesture: due.then(|| crate::curious::played("perk_up", 1).unwrap()),
+                gesture: due,
                 ..Asked::default()
             }
         },
@@ -28537,6 +28536,7 @@ fn moves_at_a_stop(
                 glimpse.goals[0],
                 glimpse.positions[0],
                 glimpse.eased[0],
+                glimpse.stalls[0],
             ))
         },
     );
@@ -28610,7 +28610,7 @@ fn a_move_gets_past_a_kept_stop_that_is_no_longer_there() {
             170,
             Some(secs(29)),
             held,
-            vec![secs(30)],
+            vec![(secs(30), "perk_up")],
         );
         assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
         assert_eq!(report.eased, [2, 0, 0], "held {held}: {report:?}");
@@ -28641,7 +28641,7 @@ fn a_move_gets_past_a_kept_stop_that_is_no_longer_there() {
 
 /// A stop that is really there costs one push more, not one a move (#11876:
 /// each push can cut an answer): the first move tries it and meets it, and
-/// the four after it stay on this side of it.
+/// the four after it stay on this side of it. A move away from it plays.
 #[test]
 fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
     let secs = Duration::from_secs;
@@ -28655,12 +28655,26 @@ fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
             170,
             None,
             held,
-            [30, 45, 60, 75, 90].map(secs).to_vec(),
+            [
+                (secs(30), "perk_up"),
+                (secs(45), "perk_up"),
+                (secs(60), "perk_up"),
+                (secs(75), "perk_up"),
+                (secs(90), "perk_up"),
+                (secs(105), "bob"),
+            ]
+            .to_vec(),
         );
         assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
-        assert_eq!(report.gestures, 5, "held {held}: {report:?}");
-        assert_eq!(report.eased, [3, 0, 0], "held {held}: {report:?}");
-        let met = seen.iter().position(|step| step.3 == 3).unwrap();
+        assert_eq!(report.gestures, 6, "held {held}: {report:?}");
+        // Twice to learn it, once for the try: as a push given way to, or as
+        // one held until the stall rule stops it.
+        assert_eq!(
+            report.eased[0] + report.stalls[0],
+            3,
+            "held {held}: {report:?}"
+        );
+        let met = seen.iter().position(|step| step.3 + step.4 == 3).unwrap() + 1;
         for step in &seen[met..] {
             assert!(
                 step.1 + STALL_SLACK >= stop,
@@ -28669,6 +28683,16 @@ fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
                 step.1
             );
         }
+        let lowest = seen
+            .iter()
+            .filter(|step| step.0 >= secs(105) && step.0 < secs(107))
+            .map(|step| step.1)
+            .max()
+            .unwrap();
+        assert!(
+            lowest >= stop + 15,
+            "held {held}: the head did not bob down from {stop}: {lowest}"
+        );
     }
 }
 
