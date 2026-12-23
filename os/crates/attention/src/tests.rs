@@ -673,3 +673,79 @@ fn a_glance_over_while_the_lamp_speaks_gives_the_focus_back() {
     }
     assert_eq!(focus(&mut attention, T0 + 3 * S), on("a", Why::Facing));
 }
+
+/// The turns asked of the shared action layer, as `(cause, what)`.
+fn asked(attention: &mut Attention, at: u64) -> Option<(String, String)> {
+    attention.ask(at, "0f3c-boot").map(|request| {
+        request.check().unwrap();
+        assert_eq!(request.from, ActFrom::Attention);
+        assert_eq!(request.action.kind, ActionKind::Body);
+        (request.cause.unwrap(), request.action.what)
+    })
+}
+
+/// Turning to someone is asked once each time the focus moves to a person
+/// who came, speaks or calls, never for one who only faces the lamp, and
+/// not again while the same person is held for the same reason.
+#[test]
+fn a_turn_is_asked_once_when_the_focus_moves_to_someone_who_came_speaks_or_calls() {
+    let mut attention = Attention::new();
+    assert_eq!(asked(&mut attention, T0), None);
+    // f1 comes: one turn, for arriving.
+    look(&mut attention, T0, vec![face("f1", 0.5, 0.2)]);
+    let turn = || ("arrived".to_owned(), "look_at_face".to_owned());
+    assert_eq!(asked(&mut attention, T0), Some(turn()));
+    // Still there: nothing more.
+    look(&mut attention, T0 + 250 * MS, vec![face("f1", 0.5, 0.2)]);
+    assert_eq!(asked(&mut attention, T0 + 250 * MS), None);
+    // f2 comes and speaks: the focus moves, and one turn for speaking.
+    look(
+        &mut attention,
+        T0 + 500 * MS,
+        vec![face("f1", 0.5, 0.2), speaking(face("f2", 0.2, 0.2))],
+    );
+    assert_eq!(
+        asked(&mut attention, T0 + 500 * MS).map(|(cause, _)| cause),
+        Some("speaking".to_owned())
+    );
+    // f2 calls the lamp: a call always asks again.
+    attention.line_called("hey lamp", T0 + 600 * MS);
+    assert_eq!(
+        asked(&mut attention, T0 + 600 * MS).map(|(cause, _)| cause),
+        Some("called".to_owned())
+    );
+    assert_eq!(asked(&mut attention, T0 + 700 * MS), None);
+}
+
+/// Someone who only faces the lamp is the focus, but no turn: sitting there
+/// is no reason to hold the head against the stream's moves.
+#[test]
+fn someone_who_only_faces_the_lamp_asks_no_turn() {
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![face("f1", 0.7, 0.2)]);
+    assert!(asked(&mut attention, T0).is_some());
+    // f2, looking at the lamp, comes while f1 stays: f2 becomes the focus
+    // for facing, which beats f1's arriving, and asks nothing.
+    look(
+        &mut attention,
+        T0 + 250 * MS,
+        vec![face("f1", 0.7, 0.2), looking(face("f2", 0.3, 0.2))],
+    );
+    assert_eq!(focus(&mut attention, T0 + 250 * MS), on("f2", Why::Facing));
+    assert_eq!(asked(&mut attention, T0 + 250 * MS), None);
+}
+
+/// Nobody in view forgets the last turn: the same person back is turned to
+/// again. Each ask's id is its own, and carries the boot.
+#[test]
+fn someone_who_comes_back_is_turned_to_again_under_a_new_id() {
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![face("f1", 0.5, 0.2)]);
+    let first = attention.ask(T0, "0f3c-boot").unwrap();
+    look(&mut attention, T0 + 2 * S, vec![]);
+    assert!(attention.ask(T0 + 2 * S, "0f3c-boot").is_none());
+    look(&mut attention, T0 + 3 * S, vec![face("f1", 0.5, 0.2)]);
+    let again = attention.ask(T0 + 3 * S, "0f3c-boot").unwrap();
+    assert_eq!(first.id, "attention-0f3cboot-1");
+    assert_eq!(again.id, "attention-0f3cboot-2");
+}
