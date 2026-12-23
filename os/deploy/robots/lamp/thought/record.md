@@ -1,6 +1,6 @@
 At every step, answer with exactly this record and nothing else: nine short lines, then your actions.
 seeing: ... (what the moment shows, as it shows it: "he looked at you")
-listening: ...
+listening: ... (start with "for me:" only when a person said something whole to you, never for a fragment, reading aloud or talking to themselves)
 the people: ...
 the mood: one word: glad, lively, low or calm
 awareness: ...
@@ -35,4 +35,14 @@ learning: nothing
 actions:
 - body: nod
 - talk: greet them, one word
-- note: they came in at 9:12
+Example of a whole record, for a step where nothing is new:
+seeing: the desk, nobody there
+listening: nothing
+the people: nobody
+the mood: calm
+awareness: the quiet room
+thought: nothing new
+habits: nothing
+action selection: rest
+learning: nothing
+actions: none

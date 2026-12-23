@@ -55,12 +55,15 @@ macro_rules! embedded {
 /// turned add-ons on. `pai-policy`, the old decision model, is gone with it
 /// (the owner's split, 20 Dec 2026): its choice is `pai-choice`'s now, and
 /// its state folder (the decisions it logged) goes with its program.
+/// `pai-mood` is gone too (the PM's 09:08 and 09:40, 23 Dec 2026): the sleep
+/// rule, the feeling and `mood/state` are `pai-thought`'s. It kept nothing on disk.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
         "pai-policy.service",
         &["/opt/pai/policy", "/var/lib/pai-policy"],
     ),
+    ("pai-mood.service", &["/opt/pai/mood"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -93,8 +96,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-tasks.service"),
     // The person's linked services (Queue #4710): root's, off unless set.
     embedded!("pai-services.service"),
-    // The lamp's inner state (#1670); off unless set.
-    embedded!("pai-mood.service"),
     // One snapshot of the moment for the other parts (#9154, docs/world.md).
     embedded!("pai-world.service"),
     // Who the lamp attends to, for the world view (Brain v3, docs/attention-focus.md).
@@ -227,7 +228,6 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-learn.service",
     "pai-light.service",
     "pai-memory.service",
-    "pai-mood.service",
     "pai-name.service",
     "pai-npu.service",
     "pai-peek.service",
@@ -320,8 +320,8 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
-    // The lamp's own lean and look for company (Brain v3): Mood raises them
-    // on `mood/impulses`, and the choice alone starts them.
+    // The lamp's own lean and look for company (Brain v3): the stream
+    // asks for them by name.
     "company-lean",
     "company-look",
 ];
