@@ -616,13 +616,10 @@ fn cut_as_judged(verdict: &CallVerdict, calls: &Calls, now_us: u64, say_socket: 
 fn heard_of(text: &str, said_us: u64) -> u32 {
     let said = usize::try_from(said_us.saturating_sub(1_000_000) / 70_000).unwrap_or(usize::MAX);
     let (mut heard, mut whole) = (0, 0);
-    let mut chars = text.chars().take(said).peekable();
-    let next_of = |at: usize| text.chars().nth(at);
-    let mut at = 0;
-    while let Some(c) = chars.next() {
-        at += 1;
+    let mut after = text.chars().skip(1);
+    for c in text.chars().take(said) {
         heard += u32::from(!c.is_whitespace());
-        if matches!(c, '.' | '!' | '?') && next_of(at).is_none_or(char::is_whitespace) {
+        if after.next().is_none_or(char::is_whitespace) && matches!(c, '.' | '!' | '?') {
             whole = heard;
         }
     }
