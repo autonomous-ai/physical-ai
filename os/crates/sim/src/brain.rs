@@ -1535,6 +1535,7 @@ mod tests {
             waited_ms: 0,
             at_us,
             kind: Some(CallKind::Pause),
+            unsure: false,
         };
         call.publish_json(at_us, &verdict).unwrap();
         let cut = lines.recv(Duration::from_secs(10)).unwrap().unwrap();

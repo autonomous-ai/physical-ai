@@ -2933,6 +2933,7 @@ pub fn serve(
     // As the lamp's only voice, its link follows whether the services'
     // hosts answer (#1844, `link.rs`): the hosts checked.
     let probe_targets = route.only_voice.then(|| probe_targets(&config));
+    let keep_listener = keeps_a_listener(&config);
     if config.gemini.base_url != crate::second_config::GEMINI_BASE_URL {
         eprintln!(
             "pai-voice second: Gemini at {}, voice {}",
@@ -4456,8 +4457,8 @@ pub fn serve(
         );
     }
     // The next line's speech to text kept connected (#1712), and the first
-    // line's opened before it (#2135).
-    engine = engine.keeping_a_listener_ready(true);
+    // line's opened before it (#2135); not with Parakeet ([`keeps_a_listener`]).
+    engine = engine.keeping_a_listener_ready(keep_listener);
     // A line whose words end before a name waits for it (#2135).
     eprintln!(
         "pai-voice second: a line whose words end before a name is answered no sooner than 2.5 s after its end"
@@ -5150,6 +5151,15 @@ pub fn serve(
                 "pai-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (PAI_SIMPLE_CALL)"
             );
             engine = engine.taking_simple_calls();
+            if let Some(root) = files.bus_root.as_deref() {
+                match (crate::call_in::start(root), heeding.lock()) {
+                    (Ok(calls), Ok(mut heeding)) => heeding.following_pai_call(calls),
+                    (Err(error), _) => {
+                        eprintln!("pai-voice second: pai-call's verdicts can't be read: {error}");
+                    }
+                    (_, Err(_)) => {}
+                }
+            }
             let unasked = heeding.clone();
             engine = engine.telling_unasked_follow_ups(Arc::new(move |request| {
                 unasked
@@ -7074,6 +7084,9 @@ pub(crate) struct Heeding {
     name_or_follow_up: bool,
     /// `PAI_SIMPLE_CALL=on` ([`Self::taking_simple_calls`]).
     simple_call: bool,
+    /// What `pai-call` says of each line, which the one rule follows
+    /// ([`crate::call_in`]). None with no bus.
+    calls: Option<Arc<Mutex<crate::call_in::Calls>>>,
     /// `PAI_NAME_WORDS_SHADOW=on` ([`Self::shadowing_name_words`]): each
     /// line the one rule judges with a hearing at its start is one journal
     /// line of counts ([`crate::second_provider::name_words`]).
@@ -8273,6 +8286,7 @@ impl Heeding {
             asked_first: None,
             name_or_follow_up: false,
             simple_call: false,
+            calls: None,
             name_words_shadow: false,
             name_rule: None,
             name_words_last: None,
@@ -8562,6 +8576,12 @@ impl Heeding {
     pub(crate) fn taking_simple_calls(&mut self) {
         self.simple_call = true;
         self.attention.only_hey_lamp(true);
+    }
+
+    /// With [`Self::taking_simple_calls`]: which lines are answered is
+    /// `pai-call`'s to say while it runs ([`crate::call_in`]).
+    pub(crate) fn following_pai_call(&mut self, calls: Arc<Mutex<crate::call_in::Calls>>) {
+        self.calls = Some(calls);
     }
 
     /// `PAI_NAME_WORDS_SHADOW=on`, with [`Self::taking_simple_calls`]: for
@@ -11312,6 +11332,21 @@ impl Heeding {
                 seen.began_us,
                 &seen.heard,
             );
+            // Who is answered is `pai-call`'s to say (`crate::call_in`).
+            let said = self
+                .calls
+                .as_ref()
+                .and_then(|calls| calls.lock().ok())
+                .map_or(crate::call_in::Said::Unknown, |calls| {
+                    calls.said(request, seen.began_us, monotonic_us())
+                });
+            let settled = crate::call_in::settled(own, said);
+            if settled != own {
+                eprintln!(
+                    "pai-voice second: request {request}: the voice's own rule says {own:?}, pai-call says {said:?}: {settled:?}"
+                );
+            }
+            let own = settled;
             // #10529: the score describes a follow-up but cannot veto it.
             if let Some(gate) = self.same_caller.as_ref()
                 && own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
@@ -13762,6 +13797,25 @@ fn save(file: Option<&Path>) {
     {
         thread.wrote(path);
     }
+}
+
+/// Whether a listener is kept open for the next line. With Parakeet on our
+/// own GPUs, no: an open socket holds a share of the server while nothing is
+/// said (about 30 open lamps a server, the laptop Lead on #12464). Each line
+/// opens its own as its sound begins, by the lamp's own voice-activity
+/// detection, and closes it at its end, so a quiet room holds nothing open
+/// (the PM's 13:16 on #12464). The line's sound waits while it opens, and
+/// none is lost. Nova through the relay, and Deepgram's own address, keep
+/// one, as before.
+fn keeps_a_listener(config: &crate::second_config::SecondConfig) -> bool {
+    let parakeet = config.stt_model == crate::second_config::SttModel::Parakeet
+        && matches!(config.stt, crate::second_config::Stt::Autonomous { .. });
+    if parakeet {
+        eprintln!(
+            "pai-voice second: speech to text (parakeet) opens each line's socket as its sound begins, and keeps none open between lines"
+        );
+    }
+    !parakeet
 }
 
 /// The hosts a down link checks (#1844): the chat's, the speech's, speech

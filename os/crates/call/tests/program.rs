@@ -122,7 +122,7 @@ fn the_program_says_a_stop_and_a_pause_as_soon_as_they_are_heard() {
             .unwrap();
         sleep(Duration::from_millis(100));
     };
-    // A hearing that doesn't say its word is a stop.
+    // A hearing that doesn't say its word is a pause until the words tell.
     for (heard, kind) in [
         (
             json!({"score": 0.97, "ago_ms": 0, "word": "pause"}),
@@ -132,7 +132,7 @@ fn the_program_says_a_stop_and_a_pause_as_soon_as_they_are_heard() {
             json!({"score": 0.97, "ago_ms": 0, "word": "stop"}),
             CallKind::Stop,
         ),
-        (json!({"score": 0.97, "ago_ms": 0}), CallKind::Stop),
+        (json!({"score": 0.97, "ago_ms": 0}), CallKind::Pause),
     ] {
         state("listening");
         state("speaking");
