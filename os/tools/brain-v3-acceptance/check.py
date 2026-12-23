@@ -2287,8 +2287,9 @@ GESTURE_REACH = 220   # counts either side of the middle a playing move may reac
 
 
 def move_spans(messages):
-    """(start_us, end_us) of each move the body played, from its `robot/outcome` and `took_ms`."""
-    return [(m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us) for m in on(messages, "robot/outcome")
+    """(start_us, end_us) of each move the body played, from its `robot/outcome` and `took_ms`, by when each arrived
+    (`recv_us`): on the virtual lamp an outcome is stamped on the scene's clock and `body/joint_states` on the host's."""
+    return [(m.recv_us - int(m.payload.get("took_ms") or 0) * 1000, m.recv_us) for m in on(messages, "robot/outcome")
             if m.payload.get("who") == "body" and str(m.payload.get("what", "")).startswith("move.")]
 
 
@@ -2304,7 +2305,7 @@ def within_limits(messages, report, since_us=0):
     spans = move_spans(messages)
     widest, out = {}, []
     for m in states:
-        playing = any(a - ROUNDING_US <= m.at_us <= b + ROUNDING_US for a, b in spans)
+        playing = any(a - ROUNDING_US <= m.recv_us <= b + ROUNDING_US for a, b in spans)
         for name, rad in zip(m.payload.get("name", []), m.payload.get("position", [])):
             if name not in bounds:
                 continue
@@ -2334,10 +2335,11 @@ def moves_played(messages, report, names):
         report.check(bool(did), f"{name}-did", f"`move.{name}` did in {int(did[0].payload.get('took_ms') or 0)} ms" if did
                      else f"`move.{name}` {', '.join(sorted({m.payload.get('outcome', '?') for m in went}))}" if went
                      else f"no outcome for `move.{name}`")
-    plays = sorted((m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us) for m in ours if m.payload.get("outcome") == "did")
-    overlap = sum(1 for a, b in zip(plays, plays[1:]) if b[0] < a[1] - ROUNDING_US)
+    plays = sorted((m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us, str(m.payload.get("what", ""))[5:])
+                   for m in ours if m.payload.get("outcome") == "did")
+    overlap = [f"{b[2]} {(a[1] - b[0]) / 1000:.0f} ms before {a[2]} ended" for a, b in zip(plays, plays[1:]) if b[0] < a[1] - ROUNDING_US]
     report.check(not overlap, "one-at-a-time", "the head played one move at a time" if not overlap
-                 else f"{overlap} move(s) began before the last ended")
+                 else f"{len(overlap)} move(s) began before the last ended: " + "; ".join(overlap[:4]))
     within_limits(messages, report)
 
 
