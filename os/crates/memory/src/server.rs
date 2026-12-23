@@ -616,7 +616,7 @@ impl Server {
         {
             kept.forget();
         }
-        if let Some(health) = health {
+        let answer = if let Some(health) = health {
             let ticket = health.begin(line);
             let answer = store.answer(line, clock());
             let ended = health.answered_at();
@@ -626,7 +626,16 @@ impl Server {
             answer
         } else {
             store.answer(line, clock())
+        };
+        // A forget of one thing, by whatever way it was asked, takes
+        // `pai-learn`'s list too (contract 0.100): the thing may be on it.
+        if let Some(pages) = self.pages.as_ref()
+            && forgot_something(line, &answer.line)
+            && pages.forget_list().is_err()
+        {
+            eprintln!("pai-memory: a forget could not reach the learned list");
         }
+        answer
     }
 
     /// The client's next line. `held` is what has been read past the end
@@ -753,6 +762,18 @@ impl Drop for Server {
             let _ = fs::remove_file(narrow);
         }
     }
+}
+
+/// Whether `line` asked for talk to be forgotten and `answer` says some was:
+/// done, and not "0 removed".
+fn forgot_something(line: &[u8], answer: &str) -> bool {
+    let Ok(asked) = serde_json::from_slice::<serde_json::Value>(line) else {
+        return false;
+    };
+    let op = asked["op"].as_str().unwrap_or_default();
+    (op == "forget_person" || pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op))
+        && serde_json::from_str::<serde_json::Value>(answer)
+            .is_ok_and(|answer| answer["ok"] == true && answer["removed"] != 0)
 }
 
 #[cfg(test)]

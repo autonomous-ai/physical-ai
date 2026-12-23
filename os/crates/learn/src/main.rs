@@ -439,43 +439,6 @@ fn list_once(config: &Path, model: Option<String>) -> Result<serde_json::Value, 
     Ok(serde_json::json!({ "list": list }))
 }
 
-/// `memory/forgot`, from memory alone, checked by the kernel on a lamp.
-#[cfg(target_os = "linux")]
-fn subscribe_forgets(bus: &Bus) -> std::io::Result<Subscriber> {
-    use pai_msgs::MemoryForgot;
-    bus.subscribe_from(
-        MemoryForgot::TOPIC,
-        SUBSCRIBER,
-        MemoryForgot::TYPE,
-        &[pai_mind::bus_door::MEMORY],
-    )
-}
-
-/// Off Linux no kernel names a writer: typed only.
-#[cfg(not(target_os = "linux"))]
-fn subscribe_forgets(bus: &Bus) -> std::io::Result<Subscriber> {
-    use pai_msgs::MemoryForgot;
-    bus.subscribe_typed(MemoryForgot::TOPIC, SUBSCRIBER, MemoryForgot::TYPE)
-}
-
-/// Counts each `memory/forgot` on a thread of its own, until `stop`.
-fn forgot(root: &Path, forgets: Arc<AtomicU64>, stop: Arc<AtomicBool>) -> std::io::Result<()> {
-    let bus = Bus::new(root)?;
-    let mut heard = subscribe_forgets(&bus)?;
-    thread::spawn(move || {
-        while !stop.load(Ordering::Relaxed) {
-            match heard.recv(LEARN_LOOK) {
-                Ok(Some(_)) => {
-                    forgets.fetch_add(1, Ordering::Relaxed);
-                }
-                Ok(None) => {}
-                Err(_) => thread::sleep(LEARN_LOOK),
-            }
-        }
-    });
-    Ok(())
-}
-
 /// How often the learner looks whether it's time for a list.
 const LEARN_LOOK: Duration = Duration::from_secs(5);
 /// The most a memory ask is waited for.
@@ -488,7 +451,7 @@ const MEMORY_WITHIN: Duration = Duration::from_secs(5);
 /// none yet.
 fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<AtomicBool>) {
     use pai_bus::service::Client;
-    use pai_learn::learner::{self, Seen};
+    use pai_learn::learner;
     let opened = (|| -> Result<_, String> {
         let bus = Bus::new(&root).map_err(|error| format!("bus: {error}"))?;
         let client = |name: &str, ty: &str| {
@@ -502,22 +465,23 @@ fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<
             client(pai_msgs::memory_page::SERVICE, pai_msgs::memory_page::TYPE)?,
         ))
     })();
-    let (runtime, mut recall, mut remember, mut page) = match opened {
+    let (runtime, recall, remember, page) = match opened {
         Ok(opened) => opened,
         Err(why) => {
             eprintln!("pai-learn: the list is never made: {why}");
             return;
         }
     };
-    let mut seen = Seen::default();
-    let mut first = true;
+    let mut lamp = Lamp {
+        runtime,
+        config,
+        recall,
+        remember,
+        page,
+        told: None,
+    };
+    let mut learner = learner::Learner::default();
     let mut tried: Option<u64> = None;
-    // Each `memory/forgot` heard: a list made across one is never written (Reviewer 4 on #12783).
-    let forgets = Arc::new(AtomicU64::new(0));
-    if let Err(why) = forgot(&root, Arc::clone(&forgets), Arc::clone(&stop)) {
-        eprintln!("pai-learn: the list is never made: memory/forgot: {why}");
-        return;
-    }
     let mut said: Option<String> = None;
     eprintln!("pai-learn: the list is made in each quiet of 60 s, at most every 5 min");
     while !stop.load(Ordering::Relaxed) {
@@ -529,92 +493,17 @@ fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<
         }
         tried = Some(now);
         let started = std::time::Instant::now();
-        let ask = |client: &mut Client, body: serde_json::Value| {
-            client
-                .call(&pai_mind::new_id("learn"), &body, MEMORY_WITHIN)
-                .map_err(|error| format!("memory: {error}"))
-        };
-        let forgets_before = forgets.load(Ordering::Relaxed);
-        let made = (|| -> Result<Option<(usize, usize, usize, Seen)>, String> {
-            let keep = if first {
-                learner::FIRST_LINES
-            } else {
-                learner::MOST_LINES
-            };
-            let mut talk = learner::Talk::after(seen.after, keep);
-            for _ in 0..learner::MOST_PAGES {
-                let answer = ask(
-                    &mut recall,
-                    serde_json::json!({"op": "exchanges_after", "after": talk.newest,
-                                       "limit": learner::PAGE_LIMIT}),
-                )?;
-                if !talk.take(&answer)? {
-                    break;
-                }
-            }
-            let today = ask(&mut page, serde_json::json!({"page": "today"}))?;
-            let day = today["day"].as_str().unwrap_or_default().to_owned();
-            let notes = learner::noted(&day, today["text"].as_str().unwrap_or_default());
-            let count = notes.len();
-            let new_notes = seen.new_notes(&day, notes);
-            if talk.lines.is_empty() && new_notes.is_empty() {
-                return Ok(None);
-            }
-            let learned = ask(&mut page, serde_json::json!({"page": "learned"}))?;
-            let old = learner::listed(learned["text"].as_str().unwrap_or_default());
-            let zone = pai_mind::time::zone_now().map(|(zone, _)| zone);
-            let chat = chat(&config, None)?;
-            // Each batch with the list the one before made; the notes with the last.
-            let mut batches = talk.batches();
-            if batches.is_empty() {
-                batches.push(Vec::new());
-            }
-            let last = batches.len() - 1;
-            let mut list = old.clone();
-            for (n, batch) in batches.iter().enumerate() {
-                let input = learner::input(
-                    pai_mind::time::told_now(),
-                    &list,
-                    batch,
-                    |at| zone.as_ref().map(|zone| pai_mind::time::told(zone, at)),
-                    if n == last {
-                        new_notes.clone()
-                    } else {
-                        Vec::new()
-                    },
-                );
-                let new = ask_list(&runtime, &chat, &input)?;
-                if !learner::taken(&list, &new) {
-                    return Err("the model gave an empty list: the list as it was is kept".into());
-                }
-                list = new;
-            }
-            // A forget while the list was made: what it read may hold what was forgotten.
-            if forgets.load(Ordering::Relaxed) != forgets_before {
-                return Err("memory forgot while the list was made: made again next time".into());
-            }
-            ask(
-                &mut remember,
-                serde_json::json!({"op": "learned", "list": list}),
-            )?;
-            Ok(Some((
-                list.len(),
-                talk.lines.len(),
-                new_notes.len(),
-                Seen {
-                    after: talk.newest,
-                    day: Some(day),
-                    notes: count,
-                },
-            )))
-        })();
-        match made {
-            Ok(Some((entries, lines, notes, next))) => {
-                seen = next;
-                first = false;
+        lamp.told = pai_mind::time::zone_now().map(|(zone, _)| {
+            Box::new(move |at| pai_mind::time::told(&zone, at)) as Box<dyn Fn(u64) -> String>
+        });
+        match learner.round(&mut lamp) {
+            Ok(Some(made)) => {
                 said = None;
                 eprintln!(
-                    "pai-learn: the list: {entries} entries, from {lines} lines and {notes} notes, in {} ms",
+                    "pai-learn: the list: {} entries, from {} lines and {} notes, in {} ms",
+                    made.entries,
+                    made.lines,
+                    made.notes,
                     started.elapsed().as_millis()
                 );
             }
@@ -625,6 +514,48 @@ fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<
                     said = Some(why);
                 }
             }
+        }
+    }
+}
+
+/// The learner's memory and engine on a lamp.
+struct Lamp {
+    runtime: tokio::runtime::Runtime,
+    config: PathBuf,
+    recall: pai_bus::service::Client,
+    remember: pai_bus::service::Client,
+    page: pai_bus::service::Client,
+    /// A time told where the lamp stands; none while that isn't known.
+    told: Option<Box<dyn Fn(u64) -> String>>,
+}
+
+/// One private ask of memory.
+fn memory(
+    client: &mut pai_bus::service::Client,
+    body: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    client
+        .call(&pai_mind::new_id("learn"), &body, MEMORY_WITHIN)
+        .map_err(|error| format!("memory: {error}"))
+}
+
+impl pai_learn::learner::World for Lamp {
+    fn recall(&mut self, body: serde_json::Value) -> Result<serde_json::Value, String> {
+        memory(&mut self.recall, body)
+    }
+    fn remember(&mut self, body: serde_json::Value) -> Result<serde_json::Value, String> {
+        memory(&mut self.remember, body)
+    }
+    fn page(&mut self, body: serde_json::Value) -> Result<serde_json::Value, String> {
+        memory(&mut self.page, body)
+    }
+    fn engine(&mut self, input: &serde_json::Value) -> Result<Vec<String>, String> {
+        ask_list(&self.runtime, &chat(&self.config, None)?, input)
+    }
+    fn told(&self, at_unix_ms: Option<u64>) -> Option<String> {
+        match at_unix_ms {
+            None => pai_mind::time::told_now(),
+            Some(at) => self.told.as_ref().map(|told| told(at)),
         }
     }
 }

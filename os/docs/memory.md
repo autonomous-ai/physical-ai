@@ -53,7 +53,7 @@ notifications. Callers that still use sockets need no changes.
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
 | `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service, pai-mind.service and pai-learn.service, each as root | Only the page asks: yesterday's, today's, the place's, its own, one person's or the `learned` list, below ("The pages") |
-| `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, list: [text]}`, at most 40: the `learned` page, replaced (below, "The pages"); never the store |
+| `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, begin: true}`, answered the list's mark, and `{op: learned, from: mark, list: [text]}`, at most 40: the `learned` page, replaced, or refused `forgotten` when something was forgotten since the mark (below, "The pages"); never the store |
 | `memory/recall` | same | pai-learn.service as root (contract 0.100) | Only `{op: exchanges_after, after, limit, person?}`: the talk after an exchange's id, oldest first (`memory-days.md`); the room's when no person is named |
 
 Use the socket request fields inside the service body. All five services
@@ -148,7 +148,8 @@ They start with `--bus-root`.
   is removed, once a day, at the first note of a new day.
 - **`pai-learn`'s list** (contract 0.100), `learned.md`: a heading, then one
   `- sentence` a line, at most 40 of at most 200 characters, each one line
-  with the owner's name as "the person". Written whole by `memory/remember`'s
+  with the owner's own name kept, on this page alone, since a wrong name is
+  corrected here (the PM, 24 Dec). Written whole by `memory/remember`'s
   `learned` op from `pai-learn.service` alone, to a new file renamed over the
   old one, so a reader sees one list whole. An empty list removes it.
 - **A note from the shared action layer** through the private ask `memory/note`
@@ -167,7 +168,9 @@ They start with `--bus-root`.
   written, or its newest whole lines within 8 KiB. No page is an empty text.
 - **Forgotten with the store.** A forget of everything removes every page.
   A forget of one person removes their own page, every day's page and the
-  `learned` list, since neither can yet be told apart by person.
+  `learned` list, since neither can yet be told apart by person. A forget of
+  one thing that removed something takes the `learned` list too, and `pai-learn`
+  makes it again from the talk that's left.
 - **Not yet:** the talk's lines (no program writes `mind/thread` yet), and
   the night's tidy by `pai-tasks`, which rewrites a day's page and folds what
   it learnt into the person, place and self pages through memory.

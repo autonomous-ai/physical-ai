@@ -112,10 +112,13 @@ impl Operation {
                 Some("remember" | "append") => {}
                 Some(_) => return Err(denied()),
             },
-            // `pai-learn`'s one read of the store: the talk after the last
-            // exchange it read, in the scope asked (the room's when none).
+            // `pai-learn`'s two reads of the store: the talk after the last
+            // exchange it read, in the scope asked (the room's when none),
+            // and each scope's last id, to begin near the newest.
             // Its `learned` write never reaches the store (`Server::call`).
-            Self::Recall if unit == Some(LEARN.unit) && op == Some("exchanges_after") => {}
+            Self::Recall
+                if unit == Some(LEARN.unit)
+                    && matches!(op, Some("exchanges_after" | "history_issued")) => {}
             Self::Forget if unit == Some(VOICE.unit) => {
                 if !matches!(
                     op,
@@ -156,21 +159,37 @@ impl Operation {
     }
 }
 
-/// `pai-learn`'s `learned` write's list: `{"op": "learned", "list": [text]}`
-/// exactly, at most [`crate::pages::MOST_LEARNED_ENTRIES`] texts; none for
-/// any other shape.
-fn learned_list(body: &Value) -> Option<Vec<String>> {
+/// `pai-learn`'s `learned` ask.
+enum Learned {
+    /// `{"op": "learned", "begin": true}`: the list's mark, before the talk is read.
+    Begin,
+    /// `{"op": "learned", "from": MARK, "list": [text]}`: the list made since that mark.
+    List(u64, Vec<String>),
+}
+
+/// `body` as one of [`Learned`] exactly, at most [`crate::pages::MOST_LEARNED_ENTRIES`] texts;
+/// none for any other shape.
+fn learned_ask(body: &Value) -> Option<Learned> {
     let ask = body.as_object()?;
-    if ask.len() != 2 || ask.get("op")?.as_str()? != "learned" {
+    if ask.get("op")?.as_str()? != "learned" {
         return None;
     }
+    if ask.len() == 2 && ask.get("begin") == Some(&Value::Bool(true)) {
+        return Some(Learned::Begin);
+    }
+    if ask.len() != 3 {
+        return None;
+    }
+    let from = ask.get("from")?.as_u64()?;
     let list = ask.get("list")?.as_array()?;
     if list.len() > crate::pages::MOST_LEARNED_ENTRIES {
         return None;
     }
-    list.iter()
+    let list: Option<Vec<String>> = list
+        .iter()
         .map(|entry| entry.as_str().map(str::to_owned))
-        .collect()
+        .collect();
+    Some(Learned::List(from, list?))
 }
 
 impl Server {
@@ -273,8 +292,15 @@ impl Server {
         // `pai-learn`'s list (contract 0.100): the whole `learned` page,
         // replaced, from it alone; never the store, and nothing else of its.
         if op == Operation::Remember && request.caller.unit.as_deref() == Some(LEARN.unit) {
-            let result = match (learned_list(&request.body), self.pages.as_ref()) {
-                (Some(list), Some(pages)) => pages
+            let result = match (learned_ask(&request.body), self.pages.as_ref()) {
+                (Some(Learned::Begin), Some(pages)) => {
+                    Ok(serde_json::json!({"ok": true, "from": pages.list_mark()}))
+                }
+                // Something was forgotten since the talk was read.
+                (Some(Learned::List(from, _)), Some(pages)) if from != pages.list_mark() => {
+                    Err("forgotten".to_owned())
+                }
+                (Some(Learned::List(_, list)), Some(pages)) => pages
                     .learned(&list)
                     .map(|kept| serde_json::json!({"ok": true, "kept": kept}))
                     .map_err(|_| "failed".to_owned()),
