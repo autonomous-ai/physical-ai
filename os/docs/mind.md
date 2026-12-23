@@ -249,7 +249,7 @@ small); a file that doesn't parse is named by line and column, never with its co
 
     pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--skills-dir DIR]
 
-Its unit, `crates/mind/pai-mind.service`, runs it as root (it reads `/etc/pai/voice`, like the
+Its unit, `deploy/product/pai-mind.service`, runs it as root (it reads `/etc/pai/voice`, like the
 voice), and stays beside the crate until the mind joins the product build. `pai-sim run DIR --brain`
 starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 

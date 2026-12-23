@@ -668,7 +668,7 @@ mod tests {
         assert_eq!(part.program, dir.join("pai-call"));
         let bus = dir.join("bus").display().to_string();
         assert_eq!(part.args, ["--bus-root", bus.as_str()]);
-        let unit = include_str!("../../call/pai-call.service");
+        let unit = include_str!("../../../deploy/product/pai-call.service");
         assert!(unit.contains("/pai-call --bus-root /run/pai-bus\n"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
