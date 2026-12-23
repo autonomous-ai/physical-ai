@@ -645,6 +645,8 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `mind/decision` | event | none | `pai-mind` (merged on the branch) | `pai-learn`, `pai-world` |
 | `thought/step` | event | none | `pai-thought` alone (contract 0.33; checked by the kernel, `ThoughtStep::WRITERS`) | `pai-choice` (its actions), `pai-call` (its listening answer), `pai-mind` (its awareness), `pai-learn` (its learning), `pai-memory` (its note actions), `pai-mood` (the feeling its mood answer names). Carries words: it stays on the lamp and no skill reads it |
 | `act/request` | event | none | `pai-thought`, and `pai-mind` for the talker's own words (contract 0.52; checked by the kernel, `ActRequest::WRITERS`) | `pai-act` alone: the acts the lamp's minds ask, one turn per device by rank. Carries words: it stays on the lamp and no skill reads it |
+| `thought/state` | latest | 1 s, and at each change; good for 2.5 s | `pai-thought` alone | `pai-expression` (the head sleeps and wakes by it), `pai-gate` (asleep holds the lamp's own acts). `asleep` and `since_us`, by the one sleep rule ([thought.md](thought.md#awake-asleep-and-the-feeling-held)) |
+| `thought/mood` | latest | only when it changes | `pai-thought` alone | `pai-expression` (the feeling the head shows). In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ` |
 | `world/state` (grown) | latest | as today | `pai-world` (merged on the branch) | every program |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-learn`, `pai-thought` |
 | `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |
@@ -1132,7 +1134,6 @@ that owns it:
 | `voice/timing`, `voice/activity`, `voice/playout` | the voice, with `PAI_EXPRESSION_OUT=on` ([expression.md](expression.md), "What the voice says, as built") | Expression |
 | `expression/rest_request` | `pai-skills`, with an enabled routine | Expression |
 | `expression/rest_state` | `pai-expression` | Skills' routine manager |
-| `expression/sleep_claim` | `pai-skills`, with the `night-sleep` folder, every 60 s | Expression: fresh under 180 s, the night is the skill's (#940) |
 | `output/caps` | `pai-actions`, with `PAI_OUTPUT_CAPS=on` | Voice's ring worker, with `PAI_OUTPUT_CAPS=on` |
 | `policy/decisions` | the policy ([policy.md](policy.md)) | the voice (the second route's policy and its holds, task news), `pai-skills`, the add-ons |
 | `body/joint_states` | the body ([body.md](body.md), "On the bus") | Expression, the eyes, `pai-peek`; recorded to measure how the lamp moves |
