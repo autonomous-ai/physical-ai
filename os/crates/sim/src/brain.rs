@@ -461,7 +461,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     // As the real voice: with the privacy slide closed nothing is heard, so a line said then is on no topic and answered by nobody.
     let mut shut = false;
     std::thread::scope(|scope| {
-        let (hand, handed) = std::sync::mpsc::channel::<Handed>();
+        let (hand, handed) = std::sync::mpsc::channel::<HearingLine>();
         scope.spawn(move || answer_lines(bus, asks, say_socket, &handed, &mut said, &mut lines));
         loop {
             let message = heard.recv(Duration::from_millis(100))?;
@@ -492,7 +492,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             }
             while let Some(verdict) = verdicts.recv(Duration::ZERO)? {
                 if let Ok(verdict) = verdict.parse::<CallVerdict>() {
-                    cut_for_a_pause(&verdict, &calls, now_us, say_socket);
+                    cut_as_judged(&verdict, &calls, now_us, say_socket);
                 }
             }
             let Some(message) = message else {
@@ -521,7 +521,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             open_turn = Some(turn);
             hearing.publish_json(line.start_us, &line)?;
             // Over the lamp's own words, or just after them, `pai-call` says whether the line is a pause: it cuts them, and is the
-            // mind's, which holds its answer. A stop ends them with the voice's fixed line; the mind isn't asked.
+            // mind's, which holds its answer. A stop, by the verdict or the words, ends them with nothing said, and the mind isn't asked.
             let mut kind = None;
             if calls.over_its_words(now_us) {
                 let until = Instant::now() + VERDICT_WAIT;
@@ -532,7 +532,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                     let Ok(verdict) = verdict.parse::<CallVerdict>() else {
                         continue;
                     };
-                    cut_for_a_pause(&verdict, &calls, now_us, say_socket);
+                    cut_as_judged(&verdict, &calls, now_us, say_socket);
                     if verdict.line == line.line {
                         kind = verdict.kind;
                         break;
@@ -540,20 +540,17 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 }
             }
             let words = line.words.as_deref().unwrap_or_default();
-            let stops = kind != Some(CallKind::Pause) && asks_to_stop(words);
-            let hands = if calls.over_its_words(now_us) && stops {
+            let over = calls.over_its_words(now_us);
+            if kind == Some(CallKind::Stop)
+                || over && kind != Some(CallKind::Pause) && asks_to_stop(words)
+            {
+                eprintln!("pai-sim: a stop over the lamp's words: the mind is not asked");
                 if let Err(error) = stop_saying(say_socket) {
                     eprintln!("pai-sim: a stop did not reach the voice ({error})");
                 }
-                Handed::Stop
-            } else {
-                Handed::Line(line)
-            };
-            let open = match &hands {
-                Handed::Line(line) => line.called.open,
-                Handed::Stop => true,
-            };
-            if open && hand.send(hands).is_err() {
+                continue;
+            }
+            if line.called.open && hand.send(line).is_err() {
                 return Err(io::Error::other("the hand-over's answers stopped"));
             }
         }
@@ -565,17 +562,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
 const WINDOW_US: u64 = 20_000_000;
 const TOUCH_CALLS_US: u64 = 10_000_000;
 
-/// What the hand-over's answers thread is given.
-enum Handed {
-    /// A called line, for the mind to answer.
-    Line(HearingLine),
-    /// A stop over the lamp's words, which are cut by now: answered with [`STOP_LINE`].
-    Stop,
-}
-
-/// The real voice's answer to a stop over its words (`spoken_stop::LINE`, `PAI_SPOKEN_STOP_ENDS`, on in the product), and how
-/// long after them a stop is still one (`spoken_stop::JUST_AFTER`).
-const STOP_LINE: &str = "Okay, I'll stop there.";
+/// How long after the lamp's words a stop is still one (`spoken_stop::JUST_AFTER`).
 const STOP_JUST_AFTER_US: u64 = 3_000_000;
 
 /// Whether `text` asks the lamp to stop and nothing more, by the real voice's rule (`spoken_stop::is_stop_request`, held to it by
@@ -612,14 +599,15 @@ const VERDICT_WAIT: Duration = Duration::from_millis(100);
 /// The least a pause may be new to be acted on (the real voice's `pause_in`).
 const PAUSE_FRESH_US: u64 = 1_000_000;
 
-/// A pause `pai-call` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`): nothing is said back.
-fn cut_for_a_pause(verdict: &CallVerdict, calls: &Calls, now_us: u64, say_socket: &Path) {
-    if verdict.kind == Some(CallKind::Pause)
+/// A pause or a stop `pai-call` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
+/// the stop from `gate/stop`): nothing is said back.
+fn cut_as_judged(verdict: &CallVerdict, calls: &Calls, now_us: u64, say_socket: &Path) {
+    if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
         && now_us.saturating_sub(verdict.at_us) < PAUSE_FRESH_US
         && calls.speaking
         && let Err(error) = stop_saying(say_socket)
     {
-        eprintln!("pai-sim: a pause did not reach the voice ({error})");
+        eprintln!("pai-sim: a cut did not reach the voice ({error})");
     }
 }
 
@@ -710,13 +698,12 @@ pub fn heard_line(line: String, words: &str, called: Called, at_us: u64) -> Hear
     }
 }
 
-/// Asks the mind each line handed over, one at a time and in order, and says its answers. A stop is answered here, with
-/// [`STOP_LINE`]. Each line goes with how much was heard of the answer cut last, as the real voice hands it over.
+/// Asks the mind each line handed over, one at a time and in order, and says its answers. Each line goes with how much was heard of the answer cut last, as the real voice hands it over.
 fn answer_lines(
     bus: &Bus,
     asks: &Bus,
     say_socket: &Path,
-    handed: &std::sync::mpsc::Receiver<Handed>,
+    handed: &std::sync::mpsc::Receiver<HearingLine>,
     said: &mut pai_bus::Publisher,
     lines: &mut pai_bus::Publisher,
 ) {
@@ -748,15 +735,7 @@ fn answer_lines(
         let _ = lines.publish_json(now_us, &reply_line(words, request, !spoken));
         (!spoken).then(|| heard_of(words, now_us.saturating_sub(begun_us)))
     };
-    for handed in handed {
-        let line = match handed {
-            Handed::Line(line) => line,
-            Handed::Stop => {
-                eprintln!("pai-sim: a stop over the lamp's words: the mind is not asked");
-                tell(STOP_LINE);
-                continue;
-            }
-        };
+    for line in handed {
         let asked = Instant::now();
         let words = line.words.as_deref().unwrap_or_default();
         let request = MindHearRequest {
@@ -1306,11 +1285,10 @@ mod tests {
         why: Some(CalledWhy::Window),
     };
 
-    /// The stop rule and its answer are the real voice's own.
+    /// The stop rule is the real voice's own.
     #[test]
-    fn a_stop_is_taken_and_answered_as_the_real_voice_does() {
+    fn a_stop_is_taken_as_the_real_voice_does() {
         use pai_voice::spoken_stop;
-        assert_eq!(STOP_LINE, spoken_stop::LINE);
         assert_eq!(
             u128::from(STOP_JUST_AFTER_US),
             spoken_stop::JUST_AFTER.as_micros()
@@ -1356,7 +1334,7 @@ mod tests {
         assert_eq!(heard_of(text, 1_000_000 + 20 * 70_000), 17);
     }
 
-    /// "Hey Lamp, stop." over the stand-in voice's answer: the answer is cut at once, the fixed line is said, and the mind is
+    /// "Hey Lamp, stop." over the stand-in voice's answer: the answer is cut at once, nothing more is said, and the mind is
     /// never asked it.
     #[test]
     fn a_stop_over_the_answer_cuts_it_and_the_mind_is_not_asked() {
@@ -1427,13 +1405,8 @@ mod tests {
             "{:?}",
             stopped.elapsed()
         );
-        let answered = said
-            .recv(Duration::from_secs(1))
-            .unwrap()
-            .expect("its answer");
-        assert_eq!(answered.parse::<Speech>().unwrap().text, STOP_LINE);
-        let whole = reply();
-        assert!(!whole.cut && whole.text == STOP_LINE, "{whole:?}");
+        let more = said.recv(Duration::from_millis(500)).unwrap();
+        assert!(more.is_none(), "nothing is said after a stop");
         let asked = asked_of_mind.join().unwrap();
         assert_eq!(asked.words, "Hey Lamp, tell me about the history of lamps.");
         let _ = std::fs::remove_dir_all(&dir);
