@@ -212,6 +212,7 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
         led.is_some_and(|led| led(playback.request))
     };
     match playback.asked {
+        Asker::Written { typed: true, .. } => CalledWhy::Typed,
         Asker::Written { .. } => CalledWhy::Computer,
         _ if crate::attention::called_by_name_on(said, true) || led() => CalledWhy::Name,
         _ => CalledWhy::Window,
@@ -359,6 +360,7 @@ mod tests {
     struct Adapter {
         replies: Mutex<Option<BoxStream<'static, net::Result<ChatEvent>>>>,
         inputs: Mutex<Vec<String>>,
+        whys: Mutex<Vec<pai_msgs::CalledWhy>>,
         speech: Mutex<Vec<String>>,
     }
 
@@ -369,6 +371,7 @@ mod tests {
 
         fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
             self.inputs.lock().unwrap().push(line.words);
+            self.whys.lock().unwrap().push(line.why);
             self.replies.lock().unwrap().take().expect("no retry")
         }
 
@@ -390,6 +393,7 @@ mod tests {
         let adapter = Arc::new(Adapter {
             replies: Mutex::new(Some(events)),
             inputs: Mutex::default(),
+            whys: Mutex::default(),
             speech: Mutex::default(),
         });
         let tools: ToolRunner = Arc::new(|_, _, _, _| panic!("no local tools"));
@@ -449,6 +453,7 @@ mod tests {
                 quoted: true,
                 news: false,
                 moment: false,
+                typed: false,
             }
         ));
         for timer in [false, true] {
@@ -501,6 +506,7 @@ mod tests {
                     quoted: false,
                     news: false,
                     moment: false,
+                    typed: false,
                 },
             ] {
                 let chunks = reply
@@ -575,6 +581,34 @@ mod tests {
         assert!(turn.await.unwrap_err().is_cancelled());
         assert!(tx.is_closed());
         assert_eq!(adapter.speech.lock().unwrap().concat(), "Already here. ");
+    }
+
+    /// A line typed on the lamp itself goes to the mind as the person's words, called for
+    /// `typed`, and its answer is spoken; a written turn of the lamp's own stays a computer's.
+    #[tokio::test]
+    async fn a_typed_line_goes_to_the_mind_called_for_typed_and_is_spoken() {
+        for (typed, why) in [
+            (true, pai_msgs::CalledWhy::Typed),
+            (false, pai_msgs::CalledWhy::Computer),
+        ] {
+            let chunks = [
+                Ok(ChatEvent::Text("Here's a wiggle! ".into())),
+                Ok(ChatEvent::Done),
+            ];
+            let (adapter, mut engine) = fixture(stream::iter(chunks).boxed());
+            let asked = Asker::Written {
+                looking: false,
+                search: false,
+                quoted: false,
+                news: false,
+                moment: false,
+                typed,
+            };
+            run(&mut engine, asked, "do a happy wiggle").await;
+            assert_eq!(*adapter.inputs.lock().unwrap(), ["do a happy wiggle"]);
+            assert_eq!(*adapter.whys.lock().unwrap(), [why]);
+            assert_eq!(adapter.speech.lock().unwrap().concat(), "Here's a wiggle! ");
+        }
     }
 
     #[tokio::test]

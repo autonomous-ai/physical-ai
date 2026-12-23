@@ -9648,3 +9648,26 @@ after its first sound at the least.
 
 The brightness measurement is diagnostic only. No event from a hearing
 outside a line is published as a call or used to authorize a later line.
+
+## A line typed on the lamp itself
+
+A person can type to the lamp from the page Inside the lamp (the product owner's ask, the PM's
+15:14 on #12464). A typed line skips the name and the words' hearing and goes straight in.
+Everything after it is the real path: the talker answers it aloud, its acts and moves are
+asked, and the stream hears it.
+
+- **Only from the lamp itself:** `pai-voice type '{"text":"…"}'`, run as root (the page runs
+  it over its SSH session with `sudo -n`). It hands the line to the running voice over
+  `/run/pai-voice/typed.sock`, `0600` in the voice's own `0700` folder, and on Linux only a
+  root peer is heard. The text is 1 to 300 characters on one line.
+- **One JSON line out:** `{"accepted":true,"line":"<hearing/line id>","request":<n>}`, or
+  `{"accepted":false,"line":null,"why":"bad_text"|"muted"|"busy"|"no_voice"|"not_root"}`. The
+  exit code is 0 either way.
+- **Taken as a person's line:** a written turn marked typed, started when the lamp is free, as
+  any written turn is: nothing in hand, nobody heard, the speaker free. A muted or paused lamp
+  refuses at once (`muted`), and one still busy after 3 s refuses (`busy`), so typing never
+  talks over a person.
+- **What it says:** its words go on `voice/heard` as one finished piece with its request, so
+  `voice/said` ties to it. Its line goes on `hearing/line`, final at once, called for `typed`,
+  with no `who`. The mind is asked with `why: "typed"`.
+- **The journal:** `a typed line: taken, request N` or `not taken (why)`, never the words.
