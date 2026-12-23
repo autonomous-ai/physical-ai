@@ -15,9 +15,9 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 ## On the lamp
 
 - **Its unit, `pai-act.service`:** `pai-act --bus-root /run/pai-bus`, as the
-  lamp's user `pai`, on the bus alone (`crates/act/pai-act.service`, beside
-  its crate until it joins the product build; the trial arm adds it). The
-  parts take its asks from this unit and user.
+  lamp's user `pai`, on the bus alone (`deploy/product/pai-act.service`, a
+  product unit in `pai-choice`'s place). The parts take its asks from this
+  unit and user.
 - **On the virtual lamp's scenes** it runs on the scene's clock
   (`--clock-file FILE --boot-id ID`, which `pai-sim` gives every part in its
   `SCENE_CLOCK_PARTS`), so the bus takes the scene's messages as this boot's.

@@ -116,8 +116,11 @@ const PARTS: &[(&str, &str)] = &[
         "pai-thought",
         include_str!("../../../deploy/product/pai-thought.service"),
     ),
-    // The shared action layer: its unit beside its crate, as the stream's; the parts take its asks by its name.
-    ("pai-act", include_str!("../../act/pai-act.service")),
+    // The shared action layer: the parts take its asks by its name.
+    (
+        "pai-act",
+        include_str!("../../../deploy/product/pai-act.service"),
+    ),
 ];
 
 /// The user a unit file runs its service as: its `User=`, or root without

@@ -19,7 +19,7 @@ const BAD: &str = "unverified product unit inventory";
 /// target, both withdrawn by a return. 21233's camera socket and template
 /// have no new unit: the move retires them ([`RETIRED`]).
 /// Brain v3's new parts on `first/brain-v3` (`pai-posture`, `pai-gate`,
-/// `pai-attention`, `pai-learn`, `pai-light`, `pai-mind`, `pai-thought`, `pai-call`) are added
+/// `pai-attention`, `pai-learn`, `pai-act`, `pai-light`, `pai-mind`, `pai-thought`, `pai-call`) are added
 /// the same way: no lamp has any of them
 /// (`BRAIN_V3_ADDED`), and so is setup's one-shot that publishes the owner's language on the bus
 /// (`pai-setup-language`, #10709's A41). A new part's unit in `deploy/product` takes a line
@@ -30,6 +30,7 @@ pub(super) const ADDED: &[&str] = &[
     "lamp-gate.service",
     "lamp-attention.service",
     "lamp-learn.service",
+    "lamp-act.service",
     "lamp-light.service",
     "lamp-mind.service",
     "lamp-thought.service",
@@ -44,6 +45,7 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
     "lamp-gate.service",
     "lamp-attention.service",
     "lamp-learn.service",
+    "lamp-act.service",
     "lamp-light.service",
     "lamp-mind.service",
     "lamp-thought.service",
