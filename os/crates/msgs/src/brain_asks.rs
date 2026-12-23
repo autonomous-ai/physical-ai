@@ -435,7 +435,8 @@ pub struct BodyMoveRequest {
     /// How lively the move is, 1 to 5 (contract 0.64, piece Q): the
     /// asker's choice for this move alone, sized and paced as the energy
     /// level sizes and paces a built-in clip. Taken by the curious moves
-    /// (`peek`, `tilt`, `perk_up`, `bob`); absent, they play as drawn (1).
+    /// (`peek`, `tilt`, `perk_up`, `bob`; absent, as drawn: 1) and v1's
+    /// recorded moves (contract 0.65; absent, as recorded: 5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u8>,
 }
@@ -485,9 +486,10 @@ impl BodyMoveRequest {
     /// says so), and a small lean toward the person (`lean`, contract 0.39: how it looks is the
     /// body's), and a curious kid's moves (contract 0.64, piece Q): a quick `peek` toward
     /// something new, a listener's `tilt`, a `perk_up` when someone comes and a playful `bob`,
-    /// each at the asker's `level`. A body's own recorded moves may add more, but none of these
-    /// is refused for its name.
-    pub const NAMED: [&str; 12] = [
+    /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
+    /// played as recorded without a `level`. A body's own recorded moves may add more, but none
+    /// of these is refused for its name.
+    pub const NAMED: [&str; 27] = [
         "nod",
         "headshake",
         "look_left",
@@ -500,6 +502,23 @@ impl BodyMoveRequest {
         "tilt",
         "perk_up",
         "bob",
+        // v1's recorded moves by v1's own names (contract 0.65, piece Q): the body's clip cut from
+        // each recording, at the asker's `level`, or as recorded (5) without one.
+        "acknowledge",
+        "confused",
+        "curious",
+        "excited",
+        "fear",
+        "greeting",
+        "happy_wiggle",
+        "laugh",
+        "listening",
+        "sad",
+        "scanning",
+        "shock",
+        "shy",
+        "sleepy",
+        "stretching",
     ];
 
     pub fn declaration() -> Declaration {
