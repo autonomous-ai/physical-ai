@@ -23366,6 +23366,92 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
     }
 }
 
+/// A paired computer holding the head with a look (`held` with `aim`, the
+/// laptop team's c7976934787 on #12464) keeps it from the move service's
+/// asks of `skill` or lower: the brain's moves and the idle ones through
+/// `body/move`, which `pai-act` will send, are dropped while the holder
+/// holds, as a tie leaves a playing move to its own. One of the
+/// conversation still plays under the lease, the person first, as a plain
+/// nod does; so does the holder's own, through the mood socket; and with no
+/// look held, a skill's move plays as before.
+#[test]
+fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_skill_asks() {
+    let ms = Duration::from_millis;
+    let run = |by: Priority, aim: Option<[f32; 2]>, service: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(16));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let mut asked = false;
+        let mut fates = Vec::new();
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            // Spoken to, it stands; the lease never stands it up itself.
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let held = Asked {
+                    held: true,
+                    aim: aim.filter(|_| now >= ms(6_000)),
+                    ..Asked::default()
+                };
+                let due = !asked && now >= ms(9_000);
+                asked |= due;
+                if !due {
+                    return (held, Priority::Conversation, None);
+                }
+                let source = if service {
+                    Source::new("pai-act").map(|mut source| {
+                        source.claim = Some(crate::moves::MoveTag {
+                            ticket: 1,
+                            until_us: u64::MAX,
+                        });
+                        source
+                    })
+                } else {
+                    Source::new("pai-control")
+                };
+                (
+                    Asked {
+                        gesture: Some(&crate::clips::LOOKS[1]),
+                        ..held
+                    },
+                    by,
+                    source,
+                )
+            },
+            |glimpse| fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate)),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        (report.gestures, fates)
+    };
+    let look = Some([60.0, 0.0]);
+    for by in [Priority::Idle, Priority::Skill] {
+        let (gestures, fates) = run(by, look, true);
+        assert_eq!(gestures, 0, "{by:?}: {fates:?}");
+        assert_eq!(
+            fates,
+            [("look_right", "dropped: pai-control holds it")],
+            "{by:?}"
+        );
+    }
+    let (gestures, fates) = run(Priority::Conversation, look, true);
+    assert_eq!(gestures, 1, "{fates:?}");
+    let (gestures, fates) = run(Priority::Skill, look, false);
+    assert_eq!(gestures, 1, "{fates:?}");
+    let (gestures, fates) = run(Priority::Skill, None, true);
+    assert_eq!(gestures, 1, "{fates:?}");
+}
+
 /// What renews the window around a strain fold in [`strain_rest`].
 #[derive(Clone, Copy)]
 enum RestScene {

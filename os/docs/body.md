@@ -1815,6 +1815,14 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   `"lively": true` on the mood socket (`Asked::lively`): the body drops it while pai-control holds it
   (`dropped: pai-control holds it`). Every other gesture is taken under the lease as before, so level 1
   is today exactly.
+- **A head held by a paired computer.** While pai-control's holder holds the head with a look
+  (`held` with an `aim`: `look`, `follow`, a computer's `joints`), the move service's asks of `skill`
+  or lower are dropped the same way (`dropped: pai-control holds it`, told `held`): the brain's and
+  the idle moves `pai-act` will send through `body/move` wait for the holder, as a tie leaves a
+  playing move to its own (the laptop team's c7976934787 on #12464). The conversation's still play,
+  the person first; so do the holder's own, through the mood socket; and with no look held, a skill's
+  move plays as before (test
+  `a_head_held_by_a_paired_computer_is_not_moved_by_the_services_skill_asks`).
 
 ### Kept still for someone (`{"quiet":true}`, #7689)
 
