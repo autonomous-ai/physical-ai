@@ -771,6 +771,9 @@ impl World {
             .map(|(_, posture)| SelfPosture {
                 stand: posture.stand,
                 share: posture.share.min(100),
+                since_us: posture.since_us,
+                asked: posture.asked,
+                by_hand: posture.by_hand,
             });
         let hand = grown
             .hand
