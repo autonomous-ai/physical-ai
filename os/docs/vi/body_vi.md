@@ -30,12 +30,25 @@ Tám tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
 `look_up`, `look_down`, `look_at_face` và `lean` (hợp đồng 0.39). `lean` là một
 cái nghiêng nhẹ về phía người: vai và khuỷu tay vào đúng tư thế đèn nghiêng khi
 nói (`body::LEAN`, -45 và -60 đơn vị), vào trong 0,8 giây, giữ một giây rồi trở
-về trong một giây; đầu và đế giữ nguyên (`clips::LEAN`). Động tác này qua quy
+về trong một giây; đầu và đế giữ nguyên (`clips::LEAN`). Cái nghiêng và cái
+nhìn sau nó chồng lên nhau: `robot/outcome` của `lean` báo `did` sau 35 bước
+(0,7 giây, `clips::LEAN_IN_STEPS`), khi đã nghiêng hết, và không báo lại lúc
+kết thúc; nhờ vậy động tác kế tiếp của bước (`pai-choice`, "nghiêng rồi nhìn")
+đi sau một nhịp, ngay trên đường trở về của cái nghiêng, thay vì chờ trọn 2,9
+giây. Cái nghiêng có điểm chuyển giao ở 60 % (`clips::LEAN_HANDS_OVER`, 4 trên
+29 khung): từ đó, yêu cầu mới cùng mức và cùng nguồn (cái nhìn của chính
+`pai-choice`) được đặt chồng lên, tay trở về trong lúc đầu quay. Nguồn khác,
+hoặc yêu cầu trước điểm ấy, vẫn bị báo `busy`. Một lần gọi sẽ kết thúc cái
+nghiêng thay vì tạm dừng nó. Động tác này qua quy
 tắc chống đổ của V1 ở mọi mức, như các clip khác. Trên dịch vụ này, động tác nhìn được ưu tiên
 hơn bản ghi cùng tên. Khi nhìn theo hướng, đế xoay tối đa 60 đơn vị hoặc đầu ngẩng hay cúi
 tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầu trong tổng cộng
 1,2 giây ở tốc độ chuẩn. Động tác `look_up` theo yêu cầu tách biệt với
 động tác lúc nghỉ. Danh sách cử chỉ qua socket không thay đổi.
+Sau khi một động tác được yêu cầu bắt đầu (nhìn, hay cử chỉ được yêu cầu; không
+tính các cử chỉ đệm nhỏ của giọng nói, như gật đầu), đèn không liếc lúc nghỉ trong 15 s
+(`ASKED_MOVE_REST`): đèn giữ nguyên chỗ được bảo nhìn, không đảo mắt đi
+ngay như đang tìm kiếm.
 
 Động tác do skill tự soạn được gửi trọn vẹn trong `drawn` của yêu cầu
 (`step_ms`, `frames` và `hand_over_at_ms` nếu có), còn `move` là tên của nó. Chỉ
@@ -97,14 +110,24 @@ của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không c
 Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
 Khi `room/presence` chuyển `someone` từ `false` (còn mới) sang `true`, đèn
 đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
-được giữ yên (`quiet` hoặc `still`). Đèn đang gập không nhìn ai, nên nợ
+được giữ yên (`quiet` hoặc `still`). Một động tác nghỉ đang chạy khi có
+người đến thì dừng lại, êm trong 0,2 s chứ không cắt ngang, và không động
+tác nghỉ nào bắt đầu trong 1,5 s đó: đầu còn chuyển động thì chưa nhìn được
+mặt người. Đèn đang gập không nhìn ai, nên nợ
 người vừa đến cú quay đầu đó (`gaze::OWED_US`): đèn vẫn đứng dậy như trước,
 và khi đã đứng dậy xong và đứng yên thì 1,5 s quay đầu mới bắt đầu, khoảng
 0,5 s sau đèn quay về phía họ. Chỉ trong 10 s sau khi người đến; người rời
 đi, `quiet` hoặc `still` thì không còn nợ, và người đi ngang không làm đèn
 đứng dậy. Người đến khi đèn đã thức và đang chuyển động (đang đứng dậy vì
 được chạm hay gọi, hoặc thấy lại mặt sau khi mất mặt giữa lúc đứng dậy)
-cũng được nợ như vậy. Cú liếc khi được gọi mà không thấy ai
+cũng được nợ như vậy. Một câu nói mà giọng nói mở ra từ lúc nghỉ (đang
+nghe, hoặc chuyển thẳng sang nghĩ) cũng được xem là một lần gọi khi có câu
+nói của người được nghe trên `hearing/turn` trong 3 s trước đó
+(`HEARD_WITHIN`) và đèn chưa nói gì trong 20 s (`OPENED_AFTER`), dù
+`name/heard` không đến: không thấy ai thì đèn cũng liếc một lần. Câu nói
+tiếp trong vòng 20 s sau lời của đèn, hay câu của chính đèn (không có câu
+nói của người), thì không; Body khởi động giữa câu của ai đó cũng không
+tính câu ấy. Cú liếc khi được gọi mà không thấy ai
 thay đổi nhẹ kích thước và nhịp mỗi lần (`vary::CALLS`), không lặp lại
 đúng lần trước.
 
