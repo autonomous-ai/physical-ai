@@ -230,16 +230,22 @@ A remark on `voice/remarked` no longer triggers motion. The normal sudden sound 
 
 What the lamp feels shows in how it holds its head (`crates/expression/src/feeling.rs`,
 [brain-v3.md](brain-v3.md), the amygdala's row). The stream names the feeling, and
-`mood/state` holds it ([thought.md](thought.md#awake-asleep-and-the-feeling-held)): `glad`, `lively` or
-`low`, for 90 s after a step last named it. Expression reads it every 250 ms, and shows it only from a
+`mood/state` holds it ([thought.md](thought.md#awake-asleep-and-the-feeling-held)): `glad`, `lively`,
+`curious` or `low`, for 90 s after a step last named it. Expression reads it every 250 ms, and shows it only from a
 fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
 
 | Felt | The head | Requested offset |
 |---|---|---|
 | `glad` | higher and tilted, as a pet perks up (the shape of the lean into a hand) | `head_pitch` −0.085, `head_roll` +0.06 (4.9° and 3.4°) |
-| `low` | lower, with a small breath: half its own depth, at the plain pace | `head_pitch` +0.095 (5.4°) |
+| `curious` | cocked to the other side, level, as a dog tilts its head at something new | `head_roll` −0.06 (3.4°) |
+| `low` | sinks slowly, over 3 s, and stays lower with a small breath: half its own depth, at the plain pace | `head_pitch` +0.095 (5.4°) |
 | `lively` | higher and straight, with a deep, quick breath: 1.5 times its depth (`feeling::breath_of`), on top of the idle layer's liveliness | `head_pitch` −0.08 (4.6°) |
 
+- **Joy begins with a wiggle** (`feeling::wiggles`): the base turns from side to side and ends where it
+  began. Glad: twice, 0.07 rad to each side, 1.4 s each. Lively: four times, 0.1 rad, 1.1 s each. The
+  body follows a turn this quick at about two thirds of its size, so about 2.8° and 3.4° to each side
+  should show. Once each time joy is felt anew; a nod ends it in 250 ms. A standing head can't lift, being
+  at the top of its reach already (Builder 4's finding on #12464, 23 Dec); the base always has room.
 - It comes in over 1.5 s, eased, and goes over 2 s when the hold ends. A new feeling starts only
   once the old one has gone, so the head is never glad and low at once.
 - It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for
@@ -247,7 +253,7 @@ fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
 - **While the lamp speaks a feeling comes in, and none goes.** Joy named as a happy answer begins shows
   with the words, in the same slow move as at rest (the PM's 20:15 on #12464, 23 Dec: the body stays
   still while it talks). Once in, the head keeps it until the words end, even when the feeling ends or
-  another is named meanwhile: on the main test lamp its own movement cut two of its own answers (the
+  another is named meanwhile (only `curious` makes way, for the joy the words bring): on the main test lamp its own movement cut two of its own answers (the
   PM's finding on #11876, 20 Dec), and a feeling going at the first word moved the head for the first
   two seconds of every answer. A behaviour of the catalogue still takes the head, as below.
 - Any behaviour of the catalogue shown that tick (the nod, the thinking glance, a sudden-sound glance)
@@ -255,10 +261,9 @@ fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
   authored. It comes back slowly, from nothing, after.
 - A stalled loop never makes it jump: one step counts at most 100 ms of coming in.
 - While it shows, `expression/state`'s behaviours name it: `glad in the head`,
-  `lively in the head` or `low in the head`.
-- The sizes sit just over the body's 20-count deadband (a 0.035 radian look up was not noticed, #8635)
-  and inside the catalogue's limits, which clamp the sum as for every layer. Authored, not yet looked at
-  on a lamp: that is the lamp check for this piece.
+  `lively in the head`, `curious in the head` or `low in the head`.
+- The sizes stay inside the catalogue's limits, which clamp the sum as for every layer. Authored, not yet
+  looked at on a lamp: that is the lamp check for this piece.
 
 What each looks like in the head at rest, from the planner (`alive_engine::every_feeling_looks_like_itself_in_the_head`):
 
@@ -267,6 +272,7 @@ What each looks like in the head at rest, from the planner (`alive_engine::every
 | Calm | 5.2 s | −20 to 0 |
 | Glad | 4.9 s | −76 to −55, tilted 39 |
 | Lively | 4.2 s | −85 to −52, its top at the head's own limit |
+| Curious | 4.8 s | −22 to 0, tilted 39 the other way |
 | Low | 5.2 s | 52 to 62 |
 | Asleep | 9 s | 5 to 15 |
 
