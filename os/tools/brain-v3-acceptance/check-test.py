@@ -1046,6 +1046,74 @@ def first_minute_test():
     expect("act-turns: the glance given inside the turn fails", turns_scene(glance="given"), 1, "FAIL glance-passed-busy")
     expect("act-turns: the lean playing on through the call fails", turns_scene(lean_went="did"), 1, "FAIL lean-cut-by-call")
     expect("act-turns: the lean after the stopped nod still given fails", turns_scene(rest_turn="given"), 1, "FAIL rest-passed")
+    def split_rec(scene, lines, stt=(), answer=True, delay_s=1.5, stop_at=None, quiet_s=0.4, spoke_room=False):
+        """lines: (at_s, why, heard_by, reread, run_s); reread is (from_before_s, took_ms) or None. Each called line is
+        answered `delay_s` after it, its words taking a second."""
+        r = Recording().world(4.0)
+        for k, (at, why, model, reread, run_s) in enumerate(lines):
+            p = {"line": f"l{k}", "final": True, "called": {"open": why is not None, "why": why}, "start_us": int((at - run_s) * S),
+                 "heard_by": model, "reread": {"by": "deepgram", "from_us": int((at - run_s - reread[0]) * S), "took_ms": reread[1]}
+                 if reread else None}
+            r.add(at, "hearing/line", p)
+            if (why is not None or reread) and answer:
+                r.add(at + 0.2, "mind/decision", {"cause": "line", "said": True})
+                r.outcome(at + delay_s + 1.0, f"m{k}", "line", took_ms=1000)
+        if spoke_room:
+            r.add(20.0, "mind/decision", {"cause": "line", "said": True})
+        for at, model, open_ in stt:
+            r.add(at, "voice/stt", {"model": model, "open": open_, "why": None})
+        if stop_at is not None:
+            r.add(stop_at - 3.0, "voice/state", {"state": "speaking"})
+            r.add(stop_at, "stop/heard", {"word": "stop"})
+            r.add(stop_at + quiet_s, "voice/state", {"state": "resting"})
+        r.world(60.0)
+        return r.run(scene)
+    for row, why in (("hey", "name"), ("tap", "touch"), ("reply", "window"), ("parakeet-down", "name")):
+        expect(f"split-{row}: called by {why}, heard by Deepgram and answered, passes",
+               split_rec(f"split-{row}", [(15.0, why, "deepgram", None, 2.0)]), 0, "PASS answered")
+        expect(f"split-{row}: heard by Parakeet fails", split_rec(f"split-{row}", [(15.0, why, "parakeet", None, 2.0)]), 1,
+               "FAIL heard-by-deepgram")
+    expect("split-hey: a build without the split says so", split_rec("split-hey", [(15.0, "name", None, None, 2.0)]), 1,
+           "FAIL heard-by")
+    expect("split-deepgram-down: Parakeet's words answer, passes", split_rec("split-deepgram-down", [(15.0, "name", "parakeet", None, 2.0)]),
+           0, "PASS heard-by-parakeet")
+    expect("split-deepgram-down: no answer (it hung) fails", split_rec("split-deepgram-down", [(15.0, "name", "parakeet", None, 2.0)],
+                                                                       answer=False), 1, "FAIL answered")
+    expect("split-unnamed: Parakeet, re-read from before its start in 500 ms, answered, passes",
+           split_rec("split-unnamed", [(20.0, "stream", "parakeet", (0.3, 500), 3.0)]), 0, "PASS reread-whole")
+    expect("split-unnamed: a re-read from after the start fails", split_rec("split-unnamed", [(20.0, "stream", "parakeet", (-0.5, 500), 3.0)]),
+           1, "FAIL reread-whole")
+    expect("split-unnamed: a 2 s re-read fails", split_rec("split-unnamed", [(20.0, "stream", "parakeet", (0.3, 2000), 3.0)]), 1,
+           "FAIL reread-wait")
+    expect("split-long: a 12 s line re-read whole passes", split_rec("split-long", [(32.0, "stream", "parakeet", (0.3, 600), 12.0)]), 0,
+           "PASS long-line")
+    expect("split-room: Parakeet only, no Deepgram, no answer, passes",
+           split_rec("split-room", [(15.0, None, "parakeet", None, 2.0), (20.0, None, "parakeet", None, 2.0)]), 0, "PASS no-answer")
+    expect("split-room: Deepgram opened for room talk fails", split_rec("split-room", [(15.0, None, "parakeet", None, 2.0)],
+                                                                         stt=[(14.0, "deepgram", True), (18.0, "parakeet", True)]), 1, "FAIL no-deepgram")
+    expect("split-two: only the turned line re-read by Deepgram passes",
+           split_rec("split-two", [(14.0, None, "parakeet", None, 2.0), (18.0, None, "parakeet", None, 2.0),
+                                   (27.0, "stream", "parakeet", (0.3, 500), 2.0)]), 0, "PASS deepgram-one-line")
+    expect("split-two: the others' talk by Deepgram too fails",
+           split_rec("split-two", [(14.0, None, "deepgram", None, 2.0), (27.0, "stream", "parakeet", (0.3, 500), 2.0)]), 1,
+           "FAIL deepgram-one-line")
+    expect("split-stop: quiet at once, the stop's words Deepgram's, passes",
+           split_rec("split-stop", [(15.0, "name", "deepgram", None, 2.0), (20.2, "window", "deepgram", None, 0.4)], stop_at=20.0), 0,
+           "PASS stop-words-deepgram")
+    expect("split-stop: the stop's words by Parakeet fail",
+           split_rec("split-stop", [(15.0, "name", "deepgram", None, 2.0), (20.2, "window", "parakeet", None, 0.4)], stop_at=20.0), 1,
+           "FAIL stop-words-deepgram")
+    expect("split-typed: typed, no Deepgram, answered, passes", split_rec("split-typed", [(15.0, "computer", "typed", None, 0.0)]), 0,
+           "PASS answered")
+    expect("split-typed: Deepgram opened for a typed line fails",
+           split_rec("split-typed", [(15.0, "computer", "typed", None, 0.0)], stt=[(15.0, "deepgram", True), (20.0, "parakeet", True)]), 1,
+           "FAIL no-deepgram")
+    conversation = [(15.0, "name", "deepgram", None, 2.0), (22.0, "window", "deepgram", None, 2.0), (29.0, "window", "deepgram", None, 2.0),
+                    (60.0, None, "parakeet", None, 2.0)]
+    expect("split-conversation: Deepgram through it, then Parakeet, passes",
+           split_rec("split-conversation", conversation, stt=[(13.0, "deepgram", True), (50.0, "parakeet", True)]), 0, "PASS deepgram-closed")
+    expect("split-conversation: Deepgram never closed fails",
+           split_rec("split-conversation", conversation, stt=[(13.0, "deepgram", True)]), 1, "FAIL deepgram-closed")
     expect("act-rank: the turn first, the breath cut, the nod after, passes", rank_scene(), 0, "PASS rank-holds")
     expect("act-rank: the nod running on through the turn fails", rank_scene(overlap=True), 1, "FAIL one-at-a-time")
     expect("act-rank: a breath that runs on through the turn fails", rank_scene(breath_went="did"), 1, "FAIL breathing-yields")

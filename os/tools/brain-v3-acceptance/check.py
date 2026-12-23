@@ -32,7 +32,9 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-silent", "first-hold-wait", "first-hold-stop", "thought-saw", "thought-feelings", "act-turns")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-silent", "first-hold-wait", "first-hold-stop", "thought-saw", "thought-feelings", "act-turns",
+          "split-hey", "split-tap", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
+          "split-typed", "split-deepgram-down", "split-parakeet-down", "split-conversation")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1914,6 +1916,203 @@ def scene_act_turns(messages, report, args, requests):
             count[(t.payload.get("from"), t.payload.get("turn"), t.payload.get("why"))] += 1
     report.check(True, "turn-counts", "; ".join(f"{f or '?'} {turn}" + (f" ({why})" if why else "") + f" {n}"
                                                 for (f, turn, why), n in sorted(count.items(), key=lambda kv: (RANK.get(kv[0][0], 9), str(kv[0])))))
+
+
+# The speech split (the PM's 15:26 on #12464): which model heard each line, on the names proposed to Builder 2b. One
+# place to rename them once the split is built.
+HEARD_BY = "heard_by"          # hearing/line: "deepgram" | "parakeet" | "typed"
+REREAD = "reread"              # hearing/line: {by: "deepgram", from_us, took_ms} | null, a line called with no name
+STT_TOPIC = "voice/stt"        # {model: "deepgram" | "parakeet" | null, open: bool, why}, on change
+REREAD_MOST_MS = 1000          # "about half a second" more, with room
+SPLIT_ANSWER_US = 3_000_000
+
+
+def split_lines(messages):
+    """The final `hearing/line` of each line, in order."""
+    seen, out = set(), []
+    for m in on(messages, "hearing/line"):
+        if m.payload.get("final") is False or m.payload.get("line") in seen:
+            continue
+        seen.add(m.payload.get("line"))
+        out.append(m)
+    return out
+
+
+def by(m):
+    return m.payload.get(HEARD_BY)
+
+
+def deepgram_open(messages):
+    """[(start, end)] while `voice/stt` says Deepgram is open."""
+    spans, start = [], None
+    for m in on(messages, STT_TOPIC):
+        on_ = m.payload.get("model") == "deepgram" and m.payload.get("open", True)
+        if on_ and start is None:
+            start = m.at_us
+        elif not on_ and start is not None:
+            spans.append((start, m.at_us)); start = None
+    if start is not None:
+        spans.append((start, float("inf")))
+    return spans
+
+
+def split_answer(messages, line, lines):
+    """When the answer to `line` began, or None: a `mind/decision` that speaks before the next line, then the voice."""
+    later = [m for m in lines if m.n > line.n]
+    until = later[0].at_us if later else float("inf")
+    said = any(m.payload.get("said") for m in on(messages, "mind/decision") if line.at_us <= m.at_us < until)
+    began = [at for o in voice_did(messages) for at in [words_began(messages, o)] if at is not None and line.at_us < at < until]
+    return began[0] if said and began else None
+
+
+def split_need_fields(report, lines):
+    known = [m for m in lines if by(m)]
+    return report.check(bool(known), "heard-by", f"{len(known)} of {len(lines)} line(s) say `{HEARD_BY}`" if known else
+                        f"no `hearing/line` says `{HEARD_BY}`: the build has no speech split yet")
+
+
+def split_called(messages, report, args, why, model="deepgram", within_us=SPLIT_ANSWER_US):
+    """A line called `why` is heard by `model` and answered in time; the common rows 1, 2, 3, 10 and 11."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return None
+    called = [m for m in lines if (m.payload.get("called") or {}).get("why") == why]
+    if not need(report, called, f"called-{why}", f"a `hearing/line` called by `{why}`"):
+        return None
+    line = called[0]
+    report.check(by(line) == model, f"heard-by-{model}", f"the called line heard by `{by(line)}`")
+    began = split_answer(messages, line, lines)
+    report.check(began is not None and began - line.at_us <= within_us * args.speed, "answered",
+                 f"answered {(began - line.at_us) / 1000:.0f} ms after the line" if began is not None else "no answer spoken")
+    return line
+
+
+def scene_split_hey(messages, report, args, requests):
+    split_called(messages, report, args, "name")
+
+
+def scene_split_tap(messages, report, args, requests):
+    split_called(messages, report, args, "touch")
+
+
+def scene_split_reply(messages, report, args, requests):
+    split_called(messages, report, args, "window")
+
+
+def scene_split_deepgram_down(messages, report, args, requests):
+    """Row 10: Deepgram unreachable, Parakeet's words still answer, and nothing hangs."""
+    split_called(messages, report, args, "name", model="parakeet")
+
+
+def scene_split_parakeet_down(messages, report, args, requests):
+    split_called(messages, report, args, "name")
+
+
+def split_reread(messages, report, args, whole=False):
+    """Rows 4 and 6: a line called with no name is heard by Parakeet, re-read by Deepgram from before its start, at most
+    about a second more, and answered."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return
+    unnamed = [m for m in lines if (m.payload.get("called") or {}).get("why") not in ("name", "touch", "computer")]
+    reread = [m for m in unnamed if (m.payload.get(REREAD) or {}).get("by") == "deepgram"]
+    if not need(report, reread, "reread", "a line with no name re-read by Deepgram"):
+        return
+    line = reread[0]; r = line.payload[REREAD]
+    report.check(by(line) == "parakeet", "heard-by-parakeet", f"the line first heard by `{by(line)}`")
+    took = r.get("took_ms")
+    report.check(took is not None and took <= REREAD_MOST_MS, "reread-wait", f"the re-read took {took} ms (about 500 wanted)")
+    start = line.payload.get("start_us")
+    if whole:
+        report.check(start is not None and line.at_us - start >= 10_000_000 * args.speed, "long-line",
+                     f"the line ran {(line.at_us - start) / 1e6:.1f} s" if start is not None else "no `start_us` on the line")
+    report.check(start is not None and r.get("from_us") is not None and r["from_us"] <= start, "reread-whole",
+                 f"the re-read began {(start - r['from_us']) / 1000:.0f} ms before the line" if start is not None and r.get("from_us") is not None
+                 and r["from_us"] <= start else "the re-read began after the line's start, or says no `from_us`")
+    began = split_answer(messages, line, lines)
+    report.check(began is not None and began - line.at_us <= SPLIT_ANSWER_US * args.speed + REREAD_MOST_MS * 1000, "answered",
+                 f"answered {(began - line.at_us) / 1000:.0f} ms after the line" if began is not None else "no answer spoken")
+
+
+def scene_split_unnamed(messages, report, args, requests):
+    split_reread(messages, report, args)
+
+
+def scene_split_long(messages, report, args, requests):
+    split_reread(messages, report, args, whole=True)
+
+
+def scene_split_room(messages, report, args, requests):
+    """Row 5: room talk not for the lamp: Parakeet only, Deepgram never opens, no answer."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return
+    report.check(all(by(m) == "parakeet" for m in lines), "parakeet-only",
+                 f"{sum(by(m) == 'parakeet' for m in lines)} of {len(lines)} line(s) heard by Parakeet")
+    opened = deepgram_open(messages)
+    report.check(not opened, "no-deepgram", "Deepgram never opened" if not opened else f"Deepgram opened {len(opened)} time(s)")
+    spoke = [m for m in on(messages, "mind/decision") if m.payload.get("said")]
+    report.check(not spoke, "no-answer", "nothing answered" if not spoke else f"{len(spoke)} decision(s) spoke")
+
+
+def scene_split_two(messages, report, args, requests):
+    """Row 7: two people talk, one turns to the lamp: Deepgram only for that line."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return
+    touched = [m for m in lines if by(m) == "deepgram" or (m.payload.get(REREAD) or {}).get("by") == "deepgram"]
+    report.check(len(touched) == 1, "deepgram-one-line", f"{len(touched)} of {len(lines)} line(s) heard or re-read by Deepgram")
+    if touched:
+        began = split_answer(messages, touched[0], lines)
+        report.check(began is not None, "answered", "the line to the lamp answered" if began is not None else "no answer spoken")
+
+
+def scene_split_stop(messages, report, args, requests):
+    """Row 8: "stop" while it speaks: the stop sense stops it at once, and the stop's words are Deepgram's."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return
+    stops = [m for m in on(messages, "stop/heard")] + [m for m in on(messages, "gate/stop")]
+    if not need(report, stops, "the-stop", "a `stop/heard` or `gate/stop`"):
+        return
+    at = min(m.at_us for m in stops)
+    quiet = next((m for m in on(messages, "voice/state") if m.at_us >= at and m.payload.get("state") != "speaking"), None)
+    report.check(quiet is not None and quiet.at_us - at <= 1_000_000 * args.speed, "stopped-1s",
+                 f"quiet {(quiet.at_us - at) / 1000:.0f} ms after the stop" if quiet else "never quiet after the stop")
+    near = [m for m in lines if abs(m.at_us - at) <= 2_000_000 * args.speed]
+    report.check(bool(near) and all(by(m) == "deepgram" for m in near), "stop-words-deepgram",
+                 f"the stop's line heard by {[by(m) for m in near]}" if near else "no line within 2 s of the stop")
+
+
+def scene_split_typed(messages, report, args, requests):
+    """Row 9: a typed line: no speech to text at all."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return
+    typed = [m for m in lines if by(m) == "typed"]
+    if not need(report, typed, "typed", "a line heard by `typed`"):
+        return
+    opened = deepgram_open(messages)
+    report.check(not opened, "no-deepgram", "Deepgram never opened" if not opened else f"Deepgram opened {len(opened)} time(s)")
+    began = split_answer(messages, typed[0], lines)
+    report.check(began is not None, "answered", "the typed line answered" if began is not None else "no answer spoken")
+
+
+def scene_split_conversation(messages, report, args, requests):
+    """Row 12: several turns: Deepgram on through the conversation, then back to Parakeet for the room."""
+    lines = split_lines(messages)
+    if not split_need_fields(report, lines):
+        return
+    called = [m for m in lines if (m.payload.get("called") or {}).get("open")]
+    report.check(len(called) >= 3 and all(by(m) == "deepgram" for m in called), "conversation-deepgram",
+                 f"{sum(by(m) == 'deepgram' for m in called)} of {len(called)} called line(s) heard by Deepgram")
+    after = [m for m in lines if called and m.n > called[-1].n and not (m.payload.get("called") or {}).get("open")]
+    report.check(bool(after) and all(by(m) == "parakeet" for m in after), "back-to-parakeet",
+                 f"{sum(by(m) == 'parakeet' for m in after)} of {len(after)} room line(s) after it heard by Parakeet")
+    spans = deepgram_open(messages)
+    report.check(bool(spans) and spans[-1][1] != float("inf"), "deepgram-closed",
+                 f"Deepgram open {len(spans)} time(s), closed after" if spans and spans[-1][1] != float("inf") else
+                 "Deepgram still open at the end" if spans else "Deepgram never opened")
 
 
 GO_ON_WITHIN_US = 3_000_000
