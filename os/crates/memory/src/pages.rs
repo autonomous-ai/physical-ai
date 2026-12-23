@@ -25,9 +25,10 @@
 use pai_bus::{Bus, Subscriber};
 use pai_local_time::{LocalTime, civil};
 use pai_msgs::memory_page::{self, Answer, Page};
+use pai_msgs::routines;
 use pai_msgs::{ActionKind, ThoughtStep};
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -224,6 +225,67 @@ impl Pages {
         line.push_str(&format!("- {} {text}\n", self.day_name(at_unix_ms)));
         out.write_all(line.as_bytes())?;
         out.sync_data()?;
+        Ok(true)
+    }
+
+    /// A person's routines, written whole as their page's [`routines::HEADING`] section (the
+    /// night's tidy, "Routines", the PM's 11:16 on #12464): each in the one form, a name taken out
+    /// as from a note, at most [`routines::MOST`]. The section sits under the page's title, so the
+    /// notes that follow are never inside it; no routines remove it. False when nothing was
+    /// written: no fit person, or a page that would pass [`MOST_PERSON_BYTES`]. A routine is a
+    /// fact the stream reads; nothing here decides an act.
+    pub fn set_routines(&self, who: &str, list: &[routines::Routine]) -> io::Result<bool> {
+        if !memory_page::person_id(who) {
+            return Ok(false);
+        }
+        let file = self.root.join("people").join(format!("{who}.md"));
+        let old = match fs::symlink_metadata(&file) {
+            Ok(metadata) if !metadata.is_file() => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "a person's page is not a regular file",
+                ));
+            }
+            Ok(_) => {
+                let mut text = String::new();
+                OpenOptions::new()
+                    .read(true)
+                    .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+                    .open(&file)?
+                    .read_to_string(&mut text)?;
+                text
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => format!("# {who}\n\n"),
+            Err(error) => return Err(error),
+        };
+        let section: Vec<String> = list
+            .iter()
+            .filter_map(|routine| {
+                let what = one_line(&self.without_name(&routine.what))?;
+                let named = routines::Routine {
+                    what,
+                    ..routine.clone()
+                };
+                // Written only as the form reads back: what the name left must still be one.
+                routines::Routine::parse(&named.to_string()).map(|_| named.to_string())
+            })
+            .take(routines::MOST)
+            .collect();
+        let new = with_routines(&old, &section);
+        if new.len() as u64 > MOST_PERSON_BYTES {
+            return Ok(false);
+        }
+        let partial = self.root.join("people").join(format!(".{who}.md.new"));
+        let _ = fs::remove_file(&partial);
+        let mut out = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(&partial)?;
+        out.write_all(new.as_bytes())?;
+        out.sync_data()?;
+        fs::rename(&partial, &file)?;
         Ok(true)
     }
 
@@ -442,6 +504,57 @@ fn read_page(file: &Path) -> io::Result<String> {
 /// `text` as one line: whitespace runs, line breaks included, become one
 /// space; control and direction characters go; at most [`MOST_NOTE_CHARS`]
 /// characters. None if nothing is left.
+/// `page` with its [`routines::HEADING`] section (the heading and the routine lines right under
+/// it) replaced by `lines` (none: the section goes), placed right under the page's title line, and
+/// every other line kept in its order.
+pub fn with_routines(page: &str, lines: &[String]) -> String {
+    let mut kept = Vec::new();
+    let mut inside = false;
+    for line in page.lines() {
+        if line.trim_end() == routines::HEADING {
+            inside = true;
+            continue;
+        }
+        // The section is its heading and the routine lines right under it: the first other line,
+        // a note, a blank or a heading, ends it, so no note is ever taken for part of it.
+        if inside && routines::Routine::parse(line).is_none() {
+            inside = false;
+        }
+        if !inside {
+            kept.push(line);
+        }
+    }
+    // The old section's blank line after it, if any, went with it; one blank line is kept.
+    let (title, rest) = match kept.split_first() {
+        Some((first, rest)) if first.starts_with("# ") => (Some(*first), rest),
+        _ => (None, &kept[..]),
+    };
+    let rest: Vec<&str> = rest
+        .iter()
+        .copied()
+        .skip_while(|line| line.trim().is_empty())
+        .collect();
+    let mut out = String::new();
+    if let Some(title) = title {
+        out.push_str(title);
+        out.push_str("\n\n");
+    }
+    if !lines.is_empty() {
+        out.push_str(routines::HEADING);
+        out.push('\n');
+        for line in lines {
+            out.push_str(line);
+            out.push('\n');
+        }
+        out.push('\n');
+    }
+    for line in rest {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
 pub fn one_line(text: &str) -> Option<String> {
     let mut out = String::new();
     for word in text

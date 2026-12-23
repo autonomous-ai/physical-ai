@@ -510,3 +510,70 @@ fn no_note_is_written_before_the_clock_is_set() {
         0
     );
 }
+
+/// A person's routines are their page's one section, written whole, under the title, in the one
+/// form: the notes before and after stay, a name in a routine is taken out, and none removes it.
+#[test]
+fn a_persons_routines_are_one_section_under_the_title_written_whole() {
+    let scratch = Scratch::new("routines");
+    let pages = scratch.pages();
+    let at = CLOCK_SET_UNIX_MS + 86_400_000;
+    assert!(pages.note_about("owner", at, "likes tea black").unwrap());
+    let coffee = routines::Routine::parse("- 09:30 mon-fri: coffee").unwrap();
+    let walk = routines::Routine::parse("- 18:00 sat-sun: a walk outside").unwrap();
+    assert!(
+        pages
+            .set_routines("owner", &[coffee.clone(), walk])
+            .unwrap()
+    );
+    assert!(pages.note_about("owner", at, "back from a trip").unwrap());
+    let file = scratch.0.join(DIR).join("people").join("owner.md");
+    let page = fs::read_to_string(&file).unwrap();
+    assert!(
+        page.starts_with(
+            "# owner\n\n## Routines\n- 09:30 mon-fri: coffee\n- 18:00 sat-sun: a walk outside\n\n"
+        ),
+        "{page}"
+    );
+    assert!(
+        page.contains("likes tea black") && page.ends_with("back from a trip\n"),
+        "{page}"
+    );
+    let read: Vec<String> = routines::of_page(&page)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        read,
+        ["- 09:30 mon-fri: coffee", "- 18:00 sat-sun: a walk outside"]
+    );
+    // Written whole again: the old section goes, the notes stay, in their order.
+    assert!(pages.set_routines("owner", &[coffee]).unwrap());
+    let page = fs::read_to_string(&file).unwrap();
+    assert_eq!(routines::of_page(&page).len(), 1);
+    assert_eq!(page.matches(routines::HEADING).count(), 1);
+    assert!(page.find("likes tea black") < page.find("back from a trip"));
+    // None removes it.
+    assert!(pages.set_routines("owner", &[]).unwrap());
+    let page = fs::read_to_string(&file).unwrap();
+    assert!(
+        !page.contains(routines::HEADING) && page.contains("likes tea black"),
+        "{page}"
+    );
+    assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    // A page of no fit person isn't written.
+    assert!(!pages.set_routines("The Owner", &[]).unwrap());
+}
+
+#[test]
+fn the_routines_section_moves_under_the_title_and_keeps_every_other_line() {
+    let page = "# owner\n\n- Tue likes tea\n## Routines\n- 07:00 daily: stretch\n\n- Wed a note\n";
+    let new = with_routines(page, &["- 09:30 mon-fri: coffee".to_owned()]);
+    assert_eq!(
+        new,
+        "# owner\n\n## Routines\n- 09:30 mon-fri: coffee\n\n- Tue likes tea\n\n- Wed a note\n"
+    );
+}
