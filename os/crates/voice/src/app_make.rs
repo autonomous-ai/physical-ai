@@ -621,15 +621,18 @@ pub const VOICE_MAKE_SKILL: &str = "voice-make";
 /// [`say_line`] from a process that holds no [`crate::say::OwnAsks`]: the
 /// second route's worker, whose turn was cut while it made a skill by
 /// voice. Asked as a client of the say socket at `socket`, under
-/// [`VOICE_MAKE_SKILL`], with the same note, the same wait, the same one
-/// more ask after a drop and the same [`LINE_PRIORITY`]: under it the line
-/// was a say nobody asked for and waited out the talk, and on lamp-74ff
-/// (24 Dec 01:56, #10680) the next ask kept the talk on until it was
-/// dropped unsaid. Blocking, until the outcome; none when the say service
-/// isn't there.
-pub fn say_line_at(socket: &Path, line: &str) -> Option<crate::say::Outcome> {
+/// [`VOICE_MAKE_SKILL`], with the same note, the same wait and the same one
+/// more ask after a drop, at `priority`: [`LINE_PRIORITY`] for the line of
+/// a make whose own turn was cut only by lines with no words, which then
+/// begins as soon as the lamp is free rather than after the person's talk
+/// with the lamp and a minute more (lamp-74ff, Thu 24 Dec 01:56 (GMT+7),
+/// #10680: at [`crate::say::NORMAL_PRIORITY`] it was still held 49 s after
+/// the make); [`crate::say::NORMAL_PRIORITY`] for a queued make's, a
+/// remake's and a restart's line, said with no turn of their own. Blocking,
+/// until the outcome; none when the say service isn't there.
+pub fn say_line_at(socket: &Path, line: &str, priority: u8) -> Option<crate::say::Outcome> {
     said("a skill made by voice", line, |words, note, within_ms| {
-        socket_ask(socket, words, note, LINE_PRIORITY, within_ms)
+        socket_ask(socket, words, note, priority, within_ms)
     })
 }
 
@@ -1334,7 +1337,7 @@ mod tests {
         });
         let line = "I made x, and it's on.";
         assert_eq!(
-            say_line_at(&socket, line),
+            say_line_at(&socket, line, LINE_PRIORITY),
             Some(crate::say::Outcome::Spoken)
         );
         let asked = served.join().unwrap();
@@ -1345,7 +1348,10 @@ mod tests {
             assert_eq!(asked["priority"], LINE_PRIORITY);
             assert!(asked["expires_in_ms"].as_u64().unwrap() <= LINE_WAITS_MS);
         }
-        assert_eq!(say_line_at(&dir.join("none.sock"), line), None);
+        assert_eq!(
+            say_line_at(&dir.join("none.sock"), line, LINE_PRIORITY),
+            None
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

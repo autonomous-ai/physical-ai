@@ -6260,7 +6260,7 @@ async fn run_call(
         return made_running(
             request,
             running,
-            say_made_line,
+            say_cut_made_line,
             crate::make_skill_local::cut_only_by_wordless_lines,
             move || {
                 if queue_slot {
@@ -6278,7 +6278,23 @@ async fn run_call(
 /// A voice make's line said through the say service, at the product's
 /// socket: a worker is given no `PAI_SAY_SOCKET`.
 fn say_made_line(line: String) {
-    crate::app_make::say_line_at(Path::new(crate::say::DEFAULT_SOCKET), &line);
+    crate::app_make::say_line_at(
+        Path::new(crate::say::DEFAULT_SOCKET),
+        &line,
+        crate::say::NORMAL_PRIORITY,
+    );
+}
+
+/// [`say_made_line`] for a make whose own turn was cut only by lines with
+/// no words ([`made_running`]): asked urgent
+/// ([`crate::app_make::LINE_PRIORITY`]), so it does not wait out the talk
+/// it was asked in.
+fn say_cut_made_line(line: String) {
+    crate::app_make::say_line_at(
+        Path::new(crate::say::DEFAULT_SOCKET),
+        &line,
+        crate::app_make::LINE_PRIORITY,
+    );
 }
 
 /// A waiting make's work: `call` of `request` answered as a heard make with
