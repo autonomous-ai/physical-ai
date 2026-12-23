@@ -1613,7 +1613,9 @@ body `{"turns":[{"id","at","person","heard","said"}]}`.
   48 KiB of text is given, one always.
 - **The room's lines wait** for their conversation's end: with
   `PAI_MEMORY_FOLLOWS_FACE` a room line may move to the caller's scope under a
-  new id (`adopt`) until then. A moved line is sent as its person's under its new
+  new id (`adopt`) until then (with `PAI_MEMORY_FOLLOWS_FACE_IN_VIEW` in the
+  private room, also when their face was alone in view but not seen speaking,
+  #11506). A moved line is sent as its person's under its new
   id; the rest go as the room's when the conversation ends. A line held 30
   minutes waits for the next start.
 - **A forget** said on the lamp holds every post, the first included, until the

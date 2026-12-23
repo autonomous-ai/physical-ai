@@ -1684,6 +1684,10 @@ fn worker_command(
             role,
             var(crate::follows_face::ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_follows_face_in_view_worker_environment(
+            role,
+            var(crate::follows_face::IN_VIEW_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_room_not_asker_worker_environment(
             role,
             var(crate::remember::ROOM_NOT_ASKER_ENVIRONMENT).as_deref(),
@@ -2362,6 +2366,15 @@ fn memory_follows_face_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::follows_face::ENVIRONMENT, "on"))
+}
+
+// Its face-alone-in-view anchor (#11506), the same narrow way.
+fn memory_follows_face_in_view_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::follows_face::IN_VIEW_ENVIRONMENT, "on"))
 }
 
 // The observation pass's switch (#1693 (2)), passed the same narrow way:
@@ -3879,6 +3892,11 @@ mod tests {
                         "PAI_MEMORY_FOLLOWS_FACE",
                         ["second"].as_slice(),
                     ),
+                    (
+                        memory_follows_face_in_view_worker_environment,
+                        "PAI_MEMORY_FOLLOWS_FACE_IN_VIEW",
+                        ["second"].as_slice(),
+                    ),
                     // The room's kept things as someone's (#2176): both routes.
                     (
                         memory_room_not_asker_worker_environment,
@@ -4252,6 +4270,7 @@ mod tests {
                     crate::remember::dates::NEXT_WEEK_ENVIRONMENT,
                     pai_msgs::known::ENVIRONMENT,
                     crate::follows_face::ENVIRONMENT,
+                    crate::follows_face::IN_VIEW_ENVIRONMENT,
                     crate::reminders::REFENCE_VARIABLE,
                     crate::local_time::KERNEL_CLOCK_ENVIRONMENT,
                     crate::light_told::ENVIRONMENT,
@@ -4540,6 +4559,7 @@ mod tests {
                     "PAI_MEMORY_EVENTS=on",
                     "PAI_MEMORY_EXCHANGE_WAIT=on",
                     "PAI_MEMORY_FOLLOWS_FACE=on",
+                    "PAI_MEMORY_FOLLOWS_FACE_IN_VIEW=on",
                     "PAI_MEMORY_GUEST_MARKED=on",
                     "PAI_MEMORY_HITS_MEANING=on",
                     "PAI_MEMORY_HITS_TOLD=on",

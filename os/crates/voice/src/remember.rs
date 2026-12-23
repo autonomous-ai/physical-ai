@@ -19729,12 +19729,23 @@ fn follow_face(
         lines.prune(Instant::now());
         // The anchor must have been seen spoken by `to`'s one face; its
         // print matching itself proves nothing (the reviewer-lead's P1).
-        let anchored = lines.of(anchor);
-        if let Err(why) = anchored.map_or(Err(crate::follows_face::Why::CantTell), |caller| {
-            crate::follows_face::anchored(caller, to, known.clone())
-        }) {
+        // With `PAI_MEMORY_FOLLOWS_FACE_IN_VIEW` in the private room, a line
+        // no face was seen speaking stands on `to`'s face alone in view
+        // through it (#11506, `follows_face::as_anchor`).
+        let anchored = lines.of(anchor).map(crate::follows_face::as_anchor);
+        if let Err(why) = anchored
+            .as_ref()
+            .map_or(Err(crate::follows_face::Why::CantTell), |caller| {
+                crate::follows_face::anchored(caller, to, known.clone())
+            })
+        {
             stays(why.as_str());
             return None;
+        }
+        if lines.of(anchor).is_some_and(|line| line.faces.is_empty()) {
+            eprintln!(
+                "pai-voice provider: the line the caller's face was known in, seen spoken by no face, stands on their face alone in view (PAI_MEMORY_FOLLOWS_FACE_IN_VIEW)"
+            );
         }
         // With no print of its own, the caller's from another line on the
         // same one face (the reviewer-lead's P2 (b) on #2673).
@@ -19743,7 +19754,7 @@ fn follow_face(
             .iter()
             .filter(|(_, request)| *request != anchor)
             .filter_map(|(_, request)| lines.of(*request));
-        let caller = &crate::follows_face::caller(anchored?, others, to, known);
+        let caller = &crate::follows_face::caller(anchored.as_ref()?, others, to, known);
         let judge = |lone: bool, stayed: &mut crate::follows_face::Stayed| -> Vec<u64> {
             conversation
                 .lines
@@ -32876,6 +32887,7 @@ mod tests {
         crate::follows_face::Line {
             print: print.map(|print| print.to_vec()),
             faces: faces.iter().map(|face| (*face).to_owned()).collect(),
+            alone: None,
         }
     }
 
@@ -33734,6 +33746,79 @@ mod tests {
         );
         assert_eq!(read[1]["source_ids"], json!([1]));
         assert!(gone);
+    }
+
+    /// #11506 (Jade, 23 Dec): a talk in the dark (no print, no face), then
+    /// the line the known face was first in, the face alone in view but
+    /// never read speaking. With `PAI_MEMORY_FOLLOWS_FACE_IN_VIEW` the
+    /// second route keeps that face on the line (`Line::alone`), so with
+    /// `PAI_FACE_STICKY` the dark lines and what was kept in them move to
+    /// that person. Another face alone in view, a held name (the eyes'
+    /// known answer naming nobody), or a line between seen spoken by
+    /// another face, moves nothing. Without the switch no line is marked
+    /// alone: the test above.
+    #[test]
+    fn with_follows_face_in_view_a_dark_talk_follows_the_face_alone_in_view() {
+        let dark_then = |name: &str, between: crate::follows_face::Line, alone: &str, known| {
+            let jobs = vec![
+                follows_exchange(1, "my name is bramble", None),
+                DaysJob::Kept {
+                    id: 7,
+                    request: Some(1),
+                    replaced: None,
+                },
+                follows_exchange(2, "anyway, we drop the trip", None),
+                follows_exchange(3, "what was my first question", Some("p-b")),
+                DaysJob::End,
+            ];
+            let in_view = crate::follows_face::Line {
+                alone: Some(alone.to_owned()),
+                ..heard_line(None, &[])
+            };
+            let lines = vec![(1, heard_line(None, &[])), (2, between), (3, in_view)];
+            let sticky = Timing {
+                sticky: true,
+                ..Timing::default()
+            };
+            let (read, _, _) = follows_jobs_timed(name, 6, lines, jobs, known, false, true, sticky);
+            read
+        };
+        let read = dark_then(
+            "follows-in-view",
+            heard_line(None, &[]),
+            "e/f1",
+            BRAMBLE_KNOWN,
+        );
+        assert_eq!(
+            ops(&read),
+            [
+                "append_linked room",
+                "append_linked room",
+                "adopt room",
+                "append_linked p-b",
+                "conversation_end p-b",
+                "session_close room"
+            ]
+        );
+        assert_eq!(adopted(&read), Some(json!([1, 7, 2])), "{read:?}");
+        for (name, between, alone, known) in [
+            (
+                "follows-in-view-other",
+                heard_line(None, &[]),
+                "e/f2",
+                BRAMBLE_KNOWN,
+            ),
+            ("follows-in-view-held", heard_line(None, &[]), "e/f1", None),
+            (
+                "follows-in-view-between",
+                heard_line(None, &["e/f2"]),
+                "e/f1",
+                BRAMBLE_KNOWN,
+            ),
+        ] {
+            let read = dark_then(name, between, alone, known);
+            assert_eq!(adopted(&read), None, "{name}: {read:?}");
+        }
     }
 
     /// The reviewer-lead's P2 on #2673: "forget my face" or "forget

@@ -5202,6 +5202,20 @@ then use that person's scope:
     voice off camera while someone else's face is in view, known or just
     saved, never fills that face's memory. The line's print matching itself
     proves nothing.
+  - **Or, in the private room, on their face alone in view**
+    (`PAI_MEMORY_FOLLOWS_FACE_IN_VIEW=on`, off by default, with
+    `PAI_PRIVATE_ROOM`; #11506). A line no face was seen speaking stands on
+    the known face when the eyes saw it as the one face through that line (at
+    least 3 looks, no look with another face, `follows_face::alone_in_view`),
+    and the eyes still name it by a real match when the move is weighed. That
+    face then stands for the speaking face, so the lines are judged as above:
+    one another face was seen speaking, or in another voice, stays the
+    room's. It is for a talk begun in the dark: on Jade (23 Dec) June's face
+    alone in view was read speaking in none of Light-ASD's reads, so "what
+    was the first question I asked?" missed the dark questions. Off camera
+    with the owner's face alone in view would move too; that is the private
+    room's stance (whoever speaks to the lamp is its owner), and why it is
+    off outside it. The journal says `stands on their face alone in view`.
   - **Only the caller's own lines.** Each line is kept at its verdict with
     its voice print (`PAI_SAME_VOICE_MODEL`, not for the services alone)
     and the faces the eyes saw speaking it (`PAI_EYES_SPEAKING`). A line with a print moves only when

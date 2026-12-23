@@ -1376,7 +1376,9 @@ khoản (Backend3, 19/11): `POST <base>/history/turns` với khóa của lamp tr
   48 KiB chữ, luôn ít nhất một.
 - **Câu của phòng chờ** đến khi cuộc trò chuyện kết thúc: với
   `PAI_MEMORY_FOLLOWS_FACE`, một câu của phòng có thể chuyển sang phạm vi của
-  người gọi với id mới (`adopt`) cho đến lúc đó. Câu đã chuyển được gửi là của
+  người gọi với id mới (`adopt`) cho đến lúc đó (với
+  `PAI_MEMORY_FOLLOWS_FACE_IN_VIEW` trong phòng riêng, cả khi khuôn mặt của họ
+  là khuôn mặt duy nhất trong khung hình mà không được thấy đang nói, #11506). Câu đã chuyển được gửi là của
   người đó với id mới; phần còn lại được gửi là của phòng khi cuộc trò chuyện kết
   thúc. Câu bị giữ 30 phút thì chờ lần khởi động sau.
 - **Một lệnh quên** nói trên lamp giữ lại mọi lần POST, kể cả lần đầu, cho đến

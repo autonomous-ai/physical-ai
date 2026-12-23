@@ -21,7 +21,9 @@
 //! tell by (no print and no face, a voice between the two bars) keep it the
 //! room's. Nothing moves unless the line the face was saved or known in was
 //! seen spoken by one face, the one the eyes know as that person
-//! ([`anchored`]).
+//! ([`anchored`]). With [`IN_VIEW_ENVIRONMENT`] in the private room, a line
+//! no face was seen speaking may stand on that person's face alone in view
+//! through it instead ([`alone_in_view`], [`as_anchor`], #11506).
 //!
 //! Prints are of a person's voice: kept in this process's memory only, at
 //! most [`LINES`] and [`KEPT_FOR`], never journalled, and dropped when
@@ -54,12 +56,59 @@ pub fn switch(on: bool) -> bool {
 /// Lines kept at once: more than a conversation before a face is known.
 pub const LINES: usize = 16;
 
+/// The known face alone in view may stand for a line's speaker when no face
+/// was seen speaking it ([`alone_in_view`], #11506): only the exact value
+/// `on`, with this module's switch and `PAI_PRIVATE_ROOM` on.
+pub const IN_VIEW_ENVIRONMENT: &str = "PAI_MEMORY_FOLLOWS_FACE_IN_VIEW";
+static IN_VIEW: OnceLock<bool> = OnceLock::new();
+
+/// Whether [`IN_VIEW_ENVIRONMENT`] is on, with [`on`] and the private room
+/// (`crate::person::private_room`: whoever speaks to the lamp is its owner).
+pub fn in_view_on() -> bool {
+    on() && crate::person::private_room()
+        && *IN_VIEW.get_or_init(|| pai_env::var(IN_VIEW_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
 /// One heard line, as the second route judged it: its voice print, if one
-/// came, and the passing ids of the faces seen speaking it.
+/// came, the passing ids of the faces seen speaking it, and, with
+/// [`in_view_on`] and no face seen speaking it, the known face (`boot/fN`)
+/// when it was the one face the eyes saw through the line ([`alone_in_view`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Line {
     pub print: Option<Vec<f32>>,
     pub faces: Vec<String>,
+    pub alone: Option<String>,
+}
+
+/// With [`in_view_on`], the face the eyes know now (`boot/fN`) when it was
+/// the one face they saw through `from..to`: tracked in at least
+/// [`crate::speaking_faces::FEWEST_LOOKS`] looks and no look with any other
+/// face ([`crate::speaking_faces::SpeakingFaces::one_face_in_view`]).
+/// `None` otherwise, and without the eyes' known answer.
+pub fn alone_in_view(
+    eyes: &crate::speaking_faces::SpeakingFaces,
+    from: Instant,
+    to: Instant,
+) -> Option<String> {
+    if !in_view_on() {
+        return None;
+    }
+    let (_, face) = eyes.known_with_boot(KNOWN.get()?)?;
+    eyes.one_face_in_view(&face, from, to).then_some(face)
+}
+
+/// `line` as the line a face was known in ([`anchored`], [`caller`]): with
+/// no face seen speaking it, its one known face in view ([`Line::alone`])
+/// stands for the speaking face, so lines spoken by another face still show
+/// someone else ([`theirs`]). Otherwise `line` as it is.
+pub fn as_anchor(line: &Line) -> Line {
+    match (line.faces.as_slice(), &line.alone) {
+        ([], Some(face)) => Line {
+            faces: vec![face.clone()],
+            ..line.clone()
+        },
+        _ => line.clone(),
+    }
 }
 
 /// A line is kept at most this long after it was heard, whatever came
@@ -142,7 +191,14 @@ pub fn mark(request: u64, print: Option<Vec<f32>>, faces: Vec<String>) {
         return;
     }
     if let Ok(mut lines) = LINES_HEARD.lock() {
-        lines.mark(request, Line { print, faces });
+        lines.mark(
+            request,
+            Line {
+                print,
+                faces,
+                alone: None,
+            },
+        );
     }
 }
 
@@ -291,7 +347,7 @@ pub fn caller<'a>(
     }
     Line {
         print: strongest.map(|(_, print)| print.clone()),
-        faces: anchor.faces.clone(),
+        ..anchor.clone()
     }
 }
 
@@ -417,6 +473,7 @@ mod tests {
         Line {
             print: print.map(|print| print.to_vec()),
             faces: faces.iter().map(|face| (*face).to_owned()).collect(),
+            alone: None,
         }
     }
 
@@ -498,6 +555,49 @@ mod tests {
             anchored(&line(None, &["b1/f12"]), "p-a", known("p-a", "f1")),
             Err(Why::CantTell)
         );
+    }
+
+    /// #11506: a line no face was seen speaking anchors on the known face
+    /// alone in view through it (`Line::alone`, kept only with
+    /// `PAI_MEMORY_FOLLOWS_FACE_IN_VIEW` in the private room), which then
+    /// stands for its speaking face: a line another face was seen speaking
+    /// shows someone else. A face seen speaking it always wins over the one
+    /// in view, and without one in view it is off camera, as before.
+    #[test]
+    fn an_anchor_no_face_was_seen_speaking_stands_on_the_known_face_alone_in_view() {
+        let known = |name: &str, face: &str| Some((name.to_owned(), face.to_owned()));
+        let in_view = |faces: &[&str], alone: &str| Line {
+            alone: Some(alone.to_owned()),
+            ..line(None, faces)
+        };
+        let dark = as_anchor(&in_view(&[], "b1/f1"));
+        assert_eq!(dark.faces, ["b1/f1"]);
+        assert_eq!(anchored(&dark, "p-a", known("p-a", "f1")), Ok(()));
+        // Another face alone in view, or nobody known now (a held name).
+        assert_eq!(
+            anchored(
+                &as_anchor(&in_view(&[], "b1/f2")),
+                "p-a",
+                known("p-a", "f1")
+            ),
+            Err(Why::CantTell)
+        );
+        assert_eq!(anchored(&dark, "p-a", None), Err(Why::CantTell));
+        // Seen speaking by another face: that face, not the one in view.
+        assert_eq!(
+            anchored(
+                &as_anchor(&in_view(&["b1/f2"], "b1/f1")),
+                "p-a",
+                known("p-a", "f1")
+            ),
+            Err(Why::CantTell)
+        );
+        assert_eq!(
+            anchored(&as_anchor(&line(None, &[])), "p-a", known("p-a", "f1")),
+            Err(Why::CantTell)
+        );
+        // Another face seen speaking a line of the talk shows someone else.
+        assert_eq!(theirs(&line(None, &["b1/f2"]), &dark), Err(Why::OtherFace));
     }
 
     /// The reviewer-lead's P2 on #2673 (b): a saving line with no print

@@ -10995,6 +10995,16 @@ impl Heeding {
         if !crate::follows_face::on() {
             return;
         }
+        // No face seen speaking it: whether the known face was the one in
+        // view through it (`PAI_MEMORY_FOLLOWS_FACE_IN_VIEW`, #11506).
+        let alone = self
+            .eyes
+            .as_ref()
+            .filter(|_| seen.speakers.is_empty())
+            .and_then(|(eyes, _)| {
+                let (from, to) = line_between(seen.began_us, seen.ended_us)?;
+                crate::follows_face::alone_in_view(eyes, from, to)
+            });
         let Ok(mut lines) = crate::follows_face::LINES_HEARD.lock() else {
             return;
         };
@@ -11005,6 +11015,7 @@ impl Heeding {
                 .as_mut()
                 .and_then(|voices| voices.print_of(request)),
             faces: seen.speakers.clone(),
+            alone,
         };
         lines.mark(request, line);
     }
