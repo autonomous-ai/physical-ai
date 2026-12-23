@@ -185,14 +185,17 @@ REPEAT_WITHIN_US = 600_000_000   # #12595's ten minutes
 def robotic(messages, steps):
     """The repeat and "robotic" counts (the PM's 12:49): the lamp's own lines said again within ten minutes, compared by a
     hash of their words, never printed; looks at the same target in a row; body moves a minute; the share of steps that
-    end in rest. Before and after #12595 and #12602, on the same desk."""
-    said = [(m.at_us, hashlib.sha256(" ".join(str(m.payload.get("text", "")).lower().split()).encode()).hexdigest()[:12])
+    end in rest. Times are the recorder's (`recv_us`), the one clock every message shares (Pipeline c7982624621: the
+    stamps mix the lamp's clocks)."""
+    said = [(m.recv_us, hashlib.sha256(" ".join(str(m.payload.get("text", "")).lower().split()).encode()).hexdigest()[:12])
             for m in check.on(messages, "voice/line") if m.payload.get("by", "lamp") == "lamp" and m.payload.get("text")]
     again = sum(1 for k, (at, h) in enumerate(said) if any(h2 == h and at - at2 <= REPEAT_WITHIN_US for at2, h2 in said[:k]))
     kinds = Counter(h for _, h in said)
     say("SHOW", "repeats", f"{again} of the lamp's {len(said)} line(s) said again within 10 min; the most said line "
-        f"{max(kinds.values()) if kinds else 0} time(s); {len(kinds)} different line(s)")
-    body = [m for m in check.on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("outcome") == "did"]
+        f"{max(kinds.values()) if kinds else 0} time(s); {len(kinds)} different line(s)" if said
+        else "no `voice/line` of the lamp's: it spoke no line in this recording")
+    body = [m for m in check.on(messages, "robot/outcome") if m.payload.get("who") == "body"]
+    did = [m for m in body if m.payload.get("outcome") == "did"]
     looks = [m for m in body if str(m.payload.get("what", "")).removeprefix("move.") in LOOKS]
     target = lambda m: (str(m.payload.get("what")), str(m.payload.get("at") or m.payload.get("target") or ""))
     runs, run = [], 1
@@ -204,12 +207,14 @@ def robotic(messages, steps):
             run = 1
     if looks:
         runs.append(run)
-    say("SHOW", "same-look", f"{len(looks)} look(s); {sum(r - 1 for r in runs)} at the same target as the one before; "
-        f"longest run {max(runs) if runs else 0}")
-    span = (messages[-1].at_us - messages[0].at_us) / 60e6 if messages else 0
-    by = Counter(str(m.payload.get("what", "?")) for m in body)
-    say("SHOW", "moves-a-minute", f"{len(body) / span:.1f} a minute over {span:.1f} min" + (" (" + ", ".join(
-        f"{k} {v}" for k, v in by.most_common(6)) + ")" if by else "") if span else "no recording span")
+    looks_did = sum(1 for m in looks if m.payload.get("outcome") == "did")
+    say("SHOW", "same-look", f"{len(looks)} look(s) asked, {looks_did} did; {sum(r - 1 for r in runs)} at the same target as "
+        f"the one before; longest run {max(runs) if runs else 0}")
+    times = [m.recv_us for m in messages if m.recv_us]
+    span = (max(times) - min(times)) / 60e6 if times else 0
+    by = Counter(f"{m.payload.get('what', '?')} {m.payload.get('outcome', '?')}" for m in body)
+    say("SHOW", "moves-a-minute", f"{len(body) / span:.1f} asked and {len(did) / span:.1f} did a minute over {span:.1f} min"
+        + (" (" + ", ".join(f"{k} {v}" for k, v in by.most_common(6)) + ")" if by else "") if span else "no recording span")
     rest = [m for m in steps if not (m.payload.get("actions") or [])]
     say("SHOW", "rest-share", f"{len(rest)} of {len(steps)} step(s) end in rest ({100 * len(rest) / len(steps):.0f}%)"
         if steps else "no `thought/step`")
