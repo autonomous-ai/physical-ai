@@ -132,6 +132,45 @@ impl Glimpses {
     }
 }
 
+/// `voice/camera_permit`'s reader: on Linux it takes the permission only from the voice's
+/// service, as the eyes do (`CameraPermit::WRITERS`), so a picture goes only while the camera may
+/// be open (blue's privacy read on #12668).
+#[cfg(target_os = "linux")]
+pub fn permits(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    use pai_msgs::CameraPermit;
+    bus.subscribe_from(
+        CameraPermit::TOPIC,
+        name,
+        CameraPermit::TYPE,
+        CameraPermit::WRITERS,
+    )
+}
+
+/// Off Linux no sender is named, so a writer list would take nothing.
+#[cfg(not(target_os = "linux"))]
+pub fn permits(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    use pai_msgs::CameraPermit;
+    bus.subscribe_typed(CameraPermit::TOPIC, name, CameraPermit::TYPE)
+}
+
+/// Whether the camera may be open now: its last yes is younger than its lifespan. A no ends it at
+/// once; with none yet, it is shut, as the gate starts.
+#[derive(Default)]
+pub struct Permit {
+    until: Option<Instant>,
+}
+
+impl Permit {
+    /// One permit as said: a yes holds for `CameraPermit::LIFESPAN`, a no shuts it.
+    pub fn said(&mut self, allowed: bool, now: Instant) {
+        self.until = allowed.then(|| now + pai_msgs::CameraPermit::LIFESPAN);
+    }
+
+    pub fn open(&self, now: Instant) -> bool {
+        self.until.is_some_and(|until| now < until)
+    }
+}
+
 /// The thread's side: each want, and where its answer goes.
 pub struct Calls {
     wanted: Receiver<()>,

@@ -447,6 +447,11 @@ fn run(args: Args) -> Result<(), String> {
     // The camera's newest picture, asked on a thread of its own while awake (the product owner:
     // stream images to Qwen 4 every few seconds; #12667's `camera/glimpse`).
     let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
+    // Pictures go only while the camera may be open, as the voice says it to the eyes.
+    let mut permits = pai_thought::glimpse::permits(&bus, SOURCE)
+        .map_err(|error| format!("{}: {error}", pai_msgs::CameraPermit::TOPIC))?;
+    let mut permit = pai_thought::glimpse::Permit::default();
+    let mut eyes_were_open = false;
     // Memory is asked again in the background: until it answers (it may start after this does),
     // then each hour, so the opening gets its pages late rather than never, and yesterday's page
     // follows the day's turn (`day::Refresh`).
@@ -665,8 +670,21 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: step {id}: cut by a wake");
                 }
             }
+            for message in take(&mut permits) {
+                if let Ok(said) = message.parse::<pai_msgs::CameraPermit>() {
+                    permit.said(said.allowed, std::time::Instant::now());
+                }
+            }
+            let eyes_open = permit.open(std::time::Instant::now());
+            if eyes_were_open
+                && !eyes_open
+                && let Some(Out::Cut(id)) = stream.eyes_closed()
+            {
+                eprintln!("pai-thought: step {id}: let go, the camera closed with a picture in it");
+            }
+            eyes_were_open = eyes_open;
             match glimpses.taken() {
-                Some(pai_thought::glimpse::Given::Picture(jpeg)) if view.awake => {
+                Some(pai_thought::glimpse::Given::Picture(jpeg)) if view.awake && eyes_open => {
                     fresh.frames.push(stream::Frame { at_us: now, jpeg });
                 }
                 Some(pai_thought::glimpse::Given::NoPicture) => stream.no_picture(),
@@ -704,7 +722,7 @@ fn run(args: Args) -> Result<(), String> {
                     ),
                 }
             }
-            if saw_now && stream.wants_picture(now) {
+            if saw_now && eyes_open && stream.wants_picture(now) {
                 glimpses.ask();
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {

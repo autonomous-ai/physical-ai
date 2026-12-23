@@ -832,6 +832,22 @@ impl Stream {
         self.conversation.let_picture_go();
     }
 
+    /// The camera's permission was taken back (a no on `voice/camera_permit`, or no yes for its
+    /// `LIFESPAN`): the stream sees nothing from now. Every picture goes, and a step whose ask
+    /// carries one is let go at once, its moment's words and events kept for the next step, so
+    /// nothing more with a picture leaves the lamp (blue's privacy read on #12668). Says the step
+    /// let go.
+    pub fn eyes_closed(&mut self) -> Option<Out> {
+        self.no_picture();
+        if !self.running.as_ref().is_some_and(|running| running.seeing) {
+            return None;
+        }
+        // Dropping the call aborts its request; nothing of it is taken.
+        let running = self.running.take()?;
+        self.pending = true;
+        Some(Out::Cut(running.id))
+    }
+
     pub fn stepping(&self) -> bool {
         self.running.is_some()
     }
@@ -1211,6 +1227,13 @@ impl Stream {
                     if refused(&why) {
                         self.taken(running.took);
                     }
+                    // A step that carried a picture tells its failure without the service's own
+                    // words: they may speak of the picture (blue's privacy read on #12668).
+                    let why = if running.seeing {
+                        without_words(&why)
+                    } else {
+                        why
+                    };
                     out.push(Out::Failed(running.id, why));
                 }
             }
@@ -1288,6 +1311,17 @@ impl Stream {
             });
         }
     }
+}
+
+/// A failure's reason with only its status, `type` and `code`: the service's `param`, `message`
+/// and `detail` are left out.
+pub fn without_words(why: &str) -> String {
+    let cut = ["param=", "message=", "detail="]
+        .iter()
+        .filter_map(|field| why.find(field))
+        .min()
+        .unwrap_or(why.len());
+    why[..cut].trim_end_matches([' ', ':']).to_owned()
 }
 
 /// Whether a step's failure is the service refusing the request itself (`status 4xx`), not a

@@ -153,7 +153,14 @@ most once a second, so the step loop never waits on the camera: while awake the 
 `Stream::wants_picture` says so (a second before a picture is due, or at once after a change or
 a finished look) and takes the answer at its next tick. A `no picture` answer (the camera shut,
 the lamp muted, its frame stale) lets the conversation's picture go at once
-(`Stream::no_picture`), so a mute stops pictures reaching the model within one ask. The
+(`Stream::no_picture`). **The camera's own permission gates every picture:** the stream reads
+`voice/camera_permit` from the voice's service alone, as the eyes do (`glimpse::permits`,
+`CameraPermit::WRITERS`; a yes holds for its 1.5 s `LIFESPAN`, a no shuts it at once, and it
+is shut until the first yes). While it is shut no glimpse is asked and none given is taken, and
+the moment it shuts every picture goes and a step whose ask carries one is let go at once
+(`Stream::eyes_closed`), its words and events kept for the next step: a mute stops pictures
+leaving the lamp at once, not one ask later (blue's privacy read on #12668). A step with a
+picture that fails is journaled by its status, `type` and `code` alone (`without_words`). The
 journal says once a minute how many were asked and given, never a picture. **If the route
 refuses a step that carried a picture** (a 4xx), the step goes again at once without it, its
 moment kept, the journal says `images refused (N so far)`, and pictures rest for

@@ -1896,3 +1896,117 @@ fn glimpses_are_asked_one_at_a_time_off_the_loop() {
     glimpses.ask();
     assert_eq!(take(&mut glimpses), Given::NoPicture);
 }
+
+/// The camera's permission taken back with a picture in the history, one in the step under way
+/// and one waiting: that step is let go at once, and nothing sent after it carries a picture
+/// (blue's privacy read on #12668).
+#[tokio::test]
+async fn the_camera_closing_lets_every_picture_go_and_the_step_holding_one() {
+    let slow = Turn::says(&[RECORD]).every(Duration::from_millis(300));
+    let turns = vec![
+        Turn::says(&[RECORD]),
+        slow,
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+    ];
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let frame = |at_us: u64, jpeg: &[u8]| Fresh {
+        frames: vec![Frame {
+            at_us,
+            jpeg: jpeg.to_vec(),
+        }],
+        ..Fresh::default()
+    };
+    // Step 1 shows "foo", and is kept with it.
+    stream.poll(1_000_000, &awake(), frame(1_000_000, b"foo"));
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    // Step 2, 3 s on, shows "bar" and is slow: in flight. "baz" waits.
+    stream.poll(4_000_000, &awake(), frame(4_000_000, b"bar"));
+    // Let step 2's call start, so it is truly in flight.
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    stream.poll(4_000_100, &awake(), called("hello"));
+    stream.poll(4_000_200, &awake(), frame(4_000_200, b"baz"));
+    assert!(stream.stepping());
+    assert!(stream.conversation().sees());
+    let let_go = stream.eyes_closed();
+    assert!(matches!(let_go, Some(Out::Cut(_))), "{let_go:?}");
+    assert!(!stream.conversation().sees());
+    // The next steps carry no picture, and the line heard waits for them.
+    until_said(&mut stream, 4_000_300, &awake()).await;
+    until_said(&mut stream, 4_000_301, &awake()).await;
+    let asked = model.asked();
+    // Step 2, let go, had gone with its picture; nothing after it has one.
+    let cut = serde_json::to_string(&asked[1].messages).unwrap();
+    assert!(cut.contains("image_url"), "{cut}");
+    for (at, ask) in asked.iter().enumerate().skip(2) {
+        let sent = serde_json::to_string(&ask.messages).unwrap();
+        assert!(!sent.contains("image_url"), "ask {at}: {sent}");
+    }
+    assert!(asked[2].words.contains("hello"), "{}", asked[2].words);
+}
+
+/// A step with a picture that fails on the way keeps its moment for the next; after `no_picture`
+/// that retry holds no picture (blue's privacy read on #12668).
+#[tokio::test]
+async fn a_failed_step_retried_after_no_picture_holds_none() {
+    let turns = vec![
+        Turn::says(&["x"]).ending(End::Failed),
+        Turn::says(&[RECORD]),
+    ];
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let seen = Fresh {
+        frames: vec![Frame {
+            at_us: 1_000_000,
+            jpeg: b"foo".to_vec(),
+        }],
+        ..called("look")
+    };
+    stream.poll(1_000_000, &awake(), seen);
+    let out = until_said(&mut stream, 1_000_001, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Failed(1, _)]), "{out:?}");
+    stream.no_picture();
+    // The retry waits out its backoff, then goes with the moment's words and no picture.
+    until_said(&mut stream, 60_000_000, &awake()).await;
+    let asked = model.asked();
+    let retry = serde_json::to_string(&asked[1].messages).unwrap();
+    assert!(!retry.contains("image_url"), "{retry}");
+    assert!(asked[1].words.contains("look"), "{}", asked[1].words);
+}
+
+/// A failure with a picture in its ask is told by its status, type and code alone.
+#[test]
+fn a_failure_is_told_without_the_services_words() {
+    use crate::stream::without_words;
+    assert_eq!(
+        without_words("status 429: type=rate_limit code=usage_limit message=Usage limit reached"),
+        "status 429: type=rate_limit code=usage_limit"
+    );
+    assert_eq!(
+        without_words("status 400: message=the image shows a man"),
+        "status 400"
+    );
+    assert_eq!(
+        without_words("status 400: param=messages detail=x"),
+        "status 400"
+    );
+    assert_eq!(without_words("no answer in time"), "no answer in time");
+}
+
+/// The camera's permission as the stream holds it: shut until a yes, a yes good for its
+/// lifespan, a no shutting it at once.
+#[test]
+fn the_cameras_permission_holds_only_while_the_voice_says_yes() {
+    use crate::glimpse::Permit;
+    use pai_msgs::CameraPermit;
+    let at = Instant::now();
+    let mut permit = Permit::default();
+    assert!(!permit.open(at));
+    permit.said(true, at);
+    assert!(permit.open(at + CameraPermit::LIFESPAN / 2));
+    assert!(!permit.open(at + CameraPermit::LIFESPAN));
+    permit.said(true, at);
+    permit.said(false, at);
+    assert!(!permit.open(at));
+}
