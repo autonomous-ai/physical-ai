@@ -1,6 +1,0 @@
-{"scene":"A talk with the lamp meets company: no lean an hour later, though company was nearly high.","start":{"company":0.6,"rest":0.2,"curiosity":0.9}}
-{"at_s":0,"world":{"at_ms":60000,"here":{"someone":true,"since_us":1},"people":[{"facing":false,"near":true}],"privacy":"open"}}
-{"at_s":600,"world":{"here":{"someone":true,"since_us":1},"conversation_open":true,"people":[{"facing":true,"near":true}],"privacy":"open"}}
-{"at_s":600,"expect":{"company_max":0.0,"curiosity_max":0.39}}
-{"at_s":660,"world":{"at_ms":60000,"here":{"someone":true,"since_us":1},"people":[{"facing":false,"near":true}],"privacy":"open"}}
-{"at_s":4200,"expect":{"raised":null,"company_max":0.26,"counts":{"company-lean":0}}}

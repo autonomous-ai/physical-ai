@@ -28,8 +28,6 @@ pub const SKILLS_RUN_SERVICE: &str = "skills/run";
 pub const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
 pub const MIND_MOMENT: (&str, &str) = (MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE);
 pub const SKILLS_RUN: (&str, &str) = (SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE);
-/// The lamp's own needs' impulses (pai-mood), beside the skills'.
-pub const MOOD_IMPULSES: &str = "mood/impulses";
 /// How this part names itself on the bus.
 const SOURCE: &str = "policy";
 /// A kept topic not renewed in this long is taken as gone.
@@ -148,15 +146,11 @@ pub fn run_on(
     // reminder.
     let mut rules_in = bus.subscribe(pai_msgs::Rules::TOPIC, "policy_choice")?;
     let mut kept = crate::rules::Kept::default();
-    // The skills' impulses and the lamp's own needs' (`mood/impulses`, the
-    // same type): each topic's set replaces only its own.
-    let mut sources = Vec::new();
-    for topic in [SkillImpulses::TOPIC, MOOD_IMPULSES] {
-        sources.push((
-            bus.subscribe(topic, "policy_choice")?,
-            None::<(u64, SkillImpulses)>,
-        ));
-    }
+    // The skills' impulses.
+    let mut sources = vec![(
+        bus.subscribe(SkillImpulses::TOPIC, "policy_choice")?,
+        None::<(u64, SkillImpulses)>,
+    )];
     let mut world = bus.subscribe("world/state", "policy_choice")?;
     // The gate (contract 0.2: it starts shut, so nothing goes until it is
     // heard; each is renewed every second and taken as unheard when stale).

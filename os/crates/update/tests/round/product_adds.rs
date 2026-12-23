@@ -4,7 +4,7 @@
 //! once the watch passed, and taken away again with a build put back.
 use super::*;
 
-const MOOD: &str = "pai-mood.service";
+const AIR: &str = "pai-air.service";
 const RECORDS: &str = "pai-records.service";
 const RECORDS_TIMER: &str = "pai-records.timer";
 // A helper of a part the lamp has: the skills' manage socket and its
@@ -14,8 +14,8 @@ const TEMPLATE: &str = "pai-skills-manage@.service";
 const SOCKET: &str = "pai-skills-manage.socket";
 const LEFT_OUT: &str = "pai-keeper-restart.socket";
 
-fn mood() -> String {
-    "[Service]\nUser=pai\nGroup=pai\nExecStart=/opt/pai/mood/current/pai-mood\n[Install]\nWantedBy=pai.target\n".into()
+fn air() -> String {
+    "[Service]\nUser=pai\nGroup=pai\nExecStart=/opt/pai/air/current/pai-air\n[Install]\nWantedBy=pai.target\n".into()
 }
 
 fn records() -> String {
@@ -140,7 +140,7 @@ fn publish(lamp: &mut Lamp, level: u64, binaries: &[(&str, &str)], units: &[(&st
 
 fn all() -> Vec<(&'static str, String)> {
     vec![
-        (MOOD, mood()),
+        (AIR, air()),
         (RECORDS, records()),
         (RECORDS_TIMER, records_timer()),
         (TEMPLATE, template()),
@@ -149,20 +149,20 @@ fn all() -> Vec<(&'static str, String)> {
     ]
 }
 
-fn binaries(eyes: &str, mood: &str) -> Vec<(&'static str, String)> {
+fn binaries(eyes: &str, air: &str) -> Vec<(&'static str, String)> {
     vec![
         ("pai-eyes", eyes.into()),
-        ("pai-mood", mood.into()),
+        ("pai-air", air.into()),
         ("pai-records", "records 1".into()),
     ]
 }
 
-fn publish_all(lamp: &mut Lamp, level: u64, mood: &str) {
-    publish_with_eyes(lamp, level, "eyes 1", mood);
+fn publish_all(lamp: &mut Lamp, level: u64, air: &str) {
+    publish_with_eyes(lamp, level, "eyes 1", air);
 }
 
-fn publish_with_eyes(lamp: &mut Lamp, level: u64, eyes: &str, mood: &str) {
-    let binaries = binaries(eyes, mood);
+fn publish_with_eyes(lamp: &mut Lamp, level: u64, eyes: &str, air: &str) {
+    let binaries = binaries(eyes, air);
     let binaries: Vec<(&str, &str)> = binaries
         .iter()
         .map(|(name, text)| (*name, text.as_str()))
@@ -180,7 +180,7 @@ fn link(lamp: &Lamp, path: &str) -> Option<String> {
 fn a_new_part_its_timer_and_a_helper_of_a_part_the_lamp_has_are_added_and_enabled_and_the_part_started()
  {
     let mut lamp = product_lamp();
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     for (name, text) in all().into_iter().take(5) {
         assert_eq!(
@@ -190,19 +190,19 @@ fn a_new_part_its_timer_and_a_helper_of_a_part_the_lamp_has_are_added_and_enable
         );
     }
     // New parts: installed afresh, each through its link.
-    assert_eq!(link(&lamp, "/opt/pai/mood/current"), Some(sha("mood 1")));
+    assert_eq!(link(&lamp, "/opt/pai/air/current"), Some(sha("air 1")));
     assert_eq!(
         link(&lamp, "/opt/pai/records/current"),
         Some(sha("records 1"))
     );
     assert_eq!(
-        lamp.read(&format!("/opt/pai/mood/{}/pai-mood", sha("mood 1"))),
-        "mood 1"
+        lamp.read(&format!("/opt/pai/air/{}/pai-air", sha("air 1"))),
+        "air 1"
     );
     // Enabled as install enables them; the template and the timed service
     // never.
     for (wants, unit) in [
-        ("pai.target.wants", MOOD),
+        ("pai.target.wants", AIR),
         ("timers.target.wants", RECORDS_TIMER),
         ("sockets.target.wants", SOCKET),
     ] {
@@ -216,14 +216,11 @@ fn a_new_part_its_timer_and_a_helper_of_a_part_the_lamp_has_are_added_and_enable
     // The new part of pai.target is started once the watch passed, not
     // left for the next start; the timer, the socket, the timed service and
     // the template are, as install leaves them.
-    assert_eq!(
-        lamp.calls(),
-        ["reload", &format!("start --no-block {MOOD}")]
-    );
+    assert_eq!(lamp.calls(), ["reload", &format!("start --no-block {AIR}")]);
     assert!(
         lamp.said
             .iter()
-            .any(|line| line == &format!("started {MOOD}, added by build 2")),
+            .any(|line| line == &format!("started {AIR}, added by build 2")),
         "{:?}",
         lamp.said
     );
@@ -240,7 +237,7 @@ fn an_added_part_already_running_disabled_or_on_a_lamp_not_running_is_not_starte
     // Running already (started by something else before the watch ended).
     let mut lamp = product_lamp();
     lamp.systemd.units.insert(
-        MOOD.into(),
+        AIR.into(),
         Running {
             active: "active".into(),
             sub: "running".into(),
@@ -248,15 +245,15 @@ fn an_added_part_already_running_disabled_or_on_a_lamp_not_running_is_not_starte
             ..Running::default()
         },
     );
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     // Restarted and watched as any running part; never started again.
-    assert_eq!(lamp.calls(), ["reload", &format!("restart {MOOD}")]);
+    assert_eq!(lamp.calls(), ["reload", &format!("restart {AIR}")]);
 
     // pai.target not running: the part starts with it.
     let mut lamp = product_lamp();
     lamp.systemd.units.remove("pai.target");
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.calls(), ["reload"]);
     assert!(
@@ -269,17 +266,17 @@ fn an_added_part_already_running_disabled_or_on_a_lamp_not_running_is_not_starte
 
     // Its [Install] names no pai.target: never enabled into the lamp.
     let mut lamp = product_lamp();
-    let binaries = binaries("eyes 1", "mood 1");
+    let binaries = binaries("eyes 1", "air 1");
     let binaries: Vec<(&str, &str)> = binaries
         .iter()
         .map(|(name, text)| (*name, text.as_str()))
         .collect();
-    let unwanted = mood().replace("WantedBy=pai.target", "WantedBy=sysinit.target");
+    let unwanted = air().replace("WantedBy=pai.target", "WantedBy=sysinit.target");
     publish(
         &mut lamp,
         manifest::ADDS_UPDATER,
         &binaries,
-        &[(MOOD, unwanted)],
+        &[(AIR, unwanted)],
     );
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.calls(), ["reload"]);
@@ -289,17 +286,14 @@ fn an_added_part_already_running_disabled_or_on_a_lamp_not_running_is_not_starte
 #[test]
 fn an_added_part_whose_start_fails_is_said_and_the_round_stays_switched() {
     let mut lamp = product_lamp();
-    lamp.systemd.start_refused = Some("Unit pai-mood.service is masked".into());
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
+    lamp.systemd.start_refused = Some("Unit pai-air.service is masked".into());
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(
-        lamp.calls(),
-        ["reload", &format!("start --no-block {MOOD}")]
-    );
+    assert_eq!(lamp.calls(), ["reload", &format!("start --no-block {AIR}")]);
     assert!(
         lamp.said.iter().any(|line| line
             == &format!(
-                "{MOOD} could not be started (Unit pai-mood.service is masked); it starts at the next boot"
+                "{AIR} could not be started (Unit pai-air.service is masked); it starts at the next boot"
             )),
         "{:?}",
         lamp.said
@@ -312,21 +306,18 @@ fn an_added_unit_that_ends_at_once_holds_nothing_back_since_it_is_started_after_
     // The waking face, the Wi-Fi restore and recovery end at once when they
     // have nothing to do; one started and watched would read as stopped.
     let mut lamp = product_lamp();
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1 which crashes");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1 which crashes");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert!(lamp.exists(&format!("/etc/systemd/system/{MOOD}")));
+    assert!(lamp.exists(&format!("/etc/systemd/system/{AIR}")));
     assert!(
         link(
             &lamp,
-            &format!("/etc/systemd/system/pai.target.wants/{MOOD}")
+            &format!("/etc/systemd/system/pai.target.wants/{AIR}")
         )
         .is_some()
     );
     // Started only once the watch passed and the build was kept.
-    assert_eq!(
-        lamp.calls(),
-        ["reload", &format!("start --no-block {MOOD}")]
-    );
+    assert_eq!(lamp.calls(), ["reload", &format!("start --no-block {AIR}")]);
     assert_eq!(lamp.state()["installed"]["sequence"], 2);
 }
 
@@ -339,7 +330,7 @@ fn a_build_put_back_takes_away_every_unit_link_and_part_it_added() {
         &mut lamp,
         manifest::ADDS_UPDATER,
         "eyes 2 which crashes",
-        "mood 1",
+        "air 1",
     );
     assert!(
         matches!(
@@ -354,7 +345,7 @@ fn a_build_put_back_takes_away_every_unit_link_and_part_it_added() {
         lamp.said
     );
     assert_eq!(lamp.lamp_files(), before);
-    for unit in [SOCKET, MOOD, RECORDS_TIMER] {
+    for unit in [SOCKET, AIR, RECORDS_TIMER] {
         assert!(lamp.calls().contains(&format!("stop {unit}")), "{unit}");
     }
 }
@@ -373,7 +364,7 @@ fn an_enabling_link_already_there_is_left_as_it_is_both_ways() {
         &mut lamp,
         manifest::ADDS_UPDATER,
         "eyes 2 which crashes",
-        "mood 1",
+        "air 1",
     );
     assert!(
         matches!(lamp.round(), Outcome::RolledBack { sequence: 2, .. }),
@@ -394,12 +385,12 @@ fn an_enabling_link_already_there_is_left_as_it_is_both_ways() {
 fn a_switch_cut_short_is_put_back_and_takes_away_what_it_added() {
     let mut lamp = product_lamp();
     let before = lamp.lamp_files();
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1");
     lamp.systemd.cut_at_reload = true;
     let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lamp.round()));
     assert!(cut.is_err());
     assert!(
-        lamp.exists(&format!("/etc/systemd/system/{MOOD}")),
+        lamp.exists(&format!("/etc/systemd/system/{AIR}")),
         "written before the cut"
     );
     assert!(lamp.exists("/var/lib/lampos-update/journal.json"));
@@ -415,16 +406,15 @@ fn a_switch_cut_short_is_put_back_and_takes_away_what_it_added() {
 fn a_unit_that_runs_as_a_user_the_lamp_lacks_is_not_added_and_that_is_said() {
     let mut lamp = product_lamp();
     fs::write(lamp.root.join("etc/passwd"), "root:x:0:0::/root:/bin/sh\n").unwrap();
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert!(!lamp.exists(&format!("/etc/systemd/system/{MOOD}")));
-    assert!(!lamp.exists("/opt/pai/mood"));
+    assert!(!lamp.exists(&format!("/etc/systemd/system/{AIR}")));
+    assert!(!lamp.exists("/opt/pai/air"));
     assert!(lamp.exists(&format!("/etc/systemd/system/{RECORDS_TIMER}")));
     assert!(
         lamp.said
             .iter()
-            .any(|line| line.contains("pai-mood.service is not added")
-                && line.contains("user pai")),
+            .any(|line| line.contains("pai-air.service is not added") && line.contains("user pai")),
         "{:?}",
         lamp.said
     );
@@ -434,24 +424,24 @@ fn a_unit_that_runs_as_a_user_the_lamp_lacks_is_not_added_and_that_is_said() {
 fn a_lamp_of_its_own_units_an_older_build_or_a_unit_install_leaves_out_gets_nothing_added() {
     // lamp-4ace: its voice, body and controls are its own pinned units.
     let mut lamp = with_product_eyes();
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1");
     lamp.round();
-    assert!(!lamp.exists(&format!("/etc/systemd/system/{MOOD}")));
+    assert!(!lamp.exists(&format!("/etc/systemd/system/{AIR}")));
     // A build below the level that adds predates the signed rename rollout.
     let mut lamp = Lamp::new().with_linked_eyes("eyes 1");
     manage_updater(&mut lamp);
-    let old_mood = "[Service]\nExecStart=/opt/lampOS/mood/current/lamp-mood\n[Install]\nWantedBy=lampos.target\n";
+    let old_air = "[Service]\nExecStart=/opt/lampOS/air/current/lamp-air\n[Install]\nWantedBy=lampos.target\n";
     publish(
         &mut lamp,
         manifest::COMPANIONS_UPDATER,
-        &[("lamp-eyes", "eyes 1"), ("lamp-mood", "mood 1")],
+        &[("lamp-eyes", "eyes 1"), ("lamp-air", "air 1")],
         &[
             ("lamp-eyes.service", eyes_unit()),
-            ("lamp-mood.service", old_mood.into()),
+            ("lamp-air.service", old_air.into()),
         ],
     );
     assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
-    assert!(!lamp.exists("/etc/systemd/system/lamp-mood.service"));
+    assert!(!lamp.exists("/etc/systemd/system/lamp-air.service"));
     // The keeper's restart helper, left out of install until its lamp check.
     let mut lamp = product_lamp();
     let keeper = "[Socket]\nListenStream=/run/pai-keeper-restart/restart.sock\nAccept=yes\n[Install]\nWantedBy=pai.target\n";
@@ -484,7 +474,7 @@ fn newer() -> String {
 fn publish_newer(lamp: &mut Lamp, unit: (&str, String)) {
     let mut units = all();
     units.push(unit);
-    let binaries = binaries("eyes 1", "mood 1");
+    let binaries = binaries("eyes 1", "air 1");
     let mut binaries: Vec<(&str, &str)> = binaries
         .iter()
         .map(|(name, text)| (*name, text.as_str()))
@@ -539,7 +529,7 @@ fn a_build_put_back_takes_away_a_product_unit_the_updater_did_not_list() {
     units.push((NEWER, newer()));
     let binaries = [
         ("pai-eyes", "eyes 2 which crashes"),
-        ("pai-mood", "mood 1"),
+        ("pai-air", "air 1"),
         ("pai-records", "records 1"),
         ("pai-newer", "newer 1"),
     ];
@@ -628,19 +618,19 @@ fn a_product_unit_the_updater_does_not_list_keeps_the_rules_of_the_listed_ones()
     assert!(!lamp.exists(&format!("/etc/systemd/system/{NEWER}")));
 }
 
-/// A lamp already given pai-mood at build `text`, enabled into
+/// A lamp already given pai-air at build `text`, enabled into
 /// `pai.target`, whose last run is in `running`.
-fn with_mood(mut lamp: Lamp, text: &str, running: Running) -> Lamp {
+fn with_air(mut lamp: Lamp, text: &str, running: Running) -> Lamp {
     let build = sha(text);
-    let folder = lamp.root.join(format!("opt/pai/mood/{build}"));
+    let folder = lamp.root.join(format!("opt/pai/air/{build}"));
     fs::create_dir_all(&folder).unwrap();
-    fs::write(folder.join("pai-mood"), text).unwrap();
-    std::os::unix::fs::symlink(&build, lamp.root.join("opt/pai/mood/current")).unwrap();
-    fs::write(lamp.root.join("etc/systemd/system").join(MOOD), mood()).unwrap();
+    fs::write(folder.join("pai-air"), text).unwrap();
+    std::os::unix::fs::symlink(&build, lamp.root.join("opt/pai/air/current")).unwrap();
+    fs::write(lamp.root.join("etc/systemd/system").join(AIR), air()).unwrap();
     let wants = lamp.root.join("etc/systemd/system/pai.target.wants");
     fs::create_dir_all(&wants).unwrap();
-    std::os::unix::fs::symlink(format!("/etc/systemd/system/{MOOD}"), wants.join(MOOD)).unwrap();
-    lamp.systemd.units.insert(MOOD.into(), running);
+    std::os::unix::fs::symlink(format!("/etc/systemd/system/{AIR}"), wants.join(AIR)).unwrap();
+    lamp.systemd.units.insert(AIR.into(), running);
     lamp
 }
 
@@ -669,19 +659,16 @@ fn ended(result: &str) -> Running {
 /// started once the watch passed, as an added part is.
 #[test]
 fn a_changed_part_that_ended_cleanly_under_the_old_build_is_started_after_the_switch() {
-    let mut lamp = with_mood(product_lamp(), "mood 1", ended("success"));
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 2");
+    let mut lamp = with_air(product_lamp(), "air 1", ended("success"));
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 2");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(link(&lamp, "/opt/pai/mood/current"), Some(sha("mood 2")));
+    assert_eq!(link(&lamp, "/opt/pai/air/current"), Some(sha("air 2")));
     // Not restarted inside the watch (it was not running), started after.
-    assert_eq!(
-        lamp.calls(),
-        ["reload", &format!("start --no-block {MOOD}")]
-    );
+    assert_eq!(lamp.calls(), ["reload", &format!("start --no-block {AIR}")]);
     assert!(
         lamp.said
             .iter()
-            .any(|line| line == &format!("started {MOOD}, ended before build 2, which changed it")),
+            .any(|line| line == &format!("started {AIR}, ended before build 2, which changed it")),
         "{:?}",
         lamp.said
     );
@@ -693,32 +680,32 @@ fn a_changed_part_that_ended_cleanly_under_the_old_build_is_started_after_the_sw
 #[test]
 fn a_changed_part_failed_unchanged_or_on_a_lamp_not_running_is_not_started() {
     // Failed under the old build: left for the person, as now.
-    let mut lamp = with_mood(product_lamp(), "mood 1", ended("exit-code"));
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 2");
+    let mut lamp = with_air(product_lamp(), "air 1", ended("exit-code"));
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 2");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert!(
-        !lamp.calls().iter().any(|call| call.contains(MOOD)),
+        !lamp.calls().iter().any(|call| call.contains(AIR)),
         "{:?}",
         lamp.calls()
     );
 
     // Not changed by the build (the same binary and unit): not started.
-    let mut lamp = with_mood(product_lamp(), "mood 1", ended("success"));
-    publish_with_eyes(&mut lamp, manifest::ADDS_UPDATER, "eyes 2", "mood 1");
+    let mut lamp = with_air(product_lamp(), "air 1", ended("success"));
+    publish_with_eyes(&mut lamp, manifest::ADDS_UPDATER, "eyes 2", "air 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert!(
-        !lamp.calls().iter().any(|call| call.contains(MOOD)),
+        !lamp.calls().iter().any(|call| call.contains(AIR)),
         "{:?}",
         lamp.calls()
     );
 
     // pai.target not running: the part starts with it.
-    let mut lamp = with_mood(product_lamp(), "mood 1", ended("success"));
+    let mut lamp = with_air(product_lamp(), "air 1", ended("success"));
     lamp.systemd.units.remove("pai.target");
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 2");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 2");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert!(
-        !lamp.calls().iter().any(|call| call.contains(MOOD)),
+        !lamp.calls().iter().any(|call| call.contains(AIR)),
         "{:?}",
         lamp.calls()
     );
@@ -741,7 +728,7 @@ fn a_changed_part_failed_unchanged_or_on_a_lamp_not_running_is_not_started() {
 fn every_link_names_the_build_before_the_reload_that_makes_an_added_unit_known() {
     // Mood is new to the lamp; the eyes' link moves to "eyes 2".
     let mut lamp = product_lamp();
-    publish_with_eyes(&mut lamp, manifest::ADDS_UPDATER, "eyes 2", "mood 1");
+    publish_with_eyes(&mut lamp, manifest::ADDS_UPDATER, "eyes 2", "air 1");
     let root = lamp.root.clone();
     let seen = Rc::new(RefCell::new(Vec::new()));
     let at_reload = Rc::clone(&seen);
@@ -754,8 +741,8 @@ fn every_link_names_the_build_before_the_reload_that_makes_an_added_unit_known()
             };
             at_reload.borrow_mut().push((
                 named("opt/pai/eyes/current"),
-                named("opt/pai/mood/current"),
-                root.join(format!("etc/systemd/system/{MOOD}")).exists(),
+                named("opt/pai/air/current"),
+                root.join(format!("etc/systemd/system/{AIR}")).exists(),
             ));
         }
         false
@@ -767,7 +754,7 @@ fn every_link_names_the_build_before_the_reload_that_makes_an_added_unit_known()
     // The reload that first reads the added unit.
     assert!(first.2, "{seen:?}");
     assert_eq!(first.0, Some(sha("eyes 2")), "the moved link: {seen:?}");
-    assert_eq!(first.1, Some(sha("mood 1")), "the added link: {seen:?}");
+    assert_eq!(first.1, Some(sha("air 1")), "the added link: {seen:?}");
 }
 
 const CONTROL: &str = "pai-control.service";
@@ -818,7 +805,7 @@ fn control_starts(lamp: &Lamp) -> usize {
 #[test]
 fn lamp_control_ended_cleanly_is_started_by_a_switch_or_an_up_to_date_round() {
     let mut lamp = with_control(product_lamp(), "", ended("success"));
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(control_starts(&lamp), 1, "{:?}", lamp.calls());
     assert!(
@@ -848,13 +835,13 @@ fn lamp_control_failed_or_skipped_is_not_started() {
         ..ended("success")
     };
     let mut lamp = with_control(product_lamp(), "", skipped);
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.round(), Outcome::UpToDate(2));
     assert_eq!(control_starts(&lamp), 0, "{:?}", lamp.calls());
 
     let mut lamp = with_control(product_lamp(), "", ended("exit-code"));
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.round(), Outcome::UpToDate(2));
     assert_eq!(control_starts(&lamp), 0, "{:?}", lamp.calls());
@@ -873,7 +860,7 @@ fn a_unit_of_lamp_updates_own_added_by_a_build_starts_through_its_current_link_a
             .to_string();
     let mut units = all();
     units.push(("pai-region.service", region.clone()));
-    let binaries = binaries("eyes 1", "mood 1");
+    let binaries = binaries("eyes 1", "air 1");
     let mut binaries: Vec<(&str, &str)> = binaries
         .iter()
         .map(|(name, text)| (*name, text.as_str()))
@@ -907,7 +894,7 @@ fn a_build_put_back_takes_away_a_unit_of_lamp_updates_own_and_leaves_its_folder(
             .to_string();
     let mut units = all();
     units.push(("pai-region.service", region));
-    let binaries = binaries("eyes 2 which crashes", "mood 1");
+    let binaries = binaries("eyes 2 which crashes", "air 1");
     let mut binaries: Vec<(&str, &str)> = binaries
         .iter()
         .map(|(name, text)| (*name, text.as_str()))
@@ -958,9 +945,9 @@ fn a_listed_unit_without_its_exit_note_gets_installs_and_one_the_lamp_has_is_kep
         own,
     )
     .unwrap();
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    for unit in ["pai-tasks.service", MOOD, "lamp-update.service"] {
+    for unit in ["pai-tasks.service", AIR, "lamp-update.service"] {
         let path = format!("/etc/systemd/system/{unit}.d/exit-note.conf");
         assert_eq!(lamp.read(&path), EXIT_NOTE, "{unit}");
         assert!(
@@ -997,7 +984,7 @@ fn an_exit_note_that_cannot_be_written_is_said_and_the_round_still_switches() {
         "not a folder\n",
     )
     .unwrap();
-    publish_all(&mut lamp, manifest::ADDS_UPDATER, "mood 1");
+    publish_all(&mut lamp, manifest::ADDS_UPDATER, "air 1");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     let note = "/etc/systemd/system/pai-tasks.service.d/exit-note.conf";
     assert!(
@@ -1020,7 +1007,7 @@ fn an_exit_note_that_cannot_be_written_is_said_and_the_round_still_switches() {
         lamp.read("/etc/systemd/system/pai-tasks.service.d"),
         "not a folder\n"
     );
-    for unit in [MOOD, "lamp-update.service"] {
+    for unit in [AIR, "lamp-update.service"] {
         let path = format!("/etc/systemd/system/{unit}.d/exit-note.conf");
         assert_eq!(lamp.read(&path), EXIT_NOTE, "{unit}");
     }
@@ -1337,7 +1324,7 @@ fn developer_kit_recovery_failing_round_after_round_never_strands_eyes_tasks_or_
 /// A changed signed product, for exercising the walk checks around the fetch.
 pub(super) fn walk_candidate() -> Lamp {
     let mut lamp = product_lamp();
-    publish_with_eyes(&mut lamp, manifest::ADDS_UPDATER, "eyes 2", "mood 1");
+    publish_with_eyes(&mut lamp, manifest::ADDS_UPDATER, "eyes 2", "air 1");
     lamp
 }
 

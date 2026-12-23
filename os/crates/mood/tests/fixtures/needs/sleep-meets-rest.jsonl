@@ -1,6 +1,0 @@
-{"scene":"Rest builds through the day and a night's sleep meets it; company and curiosity do not build asleep.","start":{"company":0.1,"rest":0.9,"curiosity":0.1}}
-{"at_s":0,"asleep":true}
-{"at_s":0,"world":{"here":{"someone":false,"since_us":1},"people":[],"privacy":"open"}}
-{"at_s":14400,"expect":{"rest_max":0.06,"company_max":0.1,"curiosity_max":0.1,"raised":null}}
-{"at_s":14400,"asleep":false}
-{"at_s":43200,"expect":{"rest_min":0.55,"rest_max":0.57,"curiosity_min":1.0}}
