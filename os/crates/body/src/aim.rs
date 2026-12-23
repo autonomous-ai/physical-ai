@@ -22,6 +22,12 @@
 //!   than 85% of [`crate::cog::CLIP_MM`] ([`crate::cog::WARN_SHARE`]), as
 //!   the body's own clips keep, so the stood-up pose and the counts' rounding
 //!   never take a whole-arm look to the 22 mm at which the body refuses it.
+//! - **The lamp meeting itself or the desk**: every posture the search takes
+//!   is one the CAD sweep calls clear ([`crate::collide::judge`]), at the
+//!   base's own turn and in whole counts (Reviewer 4 and Brain Loop on #12717:
+//!   32 of the old aim's 396 looks had the head in the base or the desk,
+//!   every close look among them). A look whose clear postures all point
+//!   farther off is reached as near as they come.
 //! - **The shape**: of the postures that point the camera within 2° of the
 //!   best, the one nearest V1's aim presets or the stand pose, with the base
 //!   turned toward where it looks and the head square to it. A close look
@@ -110,6 +116,8 @@ const OUT_OF_REACH_DEG: f64 = 3.0;
 /// Kept this far inside the tipping limits, so the counts once rounded
 /// stay inside them.
 const TIP_SPARE_MM: f64 = 0.25;
+/// A close look's cameras this near in height count as as low.
+const CLOSE_EVEN_MM: f64 = 5.0;
 /// Straighter up or down than this, the look has no heading of its own:
 /// the base stays square.
 const STRAIGHT: f64 = 0.985;
@@ -246,12 +254,45 @@ fn f32s(counts: [f64; JOINT_COUNT]) -> [f32; JOINT_COUNT] {
     counts.map(|count| count as f32)
 }
 
-/// Inside the stops and the tipping limits, with [`TIP_SPARE_MM`] to spare.
+/// Inside the stops and the tipping limits, with [`TIP_SPARE_MM`] to spare,
+/// and clear of the lamp and the desk as the sweep judges it ([`clear`]).
 fn allowed(counts: [f64; JOINT_COUNT], spans: Spans) -> bool {
-    let counts = f32s(counts);
-    within_stops(counts, spans)
-        && cog::lean_back_mm(counts) <= cog::LOOK_MM - TIP_SPARE_MM
-        && cog::off_axis_mm(counts) <= cog::CLIP_MM * cog::WARN_SHARE - TIP_SPARE_MM
+    let at = f32s(counts);
+    within_stops(at, spans)
+        && cog::lean_back_mm(at) <= cog::LOOK_MM - TIP_SPARE_MM
+        && cog::off_axis_mm(at) <= cog::CLIP_MM * cog::WARN_SHARE - TIP_SPARE_MM
+        && clear(counts)
+}
+
+/// The sweep calls the pose clear ([`crate::collide::judge`]): no corner of
+/// its cell has the head in the lamp or the desk, and it lies inside what was
+/// swept. Judged at the base's own turn, since a few of the sweep's
+/// collisions happen at some turns and not others.
+fn clear(counts: [f64; JOINT_COUNT]) -> bool {
+    crate::collide::judge(f32s(counts)) == crate::collide::Sweep::Clear
+}
+
+/// `counts` rounded to whole counts: the nearest, or, if that one isn't
+/// [`clear`], the first of the poses a count either side on each joint that
+/// is. A clear pose near a cell's edge, or a stop a fraction of a degree past
+/// the sweep (the head's roll at ±69.04°), may round across it.
+fn whole(counts: [f64; JOINT_COUNT]) -> [f64; JOINT_COUNT] {
+    let nearest = counts.map(f64::round);
+    if clear(nearest) || !clear(counts) {
+        return nearest;
+    }
+    (0..1_usize << JOINT_COUNT)
+        .map(|sides| {
+            std::array::from_fn(|joint| {
+                if sides >> joint & 1 == 1 {
+                    counts[joint].ceil()
+                } else {
+                    counts[joint].floor()
+                }
+            })
+        })
+        .find(|pose| clear(*pose))
+        .unwrap_or(nearest)
 }
 
 fn pointing(counts: [f64; JOINT_COUNT]) -> Vec3 {
@@ -336,7 +377,13 @@ fn nearest_shape(counts: [f64; JOINT_COUNT]) -> [f64; JOINT_COUNT] {
 /// from square: a millimetre lower is worth 10 counts of turn.
 fn unlikeness(counts: [f64; JOINT_COUNT], target: Vec3, close: bool, base: [f64; 2]) -> f64 {
     if close {
-        return camera(f32s(counts)).1[2] * 10_000.0 + (counts[0] - square_yaw(target, base)).abs();
+        // The lowest camera, by 5 mm steps: of cameras about as low, the base
+        // nearest square, so a few millimetres don't turn the base a quarter
+        // round (as near as the sweep lets a page be read, the lowest clear
+        // postures lie within 4 mm of each other at any turn).
+        let height_mm = camera(f32s(counts)).1[2] * 1000.0;
+        return (height_mm / CLOSE_EVEN_MM).round() * 10_000.0
+            + (counts[0] - square_yaw(target, base)).abs();
     }
     let shape = nearest_shape(counts);
     (1..JOINT_COUNT)
@@ -370,6 +417,21 @@ fn inverse(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
     ])
 }
 
+/// How hard each step of [`refine`] moves the joints a look doesn't need:
+/// the base toward square, and the arm and the head toward V1's shapes.
+#[derive(Clone, Copy)]
+struct Pull {
+    base: f64,
+    shape: f64,
+}
+
+impl Pull {
+    const NONE: Pull = Pull {
+        base: 0.0,
+        shape: 0.0,
+    };
+}
+
 /// Steps from `start` toward pointing at `target` with every joint, damped
 /// least squares, inside the stops and the tipping limits. With `pull`, the
 /// joints the look leaves free move toward the shape meanwhile (each step
@@ -378,7 +440,7 @@ fn refine(
     start: [f64; JOINT_COUNT],
     target: Vec3,
     steps: usize,
-    pull: f64,
+    pull: Pull,
     spans: Spans,
 ) -> [f64; JOINT_COUNT] {
     const DAMPING: f64 = 1e-7;
@@ -412,38 +474,55 @@ fn refine(
             std::array::from_fn(|b| (0..3).map(|a| jacobian[a][joint] * weights[a][b]).sum())
         });
         let shape = nearest_shape(counts);
-        let toward: [f64; JOINT_COUNT] = std::array::from_fn(|joint| {
-            let goal = if joint == 0 {
-                square_yaw(target, spans[0])
-            } else {
-                shape[joint]
-            };
-            pull * (goal - counts[joint])
-        });
-        let toward_moves: Vec3 =
-            std::array::from_fn(|i| (0..JOINT_COUNT).map(|j| jacobian[i][j] * toward[j]).sum());
-        let step: [f64; JOINT_COUNT] = std::array::from_fn(|joint| {
-            (0..3)
-                .map(|i| pseudo[joint][i] * (error[i] - toward_moves[i]))
-                .sum::<f64>()
-                + toward[joint]
-        });
+        // The step that reaches the look while the joints it doesn't need
+        // move toward the shape (`arm` true) or only the base toward square.
+        let step = |arm: bool| -> [f64; JOINT_COUNT] {
+            let toward: [f64; JOINT_COUNT] = std::array::from_fn(|joint| {
+                if joint == 0 {
+                    pull.base * (square_yaw(target, spans[0]) - counts[joint])
+                } else if arm {
+                    pull.shape * (shape[joint] - counts[joint])
+                } else {
+                    0.0
+                }
+            });
+            let toward_moves: Vec3 =
+                std::array::from_fn(|i| (0..JOINT_COUNT).map(|j| jacobian[i][j] * toward[j]).sum());
+            std::array::from_fn(|joint| {
+                (0..3)
+                    .map(|i| pseudo[joint][i] * (error[i] - toward_moves[i]))
+                    .sum::<f64>()
+                    + toward[joint]
+            })
+        };
         let before = apart(pointed, target);
-        let slack = if pull > 0.0 { 0.05 } else { -1e-9 };
-        let mut share = 1.0;
-        let mut moved = false;
-        for _ in 0..8 {
-            let next = to_stops(std::array::from_fn(|j| counts[j] + share * step[j]), spans);
-            if allowed(next, spans) && apart(pointing(next), target) <= before + slack {
-                counts = next;
-                moved = true;
-                break;
+        let slack = if pull.base > 0.0 || pull.shape > 0.0 {
+            0.05
+        } else {
+            -1e-9
+        };
+        // A shape that lies where the lamp meets itself refuses every share
+        // of the step; the base's turn toward square is still tried.
+        let tries = if pull.shape > 0.0 {
+            vec![step(true), step(false)]
+        } else {
+            vec![step(false)]
+        };
+        let next = tries.iter().find_map(|step| {
+            let mut share = 1.0;
+            for _ in 0..8 {
+                let next = to_stops(std::array::from_fn(|j| counts[j] + share * step[j]), spans);
+                if allowed(next, spans) && apart(pointing(next), target) <= before + slack {
+                    return Some(next);
+                }
+                share /= 2.0;
             }
-            share /= 2.0;
-        }
-        if !moved {
+            None
+        });
+        let Some(next) = next else {
             break;
-        }
+        };
+        counts = next;
     }
     counts
 }
@@ -501,6 +580,11 @@ pub fn aim_inside(look: Look, spans: [[u16; 2]; JOINT_COUNT]) -> Aim {
             (apart(pointed, target), counts)
         })
         .collect();
+    // The grid was judged with the base at its middle: turned, a start may
+    // meet the lamp, so it's left out while any start is clear.
+    if candidates.iter().any(|(_, counts)| clear(*counts)) {
+        candidates.retain(|(_, counts)| clear(*counts));
+    }
     let best = candidates
         .iter()
         .map(|(off, _)| *off)
@@ -515,9 +599,14 @@ pub fn aim_inside(look: Look, spans: [[u16; 2]; JOINT_COUNT]) -> Aim {
         .iter()
         .take(3)
         .map(|(_, start)| {
-            let pull = if look.close { 0.0 } else { 0.2 };
+            // A close look takes the lowest camera, not V1's shapes; its base
+            // still turns toward square.
+            let pull = Pull {
+                base: 0.2,
+                shape: if look.close { 0.0 } else { 0.2 },
+            };
             let shaped = refine(*start, target, 30, pull, spans);
-            let counts = refine(shaped, target, 30, 0.0, spans).map(f64::round);
+            let counts = whole(refine(shaped, target, 30, Pull::NONE, spans));
             (
                 apart(pointing(counts), target),
                 unlikeness(counts, target, look.close, base),
@@ -525,6 +614,9 @@ pub fn aim_inside(look: Look, spans: [[u16; 2]; JOINT_COUNT]) -> Aim {
             )
         })
         .collect();
+    if picks.iter().any(|(_, _, counts)| clear(*counts)) {
+        picks.retain(|(_, _, counts)| clear(*counts));
+    }
     let nearest = picks
         .iter()
         .map(|(off, _, _)| *off)

@@ -111,9 +111,11 @@ fn brain_loops_cases_are_reached_inside_v1s_stops_and_lean() {
     }
 }
 
-/// A page on the desk is read from close: straight down from about 16 cm
-/// over the desk (Brain Loop's case), with the base kept near square, not
-/// from the 23 cm a plain look down takes.
+/// A page on the desk is read from as close as the sweep lets the head come:
+/// straight down from about 23 cm over the desk, with the base kept near
+/// square, and no higher than a plain look down. Brain Loop's 16 cm (their
+/// first case) has the head in the lamp or the desk: the CAD check on #12717
+/// finds every close look of the old aim among its 32 collisions.
 #[test]
 fn a_page_on_the_desk_is_read_from_close() {
     let far = aim(looking(0.0, -88.0));
@@ -122,11 +124,12 @@ fn a_page_on_the_desk_is_read_from_close() {
         ..looking(0.0, -88.0)
     });
     assert!(close.off_deg <= 1.0, "{close:?}");
-    assert!(close.camera_mm[2] <= 200.0, "{close:?}");
+    assert!(close.camera_mm[2] <= 240.0, "{close:?}");
     assert!(
-        close.camera_mm[2] + 50.0 <= far.camera_mm[2],
+        close.camera_mm[2] <= far.camera_mm[2] + 1.0,
         "{close:?} {far:?}"
     );
+    assert!(clear(close.counts.map(f64::from)), "{close:?}");
     assert!(
         (f64::from(close.counts[0]) - MIDDLE).abs() <= 300.0,
         "{close:?}"
@@ -134,13 +137,16 @@ fn a_page_on_the_desk_is_read_from_close() {
     fit_for_the_lamp(&close, "close");
 }
 
-/// Behind at 28° up is reached within 2.5°: the base stops at V1's
+/// Behind at 28° up is reached within 9.5°: the base stops at V1's
 /// calibrated span (107°), short of the ±105% Brain Loop's case turned it
-/// to, and the head's roll and pitch give the rest.
+/// to, and the head's roll and pitch give what the sweep calls clear. The
+/// 2.5° the arm came within before has the head in the lamp (#12717: the
+/// looks 150° to 180° round were among the 32).
 #[test]
 fn behind_is_reached_within_the_bases_stop() {
     let aim = aim(looking(180.0, 28.0));
-    assert!(aim.off_deg <= 2.5, "{aim:?}");
+    assert!(aim.off_deg <= 9.5, "{aim:?}");
+    assert!(clear(aim.counts.map(f64::from)), "{aim:?}");
     fit_for_the_lamp(&aim, "behind");
 }
 
@@ -187,20 +193,30 @@ fn the_grid_is_inside_the_stops_and_the_lean() {
 #[test]
 fn held_to_the_bodys_reach_the_base_stays_in_it_and_the_arm_does_the_rest() {
     let base = [2_048 - 480, 2_048 + 480];
+    // A span the look doesn't need leaves the aim where it was, within a
+    // degree or so of the base's turn where the base's pull toward square
+    // stops short (the search starts from the grid turned into each span).
     for (across, up) in [(0.0, 0.0), (0.0, -88.0), (30.0, 0.0), (0.0, 60.0)] {
         let held = aim_within(looking(across, up), base);
-        assert_eq!(
-            held.counts,
-            aim(looking(across, up)).counts,
-            "{across} {up}"
-        );
+        let free = aim(looking(across, up));
+        for joint in 0..JOINT_COUNT {
+            let most = if joint == 0 { 16 } else { 4 };
+            assert!(
+                held.counts[joint].abs_diff(free.counts[joint]) <= most,
+                "{across} {up}: {held:?} {free:?}"
+            );
+        }
+        assert!(held.off_deg <= 0.5, "{across} {up}: {held:?}");
     }
     for (across, up, most) in [
         (60.0, 0.0, 0.5),
         (90.0, 0.0, 1.0),
         (45.0, -45.0, 0.5),
         (0.0, 88.0, 0.5),
-        (150.0, 0.0, 0.5),
+        // Held to 42° of the base's turn, the arm and the head would reach
+        // back over the lamp, where the sweep has the head in the base: the
+        // nearest clear posture looks 33° high.
+        (150.0, 0.0, 35.0),
     ] {
         let held = aim_within(looking(across, up), base);
         assert!(held.off_deg <= most, "{across} {up}: {held:?}");
@@ -337,6 +353,66 @@ fn no_frame_of_a_whole_arm_look_comes_near_the_bodys_tipping_limit() {
             assert!(
                 mm <= cog::CLIP_MM * cog::WARN_SHARE,
                 "{name} in {spans:?}: frame {at} is {mm:.1} mm off the axis"
+            );
+        }
+    }
+}
+
+/// Every way to look ends in a pose the sweep calls clear: 10° steps all the
+/// way round, from 80° down to 20° up, and a close look every 30° round
+/// (Reviewer 4 and Brain Loop on #12717 and #12656: of the study's 396 aims,
+/// 32 ended with the head in the base or the desk). The aim keeps to the
+/// sweep's clear set, so `aim_desk` is never a pose the lamp meets itself in.
+#[test]
+fn no_aim_ends_where_the_sweep_finds_the_lamp_meeting_itself_or_the_desk() {
+    let mut looks: Vec<Look> = Vec::new();
+    for across in (-18..=18).map(|k| f64::from(k) * 10.0) {
+        for up in (-8..=2).map(|k| f64::from(k) * 10.0) {
+            looks.push(looking(across, up));
+        }
+    }
+    for across in (-6..=6).map(|k| f64::from(k) * 30.0) {
+        looks.push(Look {
+            across_deg: across,
+            up_deg: -88.0,
+            close: true,
+        });
+    }
+    looks.extend(MOVES.iter().map(|(_, look)| *look));
+    let mut bad = Vec::new();
+    for look in &looks {
+        let aim = aim(*look);
+        let judged = crate::collide::judge(counts(&aim));
+        if judged != crate::collide::Sweep::Clear {
+            bad.push((look.across_deg, look.up_deg, look.close, judged, aim.counts));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} of {} aims not clear: {bad:?}",
+        bad.len(),
+        looks.len()
+    );
+}
+
+/// Every frame of the five whole-arm looks, played from the stand, is a pose
+/// the sweep calls clear, not only where each ends: the old `aim_desk` had 43
+/// of its 63 frames where the head may meet the lamp or the desk. A frame is
+/// an offset from the pose in the body's order (pitch, roll, yaw, shoulder,
+/// elbow), as `frames` writes it.
+#[test]
+fn no_frame_of_a_whole_arm_look_meets_the_lamp_or_the_desk() {
+    const SLOT: [usize; JOINT_COUNT] = [2, 3, 4, 1, 0];
+    for (name, look) in MOVES {
+        let drawn = frames(look, STAND_COUNTS, STOPS);
+        for (index, offsets) in drawn.frames.iter().enumerate() {
+            let at: [f32; JOINT_COUNT] = std::array::from_fn(|joint| {
+                f32::from(STAND_COUNTS[joint]) + f32::from(offsets[SLOT[joint]])
+            });
+            assert_eq!(
+                crate::collide::judge(at),
+                crate::collide::Sweep::Clear,
+                "{name} frame {index}: {at:?}"
             );
         }
     }
