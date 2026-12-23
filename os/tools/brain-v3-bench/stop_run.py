@@ -55,8 +55,9 @@ PAUSE_MS = 1500
 # pai-stop's LISTENS_ON_US: how long after its sound a line still counts as just after it.
 JUST_AFTER_MS = 5000
 BARS = (0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
-SAID = re.compile(r"^pai-stop: (heard a stop word|its own word|near a stop word): score=([0-9.]+)(?: .*)?$")
-KINDS = {"heard a stop word": "heard", "its own word": "own", "near a stop word": "near"}
+SAID = re.compile(r"^pai-stop: (heard a stop word|its own word|near a stop word|a stop word with no speech): score=([0-9.]+)(?: .*)?$")
+KINDS = {"heard a stop word": "heard", "its own word": "own", "near a stop word": "near",
+         "a stop word with no speech": "no_speech"}
 
 
 def lines():
@@ -174,7 +175,7 @@ def count(journal, played, recording=None):
     """The counts: for each part and word, how many were played and heard, and at each bar. With a
     recording, also how many of each were played, and heard, by what the lamp was doing as they began."""
     said, sounds = read_recording(recording) if recording is not None else (None, None)
-    used, parts, stories = set(), {}, {"asks": 0, "heard": 0, "own": 0, "near": 0}
+    used, parts, stories = set(), {}, {"asks": 0, **{k: 0 for k in KINDS.values()}}
     for line in played:
         if line["part"] == "own":
             # The ask says the words itself; the story after it is the lamp's alone.
@@ -187,7 +188,7 @@ def count(journal, played, recording=None):
             stories["asks"] += 1
             continue
         key = "%s %s%s" % (line["part"], line["word"], " far" if line["far"] else "")
-        part = parts.setdefault(key, {"played": 0, "heard": 0, "taken_as_own": 0,
+        part = parts.setdefault(key, {"played": 0, "heard": 0, "taken_as_own": 0, "no_speech": 0,
                                       "at_bar": {str(b): 0 for b in BARS}})
         part["played"] += 1
         hits = [n for n, (ms, _, _) in enumerate(journal)
@@ -200,12 +201,13 @@ def count(journal, played, recording=None):
             was["played"] += 1
             was["heard"] += "heard" in kinds
         part["taken_as_own"] += "own" in kinds and "heard" not in kinds
+        part["no_speech"] += "no_speech" in kinds and not kinds & {"heard", "own"}
         best = max((journal[n][2] for n in hits), default=0.0)
         for bar in BARS:
             part["at_bar"][str(bar)] += best >= bar
     rest = [row for n, row in enumerate(journal) if n not in used]
     out = {"parts": parts, "own_stories": stories,
-           "outside_any_line": {k: sum(kind == k for _, kind, _ in rest) for k in ("heard", "own", "near")}}
+           "outside_any_line": {k: sum(kind == k for _, kind, _ in rest) for k in KINDS.values()}}
     if recording is not None:
         out["stop_words_the_lamp_said"] = said
     return out

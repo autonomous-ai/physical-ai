@@ -59,7 +59,7 @@ class StopRun(unittest.TestCase):
         part = out["parts"]["over Stop."]
         self.assertEqual((part["played"], part["heard"], part["taken_as_own"]), (4, 1, 1))
         self.assertEqual((part["at_bar"]["0.7"], part["at_bar"]["0.9"]), (3, 2))
-        self.assertEqual(out["outside_any_line"], {"heard": 1, "own": 0, "near": 0})
+        self.assertEqual(out["outside_any_line"], {"heard": 1, "own": 0, "near": 0, "no_speech": 0})
 
     def test_the_lamps_own_words_come_out_as_a_number(self):
         text = "Wait, she said. Hold on! The boat stopped."
@@ -88,12 +88,22 @@ class StopRun(unittest.TestCase):
                                             "just_after": {"played": 1, "heard": 0}})
         self.assertNotIn("lamp_was", stop_run.count(journal, played)["parts"]["over Stop."])
 
+    def test_a_word_dropped_for_want_of_speech_is_no_hearing(self):
+        journal = stop_run.read_journal([
+            said(1200, "a stop word with no speech: score=0.930"), said(5100, "a stop word with no speech: score=0.910"),
+            said(5200, "heard a stop word: score=0.920"), said(20000, "a stop word with no speech: score=0.950")])
+        line = dict(part="over", word="Stop.", far=False)
+        out = stop_run.count(journal, [dict(line, start_ms=ms, end_ms=ms + 400) for ms in (1000, 5000)])
+        part = out["parts"]["over Stop."]
+        self.assertEqual((part["played"], part["heard"], part["no_speech"]), (2, 1, 1))
+        self.assertEqual(out["outside_any_line"], {"heard": 0, "own": 0, "near": 0, "no_speech": 1})
+
     def test_the_asks_own_stop_words_are_not_the_lamps(self):
         journal = stop_run.read_journal([
             said(1500, "heard a stop word: score=0.930"), said(9000, "its own word: score=0.950"),
             said(12000, "heard a stop word: score=0.940"), said(500000, "heard a stop word: score=0.910")])
         out = stop_run.count(journal, [dict(part="own", word="own", far=False, start_ms=1000, end_ms=5000)])
-        self.assertEqual(out["own_stories"], {"asks": 1, "heard": 1, "own": 1, "near": 0})
+        self.assertEqual(out["own_stories"], {"asks": 1, "heard": 1, "own": 1, "near": 0, "no_speech": 0})
         self.assertEqual(out["outside_any_line"]["heard"], 1)
 
     def test_how_far_off_each_own_word_was(self):

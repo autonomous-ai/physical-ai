@@ -1,6 +1,6 @@
 """One stop model from several: the average of their sums, before the sigmoid.
 
-    python average.py OUT.onnx --bar 0.82 0.34:FIRST.onnx 0.33:SECOND.onnx 0.33:THIRD.onnx
+    python average.py OUT.onnx --bar 0.906 0.34:FIRST.onnx 0.33:SECOND.onnx 0.33:THIRD.onnx
 
 Each model is what train.py wrote. `--bar` moves every score, so that this
 one reads 0.9, the lamp's bar.
