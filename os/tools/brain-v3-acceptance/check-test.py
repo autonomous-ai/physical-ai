@@ -908,6 +908,34 @@ def main():
     expect("reminder-stalled: words nobody saw begin are not in time", r.run("reminder-stalled"), 1, "FAIL plain-in-time")
     expect("reminder: words nobody saw begin may be over the person", r.run("reminder"), 1, "FAIL not-over-the-person")
 
+    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True):
+        r = Recording()
+        event = {"skill": "welcome-back", "why": "", "allowed": None}
+        r.add(1, "world/events", {"kind": "left", "at_us": S})
+        if early:
+            r.add(2, "skills/events", {**event, "stage": "triggered"})
+        if back:
+            r.add(360, "world/events", {"kind": "arrived", "at_us": 360 * S})
+        if offered:
+            r.add(363, "skills/events", {**event, "stage": "triggered"})
+        if pick:
+            r.add(365, "thought/step", {"id": "s1", "actions": [{"kind": "skill", "what": "welcome-back"}]})
+        if let:
+            r.add(365.5, "skills/events", {**event, "stage": "answered", "allowed": True})
+        for n in range(said):
+            r.outcome(367 + n, f"s1-{n}", "s1", who="skills", what="say")
+        return r
+
+    expect("thought-welcome: passes", welcome().run("thought-welcome"), 0)
+    expect("thought-welcome: nobody came back fails", welcome(back=False).run("thought-welcome"), 1, "FAIL came-back")
+    expect("thought-welcome: the skill before the return fails", welcome(early=True).run("thought-welcome"), 1, "FAIL not-before")
+    expect("thought-welcome: no trigger on the return fails", welcome(offered=False).run("thought-welcome"), 1, "FAIL offered")
+    expect("thought-welcome: a stream that never picks it fails",
+           welcome(pick=False, let=False, said=0).run("thought-welcome"), 1, "FAIL picked")
+    expect("thought-welcome: a pick not let through fails", welcome(let=False).run("thought-welcome"), 1, "FAIL let-through")
+    expect("thought-welcome: no hello said fails", welcome(said=0).run("thought-welcome"), 1, "FAIL said-once")
+    expect("thought-welcome: two hellos fail", welcome(said=2).run("thought-welcome"), 1, "FAIL said-once")
+
     expect("company-unanswered: passes", company_scene().run("company-unanswered"), 0)
     expect("company-unanswered: the look's did from self.last passes",
            company_scene(done_in_world=True).run("company-unanswered"), 0, "PASS looked")
