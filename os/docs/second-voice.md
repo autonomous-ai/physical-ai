@@ -5895,6 +5895,11 @@ after a take-over, but now for every turn:
     product's switches too), `with_hey_only_a_call_whose_greeting_speech_to_text_lost_is_kept`
     (lamp-74ff's switches), `with_hey_only_words_call_the_lamp_only_after_a_greeting`.
   - **One simple rule, with `PAI_SIMPLE_CALL=on`** (on in the product).
+    - **While `pai-call` runs, it says which lines are answered**
+      (`call_in.rs`; [call.md](call.md)): the window and the call's carry
+      below are then the voice's own copy, used only while `pai-call` is
+      silent for 3 s or can't tell of the line. "Hey Lamp" in the words calls
+      either way. The journal says when the two differ.
     - A detector wake at the start and an explicit “Hey Lamp” at the start of
       the transcript independently count as calls. A later mention, “Mom”,
       or a similar word cannot start a turn by text. A tap also opens an
@@ -5906,7 +5911,10 @@ after a take-over, but now for every turn:
       the end of the lamp's last words, measured to the line's start
       (`said_until_us`), is answered, whatever the camera, the room, the
       voices or its length. Every answer's words move that end on, the lamp's
-      own news's too, and so do the route's fixed lines (told to the
+      own news's too, the lines `voice/say` asks (the lamp's unprompted
+      remarks, a skill's or a reminder's: the coordinator plays them itself
+      and tells the route when one was last heard, played out or cut, with
+      the next line, before its End, `ProviderInput::LampSaid`), and so do the route's fixed lines (told to the
       rule as an answer's words are): every
       time the lamp speaks, the window renews. After a stop, the
       lamp's words end where the stop cut them, by the time it is told at the
