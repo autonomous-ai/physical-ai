@@ -223,9 +223,9 @@ fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
 
 | Felt | The head | Requested offset |
 |---|---|---|
-| `glad` | a little higher, tilted a touch, as a pet perks up (the shape of the lean into a hand) | `head_pitch` −0.04, `head_roll` +0.03 (about 26 and 20 counts) |
-| `low` | lower, less than the nod, with a small breath: half its own depth, at the plain pace | `head_pitch` +0.055 (about 36 counts) |
-| `lively` | a hair higher, with a deep, quick breath: 1.5 times its depth (`feeling::breath_of`), on top of the idle layer's liveliness | `head_pitch` −0.02 (about 13 counts) |
+| `glad` | higher and tilted, as a pet perks up (the shape of the lean into a hand) | `head_pitch` −0.085, `head_roll` +0.06 (4.9° and 3.4°) |
+| `low` | lower, with a small breath: half its own depth, at the plain pace | `head_pitch` +0.095 (5.4°) |
+| `lively` | higher and straight, with a deep, quick breath: 1.5 times its depth (`feeling::breath_of`), on top of the idle layer's liveliness | `head_pitch` −0.08 (4.6°) |
 
 - It comes in over 1.5 s, eased, and goes over 2 s when the hold ends. A new feeling starts only
   once the old one has gone, so the head is never glad and low at once.
@@ -251,10 +251,14 @@ What each looks like in the head at rest, from the planner (`alive_engine::every
 | | One breath | The head, in counts (minus is up) |
 |---|---:|---|
 | Calm | 5.2 s | −20 to 0 |
-| Glad | 4.9 s | −47 to −26, tilted 20 |
-| Lively | 4.2 s | −51 to −13 |
-| Low | 5.2 s | 26 to 36 |
+| Glad | 4.9 s | −76 to −55, tilted 39 |
+| Lively | 4.2 s | −85 to −52, its top at the head's own limit |
+| Low | 5.2 s | 52 to 62 |
 | Asleep | 9 s | 5 to 15 |
+
+The feelings are this large because the head's servos stop short of small goals: on the main test lamp
+(23 Dec 2026) steps under 3° were followed at least half way 9 to 33% of the time, and 4.5° (51 counts)
+or more every time. So each lifts or lowers the head by 4.5° or more (`feeling::SEEN`).
 
 Tests: `feeling::tests` (coming in, holding, going, giving way, a stall, one feeling at a time, still
 while it speaks) and `alive_engine::what_the_lamp_feels_shows_in_the_head_while_it_rests`,

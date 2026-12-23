@@ -1,12 +1,12 @@
 //! The feeling in the head (Brain v3, `docs/brain-v3.md`, the amygdala's
 //! row: "The feeling shows at once in the light and the head"). The
-//! stream names what the lamp feels, and `mood/state` holds it. Here that shows in how the head is held: glad lifts it a
-//! little and tilts it a touch, as a pet perks up; low lowers it; lively
-//! lifts it a hair. And in how deep the lamp's breath goes in it
+//! stream names what the lamp feels, and `mood/state` holds it. Here that shows
+//! in how the head is held: glad lifts it and tilts it, as a pet perks up; low
+//! lowers it; lively lifts it straight. And in how deep the lamp's breath goes in it
 //! ([`Feeling::breath`]): deep and quick when lively, small when low (the
 //! PM's 13:35 on #12464: excited looked as calm does).
 //!
-//! It is small, slow and quiet. It comes in over [`IN_US`] and goes over
+//! It is slow and quiet. It comes in over [`IN_US`] and goes over
 //! [`OUT_US`] when the feeling ends. It shows only while the lamp rests or
 //! listens, with its joints fresh, awake, not held, not cut in and not still
 //! for work. It gives way within [`YIELD_US`] to any behaviour of the
@@ -22,37 +22,41 @@
 //! answer, which no design names. A behaviour of the catalogue still takes
 //! the head from it, as authored.
 //!
-//! The sizes are authored, to be looked at on a lamp. They sit just over the
-//! body's 20-count deadband (652 counts to a radian): #8635 found a 0.035
-//! radian look up was not noticed.
+//! The sizes are authored, to be looked at on a lamp. Each lifts or lowers the
+//! head by [`SEEN`] or more, which the head's servos follow every time: they stop
+//! short of smaller goals (Builder 4's 19:35 on #12464, 23 Dec: steps under 3
+//! degrees were followed half way 9 to 33 times in a hundred), and #8635 found
+//! a 0.035 radian look up was not noticed.
 use pai_msgs::{BodyOffsets, Felt, FeltKind};
 
-/// Glad: the head a little higher (a negative pitch lifts it, as
+/// The least pitch the head's servos follow every time: 4.5 degrees.
+pub const SEEN: f64 = 0.0785;
+/// Glad: the head higher (a negative pitch lifts it, as
 /// `alive::LOOK_UP` does) and tilted a touch, the shape of the lean into a
-/// hand (`alive::LEAN`), at about 26 and 20 counts.
+/// hand (`alive::LEAN`): 4.9 and 3.4 degrees.
 pub const GLAD: BodyOffsets = BodyOffsets {
     base_yaw: 0.0,
     shoulder: 0.0,
     elbow: 0.0,
-    head_roll: 0.03,
-    head_pitch: -0.04,
+    head_roll: 0.06,
+    head_pitch: -0.085,
 };
-/// Lively: the head a hair higher, at about 13 counts, straight: the deep
-/// breath over it ([`breath_of`]) is what shows.
+/// Lively: the head higher, 4.6 degrees, and straight, with the deep breath
+/// over it ([`breath_of`]).
 pub const LIVELY: BodyOffsets = BodyOffsets {
     base_yaw: 0.0,
     shoulder: 0.0,
     elbow: 0.0,
     head_roll: 0.0,
-    head_pitch: -0.02,
+    head_pitch: -0.08,
 };
-/// Low: the head lower, at about 36 counts, less than the nod's 0.08.
+/// Low: the head lower, 5.4 degrees: a head that hangs.
 pub const LOW: BodyOffsets = BodyOffsets {
     base_yaw: 0.0,
     shoulder: 0.0,
     elbow: 0.0,
     head_roll: 0.0,
-    head_pitch: 0.055,
+    head_pitch: 0.095,
 };
 /// The deepest breath any feeling asks: with the idle layer's own size at
 /// its most, still inside that layer's bounds (`alive::Breath::check`).
@@ -219,6 +223,16 @@ mod tests {
         assert!(going.head_pitch < 0.0, "{going:?}");
         let (gone, name) = run(&mut feeling, 21 * S + 20_000, 23 * S, true, false);
         assert_eq!((gone, name), (BodyOffsets::ZERO, None));
+    }
+
+    /// Every pose is one the servos follow, and none reaches the head's own
+    /// limits (0.13 up or down, 0.065 to a side, the product's settings).
+    #[test]
+    fn every_feeling_is_large_enough_to_be_seen() {
+        for pose in [GLAD, LIVELY, LOW] {
+            assert!((SEEN..0.13).contains(&pose.head_pitch.abs()), "{pose:?}");
+            assert!(pose.head_roll.abs() < 0.065, "{pose:?}");
+        }
     }
 
     #[test]
