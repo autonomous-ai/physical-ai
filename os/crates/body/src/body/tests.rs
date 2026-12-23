@@ -2111,6 +2111,7 @@ fn a_held_look_is_said_as_applied_after_the_joints_own_bounds() {
     let run = |aim: [f32; 2], held: bool| {
         let (mut lamp, mut clock) = folded(Duration::from_secs(5));
         let time = clock.time.clone();
+        let seen = clock.time.clone();
         let mut aimed = Vec::new();
         run_alive(
             &mut lamp,
@@ -2126,7 +2127,13 @@ fn a_held_look_is_said_as_applied_after_the_joints_own_bounds() {
                 aim_from_home: false,
                 ..Asked::default()
             },
-            |glimpse| aimed.push((glimpse.look_aimed, glimpse.goals)),
+            // While the head turns to it and rests there (from 2.4 s).
+            // Leaving (5 s), no look counts.
+            |glimpse| {
+                if seen.get() < Duration::from_secs(5) {
+                    aimed.push((glimpse.look_aimed, glimpse.goals));
+                }
+            },
         );
         aimed
     };
@@ -10120,8 +10127,8 @@ fn a_head_resting_still_at_its_own_load_over_100_is_let_go_after_its_ease() {
 /// lamp-06c1, 22 Oct: the head pitch never moved (1,765 in every sample)
 /// while its goal wandered away from it, and its load rose with the gap (96
 /// to 112, once 192, all under its bound of 240). It gave way as a joint
-/// held off its goal does, where its goal was, not where it stood. Still
-/// where it stood, it is let go after its ease and asked its moods again.
+/// held off its goal does. Nothing moved it, so no hand is said, and after
+/// its ease it is asked its moods again.
 #[test]
 fn a_head_that_never_moves_while_its_goal_wanders_off_is_let_go_after_its_ease() {
     let ms = Duration::from_millis;
@@ -10144,24 +10151,50 @@ fn a_head_that_never_moves_while_its_goal_wanders_off_is_let_go_after_its_ease()
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert!(report.eased[0] >= 1, "{report:?}");
-    let first = seen.iter().find(|g| g.hand).map(clock_of).unwrap();
-    // Let go within its ease and a second of giving way, and asked toward
-    // listening's 1,960 again, not left at where it stands.
-    let let_go = seen
+    assert!(seen.iter().all(|g| !g.hand), "a hand is said");
+    let first = seen.iter().find(|g| g.eased[0] == 1).map(clock_of).unwrap();
+    // Asked toward listening's 1,960 again within its ease and a second of
+    // giving way, not left at where it stands.
+    let again = seen
         .iter()
-        .filter(|g| clock_of(g) > first)
-        .find(|g| !g.hand)
+        .filter(|g| clock_of(g) > first + ms(100))
+        .find(|g| g.goals[0] + 15 < 1_995)
         .map(clock_of);
     assert!(
-        let_go.is_some_and(|at| at <= first + ms(3_000)),
-        "gave way at {first:?}, let go at {let_go:?}"
+        again.is_some_and(|at| at > first + ms(1_000) && at <= first + ms(3_000)),
+        "gave way at {first:?}, asked again at {again:?}"
     );
-    assert!(
-        seen.iter()
-            .filter(|g| clock_of(g) > let_go.unwrap())
-            .any(|g| g.goals[0] + 15 < 1_995),
-        "never asked its moods again"
-    );
+}
+
+/// A hand that takes the head only just past what makes it give way (33
+/// counts from its goal, at a load under its bound) is still a hand: it
+/// moved the head away from its goal, which no head short of it does.
+#[test]
+fn a_small_lift_by_a_hand_is_still_said_as_a_hand() {
+    let ms = Duration::from_millis;
+    let run_with = |hand: Option<f32>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(9));
+        if let Some(to) = hand {
+            lamp.hand = Some((ms(4_000), ms(7_000), PITCH, to));
+            lamp.strains = vec![(ms(4_000), ms(7_000), PITCH, 170)];
+        }
+        let mut seen = Vec::new();
+        let news = || Some((Mood::Listening, 100));
+        let limits = giving_way(GiveWay::Return);
+        let report = run(&mut lamp, &mut clock, limits, None, news, |glimpse| {
+            seen.push(*glimpse)
+        });
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        seen
+    };
+    let free = run_with(None);
+    assert!(free.iter().all(|g| !g.hand));
+    let at = |g: &&Glimpse| clock_of(g) >= ms(3_900);
+    let goal = f32::from(free.iter().find(at).unwrap().goals[0]);
+    for lift in [33.0, 36.0] {
+        let seen = run_with(Some(goal + lift));
+        assert!(seen.iter().any(|g| g.hand), "{lift}: no hand is said");
+    }
 }
 
 /// The same head, pressed past its bound of 240 for a tenth of a second
@@ -23639,7 +23672,12 @@ fn yaw_turned(level: u8, later: u8) -> Vec<(Duration, u16)> {
                 ..Asked::default()
             }
         },
-        |glimpse| yaw.push((seen.get(), glimpse.goals[2])),
+        // Until the lamp is asked to stop: leaving, its head goes home.
+        |glimpse| {
+            if seen.get() < Duration::from_secs(5) {
+                yaw.push((seen.get(), glimpse.goals[2]));
+            }
+        },
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     yaw
@@ -29149,8 +29187,8 @@ fn an_intake_that_spends_a_millisecond_in_every_step_moves_no_stop_hand_or_let_g
     }
 }
 /// A step of [`mood_at_a_stop`]: when, the head's pitch goal, where it is,
-/// times eased, times stopped as a stall.
-type AtStop = (Duration, u16, u16, u16, u16);
+/// times eased, times stopped as a stall, whether a hand is said on it.
+type AtStop = (Duration, u16, u16, u16, u16, bool);
 
 /// A standing lamp, with the product's give-way and slump, in `mood` for
 /// `seconds`; its head's pitch cannot lift (go under) `stop`, and reads
@@ -29162,11 +29200,28 @@ fn mood_at_a_stop(
     stop: Option<f32>,
     load: u16,
 ) -> (BodyReport, Vec<AtStop>) {
-    moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new())
+    moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new(), |_| None)
 }
 
+/// A move whose head goes well past the stops these tests set, for a second.
+static REACHES_UP: Clip = Clip {
+    name: "reaches_up",
+    step_ms: 250,
+    frames: &[
+        [0; 5],
+        [-60, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-60, 0, 0, 0, 0],
+        [0; 5],
+    ],
+};
+
 /// [`mood_at_a_stop`], the stop gone from `until`, the curious move named
-/// asked at each of `asks`, and, `held`, an app holding the body (its lease) throughout.
+/// asked at each of `asks`,
+#[expect(clippy::too_many_arguments, reason = "one fixture, each a knob")]
 fn moves_at_a_stop(
     mood: Mood,
     seconds: u64,
@@ -29175,6 +29230,7 @@ fn moves_at_a_stop(
     until: Option<Duration>,
     held: bool,
     asks: Vec<(Duration, &'static str)>,
+    look: fn(Duration) -> Option<[f32; 2]>,
 ) -> (BodyReport, Vec<AtStop>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.floor_until = until;
@@ -29216,8 +29272,11 @@ fn moves_at_a_stop(
         move || Some((mood, 0)),
         move || {
             let due = asks.front().is_some_and(|(at, _)| asked_at.get() >= *at);
-            let due = if due { asks.pop_front() } else { None }
-                .map(|(_, name)| crate::curious::played(name, 1).unwrap());
+            let due = if due { asks.pop_front() } else { None }.map(|(_, name)| {
+                crate::curious::played(name, 1)
+                    .or_else(|| (name == REACHES_UP.name).then_some(&REACHES_UP))
+                    .unwrap()
+            });
             // Under the lease only the holder's own move plays (the PM's 12:04
             // on #12464), so the one that holds the body is the one that asks.
             let (by, source) = if held && due.is_some() {
@@ -29229,6 +29288,7 @@ fn moves_at_a_stop(
                 held,
                 replace: source.is_some(),
                 gesture: due,
+                aim: look(asked_at.get()),
                 ..Asked::default()
             };
             (asked, by, source)
@@ -29240,10 +29300,163 @@ fn moves_at_a_stop(
                 glimpse.positions[0],
                 glimpse.eased[0],
                 glimpse.stalls[0],
+                glimpse.hand,
             ))
         },
     );
     (report, seen)
+}
+
+/// The test lamp's evenings of 23 Dec: its head stopped where it can go no
+/// farther while its goal went on, and for two seconds each time every move
+/// asked was dropped as `a hand holds it`, with nobody near (the PM's 00:20
+/// on #12464). It is no hand: none is said, and a move asked then plays. A
+/// load over the head's own bound there is one still, as before.
+#[test]
+fn a_head_that_stopped_short_of_its_goal_is_in_no_hand_and_plays_a_move() {
+    let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
+    let stop = f32::from(free.iter().map(|step| step.1).min().unwrap() + 30);
+    let played = |load| {
+        let (_, seen) = mood_at_a_stop(Mood::Listening, 30, Some(stop), load);
+        let gave = seen.iter().find(|step| step.3 == 1).expect("it stops").0;
+        let hand = seen.iter().any(|step| step.5);
+        let asks = vec![(gave + Duration::from_millis(500), "peek")];
+        let (report, _) = moves_at_a_stop(
+            Mood::Listening,
+            30,
+            Some(stop),
+            load,
+            None,
+            false,
+            asks,
+            |_| None,
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{load}: {report:?}");
+        (report.gestures, hand)
+    };
+    assert_eq!(played(170), (1, false));
+    assert_eq!(played(300).0, 0);
+}
+
+/// What stopped the head may be a hand that only blocks it, which reads as
+/// the end of its travel does. A move asked then plays, but for the two
+/// seconds its hold would have lasted, and to the end of that move, the
+/// head's goal never goes past where it stopped, so it does not push at that
+/// hand (blue on #12464, c8002890746), nor jump at it when the two seconds
+/// end inside the move.
+#[test]
+fn a_move_asked_of_a_head_that_stopped_short_does_not_push_past_where_it_stopped() {
+    let ms = Duration::from_millis;
+    let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
+    let stop = free.iter().map(|step| step.1).min().unwrap() + 30;
+    let blocked = Some(f32::from(stop));
+    let (_, seen) = mood_at_a_stop(Mood::Listening, 30, blocked, 170);
+    let gave = seen.iter().find(|step| step.3 == 1).expect("it stops").0;
+    // The move lasts two seconds: the second is at its highest when the hold
+    // would have ended.
+    for after in [500, 1_500] {
+        let (report, seen) = moves_at_a_stop(
+            Mood::Listening,
+            30,
+            blocked,
+            170,
+            None,
+            false,
+            vec![(gave + ms(after), "reaches_up")],
+            |_| None,
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{after}: {report:?}");
+        assert_eq!(report.gestures, 1, "{after}: {report:?}");
+        let held: Vec<_> = seen
+            .iter()
+            .filter(|step| step.0 > gave + ms(100) && step.0 < gave + ms(after + 1_800))
+            .collect();
+        assert!(held.len() > 100, "{after}: {}", held.len());
+        for step in &held {
+            assert!(
+                step.1 + STALL_SLACK >= stop,
+                "{after}: at {:?} the goal {} is past the stop {stop}",
+                step.0,
+                step.1
+            );
+        }
+        for pair in held.windows(2) {
+            assert!(
+                f32::from(pair[1].1.abs_diff(pair[0].1)) <= GESTURE_STEP[0],
+                "{after}: at {:?} the goal jumps from {} to {}",
+                pair[1].0,
+                pair[0].1,
+                pair[1].1
+            );
+        }
+    }
+}
+
+/// A hand that blocks the base firmly while a move turns it, at a load over
+/// its own bound though under what a move is allowed, is said as a hand, so
+/// an app's hold ends for it (blue on #12464, c8002890746). At a load under
+/// the bound it reads as the end of the base's travel, and is not.
+#[test]
+fn a_firm_hand_that_blocks_a_joint_in_a_move_is_said_as_a_hand() {
+    static TURNS: Clip = Clip {
+        name: "turns_far",
+        step_ms: 400,
+        frames: &[
+            [0; 5],
+            [0, 0, 120, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 120, 0, 0],
+            [0; 5],
+        ],
+    };
+    let secs = Duration::from_secs;
+    let bound = gesture_limits().load[2];
+    for (load, hand) in [(400, true), (bound - 10, false)] {
+        assert!(
+            (load > bound) == hand && load > STALL_LOAD,
+            "{load}, {bound}"
+        );
+        let (mut lamp, mut clock) = folded(secs(24));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        // It is kept at home, where the move finds it.
+        lamp.hand = Some((secs(11), secs(17), YAW, f32::from(HOME[2])));
+        // Loaded from the start of the move: one that feels nothing in its
+        // way is given up on its tracking within a second.
+        lamp.strains = vec![(secs(11), secs(17), YAW, load)];
+        let time = clock.time.clone();
+        let mut turns = Some(&TURNS);
+        let (mut said, mut played) = (false, false);
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                give_way: Some(GiveWay::Return),
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Listening, 0)),
+            move || Asked {
+                gesture: (time.get() >= secs(11)).then(|| turns.take()).flatten(),
+                ..Asked::default()
+            },
+            |glimpse| {
+                // While it plays: over its bound after it is a hand anyway.
+                let plays = glimpse.gesture == Some("turns_far");
+                played |= plays;
+                said |= plays && glimpse.hand;
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{load}: {report:?}");
+        assert!(played && report.eased[2] >= 1, "{load}: {report:?}");
+        assert_eq!(said, hand, "{load}: {report:?}");
+    }
 }
 
 /// lamp-dbda, 21 Dec (#11876): its head's pitch lifts no farther than about
@@ -29314,6 +29527,7 @@ fn a_move_gets_past_a_kept_stop_that_is_no_longer_there() {
             Some(secs(29)),
             held,
             vec![(secs(30), "perk_up")],
+            |_| None,
         );
         assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
         assert_eq!(report.eased, [2, 0, 0], "held {held}: {report:?}");
@@ -29367,6 +29581,7 @@ fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
                 (secs(105), "bob"),
             ]
             .to_vec(),
+            |_| None,
         );
         assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
         assert_eq!(report.gestures, 6, "held {held}: {report:?}");
@@ -29397,6 +29612,64 @@ fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
             "held {held}: the head did not bob down from {stop}: {lowest}"
         );
     }
+}
+
+/// An app's own look (the SDK team's ask on #12464, 23 Dec): one it goes on
+/// asking stays on this side of a kept stop, and a new one tries it once. It
+/// gets past a stop that is gone, and meets one that is real once only.
+#[test]
+fn a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not() {
+    let secs = Duration::from_secs;
+    // In counts: up from 10 s and further up from 20 s, which meets the stop
+    // twice and has it kept, and further up again from 40 s. Each is more
+    // than `WAKE_COUNTS` from the one before, so it is a new look to a hold.
+    // Asked still as the lamp folds to end the run at 90 s, where it no
+    // longer counts: the head does not push at the stop again.
+    let look: fn(Duration) -> Option<[f32; 2]> = |at| match at.as_secs() {
+        0..10 => None,
+        10..20 => Some([0.0, -60.0]),
+        20..40 => Some([0.0, -90.0]),
+        _ => Some([0.0, -120.0]),
+    };
+    let run =
+        |stop, until| moves_at_a_stop(Mood::Resting, 90, stop, 170, until, true, Vec::new(), look);
+    let (_, free) = run(None, None);
+    let highest = |seen: &[AtStop], from: u64, to: u64| {
+        seen.iter()
+            .filter(|step| step.0 >= secs(from) && step.0 < secs(to))
+            .map(|step| step.2)
+            .min()
+            .unwrap()
+    };
+    // Far enough short of the first look too that it eases, not stalls.
+    let stop = highest(&free, 10, 20) + 40;
+    // Times it eased and times it stopped as a stall, by `at`.
+    let pushes = |seen: &[AtStop], at: u64| {
+        let step = seen.iter().rfind(|step| step.0 < secs(at)).unwrap();
+        (step.3, step.4)
+    };
+    // Gone at 30 s: the look it holds stays under it, the new one goes past.
+    let (report, seen) = run(Some(f32::from(stop)), Some(secs(30)));
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(
+        pushes(&seen, 30),
+        (2, 0),
+        "the stop was not kept: {report:?}"
+    );
+    assert!(
+        highest(&seen, 31, 40) + STALL_SLACK >= stop,
+        "the look it held went past {stop}"
+    );
+    assert!(
+        highest(&seen, 41, 50) + STALL_SLACK < stop,
+        "the new look stayed under {stop}: {}",
+        highest(&seen, 41, 50)
+    );
+    // Really there: met twice to learn it and once for the new look.
+    let (report, seen) = run(Some(f32::from(stop)), None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(pushes(&seen, 40), (2, 0), "{report:?}");
+    assert_eq!(report.eased[0] + report.stalls[0], 3, "{report:?}");
 }
 
 /// What a kept stop keeps, and when it is forgotten.

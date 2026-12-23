@@ -103,7 +103,8 @@ const REACH_STOP_STEPS: u64 = 15_000;
 /// there for five minutes, ten `perk_up`s in a row going nowhere, though the
 /// head was over it (1,694) for much of that evening. So the first move that
 /// would go past a kept stop tries it once ([`ReachStop::tries`]), the
-/// lamp's own or an app's. Met there again, it is kept at once and no other
+/// lamp's own or an app's, and so does each new look or pose an app that
+/// holds the body asks. Met there again, it is kept at once and no other
 /// move tries it: a stop that is real costs one push more.
 #[derive(Clone, Copy, Debug)]
 struct ReachStop {
@@ -7857,6 +7858,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // The lease holder's look as last taken, to wake the head only when it
     // changes (the Reviewer-lead's P2 on #4023).
     let mut aim_was: Option<[f32; 2]> = None;
+    // The holder's look as last applied, after what the bounds cut.
+    let mut aimed_was: Option<[f32; 2]> = None;
+    // The holder's pose of the step before, to tell a new one.
+    let mut pose_was: Option<[f32; 3]> = None;
     let mut still_steps = 0u32;
     // The gesture being made and one waiting to be, each with when; the
     // offsets it has the five joints at; and steps left of the allowance a
@@ -8033,6 +8038,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Steps left for which a joint that met resistance is not asked to move,
     // and the steps on which any joint last did.
     let mut easing = [0u16; 3];
+    // Of the joints held in `easing`, those that stopped short of a goal
+    // which went on without them: nothing moved them, so no hand is on them
+    // unless they feel one (`felt`).
+    let mut stopped_short: [Option<ReachStop>; 3] = [None; 3];
+    // Such a joint that a move was asked of meanwhile: it plays, but not past
+    // where it stopped until this step, when its hold would have ended, nor
+    // for as long as the move lasts: ended inside it, the goal would jump at
+    // what is in the way. That may be a hand that only blocks it (blue on
+    // #12464).
+    let mut own_side: [Option<(ReachStop, u64)>; 3] = [None; 3];
     let mut eased_at = [0u64; EASES_ALLOWED];
     // A stop each head or base joint met short of its own goal ([`ReachStop`]).
     let mut reach_stops: [Option<ReachStop>; 3] = [None; 3];
@@ -8048,6 +8063,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // in a row over it.
     let mut gave_at = [0u16; 3];
     let mut on_track_at = [0u16; 3];
+    // Where it last stood within `HAND_MOVED` of its goal. From there a hand
+    // takes it away from its goal; one that lags or stops short does not go
+    // that way.
+    let mut near_goal_at = [0u16; 3];
     // Each joint's last positions off its track ([`note_turn`]).
     let mut recent = [[0u16; FOLLOW_STEPS]; 3];
     let mut seen = [0usize; 3];
@@ -8686,7 +8705,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // A hand holds a joint where it gave way: a gesture is not begun.
         // Or the test input says a hand holds the head (`--hold-from`).
-        let in_hand_now = easing.iter().any(|left| *left > 0) || test_held;
+        // Not a head that stopped short of its goal by itself: on the test
+        // lamp (23 Dec) every one of the 10 stops its recording shows was
+        // such a one, at 132 to 180, and a move asked within two seconds of
+        // one was dropped as `a hand holds it`.
+        let in_hand_now = (0..3)
+            .any(|index| easing[index] > 0 && (felt[index] || stopped_short[index].is_none()))
+            || test_held;
         // An unprompted gesture, a skill's or idle life's, is an invitation:
         // whatever `--arbitration`, it ends the moment a conversation begins
         // or a hand comes on the lamp, and eases out as one ended for a
@@ -9705,6 +9730,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     },
                 ),
                 None => {
+                    // The move is the head's to make too, from where it is,
+                    // on its own side of where it stopped.
+                    for index in 0..3 {
+                        if let Some(stop) = stopped_short[index].filter(|_| !felt[index]) {
+                            own_side[index] = Some((stop, report.steps + u64::from(easing[index])));
+                            easing[index] = 0;
+                        }
+                    }
                     if let Some((held, (_, source), ..)) = repeat.take() {
                         gesture_fates.push_told(
                             (held.name, "dropped: another was asked after it"),
@@ -10912,7 +10945,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // Held by pai-control's lease, its holder's look in place of the
         // gaze's, inside the same bounds every pose keeps (#3504's `look`).
-        let aim = asked_now.aim.filter(|_| asked_now.held).map(|aim| {
+        // Not once the lamp is leaving: its head goes home with the fold. A
+        // look held on to the end pushed at a stop it had met for up to 2 s
+        // of the fold, and the end was said to be a joint off its goal.
+        let taken = asked_now.held && leaving.is_none();
+        let aim = asked_now.aim.filter(|_| taken).map(|aim| {
             if asked_now.aim_from_home {
                 aim_from_home(aim, home, home_now)
             } else {
@@ -10929,6 +10966,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // A new look, or its end, is the head's to make, as a gesture is:
         // nothing of it rests, relaxed or asleep. Once there it may arrive
         // and stop being pushed at, as any pose does, until the look changes.
+        // A look or a pose the holder has just asked may try once past a kept
+        // stop, as a move may ([`ReachStop`]); one it goes on asking may not.
+        let holders_pose = asked_now.pose.filter(|_| asked_now.held);
+        let newly_asked = (aim.is_some() && aim != aim_was)
+            || (holders_pose.is_some() && holders_pose != pose_was);
+        pose_was = holders_pose;
         if aim != aim_was {
             aim_was = aim;
             resting_steps = 0;
@@ -10936,8 +10979,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             asleep = [false; 3];
         }
         // The holder's look as it is applied: what each joint's own bounds
-        // cut of it comes off below.
-        let mut aimed = aim.map(|_| look);
+        // cut of it comes off below. A head at rest on it is not moved, so
+        // nothing below cuts it again: it is said as it was.
+        let mut aimed = aim.map(|_| aimed_was.filter(|_| relaxed).unwrap_or(look));
         // Each axis of a pose is a share of its reach, and where the eyes
         // have it look is added to that, inside the same reach; the head's
         // tilt inside `roll_reach`, above.
@@ -11253,6 +11297,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 high_bound.max(commanded[index]),
             );
             commanded[index] = (commanded[index] + velocity[index] * step).clamp(floor, ceiling);
+            if newly_asked
+                && let Some(stop) = reach_stops[index]
+                && stop.tries(wanted + over_of[index], std::iter::once(0))
+            {
+                eprintln!(
+                    "pai-body: step {} its holder's look or pose tries {} once past the stop kept at {}",
+                    report.steps,
+                    COMMANDED[index].name(),
+                    stop.at
+                );
+                short_of_goal[index] = Some((stop.at, stop.under, report.steps, true));
+                reach_stops[index] = None;
+            }
             // A stop it met short of its own goal: forgotten once it is seen
             // past it, the arm has moved or its time is out, and otherwise
             // its way stops there, as the joint does.
@@ -11271,6 +11328,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     commanded[index] = stop.keep(commanded[index]);
                     velocity[index] = 0.0;
                 }
+            }
+            own_side[index] =
+                own_side[index].filter(|(_, until)| report.steps < *until || over_of[index] != 0.0);
+            if let Some((stop, _)) = own_side[index]
+                && stop.keep(commanded[index]) != commanded[index]
+            {
+                commanded[index] = stop.keep(commanded[index]);
+                velocity[index] = 0.0;
             }
             let least = if index == 0 && head_share(stand) > 0.0 {
                 floor_at(stand)
@@ -11364,7 +11429,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 sum = cut;
             }
-            if let Some(stop) = reach_stops[index] {
+            for stop in reach_stops[index]
+                .into_iter()
+                .chain(own_side[index].map(|(stop, _)| stop))
+            {
                 sum = stop.keep(sum);
             }
             goals[index] = sum.round().clamp(least, 4_095.0) as u16;
@@ -11708,6 +11776,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 arm_goals = [put_back[1], put_back[2]];
             }
         }
+        aimed_was = aimed;
         // The map's hold lets go eased, however it ends (the pose back inside, a safety move or a hand, the lamp no longer at
         // full height): the pitch, shoulder and elbow go from where they were last written toward their goals no faster than a
         // clip's own step (`GESTURE_STEP`), never the whole way at once (a sit-down during a hold snapped the head 114 counts in
@@ -12485,6 +12554,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             report.peak_load[index] = report.peak_load[index].max(is.load);
             if !held[index] {
                 held_still[index] = (is.position, 0);
+                stopped_short[index] = None;
             }
             let (strained, astray) = if gesture_cooling > 0 {
                 (
@@ -12523,6 +12593,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     || (limping && is.load > contact_floor[index])
                     // Once a hand, still one while `pressing`.
                     || (felt[index] && pressing));
+            if written[index].abs_diff(is.position) <= HAND_MOVED {
+                near_goal_at[index] = is.position;
+            }
             off_track[index] = if written[index].abs_diff(is.position) > astray {
                 off_track[index].saturating_add(1)
             } else {
@@ -12741,15 +12814,30 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     );
                     velocity[index] = 0.0;
                     easing[index] = EASE_STEPS;
-                    // A joint that gave way because a hand had already moved
-                    // it off its goal was moved from there, not from where it
-                    // gave: a light head lifted 40 counts gives at 30.
-                    gave_at[index] = if pushed { written[index] } else { is.position };
                     // Where it stood: one that has not moved since it last
                     // tracked was left there by its goal wandering off
                     // (lamp-06c1's head, 22 Oct, at 1,765 in every sample),
                     // not moved by a hand, which moved it from its goal.
                     let left_by_goal = is.position.abs_diff(on_track_at[index]) <= STALL_SLACK;
+                    // A joint that gave way because a hand had already moved
+                    // it off its goal was moved from there, not from where it
+                    // gave: a light head lifted 40 counts gives at 30.
+                    let away = if written[index] < is.position {
+                        is.position.saturating_sub(near_goal_at[index])
+                    } else {
+                        near_goal_at[index].saturating_sub(is.position)
+                    };
+                    // Judged by its own bound, not the higher one a gesture
+                    // allows: a hand at 400 on a gesture is one.
+                    let alone = left_by_goal
+                        && !touched
+                        && away <= STALL_SLACK
+                        && is.load <= limits.load[index];
+                    gave_at[index] = if pushed && !alone {
+                        written[index]
+                    } else {
+                        is.position
+                    };
                     // Stopped short of its own goal where the goal left it,
                     // no hand having moved it: kept as a stop it cannot pass.
                     let under = written[index] < is.position;
@@ -12763,6 +12851,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     let short = left_by_goal && written[index].abs_diff(is.position) > STALL_SLACK;
                     short_of_goal[index] =
                         short.then_some((is.position, under, report.steps, tried));
+                    stopped_short[index] = (short && alone).then_some(ReachStop {
+                        at: is.position,
+                        under,
+                        since: report.steps,
+                        stand,
+                        tried: true,
+                    });
                     if short && again {
                         if reach_stops[index].is_none_or(|stop| stop.at != is.position) {
                             eprintln!(
