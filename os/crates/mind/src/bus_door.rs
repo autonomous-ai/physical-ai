@@ -79,9 +79,6 @@ pub struct BusSenses {
     briefs: Mutex<(Option<Client>, Briefs)>,
     /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
     verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
-    /// `voice/heard`, read as `verdicts` is: of the newest lines heard whole, whether each had no
-    /// words. The words themselves are not kept.
-    heard: Mutex<(Option<pai_bus::Subscriber>, Wordless)>,
     /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
     /// step began.
     steps: Mutex<(Option<pai_bus::Subscriber>, Option<Aware>)>,
@@ -125,9 +122,6 @@ const VERDICTS_KEPT: usize = 16;
 /// The voice's verdicts read, by request, newest last.
 type Verdicts = VecDeque<(u64, pai_msgs::TurnVerdict)>;
 
-/// Lines heard whole, by request, newest last: whether each had no words.
-type Wordless = VecDeque<(u64, bool)>;
-
 impl BusSenses {
     /// Topics on `bus`, and asks on the same bus.
     pub fn new(bus: Bus) -> Self {
@@ -156,10 +150,6 @@ impl BusSenses {
                 pai_msgs::VoiceTurn::TYPE,
             )
             .ok();
-        // As the verdicts: an event, so read from the start.
-        let heard = bus
-            .subscribe_typed("voice/heard", "mind", pai_msgs::Speech::TYPE)
-            .ok();
         // Subscribed from the start too: a step is an event, which keeps no value to read later.
         let steps = subscribe_steps(&bus).ok();
         Self {
@@ -170,7 +160,6 @@ impl BusSenses {
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, std::collections::HashMap::new())),
             verdicts: Mutex::new((verdicts, VecDeque::new())),
-            heard: Mutex::new((heard, VecDeque::new())),
             steps: Mutex::new((steps, None)),
         }
     }
@@ -326,29 +315,6 @@ impl Senses for BusSenses {
             .rev()
             .find(|(of, _)| *of == request)
             .map(|(_, verdict)| *verdict)
-    }
-    fn voice_wordless(&self, request: u64) -> bool {
-        let Ok(mut held) = self.heard.lock() else {
-            return false;
-        };
-        let (subscriber, kept) = &mut *held;
-        if let Some(subscriber) = subscriber {
-            while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
-                if let Ok(speech) = message.parse::<pai_msgs::Speech>()
-                    && speech.finished
-                    && let Some(of) = speech.request
-                {
-                    kept.push_back((of, !speech.text.chars().any(char::is_alphanumeric)));
-                    while kept.len() > VERDICTS_KEPT {
-                        kept.pop_front();
-                    }
-                }
-            }
-        }
-        kept.iter()
-            .rev()
-            .find(|(of, _)| *of == request)
-            .is_some_and(|(_, wordless)| *wordless)
     }
     fn world(&self) -> Option<Value> {
         let message = self.bus.latest(WORLD_TOPIC).ok()??;
