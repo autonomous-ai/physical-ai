@@ -292,8 +292,9 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-posture.service" => {
             Some("2dbde2617113b06dc349bec7fec7d8cd6455d5ac30b49591a2c3357acd06df81")
         }
+        // Its comment names `thought/state`, the sleep it reads now (#12537).
         "product/pai-gate.service" => {
-            Some("37bb8a880e8e3f3ae9b91d0af09640a12996932b74ed7ad9ac7e6317de447534")
+            Some("298e2ee0e096f93a80f69628084eca0d79e534445c667a90614aaad62cbc2e62")
         }
         "product/pai-attention.service" => {
             Some("e37a3808b9d49e197bb06ecfd8f7159a8a0e929b7b8495f912be1e4582b85541")
@@ -379,9 +380,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // watch-you-leave and smoky-air's skill.toml say the choice weighs
         // what a skill starts by itself. Text and comments only: no key or
         // value changes, so an update or a rollback runs every skill as before.
+        // #12537 (Brain v3): night-sleep's SKILL.md says `pai-thought` holds the
+        // lamp's sleep now. Text only: no key or value changes.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "da1b52a56b213a255231cc08bdaf5fdf0a74baeb3641c4d5fd9a60ba1c19687a",
+            "d11b8010e1d089aaf53a62457f4496672708044c487ba39013d0ca56d8a624c7",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
