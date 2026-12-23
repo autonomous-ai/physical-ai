@@ -144,7 +144,6 @@ const PARTS: &[&str] = &[
     "pai-body-port",
     "pai-bridge",
     "pai-call",
-    "pai-choice",
     "pai-cloud",
     "pai-control",
     "pai-controls",
