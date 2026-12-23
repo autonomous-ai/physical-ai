@@ -4776,6 +4776,7 @@ fn gesture_run_full(
                 woken: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
@@ -4914,6 +4915,7 @@ fn expression_run_with(
             woken: false,
             replace: false,
             lively: false,
+            app: false,
             energy: 0,
             present: false,
             someone: None,
@@ -5093,6 +5095,7 @@ fn speaking_run_with(
             woken: false,
             replace: false,
             lively: false,
+            app: false,
             energy: 0,
             present: false,
             someone: None,
@@ -5848,6 +5851,7 @@ fn rest_glances_watched(
             woken: false,
             replace: false,
             lively: false,
+            app: false,
             energy: 0,
             present: false,
             someone: None,
@@ -6045,6 +6049,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 woken: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
@@ -7550,6 +7555,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             woken: false,
             replace: false,
             lively: false,
+            app: false,
             energy: 0,
             present: false,
             someone: None,
@@ -7630,6 +7636,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             woken: false,
             replace: false,
             lively: false,
+            app: false,
             energy: 0,
             present: false,
             someone: None,
@@ -7728,6 +7735,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 woken: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
@@ -8505,6 +8513,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     woken: false,
                     replace: false,
                     lively: false,
+                    app: false,
                     energy: 0,
                     present: false,
                     someone: None,
@@ -8598,6 +8607,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 woken: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
@@ -8696,6 +8706,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 aim_from_home: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
@@ -11335,6 +11346,7 @@ fn called_run_by(
                 woken: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
@@ -11446,6 +11458,7 @@ fn called_standing_run(
                 woken: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
@@ -19853,6 +19866,80 @@ fn a_stand_asked_while_an_app_holds_the_body_waits_for_the_hold_to_end() {
     let lowered = at(33);
     assert!(lowered[0].abs_diff(2_439) <= 2, "{lowered:?}");
     assert!(lowered[1].abs_diff(2_405) <= 2, "{lowered:?}");
+}
+
+/// An app's own move through `pai-bridge` takes no lease: while it plays, a
+/// lower stand asked waits, the move plays to its end, and then the arm goes
+/// down. Another's move is cut by the new height as before (blue's HOLD on
+/// #12740, test 2).
+#[test]
+fn a_stand_asked_while_an_apps_move_plays_waits_for_the_move_to_end() {
+    let run = |app: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        let mut look = crate::clips::LOOKS
+            .iter()
+            .find(|clip| clip.name == "look_right");
+        let mut seen: Vec<(Duration, [u16; 2], bool, bool)> = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let at = time.get();
+                Asked {
+                    gesture: (at >= Duration::from_secs(12))
+                        .then(|| look.take())
+                        .flatten(),
+                    app,
+                    stand_share: (at >= Duration::from_millis(12_500)).then_some(0.6),
+                    ..Asked::default()
+                }
+            },
+            |glimpse| {
+                seen.push((
+                    seen_at.get(),
+                    glimpse.arm_goals,
+                    glimpse.gesture == Some("look_right"),
+                    glimpse.gesture_finished,
+                ))
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        seen
+    };
+    let seen = run(true);
+    let played: Vec<_> = seen.iter().filter(|step| step.2).collect();
+    let ended = played.last().unwrap().0;
+    // The look lasts 1.2 s: asked at 12 s, the height at 12.5 s.
+    assert!(ended > Duration::from_secs(13), "it played: {ended:?}");
+    assert!(seen.iter().any(|step| step.3), "it ran out of frames");
+    for step in &played {
+        assert!(
+            step.1[0] > 2_600 && step.1[1] > 2_530,
+            "lowered under the app's move: {step:?}"
+        );
+    }
+    // Read before the run ends: the lamp folds as it stops.
+    let last = seen
+        .iter()
+        .rfind(|step| step.0 < Duration::from_secs(27))
+        .unwrap()
+        .1;
+    assert!(
+        last[0].abs_diff(2_439) <= 2 && last[1].abs_diff(2_405) <= 2,
+        "{last:?}"
+    );
+    // Not an app's: the height cuts it short, and it never runs out.
+    let other = run(false);
+    assert!(!other.iter().any(|step| step.3), "another's move is cut");
 }
 
 /// The Reviewer-lead's P2 on #4278: an ask never stands the arm higher than
