@@ -1746,7 +1746,7 @@ mod feeling_light {
     #[test]
     fn a_feeling_begins_in_the_head_and_the_ring_in_one_step() {
         for (kind, level, breath) in [
-            (FeltKind::Glad, 3, Some((PatternKind::Breathe, 6_000, 2))),
+            (FeltKind::Glad, 4, Some((PatternKind::Breathe, 6_000, 3))),
             (FeltKind::Low, 2, None),
         ] {
             let mut lamp = Lamp::new(NOON);
@@ -1779,11 +1779,11 @@ mod feeling_light {
     }
 
     /// Whatever keeps the head from showing the feeling keeps the ring from
-    /// it, and so do the gate's hold on the lamp's own light and the night.
+    /// it, and so does the gate's hold on the lamp's own light.
     #[test]
     fn the_ring_never_shows_a_feeling_the_head_may_not() {
         type Kept = (&'static str, i32, fn(&mut Lamp));
-        let kept: [Kept; 6] = [
+        let kept: [Kept; 5] = [
             ("the gate holds own", NOON, |lamp| {
                 lamp.holds = vec!["own".into()];
             }),
@@ -1794,7 +1794,6 @@ mod feeling_light {
                 lamp.holds = vec!["light".into()];
             }),
             ("it speaks", NOON, |lamp| lamp.state = Voice::Speaking),
-            ("night", 22 * 60, |_| {}),
             ("paused", NOON, |lamp| {
                 keeper(&lamp.bus)
                     .publish_json(1, &pai_msgs::Pause { paused: true })
@@ -1814,22 +1813,17 @@ mod feeling_light {
         }
     }
 
-    /// The clock set at the first look and found not set a minute later
-    /// (#884): the hour it had is forgotten, so no glow by a wrong clock.
+    /// Joy shows in the light at any hour, and as often as it is felt anew:
+    /// at 22:00, three times in half a minute.
     #[test]
-    fn a_clock_found_not_set_ends_the_rings_glow() {
-        static LOOKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let mut lamp = Lamp::new(NOON);
-        lamp.service = lamp
-            .service
-            .with_clock_check(|| Some(LOOKS.fetch_add(1, Ordering::Relaxed) == 0));
-        lamp.run(1);
-        lamp.felt = Some(FeltKind::Glad);
-        assert!(!asked(&lamp.run(5)).is_empty(), "the clock is set");
-        lamp.felt = None;
-        lamp.run(60);
-        lamp.felt = Some(FeltKind::Glad);
-        assert!(asked(&lamp.run(5)).is_empty(), "and then it is not");
+    fn joy_shows_in_the_light_at_night_and_each_time_it_is_felt() {
+        let mut lamp = Lamp::new(22 * 60);
+        for time in 1..=3 {
+            lamp.felt = Some(FeltKind::Glad);
+            assert!(!asked(&lamp.run(5)).is_empty(), "time {time}");
+            lamp.felt = None;
+            lamp.run(5);
+        }
     }
 
     /// Low felt while glad still shows: the head goes back first, and the

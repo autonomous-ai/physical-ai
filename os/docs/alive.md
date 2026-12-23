@@ -180,9 +180,12 @@ shows in both at once, from one planner (Brain v3's amygdala,
 
 | Felt | The head | The ring, over the person's own light |
 |---|---|---|
-| Glad | 0.04 rad up and 0.03 tilted | Warm, breathing from their level down one and back every 6 s, for 12 s |
-| Lively | No pose: its idle moves are livelier | The same, every 4 s, for 8 s |
-| Low | 0.045 rad down | Warm and one level down, steady, for 20 s |
+| Glad | Up and tilted, after a small wiggle | Brighter: breathing from their level to one above and back every 6 s, for 12 s |
+| Lively | Up and straight, after a larger, quicker wiggle | The same, every 4 s, for 8 s |
+| Curious | Cocked to one side | As it was |
+| Low | Sinks slowly, with a small breath | One level down, steady, for 20 s |
+
+The sizes are in [expression.md](expression.md#the-feeling-in-the-head-brain-v3).
 
 - **The ring is never alone.** It is first asked in the tick the head first
   shows the feeling, and only at rest. Nothing is asked while the head may not
@@ -190,19 +193,15 @@ shows in both at once, from one planner (Brain v3's amygdala,
   stale, paused, or the gate holding the lamp's own moves or its own light. If
   that begins midway, the ring is asked no more and what it was asked runs out
   within 2 s, the time the head takes to go back.
-- **Never brighter than the person's light,** and nothing when it is off. White
-  turns warm; a colour they chose stays that colour. At their dimmest, glad and
-  lively warm a white light, steady, and low shows nothing.
+- **Nothing over a light they put out.** White turns one step warmer; a colour
+  they chose stays that colour. At the brightest level joy breathes one level
+  down from it. Low at their dimmest shows nothing.
 - **Theirs comes first.** It asks on `light/request` at `idle`, under every
   other asker. A person who changes their light ends it.
-- **Once for each feeling,** however long it goes on being felt, and never
-  from 21:00 to 08:00. Without the lamp's time zone (`--local`) the time of day
-  isn't known, and the ring shows none; the head still does.
-- **Seldom.** The head's small pose shows every feeling. The ring keeps the
-  `feelings` skill's limits, so it never reads as a notification light: glad
-  once in 20 minutes, lively and low once in 30, two in any hour and six in any
-  24 hours. One felt too soon is passed over, not shown late. A restart
-  forgets the count.
+- **Once each time it is felt,** however long it goes on being felt, at any
+  hour and as often as the stream feels something: the lamp's own feeling
+  decides, with no quiet hours and no limits of the ring's (the PM's rulings
+  2 and 5 on #12464, 23 Dec). The `feelings` skill keeps its own limits.
 
 The request's source is `expression`, and names no feeling. Its colour and its
 breath can still be read from it on the bus, as with a skill's

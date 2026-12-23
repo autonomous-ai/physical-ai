@@ -323,9 +323,9 @@ again. It starts awake.
 `mood/state` is said at each change and every second, good for 2.5 s. A reader with no fresh
 one stays as it was. The journal says `pai-thought: asleep` and `pai-thought: awake` at each change.
 
-**The feeling** is the one a step's `mood` answer names: `glad`, `lively` or `low`, the whole
+**The feeling** is the one a step's `mood` answer names: `glad`, `lively`, `curious` or `low`, the whole
 answer. It is held for 90 s after a step last named it (`FELT_HOLD_US`), and another takes its place
-only once it has stayed 30 s (`FELT_STAYS_US`). `calm`, an empty answer and anything else change
+only once it has stayed 5 s (`FELT_STAYS_US`). `calm`, an empty answer and anything else change
 nothing. Sleep ends it, and it keeps nothing awake.
 
 ## `thought/step`
