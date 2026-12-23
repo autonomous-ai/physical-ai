@@ -1419,7 +1419,8 @@ pub fn picture(world: &Value) -> String {
         "touch",
         "air",
         // A laugh in the room in the last minute (`heard{laughed_ms_ago}`, the Dec 22 build's
-        // piece 16): the step it started is told `laughed`, the steps after it see it here.
+        // piece 16): the step it started is told `laughed`, the steps after it see it here. And
+        // for how long music has been playing (`heard{music_playing_s}`, contract 0.102).
         "heard",
     ] {
         if let Some(value) = world.get(field)

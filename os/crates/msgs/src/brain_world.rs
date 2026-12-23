@@ -263,25 +263,33 @@ pub struct WorldView {
     pub hold: Vec<WorldHold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<WorldFocus>,
-    /// How the room's voices sounded lately, from `pai-ears`.
+    /// How the room sounded lately, from `pai-ears`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<WorldHeard>,
 }
 
-/// How the room's voices sounded lately (`world/state`'s `heard`), from
+/// How the room sounded lately (`world/state`'s `heard`), from
 /// `pai-ears`: a hint beside the words and the frames, never alone
 /// (the Dec 22 build, piece 16). Ages only: no sound and no words.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHeard {
     /// How long ago a laugh was last heard in the room (`ears/classes`),
     /// at most [`WorldHeard::LAUGH_KEPT_MS`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub laughed_ms_ago: Option<u64>,
+    /// How long music has been playing in the room, in whole seconds
+    /// (`ears/classes`): only while it plays, once it has for
+    /// [`WorldHeard::MUSIC_HELD_S`]. Never the lamp's own sound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music_playing_s: Option<u64>,
 }
 
 impl WorldHeard {
     /// A laugh is told this long after it.
     pub const LAUGH_KEPT_MS: u64 = 60_000;
+    /// Music is told once it has played this long: not a ringtone, nor a
+    /// moment of talk that sounded like it.
+    pub const MUSIC_HELD_S: u64 = 10;
 }
 
 impl WorldView {

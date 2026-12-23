@@ -65,6 +65,19 @@ pub const FACED_BEFORE_US: u64 = 1_000_000;
 const FACED_KEPT: usize = 256;
 /// A laugh after none for this long is a new one, told on `world/events`.
 pub const LAUGH_APART_US: u64 = 3_000_000;
+/// A music score over this, in a window the lamp wasn't speaking in, is
+/// music: the music-sway skill's `above` (`skills/music-sway/skill.toml`).
+pub const MUSIC_ABOVE: f32 = 0.6;
+/// Music is over after this long without it, a quiet bar not ending it: the
+/// music-sway skill's `gap`.
+pub const MUSIC_GAP_US: u64 = 5_000_000;
+/// Music not heard for this long, the windows since all perhaps the lamp's
+/// own sound, isn't known to play any more: longer than most answers.
+pub const MUSIC_UNSURE_US: u64 = 60_000_000;
+/// With no window of the room's sound for this long (a mute, the slide,
+/// `pai-ears` gone), whether music plays is not known: twice what
+/// `ears/classes` lasts (`SoundClasses::declaration`).
+pub const SOUND_US: u64 = 3_000_000;
 
 /// One face in view, as the world keeps it: no box, no picture.
 #[derive(Clone, Debug)]
@@ -73,6 +86,17 @@ struct FaceSeen {
     height: f32,
     facing: bool,
     speaking: Option<SpeakingState>,
+}
+
+/// Music in the room, as times alone.
+#[derive(Clone, Copy, Debug)]
+struct MusicSeen {
+    since: u64,
+    /// The newest window it was in.
+    last: u64,
+    /// The first window without it since then, and since the lamp's own
+    /// sound.
+    missed: Option<u64>,
 }
 
 /// The parts of the moment Brain v3 adds, as times and states.
@@ -124,6 +148,10 @@ pub(crate) struct Grown {
     focus: Option<(u64, FocusSeen)>,
     /// When a laugh was last heard.
     laughed_at: Option<u64>,
+    /// The music playing, however short yet.
+    music: Option<MusicSeen>,
+    /// When the ears' newest scores came, the lamp's own voice in them or not.
+    scored_at: Option<u64>,
 }
 
 impl Grown {
@@ -366,12 +394,7 @@ impl World {
         lamp_quiet: bool,
         at_us: u64,
     ) {
-        let own = match own_voice {
-            pai_msgs::OwnVoiceEvidence::Clear => false,
-            pai_msgs::OwnVoiceEvidence::Present => true,
-            pai_msgs::OwnVoiceEvidence::Unknown => !lamp_quiet,
-        };
-        if score <= LAUGHTER_ABOVE || own {
+        if score <= LAUGHTER_ABOVE || lamps_own(own_voice, lamp_quiet) {
             return;
         }
         let apart = self
@@ -382,6 +405,48 @@ impl World {
             self.grown.event(WorldEventKind::Laughed, at_us, None);
         }
         self.grown.laughed_at = Some(at_us);
+    }
+
+    /// A window's music score (`ears/classes`). A window that may hold the
+    /// lamp's own sound, as in [`World::laughter`], says nothing either way:
+    /// it begins no music, and the room's music plays on under the lamp's
+    /// words, for [`MUSIC_UNSURE_US`] at most. A quiet bar shorter than
+    /// [`MUSIC_GAP_US`] doesn't end it.
+    pub fn music(
+        &mut self,
+        score: f32,
+        own_voice: pai_msgs::OwnVoiceEvidence,
+        lamp_quiet: bool,
+        at_us: u64,
+    ) {
+        let before = self.grown.scored_at.replace(at_us);
+        if before.is_none_or(|at| at_us.saturating_sub(at) > SOUND_US) {
+            self.grown.music = None;
+        }
+        let playing = &mut self.grown.music;
+        if playing.is_some_and(|music| at_us.saturating_sub(music.last) > MUSIC_UNSURE_US) {
+            *playing = None;
+        }
+        if lamps_own(own_voice, lamp_quiet) {
+            if let Some(music) = playing {
+                music.missed = None;
+            }
+            return;
+        }
+        if score > MUSIC_ABOVE {
+            let music = playing.get_or_insert(MusicSeen {
+                since: at_us,
+                last: at_us,
+                missed: None,
+            });
+            music.last = at_us;
+            music.missed = None;
+        } else if let Some(music) = playing {
+            let missed = *music.missed.get_or_insert(at_us);
+            if at_us.saturating_sub(missed) >= MUSIC_GAP_US {
+                *playing = None;
+            }
+        }
     }
 
     /// `air/state`.
@@ -667,13 +732,20 @@ impl World {
                     why: focus.why?,
                 })
             });
-        let heard = self
-            .grown
-            .laughed_at
-            .filter(|at| fresh(*at, WorldHeard::LAUGH_KEPT_MS * 1_000))
-            .map(|at| WorldHeard {
-                laughed_ms_ago: Some(now_us.saturating_sub(at) / 1_000),
-            });
+        let heard = WorldHeard {
+            laughed_ms_ago: grown
+                .laughed_at
+                .filter(|at| fresh(*at, WorldHeard::LAUGH_KEPT_MS * 1_000))
+                .map(|at| now_us.saturating_sub(at) / 1_000),
+            music_playing_s: grown
+                .music
+                .filter(|_| grown.scored_at.is_some_and(|at| fresh(at, SOUND_US)))
+                .filter(|music| {
+                    music.last.saturating_sub(music.since) >= WorldHeard::MUSIC_HELD_S * 1_000_000
+                })
+                .map(|music| now_us.saturating_sub(music.since) / 1_000_000),
+        };
+        let heard = (heard != WorldHeard::default()).then_some(heard);
         let view = WorldView {
             state,
             people,
@@ -798,7 +870,30 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.air == b.air
         && a.focus == b.focus
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
-        && a.heard.is_some() == b.heard.is_some()
+        && heard_same(a.heard, b.heard)
+}
+
+/// The same things heard: everything but how long ago or for how long.
+fn heard_same(a: Option<WorldHeard>, b: Option<WorldHeard>) -> bool {
+    let kinds = |heard: Option<WorldHeard>| {
+        let heard = heard.unwrap_or_default();
+        (
+            heard.laughed_ms_ago.is_some(),
+            heard.music_playing_s.is_some(),
+        )
+    };
+    kinds(a) == kinds(b)
+}
+
+/// Whether a window of the room's sound may be the lamp's own: marked so by
+/// `pai-ears`, or not known clear of it with the lamp not known quiet
+/// through it.
+fn lamps_own(own_voice: pai_msgs::OwnVoiceEvidence, lamp_quiet: bool) -> bool {
+    match own_voice {
+        pai_msgs::OwnVoiceEvidence::Clear => false,
+        pai_msgs::OwnVoiceEvidence::Present => true,
+        pai_msgs::OwnVoiceEvidence::Unknown => !lamp_quiet,
+    }
 }
 
 /// The same people: everything but how long each has been there.

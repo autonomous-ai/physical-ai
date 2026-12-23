@@ -318,10 +318,11 @@ impl World {
             if scores.speech >= SPEECH_SCORE && *own_voice != OwnVoiceEvidence::Present {
                 self.speech_score_at = Some(at_us);
             }
-            // Laughter too ([`view`]).
+            // Laughter and music too ([`view`]).
             let length = window.end_us.saturating_sub(window.start_us);
             let quiet = self.lamp_quiet_through(length, at_us);
             self.laughter(scores.laughter, *own_voice, quiet, at_us);
+            self.music(scores.music, *own_voice, quiet, at_us);
         }
     }
 
