@@ -1,0 +1,7 @@
+# Nonstop (PM 07:42, #12525): while awake, the next step starts as soon as the last ends. Someone sits two minutes in
+# view; every step the stream writes asks for a nod and a warm light. No rule paces the acts (PM 09:54: no rates, no
+# caps; the brain decides), so the check wants steps back to back and the acts reaching the body and the ring, and only
+# shows how often they came. Run it with `pai-sim run DIR --brain --thought-script thought-nonstop.thought.json`.
+0:05 arrive
+0:08 sit
+2:15 end
