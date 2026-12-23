@@ -1665,9 +1665,17 @@ pub struct Tuning {
 }
 
 impl Tuning {
-    /// The largest reach that may be chosen: about 16 degrees up, 2 down,
-    /// 9 of roll and 22 of yaw.
-    pub const REACH_CAP: [u16; 4] = [180, 25, 100, 250];
+    /// The largest reach that may be chosen: about 19 degrees up, 7 down,
+    /// 9 of roll and 22 of yaw. The pitch's was 180 and 25 (16 and 2
+    /// degrees) until piece Q (23 Dec 2026): every pitch goal is held to the
+    /// lamp's absolute pitch window folded (`pitch_window`, the guard that
+    /// keeps the head off its base) and to its servo's own range less
+    /// `OWN_RANGE_MARGIN` stood up, so the reach only says how far a pose,
+    /// a mood or a look-away asks; 220 is what a gesture already plays the
+    /// pitch to (`GESTURE_REACH`). The yaw's 250 stays: it is also every
+    /// lamp's (`moves::YAW_REACH_ANY`), which a skill's load and the SDKs
+    /// check a move against.
+    pub const REACH_CAP: [u16; 4] = [220, 80, 100, 250];
     /// The fastest `--speed` (piece Q, 23 Dec 2026): level 5's pace of
     /// `crate::energy`, the fastest this follower has been measured at on a
     /// lamp (lamp-52e6, row-6893h, #6893: PASS), about 70 degrees a second.
@@ -7503,6 +7511,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         .max(looking.map_or(0.0, |looking| looking.reach[0]));
     // `stand_roll` is the limits' own, taken from the energy level the body
     // is at (`Limits::at`).
+    // The head pitch servo's own stored range less the margin, when it was
+    // read (`Limits::own_ranges`): a goal outside it ends the run
+    // (`Bus::window`), so a pose is held inside it, never asked past it
+    // (piece Q: a stood-up head may look down as far as its wider reach).
+    let own_pitch = bus.windows[Joint::WristPitch.index()];
     let bounds = |home: [f32; 3], stand: f32, stand_roll: f32| -> ([f32; 3], [f32; 3]) {
         let (floor, ceiling) = if head_share(stand) > 0.0 {
             (f32::from(limits.pitch_floor), 4_095.0)
@@ -7512,6 +7525,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 f32::from(limits.pitch_window.1),
             )
         };
+        let (floor, ceiling) = (
+            floor.max(f32::from(own_pitch.0)),
+            ceiling.min(f32::from(own_pitch.1)),
+        );
         // Folded, the head can dip only a little before it meets the base.
         // Stood up there is nothing under it, so it may look down as far as
         // it may look up; in between, in proportion to how clear it is.
