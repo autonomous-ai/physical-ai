@@ -151,7 +151,7 @@ fn hand_over(bus: &Bus, ready: &moment::Ready) {
     )
     .map_err(|error| format!("memory can't be asked: {}", error.kind()))
     .and_then(|mut client| moment::hand(&mut client, ready));
-    let id = &ready.moment.id;
+    let id = &ready.id;
     match handed {
         Ok(()) => eprintln!("pai-thought: step {id}: its moment and picture are kept"),
         Err(why) => eprintln!("pai-thought: step {id}: its moment not kept: {why}"),

@@ -1,14 +1,14 @@
 //! A moment kept for good with its picture (the PM's 23:49 on #12464, point 5): the stream's model
 //! writes `- note: to keep: <what happened>` when a moment has strong feeling, and only it decides
 //! that. The picture of that step is described fully in a call of its own, then both go to
-//! `pai-memory` through the private `memory/moment` (`pai_msgs::memory_moment`, contract 0.103).
+//! `pai-memory` as a private `memory/remember` ask (`pai_msgs::memory_moment`, contract 0.103).
 //! The note's words go to memory as every note's do; every other picture is dropped.
 use crate::describe::{self, PROMPT};
 use crate::stream::{Call, Frame, with_pictures};
 use pai_bus::service::Client;
 use pai_mind::model::{Ask, Model};
 use pai_msgs::FeltKind;
-use pai_msgs::memory_moment::{Answer, MOST_BYTES, MOST_TEXT, Moment};
+use pai_msgs::memory_moment::{MOST_BYTES, MOST_TEXT, Moment, OP};
 use serde_json::json;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -27,6 +27,7 @@ struct Held {
 }
 
 struct Writing {
+    id: String,
     moment: Moment,
     jpeg: Vec<u8>,
     call: Call,
@@ -34,6 +35,8 @@ struct Writing {
 
 /// A moment ready for memory, and its picture.
 pub struct Ready {
+    /// The step's id.
+    pub id: String,
     pub moment: Moment,
     pub jpeg: Vec<u8>,
 }
@@ -89,12 +92,12 @@ impl Moments {
             tools: Vec::new(),
         };
         self.writing = Some(Writing {
+            id: id.to_owned(),
             moment: Moment {
-                id: id.to_owned(),
+                op: OP.to_owned(),
                 at_unix_ms: seen.at_unix_ms,
-                felt,
-                what: what.to_owned(),
-                text: String::new(),
+                feeling: felt,
+                text: what.trim().to_owned(),
             },
             jpeg: seen.frame.jpeg.clone(),
             call: Call::start(&self.model, ask, describe::WITHIN),
@@ -108,16 +111,20 @@ impl Moments {
     pub fn ready(&mut self) -> Option<Ready> {
         let said = self.writing.as_mut()?.call.taken()?;
         let Writing {
-            mut moment, jpeg, ..
+            id,
+            mut moment,
+            jpeg,
+            ..
         } = self.writing.take()?;
-        let text = said.unwrap_or_default();
-        let text = text.trim();
+        // What happened, then what the picture shows.
+        let mut text = format!("{}\n{}", moment.text, said.unwrap_or_default().trim());
         let mut end = text.len().min(MOST_TEXT);
         while !text.is_char_boundary(end) {
             end -= 1;
         }
-        text[..end].trim_end().clone_into(&mut moment.text);
-        Some(Ready { moment, jpeg })
+        text.truncate(end);
+        text.trim_end().clone_into(&mut moment.text);
+        Some(Ready { id, moment, jpeg })
     }
 
     /// The camera closed, or something was forgotten: every picture goes, and the moment not yet
@@ -135,15 +142,12 @@ pub fn hand(client: &mut Client, ready: &Ready) -> Result<(), String> {
     }
     ready.moment.check().map_err(|error| error.to_string())?;
     let body = serde_json::to_value(&ready.moment).map_err(|_| "not JSON".to_owned())?;
-    let id = format!("moment-{}", ready.moment.id);
-    let (answer, _) = client
+    let id = format!("moment-{}", ready.id);
+    // Memory refuses with a code alone, never the ask's words.
+    client
         .call_attached(&id, &body, Some(&ready.jpeg), 0, WAIT)
-        .map_err(|error| format!("no answer from memory: {}", error.kind()))?;
-    match serde_json::from_value::<Answer>(answer) {
-        Ok(Answer { taken: true, .. }) => Ok(()),
-        Ok(Answer { why, .. }) => Err(why.unwrap_or_else(|| "refused".to_owned())),
-        Err(_) => Err("an answer memory doesn't give".to_owned()),
-    }
+        .map(drop)
+        .map_err(|error| error.to_string().chars().take(80).collect())
 }
 
 #[cfg(test)]
@@ -152,7 +156,7 @@ mod tests {
     use pai_bus::Bus;
     use pai_bus::service::{Caller, Server};
     use pai_mind::model::{End, Scripted, Turn};
-    use pai_msgs::memory_moment::{CALLERS, SERVER, SERVICE, TYPE};
+    use pai_msgs::memory_moment::{SERVER, SERVICE, TYPE};
 
     const S: u64 = 1_000_000;
 
@@ -194,10 +198,11 @@ mod tests {
         let kept = ready(&mut moments).await;
         assert_eq!(kept.jpeg[2], 2);
         assert_eq!(
-            (kept.moment.at_unix_ms, kept.moment.felt),
+            (kept.moment.at_unix_ms, kept.moment.feeling),
             (12_000, Some(FeltKind::Glad))
         );
-        assert_eq!(kept.moment.text, "Mai laughs behind a cake.");
+        assert_eq!(kept.id, "s-1");
+        assert_eq!(kept.moment.text, "her birthday\nMai laughs behind a cake.");
         assert!(!moments.keep("s-3", 40 * S, "still", None), "too soon");
         assert!(!moments.keep("s-4", 80 * S, "x", None), "an old picture");
         moments.saw(frame(90 * S, 4), 90_000);
@@ -213,7 +218,7 @@ mod tests {
         ]);
         moments.saw(frame(S, 1), 1000);
         assert!(moments.keep("s-1", S, "news", None));
-        assert_eq!(ready(&mut moments).await.moment.text, "");
+        assert_eq!(ready(&mut moments).await.moment.text, "news");
         moments.saw(frame(70 * S, 2), 70_000);
         assert!(moments.keep("s-2", 70 * S, "news", None));
         moments.let_go();
@@ -240,23 +245,20 @@ mod tests {
             SERVICE,
             TYPE,
             "memory",
-            CALLERS,
-            caller(CALLERS[0].unit),
+            &[pai_bus::Writer::new("pai-thought.service", "root")],
+            caller("pai-thought.service"),
         )
         .unwrap();
         let memory = std::thread::spawn(move || {
             let mut got = Vec::new();
-            for answer in [
-                json!({"taken": true}),
-                json!({"taken": false, "why": "full"}),
-            ] {
+            for answer in [Ok(json!({"ok": true})), Err("full".to_owned())] {
                 let mut request = server.recv(Duration::from_secs(5)).unwrap().unwrap();
                 let jpeg = request.attachment(MOST_BYTES).unwrap();
                 got.push((
                     serde_json::from_value::<Moment>(request.body.clone()).unwrap(),
                     jpeg,
                 ));
-                server.reply(request, Ok(answer)).unwrap();
+                server.reply(request, answer).unwrap();
             }
             got
         });
@@ -272,17 +274,18 @@ mod tests {
         )
         .unwrap();
         let ready = |id: &str| Ready {
+            id: id.into(),
             moment: Moment {
-                id: id.into(),
+                op: OP.into(),
                 at_unix_ms: 5,
-                felt: Some(FeltKind::Glad),
-                what: "her birthday".into(),
-                text: "A cake.".into(),
+                feeling: Some(FeltKind::Glad),
+                text: "her birthday\nA cake.".into(),
             },
             jpeg: vec![0xff, 0xd8, 7],
         };
         assert_eq!(hand(&mut client, &ready("s-1")), Ok(()));
-        assert_eq!(hand(&mut client, &ready("s-2")), Err("full".to_owned()));
+        let refused = hand(&mut client, &ready("s-2")).unwrap_err();
+        assert!(refused.contains("full"), "{refused}");
         let got = memory.join().unwrap();
         assert_eq!(got[0], (ready("s-1").moment, Some(vec![0xff, 0xd8, 7])));
     }
