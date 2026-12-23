@@ -2322,6 +2322,9 @@ fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
     run.feed(Input::Sudden, "ears", at + 11 * S, sudden(true));
     assert!(told(&mut run).is_empty(), "its own motors");
     run.gesture(at + 12 * S, nod("over"));
+    // Its last click is said 300 ms after it began, so after the end.
+    run.feed(Input::Sudden, "ears", at + 12 * S + 100 * MS, sudden(true));
+    assert!(told(&mut run).is_empty(), "its own last click");
     run.feed(Input::Sudden, "ears", at + 13 * S, sudden(true));
     assert_eq!(told(&mut run).len(), 1);
     // A gesture whose end was lost doesn't deafen it for good.

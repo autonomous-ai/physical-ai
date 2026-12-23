@@ -55,6 +55,8 @@ pub struct Outcomes {
     given: (u64, u32),
     /// The body's gesture playing for an ask: its name and when it began.
     making: Option<(String, u64)>,
+    /// When the last gesture of the lamp's own ended.
+    ended_us: Option<u64>,
     /// The voice's state and since when.
     voice: Option<(Voice, u64)>,
     /// Replies whose words began, by request, with when and their cause.
@@ -173,13 +175,22 @@ impl Outcomes {
         }
     }
 
-    /// Whether a gesture of the lamp's own is playing at `at_us`, its rest
-    /// moves aside. One that began over [`GESTURE_US`] ago is taken as over:
-    /// its end may have been lost.
-    pub fn gesturing(&self, at_us: u64) -> bool {
-        self.making
-            .as_ref()
-            .is_some_and(|(_, since)| at_us.saturating_sub(*since) <= GESTURE_US)
+    /// Whether a gesture of the lamp's own played at any time from
+    /// `since_us` to `at_us`, its rest moves aside. One that began over
+    /// [`GESTURE_US`] ago is taken as over: its end may have been lost.
+    pub fn gesturing(&self, since_us: u64, at_us: u64) -> bool {
+        self.ended_us.is_some_and(|ended| ended >= since_us)
+            || self
+                .making
+                .as_ref()
+                .is_some_and(|(_, since)| at_us.saturating_sub(*since) <= GESTURE_US)
+    }
+
+    /// The gesture playing, if any, is over at `at_us`.
+    fn made(&mut self, at_us: u64) {
+        if self.making.take().is_some() {
+            self.ended_us = Some(at_us);
+        }
     }
 
     /// `body/gesture`: what the body plays now, for [`Self::doing`]. How it
@@ -190,7 +201,7 @@ impl Outcomes {
             GestureState::Began if !rest => {
                 self.making = Some((gesture.name.clone(), at_us));
             }
-            GestureState::Began => self.making = None,
+            GestureState::Began => self.made(at_us),
             // Over, or ended for a higher ask after it began. A drop that
             // never began (a second ask of the same clip, refused while it
             // plays) leaves the one playing.
@@ -206,7 +217,7 @@ impl Outcomes {
                     .as_ref()
                     .is_some_and(|(name, _)| *name == gesture.name)
                 {
-                    self.making = None;
+                    self.made(at_us);
                 }
             }
             GestureState::Over | GestureState::Dropped => {}

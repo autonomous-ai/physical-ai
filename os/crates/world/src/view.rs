@@ -576,11 +576,14 @@ impl World {
     /// A sound that rose out of the room's quiet (`ears/sudden`, which says
     /// none while the lamp speaks). Only a short one, as the startle takes
     /// it: a knock, a clap, something dropped, and not a voice beginning or
-    /// a chair. One while a gesture of the lamp's own plays isn't told: it
-    /// may be its motors, and a step on it could move the lamp again. One
+    /// a chair. One that began while a gesture of the lamp's own played isn't
+    /// told: it may be its motors, and a step on it could move the lamp
+    /// again. The ears say a sound `ago_ms` after it began, so a gesture's
+    /// last click comes after its end. One
     /// after none for [`SUDDEN_APART_US`] is a `sudden_sound` event.
     pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) {
-        if !sound.short || self.grown.outcomes.gesturing(at_us) {
+        let began = at_us.saturating_sub(u64::from(sound.ago_ms) * 1_000);
+        if !sound.short || self.grown.outcomes.gesturing(began, at_us) {
             return;
         }
         let apart = self
