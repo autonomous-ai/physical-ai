@@ -713,7 +713,7 @@ mod tests {
         let bus = dir.join("bus").display().to_string();
         assert_eq!(part.args, ["--bus-root", bus.as_str()]);
         assert!(part.env.is_empty());
-        let unit = include_str!("../../act/pai-act.service");
+        let unit = include_str!("../../../deploy/product/pai-act.service");
         let start = unit
             .lines()
             .find_map(|line| line.strip_prefix("ExecStart="))
