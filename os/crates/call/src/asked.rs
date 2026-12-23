@@ -22,6 +22,36 @@ const ASKS: &[&str] = &["is", "that's"];
 const GREETINGS: &[&str] = &["hey", "hi", "hello"];
 /// The name as speech-to-text writes it.
 const NAMES: &[&str] = &["lamp", "lamb", "lam"];
+/// Words between a greeting and a stop word that are no name: "Hey, don't
+/// stop."
+const NO_NAMES: &[&str] = &[
+    "don't",
+    "dont",
+    "never",
+    "not",
+    "no",
+    "can't",
+    "cant",
+    "cannot",
+    "won't",
+    "didn't",
+    "doesn't",
+    "couldn't",
+    "wouldn't",
+    "shouldn't",
+    "to",
+    "i",
+    "we",
+    "you",
+    "they",
+    "he",
+    "she",
+    "bus",
+    "last",
+    "next",
+    "full",
+    "non",
+];
 /// Sounds before the name that say nothing.
 const SOUNDS: &[&str] = &["um", "uh", "oh", "ah", "okay", "ok"];
 
@@ -34,7 +64,10 @@ fn plain(text: &str) -> Vec<String> {
 }
 
 /// The whole line only stops or only pauses what the lamp does. A line with
-/// both ("wait, stop") stops.
+/// both ("wait, stop") stops. After a greeting, one word right before the stop
+/// is the name however it was written ("Hey Lam, stop."): of 24 such lines
+/// played to the test lamp on 24 Dec, the voice took 7 for a stop that this did
+/// not, and in 4 the pause was taken back (hear-m2, #12464).
 pub fn stop_or_pause(text: &str) -> Option<CallKind> {
     if text.trim_end().ends_with(['?', '？']) {
         return None;
@@ -43,15 +76,26 @@ pub fn stop_or_pause(text: &str) -> Option<CallKind> {
     let (mut kind, mut at) = (None, 0);
     while at < words.len() {
         let word = words[at].as_str();
-        let pair = words
+        let paired = |at: usize| match (words.get(at), words.get(at + 1)) {
+            (Some(one), Some(two)) => PAUSE_PAIRS.contains(&(one.as_str(), two.as_str())),
+            _ => false,
+        };
+        let pair = paired(at);
+        let stops_next = words
             .get(at + 1)
-            .is_some_and(|next| PAUSE_PAIRS.contains(&(word, next.as_str())));
+            .is_some_and(|next| STOPS.contains(&next.as_str()) || PAUSES.contains(&next.as_str()))
+            || paired(at + 1);
+        let named = NAMES.contains(&word)
+            || stops_next
+                && at > 0
+                && GREETINGS.contains(&words[at - 1].as_str())
+                && !NO_NAMES.contains(&word);
         if STOPS.contains(&word) {
             kind = Some(CallKind::Stop);
         } else if pair || PAUSES.contains(&word) {
             kind.get_or_insert(CallKind::Pause);
             at += usize::from(pair);
-        } else if !WITH_IT.contains(&word) || (kind.is_some() && ASKS.contains(&word)) {
+        } else if !(named || WITH_IT.contains(&word)) || (kind.is_some() && ASKS.contains(&word)) {
             return None;
         }
         at += 1;
@@ -102,15 +146,31 @@ mod tests {
             "Okay, that is enough.",
             "Wait, stop.",
             "Stop telling the story.",
+            "Hey Lam, stop.",
+            "Lam, stop.",
+            "Hey land, stop.",
+            "Okay, hey Liam, stop it.",
         ] {
             assert_eq!(stop_or_pause(text), Some(CallKind::Stop), "{text}");
         }
-        for text in ["Wait.", "Hold on a second, Lamp.", "Hang on.", "Pause it."] {
+        for text in [
+            "Wait.",
+            "Hold on a second, Lamp.",
+            "Hang on.",
+            "Pause it.",
+            "Hey Lan, hold on.",
+        ] {
             assert_eq!(stop_or_pause(text), Some(CallKind::Pause), "{text}");
         }
         for text in [
             "Stop the timer.",
             "Don't stop.",
+            "Hey, don't stop.",
+            "Hey, never stop.",
+            "Hey, we stop here.",
+            "Hey Liam, stop the music.",
+            "Hey Liam, dinner, stop.",
+            "Liam, stop.",
             "Wait, what about tomorrow?",
             "Wait, is that it",
             "Stop?",
