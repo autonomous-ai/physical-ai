@@ -7,15 +7,19 @@ use pai_learn::{Learn, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{Diagnostic, HearingLine, LearnNote, Level, RobotOutcome, WorldEvent};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "learn";
-const USAGE: &str = "usage: pai-learn [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-learn [--bus-root ABSOLUTE_DIR] [--second-config FILE] [--clock-file FILE --boot-id ID]\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
+  --second-config  the voice's second route's settings: with it, the list of what\n\
+                it has learned about the people is made in each quiet and kept in\n\
+                pai-memory's learned page (docs/learn.md, \"The list\"); without\n\
+                it, the notes alone\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted\n\
                 desk does (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): its\n\
                 stamps, its judging of others' and its own time are the file's\n\
@@ -124,8 +128,8 @@ impl Reading {
     }
 }
 
-fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
-    let mut bus = Bus::new(root)?;
+fn run(root: PathBuf, clock: Option<Clock>, config: Option<PathBuf>) -> std::io::Result<()> {
+    let mut bus = Bus::new(&root)?;
     // This process's time: the host's monotonic clock, or the file's.
     let clock_now: Box<dyn Fn() -> u64> = match &clock {
         None => Box::new(monotonic_us),
@@ -166,6 +170,13 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         out.stamp_monotonic_clock();
         diagnostics.stamp_monotonic_clock();
     }
+    // When the last line was heard, on the host's clock, for the learner's quiet.
+    let heard_us = Arc::new(AtomicU64::new(0));
+    // Never joined: a stop is not held up by a model's answer on its way.
+    let _learner = config.map(|config| {
+        let (heard_us, stop) = (Arc::clone(&heard_us), Arc::clone(&stop));
+        thread::spawn(move || learning(root, config, heard_us, stop))
+    });
     let mut learn = Learn::new();
     // On another clock: lines and events not stamped as that clock's, passed
     // over.
@@ -180,6 +191,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         let mut any = take(&mut lines, &mut counts, |message| {
             match message.parse::<HearingLine>() {
                 Ok(line) if line.check().is_ok() => {
+                    heard_us.store(monotonic_us(), Ordering::Relaxed);
                     if on_this_clock(message, only) {
                         learn.line(&line);
                     } else {
@@ -339,20 +351,10 @@ fn list(args: &[String]) -> ExitCode {
     }
 }
 
-fn list_once(config: &Path, model: Option<String>) -> Result<serde_json::Value, String> {
-    use pai_mind::model::{Ask, ChatModel, Model, Piece, Settings};
-    use std::io::Read;
-    let mut input = Vec::new();
-    std::io::stdin()
-        .take(MOST_LIST_INPUT + 1)
-        .read_to_end(&mut input)
-        .map_err(|error| format!("stdin: {error}"))?;
-    if input.len() as u64 > MOST_LIST_INPUT {
-        return Err(format!("stdin is past {MOST_LIST_INPUT} bytes"));
-    }
-    let input: serde_json::Value =
-        serde_json::from_slice(&input).map_err(|_| "stdin is not JSON".to_owned())?;
-    let messages = pai_learn::list::ask(&input)?;
+/// The engine's model, from the second route's settings file, as `pai-mind` reaches its own:
+/// `model` over its name, asked at [`pai_learn::list::TEMPERATURE`].
+fn chat(config: &Path, model: Option<String>) -> Result<pai_mind::model::ChatModel, String> {
+    use pai_mind::model::{ChatModel, Settings};
     let settings = Settings::read(config).map_err(|error| error.to_string())?;
     let mut route = settings.route().map_err(|error| error.to_string())?;
     if let Some(model) = model {
@@ -362,15 +364,22 @@ fn list_once(config: &Path, model: Option<String>) -> Result<serde_json::Value, 
         "temperature".into(),
         serde_json::json!(pai_learn::list::TEMPERATURE),
     );
-    let chat = ChatModel::new(route, &settings.key().map_err(|error| error.to_string())?)
-        .map_err(|error| error.to_string())?
-        .telling_refusals();
-    let told = chat.told();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| format!("runtime: {error}"))?;
-    let started = std::time::Instant::now();
+    Ok(
+        ChatModel::new(route, &settings.key().map_err(|error| error.to_string())?)
+            .map_err(|error| error.to_string())?
+            .telling_refusals(),
+    )
+}
+
+/// The new list for `input`, asked of `chat` on `runtime`: its whole answer within
+/// [`LIST_WITHIN`], read by [`pai_learn::list::read`].
+fn ask_list(
+    runtime: &tokio::runtime::Runtime,
+    chat: &pai_mind::model::ChatModel,
+    input: &serde_json::Value,
+) -> Result<Vec<String>, String> {
+    use pai_mind::model::{Ask, Model, Piece};
+    let messages = pai_learn::list::ask(input)?;
     let answer = runtime.block_on(async {
         let mut pieces = chat.ask(Ask {
             messages,
@@ -395,13 +404,160 @@ fn list_once(config: &Path, model: Option<String>) -> Result<serde_json::Value, 
             Err(_) => Err(format!("no whole answer in {} s", LIST_WITHIN.as_secs())),
         }
     })?;
-    let list = pai_learn::list::read(&answer)?;
+    pai_learn::list::read(&answer)
+}
+
+fn runtime() -> Result<tokio::runtime::Runtime, String> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("runtime: {error}"))
+}
+
+fn list_once(config: &Path, model: Option<String>) -> Result<serde_json::Value, String> {
+    use std::io::Read;
+    let mut input = Vec::new();
+    std::io::stdin()
+        .take(MOST_LIST_INPUT + 1)
+        .read_to_end(&mut input)
+        .map_err(|error| format!("stdin: {error}"))?;
+    if input.len() as u64 > MOST_LIST_INPUT {
+        return Err(format!("stdin is past {MOST_LIST_INPUT} bytes"));
+    }
+    let input: serde_json::Value =
+        serde_json::from_slice(&input).map_err(|_| "stdin is not JSON".to_owned())?;
+    pai_learn::list::ask(&input)?;
+    let chat = chat(config, model)?;
+    let told = chat.told();
+    let started = std::time::Instant::now();
+    let list = ask_list(&runtime()?, &chat, &input)?;
     eprintln!(
         "pai-learn: list: {} entries from {told} in {} ms",
         list.len(),
         started.elapsed().as_millis()
     );
     Ok(serde_json::json!({ "list": list }))
+}
+
+/// How often the learner looks whether it's time for a list.
+const LEARN_LOOK: Duration = Duration::from_secs(5);
+/// The most a memory ask is waited for.
+const MEMORY_WITHIN: Duration = Duration::from_secs(5);
+
+/// The learner (contract 0.100), on a thread of its own and the host's clock, as every ask is:
+/// in each quiet ([`pai_learn::learner::due`]) the talk journalled since the last list and
+/// today's new notes go to the engine with the list as it is, and the new list replaces memory's
+/// `learned` page. It never holds up the notes. `heard_us` is when the last line was heard, 0 for
+/// none yet.
+fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<AtomicBool>) {
+    use pai_bus::service::Client;
+    use pai_learn::learner;
+    let opened = (|| -> Result<_, String> {
+        let bus = Bus::new(&root).map_err(|error| format!("bus: {error}"))?;
+        let client = |name: &str, ty: &str| {
+            Client::new_private(&bus, name, ty, PUBLISHER)
+                .map_err(|error| format!("{name}: {error}"))
+        };
+        Ok((
+            runtime()?,
+            client("memory/recall", "pai_msgs/Recall")?,
+            client("memory/remember", "pai_msgs/Remember")?,
+            client(pai_msgs::memory_page::SERVICE, pai_msgs::memory_page::TYPE)?,
+        ))
+    })();
+    let (runtime, recall, remember, page) = match opened {
+        Ok(opened) => opened,
+        Err(why) => {
+            eprintln!("pai-learn: the list is never made: {why}");
+            return;
+        }
+    };
+    let mut lamp = Lamp {
+        runtime,
+        config,
+        recall,
+        remember,
+        page,
+        told: None,
+    };
+    let mut learner = learner::Learner::default();
+    let mut tried: Option<u64> = None;
+    let mut said: Option<String> = None;
+    eprintln!("pai-learn: the list is made in each quiet of 60 s, at most every 5 min");
+    while !stop.load(Ordering::Relaxed) {
+        thread::sleep(LEARN_LOOK);
+        let now = monotonic_us();
+        let heard = heard_us.load(Ordering::Relaxed);
+        if !learner::due(now, (heard != 0).then_some(heard), tried) {
+            continue;
+        }
+        tried = Some(now);
+        let started = std::time::Instant::now();
+        lamp.told = pai_mind::time::zone_now().map(|(zone, _)| {
+            Box::new(move |at| pai_mind::time::told(&zone, at)) as Box<dyn Fn(u64) -> String>
+        });
+        match learner.round(&mut lamp) {
+            Ok(Some(made)) => {
+                said = None;
+                eprintln!(
+                    "pai-learn: the list: {} entries, from {} lines and {} notes, in {} ms",
+                    made.entries,
+                    made.lines,
+                    made.notes,
+                    started.elapsed().as_millis()
+                );
+            }
+            Ok(None) => {}
+            Err(why) => {
+                if said.as_deref() != Some(why.as_str()) {
+                    eprintln!("pai-learn: the list not made: {why}; tried again in 5 min");
+                    said = Some(why);
+                }
+            }
+        }
+    }
+}
+
+/// The learner's memory and engine on a lamp.
+struct Lamp {
+    runtime: tokio::runtime::Runtime,
+    config: PathBuf,
+    recall: pai_bus::service::Client,
+    remember: pai_bus::service::Client,
+    page: pai_bus::service::Client,
+    /// A time told where the lamp stands; none while that isn't known.
+    told: Option<Box<dyn Fn(u64) -> String>>,
+}
+
+/// One private ask of memory.
+fn memory(
+    client: &mut pai_bus::service::Client,
+    body: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    client
+        .call(&pai_mind::new_id("learn"), &body, MEMORY_WITHIN)
+        .map_err(|error| format!("memory: {error}"))
+}
+
+impl pai_learn::learner::World for Lamp {
+    fn recall(&mut self, body: serde_json::Value) -> Result<serde_json::Value, String> {
+        memory(&mut self.recall, body)
+    }
+    fn remember(&mut self, body: serde_json::Value) -> Result<serde_json::Value, String> {
+        memory(&mut self.remember, body)
+    }
+    fn page(&mut self, body: serde_json::Value) -> Result<serde_json::Value, String> {
+        memory(&mut self.page, body)
+    }
+    fn engine(&mut self, input: &serde_json::Value) -> Result<Vec<String>, String> {
+        ask_list(&self.runtime, &chat(&self.config, None)?, input)
+    }
+    fn told(&self, at_unix_ms: Option<u64>) -> Option<String> {
+        match at_unix_ms {
+            None => pai_mind::time::told_now(),
+            Some(at) => self.told.as_ref().map(|told| told(at)),
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -415,13 +571,14 @@ fn main() -> ExitCode {
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
-    let (mut clock_file, mut boot) = (None, None);
+    let (mut clock_file, mut boot, mut config) = (None, None, None);
     let mut args = given.into_iter();
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
             ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
             ("--boot-id", Some(value)) => boot = Some(value),
+            ("--second-config", Some(value)) => config = Some(PathBuf::from(value)),
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
@@ -440,7 +597,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match run(root, clock) {
+    match run(root, clock, config) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-learn: stopped: {error}");
