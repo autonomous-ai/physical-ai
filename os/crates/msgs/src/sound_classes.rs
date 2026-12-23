@@ -47,6 +47,17 @@ pub struct SoundScores {
     pub footsteps: f32,
 }
 
+/// The styles of music the lamp has a dance for that the sound model can
+/// name (#12464, the PM's 23:49 on 23 Dec 2026, item 6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MusicStyle {
+    Classical,
+    HipHop,
+    Jazz,
+    Rock,
+}
+
 /// The original source window and completion time, all on the capture clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,6 +78,12 @@ pub enum SoundClasses {
         window: SoundWindow,
         scores: SoundScores,
         own_voice: OwnVoiceEvidence,
+        /// The music playing, likeliest style first, each of the four once:
+        /// an order over the last 20 s of it, never a sureness, and there is
+        /// one for a style that is none of the four too. Empty until 5 s of
+        /// music were heard, and for a window with none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        styles: Vec<MusicStyle>,
     },
 }
 
@@ -86,6 +103,7 @@ impl SoundClasses {
             model_id,
             window,
             scores,
+            styles,
             ..
         } = self
         else {
@@ -113,6 +131,13 @@ impl SoundClasses {
                     "{name} score must be finite and within [0,1]"
                 )));
             }
+        }
+        if styles
+            .iter()
+            .enumerate()
+            .any(|(at, style)| styles[..at].contains(style))
+        {
+            return Err(Invalid("a music style is told once".into()));
         }
         if window.start_us >= window.end_us
             || window.end_us > window.completed_us
@@ -162,7 +187,29 @@ mod tests {
                 footsteps: 0.0,
             },
             own_voice: OwnVoiceEvidence::Unknown,
+            styles: Vec::new(),
         }
+    }
+
+    #[test]
+    fn the_styles_are_an_order_left_out_when_there_is_none() {
+        let mut value = scored();
+        let text = serde_json::to_string(&value).unwrap();
+        assert!(!text.contains("styles"), "{text}");
+        assert_eq!(serde_json::from_str::<SoundClasses>(&text).unwrap(), value);
+        let SoundClasses::Scored { styles, .. } = &mut value else {
+            unreachable!()
+        };
+        *styles = vec![MusicStyle::HipHop, MusicStyle::Jazz];
+        value.check().unwrap();
+        let text = serde_json::to_string(&value).unwrap();
+        assert!(text.contains(r#""styles":["hip_hop","jazz"]"#), "{text}");
+        assert_eq!(serde_json::from_str::<SoundClasses>(&text).unwrap(), value);
+        let SoundClasses::Scored { styles, .. } = &mut value else {
+            unreachable!()
+        };
+        styles.push(MusicStyle::HipHop);
+        assert!(value.check().is_err());
     }
 
     #[test]
