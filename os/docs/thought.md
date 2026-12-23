@@ -107,8 +107,9 @@ or 10 minutes pass: `What you saw when you last looked (30 s ago):`, then the wo
 words on a page, so the lamp can look down and read what someone is writing (the PM's 12:49 on
 #12464). The stream never sees a frame: `pai-thought.service` keeps `camera/image`'s folder out
 of its reach (`InaccessiblePaths`, #10152), so the words come from the part that reads the camera.
-A forget lets them go. They start no step. Which part says them, and on what topic, waits on the
-PM (c7981504256): until then nothing fills `Fresh::saw`.
+They come from `pai-eyes` on `eyes/saw` (contract 0.66; eyes.md, "What a look saw, in words"),
+read from `pai-eyes.service` alone, and are never journaled. A forget lets them go. They start no
+step.
 
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).

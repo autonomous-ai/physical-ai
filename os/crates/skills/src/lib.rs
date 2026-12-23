@@ -189,8 +189,10 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `voice/level` is the nineteenth (contract 0.23): how loud the person is,
 /// drawn from their microphone, for the ring of light alone. `thought/step`
 /// is the twentieth (contract 0.33): the stream's steps, in words, for the
-/// readers its row names alone.
-pub const NEVER_READ: [&str; 21] = [
+/// readers its row names alone. `thought/mood` is the twenty-first. `eyes/saw` is the
+/// twenty-second: what the camera saw at a look, in words that can be someone's writing, for
+/// the stream alone.
+pub const NEVER_READ: [&str; 22] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -212,6 +214,7 @@ pub const NEVER_READ: [&str; 21] = [
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
     pai_msgs::ThoughtMood::TOPIC,
+    pai_msgs::EyesSaw::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule

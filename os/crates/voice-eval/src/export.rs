@@ -839,6 +839,7 @@ const BUS_TOPICS: &[&str] = &[
     "peek/monitor",
     "eyes/near",
     "eyes/light",
+    "eyes/saw",
     "reports/request",
     "reports/state",
     "ring/unplug_state",

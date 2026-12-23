@@ -3230,6 +3230,7 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-local-time",
+ "pai-mind",
  "pai-msgs",
  "pai-robot-file",
  "pai-turn-end",
@@ -3238,6 +3239,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tokio",
  "tract-onnx",
  "zune-jpeg",
 ]
