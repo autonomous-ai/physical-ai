@@ -1,9 +1,9 @@
 //! pai-call: was the lamp called? (Brain v3, `docs/call.md`).
 //!
 //! For each line a person begins (`hearing/turn`), one verdict on
-//! `call/verdict`, said before the line's words are known. Its rules are
-//! the voice's own under the product's simple call (the contract's "When a
-//! line is called"). A line is called:
+//! `call/verdict`. Three things call a line faster than a thought could, by
+//! the voice's own rules under the product's simple call (the contract's
+//! "When a line is called"); for any other line the brain decides:
 //!
 //! - by a **tap**: a tap of the head or a press of the main button let go no
 //!   more than [`TAPPED_BEFORE_US`] before the line began, or while it is
@@ -16,28 +16,21 @@
 //! - by its **name**: `pai-name` heard it at [`LEAST_SCORE`] or more, begun
 //!   no earlier than [`NAME_BEFORE_US`] before the line and no later than
 //!   [`NAME_AT_THE_START_US`] into it;
-//! - with none of these, when it is **faced**: the stream's step says the
-//!   line is for the lamp ([`for_the_lamp`]), and one person, the only one
-//!   whose mouth moved, was turned to the lamp while they said it
-//!   ([`FACED_LOOKS`]).
+//! - with none of these, by the **brain**: the stream's step says the line is
+//!   for the lamp ([`for_the_lamp`]). No rule of this program's weighs it.
 //!
 //! A tap or the window decides at once, at the line's first sign. The name
-//! decides as soon as its hearing is read. A line with neither is not
-//! called once a hearing begun in time would have been said
-//! ([`NAME_SAID_WITHIN_US`] after [`NAME_AT_THE_START_US`]), unless someone
-//! was seen saying it to the lamp: that one waits for the stream, until
-//! [`STREAM_WITHIN_US`] after its end. Each line is judged exactly once,
-//! and a line first seen already ended is not judged: its sound is gone.
+//! decides as soon as its hearing is read. A line with neither waits for the
+//! stream, and is not called [`STREAM_WITHIN_US`] after its end. Each line is
+//! judged exactly once, and a line first seen already ended is not judged:
+//! its sound is gone.
 //!
 //! It never reads a line's words, and it has no topic yet for a turn a paired
 //! computer opened or the lamp opened itself: the voice calls those lines
 //! itself. The voice's check for "Hey Lamp" in the transcribed words is the
 //! bridge until the detector alone is good enough (the PM, 21 Dec 08:10),
 //! and stays in the voice, because it needs the words.
-use pai_msgs::{
-    ActionKind, CallVerdict, Called, CalledWhy, Faces, SpeakingFrom, SpeakingState, ThoughtStep,
-    TurnState, Voice, Went,
-};
+use pai_msgs::{ActionKind, CallVerdict, Called, CalledWhy, ThoughtStep, TurnState, Voice, Went};
 use std::collections::VecDeque;
 
 /// The bus name pai-call publishes under.
@@ -59,11 +52,6 @@ pub const NAME_BEFORE_US: u64 = 1_500_000;
 /// opening: the voice's widest, for "Hey, … Lamp." with a pause in it (a
 /// played one was heard 1.93 s in, 26 Nov).
 pub const NAME_AT_THE_START_US: u64 = 2_500_000;
-/// `pai-name` says a hearing once its score falls, up to this long after it
-/// began: a line waits this much longer for a hearing begun in time. This
-/// and [`NAME_AT_THE_START_US`] make the one new number, the 3.3 s a line
-/// nothing calls waits: the real-person session sets it.
-pub const NAME_SAID_WITHIN_US: u64 = 800_000;
 /// A line begun within this of where the lamp's words ended goes on with
 /// the conversation: the product owner's 20 s window, which any answer
 /// renews and a stop keeps.
@@ -75,6 +63,9 @@ pub const CALL_CARRIES_US: u64 = 15_000_000;
 /// A tap calls a line begun no more than this after it was let go: the tap
 /// asks the lamp to listen, and the person may take a breath first.
 pub const TAPPED_BEFORE_US: u64 = 8_000_000;
+/// A tap let go no more than this into a line calls it. A later one, while
+/// the line waits for the stream, is for the next line.
+pub const TAPPED_INTO_US: u64 = 3_300_000;
 /// A tap let go longer ago than this, by the time it is read, is not taken.
 pub const TAP_FRESH_US: u64 = 2_000_000;
 /// A tap whose hand arrived no later than this after the lamp was last seen
@@ -83,23 +74,11 @@ pub const STOPPED_SPEECH_US: u64 = 40_000;
 /// How the stream says, at the start of a step's `listening` answer, that a
 /// line was said to the lamp (its record, `deploy/robots/lamp/thought/record.md`).
 pub const FOR_ME: &str = "for me:";
-/// A line someone was seen saying to the lamp waits this long after its end
-/// for the stream's step: a step's 5 s pace with one person there, and about
-/// 3 s for the step itself.
+/// A line waits this long after its end for the stream's step: a step's 5 s
+/// pace with one person there, and about 3 s for the step itself.
 pub const STREAM_WITHIN_US: u64 = 8_000_000;
-/// The mouth is judged over about the last second, so looks from this long
-/// before the line count, and until [`LOOKS_AFTER_US`] past its end.
-pub const LOOKS_BEFORE_US: u64 = 1_000_000;
-/// See [`LOOKS_BEFORE_US`].
-pub const LOOKS_AFTER_US: u64 = 500_000;
-/// The fewest looks that see a person speaking to the lamp in a line; they
-/// must also be at least half of the looks that see them speaking. The eyes
-/// look every 0.25 to 0.6 s.
-pub const FACED_LOOKS: usize = 2;
 /// A line whose end is never said is given up this long after it began.
 const LINE_LONGEST_US: u64 = 60_000_000;
-/// Looks of the eyes remembered.
-const LOOKS_KEPT: usize = 512;
 /// Lines remembered, judged or not, so a line said again every 100 ms on
 /// `hearing/turn` is judged once.
 const LINES_KEPT: usize = 32;
@@ -122,18 +101,6 @@ struct Line {
     ended_us: Option<u64>,
     /// The stream took it as said to the lamp.
     for_the_lamp: bool,
-}
-
-/// One face in one look: when, who (by its passing id), whether it was
-/// turned to the lamp and speaking, and whether that was taken from the
-/// sound ([`SpeakingFrom::Heard`]).
-#[derive(Debug)]
-struct Look {
-    at_us: u64,
-    id: String,
-    facing: bool,
-    speaks: bool,
-    heard: bool,
 }
 
 /// The lines `step` takes as said to the lamp: its `listening` answer begins
@@ -171,8 +138,6 @@ pub struct Call {
     /// its name or a tap (its verdict, until its end is read). None after a
     /// stop.
     called_us: Option<u64>,
-    /// The faces seen, look by look.
-    looks: VecDeque<Look>,
 }
 
 impl Call {
@@ -208,25 +173,6 @@ impl Call {
         }
     }
 
-    /// A look of the eyes (`humans/faces/tracked`) at `at_us`.
-    pub fn looked(&mut self, faces: &Faces, at_us: u64) {
-        for face in &faces.faces {
-            let speaks = |speaking: pai_msgs::Speaking| speaking.state == SpeakingState::Yes;
-            self.looks.push_back(Look {
-                at_us,
-                id: face.follows.as_ref().unwrap_or(&face.id).clone(),
-                facing: face.facing == Some(true),
-                speaks: face.speaking.is_some_and(speaks),
-                heard: face
-                    .speaking
-                    .is_some_and(|speaking| speaking.from == Some(SpeakingFrom::Heard)),
-            });
-        }
-        while self.looks.len() > LOOKS_KEPT {
-            self.looks.pop_front();
-        }
-    }
-
     /// A step of the stream (`thought/step`), for the lines still waiting.
     pub fn thought(&mut self, step: &ThoughtStep) {
         for answered in for_the_lamp(step) {
@@ -234,65 +180,6 @@ impl Call {
                 line.for_the_lamp = true;
             }
         }
-    }
-
-    /// Whether a line begun at `start_us` and ended at `ended_us` (none: not
-    /// yet) was said to the lamp's face: one person's mouth moved in it and
-    /// nobody else's, and they were turned to the lamp ([`FACED_LOOKS`]), in
-    /// one look at least that is this line's alone: in it or after it, and
-    /// past what the mouth still shows of the line before
-    /// ([`LOOKS_BEFORE_US`]). Else whoever said that one would be taken for
-    /// the speaker of a short line by someone out of view.
-    ///
-    /// One face alone near the lamp is taken as speaking from the sound at
-    /// first ([`SpeakingFrom::Heard`]), and as silent once its lips are read
-    /// not to match it, 1 to 2 s into the line. So such a reading counts only
-    /// when it held for at least half of the looks in the line: a voice from
-    /// another desk doesn't, past a short line.
-    fn faced(&self, start_us: u64, ended_us: Option<u64>) -> bool {
-        let from_us = start_us.saturating_sub(LOOKS_BEFORE_US);
-        let until_us = ended_us.map_or(u64::MAX, |at_us| at_us.saturating_add(LOOKS_AFTER_US));
-        let before_us = self
-            .lines
-            .iter()
-            .filter(|line| line.start_us < start_us)
-            .filter_map(|line| line.ended_us)
-            .max();
-        let own_us = before_us.map_or(start_us, |at_us| {
-            start_us.max(at_us.saturating_add(LOOKS_BEFORE_US))
-        });
-        let mut in_it = self
-            .looks
-            .iter()
-            .filter(|look| look.speaks && (from_us..=until_us).contains(&look.at_us))
-            .peekable();
-        let Some(who) = in_it.peek().map(|look| look.id.as_str()) else {
-            return false;
-        };
-        let (mut looks, mut facing, mut own, mut heard) = (0, 0, false, false);
-        for look in in_it {
-            if look.id != who {
-                return false;
-            }
-            looks += 1;
-            facing += usize::from(look.facing);
-            own |= look.facing && look.at_us >= own_us;
-            heard |= look.heard;
-        }
-        if heard {
-            let line = start_us..=ended_us.unwrap_or(u64::MAX);
-            let (mut seen, mut spoke) = (0, 0);
-            for look in &self.looks {
-                if look.id == who && line.contains(&look.at_us) {
-                    seen += 1;
-                    spoke += usize::from(look.speaks);
-                }
-            }
-            if 2 * spoke < seen {
-                return false;
-            }
-        }
-        own && facing >= FACED_LOOKS && 2 * facing >= looks
     }
 
     /// The lamp's name heard (`name/heard`), begun at `began_us`.
@@ -369,7 +256,7 @@ impl Call {
             };
             let a_call = matches!(called.why, Some(CalledWhy::Name | CalledWhy::Touch));
             if a_call {
-                self.called_us = Some(now_us);
+                self.called_us = Some(line.ended_us.unwrap_or(now_us));
             }
             let line = &mut self.lines[index];
             line.judged = true;
@@ -400,38 +287,33 @@ impl Call {
             })
             .map(|&(_, score)| score)
             .reduce(f32::max);
-        let tapped = self
-            .taps
-            .iter()
-            .any(|&at_us| at_us <= now_us && at_us.saturating_add(TAPPED_BEFORE_US) >= start_us);
+        let tapped = self.taps.iter().any(|&at_us| {
+            at_us <= start_us.saturating_add(TAPPED_INTO_US)
+                && at_us.saturating_add(TAPPED_BEFORE_US) >= start_us
+        });
+        // Only what ended before the line began: what the lamp says while the
+        // line waits for the stream is not a conversation it was begun in.
+        let since = |at: Option<u64>, within: u64| {
+            at.and_then(|at_us| start_us.checked_sub(at_us))
+                .is_some_and(|gone_us| gone_us <= within)
+        };
         let going_on = over_words
-            || self
-                .words_ended_us
-                .is_some_and(|ended_us| start_us.saturating_sub(ended_us) <= WINDOW_US)
-            || self
-                .called_us
-                .is_some_and(|called_us| start_us.saturating_sub(called_us) <= CALL_CARRIES_US);
+            || since(self.words_ended_us, WINDOW_US)
+            || since(self.called_us, CALL_CARRIES_US);
         let why = if tapped {
             Some(CalledWhy::Touch)
         } else if going_on {
             Some(CalledWhy::Window)
         } else if score.is_some_and(|score| score >= LEAST_SCORE) {
             Some(CalledWhy::Name)
-        } else if line.for_the_lamp
-            && line.ended_us.is_some()
-            && self.faced(start_us, line.ended_us)
-        {
-            Some(CalledWhy::Faced)
-        } else if now_us < start_us.saturating_add(NAME_AT_THE_START_US + NAME_SAID_WITHIN_US) {
-            return None;
+        } else if line.for_the_lamp {
+            Some(CalledWhy::ForMe)
         } else {
-            // Only a line said to the lamp's face waits on for the stream.
             let until_us = line.ended_us.map_or_else(
                 || start_us.saturating_add(LINE_LONGEST_US),
                 |at_us| at_us.saturating_add(STREAM_WITHIN_US),
             );
-            let undecided = !line.for_the_lamp || line.ended_us.is_none();
-            if now_us < until_us && undecided && self.faced(start_us, line.ended_us) {
+            if now_us < until_us {
                 return None;
             }
             None

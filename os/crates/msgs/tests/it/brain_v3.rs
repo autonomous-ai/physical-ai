@@ -283,12 +283,12 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     let read: CallVerdict = contract(verdict(), &["line", "called", "waited_ms", "at_us"]);
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.called.why, Some(CalledWhy::Name));
-    let mut faced = verdict();
-    faced["called"]["why"] = json!("faced");
-    let faced: CallVerdict = serde_json::from_value(faced).unwrap();
+    let mut for_me = verdict();
+    for_me["called"]["why"] = json!("for_me");
+    let for_me: CallVerdict = serde_json::from_value(for_me).unwrap();
     assert_eq!(
-        (faced.check(), faced.called.why),
-        (Ok(()), Some(CalledWhy::Faced))
+        (for_me.check(), for_me.called.why),
+        (Ok(()), Some(CalledWhy::ForMe))
     );
     // Not called: no why, and no score when no hearing counted.
     let not: CallVerdict = contract(

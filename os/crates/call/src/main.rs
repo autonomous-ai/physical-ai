@@ -1,16 +1,15 @@
 //! pai-call: reads the lines a person begins (`hearing/turn`), the lamp's
 //! name heard (`name/heard`), taps of its head and presses of its main
 //! button (`controls/touch`), whether it speaks (`voice/state`), how its
-//! words ended (`robot/outcome`), who the eyes see speaking
-//! (`humans/faces/tracked`) and what the stream took a line for
+//! words ended (`robot/outcome`) and what the stream took a line for
 //! (`thought/step`, from `pai-thought` alone), and says once for each line,
 //! on `call/verdict`, whether it was called and why (`docs/call.md`). It
 //! runs until SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_call::{Call, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
-    Actor, CallVerdict, Diagnostic, Faces, HearingTurn, Level, NameHeard, RobotOutcome,
-    ThoughtStep, TouchEvent, TouchGesture, TouchSource, VoiceState,
+    Actor, CallVerdict, Diagnostic, HearingTurn, Level, NameHeard, RobotOutcome, ThoughtStep,
+    TouchEvent, TouchGesture, TouchSource, VoiceState,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -104,7 +103,6 @@ fn run(root: PathBuf) -> std::io::Result<()> {
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
-    let mut faces = bus.subscribe_typed(Faces::TOPIC, SUBSCRIBER, Faces::TYPE)?;
     let mut thought = steps(&bus)?;
     let mut out =
         bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), PUBLISHER)?;
@@ -173,15 +171,6 @@ fn run(root: PathBuf) -> std::io::Result<()> {
                     if outcome.who == Actor::Voice {
                         call.said(outcome.outcome, outcome.at_us);
                     }
-                    true
-                }
-                Err(_) => false,
-            }
-        });
-        any |= take(&mut faces, &mut counts, |message| {
-            match message.parse::<Faces>() {
-                Ok(seen) => {
-                    call.looked(&seen, message.header.at_us);
                     true
                 }
                 Err(_) => false,
