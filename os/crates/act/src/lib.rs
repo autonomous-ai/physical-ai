@@ -82,6 +82,8 @@ pub struct Act {
     senses: Subscriber,
     hold: Subscriber,
     world: Subscriber,
+    /// `light/state`: the person's own light, which `dim` and `lift` go from.
+    own_light: Subscriber,
     verdicts: Subscriber,
     outcomes: Subscriber,
     lease: Subscriber,
@@ -145,6 +147,7 @@ impl Act {
             )?,
             hold: one_writer(bus, GateHold::TOPIC, GateHold::TYPE, GATE_HOLD_WRITERS)?,
             world: bus.subscribe("world/state", BUS_NAME)?,
+            own_light: bus.subscribe(pai_msgs::Light::TOPICS[1], BUS_NAME)?,
             verdicts: one_writer(
                 bus,
                 pai_msgs::CallVerdict::TOPIC,
@@ -453,6 +456,9 @@ impl Act {
         if let Some(world) = newest::<Value>(&mut self.world, &*self.note) {
             self.world_at = Some((now_us, world_holds(&world)));
             self.opening_at = opening::from_world(&world).map(|opening| (now_us, opening));
+        }
+        if let Some(light) = newest::<pai_msgs::Light>(&mut self.own_light, &*self.note) {
+            self.turns.person_light(light);
         }
         if let Some(lease) = newest::<BodyLease>(&mut self.lease, &*self.note) {
             // The computer's hold stands while someone talks to the lamp too
