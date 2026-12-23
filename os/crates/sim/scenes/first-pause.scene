@@ -1,0 +1,10 @@
+# Pause holds and goes on (PM 09:40, "done": "pause holds and goes on"; Hearing's shape, #12464 c7976639221): a question
+# with a long answer, then "wait" while it is spoken. `pai-call` says `call/verdict` kind `pause`, the talker stops within
+# 1 s and listens, says nothing while he's silent, and after "go on" speaks again (the brain decides what). Run it with `pai-sim run DIR
+# --brain --mind-script first-pause.model.json`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me about the history of lamps.
+0:22 say wait
+0:30 say go on
+0:50 end

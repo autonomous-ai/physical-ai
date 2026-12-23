@@ -217,6 +217,12 @@ pub struct Gaze {
     last_us: Option<u64>,
     /// When the mood last was listening, thinking or speaking.
     attended_at: Option<u64>,
+    /// The stream asked to look at the face in view (`look_at_face`, piece
+    /// Q): the gaze follows it as it follows someone talking, in its small
+    /// corrections, until no face has been seen for `FRESH_US` (one empty
+    /// sight, as attention says after any look that missed, is not gone) or
+    /// a look is asked elsewhere ([`Gaze::look_asked`], [`Gaze::look_away`]).
+    asked: bool,
     /// When someone last arrived ([`Gaze::arrive`]).
     arrived_at: Option<u64>,
     /// An arrival that found the lamp folded or folding: when it was said
@@ -259,6 +265,7 @@ impl Gaze {
             face_x: None,
             last_us: None,
             attended_at: None,
+            asked: false,
             arrived_at: None,
             owed: None,
             judged: None,
@@ -392,9 +399,17 @@ impl Gaze {
                 .is_some_and(|(at, _)| self.rise_turned == Some(at));
         // Someone arriving at a lamp at rest is turned to as someone
         // talking is, for a moment.
+        let stale = self
+            .face_at
+            .is_none_or(|at| now_us.saturating_sub(at) > FRESH_US);
+        if stale {
+            self.asked = false;
+        }
+        // The stream's look (`look_asked`) is followed as someone talking is.
         let attending = matches!(mood, Mood::Listening | Mood::Speaking)
             || (mood == Mood::Resting && self.arriving(now_us))
-            || holding_rise_turn;
+            || holding_rise_turn
+            || self.asked;
         if attending || mood == Mood::Thinking {
             self.attended_at = Some(now_us);
         }
@@ -406,9 +421,6 @@ impl Gaze {
         // the turn to somebody who begins to talk is made at once and not
         // after the listening pose and three new looks. Nothing moves until
         // the lamp listens or speaks.
-        let stale = self
-            .face_at
-            .is_none_or(|at| now_us.saturating_sub(at) > FRESH_US);
         if !still || !awake || stale {
             self.forget();
         }
@@ -443,6 +455,23 @@ impl Gaze {
 
     fn forget(&mut self) {
         self.sights = 0;
+    }
+
+    /// The stream asked to look at the face in view: follow it from now on,
+    /// whatever the mood, until it is gone or a look goes elsewhere.
+    pub fn look_asked(&mut self) {
+        self.asked = true;
+    }
+
+    /// A look was asked elsewhere (a direction, a peek): the face is no
+    /// longer followed for the stream's look.
+    pub fn look_away(&mut self) {
+        self.asked = false;
+    }
+
+    /// Whether the gaze follows a face for the stream's look.
+    pub fn following_asked(&self) -> bool {
+        self.asked
     }
 
     /// Someone arrived at `now_us`: for [`ARRIVAL_US`] a lamp at rest turns
@@ -656,6 +685,29 @@ mod tests {
             target.observe(at, Some(face(0.4)), Some(lens), [head, 0.0]);
         }
         assert_eq!(target.turn(at, lens, [head, 0.0]), None);
+    }
+
+    /// Piece Q (the PM's 12:25): at rest the gaze follows nobody of itself;
+    /// once the stream asks to look at the face (`look_asked`), it follows it
+    /// in its small corrections as it follows someone talking, and lets go
+    /// once the face has been gone for `FRESH_US`, or a look goes elsewhere.
+    #[test]
+    fn at_rest_the_streams_look_is_followed_until_the_face_is_gone() {
+        let mut gaze = Gaze::new(LOOKING);
+        let (_, offset, moves) = at_rest(&mut gaze, |_| Some([200.0, -80.0]), None, 0.0, 4.0);
+        assert_eq!((offset, moves), ([0.0; 2], 0), "followed nobody asked");
+        gaze.look_asked();
+        let (first, offset, _) = at_rest(&mut gaze, |_| Some([200.0, -80.0]), None, 4.0, 4.0);
+        assert!(first.is_some() && offset[0] > 100.0, "{offset:?}");
+        assert!(gaze.following_asked());
+        // Gone: no face for longer than FRESH_US ends it, and the head lets go.
+        let (_, offset, _) = at_rest(&mut gaze, |_| None, None, 8.0, 10.0);
+        assert!(!gaze.following_asked());
+        assert!(offset[0].abs() < 1.0, "{offset:?}");
+        // A look elsewhere ends it too.
+        gaze.look_asked();
+        gaze.look_away();
+        assert!(!gaze.following_asked());
     }
 
     #[test]
