@@ -547,6 +547,10 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     assert!(speaking.contains("You talk like a curious kid: short, warm, everyday words"));
     assert!(speaking.contains("How you sound, in a few moments:"));
     assert!(speaking.contains("You: \"Is that coffee?\""));
+    // Asked what it can't find out, it wonders as a friend does; it isn't told to speak of looking
+    // it up (the PM's 19:31 on #12464: "I don't have a live weather source").
+    assert!(speaking.contains("You: \"Can't tell from my desk. Is it raining?\""));
+    assert!(!speaking.contains("have to look it up"));
     // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
     // "show me how you look when you're curious" were answered in words and no move was asked).
     assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
