@@ -8,8 +8,8 @@
 //! about people, so it is never logged.
 use pai_bus::service::Client;
 use pai_bus::{Bus, Writer};
-use pai_msgs::MemoryForgot;
 use pai_msgs::memory_page::{self, Answer, Page};
+use pai_msgs::{MemoryForgot, MemoryForgotOne};
 use std::time::Duration;
 
 /// How long memory is waited for, for each page: it answers from files.
@@ -33,6 +33,22 @@ pub fn forgets(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
 #[cfg(not(target_os = "linux"))]
 pub fn forgets(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(MemoryForgot::TOPIC, name, MemoryForgot::TYPE)
+}
+
+/// `memory/forgot_one`'s reader, from memory alone as [`forgets`].
+#[cfg(target_os = "linux")]
+pub fn forgets_one(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_from(
+        MemoryForgotOne::TOPIC,
+        name,
+        MemoryForgotOne::TYPE,
+        FORGOT_WRITERS,
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn forgets_one(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(MemoryForgotOne::TOPIC, name, MemoryForgotOne::TYPE)
 }
 
 /// Whose page the opening holds: the owner, as memory names them.
