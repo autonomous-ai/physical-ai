@@ -18667,6 +18667,34 @@ async fn a_wordless_cut_says_the_rest_of_the_answer_once() {
         assert_eq!(said(&out), ["said:Then a ship came."], "{out:?}");
         assert!(script.asked.lock().unwrap().is_empty());
     }
+    // The mind's own line (`voice/say`), which this route never spoke: its
+    // rest is said too, once, and not after a Stop.
+    for after_stop in [false, true] {
+        let (built, _, _) = scripted(Arc::new(Script::default()));
+        let phrases = Arc::new(crate::phrases::Phrases::default());
+        let mut engine = built
+            .judging_busy(Arc::new(|_| true))
+            .phrasing(phrases.clone());
+        phrases.line_cut(1, vec!["Then the rain came.".into()]);
+        let mut start = start_cutting(2, 1, 1_500);
+        if let ProviderInput::Start {
+            after_stop: stop, ..
+        } = &mut start
+        {
+            *stop = after_stop;
+        }
+        engine.submit(start);
+        engine.submit(audio(2, 1));
+        engine.submit(end(2));
+        let out = turn(&mut engine).await;
+        if after_stop {
+            assert!(said(&out).is_empty(), "{out:?}");
+            continue;
+        }
+        assert_eq!(said(&out), ["said:Then the rain came."], "{out:?}");
+        let out = wordless_cut_of(&mut engine, 3, 2, 500).await;
+        assert!(!out.iter().any(|label| label.contains("rain")), "{out:?}");
+    }
     // None of it played, all of it played, after a Stop, not begun over the
     // lamp's voice (a Stop's cut handed on, or only the wait sound), or an
     // answer not written whole (still being made, or a fixed line): nothing

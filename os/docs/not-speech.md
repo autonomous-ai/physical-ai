@@ -655,7 +655,12 @@ one is chosen) and kept in the thread as the lamp's:
   (`agent_reply::answer`; the main test lamp, 22 Dec 00:09: request 538's
   answer stopped at word 9 of 22 for a line of no words, and the rest was
   never said): the rest is the mind's own words, so nothing is asked or
-  done twice. This is not the retired
+  done twice. A line the mind says of its own (`voice/say`, its
+  skill `mind`) is held to the same rule: its rest is said from the start of
+  the sentence it was cut in, placed by the length of its words
+  (`phrases::rest_of_line`). Its ask still ends `dropped`, as it was cut. No
+  other asker's line: a skill, an app or a computer told `dropped` may ask its
+  line again. None of this is the retired
   `PAI_CUT_IN_WORDLESS_RESUMES` (#10529): no bridge line, no counted run,
   no model asked to go on, only the words the route already sent.
   An answer from the agent (the mind) that no sound of had reached the

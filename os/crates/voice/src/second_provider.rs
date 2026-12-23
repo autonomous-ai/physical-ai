@@ -10123,8 +10123,12 @@ impl Engine {
     /// line cut it ([`crate::said_as_heard::unheard`]), then those written
     /// whose saying had not begun. `None` unless it answered a spoken line
     /// and was written whole ([`Shared::words_whole`]), and this route's
-    /// newest answer; or when all of it played.
+    /// newest answer; or when all of it played. The mind's own line has its
+    /// rest kept as it is cut ([`crate::phrases::Phrases::rest_of`]).
     fn unheard_of(&self, cut: crate::said_as_heard::HeardOfCut) -> Option<Vec<String>> {
+        if let Some(rest) = self.shared.phrases.rest_of(cut.request) {
+            return Some(rest);
+        }
         if self.shared.words_whole.load(Ordering::Relaxed) != cut.request {
             return None;
         }
