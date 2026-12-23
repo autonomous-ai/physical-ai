@@ -102,6 +102,10 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         })
         .to_string(),
     );
+    // The owner's door: the stream's model with no base, so it asks the settings' own, the
+    // stand-in's (the robot's line would send it to the relay's Qwen route).
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
     let mut steps = bus
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
@@ -156,6 +160,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             .arg(root.path())
             .arg("--second-config")
             .arg(&settings)
+            .arg("--models")
+            .arg(&models)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -377,6 +383,9 @@ fn nonstop_steps_back_to_back() {
         })
         .to_string(),
     );
+    // The owner's door with no base, so the stream asks the stand-in, not the robot's line's relay.
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
     let mut steps = bus
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
@@ -421,6 +430,8 @@ fn nonstop_steps_back_to_back() {
             .arg(root.path())
             .arg("--second-config")
             .arg(&settings)
+            .arg("--models")
+            .arg(&models)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
