@@ -307,6 +307,10 @@ pub enum SttModel {
     #[default]
     Nova,
     Parakeet,
+    /// The product owner's speech split (the PM's 15:26 on #12464): Parakeet hears the room,
+    /// and Deepgram's Nova takes a conversation's lines and re-reads a line called after it
+    /// began. Chosen per line by the second route; a socket opened for no line is Nova's.
+    Split,
 }
 
 impl SttModel {
@@ -314,9 +318,10 @@ impl SttModel {
         match name {
             "nova" | "nova-3-general" => Ok(Self::Nova),
             "parakeet" => Ok(Self::Parakeet),
+            "split" => Ok(Self::Split),
             _ => Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "stt_model is nova or parakeet",
+                "stt_model is nova, parakeet or split",
             )),
         }
     }
@@ -326,6 +331,7 @@ impl SttModel {
         match self {
             Self::Nova => "nova",
             Self::Parakeet => "parakeet",
+            Self::Split => "split",
         }
     }
 }
@@ -1243,6 +1249,8 @@ mod tests {
             load_from_path(&chosen).unwrap().stt_model,
             SttModel::Parakeet
         );
+        let (_, split) = written("stt-model-split", r#","stt_model":"split""#);
+        assert_eq!(load_from_path(&split).unwrap().stt_model, SttModel::Split);
         let (_, bad) = written("stt-model-bad", r#","stt_model":"whisper""#);
         assert!(load_from_path(&bad).is_err());
     }
