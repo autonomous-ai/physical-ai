@@ -861,6 +861,33 @@ fn outside_own_ranges(
     })
 }
 
+/// Counts of head pitch the head's own posture leaves free under its upward
+/// bound, for a move laid over it: a `perk_up`'s 90 at level 1
+/// (`crate::curious`), the largest lift of the moves every body plays by name
+/// at that level.
+pub(crate) const MOVE_HEADROOM: f32 = 90.0;
+
+/// The head pitch's floor once stood, from its servo's own stored limit
+/// `read`: that limit less `OWN_RANGE_MARGIN`, never under
+/// [`STOOD_FLOOR_LEAST`] and never above `floor`, the one the lamp started
+/// with. A limit not read, or 0 to 4,095, keeps `floor`.
+pub(crate) fn stood_floor_of(read: Result<(u16, u16), String>, floor: u16) -> u16 {
+    match read {
+        Ok((min, max)) if (min, max) != (0, ENCODER_MAX) && min < max && max <= ENCODER_MAX => min
+            .saturating_add(OWN_RANGE_MARGIN)
+            .max(STOOD_FLOOR_LEAST)
+            .min(floor),
+        _ => floor,
+    }
+}
+
+/// The lowest stood floor a servo's own stored limit may give the head's
+/// pitch: what Brain Loop's CAD check cleared, a stood head lifting from
+/// 1,772 to 1,200 (c7994716963). A servo storing less (a factory default, a
+/// mis-set EEPROM, a swapped servo) is held here (Reviewer 4's HOLD on
+/// #12751).
+pub(crate) const STOOD_FLOOR_LEAST: u16 = 1_200;
+
 /// The head's floor for a lamp that stands with its pitch at `pitch`, under
 /// `Limits::pitch_floor`, which was tuned for lamp-4ace's head (lamp body
 /// v2's stands, lamp-f76a, 14 Dec 2026): its reach up from that pose,
@@ -1120,6 +1147,10 @@ pub struct Asked {
     /// is dropped while pai-control holds the body (`held`); every other
     /// gesture is taken under the lease as before.
     pub lively: bool,
+    /// The gesture asked was sent by `pai-bridge` for an app of the
+    /// PhysicalAI SDK, as the kernel names the sender. While it plays, a
+    /// change of height waits for it to end (blue's HOLD on #12740).
+    pub app: bool,
     /// The energy level the character keeps (`crate::energy`, #6893), 0 or
     /// 1 for today. Only with the energy level; taken only once the
     /// lamp is settled (no gesture, the pose and the arm still).
@@ -1187,6 +1218,7 @@ impl Asked {
         aim_from_home: false,
         replace: false,
         lively: false,
+        app: false,
         energy: 0,
         present: false,
         someone: None,
@@ -1223,6 +1255,7 @@ impl Asked {
         aim_from_home: false,
         replace: false,
         lively: false,
+        app: false,
         energy: 0,
         present: false,
         someone: None,
@@ -6044,6 +6077,7 @@ pub(crate) fn run_looking(
         aim_from_home: false,
         replace: false,
         lively: false,
+        app: false,
         energy: 0,
         present: false,
         someone: None,
@@ -7640,9 +7674,37 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // (`Bus::window`), so a pose is held inside it, never asked past it
     // (piece Q: a stood-up head may look down as far as its wider reach).
     let own_pitch = bus.windows[Joint::WristPitch.index()];
+    // Stood, the head's pitch is held no nearer its up stop than its own servo's stored limit less
+    // the margin, where the servo stores one, in place of the floor tuned for lamp-4ace's head
+    // (1,670): on lamp-06c1's stand that floor left 102 counts of room up, and the mood's lift and
+    // a move up could not both fit (Reviewer 4 on #12747; Brain Loop's CAD check, c7994716963:
+    // nothing meets the lamp lifting a stood head from 1,772 to 1,200). Never above the floor;
+    // folded, the floor and the pitch window bound the head as before. A range not read, or 0 to
+    // 4,095, keeps the floor.
+    let stood_floor = stood_floor_of(
+        match (report.own_ranges, pitch_limits) {
+            (Some(ranges), _) => Ok(ranges[Joint::WristPitch.index()]),
+            (None, Some(range)) => Ok(range),
+            (None, None) => bus.position_limits(Joint::WristPitch),
+        },
+        limits.pitch_floor,
+    );
+    // The floor as the arm rises: lamp-4ace's at the fold, the lamp's own once stood, in
+    // proportion to how clear of the base the head is, as its dip below grows (Reviewer 4 on
+    // #12751: the CAD check was of a stood head).
+    let floor_at = |stand: f32| -> f32 {
+        let (folded, stood) = (f32::from(limits.pitch_floor), f32::from(stood_floor));
+        folded - (folded - stood) * head_share(stand).powi(2)
+    };
+    if stood_floor != limits.pitch_floor {
+        eprintln!(
+            "pai-body: stood, the head's pitch floor is {stood_floor}, its servo's own limit less {OWN_RANGE_MARGIN} (folded, {})",
+            limits.pitch_floor
+        );
+    }
     let bounds = |home: [f32; 3], stand: f32, stand_roll: f32| -> ([f32; 3], [f32; 3]) {
         let (floor, ceiling) = if head_share(stand) > 0.0 {
-            (f32::from(limits.pitch_floor), 4_095.0)
+            (floor_at(stand), 4_095.0)
         } else {
             (
                 f32::from(limits.pitch_window.0),
@@ -7913,6 +7975,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // A fold waiting for a head held far down (`far_head_holds_fold`): since when (`far_fold_since_after`). A step it holds also
     // takes the app's wide pitch off a holder's look so the head comes in.
     let mut far_fold_since = None;
+    // The asked share in force when `pai-control`'s lease began to hold the
+    // body, kept while it holds (`Asked::held`).
+    let mut held_share: Option<Option<f32>> = None;
+    // The gesture waiting to begin, and the one playing, were an app's
+    // (`Asked::app`).
+    let (mut pending_app, mut playing_app) = (false, false);
     // One that went on again: when, and the offsets it was held at, which
     // it eases from into its clip over `EASE_OUT` so it starts from still.
     let mut resumed: Option<(Duration, [f32; 5])> = None;
@@ -8110,6 +8178,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // What its eyes saw and a gesture asked of it, since the last step.
         let (mut asked_now, mut asked_by, mut asked_source) = asked();
+        // While an app holds the body, a change of height waits: by
+        // `pai-control`'s lease, or with its own move playing through
+        // `pai-bridge`, which takes no lease and ends by itself. The share
+        // asked when the hold began stays, and one asked since (the stream's,
+        // a person's "sit down") is taken once the hold ends. The SDK ranks
+        // above the brain's moves and only a stop cuts it (the PM's 20:58 on
+        // #12464, c7995310410, item 1; blue's HOLD on #12740).
+        let app_plays = playing_app && playing.is_some_and(|(clip, _)| from_outside(clip));
+        held_share =
+            (asked_now.held || app_plays).then(|| held_share.unwrap_or(asked_now.stand_share));
+        if let Some(share) = held_share {
+            asked_now.stand_share = share;
+        }
         let deadlines = asked_now.deadlines;
         if deadlines.expired(asked_source)
             && let Some(clip) = asked_now.gesture.take()
@@ -9751,6 +9832,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         .max(earlier.map_or(now, |(_, since)| since));
                     pending = Some((clip, begins));
                     pending_by = (asked_by, asked_source);
+                    pending_app = asked_now.app;
                     // It stays up for the whole of it: a window that ran
                     // out mid-clip, or `--awake-seconds` shorter than the
                     // rise, would fold it under the gesture.
@@ -9978,6 +10060,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 taken_over =
                     (blended.is_none() && gesture_now != [0.0; 5]).then_some((now, gesture_now));
                 playing_by = pending_by;
+                playing_app = std::mem::take(&mut pending_app);
                 pending = None;
                 carry = blended.map(|(fade, looked)| (fade, now, looked));
                 if let Some((fade, _, _)) = carry {
@@ -10938,9 +11021,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // map still holding the goal below. Otherwise the pose's own bounds.
             let (low_bound, high_bound) = match (index, app, aimed.is_some()) {
                 (0, Some(reach), true) if stand >= 1.0 && !fold_waits_for_head => (
-                    low[0].min(
-                        (home_now[0] - f32::from(reach.low[0])).max(f32::from(limits.pitch_floor)),
-                    ),
+                    low[0].min((home_now[0] - f32::from(reach.low[0])).max(floor_at(stand))),
                     high[0].max((home_now[0] + f32::from(reach.high[0])).min(4_095.0)),
                 ),
                 _ => (low[index], high[index]),
@@ -10962,6 +11043,21 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 None => {
                     commanded[index] += carried[index];
                     let unbounded = home_now[index] + kept[index] + offset;
+                    // The head's own posture (the mood's lift, the look, Expression) keeps
+                    // `MOVE_HEADROOM` under its upward bound for a move laid over it, never
+                    // pushing the head below its home: at the product's reach a listening lift
+                    // took all the room a stood lamp has up to its floor, and every `perk_up` and
+                    // `look_up` was cut to nothing (Builder 4 on #12464, c7995803831; the PM's 21:18).
+                    // Only stood, where the floor bounds it (folded, the pitch window does). A
+                    // holder's look keeps its whole reach.
+                    let low_bound = if index == 0 && aimed.is_none() && head_share(stand) > 0.0 {
+                        (low_bound + MOVE_HEADROOM)
+                            .min(home_now[0])
+                            .max(low_bound)
+                            .min(high_bound)
+                    } else {
+                        low_bound
+                    };
                     let wanted = unbounded.clamp(low_bound, high_bound);
                     // At its bound the wander moves nothing: the joint
                     // rests as before (a head roll of one count's reach).
@@ -11041,7 +11137,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     velocity[index] = 0.0;
                 }
             }
-            let least = if index == 0 {
+            let least = if index == 0 && head_share(stand) > 0.0 {
+                floor_at(stand)
+            } else if index == 0 {
                 f32::from(limits.pitch_floor)
             } else {
                 0.0

@@ -111,6 +111,18 @@ Một lần nhìn thấy khi đầu đang chuyển động (lúc quay về phía
 hay một cử chỉ) không tạo hướng mới, nhưng cũng không xóa hướng đã lấy khi
 đầu đứng yên: hướng đó là chỗ khuôn mặt, nên `look_at_face` lúc đang quay vẫn
 quay về khuôn mặt chứ không báo `no_face`.
+Khi có người gọi, vừa đến hoặc bắt đầu nói, `pai-attention` xin lượt quay qua
+`act/request`, và `pai-act` cho lượt đó ở hạng 3 (PM, 14:50 trên #12464). Luồng hướng nhìn
+giữ nguyên: Body vẫn nhận hướng nhìn của attention dù có lượt hay không. Lượt quay chỉ đổi
+các động tác: trong lượt, `pai-act` trả `busy` cho động tác của dòng suy nghĩ và của phản xạ,
+và cắt động tác đang chạy bằng cách xin `look_at_face` ở `conversation`, cao hơn mức `skill`
+mà nó gửi động tác của dòng suy nghĩ. Body cắt theo luật của mình (claim mạnh hơn thì thắng):
+động tác đang chạy kết thúc `cut`, `by` bên đã xin nó, và đầu quay về khuôn mặt. Hai giới hạn,
+đều theo luật hiện có: một động tác khác ở `conversation` (như của chính `pai-act`) ngang hạng
+nên giữ thân, và lượt quay bị bỏ, `by` bên đang giữ (động tác người dùng xin bằng giọng thì mind
+xin ở `person`, cao hơn lượt quay, nên vẫn chạy tiếp); khi Body không thấy khuôn mặt nào, `look_at_face` bị bỏ
+`no_face` ngay khi đến nên không cắt gì, và động tác đang chạy chạy hết. Test:
+`pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face`.
 Khi thiếu dữ liệu hợp lệ hoặc hiệu chuẩn, yêu cầu kết thúc một lần với
 `dropped` và lý do `no_face`. Với `--look-at-name`, khi không thấy ai, đèn
 liếc một lần về phía giọng nói như khi được gọi (`clips::CALLED`, nếu không
@@ -232,6 +244,10 @@ nhỏ theo giọng của chính đèn), cái lắc đầu cho câu "không" và 
 chạy như cũ (`body::held_while_answering`, kiểm thử `the_lamp_holds_its_own_fills_while_it_answers` và
 `only_the_voices_own_fill_is_held_while_it_answers`).
 Cử chỉ lấp chỗ đã chạy trước khi câu trả lời bắt đầu thì chạy hết.
+Từ quy định 1 ngày 23/12, `pai-voice` không còn tự yêu cầu cử chỉ cho mỗi câu trả lời (gật đầu
+với "yes", lắc đầu với "no", cử chỉ lấp chỗ trên mức năng lượng 1, `body_link.rs` `cue_for`): phần trả
+lời của bộ não cũ đã rời khỏi giọng nói, và động tác hợp với lời đèn nói giờ do bộ não chọn qua
+`pai-act`. Body vẫn giữ các luật trên cho cử chỉ đến từ socket.
 
 ## Hướng nhìn bằng cả cánh tay (`src/aim.rs`)
 
