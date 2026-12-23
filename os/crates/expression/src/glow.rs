@@ -11,7 +11,7 @@
 //! renewed is gone about when the head is, with nothing to take back.
 //!
 //! Each feeling has a colour, a brightness beside the person's own light and
-//! a breath ([`over`]; the PM's 22:30 on #12464, 23 Dec, agreed with the
+//! a breath ([`over`]; the PM's 22:30 and 22:57 on #12464, 23 Dec, agreed with the
 //! product owner). White and warm take the feeling's colour. Any other is one
 //! the person chose and stays, so there the brightness and the breath say it.
 //! It lasts as long as the feeling does, at any hour. Nothing shows over a
@@ -37,16 +37,17 @@ pub fn over(kind: FeltKind, person: &Light) -> Option<(Light, Option<LightPatter
     let (colour, more, deep, period_ms) = match kind {
         FeltKind::Excited => ("yellow", 2, 2, 4_000),
         FeltKind::Playful => ("orange", 1, 2, 4_500),
+        FeltKind::Amused => ("yellow", 1, 1, 5_000),
         FeltKind::Happy => ("warm", 1, 1, 6_000),
         FeltKind::Curious => ("cyan", 0, 1, 5_000),
         FeltKind::Confused => ("purple", 0, 1, 7_000),
-        FeltKind::Caring => ("pink", 0, 1, 8_000),
         // Bright and still, a held breath.
         FeltKind::Surprised => ("white", 2, 0, 0),
         FeltKind::Shy => ("pink", -1, 0, 0),
-        FeltKind::Bored => ("warm", -1, 0, 0),
+        // Small, cold and quick.
+        FeltKind::Scared => ("white", -1, 1, 4_000),
         FeltKind::Sad => ("blue", -1, 1, 10_000),
-        FeltKind::Tired => ("orange", -1, 1, 12_000),
+        FeltKind::Sleepy => ("orange", -1, 1, 12_000),
     };
     if !person.on {
         return None;
@@ -229,8 +230,11 @@ mod tests {
                         assert_eq!(made.colour, colour, "{name}");
                     }
                     let (joy, sorrow) = match kind {
-                        FeltKind::Happy | FeltKind::Excited | FeltKind::Playful => (true, false),
-                        FeltKind::Sad | FeltKind::Tired | FeltKind::Bored | FeltKind::Shy => {
+                        FeltKind::Happy
+                        | FeltKind::Amused
+                        | FeltKind::Excited
+                        | FeltKind::Playful => (true, false),
+                        FeltKind::Sad | FeltKind::Sleepy | FeltKind::Scared | FeltKind::Shy => {
                             (false, true)
                         }
                         _ => (false, false),

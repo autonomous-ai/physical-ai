@@ -1724,9 +1724,7 @@ impl Engine {
         let (face, mut brightness) = self.face(mode, voice.accepting_input);
         // The idle layer, sleep and waking, when the catalogue has them.
         // Asleep, no clip may begin and the voice's posture gives way.
-        let felt_breath = self.feeling.breath();
         let planned = self.life.as_mut().map(|life| {
-            life.set_felt_breath(felt_breath);
             life.step(
                 now_us,
                 &alive::Context {
@@ -1909,8 +1907,7 @@ impl Engine {
                 state.behaviours.push(clip.name.clone());
             }
         }
-        // What the lamp feels, in the head (Brain v3, `feeling.rs`; its breath's
-        // depth is the idle layer's, above, from the last tick): only while
+        // What the lamp feels, in the head (Brain v3, `feeling.rs`): only while
         // it rests or listens, awake, free and not cut in; it gives way to any
         // behaviour of the catalogue shown this tick and never adds to one.
         // The feeling is an own move of the head: a hold on the lamp's own

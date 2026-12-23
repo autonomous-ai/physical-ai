@@ -2205,7 +2205,6 @@ fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
         let until_us = lamp.now + MINUTE;
         lamp.engine
             .set_felt(felt.map(|kind| pai_msgs::Felt { kind, until_us }));
-        // Past the wiggle joy begins with.
         lamp.run(5 * SECOND, |_, _| {});
         let mut last = (BodyOffsets::ZERO, false);
         lamp.run(SECOND, |output, _| {
@@ -2225,9 +2224,8 @@ fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
         let (felt, named_felt) = held_in(Some(kind));
         assert!(named_felt, "{kind:?}");
         // Held at the top of the breath, all the lamp feeling nothing shows.
-        let breath = plain.head_pitch * feeling::look(kind).breath;
         assert!(
-            (felt.head_pitch - breath - shape.head_pitch).abs() < 1e-9,
+            (felt.head_pitch - plain.head_pitch - shape.head_pitch).abs() < 1e-9,
             "{kind:?}: {felt:?} beside {plain:?}"
         );
         assert!(
@@ -2389,74 +2387,45 @@ fn a_hold_on_the_lamps_own_moves_gives_the_feeling_back() {
     assert!((lit.head_pitch - plain.head_pitch - feeling::HAPPY.head_pitch).abs() < 1e-9);
 }
 
-/// Calm, excited, glad, sad and sleeping each look like themselves in the
-/// head (the PM's 13:35 on #12464): the range the breath takes the head
-/// through, or its tilt, is apart from every other's by over 15 counts, and
-/// excited breathes deepest. Before it, excited and calm were two apart.
+/// What a person sees over one breath, on the product's own catalogue: glad
+/// feelings hold the lamp taller than calm and heavy ones lower, by what the
+/// servos follow, and none changes how deep it breathes (the PM's 23:07 on
+/// #12464, 23 Dec: one gentle motion for every feeling).
 #[test]
-fn every_feeling_looks_like_itself_in_the_head() {
-    use pai_msgs::{FeltKind, mood_liveliness, mood_pace};
+fn every_feeling_changes_the_lamps_height_and_not_its_breath() {
+    use pai_expression::feeling;
+    use pai_msgs::{FeltKind, mood_liveliness};
     const COUNTS: f64 = 652.0;
-    // Each with the energy `pai-thought` says for it (`rest.rs`).
-    let shown: Vec<(&str, f64, f64, f64, f64)> = [
-        ("calm", None, 0.30, false),
-        ("happy", Some(FeltKind::Happy), 0.40, false),
-        ("excited", Some(FeltKind::Excited), 0.70, false),
-        ("curious", Some(FeltKind::Curious), 0.45, false),
-        ("playful", Some(FeltKind::Playful), 0.60, false),
-        ("surprised", Some(FeltKind::Surprised), 0.55, false),
-        ("bored", Some(FeltKind::Bored), 0.30, false),
-        ("caring", Some(FeltKind::Caring), 0.30, false),
-        ("shy", Some(FeltKind::Shy), 0.30, false),
-        ("sad", Some(FeltKind::Sad), 0.30, false),
-        ("tired", Some(FeltKind::Tired), 0.30, false),
-        ("confused", Some(FeltKind::Confused), 0.30, false),
-        ("asleep", None, 0.30, true),
-    ]
-    .into_iter()
-    .map(|(name, kind, energy, asleep)| {
-        let awake = if asleep { 0.0 } else { 1.0 };
+    let shown = |kind: Option<FeltKind>| {
         let mut lamp = Lamp::new(on_the_product());
-        lamp.engine.set_rule_asleep(Some(asleep));
+        lamp.engine.set_rule_asleep(Some(false));
         lamp.engine
-            .set_mood_liveliness(Some(mood_liveliness(awake, energy, asleep)));
+            .set_mood_liveliness(Some(mood_liveliness(1.0, 0.3, false)));
         let until_us = lamp.now + MINUTE;
         lamp.engine
             .set_felt(kind.map(|kind| pai_msgs::Felt { kind, until_us }));
-        let pace = f64::from(mood_pace(awake, energy, asleep));
         let start = lamp.now;
-        let (mut low, mut high, mut tilt, mut turn) = (f64::MAX, f64::MIN, 0.0, 0.0);
-        // Come in by 10 s; the first drift is 30 s on at the soonest.
-        while lamp.now < start + 28 * SECOND {
-            let breaths = (lamp.now - start) as f64 / 5.2e6 * pace;
+        let (mut low, mut high) = (f64::MAX, f64::MIN);
+        // In by 6 s, then two whole breaths; the first drift is 30 s on.
+        while lamp.now < start + 17 * SECOND {
+            let breaths = (lamp.now - start) as f64 / 5.2e6;
             lamp.engine.set_mood_breath(Some(breaths.fract()));
             let output = lamp.step();
-            if lamp.now > start + 10 * SECOND {
+            if lamp.now > start + 6 * SECOND {
                 let pitch = asked(&output).head_pitch * COUNTS;
                 (low, high) = (low.min(pitch), high.max(pitch));
-                tilt = asked(&output).head_roll * COUNTS;
-                turn = asked(&output).base_yaw * COUNTS;
             }
         }
-        (name, low, high, tilt, turn)
-    })
-    .collect();
-    println!("{shown:.0?}");
-    for (index, (name, low, high, tilt, turn)) in shown.iter().enumerate() {
-        for (other, its_low, its_high, its_tilt, its_turn) in &shown[index + 1..] {
-            let apart = (low - its_low)
-                .abs()
-                .max((high - its_high).abs())
-                .max((tilt - its_tilt).abs())
-                .max((turn - its_turn).abs());
-            assert!(apart > 15.0, "{name} looks as {other}: {shown:?}");
-        }
-    }
-    let depth = |wanted: &str| {
-        let (_, low, high, ..) = shown.iter().find(|(name, ..)| *name == wanted).unwrap();
-        high - low
+        (low, high)
     };
-    // Its top just touches the head's limit, 0.13 up.
-    assert!(depth("excited") > 1.6 * depth("calm"), "{shown:?}");
-    assert!(depth("sad") < 0.7 * depth("calm"), "{shown:?}");
+    let (calm_low, calm_high) = shown(None);
+    for (kind, name) in FeltKind::NAMED {
+        let (low, high) = shown(Some(kind));
+        println!("{name}: {low:.0} to {high:.0}, calm {calm_low:.0} to {calm_high:.0}");
+        let moved = feeling::look(kind).pose.head_pitch * COUNTS;
+        assert!((high - calm_high - moved).abs() < 1.5, "{name}");
+        assert!((low - calm_low - moved).abs() < 1.5, "{name}");
+        // The whole breath is inside the head's limit, never cut flat.
+        assert!(low >= -0.1301 * COUNTS && high <= 0.1301 * COUNTS, "{name}");
+    }
 }

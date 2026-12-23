@@ -550,6 +550,23 @@ mod tests {
         assert_eq!(colour(&requests, 20 * S), None, "the person's light again");
     }
 
+    /// An app's light stays as it asked through every change of what the lamp
+    /// feels (blue's c7998511901 on #12464): the feeling asks at `idle`
+    /// (`pai-expression`'s `glow.rs`), and shows once the app's has lapsed.
+    #[test]
+    fn an_apps_light_stays_as_asked_while_the_lamps_feeling_changes() {
+        for app in ["skill:a", "control:c_1"] {
+            let mut requests = Requests::new(BOOT);
+            assert!(requests.take(request(app, Priority::Skill, 10 * S, "blue"), 0, false));
+            for (at, felt) in [(1, "yellow"), (3, "pink"), (5, "orange")] {
+                let feeling = request("expression", Priority::Idle, 12 * S, felt);
+                assert!(requests.take(feeling, at * S, false));
+                assert_eq!(colour(&requests, at * S + 1), Some("blue"), "{app}");
+            }
+            assert_eq!(colour(&requests, 10 * S), Some("orange"), "{app}");
+        }
+    }
+
     /// The PM, 12:04 23 Dec on #12464: the SDK keeps whatever it holds, and
     /// no rank below it takes it. A paired computer's light stays over the
     /// lamp's own, a newer skill's and the brain's turns at `conversation`

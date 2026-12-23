@@ -233,26 +233,23 @@ What the lamp feels shows in how it holds its head (`crates/expression/src/feeli
 `mood/state` holds it ([thought.md](thought.md#awake-asleep-and-the-feeling-held)), for 90 s after a step last named it. Expression reads it every 250 ms, and shows it only from a
 fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
 
-| Felt | Base, tilt, pitch (minus is up), in radians | Breath | Comes in over | Begins with |
-|---|---|---:|---:|---|
-| `curious` | 0, −0.06, 0 | 1 | 1.5 s | |
-| `excited` | 0, 0, −0.08 | 1.5 | 1.5 s | four turns of 0.1, 1.1 s each |
-| `happy` | 0, 0.06, −0.085 | 1 | 1.5 s | two of 0.07, 1.4 s each |
-| `playful` | 0, 0.06, 0 | 1.25 | 1.5 s | three of 0.08, 1 s each |
-| `bored` | 0.09, 0, 0.085 | 0.75 | 3 s | |
-| `surprised` | 0, 0, −0.11 | 0.4 | 0.6 s | |
-| `caring` | 0, 0.045, 0.08 | 0.75 | 3 s | |
-| `shy` | −0.09, 0, 0.085 | 0.5 | 1.5 s | |
-| `sad` | 0, 0, 0.095 | 0.5 | 3 s | |
-| `tired` | 0, 0, 0.125 | 0.75 | 4.5 s | |
-| `confused` | 0, −0.06, 0.08 | 1 | 1.5 s | one of 0.1, 2.8 s |
+| Felt | Head, in radians (minus is up) | Comes in over |
+|---|---:|---:|
+| `excited` | −0.1 | 1.5 s |
+| `surprised` | −0.1 | 0.6 s |
+| `happy`, `amused`, `playful` | −0.085 | 1.5 s |
+| `curious`, `confused` | 0 | |
+| `shy` | 0.085 | 1.5 s |
+| `sad` | 0.095 | 3 s |
+| `scared` | 0.11 | 0.6 s |
+| `sleepy` | 0.125 | 4.5 s |
 
-All of it is `feeling::look`. The breath is a share of the lamp's own depth.
+All of it is `feeling::look`. A feeling changes the lamp's height and nothing else here: no sway, tilt or
+bounce of its own (the PM's 23:07 on #12464, 23 Dec, with the product owner). The breath goes on under it,
+as deep as ever.
 
-- **A feeling with a sway begins with it:** the base turns from side to side and ends where it began. The
-  body follows a turn this quick at about two thirds of its size. Once each time it is felt anew; a nod
-  ends it in 250 ms. A standing head can't lift, being at the top of its reach already (Builder 4's
-  finding on #12464, 23 Dec); the base always has room.
+- **Standing at its full height the head has no room to lift** (Builder 4's finding on #12464, 23 Dec), so
+  there a glad lamp looks as a calm one here. Lowering always shows.
 - It comes in eased, and goes over 2 s when the hold ends. A new feeling starts only
   once the old one has gone, so the head is never happy and sad at once.
 - It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for
@@ -271,23 +268,9 @@ All of it is `feeling::look`. The breath is a share of the lamp's own depth.
 - The sizes stay inside the catalogue's limits, which clamp the sum as for every layer. Authored, not yet
   looked at on a lamp: that is the lamp check for this piece.
 
-What each looks like in the head at rest, from the planner (`alive_engine::every_feeling_looks_like_itself_in_the_head`):
-
-| | The head, in counts (minus is up) | Tilt | Base |
-|---|---|---:|---:|
-| Calm | −20 to 0 | 0 | 0 |
-| Happy | −76 to −55 | 39 | 0 |
-| Excited | −85 to −52, its top at the head's own limit | 0 | 0 |
-| Curious | −22 to 0 | −39 | 0 |
-| Playful | −30 to 0 | 39 | 0 |
-| Surprised | −81 to −72 | 0 | 0 |
-| Bored | 41 to 55 | 0 | 59 |
-| Caring | 37 to 52 | 29 | 0 |
-| Shy | 46 to 55 | 0 | −59 |
-| Sad | 52 to 62 | 0 | 0 |
-| Tired | 67 to 82 | 0 | 0 |
-| Confused | 33 to 52 | −39 | 0 |
-| Asleep | 5 to 15 | 0 | 0 |
+The head's servos turn 652 counts a radian, so a glad head is 55 to 65 counts taller and a heavy one 55 to
+82 lower, under a breath of 20
+(`alive_engine::every_feeling_changes_the_lamps_height_and_not_its_breath`).
 
 The feelings are this large because the head's servos stop short of small goals: on the main test lamp
 (23 Dec 2026) steps under 3° were followed at least half way 9 to 33% of the time, and 4.5° (51 counts)

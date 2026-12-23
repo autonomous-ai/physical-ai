@@ -118,7 +118,7 @@ pub enum Familiarity {
 pub const MOOD_FELT_MOST_US: u64 = 120_000_000;
 
 /// What the lamp feels, as the stream names it: the eleven of the PM's
-/// twelve (22:30 on #12464, 23 Dec) that show. Calm is the twelfth, and is
+/// twelve (22:57 on #12464, 23 Dec: each has a move of v1's) that show. Calm is the twelfth, and is
 /// no feeling held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -126,13 +126,13 @@ pub enum FeltKind {
     Curious,
     Excited,
     Happy,
+    Amused,
     Playful,
-    Bored,
     Surprised,
-    Caring,
+    Scared,
     Shy,
     Sad,
-    Tired,
+    Sleepy,
     Confused,
 }
 
@@ -142,13 +142,13 @@ impl FeltKind {
         (Self::Curious, "curious"),
         (Self::Excited, "excited"),
         (Self::Happy, "happy"),
+        (Self::Amused, "amused"),
         (Self::Playful, "playful"),
-        (Self::Bored, "bored"),
         (Self::Surprised, "surprised"),
-        (Self::Caring, "caring"),
+        (Self::Scared, "scared"),
         (Self::Shy, "shy"),
         (Self::Sad, "sad"),
-        (Self::Tired, "tired"),
+        (Self::Sleepy, "sleepy"),
         (Self::Confused, "confused"),
     ];
 }

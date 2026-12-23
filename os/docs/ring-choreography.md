@@ -261,7 +261,7 @@ muted keep their own faces.
 
 **How deep it goes is the feeling's too** (the PM's 13:35 on #12464: excited
 looked as calm does). The ring reads `mood/state`'s `felt` (`Face::feels`):
-at rest an excited or playful light breathes 1.6 times as deep and a sad, tired, bored, shy or surprised one 0.4 times,
+at rest an excited or playful light breathes 1.6 times as deep and a sad, sleepy, scared, shy or surprised one 0.4 times,
 eased in as the head comes into the feeling. A deep breath goes further down
 and a small one less far up, so neither is brighter than the person's light.
 At level 1 there is no room under it: there excited shows in the ring by its
