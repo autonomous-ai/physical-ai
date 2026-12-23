@@ -42,16 +42,20 @@ class LaughWatch(unittest.TestCase):
         ])
         self.assertIn("laughter max 0.120, over 0.05 in 1", said)
         self.assertIn("laughed at ['+50 ms']", said)
-        self.assertIn("1 with heard, first at +100 ms (laughed_ms_ago 50)", said)
+        self.assertIn("1 with a laugh heard, first at +100 ms (laughed_ms_ago 50)", said)
         self.assertIn("step s9: cause change, +850 ms after laughed", said)
         self.assertIn("an answer names a laugh: yes", said)
         self.assertNotIn("SECRET", said)
 
     def test_no_laugh_says_so(self):
-        said = self.report([("ears/classes", line("ears/classes", 1, {"scores": {"laughter": 0.0}}))])
+        said = self.report([
+            ("ears/classes", line("ears/classes", 1, {"scores": {"laughter": 0.0}})),
+            # Someone spoke, and nobody laughed.
+            ("world/state", line("world/state", 2, {"heard": {"spoke_ms_ago": 50}})),
+        ])
         self.assertIn("over 0.05 in 0", said)
         self.assertIn("laughed at []", said)
-        self.assertIn("0 with heard", said)
+        self.assertIn("0 with a laugh heard", said)
 
 
 if __name__ == "__main__":

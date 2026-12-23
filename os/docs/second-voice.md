@@ -3487,6 +3487,12 @@ it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_CHAT=deepseek`, `PAI_SECOND_SEARCH=deepseek`,
 `PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo`, the down-line and the wait cue.
 Live stays a per-lamp setting: a drop-in with `PAI_VOICE_ROUTE=gemini`.
+**Since ruling 1 of 23 Dec 2026 the product unit's lines are answered by the mind:**
+`PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=bus:mind/hear`, as the B arm's
+drop-in set them before. The voice hands every line it would answer to `pai-mind`
+over the bus's private ask and speaks the mind's words; `pai-mind`, `pai-thought`
+and `pai-call` are product units beside it ([mind.md](mind.md)). The per-lamp units
+above keep `deepseek` until the voice's own chat is removed.
 
 **A product lamp needs nothing a person adds** (the first builder at 21:08
 and 21:14). Every service goes through the Autonomous relay with the one key

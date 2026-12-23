@@ -17,7 +17,7 @@ cost, privacy and time).
 
 **On a lamp, it says which lines are answered:** the voice follows it (below),
 and it holds a step's answer to a line. Its
-unit is `crates/call/pai-call.service`, user `pai`: `pai-choice` takes
+unit is `deploy/product/pai-call.service`, user `pai`: `pai-choice` takes
 `call/verdict` from that unit alone (`CallVerdict::WRITERS`), and lets a
 step's `talk` that answers a line go only if this verdict called it (the
 PM, #11876, 23 Dec 05:05). Its rules are the voice's base ones, the name, a

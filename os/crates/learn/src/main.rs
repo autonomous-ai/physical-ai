@@ -23,7 +23,12 @@ const USAGE: &str = "usage: pai-learn [--bus-root ABSOLUTE_DIR] [--clock-file FI
        pai-learn replay FILE [--check]\n\
   a recording of the bus (pai-bus record-all) taken through pai-learn: one line\n\
   for each note it would say; with --check, status 1 if the recording holds\n\
-  learn/notes and they are not those";
+  learn/notes and they are not those\n\
+       pai-learn list --second-config FILE [--model NAME]\n\
+  the list engine once, off the bus: what's new and the current list as JSON on\n\
+  stdin, the new list as JSON on stdout, asked of the model the second route's\n\
+  settings file reaches (DeepSeek on a lamp; --model over its name)\n\
+  (docs/learn.md, \"The list\")";
 /// Nothing waiting on any topic: rest this long before looking again. A
 /// note is about what a person did seconds later: a tenth of a second is
 /// nothing to it.
@@ -296,10 +301,116 @@ fn replay(args: &[String]) -> ExitCode {
     }
 }
 
+/// The most bytes `pai-learn list` reads from stdin.
+const MOST_LIST_INPUT: u64 = 4 << 20;
+/// The most a list's whole answer is waited for.
+const LIST_WITHIN: Duration = Duration::from_secs(120);
+
+/// `pai-learn list --second-config FILE [--model NAME]`: the list engine once, off the bus
+/// (`docs/learn.md`, "The list"). Status 2 for its usage, 1 when the model can't be asked or its
+/// answer holds no list.
+fn list(args: &[String]) -> ExitCode {
+    let mut config = None;
+    let mut model = None;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match (arg.as_str(), args.next()) {
+            ("--second-config", Some(value)) => config = Some(PathBuf::from(value)),
+            ("--model", Some(value)) if !value.trim().is_empty() => model = Some(value.clone()),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let Some(config) = config else {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    };
+    match list_once(&config, model) {
+        Ok(out) => {
+            println!("{out}");
+            ExitCode::SUCCESS
+        }
+        Err(why) => {
+            eprintln!("pai-learn: list: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn list_once(config: &Path, model: Option<String>) -> Result<serde_json::Value, String> {
+    use pai_mind::model::{Ask, ChatModel, Model, Piece, Settings};
+    use std::io::Read;
+    let mut input = Vec::new();
+    std::io::stdin()
+        .take(MOST_LIST_INPUT + 1)
+        .read_to_end(&mut input)
+        .map_err(|error| format!("stdin: {error}"))?;
+    if input.len() as u64 > MOST_LIST_INPUT {
+        return Err(format!("stdin is past {MOST_LIST_INPUT} bytes"));
+    }
+    let input: serde_json::Value =
+        serde_json::from_slice(&input).map_err(|_| "stdin is not JSON".to_owned())?;
+    let messages = pai_learn::list::ask(&input)?;
+    let settings = Settings::read(config).map_err(|error| error.to_string())?;
+    let mut route = settings.route().map_err(|error| error.to_string())?;
+    if let Some(model) = model {
+        route.model = model;
+    }
+    route.extra.insert(
+        "temperature".into(),
+        serde_json::json!(pai_learn::list::TEMPERATURE),
+    );
+    let chat = ChatModel::new(route, &settings.key().map_err(|error| error.to_string())?)
+        .map_err(|error| error.to_string())?
+        .telling_refusals();
+    let told = chat.told();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("runtime: {error}"))?;
+    let started = std::time::Instant::now();
+    let answer = runtime.block_on(async {
+        let mut pieces = chat.ask(Ask {
+            messages,
+            tools: Vec::new(),
+        });
+        let mut text = String::new();
+        let whole = tokio::time::timeout(LIST_WITHIN, async {
+            while let Some(piece) = pieces.recv().await {
+                match piece {
+                    Piece::Text(more) => text.push_str(&more),
+                    Piece::Done => return Ok(()),
+                    Piece::Failed(why) => return Err(why),
+                    Piece::Calls(_) => {}
+                }
+            }
+            Err("the answer was cut".to_owned())
+        })
+        .await;
+        match whole {
+            Ok(Ok(())) => Ok(text),
+            Ok(Err(why)) => Err(why),
+            Err(_) => Err(format!("no whole answer in {} s", LIST_WITHIN.as_secs())),
+        }
+    })?;
+    let list = pai_learn::list::read(&answer)?;
+    eprintln!(
+        "pai-learn: list: {} entries from {told} in {} ms",
+        list.len(),
+        started.elapsed().as_millis()
+    );
+    Ok(serde_json::json!({ "list": list }))
+}
+
 fn main() -> ExitCode {
     let given: Vec<String> = std::env::args().skip(1).collect();
     if given.first().map(String::as_str) == Some("replay") {
         return replay(&given[1..]);
+    }
+    if given.first().map(String::as_str) == Some("list") {
+        return list(&given[1..]);
     }
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)

@@ -146,6 +146,74 @@ pub struct Aim {
     pub pitch_rad: f64,
 }
 
+/// Who holds the body now, as its lease says (`body/lease`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LeaseState {
+    /// Nobody holds it: the lamp's own life, and the brain's moves, go on.
+    Free,
+    /// `pai-control` holds it for a paired computer, while someone talks to
+    /// the lamp too: the lamp's own life stands back, and
+    /// the brain's moves get no turn.
+    Held,
+    /// Held, but the voice keeps the lamp still for someone: the hold
+    /// waits. A talk alone doesn't suspend it.
+    Suspended,
+}
+
+/// Whether a paired computer holds the body (`body/lease`, contract 0.59),
+/// written by `pai-body` alone from the lease `pai-control` takes by its
+/// socket (`docs/body.md`, the lease): on change, and once a second. Read by
+/// the action layer (not yet), which gives the brain's moves no turn on the
+/// body while it is held. A person's and safety's asks are the door's to
+/// weigh, as before. Only `pai-control` takes this lease: an SDK app through
+/// `pai-bridge` moves the body by `body/mood` and `body/gaze` and takes none,
+/// so it reads `free` meanwhile, and the body weighs those moves as before.
+/// It says whether the body is held, never by whom.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BodyLease {
+    pub state: LeaseState,
+    /// Why a hold ended, while `free` after it: a lost why (`hand`,
+    /// `slumped`, `private`, `paused`, `asleep`, `lapsed`), or `gone` when
+    /// its holder went. Null otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Since when it has been in this state, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
+impl BodyLease {
+    pub const TYPE: &str = "pai_msgs/BodyLease";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "body/lease";
+    /// Said at once on a change, and once a second.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Good for three periods: a reader that hears none takes the body as
+    /// free, so a body gone never keeps the brain's moves back.
+    pub const LASTS: Duration = Duration::from_secs(3);
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-body.service", "pai")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if let Some(why) = &self.why {
+            check_code("why", why)?;
+            if self.state != LeaseState::Free {
+                return invalid("only a free body says why".into());
+            }
+        }
+        if self.since_us == 0 {
+            return invalid("since_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
 /// Where the lamp's own body is (`body/posture`), from the joints' raw
 /// angles and the body's folded and standing poses. Written by
 /// `pai-posture`, read by `pai-world`.
@@ -1049,10 +1117,12 @@ impl MindDecision {
 pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     let mut topics = vec![
         (BodyPosture::TOPIC, BodyPosture::declaration()),
+        (BodyLease::TOPIC, BodyLease::declaration()),
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),
+        (crate::VoicePhrase::TOPIC, crate::VoicePhrase::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),
     ];
@@ -1060,6 +1130,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     topics.extend(crate::brain_ask_topics());
     topics.extend(crate::brain_vision_topics());
     topics.extend(crate::brain_thought_topics());
+    topics.extend(crate::brain_act_topics());
     // A private channel moved onto the bus (#10709's A41).
     topics.extend(crate::setup_language_topics());
     topics

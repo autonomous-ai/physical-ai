@@ -1630,17 +1630,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
-    // The real pai-choice, as every lamp runs it: it lets the impulses of the skills and the mood through at an opening, to the
-    // mind or to their skill (kit_parts.rs `choice`). A program of its own, not pai-policy's, so it needs no `--full`.
-    match pai_sim::kit_parts::choice(&bin, &bus_root) {
-        Ok(part) => {
-            let mut args = part.args;
-            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-            let child = watched_group(part.program).args(args).spawn_part()?;
-            extras.push((part.name, child));
-        }
-        Err(line) => eprintln!("pai-sim: {line}"),
-    }
     // The real pai-call: whether each heard line was for the lamp, and to start, stop or pause (kit_parts.rs `call`).
     match pai_sim::kit_parts::call(&bin, &bus_root) {
         Ok(part) => {
@@ -1656,6 +1645,17 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     match pai_sim::kit_parts::learn(&bin, &bus_root) {
         Ok(part) => {
             let child = watched_group(part.program).args(part.args).spawn_part()?;
+            extras.push((part.name, child));
+        }
+        Err(line) => eprintln!("pai-sim: {line}"),
+    }
+    // The real pai-act, as every lamp runs it: the shared action layer, the one writer of what the lamp's minds ask
+    // the parts (kit_parts.rs `act`), so the stream's acts reach the body, the light, the talker and the skills.
+    match pai_sim::kit_parts::act(&bin, &bus_root) {
+        Ok(part) => {
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
