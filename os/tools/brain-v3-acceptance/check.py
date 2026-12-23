@@ -30,7 +30,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1865,6 +1865,28 @@ def scene_first_stop_word(messages, report, args, requests):
     decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and stops[0].at_us <= m.at_us]
     report.check(not decided, "stops-not-answered", "neither stop was handed to the talker as a line" if not decided
                  else f"a stop was answered as a line: `mind/decision` at {ns(decided)}")
+
+
+SAID_BLOCK = "what you said in the last 10 minutes"   # #12595's block in the moment
+
+
+def scene_thought_said(messages, report, args, requests):
+    """The lamp remembers what it said (#12595): after the talker's answer, the stream's asks carry it under "What you
+    said in the last 10 minutes", with how long ago. Prints no words: only whether the lamp's own line is there."""
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.payload.get("text")]
+    if not need(report, lines, "spoke", "a `voice/line` of the talker's answer"):
+        return
+    spoke = lines[0]
+    asks = [r for r in (args.thought_requests or []) if r.get("scene_us") is not None and r["scene_us"] > spoke.at_us]
+    if not report.check(bool(asks), "asked-after", f"{len(asks)} stream ask(s) after the answer" if asks
+                        else "no stream ask after the answer"):
+        return
+    text = spoke.payload["text"].lower()[:60]
+    told = [r for r in asks if SAID_BLOCK in request_text(r) and text in request_text(r)]
+    report.check(bool(told), "said-in-moment", f"{len(told)} of {len(asks)} ask(s) after the answer carry it under the block"
+                 if told else f"none of {len(asks)} ask(s) after the answer carries the lamp's own line under the block")
+    ago = [r for r in told if re.search(r"(\d+ (s|sec|second|min|minute)s? ago|just now)", request_text(r))]
+    report.check(bool(ago) or not told, "said-when", "with how long ago" if ago else "without how long ago")
 
 
 def main(argv):

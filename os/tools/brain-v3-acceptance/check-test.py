@@ -723,6 +723,20 @@ def first_minute_test():
             r.add(22.6, "voice/state", {"state": "speaking"}).add(23.4, "voice/state", {"state": "resting"})
         r.world(45.0)
         return r.run("first-stop-word")
+    def said_scene(block=True, ago=True):
+        r = Recording().world(4.0)
+        r.add(12.0, "voice/heard", {"text": "Hey Lamp, hello", "finished": True})
+        r.add(13.5, "voice/line", {"text": "Oh, you're back! Nice to see you.", "by": "lamp", "source": "reply", "request": 1})
+        r.world(45.0)
+        moment = "a moment. someone at the desk."
+        if block:
+            moment += "\nWhat you said in the last 10 minutes, oldest first:\n  - " + ("1 min ago: " if ago else "") + '"Oh, you\'re back! Nice to see you."'
+        r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
+        return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-said: the answer is in the next asks with its age, passes", said_scene(), 0, "PASS said-when")
+    expect("thought-said: the answer missing from the asks fails", said_scene(block=False), 1, "FAIL said-in-moment")
+    expect("thought-said: no age given fails", said_scene(ago=False), 1, "FAIL said-when")
+
     expect("first-stop-word: quiet in 400 ms, neither stop answered, passes", stop_word(), 0, "PASS stops-not-answered")
     expect("first-stop-word: the second stop answered as a line fails", stop_word(answered=True), 1, "FAIL stops-not-answered")
     expect("first-stop-word: a fixed okay after the stop fails", stop_word(okay=True), 1, "FAIL stays-stopped")
