@@ -14,14 +14,14 @@
 //! runs as its developer, so the door lets in that user, and a claim is held
 //! to what the voice takes from the mind (`person` only with a cause).
 
-use super::{SPEAKING, State, locked, tell, utter};
+use super::{State, locked, tell, utter};
 use crate::phonon_say::Phonon;
 use pai_bus::{
     Bus, Publisher,
     action::{Goal, Outcome, Server},
     service::Writer,
 };
-use pai_msgs::{Actor, Claim, Priority, RobotOutcome, Voice, Went};
+use pai_msgs::{Actor, Claim, Priority, RobotOutcome, Went};
 use serde_json::{Value, json};
 use std::{
     io,
@@ -39,6 +39,8 @@ pub const NAME: &str = "voice/say";
 pub const TYPE: &str = "pai_msgs/Say";
 /// A say's act, by name, on `robot/outcome`, as the real voice names it.
 const WHAT: &str = "say";
+/// Why a say a person stopped ended, as the real voice says it.
+const INTERRUPTED: &str = "user_interrupted";
 /// How long the door waits for a goal before it looks at its cancels and
 /// ends again.
 const POLL: Duration = Duration::from_millis(20);
@@ -129,6 +131,11 @@ pub(super) fn went(ended: Ended, ask: &Ask) -> (Went, Option<String>, Option<Str
     let asker = ask.claim.as_ref().map(|claim| claim.source.clone());
     match (ended.begun, ended.stopped) {
         (true, None) => (Went::Did, None, None),
+        (true, Some(INTERRUPTED)) => (
+            Went::Cut,
+            Some(INTERRUPTED.to_owned()),
+            Some("person".to_owned()),
+        ),
         (true, Some(why)) => (Went::Cut, Some(why.to_owned()), asker),
         (false, Some("cancelled")) => (Went::Dropped, Some("cancelled".to_owned()), asker),
         (false, why) => (
@@ -164,15 +171,16 @@ fn speak(
     body: &Value,
     ask: Option<&Ask>,
     taken: Instant,
-    cancelled: &AtomicBool,
+    cancelled: &Arc<AtomicBool>,
     voices: &Voices,
 ) -> Ended {
     let not_begun = |why| Ended {
         begun: false,
         stopped: Some(why),
     };
+    let turn = Arc::clone(&locked(&voices.state).turn);
     let _turn = loop {
-        match SPEAKING.try_lock() {
+        match turn.try_lock() {
             Ok(guard) => break guard,
             Err(std::sync::TryLockError::Poisoned(poisoned)) => break poisoned.into_inner(),
             Err(_) if cancelled.load(Ordering::SeqCst) => return not_begun("cancelled"),
@@ -199,12 +207,16 @@ fn speak(
     }
     let at_us = voices.bus.now().monotonic_us;
     tell(&voices.lines, body, ask.map(|ask| ask.id.as_str()), at_us);
-    locked(&voices.state).say(Voice::Speaking);
+    locked(&voices.state).begin(cancelled);
     utter(body, cancelled, voices.phonon.as_deref());
-    locked(&voices.state).say(Voice::Resting);
+    let by_a_person = locked(&voices.state).end();
     Ended {
         begun: true,
-        stopped: cancelled.load(Ordering::SeqCst).then_some("cancelled"),
+        stopped: if by_a_person {
+            Some(INTERRUPTED)
+        } else {
+            cancelled.load(Ordering::SeqCst).then_some("cancelled")
+        },
     }
 }
 

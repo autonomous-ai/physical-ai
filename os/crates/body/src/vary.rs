@@ -23,8 +23,6 @@ pub const SHIFTS: [(f32, f32); 4] = [(1.0, 1.0), (0.85, 1.25), (1.0, 0.7), (0.85
 /// The same for the glance a call with nobody in view plays
 /// ([`clips::CALLED`]): a little larger or smaller, quicker or slower, so a
 /// lamp called again does not look round the same way it did the last time.
-/// Its own table: `made` keeps a made clip by its frames, step and variant,
-/// and the call's frames are its own.
 pub const CALLS: [(f32, f32); 4] = [(1.0, 1.0), (0.85, 1.15), (1.15, 0.9), (0.9, 0.85)];
 
 /// The clips that never grow: played 1.2 times as large, they would pass
@@ -50,8 +48,13 @@ pub fn as_recorded(name: &str, from_a_skill: bool) -> bool {
             .any(|(dance, _)| *dance == name)
 }
 
-/// Made once each and kept: by the clip's frames and step, and the variant.
-static MADE: Mutex<BTreeMap<(usize, u16, usize), &'static Clip>> = Mutex::new(BTreeMap::new());
+/// What a made clip is kept by: the clip's frames and step, and the size and
+/// pace it is played at. Never the variant's number: a shift at rest asked for
+/// by its name has other sizes under the same numbers ([`ASKED`], [`SHIFTS`]).
+type Key = (usize, u16, u32, u32);
+
+/// Made once each and kept.
+static MADE: Mutex<BTreeMap<Key, &'static Clip>> = Mutex::new(BTreeMap::new());
 
 /// `clip` as `(size, pace)` of `table[variant]` plays it.
 pub fn made(clip: &'static Clip, table: &[(f32, f32); 4], variant: usize) -> &'static Clip {
@@ -64,7 +67,12 @@ pub fn made(clip: &'static Clip, table: &[(f32, f32); 4], variant: usize) -> &'s
     } else {
         size
     };
-    let key = (clip.frames.as_ptr() as usize, clip.step_ms, variant);
+    let key = (
+        clip.frames.as_ptr() as usize,
+        clip.step_ms,
+        size.to_bits(),
+        pace.to_bits(),
+    );
     MADE.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .entry(key)
@@ -171,6 +179,36 @@ mod tests {
                 last = next;
             }
             assert_eq!(seen, [true; 4], "seed {seed}");
+        }
+    }
+
+    /// Asked for by its name first, a shift at rest still plays at its own
+    /// size after: never larger than recorded.
+    #[test]
+    fn a_move_asked_for_by_name_leaves_the_shift_at_rest_its_own_sizes() {
+        for clip in clips::ALL
+            .iter()
+            .copied()
+            .chain([&clips::DIP, &clips::SETTLE])
+        {
+            for variant in 1..4 {
+                for table in [&ASKED, &SHIFTS, &CALLS] {
+                    let (size, pace) = table[variant];
+                    let size = if NEVER_LARGER.contains(&clip.name) {
+                        size.min(1.0)
+                    } else {
+                        size
+                    };
+                    let own = crate::energy::varied(clip, size, pace);
+                    let kept = made(clip, table, variant);
+                    assert_eq!(
+                        (kept.name, kept.step_ms, kept.frames),
+                        (own.name, own.step_ms, own.frames),
+                        "{} {variant}",
+                        clip.name
+                    );
+                }
+            }
         }
     }
 
