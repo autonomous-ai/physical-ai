@@ -69,8 +69,16 @@ light and a paired computer's moves go as before.
   each goes once the one before ended `did`. One that ended `cut`, `dropped`
   or `failed` passes over what waited, and so does a higher rank taking the
   head.
+- **The same id again renews** its turn and its claim, and a light is asked
+  again under that id, so the ring keeps one ask and cuts nothing: a reflex
+  keeping its light or its look while its reason holds.
 - **The light** takes every request, since the ring keeps the newest of each
-  asker by claim.
+  asker by claim. Its `args` may carry `pattern` and `fade_ms`, as
+  `light/request` takes them, and `lasts_ms` for the claim's length, at most
+  10 s.
+- **While a paired computer holds the head** (`body/lease` says `held`), every
+  move of the lamp's own minds is passed over as `leased`, turning to someone
+  too. Only a stop, on its own path, goes through.
 - **A turn holds** until its act's `robot/outcome`, its refusal, or 10 s, the
   claim's length.
 - **Not carried yet:** `task`, `note` and `timer` are let go until their
@@ -84,8 +92,9 @@ Only safety and privacy, never a pace:
   lamp's own. A `gate/hold` holds its scope.
 - A talk waits while `gate/senses` is shut, and the voice's mute and the slide
   (`world/state`) hold the lamp's own speech.
-- A talk that answers a line goes only once `pai-call` says that line was for
-  the lamp.
+- A talk that answers a line waits for `pai-call`'s verdict on that line,
+  which comes just after the stream's step, and goes only if the line was for
+  the lamp. With no verdict within 8 s it's passed over.
 - A person's own asks never come here, so the lamp's own holds never hold them.
 
 ## The stream's words
@@ -106,6 +115,8 @@ them into the parts' names. That is translation, not meaning:
 ## `act/turns`
 
 `{id, cause, from, kind, turn, why, at_us}`, one per request: `given`,
-`follows`, or `passed` with its code (`busy`, `held`, `shut`, `world_holds`,
-`not_for_lamp`, `unknown_move`, `empty`, `seen`, `not_ours`). Ids and codes only, never
-words. The Stream screen and the live watch read it.
+`follows`, `waits`, or `passed` with its code (`busy`, `leased`, `held`,
+`shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `not_ours`,
+`not_carried`). Ids and codes only, never words, so it may leave the lamp. A
+line not for the lamp is said `held` there, and the journal keeps the exact
+reason (`ActTurn::check`). The Stream screen and the live watch read it.
