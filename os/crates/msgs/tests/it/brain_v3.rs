@@ -692,7 +692,16 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         );
         assert_eq!(
             event.kind.starts_a_step(),
-            ["arrived", "left", "facing", "touch", "called", "laughed"].contains(&kind),
+            [
+                "arrived",
+                "left",
+                "face_came",
+                "facing",
+                "touch",
+                "called",
+                "laughed"
+            ]
+            .contains(&kind),
             "{kind}"
         );
     }

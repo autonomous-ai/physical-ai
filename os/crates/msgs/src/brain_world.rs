@@ -435,14 +435,21 @@ impl WorldEventKind {
     }
 
     /// Whether the stream starts a step at once on it (the PM's list,
-    /// #12464 c7972389981): someone comes, goes or looks, a touch, its name,
-    /// a laugh. All else waits for the next step. A line heard brings several
+    /// #12464 c7972389981 and c7972805912): someone comes, goes or looks, a
+    /// face comes into view, a touch, its name, a laugh. All else waits for
+    /// the next step, a task's end too: the talker says its news at once. A line heard brings several
     /// events (`talking`, `paused`, `conversation` and their ends), and in a
     /// room full of talk a step on each would leave no rhythm.
     pub fn starts_a_step(self) -> bool {
         matches!(
             self,
-            Self::Arrived | Self::Left | Self::Facing | Self::Touch | Self::Called | Self::Laughed
+            Self::Arrived
+                | Self::Left
+                | Self::FaceCame
+                | Self::Facing
+                | Self::Touch
+                | Self::Called
+                | Self::Laughed
         )
     }
 }
