@@ -812,6 +812,11 @@ def first_minute_test():
            "PASS steps-on-wake")
     expect("sleep-wakes: awake 5 s after the return fails", sleep(back_s=1100.0, woke_ms=5000).run("sleep-wakes"), 1,
            "FAIL wakes-within-3s")
+    r = sleep()
+    r.rows = [row for row in r.rows if row.get("header", {}).get("topic") != "mood/state"]
+    for at, asleep in ((10.0, False), (40.0, False), (70.0 + 15.5 * 60, True)):
+        r.add(at, "thought/state", {"state": "asleep" if asleep else "awake", "since_us": int(at * S)})
+    expect("sleep-afternoon: `thought/state` (no pai-mood) is read the same", r.run("sleep-afternoon"), 0, "PASS asleep-after-15min")
     expect("sleep-wakes: no step on the return fails", sleep(back_s=1100.0, step_back_ms=6000).run("sleep-wakes"), 1,
            "FAIL steps-on-wake")
 

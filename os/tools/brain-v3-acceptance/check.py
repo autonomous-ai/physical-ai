@@ -1547,8 +1547,15 @@ WAKE_WITHIN_US = 3_000_000
 
 
 def moods(messages):
-    """(at_us, asleep) from each `mood/state` that says it."""
-    return [(m.at_us, m.payload["asleep"]) for m in on(messages, "mood/state") if isinstance(m.payload.get("asleep"), bool)]
+    """(at_us, asleep), in time order: from `thought/state` (PM 09:08: `pai-thought` keeps the one sleep rule and says
+    awake or asleep), and from `mood/state` while a branch still has `pai-mood`."""
+    found = []
+    for m in on(messages, "thought/state"):
+        said = m.payload.get("asleep") if isinstance(m.payload.get("asleep"), bool) else m.payload.get("state")
+        if said in (True, False, "asleep", "awake"):
+            found.append((m.at_us, said in (True, "asleep")))
+    found += [(m.at_us, m.payload["asleep"]) for m in on(messages, "mood/state") if isinstance(m.payload.get("asleep"), bool)]
+    return sorted(found)
 
 
 def awake_while_there(messages, report, came, went):
