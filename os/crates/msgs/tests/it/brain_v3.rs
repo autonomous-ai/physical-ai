@@ -41,6 +41,61 @@ fn posture() -> Value {
 }
 
 #[test]
+fn a_lease_is_the_contracts_kept_each_second_and_from_the_body_alone() {
+    let held: BodyLease = contract(
+        json!({"state": "held", "since_us": 5}),
+        &["state", "since_us"],
+    );
+    assert_eq!((held.state, held.check()), (LeaseState::Held, Ok(())));
+    let lost: BodyLease = contract(
+        json!({"state": "free", "why": "lapsed", "since_us": 9}),
+        &["state", "since_us"],
+    );
+    assert_eq!(lost.check(), Ok(()));
+    let suspended: BodyLease = contract(
+        json!({"state": "suspended", "since_us": 7}),
+        &["state", "since_us"],
+    );
+    assert_eq!(suspended.state, LeaseState::Suspended);
+    // Only a free body says why; a why is a code; a time is never 0.
+    assert!(
+        BodyLease {
+            why: Some("hand".into()),
+            ..held.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        BodyLease {
+            why: Some("a hand".into()),
+            ..lost.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        BodyLease {
+            since_us: 0,
+            ..held
+        }
+        .check()
+        .is_err()
+    );
+    assert_eq!(BodyLease::WRITERS[0].unit, "pai-body.service");
+    let declaration = BodyLease::declaration();
+    assert_eq!(
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
+        (Kind::Latest, Some(1_000), Some(3_000))
+    );
+    declared("body/lease", declaration);
+}
+
+#[test]
 fn a_posture_is_the_contracts_and_kept_each_second() {
     let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
     assert_eq!(read.stand, Stand::Standing);
