@@ -539,6 +539,11 @@ impl FixtureProvider {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::LampSaid {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::TurnOpened {
                 request,
                 privacy_generation,
@@ -669,6 +674,7 @@ impl FixtureProvider {
             | ProviderInput::StepCall { .. }
             | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
+            | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::LookHeld { .. }
             | ProviderInput::LookLetGo { .. }
