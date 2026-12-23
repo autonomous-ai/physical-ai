@@ -152,11 +152,12 @@ for m in device_micro1 device_micro2; do
     || fail "the microphone $m does not open: $(tail -1 /tmp/hatv2-arecord.err)"
 done
 dac_level=""
-if [ $VARIANT = basic ]; then   # the DAC's own level (dac.sh's pick, the AB17X's 'Headset') at 100%; the lamp volume is the softvol
+DAC_LEVEL=${DAC_LEVEL:-70%}   # the hardware lead, 23 Dec: the USB DAC at 70 % in alsamixer (was 100 %)
+if [ $VARIANT = basic ]; then   # the DAC's own level (dac.sh's pick, the AB17X's 'Headset'); the lamp volume is the softvol
   if [ -n "$DAC_CTL" ]; then
     tries=0   # the AB17X can drop off USB for a second (lamp-17f0, 10 Dec)
-    until amixer -q -c lamp_dac sset "$DAC_CTL" 100%; do
-      [ $((tries += 1)) -lt 20 ] || fail "the DAC's $DAC_CTL cannot be set to 100%"
+    until amixer -q -c lamp_dac sset "$DAC_CTL" "$DAC_LEVEL"; do
+      [ $((tries += 1)) -lt 20 ] || fail "the DAC's $DAC_CTL cannot be set to $DAC_LEVEL"
       sleep 0.5
     done
     dac_level="$DAC_CTL $(amixer -c lamp_dac sget "$DAC_CTL" | grep -o '\[[0-9]*%\]' | head -1)"

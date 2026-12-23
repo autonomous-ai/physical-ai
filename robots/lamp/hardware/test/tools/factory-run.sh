@@ -402,6 +402,9 @@ fi
 # open that makes the softvol control). Delete the drop-in for the default.
 status "RUNNING speaker level"
 SPEAKER_LEVEL=${SPEAKER_LEVEL:-100%}
+# HAT v2 basic (a USB DAC): the DAC's own level, 70 % (the hardware lead, 23 Dec: "for hat v2 with
+# usb dac, set volume 70% in alsamixer"); hatv2-setup.sh sets it again and stores it.
+export DAC_LEVEL=${DAC_LEVEL:-70%}
 # The lamp volume (the softvol over -30..0 dB, 0-100), kept by alsactl store
 # and read back into the record: 70 on every lamp, in tests and as shipped
 # (kyle-aus, 2 Dec; review #12331 found the default still at 100). The
@@ -588,12 +591,12 @@ EOF
       # The AB17X can drop off USB for a second as the amp is first unmuted
       # (lamp-17f0, 10 Dec): up to 10 s for it to come back, and the drop recorded.
       tries=0
-      until amixer -q -c lamp_dac sset "$DAC_CTL" 100%; do
-        (( ++tries < 20 )) || fail "HAT v2: the DAC's $DAC_CTL cannot be set to 100%"
+      until amixer -q -c lamp_dac sset "$DAC_CTL" "$DAC_LEVEL"; do
+        (( ++tries < 20 )) || fail "HAT v2: the DAC's $DAC_CTL cannot be set to $DAC_LEVEL"
         sleep 0.5
       done
       (( tries == 0 )) || rec "DAC_DROPPED=yes: card lamp_dac gone as its level was set, back after $tries tries (0.5 s apart)"
-      lvl="$(amixer -c lamp_dac sget "$DAC_CTL" | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]') (HAT v2 basic: the DAC's $DAC_CTL)"
+      lvl="$(amixer -c lamp_dac sget "$DAC_CTL" | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]') (asked $DAC_LEVEL; HAT v2 basic: the DAC's $DAC_CTL)"
     else
       lvl="none (HAT v2 basic: the DAC has no level of its own)"
     fi
