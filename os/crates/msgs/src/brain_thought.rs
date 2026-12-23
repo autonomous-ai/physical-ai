@@ -1,6 +1,6 @@
 //! The stream (`thought/step`, `docs/brain-v3-contract.md` 0.33): one
 //! message for each step of `pai-thought`'s one continuing conversation with
-//! the model. A step answers nine questions in short text and ends in a set
+//! the model. A step answers ten questions in short text and ends in a set
 //! of actions, which `pai-choice` carries out.
 //!
 //! Unlike every other Brain v3 topic, this one carries words: the answers,
@@ -25,7 +25,7 @@ pub enum StepCause {
     Clock,
 }
 
-/// The nine answers of a step, each short text and each possibly empty
+/// The ten answers of a step, each short text and each possibly empty
 /// (nothing to say on it this step).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StepAnswers {
@@ -47,10 +47,14 @@ pub struct StepAnswers {
     pub selection: String,
     /// What it learned.
     pub learning: String,
+    /// Its own running notes, which it is told again in its next moment (0.91): what it is
+    /// curious about, how the person seems, something to bring up. Left out when empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
 }
 
 impl StepAnswers {
-    fn each(&self) -> [(&'static str, &str); 9] {
+    fn each(&self) -> [(&'static str, &str); 10] {
         [
             ("seeing", &self.seeing),
             ("listening", &self.listening),
@@ -61,6 +65,7 @@ impl StepAnswers {
             ("habits", &self.habits),
             ("selection", &self.selection),
             ("learning", &self.learning),
+            ("notes", &self.notes),
         ]
     }
 

@@ -1,7 +1,7 @@
-//! The step's record, read from the model's text: the nine answers and the actions.
+//! The step's record, read from the model's text: the ten answers and the actions.
 //!
 //! The seam piece 9 builds on (#11876 c7959509266): [`parse`] alone is called by the stream.
-//! This first body takes the plain form the default opening asks for: nine `name: text` lines,
+//! This first body takes the plain form the default opening asks for: ten `name: text` lines,
 //! then `actions:` and one `- kind: what {args}` line for each action. Small slips are taken:
 //! any case, a leading `-`, `*` or number, `action selection`, `action_selection` or `selection`,
 //! and an answer left out (empty). A kind not on the contract's list, or an action the contract
@@ -210,7 +210,7 @@ fn push(record: &mut Record, action: Action) -> Result<(), Refused> {
 }
 
 /// No action: empty, `none` or `nothing`, the word the nine lines use for "nothing to say".
-fn empty(text: &str) -> bool {
+pub fn empty(text: &str) -> bool {
     let text = text.trim().trim_end_matches('.');
     text.is_empty() || text.eq_ignore_ascii_case("none") || text.eq_ignore_ascii_case("nothing")
 }
@@ -247,6 +247,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             "habits" => &mut record.answers.habits,
             "action selection" | "selection" => &mut record.answers.selection,
             "learning" => &mut record.answers.learning,
+            "my notes" | "notes" => &mut record.answers.notes,
             "actions" => {
                 in_actions = true;
                 any = true;

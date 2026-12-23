@@ -12,6 +12,11 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::time::{Duration, Instant};
 
+/// The picture's longest side, in pixels, asked of `camera/glimpse`: about a third of the default
+/// 640's pixels, bytes and image tokens. At 640 a picture cost each step about 0.7 s on the lamp
+/// (Pipeline on #12464: the median step 939 ms without, 1662 ms with; core-loop-m2's sizes).
+pub const LONGEST: u32 = 384;
+
 /// The most one call may take.
 pub const WAIT: Duration = Duration::from_millis(500);
 /// The least time between two asks, so a run of changes never asks the camera faster.
@@ -69,7 +74,7 @@ impl Glimpses {
                 n += 1;
                 match open.call_attached(
                     &format!("glimpse-{n}"),
-                    &json!({}),
+                    &json!({ "longest": LONGEST }),
                     None,
                     MOST_BYTES,
                     WAIT,
