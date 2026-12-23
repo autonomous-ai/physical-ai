@@ -1726,8 +1726,10 @@ sau:
    nói rõ như trên) và dùng gì ("đèn của nó và việc nó có đang nói hay
    không"), và được dặn nói một câu ngắn bằng ngôn ngữ của cuộc trò chuyện, đủ mọi
    phần, không bỏ sót (kỹ năng làm gì, khi nào, dùng hay đọc gì: P2 của
-   Thirteen và App Only trên #6032), giữ nguyên tên kỹ năng và tên dịch vụ,
-   không thêm gì
+   Thirteen và App Only trên #6032), giữ nguyên tên kỹ năng, tên dịch vụ và
+   các từ được trích để khởi động kỹ năng, đủ từng từ (#10680: trên lamp-74ff,
+   15/12, mô hình chỉ nói lại "party" của người dùng thay vì cụm được giữ
+   "party time"; chuyển từ #10968), không thêm gì
    (`made_skill::in_their_language`; chủ đèn, 10/11, "đồng bộ luôn": không
    còn "Say exactly" bằng tiếng Anh với người nói tiếng Việt), không hỏi gì
    về việc bật:
@@ -7596,6 +7598,9 @@ thư mục khác;
 khi chưa có gì được báo (một `pai-skills` cũ hơn topic này, trong một bản
 phát hành), đọc `tools.json` của chính thư mục đó. Danh sách công cụ của
 executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
+Mục `skills` của tệp cho biết, theo từng công cụ, tên kỹ năng mà nó chạy (khi có):
+`pai-mind` đưa các hàm này cho mô hình của nó và nhờ chạy kỹ năng theo tên đó qua
+`skills/run` ([mind_vi.md](mind_vi.md)).
 
 ### Thư mục kỹ năng trên bus (`skills/folder`, #10709)
 
@@ -8883,7 +8888,7 @@ Phần này thay cho các xung lực bên dưới trong chương trình. Kỹ n�
 - **Điều kiện kích hoạt không khởi động gì.** Engine vẫn nhận ra điều kiện đúng (watch, `while`, dòng sự kiện), nhưng trong chương trình lần chạy nó tạo ra không được thực hiện: nó được **đề nghị**, giữ lại, mỗi kỹ năng một lần mới nhất. Sự kiện dừng ở `triggered` và `asked` (journal: `pai-skills: skill:NAME: offered: the stream picks when a skill runs`); khi dòng suy nghĩ yêu cầu, `answered` (allowed) và `done` của nó theo sau, như một lần chạy được bộ chọn cho qua. Không có gì được nêu trên `skills/impulses`.
 - **Ba việc giữ đồng hồ riêng**, vì không khoảnh khắc của ai quyết định chúng (`impulses::keeps_own_clock`): Smoky air (cảnh báo, gate không bao giờ giữ lại), lời nhắc người dùng đặt (nói khi Schedule báo đến hạn, bằng lời của chính nó, `gate/hold` cân nhắc lúc bắt đầu, mỗi lần giao Schedule đưa ra chỉ một lần: `impulses::said_again`), và giấc ngủ đêm của đèn (không hỏi ai).
 - **`skills/run` chạy mọi kỹ năng theo tên**, trừ Reminders (từ chối `gone`). Khi khoảnh khắc của lần chạy được đề nghị còn đúng, `skills/run` chạy nó với chi tiết của khoảnh khắc đó (`Engine::still`) nếu `args.on` nêu đúng bước của nó hoặc không nêu gì. Ngoài ra `args.on` chọn bước nào cho kỹ năng có nhiều bước, theo tên điều kiện kích hoạt; tên không có thì bị từ chối `not_runnable`. Cooldown, giới hạn `[stop]` và `while` của kỹ năng không từ chối lần chạy được yêu cầu. Ánh sáng giữ tới khi khoảnh khắc kết thúc (Light out, Not feeling well) chạy khi được yêu cầu trong lúc khoảnh khắc đó còn đúng, và kết thúc cùng nó; yêu cầu vào lúc khác thì bị từ chối.
-- **Một người yêu cầu, qua mind, một kỹ năng có hàm:** lần chạy không bao giờ chờ một câu nói. `say` của hàm là ghi chú cho bên gọi nó, và mind tự nói câu của mình, nên ghi chú đó và `after = "say"` được bỏ ra; thân, ánh sáng và tư thế đứng được làm ngay (`leave_out_the_note`). Hàm chỉ có lời nói thì giữ lời.
+- **Một người yêu cầu, qua mind, một kỹ năng có hàm:** lần chạy không bao giờ chờ một câu nói. `say` của hàm là ghi chú cho bên gọi nó, và mind tự nói câu của mình, nên ghi chú đó và `after = "say"` được bỏ ra; thân, ánh sáng và tư thế đứng được làm ngay (`leave_out_the_note`). Hàm chỉ có ghi chú thì trả ghi chú đó lại trong câu trả lời (`{accepted: true, next: note}`, contract 0.83) để mind diễn đạt, và lần chạy kết thúc `did` ngay, không nhờ giọng nói câu nào. Hàm của một kỹ năng đã cài mà còn cử động hoặc bật ánh sáng (lời động viên: một cái gật, ánh sáng ấm và điều cần nói) cũng trả ghi chú lại như vậy, trong khi phần còn lại được làm (contract 0.92); kỹ năng đi kèm đèn thì không trả. Kỹ năng làm trên đèn vẫn để giọng nói nói ghi chú của nó.
 - **`skills/brief {skill: "", all: true}`** trả danh sách cho phần mở đầu của dòng suy nghĩ: mỗi kỹ năng đang bật (bỏ Reminders), việc nó làm trong một dòng (mô tả, nếu không có thì brief, tối đa 300 byte) và, với kỹ năng nhiều bước, tên các bước (`pai_msgs::SkillListed`). `pai-thought.service` (root) được phép hỏi, như `pai-mind.service`.
 - Runner của test không có phần xung lực của chương trình thì chạy mọi lần chạy như trước.
 

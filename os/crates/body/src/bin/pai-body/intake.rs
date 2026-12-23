@@ -3,7 +3,7 @@
 
 use super::{
     Asker, Gesture, Heard, heard_command, kept_of,
-    senders::{Judge, Kind},
+    senders::{Judge, Kind, Unit, Who},
 };
 use pai_bus::caller::Caller;
 use pai_ipc::actions_done::{Call, Reporter};
@@ -65,6 +65,9 @@ pub(super) struct MoodIntake {
     pub heard: Heard,
     pub asker: Asker,
     pub selection: Option<Selection>,
+    /// Sent by `pai-bridge`, for an app of the PhysicalAI SDK, as the kernel
+    /// names the sender (not as the payload says).
+    pub app: bool,
 }
 
 pub(super) enum GazeIntake {
@@ -186,6 +189,7 @@ impl Door {
                         )),
                         asker: Asker::default(),
                         selection: None,
+                        app: false,
                     });
                 }
             },
@@ -200,6 +204,18 @@ impl Door {
                 asker.priority = Some(priority);
             }
             asker.replace = replace;
+            // Only pai-control names its asks `control:<client>`. Another
+            // sender's such name is taken off, so its `replace` is never a
+            // paired computer's, nor the lease holder's (Reviewer 4's HOLD on
+            // #12570: a skill's could move a body held by someone else).
+            if !Judge::names_control(who)
+                && asker
+                    .source
+                    .as_deref()
+                    .is_some_and(pai_body::moves::from_control)
+            {
+                asker.source = None;
+            }
         }
         call.operation(operation);
         let (selection, reason) = match &heard {
@@ -233,6 +249,7 @@ impl Door {
             heard,
             asker,
             selection,
+            app: matches!(who, Some(Who::Part(Unit::Bridge))),
         })
     }
 

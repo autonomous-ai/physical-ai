@@ -4,6 +4,7 @@ use super::*;
 mod action_claim;
 mod after_forget;
 mod agent_tasks_named;
+mod ahead;
 mod app_context_note;
 mod app_triggers_in_code;
 mod care_turn;
@@ -129,6 +130,8 @@ struct Script {
     spoken: Mutex<Vec<String>>,
     /// Pieces the voice could not start twice (`services::UNSAID`, #4338).
     unsaid: &'static [&'static str],
+    /// Every sentence is refused while this is set, as at a usage limit.
+    refusing: AtomicBool,
     /// Speech of this sentence never ends.
     endless: Option<&'static str>,
     /// Functions the chat declares none of ([`Services::declares`]).
@@ -440,7 +443,7 @@ impl Services for Script {
                 return stream::empty().boxed();
             }
         }
-        if self.unsaid.contains(&text.as_str()) {
+        if self.unsaid.contains(&text.as_str()) || self.refusing.load(Ordering::Relaxed) {
             return stream::once(async { Err(net::Error::Timeout(super::services::UNSAID)) })
                 .boxed();
         }
@@ -28402,7 +28405,11 @@ async fn agent_quoted_audio_at_the_limit_needs_clean_eof() {
 }
 
 /// Reuse the engine suite's remote services at the coordinator boundary.
-pub(crate) fn whole_turn_engine(cut: bool, answer_samples: usize) -> (Engine, impl FnOnce(&[i16])) {
+pub(crate) fn whole_turn_engine(
+    cut: bool,
+    answer_samples: usize,
+    phrases: Arc<crate::phrases::Phrases>,
+) -> (Engine, impl FnOnce(&[i16])) {
     let recording = Arc::new(Mutex::new(Vec::new()));
     let question = "What time is it?";
     let answer = "It is noon.";
@@ -28434,7 +28441,8 @@ pub(crate) fn whole_turn_engine(cut: bool, answer_samples: usize) -> (Engine, im
         Arc::new(|_, _, _, _| panic!("unexpected tool call")),
         Arc::new(crate::scenario_clock::instant),
     )
-    .announcing(false);
+    .announcing(false)
+    .phrasing(phrases);
     (engine, move |pcm| {
         let captured = recording.lock().unwrap();
         let first = captured

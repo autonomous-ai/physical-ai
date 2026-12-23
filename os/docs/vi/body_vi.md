@@ -111,6 +111,18 @@ Một lần nhìn thấy khi đầu đang chuyển động (lúc quay về phía
 hay một cử chỉ) không tạo hướng mới, nhưng cũng không xóa hướng đã lấy khi
 đầu đứng yên: hướng đó là chỗ khuôn mặt, nên `look_at_face` lúc đang quay vẫn
 quay về khuôn mặt chứ không báo `no_face`.
+Khi có người gọi, vừa đến hoặc bắt đầu nói, `pai-attention` xin lượt quay qua
+`act/request`, và `pai-act` cho lượt đó ở hạng 3 (PM, 14:50 trên #12464). Luồng hướng nhìn
+giữ nguyên: Body vẫn nhận hướng nhìn của attention dù có lượt hay không. Lượt quay chỉ đổi
+các động tác: trong lượt, `pai-act` trả `busy` cho động tác của dòng suy nghĩ và của phản xạ,
+và cắt động tác đang chạy bằng cách xin `look_at_face` ở `conversation`, cao hơn mức `skill`
+mà nó gửi động tác của dòng suy nghĩ. Body cắt theo luật của mình (claim mạnh hơn thì thắng):
+động tác đang chạy kết thúc `cut`, `by` bên đã xin nó, và đầu quay về khuôn mặt. Hai giới hạn,
+đều theo luật hiện có: một động tác khác ở `conversation` (như của chính `pai-act`) ngang hạng
+nên giữ thân, và lượt quay bị bỏ, `by` bên đang giữ (động tác người dùng xin bằng giọng thì mind
+xin ở `person`, cao hơn lượt quay, nên vẫn chạy tiếp); khi Body không thấy khuôn mặt nào, `look_at_face` bị bỏ
+`no_face` ngay khi đến nên không cắt gì, và động tác đang chạy chạy hết. Test:
+`pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face`.
 Khi thiếu dữ liệu hợp lệ hoặc hiệu chuẩn, yêu cầu kết thúc một lần với
 `dropped` và lý do `no_face`. Với `--look-at-name`, khi không thấy ai, đèn
 liếc một lần về phía giọng nói như khi được gọi (`clips::CALLED`, nếu không
@@ -199,6 +211,26 @@ nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn k
 nhìn khi được gọi và nhường tay người dùng có mã cục bộ. Vòng điều khiển
 servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như cũ.
 
+## Ai đang giữ thân đèn (`body/lease`, hợp đồng 0.59)
+
+Khi `pai-control` giữ thân đèn qua lease (cho máy tính ghép đôi, chạy với
+`--lease-socket`), Body báo trạng thái lease trên bus mỗi khi đổi và mỗi giây một lần
+(`lease::Report`). Nhờ vậy lớp hành động không trao lượt cho các động tác của bộ não trong lúc đầu
+đèn đang bị giữ:
+
+- `{"state":"held"}` khi đang giữ, kể cả lúc có người nói chuyện với đèn: SDK xếp trên việc nói;
+- `{"state":"suspended"}` khi lần giữ đang chờ vì giọng nói giữ đèn đứng yên cho một người (care hold);
+- `{"state":"free","why":...}` trong các trường hợp còn lại. `why` là lý do lần giữ trước kết thúc
+  (lý do mất lease, `lapsed`, hoặc `gone` khi bên giữ đã đi), cho đến khi có lần giữ mới hoặc lease
+  được trả lại (`{"state":"free"}`).
+
+Khi đang `held`, Body bỏ mọi cử chỉ và chuyển động ở mức ưu tiên `conversation` trở xuống không phải của bên giữ (`replace` của `pai-control`), kể cả cái gật đầu của giọng nói và chuyển động `pai-act` gửi qua `body/move` (`dropped: pai-control holds it`). Cử chỉ của chính bên giữ vẫn chạy, cả lúc có người nói chuyện với đèn: SDK xếp trên việc nói (PM 12:04 trên #12464). Cử chỉ của bên giữ là `replace` mang tên `control:<client>`, và chỉ `pai-control` (hoặc chương trình của chính nhà phát triển trên đèn ảo) được dùng tên đó: phần nhận yêu cầu gỡ tên ấy khỏi yêu cầu của bên gửi khác, như skill hay bridge, nên `replace` của họ không bao giờ di chuyển thân đèn đang bị giữ. Yêu cầu của chính người dùng và của an toàn vẫn chạy.
+
+`since_us` là lúc trạng thái ấy bắt đầu. Lần giữ quá hạn được báo `free`, `lapsed` ngay trong bước
+hết hạn. Chủ đề này chỉ cho biết thân đèn có đang bị giữ hay không, không nói ai giữ. Chỉ
+`pai-control` lấy lease này: ứng dụng SDK qua `pai-bridge` điều khiển thân đèn bằng `body/mood` và
+`body/gaze` mà không lấy lease, nên lúc đó `body/lease` vẫn báo `free`. Không có bus thì không báo gì.
+
 ## Khi người bảo dừng (`gate/stop`, hợp đồng 0.57)
 
 Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `pai-gate` báo việc này trên
@@ -232,6 +264,24 @@ nhỏ theo giọng của chính đèn), cái lắc đầu cho câu "không" và 
 chạy như cũ (`body::held_while_answering`, kiểm thử `the_lamp_holds_its_own_fills_while_it_answers` và
 `only_the_voices_own_fill_is_held_while_it_answers`).
 Cử chỉ lấp chỗ đã chạy trước khi câu trả lời bắt đầu thì chạy hết.
+Từ quy định 1 ngày 23/12, `pai-voice` không còn tự yêu cầu cử chỉ cho mỗi câu trả lời (gật đầu
+với "yes", lắc đầu với "no", cử chỉ lấp chỗ trên mức năng lượng 1, `body_link.rs` `cue_for`): phần trả
+lời của bộ não cũ đã rời khỏi giọng nói, và động tác hợp với lời đèn nói giờ do bộ não chọn qua
+`pai-act`. Body vẫn giữ các luật trên cho cử chỉ đến từ socket.
+
+## Điểm dừng được ghi nhớ và một lần thử (`ReachStop`)
+
+Khi một khớp đầu hoặc đế dừng trước đích của chính nó hai lần trong một
+phút tại cùng một chỗ, thân đèn ghi nhớ điểm dừng đó. Đích của khớp ở lại
+phía bên này cho đến khi khớp được thấy đã vượt qua, cánh tay di chuyển,
+hoặc năm phút trôi qua (#11876). Điểm dừng đó có thể không có thật: ngày
+23/12, đầu của đèn thử nghiệm bị giữ ở 1.736 suốt năm phút và mười lần
+`perk_up` liên tiếp không nhúc nhích, dù tối đó đầu đã lên tới 1.694.
+
+Vì vậy, chuyển động đầu tiên muốn vượt qua điểm dừng được thử một lần, dù
+là của đèn hay của ứng dụng. Nếu vượt qua được, điểm dừng bị quên. Nếu gặp
+lại, nó được ghi nhớ ngay thêm năm phút và không chuyển động nào khác thử
+nữa. Các tư thế (tâm trạng, hướng nhìn, tư thế ứng dụng giữ) không thử.
 
 ## Hướng nhìn bằng cả cánh tay (`src/aim.rs`)
 

@@ -160,6 +160,10 @@ async fn say_kept_pieces(
         let text = match next {
             Some(Ok(ChatEvent::Text(text))) => Some(text),
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
+            Some(Ok(ChatEvent::Mark(line, mark))) => {
+                shared.phrases.mark(request, &line, mark);
+                continue;
+            }
             Some(Ok(ChatEvent::Done)) | None => None,
             // Failed, or a tool event: nothing more of it is said.
             Some(_) => break,
@@ -266,6 +270,10 @@ async fn stream_reply(
             }
             Some(Ok(ChatEvent::Done)) => None,
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
+            Some(Ok(ChatEvent::Mark(line, mark))) => {
+                shared.phrases.mark(request, &line, mark);
+                continue;
+            }
             Some(Err(e)) => return Err(Stop::Failed(fault(&e))),
             // A tool event or a truncated stream must never trigger local work.
             _ => return Err(Stop::Failed(Fault::Protocol)),
@@ -533,6 +541,149 @@ mod tests {
                 ));
             }
         }
+    }
+
+    /// One running app, which takes a line or doesn't, and what it was told.
+    struct Lessons {
+        takes: bool,
+        told: Mutex<Vec<(u64, String, String)>>,
+    }
+
+    impl crate::app_triggers::Apps for Lessons {
+        fn running(&self) -> Vec<pai_msgs::AppsTriggers> {
+            vec![pai_msgs::AppsTriggers {
+                app: "english-lessons".into(),
+                triggers: vec!["start my english lesson".into()],
+            }]
+        }
+
+        fn take(&self, request: u64, app: &str, trigger: &str) -> bool {
+            let told = (request, app.into(), trigger.into());
+            self.told.lock().unwrap().push(told);
+            self.takes
+        }
+    }
+
+    async fn with_an_app(
+        takes: bool,
+        asked: Asker,
+        alone: bool,
+        line: &str,
+    ) -> (Vec<String>, Vec<(u64, String, String)>, Vec<ProviderOutput>) {
+        let reply = [Ok(ChatEvent::Text("Sure.".into())), Ok(ChatEvent::Done)];
+        let (adapter, engine) = fixture(stream::iter(reply).boxed());
+        let apps = Arc::new(Lessons {
+            takes,
+            told: Mutex::default(),
+        });
+        let mut engine = engine.starting_apps_by_words(crate::app_triggers::AppStart(apps.clone()));
+        if alone {
+            engine = engine
+                .noting_the_conversation_alone(Arc::new(|_| Some(worker::CONVERSATION_ALONE)));
+        }
+        let events = run(&mut engine, asked, line).await;
+        let asked = adapter.inputs.lock().unwrap().clone();
+        let told = apps.told.lock().unwrap().clone();
+        (asked, told, events)
+    }
+
+    #[tokio::test]
+    async fn an_apps_own_trigger_goes_to_the_app_and_never_to_the_mind() {
+        let told = (
+            7,
+            "english-lessons".to_owned(),
+            "start my english lesson".to_owned(),
+        );
+        for line in [
+            "Start my English lesson.",
+            "Hey Lamp, start my English lesson!",
+        ] {
+            let (asked, apps, events) = with_an_app(true, Asker::Spoken, false, line).await;
+            assert!(asked.is_empty(), "{line}");
+            assert_eq!(apps, std::slice::from_ref(&told), "{line}");
+            // Nothing is said over the app, and the turn is over.
+            assert!(!events.iter().any(|event| matches!(
+                event,
+                ProviderOutput::Audio { .. } | ProviderOutput::Transcript { .. }
+            )));
+            assert!(matches!(
+                events.last(),
+                Some(ProviderOutput::TurnComplete {
+                    request: 7,
+                    idle: true
+                })
+            ));
+        }
+        // An app that doesn't take it leaves the line to the mind.
+        let line = "Start my English lesson.";
+        let (asked, apps, _) = with_an_app(false, Asker::Spoken, false, line).await;
+        assert_eq!(
+            (asked.as_slice(), apps.len()),
+            ([line.to_owned()].as_slice(), 1)
+        );
+    }
+
+    #[tokio::test]
+    async fn other_words_other_peoples_talk_and_written_lines_start_no_app() {
+        let written = Asker::Written {
+            looking: false,
+            search: false,
+            quoted: false,
+            news: false,
+            moment: false,
+        };
+        for (asked, alone, line) in [
+            (Asker::Spoken, false, "Should I start my English lesson?"),
+            (Asker::Spoken, true, "Start my English lesson."),
+            (written, false, "Start my English lesson."),
+        ] {
+            let (minds, apps, _) = with_an_app(true, asked, alone, line).await;
+            assert_eq!(minds, [line], "{line}");
+            assert!(apps.is_empty(), "{line}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_marked_answers_phrases_are_placed_in_the_sound_it_was_said_with() {
+        let mark = |id: &str, at| {
+            let mark = pai_msgs::WordsMark { id: id.into(), at };
+            Ok(ChatEvent::Mark("line-7".into(), mark))
+        };
+        let events = [
+            mark("nod", 0),
+            Ok(ChatEvent::Text("Oh, ".into())),
+            Ok(ChatEvent::Text("hello. ".into())),
+            mark("lean", 11),
+            Ok(ChatEvent::Text("Sit down.".into())),
+            Ok(ChatEvent::Done),
+        ];
+        let (adapter, mut engine) = fixture(stream::iter(events).boxed());
+        let phrases = Arc::new(crate::phrases::Phrases::default());
+        Arc::get_mut(&mut engine.shared).unwrap().phrases = phrases.clone();
+        run(&mut engine, Asker::Spoken, "Hi.").await;
+        // The voice is given the words alone.
+        assert_eq!(
+            *adapter.speech.lock().unwrap(),
+            ["Oh, hello. ", "Sit down."]
+        );
+        // Each of its two pieces was one packet of sound.
+        let packet_us = PACKET_SAMPLES as u64 * 1_000_000 / u64::from(net::TTS_SAMPLE_RATE);
+        let playing = crate::phrases::Playing {
+            handed: 2 * PACKET_SAMPLES as u64,
+            until_us: 5_000_000 + 2 * packet_us,
+        };
+        let told: Vec<_> = phrases
+            .tick(Some(7), Some(playing), 5_000_000)
+            .into_iter()
+            .map(|phrase| (phrase.of, phrase.mark, phrase.at_us))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                ("line-7".into(), Some("nod".into()), 5_000_000),
+                ("line-7".into(), Some("lean".into()), 5_000_000 + packet_us),
+            ]
+        );
     }
 
     #[tokio::test]

@@ -121,7 +121,7 @@ page with `--page-audio`. `PAI_SIM_SPEAKER=silent` (an unattended run) leaves it
 ## Run it
 
 ```sh
-cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-call -p pai-choice -p pai-learn
+cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-call -p pai-learn -p pai-act
 target/debug/pai-sim run ~/.lampsim/b            # the whole lamp, on 127.0.0.1:7731
 target/debug/pai-sim code ~/.lampsim/b           # a pairing code and pin, then pair as for any lamp
 ```
@@ -227,7 +227,9 @@ Brain v3's rig, part 1 (`docs/brain-v3.md`, "The test rig"). A scene file is a
 scripted person: one event per line, `TIME WORD [TEXT]`, with `TIME` in seconds
 or `M:SS`, and the words `arrive` (`arrive left` and `arrive right`: the face comes in at that side of the
 picture and is in the middle a second later, so the head has somewhere to turn; `arrive left stays` and
-`arrive right stays`: it stays at that side until they leave), `sit`, `say TEXT`, `talk UNTIL` (talking
+`arrive right stays`: it stays at that side until they leave), `sit`, `say TEXT`, `stop sound` (a stop or a wait
+heard in the sound, on `stop/heard`, as the stop model will say it, with no word named; `stop sound stop` and
+`stop sound pause` name it; its words, if any come, are a `say` after it), `talk UNTIL` (talking
 until that scene time: the face's `speaking`, and the ears' speech score on
 `ears/classes`, which `pai-world` reads as someone talking), `look away` and `look back`
 (the face turns from the lamp, `facing` false, and back), `stand`, `leave`, `lamp stands`
@@ -243,7 +245,7 @@ open, and each scene starts so; the scene's eyes and ears go on while it is clos
 scene at `--speed 10` at most, as `pai-gate` shuts the senses after a second of the
 scene with no word of a slide it has seen) and `end`.
 `scenes/desk-10min.scene` is ten minutes at the desk. `line`, `posture`,
-`posture-folded`, `hello`, `company-unanswered` and `company-answered` are Brain v3's acceptance scenes
+`posture-folded`, `company-unanswered` and `company-answered` are Brain v3's acceptance scenes
 (`docs/brain-v3-acceptance.md`):
 
 ```bash
@@ -264,7 +266,7 @@ pai-sim scene scenes/desk-10min.scene DIR
   pai-sim scene-clock DIR
   pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl &
   pai-posture --bus-root BUS --clock-file DIR/scene-clock --boot-id pai-sim-scene &
-  pai-sim scene scenes/hello.scene DIR --speed 10    # why ten: docs/brain-v3-acceptance.md, step 3
+  pai-sim scene scenes/desk-10min.scene DIR --speed 10    # why ten: docs/brain-v3-acceptance.md, step 3
   ```
 
   With **`--mind`**, each `say` is also asked of `pai-mind` (`mind/hear`, the
@@ -309,7 +311,7 @@ pai-sim scene scenes/desk-10min.scene DIR
 
   `pai-sim scene` declares every topic it will say, then waits 2 s before
   the first look, so a recorder that finds topics as they come is already
-  reading all of them. On Mac 3, `hello.scene` (450 s) recorded 3,555
+  reading all of them. On Mac 3, a 450 s scene recorded 3,555
   messages and missed none, at full speed and at `--speed 100`. `--speed N`
   holds the scene to at most N times real time, for a loop whose programs
   need it.

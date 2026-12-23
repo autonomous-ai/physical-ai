@@ -1348,7 +1348,7 @@ impl LeaseDoor {
         if gone {
             self.holder = None;
             eprintln!("pai-body: the lease's holder went: the lamp's own life is back");
-            self.lease.end();
+            self.lease.gone();
             self.limping = Default::default();
             if let Some(said) = self.looking.end("its holder went") {
                 look_answered(&said);
@@ -1838,7 +1838,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         };
     // `--lease-socket` (#3504, phase 0): pai-control may hold the body,
     // and the lamp's own life stands back while it does. What ends or
-    // suspends it is read from the last step (the mood, a hand) and the
+    // suspends it is read from the last step (the care hold, a hand) and the
     // bus (a pause, a sleep, the person's privacy).
     let mut lease_door = match &arguments.lease_socket {
         Some(path) => {
@@ -1872,7 +1872,22 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             "pai-body: no bus: the person's privacy mute won't end a lease (a hand, a pause, a sleep and a lapse still do)"
         );
     }
-    let lease_mood = std::cell::Cell::new(pai_body::gesture::Mood::Resting);
+    // Who holds the body, said on `body/lease` (contract 0.59) on change and
+    // each second, so the action layer gives the brain's moves no turn while
+    // pai-control holds it.
+    let mut lease_out = lease_door
+        .as_ref()
+        .and_then(|_| pai_bus::Bus::from_environment().ok())
+        .and_then(|bus| {
+            bus.publisher_declared(
+                pai_msgs::BodyLease::TOPIC,
+                &pai_msgs::BodyLease::declaration(),
+                pai_body::bus_out::SOURCE,
+            )
+            .inspect_err(|error| eprintln!("pai-body: body/lease can't be said: {error}"))
+            .ok()
+        })
+        .map(|publisher| (publisher, pai_body::lease::Report::default()));
     let lease_hand = std::cell::Cell::new(false);
     let lease_slumped = std::cell::Cell::new(false);
     // The body's last step, for a holder's look to be there.
@@ -1920,6 +1935,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // Whether the gesture kept this step asked to replace the one playing.
     let gesture_replace = std::cell::Cell::new(false);
     let gesture_lively = std::cell::Cell::new(false);
+    // The gesture kept was sent by `pai-bridge` for an app.
+    let gesture_app = std::cell::Cell::new(false);
     // Kept still for someone until then (`{"quiet":true}`, #7689): renewed
     // by each one the voice sends, so a voice gone lets it go in
     // `MOOD_STALE`, as its mood does.
@@ -2065,6 +2082,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     heard,
                     asker,
                     selection,
+                    app,
                 }) => {
                     let sent = &datagram[..length];
                     match (heard, asker) {
@@ -2115,6 +2133,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                                 *asked_by.borrow_mut() = source.map(|source| (clip.name, source));
                                 gesture_replace.set(replace);
                                 gesture_lively.set(lively);
+                                gesture_app.set(app);
                             }
                         }
                         (Heard::Quiet(quiet), _) => {
@@ -2423,7 +2442,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             ]);
             peaks.tick(std::time::Instant::now(), &*today);
         }
-        lease_mood.set(glimpse.mood);
         lease_hand.set(glimpse.hand);
         lease_slumped.set(slumped_now(glimpse));
         // The goals the pose wants, not the eased or rested ones: a look is
@@ -2903,6 +2921,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             });
             let replace = gesture_replace.take() && gesture.is_some() && claimed.is_none();
             let lively = gesture_lively.take() && gesture.is_some() && claimed.is_none();
+            let app = gesture_app.take() && gesture.is_some() && claimed.is_none();
             let (gesture, priority) =
                 claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
             let stopped = stop_in.as_mut().is_some_and(|stop| stop.stopped(now_us));
@@ -2939,6 +2958,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 aim_from_home: false,
                 replace,
                 lively,
+                app,
                 energy: energy_in.as_mut().map_or(0, |energy| energy.level()),
                 present: presence_in
                     .as_mut()
@@ -3014,18 +3034,15 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             // Expression, until it lets go, lapses or loses the body.
             let asked = match lease_door.as_mut() {
                 Some(door) => {
-                    use pai_body::gesture::Mood;
                     let private = lease_mute.as_mut().is_some_and(|mute| {
                         mute.asleep();
                         mute.private()
                     });
                     let around = pai_body::lease::Around {
-                        // Kept still for someone (#7689): the lease stands
-                        // back as in a conversation.
-                        conversation: matches!(
-                            lease_mood.get(),
-                            Mood::Listening | Mood::Thinking | Mood::Speaking
-                        ) || quiet_now(),
+                        // Only kept still for someone (#7689) suspends the
+                        // hold. A talk doesn't: the SDK ranks above speaking
+                        // (the PM's 10:46 on #12464).
+                        conversation: quiet_now(),
                         hand: lease_hand.get() || held,
                         slumped: lease_slumped.get(),
                         private,
@@ -3035,7 +3052,16 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     let now = std::time::Instant::now();
                     door.sight(asked.seen, lease_looked.get(), now);
                     door.looking.applied(lease_aimed.get());
-                    if door.turn(around, now, lease_seen.get(), lease_posed.get()) {
+                    let holds = door.turn(around, now, lease_seen.get(), lease_posed.get());
+                    if let Some((publisher, report)) = lease_out.as_mut() {
+                        let now_us = pai_ipc::monotonic_us();
+                        if let Some(said) = report.due(door.lease.state(now), now_us)
+                            && said.check().is_ok()
+                        {
+                            let _ = publisher.publish_json(now_us, &said);
+                        }
+                    }
+                    if holds {
                         pai_body::body::Asked {
                             still: true,
                             expression: None,
@@ -4395,7 +4421,7 @@ mod tests {
         assert!(door.turn(quiet, now, None, None));
         heard.read_line(&mut line).unwrap();
         assert_eq!(line, "{\"lease\":\"held\",\"tags\":true}\n");
-        // A conversation suspends it, said unasked.
+        // The care hold suspends it, said unasked.
         let talking = Around {
             conversation: true,
             ..quiet

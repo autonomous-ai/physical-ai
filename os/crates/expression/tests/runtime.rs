@@ -1719,7 +1719,10 @@ mod feeling_light {
                 ask.check().unwrap();
                 asks.push(ask);
             }
-            let names = [feeling::GLAD_NAME, feeling::LOW_NAME];
+            let names = [
+                feeling::look(FeltKind::Happy).name,
+                feeling::look(FeltKind::Sad).name,
+            ];
             Step {
                 at_us: now,
                 asks,
@@ -1741,18 +1744,18 @@ mod feeling_light {
     }
 
     /// Glad and low: the ring is first asked in the very step the head
-    /// first shows it, at `idle`, with the feeling's own light, and never
-    /// past that feeling's time, though Mood goes on feeling it.
+    /// first shows it, at `idle`, with the feeling's own light, for as long
+    /// as the head shows it.
     #[test]
     fn a_feeling_begins_in_the_head_and_the_ring_in_one_step() {
-        for (kind, level, breath) in [
-            (FeltKind::Glad, 3, Some((PatternKind::Breathe, 6_000, 2))),
-            (FeltKind::Low, 2, None),
+        for (kind, colour, level, (period_ms, low)) in [
+            (FeltKind::Happy, "warm", 4, (6_000, 3)),
+            (FeltKind::Sad, "blue", 2, (10_000, 1)),
         ] {
             let mut lamp = Lamp::new(NOON);
             assert!(asked(&lamp.run(2)).is_empty(), "nothing felt");
             lamp.felt = Some(kind);
-            let steps = lamp.run(glow::lasts_us(kind) / 1_000_000 + 5);
+            let steps = lamp.run(20);
             let ring = steps.iter().position(|step| !step.asks.is_empty());
             assert!(ring.is_some(), "{kind:?}");
             assert_eq!(
@@ -1760,16 +1763,18 @@ mod feeling_light {
                 steps.iter().position(|step| step.head.is_some()),
                 "{kind:?}"
             );
-            let began = steps[ring.unwrap()].at_us;
             for ask in asked(&steps) {
                 assert_eq!(ask.claim.source, glow::SOURCE);
                 assert_eq!(ask.claim.priority, Priority::Idle);
-                assert_eq!(ask.light, Light::new(true, "warm", level).unwrap());
+                assert_eq!(ask.light, Light::new(true, colour, level).unwrap());
                 let pattern = ask
                     .pattern
                     .map(|made| (made.kind, made.period_ms, made.low));
-                assert_eq!(pattern, breath, "{kind:?}");
-                assert!(ask.claim.until_us <= began + glow::lasts_us(kind));
+                assert_eq!(
+                    pattern,
+                    Some((PatternKind::Breathe, period_ms, low)),
+                    "{kind:?}"
+                );
             }
             assert!(
                 steps.last().unwrap().head.is_some(),
@@ -1779,11 +1784,11 @@ mod feeling_light {
     }
 
     /// Whatever keeps the head from showing the feeling keeps the ring from
-    /// it, and so do the gate's hold on the lamp's own light and the night.
+    /// it, and so does the gate's hold on the lamp's own light.
     #[test]
     fn the_ring_never_shows_a_feeling_the_head_may_not() {
         type Kept = (&'static str, i32, fn(&mut Lamp));
-        let kept: [Kept; 6] = [
+        let kept: [Kept; 5] = [
             ("the gate holds own", NOON, |lamp| {
                 lamp.holds = vec!["own".into()];
             }),
@@ -1794,7 +1799,6 @@ mod feeling_light {
                 lamp.holds = vec!["light".into()];
             }),
             ("it speaks", NOON, |lamp| lamp.state = Voice::Speaking),
-            ("night", 22 * 60, |_| {}),
             ("paused", NOON, |lamp| {
                 keeper(&lamp.bus)
                     .publish_json(1, &pai_msgs::Pause { paused: true })
@@ -1809,27 +1813,22 @@ mod feeling_light {
                 std::thread::sleep(Duration::from_millis(1_100));
             }
             lamp.run(1);
-            lamp.felt = Some(FeltKind::Glad);
+            lamp.felt = Some(FeltKind::Happy);
             assert!(asked(&lamp.run(5)).is_empty(), "{why}");
         }
     }
 
-    /// The clock set at the first look and found not set a minute later
-    /// (#884): the hour it had is forgotten, so no glow by a wrong clock.
+    /// Joy shows in the light at any hour, and as often as it is felt anew:
+    /// at 22:00, three times in half a minute.
     #[test]
-    fn a_clock_found_not_set_ends_the_rings_glow() {
-        static LOOKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let mut lamp = Lamp::new(NOON);
-        lamp.service = lamp
-            .service
-            .with_clock_check(|| Some(LOOKS.fetch_add(1, Ordering::Relaxed) == 0));
-        lamp.run(1);
-        lamp.felt = Some(FeltKind::Glad);
-        assert!(!asked(&lamp.run(5)).is_empty(), "the clock is set");
-        lamp.felt = None;
-        lamp.run(60);
-        lamp.felt = Some(FeltKind::Glad);
-        assert!(asked(&lamp.run(5)).is_empty(), "and then it is not");
+    fn joy_shows_in_the_light_at_night_and_each_time_it_is_felt() {
+        let mut lamp = Lamp::new(22 * 60);
+        for time in 1..=3 {
+            lamp.felt = Some(FeltKind::Happy);
+            assert!(!asked(&lamp.run(5)).is_empty(), "time {time}");
+            lamp.felt = None;
+            lamp.run(5);
+        }
     }
 
     /// Low felt while glad still shows: the head goes back first, and the
@@ -1837,14 +1836,14 @@ mod feeling_light {
     #[test]
     fn the_next_feeling_waits_in_the_ring_as_in_the_head() {
         let mut lamp = Lamp::new(NOON);
-        lamp.felt = Some(FeltKind::Glad);
+        lamp.felt = Some(FeltKind::Happy);
         assert!(!asked(&lamp.run(3)).is_empty());
-        lamp.felt = Some(FeltKind::Low);
+        lamp.felt = Some(FeltKind::Sad);
         let steps = lamp.run(5);
         let ring = steps.iter().position(|step| !step.asks.is_empty());
         let head = steps
             .iter()
-            .position(|step| step.head == Some(feeling::LOW_NAME));
+            .position(|step| step.head == Some(feeling::look(FeltKind::Sad).name));
         assert!(ring.is_some() && ring == head, "{ring:?} {head:?}");
         assert!(steps[ring.unwrap()].at_us - steps[0].at_us > 1_000_000);
     }
@@ -1853,7 +1852,7 @@ mod feeling_light {
     #[test]
     fn a_silent_voice_ends_the_ring() {
         let mut lamp = Lamp::new(NOON);
-        lamp.felt = Some(FeltKind::Glad);
+        lamp.felt = Some(FeltKind::Happy);
         assert!(!asked(&lamp.run(3)).is_empty());
         lamp.voice_says = false;
         // Its last word is good for half a second.
@@ -1862,11 +1861,11 @@ mod feeling_light {
     }
 
     /// Held once it has begun, the ring is asked no more, and what it was
-    /// asked is over by the time the head is back.
+    /// asked is over by the time the head is back. Let go, both come back.
     #[test]
     fn a_hold_in_the_middle_ends_the_ring_with_the_head() {
         let mut lamp = Lamp::new(NOON);
-        lamp.felt = Some(FeltKind::Glad);
+        lamp.felt = Some(FeltKind::Happy);
         let steps = lamp.run(3);
         let last = asked(&steps).last().expect("a glow").claim.until_us;
         lamp.holds = vec!["own".into()];
@@ -1876,6 +1875,9 @@ mod feeling_light {
         assert!(last <= held_us + glow::HOLDS_US);
         assert!(after.last().unwrap().head.is_none());
         lamp.holds.clear();
-        assert!(asked(&lamp.run(4)).is_empty(), "it doesn't come back");
+        assert!(
+            !asked(&lamp.run(4)).is_empty(),
+            "it comes back with the head"
+        );
     }
 }
