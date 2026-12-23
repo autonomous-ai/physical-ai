@@ -28711,13 +28711,17 @@ fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
 #[test]
 fn a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not() {
     let secs = Duration::from_secs;
-    // Up from 10 s and a little further up from 20 s, which meets the stop
-    // twice and has it kept, and further up again from 40 s.
+    // In counts: up from 10 s and further up from 20 s, which meets the stop
+    // twice and has it kept, and further up again from 40 s. Each is more
+    // than `WAKE_COUNTS` from the one before, so it is a new look to a hold.
+    // Let go at 80 s: asked still as the lamp folds to end the run at 90 s, it
+    // would push at the stop again, which the arm's move forgets.
     let look: fn(Duration) -> Option<[f32; 2]> = |at| match at.as_secs() {
         0..10 => None,
         10..20 => Some([0.0, -60.0]),
-        20..40 => Some([0.0, -64.0]),
-        _ => Some([0.0, -68.0]),
+        20..40 => Some([0.0, -90.0]),
+        40..80 => Some([0.0, -120.0]),
+        _ => None,
     };
     let run =
         |stop, until| moves_at_a_stop(Mood::Resting, 90, stop, 170, until, true, Vec::new(), look);
@@ -28729,15 +28733,21 @@ fn a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not() {
             .min()
             .unwrap()
     };
-    let stop = highest(&free, 20, 40) + 30;
+    // Far enough short of the first look too that it eases, not stalls.
+    let stop = highest(&free, 10, 20) + 40;
+    // Times it eased and times it stopped as a stall, by `at`.
     let pushes = |seen: &[AtStop], at: u64| {
         let step = seen.iter().rfind(|step| step.0 < secs(at)).unwrap();
-        step.3 + step.4
+        (step.3, step.4)
     };
     // Gone at 30 s: the look it holds stays under it, the new one goes past.
     let (report, seen) = run(Some(f32::from(stop)), Some(secs(30)));
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert_eq!(pushes(&seen, 30), 2, "the stop was not kept: {report:?}");
+    assert_eq!(
+        pushes(&seen, 30),
+        (2, 0),
+        "the stop was not kept: {report:?}"
+    );
     assert!(
         highest(&seen, 31, 40) + STALL_SLACK >= stop,
         "the look it held went past {stop}"
@@ -28750,7 +28760,7 @@ fn a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not() {
     // Really there: met twice to learn it and once for the new look.
     let (report, seen) = run(Some(f32::from(stop)), None);
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert_eq!(pushes(&seen, 40), 2, "{report:?}");
+    assert_eq!(pushes(&seen, 40), (2, 0), "{report:?}");
     assert_eq!(report.eased[0] + report.stalls[0], 3, "{report:?}");
 }
 
