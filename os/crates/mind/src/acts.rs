@@ -7,6 +7,7 @@
 //!   function, asked as `run_skill`, `skills/run` to `pai-skills` by the skill's name. With no
 //!   list to be read, `run_skill` itself is offered.
 //! - `remember`: something the person asked the lamp to keep, `memory/remember` to `pai-memory`.
+//! - `forget`: one thing the person asked the lamp to forget, `memory/forget` to `pai-memory`.
 //! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
 //!   function, by `skills/run` to `pai-skills` (contract 0.15): its `args` are the function's.
 //! - the settings: each function `pai-actions` offers now (its `tools.json`: volume, light,
@@ -59,6 +60,11 @@ pub(crate) fn start_within_us(call_id: &str, answers: bool) -> u64 {
 pub const ASK_LIMIT: Duration = Duration::from_millis(1_500);
 /// How long a claim holds: the act starts within it, or not at all.
 pub const CLAIM_US: u64 = 10_000_000;
+/// Forgets one thing the lamp was told: `memory/forget`'s `forget_about` to `pai-memory`
+/// (contract 0.105).
+pub const FORGET: &str = "forget";
+/// The most words that name what to forget.
+pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
 pub const MOST_ACTS: usize = 4;
 /// The most bytes of a setting the decision names.
@@ -128,6 +134,11 @@ pub const SKILLS_RUN: Service = Service {
 pub const ACTIONS_CALL: Service = Service {
     name: "actions/call",
     stem: "pai_msgs/ActionsCall",
+    private: true,
+};
+pub const MEMORY_FORGET: Service = Service {
+    name: "memory/forget",
+    stem: "pai_msgs/Forget",
     private: true,
 };
 pub const MEMORY_REMEMBER: Service = Service {
@@ -299,6 +310,18 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
             json!({"type": "object", "properties": {"text": {"type": "string"}},
                    "required": ["text"]}),
         ),
+        function(
+            FORGET,
+            "Forget one thing for good, only when the person clearly asks you to: \"forget about \
+             the party\", \"forget what I told you about Anna\". Never for \"never mind\", \
+             \"forget it\" or \"I forgot\". Everything you kept with all of the words goes. If \
+             you can't tell what to forget, ask first.",
+            json!({"type": "object", "properties": {"words": {
+                "type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MOST_FORGET_WORDS,
+                "description": "the one to three words that name it, one word each, as it was \
+                                said and with no filler: \"the recheck party\" is recheck, party"}},
+                "required": ["words"]}),
+        ),
     ];
     if !skills.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != "run_skill");
@@ -318,8 +341,25 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
     tools
 }
 
+/// The key words of a forget, each a single word; none for anything else.
+fn forget_words(given: &Value) -> Vec<String> {
+    let words: Vec<String> = given
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .flat_map(|text| text.split(|c: char| !c.is_alphanumeric()))
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if words.len() > MOST_FORGET_WORDS || words.iter().any(|word| word.len() > 64) {
+        return Vec::new();
+    }
+    words
+}
+
 fn fixed(name: &str) -> bool {
-    matches!(name, "move" | "run_skill" | "remember" | SET_POSE)
+    matches!(name, "move" | "run_skill" | "remember" | FORGET | SET_POSE)
 }
 
 /// Whether a call only moves the body: a move or a height, harmless when it is asked twice, unlike
@@ -380,7 +420,9 @@ fn told(reply: Result<Value, String>) -> Value {
                 .or(body["ok"].as_bool())
                 .unwrap_or(false);
             let mut told = json!({"ok": taken});
-            for field in ["why", "error", "result", "say", "message", "next"] {
+            for field in [
+                "why", "error", "result", "say", "message", "next", "removed",
+            ] {
                 if !body[field].is_null() {
                     told[field] = body[field].clone();
                 }
@@ -454,6 +496,19 @@ pub fn act(
             let body = json!({"op": "remember", "at_unix_ms": at_unix_ms, "text": text});
             (None, told(actors.ask(MEMORY_REMEMBER, ask, &body)))
         }
+        FORGET => {
+            let words = forget_words(&call.args["words"]);
+            if words.is_empty() {
+                return refused("nothing_named");
+            }
+            let body = json!({"op": "forget_about", "about": [words]});
+            let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
+            // Nothing found is no forget done: the model says it kept nothing of it.
+            if result["ok"] == true && result["removed"] == 0 {
+                result = json!({"ok": false, "why": "nothing_found"});
+            }
+            (None, result)
+        }
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = if call.args.is_object() {
                 call.args.clone()
@@ -496,7 +551,7 @@ fn servers(service: Service) -> &'static [Writer] {
     const ACTIONS: &[Writer] = &[Writer::new("pai-actions.service", "pai")];
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
     const SKILLS: &[Writer] = &[Writer::new("pai-skills.service", "pai")];
-    if service == MEMORY_REMEMBER {
+    if service == MEMORY_REMEMBER || service == MEMORY_FORGET {
         MEMORY
     } else if service == SKILLS_RUN {
         SKILLS
@@ -566,6 +621,7 @@ impl BusActors {
             "skills/run" => private(bus, "skills/run", SKILLS_RUN.stem, service),
             "actions/call" => private(bus, "actions/call", ACTIONS_CALL.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
+            "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
     }

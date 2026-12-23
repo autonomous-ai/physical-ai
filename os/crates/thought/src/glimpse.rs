@@ -52,6 +52,8 @@ pub struct Glimpses {
     want: SyncSender<()>,
     given: Receiver<Given>,
     in_flight: bool,
+    /// The answer on its way is let go when it comes ([`Self::forget`]).
+    passing: bool,
     asked: Option<Instant>,
 }
 
@@ -105,6 +107,7 @@ impl Glimpses {
             given,
             // A thread that never started is never asked.
             in_flight: !started,
+            passing: false,
             asked: None,
         }
     }
@@ -121,12 +124,18 @@ impl Glimpses {
         }
     }
 
+    /// Something was forgotten: a picture asked for before it is never taken, since it would be
+    /// timed as it comes, after the forget.
+    pub fn forget(&mut self) {
+        self.passing = self.in_flight;
+    }
+
     /// What the last call gave, once it has.
     pub fn taken(&mut self) -> Option<Given> {
         match self.given.try_recv() {
             Ok(given) => {
                 self.in_flight = false;
-                Some(given)
+                (!std::mem::take(&mut self.passing)).then_some(given)
             }
             Err(TryRecvError::Empty) => None,
             // The thread is gone: never wait on it again.

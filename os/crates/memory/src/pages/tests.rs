@@ -559,6 +559,100 @@ fn the_learned_list_replaces_its_page_and_goes_with_a_forget() {
     assert!(!file.exists());
 }
 
+fn moment(at_unix_ms: u64, text: &str) -> Moment {
+    serde_json::from_value(
+        json!({"op": "moment", "at_unix_ms": at_unix_ms, "feeling": "happy",
+        "text": text}),
+    )
+    .unwrap()
+}
+
+/// A moment is kept with its picture past the days' expiry, told as one line, and goes with a
+/// forget about it, of a person, or of everything (contract 0.103).
+#[test]
+fn a_moment_is_kept_for_good_until_it_is_forgotten() {
+    const JPEG: &[u8] = &[0xff, 0xd8, 0xff, 0xe0, 1, 2, 3];
+    let scratch = Scratch::new("moments");
+    let pages = scratch.pages();
+    let dir = scratch.0.join(DIR).join(MOMENTS);
+    let kept = || fs::read_dir(&dir).unwrap().count();
+    pages
+        .moment(
+            &moment(MORNING, "Mai's birthday\nA cake with\u{202e} candles."),
+            JPEG,
+        )
+        .unwrap();
+    pages
+        .moment(&moment(MORNING + DAY_MS, "The new job"), JPEG)
+        .unwrap();
+    assert_eq!(kept(), 4);
+    let picture = dir.join(format!("{MORNING}.jpg"));
+    assert_eq!(fs::read(&picture).unwrap(), JPEG);
+    assert_eq!(
+        fs::metadata(&picture).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join(format!("{MORNING}.md"))).unwrap(),
+        "# 2026-12-22 09:05\n\nFelt: happy\n\nMai's birthday\nA cake with candles.\n"
+    );
+    let told = || pages.answer(&Page::Moments, MORNING).unwrap().text;
+    assert_eq!(
+        told(),
+        "- 2026-12-22 09:05 Mai's birthday (felt happy)\n\
+         - 2026-12-23 09:05 The new job (felt happy)\n"
+    );
+    // The same moment again is one moment; a year on, both are still there.
+    pages
+        .moment(&moment(MORNING + DAY_MS, "The new job"), JPEG)
+        .unwrap();
+    pages.prune(MORNING + 400 * DAY_MS).unwrap();
+    assert_eq!(kept(), 4);
+    // Not a picture, none, no clock, no words: refused, and nothing is left behind.
+    for (at, text, jpeg, why) in [
+        (MORNING + 1, "x", &b"GIF89a"[..], "bad_picture"),
+        (MORNING + 1, "x", &[][..], "bad_picture"),
+        (1_000, "x", JPEG, "bad_moment"),
+        (MORNING + 1, " ", JPEG, "bad_moment"),
+    ] {
+        assert_eq!(pages.moment(&moment(at, text), jpeg), Err(why));
+    }
+    assert_eq!(kept(), 4);
+    // About it: the picture and the page of that one.
+    assert_eq!(pages.forget_about(&[vec!["cake".into()]]).unwrap(), 1);
+    assert_eq!(told(), "- 2026-12-23 09:05 The new job (felt happy)\n");
+    assert!(!picture.exists());
+    pages.forget_person("p-0123456789abcdef").unwrap();
+    assert_eq!(kept(), 0);
+    // One from before the last forget was on its way here then: refused. One from after is kept.
+    assert_eq!(pages.moment(&moment(MORNING, "x"), JPEG), Err("forgotten"));
+    assert_eq!(kept(), 0);
+    let after = now_unix_ms() + 60_000;
+    pages.moment(&moment(after, "x"), JPEG).unwrap();
+    assert_eq!(kept(), 2);
+    pages.forget_all().unwrap();
+    assert_eq!(kept(), 0);
+}
+
+/// Each kind of forget refuses a picture taken before it, one that found nothing too.
+#[test]
+fn each_forget_refuses_a_moment_from_before_it() {
+    const JPEG: &[u8] = &[0xff, 0xd8, 0xff];
+    let forgets: [fn(&Pages); 3] = [
+        |pages| assert_eq!(pages.forget_about(&[vec!["party".into()]]).unwrap(), 0),
+        |pages| pages.forget_person("p-0123456789abcdef").unwrap(),
+        |pages| pages.forget_all().unwrap(),
+    ];
+    for (n, forget) in forgets.into_iter().enumerate() {
+        let scratch = Scratch::new(&format!("moment-late{n}"));
+        let pages = scratch.pages();
+        let taken = now_unix_ms();
+        forget(&pages);
+        assert_eq!(pages.moment(&moment(taken, "x"), JPEG), Err("forgotten"));
+        pages.moment(&moment(taken + 60_000, "x"), JPEG).unwrap();
+    }
+}
+
 /// The list alone holds the owner's own name (the PM's 02:14, 24 Dec): it is where a wrong name
 /// is corrected. A day's page still says "the person".
 #[test]
@@ -781,6 +875,11 @@ fn a_forget_between_the_tidys_read_and_write_refuses_the_write() {
     for forget in [
         Pages::forget_person as fn(&Pages, &str) -> io::Result<()>,
         |pages: &Pages, _: &str| pages.forget_all(),
+        |pages: &Pages, _: &str| {
+            let gone = pages.forget_about(&[vec!["coffee".to_owned()]])?;
+            assert_eq!(gone, 1);
+            fs::remove_file(pages.root.join("people").join("owner.md"))
+        },
     ] {
         assert!(pages.note_about("owner", now, "likes coffee").unwrap());
         let read = pages.tidy_read("owner", 14, now).unwrap();
