@@ -5235,3 +5235,98 @@ fn a_test_speaker_is_told_their_habits_at_a_talk_open_and_none_is_told_nothing()
     assert_eq!(asks[1]["session"], asks[0]["session"]);
     assert_eq!(bus_door::habits_note(None), "");
 }
+
+/// TEST ONLY: at a talk's open the speaker's note is told beside its habits: its facts, about and
+/// summary, quoted without the habits, before the habits note; the open asks as the product's
+/// voice does, with `profile` and `strength`.
+#[test]
+fn a_test_speakers_note_facts_about_and_summary_are_told_before_their_habits() {
+    use std::io::{BufRead, Write};
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("memory.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let note = json!({
+        "scope": "caller-supplied person; identity not verified",
+        "untrusted": true,
+        "facts": [{"id": 3, "kind": "profile", "text": "Has a cat named Kip"}],
+        "about": "Works as a tailor in town.",
+        "summary": "Swims at the lido on Sundays.",
+        "habits": [{"id": 7, "text": "makes tea at seven"}],
+    });
+    let snapshot = json!({"note": note.to_string()});
+    let answer = json!({"ok": true, "snapshot": snapshot});
+    let memory = std::thread::spawn(move || {
+        let mut asks = Vec::new();
+        for _ in 0..2 {
+            let (stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            std::io::BufReader::new(&stream)
+                .read_line(&mut line)
+                .unwrap();
+            (&stream)
+                .write_all(format!("{answer}\n").as_bytes())
+                .unwrap();
+            asks.push(serde_json::from_str::<serde_json::Value>(&line).unwrap());
+        }
+        asks
+    });
+    let last = std::sync::Mutex::new(None);
+    let told = bus_door::talk_note(&socket, Some("p-0123456789abcdef"), &last);
+    let known = bus_door::known_note(Some(&snapshot));
+    assert_eq!(
+        told,
+        format!("{known}{}", bus_door::habits_note(Some(&snapshot)))
+    );
+    assert!(known.starts_with("\n\nYour memory\n"));
+    for said in [
+        "Has a cat named Kip",
+        "a tailor in town",
+        "the lido on Sundays",
+    ] {
+        assert!(known.contains(said), "{known}");
+    }
+    assert!(known.contains(" Its \"about\" is who they are"));
+    assert!(known.contains(" Its \"summary\" is background"));
+    assert!(!known.contains("A fact's \"on\""), "no fact has a day");
+    assert!(!known.contains("makes tea"), "the habits are told apart");
+    let quoted: serde_json::Value =
+        serde_json::from_str(known.trim_end().rsplit('\n').next().unwrap()).unwrap();
+    assert!(quoted.get("habits").is_none());
+    assert_eq!(quoted["facts"], note["facts"]);
+    let asks = memory.join().unwrap();
+    assert_eq!(asks[0]["op"], "session_open");
+    assert_eq!(asks[0]["profile"], true);
+    assert_eq!(asks[0]["strength"], true);
+    assert_eq!(asks[0]["max_bytes"], 16_384);
+}
+
+/// TEST ONLY: a note with none of facts, about or summary tells nothing, nor one past the open's
+/// 16,384-byte cap; a dated fact brings the day's rule, and only the parts it holds their rules.
+#[test]
+fn a_test_speakers_note_is_told_only_with_something_in_it_and_within_its_cap() {
+    let of = |note: serde_json::Value| json!({"note": note.to_string()});
+    assert_eq!(bus_door::known_note(None), "");
+    assert_eq!(bus_door::known_note(Some(&json!({}))), "");
+    assert_eq!(bus_door::known_note(Some(&json!({"note": "not json"}))), "");
+    assert_eq!(bus_door::known_note(Some(&of(json!({"facts": []})))), "");
+    let habits_only = of(json!({"facts": [], "habits": [{"text": "makes tea at seven"}]}));
+    assert_eq!(bus_door::known_note(Some(&habits_only)), "");
+    let dated = of(json!({"facts": [{"id": 1, "text": "dentist", "on": "2026-12-25"}]}));
+    let told = bus_door::known_note(Some(&dated));
+    assert!(
+        told.contains(" A fact's \"on\" is the day it happens"),
+        "{told}"
+    );
+    assert!(told.contains("\"on\":\"2026-12-25\""));
+    assert!(!told.contains("Its \"about\"") && !told.contains("Its \"summary\""));
+    let about = of(json!({"facts": [], "about": "A tailor."}));
+    let told = bus_door::known_note(Some(&about));
+    assert!(told.contains("Its \"about\"") && !told.contains("Its \"summary\""));
+    // At the cap told; one byte over, nothing.
+    let at = |bytes: usize| {
+        let empty = json!({"facts": [], "summary": ""}).to_string().len();
+        of(json!({"facts": [], "summary": "x".repeat(bytes - empty)}))
+    };
+    assert_ne!(bus_door::known_note(Some(&at(16_384))), "");
+    assert_eq!(bus_door::known_note(Some(&at(16_385))), "");
+}
