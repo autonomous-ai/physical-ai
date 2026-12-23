@@ -60,6 +60,17 @@ impl FocusSeen {
     pub const LASTS_US: u64 = 3_000_000;
 }
 
+/// What pai-world reads of `hearing/line`: which line, whether it is over
+/// and when it began. What was said and how it sounded are for
+/// `pai-thought` alone (contract 0.42): this shape has no field for them,
+/// so they are never kept here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineSeen {
+    pub line: String,
+    pub r#final: bool,
+    pub start_us: u64,
+}
+
 /// What pai-world reads of `mood/state`: the feeling's numbers. The rest is
 /// passed over, `felt` with it: it never reaches the world view.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

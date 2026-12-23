@@ -236,6 +236,42 @@ impl ThoughtStep {
     }
 }
 
+/// Whether the stream took a line as said to the lamp (`thought/listening`):
+/// one step's answer for one line, said by `pai-thought` just before the
+/// step's record. No words, so a reader needs none of `thought/step`'s.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThoughtListening {
+    /// The step that says so (`thought/step`'s `id`).
+    pub step: String,
+    /// The line (`hearing/line`'s `line`): one a `talk` of the step answers.
+    pub line: String,
+    /// The step's `listening` answer says it was said to the lamp.
+    pub for_me: bool,
+    pub at_us: u64,
+}
+
+impl ThoughtListening {
+    pub const TYPE: &str = "pai_msgs/ThoughtListening";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "thought/listening";
+    /// The one unit a reader takes it from, as [`ThoughtStep::WRITERS`]: it
+    /// decides that a line is answered.
+    pub const WRITERS: &[pai_bus::Writer] = ThoughtStep::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("step", &self.step)?;
+        check_id("line", &self.line)?;
+        if self.at_us == 0 {
+            return invalid("at_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
 /// Short text: at most `most` bytes, empty only where `may_be_empty`, and
 /// no control characters (one line, as the model's record gives it).
 fn check_text(what: &str, text: &str, most: usize, may_be_empty: bool) -> Result<(), Invalid> {
@@ -253,5 +289,8 @@ fn check_text(what: &str, text: &str, most: usize, may_be_empty: bool) -> Result
 
 /// The stream's topics: what `declaration_of` finds for each.
 pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(ThoughtStep::TOPIC, ThoughtStep::declaration())]
+    vec![
+        (ThoughtStep::TOPIC, ThoughtStep::declaration()),
+        (ThoughtListening::TOPIC, ThoughtListening::declaration()),
+    ]
 }

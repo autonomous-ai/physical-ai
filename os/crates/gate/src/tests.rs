@@ -440,3 +440,180 @@ fn the_gate_follows_only_the_voices_kept_mute() {
     // Another writer's is never taken.
     assert_eq!(heard_from("pai-cloud.service"), None);
 }
+
+use pai_msgs::{
+    CallKind, CallVerdict, Called, ControlGesture, ControlIntent, ControlSource, GateStop, Gesture,
+    StopBy,
+};
+
+/// `pai-call`'s verdict on `line` (empty: none), of `kind`, said at `at_us`.
+fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
+    CallVerdict {
+        line: line.into(),
+        called: Called {
+            open: false,
+            why: None,
+        },
+        score: None,
+        waited_ms: 300,
+        at_us,
+        kind,
+    }
+}
+
+/// A press the controls read as a stop, numbered `sequence`.
+fn pressed(sequence: u64, enabled: bool) -> ControlsState {
+    let mut state = controls(Some(switch(Some(false))), false);
+    state.latest_stop = Some(ControlGesture {
+        stamp: stamp(sequence, 10),
+        session_id: "controls".into(),
+        source: ControlSource::Button,
+        name: "button".into(),
+        gesture: Gesture::Tap,
+        intent: ControlIntent::Stop,
+        duration_us: 80_000,
+        released_us: 10,
+        enabled,
+    });
+    state
+}
+
+fn held(gate: &Gate, now_us: u64) -> (Vec<String>, Option<String>) {
+    let hold = gate.hold(now_us);
+    assert!(hold.check().is_ok(), "{hold:?}");
+    (hold.scopes, hold.why)
+}
+
+const HOLDS_US: u64 = GateStop::HOLDS.as_micros() as u64;
+const FRESH_US: u64 = GateStop::FRESH.as_micros() as u64;
+
+#[test]
+fn a_line_judged_a_stop_is_said_once_and_holds_everything_for_a_while() {
+    let mut gate = read_unmuted();
+    let stop = gate
+        .verdict(
+            &judged("line-1", Some(CallKind::Stop), 10 * S),
+            10 * S + 1_000,
+        )
+        .unwrap();
+    assert_eq!(
+        stop,
+        GateStop {
+            id: "line-1".into(),
+            by: StopBy::Said,
+            at_us: 10 * S + 1_000,
+        }
+    );
+    assert!(stop.check().is_ok() && stop.fresh(10 * S + 1_000));
+    assert!(!stop.fresh(10 * S + 1_000 + FRESH_US));
+    // The kept verdict read again is no second stop.
+    assert_eq!(
+        gate.verdict(
+            &judged("line-1", Some(CallKind::Stop), 10 * S),
+            10 * S + 2_000
+        ),
+        None
+    );
+    let all = (vec!["all".to_owned()], Some("stop".to_owned()));
+    assert_eq!(held(&gate, 10 * S + 1_000), all);
+    assert_eq!(held(&gate, 10 * S + HOLDS_US), all);
+    assert_eq!(held(&gate, 10 * S + 1_000 + HOLDS_US), (vec![], None));
+    // A press between, then the line's verdict read again: still one stop.
+    assert!(gate.controls(&pressed(1, true), 11 * S).is_none());
+    assert!(gate.controls(&pressed(2, true), 11 * S).is_some());
+    assert_eq!(
+        gate.verdict(&judged("line-1", Some(CallKind::Stop), 11 * S), 11 * S),
+        None
+    );
+    // The next line's stop is its own.
+    assert_eq!(
+        gate.verdict(&judged("line-2", Some(CallKind::Stop), 20 * S), 20 * S)
+            .map(|stop| stop.id),
+        Some("line-2".to_owned())
+    );
+}
+
+#[test]
+fn a_stop_heard_before_any_line_is_one_stop_by_its_time() {
+    let mut gate = read_unmuted();
+    let early = judged("", Some(CallKind::Stop), 10 * S);
+    assert!(early.check().is_ok());
+    let stop = gate.verdict(&early, 10 * S).unwrap();
+    assert_eq!((stop.id.as_str(), stop.by), ("said-10000000", StopBy::Said));
+    assert!(stop.check().is_ok());
+    assert_eq!(gate.verdict(&early, 10 * S + 1_000), None);
+    let next = gate.verdict(&judged("", Some(CallKind::Stop), 12 * S), 12 * S);
+    assert_eq!(next.map(|stop| stop.id), Some("said-12000000".to_owned()));
+}
+
+#[test]
+fn only_a_fresh_verdict_of_kind_stop_stops() {
+    let mut gate = read_unmuted();
+    for kind in [None, Some(CallKind::Start), Some(CallKind::Pause)] {
+        assert_eq!(
+            gate.verdict(&judged("line-1", kind, 10 * S), 10 * S),
+            None,
+            "{kind:?}"
+        );
+    }
+    // A stop kept from before the gate started, or read late, is old.
+    assert_eq!(
+        gate.verdict(
+            &judged("line-1", Some(CallKind::Stop), 10 * S),
+            10 * S + FRESH_US
+        ),
+        None
+    );
+    assert_eq!(held(&gate, 10 * S + FRESH_US), (vec![], None));
+}
+
+#[test]
+fn after_a_stop_the_asleep_hold_comes_back() {
+    let mut gate = read_unmuted();
+    gate.rest(&rest(true), 10 * S);
+    assert!(
+        gate.verdict(&judged("line-1", Some(CallKind::Stop), 10 * S), 10 * S)
+            .is_some()
+    );
+    assert_eq!(held(&gate, 11 * S).0, vec!["all".to_owned()]);
+    gate.rest(&rest(true), 13 * S);
+    assert_eq!(
+        held(&gate, 13 * S),
+        (vec!["own".to_owned()], Some("asleep".to_owned()))
+    );
+}
+
+#[test]
+fn a_new_press_read_as_a_stop_stops_but_the_one_kept_at_start_never() {
+    let mut gate = read_unmuted();
+    // The controls keep their last stop: the first reading's is old.
+    assert_eq!(gate.controls(&pressed(4, true), S), None);
+    assert_eq!(gate.controls(&pressed(4, true), 2 * S), None);
+    let stop = gate.controls(&pressed(5, true), 3 * S).unwrap();
+    assert_eq!(
+        (stop.id.as_str(), stop.by, stop.at_us),
+        ("touch-1", StopBy::Touch, 3 * S)
+    );
+    assert_eq!(held(&gate, 3 * S).1.as_deref(), Some("stop"));
+    // Said again ten times a second, it is the same press.
+    assert_eq!(gate.controls(&pressed(5, true), 3 * S + 100_000), None);
+    // A press in shadow is none.
+    assert_eq!(gate.controls(&pressed(6, false), 4 * S), None);
+    assert_eq!(
+        gate.controls(&pressed(7, true), 5 * S).map(|stop| stop.id),
+        Some("touch-2".to_owned())
+    );
+}
+
+#[test]
+fn a_press_on_a_lamp_asleep_or_muted_wakes_it_and_stops_nothing() {
+    let mut gate = read_unmuted();
+    assert_eq!(gate.controls(&pressed(1, true), S), None);
+    gate.rest(&rest(true), S);
+    assert_eq!(gate.controls(&pressed(2, true), 2 * S), None);
+    gate.rest(&rest(false), 3 * S);
+    gate.muted(Mute::Muted);
+    assert_eq!(gate.controls(&pressed(3, true), 3 * S), None);
+    gate.muted(Mute::Open);
+    assert!(gate.controls(&pressed(4, true), 4 * S).is_some());
+}

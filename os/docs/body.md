@@ -1851,6 +1851,26 @@ offsets (the head's breath) go on; only its rest glances stop.
 A body built before it drops the datagram (`not a mood or a gesture this body has`) and keeps the mood.
 A mood datagram with `quiet` in it is refused whole, as any unknown field is.
 
+### A person's stop (`gate/stop`, contract 0.57)
+
+A person who says stop, or presses the button for it, is answered by the motors at once:
+`pai-gate` says it on `gate/stop` (from `pai-call`'s verdict of kind `stop`, or the press), and the
+body takes it from `pai-gate.service` alone, by datagram, never from the kept value
+(`stop_in.rs`). It never waits on `pai-act`, the voice or the choice. In the step it comes
+(`Asked::stopped`):
+
+- **What plays ends now,** eased out, whoever asked it: a skill's, the body's own, the
+  conversation's and a person's own. Only safety's plays on. Its `robot/outcome` is `cut`, why
+  `stop`, by `person` (`body::STOPPED`).
+- **What waits goes,** and so does a gesture asked in that same step: `dropped`, why `stop`, by
+  `person` (`body::STOP_DROPPED`).
+- **No shift at rest for 3 s** after it (`GateStop::HOLDS`), as `pai-gate` holds the lamp's own acts
+  that long. After that, the shifts start again.
+- **It stays alive:** the head eases back to its pose, its breath goes on, and the face is still
+  followed. A stop is not a freeze.
+
+Each stop's `id` is acted on once. A body without the bus takes none and plays as before.
+
 ### A stand asked by voice
 
 A person can ask the lamp lower ("get lower",
