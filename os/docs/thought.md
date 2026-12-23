@@ -77,13 +77,14 @@ moment, made of:
   zone through `pai-local-time`, followed as setup changes it; the scene's clock on the virtual
   lamp). It is left out before the clock was ever set (before 2025), so a lamp up before the network
   is never told a wrong hour;
-- each routine on the person's page due now: `A routine due now, from their page: coffee around 9:30
-  on weekdays.` The routines are the lines of the page's `## Routines` section (the night's tidy
-  writes it, at most 8), read again whenever memory gives the page again (`day::routines`). One is
-  due within 5 minutes either way of its first `H:MM` (`pm` adds twelve hours), on the days it names
-  ("weekdays", "weekends", or day names; none is every day); a line with no time is never due
-  (`day::due`). Qwen with thinking off doesn't match a page's times to the hour itself (tests-9674
-  on #12464), so the code does the sum and the model decides what, if anything, to do;
+- each routine on the person's page due now: `A routine due now, from their page: - 09:30 mon-fri:
+  coffee`. The routines are the page's `## Routines` lines in the one fixed form, `- HH:MM DAYS:
+  what` (`pai_msgs::routines`, which the night's tidy writes through memory, at most 8), read again
+  whenever memory gives the page again (`day::routines`). A line in any other form is not a
+  routine, and no code reads a routine's words. One is due within 5 minutes either way of its time,
+  on its days, and never across midnight (`day::due`). Qwen with thinking off doesn't match a page's
+  times to the hour itself (tests-9674 on #12464), so the code does the sum and the model decides
+  what, if anything, to do;
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   mood, doing and the needs);
 - the `world/events` since the last whole step. The lamp's own `outcome` events (how its act went)

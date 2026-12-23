@@ -513,7 +513,7 @@ impl Stream {
             text.push_str(&format!("It is {}.\n", view.time));
         }
         for routine in &view.due {
-            text.push_str(&format!("A routine due now, from their page: {routine}.\n"));
+            text.push_str(&format!("A routine due now, from their page: {routine}\n"));
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
         if !self.events.is_empty() {
