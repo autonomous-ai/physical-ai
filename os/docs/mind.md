@@ -154,8 +154,8 @@ gave it. The first words are ready inside it less 150 ms, and the voice takes th
 **One impulse, at most one said decision.** The mind reserves a moment's impulses, all at once, just before their words go to the voice, and lets them go if the voice refuses them or takes them too late (with no answer from the voice it isn't known, so they stay reserved: at most a line not said, never two); it remembers the newest 256. A moment that would say one another moment said, or is saying now, says nothing and answers only those taken. A moment asked again for one it said is answered `{taken: [it], said: false}`, so the choice never has its skill say it plain, and nothing is said: its decision is `said: false`, `quiet: already_said`. A moment with some said and some new words only the new ones and answers both taken. The mind speaks a line of its own only on `mind/moment`: it reads `skills/impulses` only to word the ids a moment hands it, never to speak by itself (the main test lamp's double hello, 21 Dec 14:20).
 
 **Moves inside the words** (contract 0.94, 0.96 and 0.97; the PM's 22:46 on #12464, 23 Dec). In the same
-call as the words, the model may write a move's or a light's name in angle brackets just before the
-phrase it goes with: `<nod> Yeah, I saw that.` It is offered the named moves (`BodyMoveRequest::NAMED`)
+call as the words, the model may write a move's or a light's name in square brackets just before the
+phrase it goes with: `[nod] Yeah, I saw that.` (Not angle ones: its model writes its own calls in those.) It is offered the named moves (`BodyMoveRequest::NAMED`)
 and four lights (`warm`, `dim`, `lift`, `settle`). `marks.rs` takes each mark out as the text streams,
 so the words that are said, kept and shown never have one; a name it doesn't know is dropped. So is a
 stage direction written as a script writes it (`*tilts head*`, `[light warms]`, `<leans in>`) and
