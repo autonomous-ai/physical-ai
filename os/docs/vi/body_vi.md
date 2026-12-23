@@ -245,11 +245,34 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
   `person` (`body::STOP_DROPPED`).
 - **Không có cử động lúc nghỉ trong 3 s** sau đó (`GateStop::HOLDS`), vì `pai-gate` giữ các hành
   động của chính đèn trong khoảng ấy. Hết 3 s, các cử động lúc nghỉ chạy lại.
-- **Đèn vẫn sống:** đầu trở về tư thế của nó, hơi thở vẫn tiếp tục, và đèn vẫn nhìn theo khuôn mặt.
+- **Đèn vẫn sống:** đầu trở về tư thế của nó và hơi thở vẫn tiếp tục. Khi lệnh giữ sau khi dừng hết
+  (xem dưới), đèn lại nhìn theo khuôn mặt.
   Dừng không có nghĩa là đứng đơ.
 
 Mỗi lần dừng (theo `id`) chỉ được xử lý một lần. Body không có bus thì không nhận lệnh dừng nào và
 chạy như trước.
+
+## Khi các động tác bị giữ (`gate/hold`)
+
+Đèn có thể nghe thấy âm giống "dừng" trước khi biết chắc từ đó là gì. Trong lúc chờ lời nói rõ,
+`pai-gate` giữ động cơ: `gate/hold` có `move` (hoặc `all`) trong `scopes`. Body chỉ nhận nó từ
+`pai-gate.service`, qua datagram, mỗi bước một lần (`gate_hold_in.rs`, `Asked::held_still`). Khi bị giữ:
+
+- **Động tác của chính đèn tạm ngừng,** dừng lại nhẹ nhàng tại chỗ: động tác được yêu cầu ở mức cuộc
+  trò chuyện trở xuống, và cử động lúc nghỉ.
+- **Không động tác nào của chính đèn bắt đầu:** `dropped`, lý do `held` (`body::HELD_STILL`). Cái đang
+  chờ thì chờ thêm.
+- **Động tác do người hay chương trình (SDK qua `pai-bridge`, máy tính đã ghép qua `pai-control`) yêu
+  cầu vẫn chạy,** và vẫn được bắt đầu: lệnh giữ chỉ áp dụng cho
+  hành động của chính đèn. Lệnh dừng thật thì ngắt tất cả (ở trên). Động tác an toàn cũng chạy tiếp.
+- **Đầu ngừng nhìn theo khuôn mặt,** kể cả khi đang quay dở: đèn nghe "dừng" mà vẫn quay thì trông như
+  không nghe thấy. Khi lệnh giữ hết, đèn quay nốt.
+- **Đèn vẫn sống:** hơi thở vẫn tiếp tục.
+
+Khi lệnh giữ hết, động tác đang tạm ngừng chạy tiếp từ chỗ đó, không chạy lại từ đầu. Nếu trong lúc
+ấy một cuộc trò chuyện bắt đầu, cử chỉ của skill kết thúc như bình thường. Có tay chạm vào đèn thì
+động tác của skill kết thúc ngay. Lệnh giữ có hiệu lực 3 s kể từ lần báo cuối, nên nếu `pai-gate`
+chết giữa chừng, body được thả ra. `own` (đèn đang ngủ) không giữ động cơ.
 
 ## Giữ yên khi đèn trả lời
 

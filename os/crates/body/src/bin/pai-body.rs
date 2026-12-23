@@ -1935,6 +1935,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // Whether the gesture kept this step asked to replace the one playing.
     let gesture_replace = std::cell::Cell::new(false);
     let gesture_lively = std::cell::Cell::new(false);
+    let gesture_program = std::cell::Cell::new(false);
     // The gesture kept was sent by `pai-bridge` for an app.
     let gesture_app = std::cell::Cell::new(false);
     // Kept still for someone until then (`{"quiet":true}`, #7689): renewed
@@ -2081,6 +2082,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     length,
                     heard,
                     asker,
+                    program,
                     selection,
                     app,
                 }) => {
@@ -2133,6 +2135,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                                 *asked_by.borrow_mut() = source.map(|source| (clip.name, source));
                                 gesture_replace.set(replace);
                                 gesture_lively.set(lively);
+                                gesture_program.set(program);
                                 gesture_app.set(app);
                             }
                         }
@@ -2861,6 +2864,17 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             None
         }
     };
+    // What the gate holds of the motors (`gate/hold`): the lamp is still
+    // while it is settled whether it heard a stop.
+    let mut hold_in = match pai_bus::Bus::from_environment()
+        .and_then(|bus| pai_body::gate_hold_in::HoldIn::on(&bus))
+    {
+        Ok(hold_in) => Some(hold_in),
+        Err(error) => {
+            eprintln!("pai-body: no hold is taken from gate/hold: {error}");
+            None
+        }
+    };
     let result = run_body(
         &config,
         limits,
@@ -2921,6 +2935,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             });
             let replace = gesture_replace.take() && gesture.is_some() && claimed.is_none();
             let lively = gesture_lively.take() && gesture.is_some() && claimed.is_none();
+            // No program asks at the claims' door (`claims::CALLERS`).
+            let program = gesture_program.take() && gesture.is_some() && claimed.is_none();
             let app = gesture_app.take() && gesture.is_some() && claimed.is_none();
             let (gesture, priority) =
                 claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
@@ -2928,6 +2944,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             if stopped {
                 eprintln!("pai-body: a person's stop: what plays ends now");
             }
+            let held_still = hold_in
+                .as_mut()
+                .is_some_and(|hold| hold.holds(now_us, |said| eprintln!("pai-body: {said}")));
             let asked = pai_body::body::Asked {
                 deadlines,
                 seen: eyes(),
@@ -2967,6 +2986,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 quiet: quiet_now(),
                 heard: name.as_mut().is_some_and(|name| name.heard_line()),
                 stopped,
+                held_still,
+                program,
             };
             // Read all the same, so that nothing kept from before the pause
             // is acted on after it.
