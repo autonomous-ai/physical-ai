@@ -28,6 +28,7 @@ import sys
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
+          "thought-laugh",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood")
 # The contract's own topics: none may carry a person's words.
@@ -1152,6 +1153,30 @@ def scene_thought_hey(messages, report, args, requests):
 
 def request_us(request):
     return request.get("scene_us") or request.get("at_us") or 0
+
+
+def scene_thought_laugh(messages, report, args, requests):
+    """A laugh in the room (piece 16): `world/events` tells it once, `world/state` keeps it as `heard`, the stream steps
+    at once on it, and its model is told the laugh, then sees it in the picture (#12416)."""
+    steps_well_made(messages, report)
+    laughed = events(messages, "laughed")
+    report.check(len(laughed) == 1, "laughed-once", f"`world/events` laughed once, at n={laughed[0].n}" if len(laughed) == 1
+                 else f"`world/events` laughed {len(laughed)} times (want once for one laugh of 2 s): {ns(laughed)}")
+    if not laughed:
+        return
+    heard = [m for m in on(messages, "world/state") if m.at_us >= laughed[0].at_us
+             and (m.payload.get("heard") or {}).get("laughed_ms_ago") is not None]
+    need(report, heard, "heard-kept", "`world/state.heard.laughed_ms_ago` after the laugh")
+    step_on_change(messages, report, laughed[0], args.speed, "step-on-laugh")
+    if args.thought_requests is None:
+        return
+    after = [r for r in args.thought_requests if request_us(r) >= laughed[0].at_us]
+    told = [r for r in after if "laughed" in request_text(r)]
+    report.check(bool(told), "stream-told-laugh", f"{len(told)} of the stream's {len(after)} requests after the laugh "
+                 "tell it" if told else f"none of the stream's {len(after)} requests after the laugh says `laughed`")
+    seen = [r for r in after if "laughed_ms_ago" in request_text(r)]
+    report.check(bool(seen), "picture-heard", f"{len(seen)} of them carry `heard` in the picture" if seen
+                 else "no request after the laugh carries `heard` in the picture (pai-thought's picture() needs #12416)")
 
 
 def newest_text(request):

@@ -892,6 +892,7 @@ impl SttStream {
             Stt::Autonomous { base_url, key } => (Some(base_url.as_str()), key),
         };
         let key_terms = super::key_terms::with_current_catalog(terms).await;
+        super::key_terms::tell_count(&key_terms);
         Self::open(
             url(proxy, config.stt_language.as_deref(), &key_terms, fillers)?,
             key.expose(),
