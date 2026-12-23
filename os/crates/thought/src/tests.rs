@@ -1416,6 +1416,7 @@ async fn what_the_body_did_is_told_for_a_minute_and_starts_no_step() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     let did = |at_us: u64, what: &str, went: &str| Did {
         at_us,
+        ask: format!("ask-{what}"),
         what: what.into(),
         went: went.into(),
     };
@@ -1467,4 +1468,60 @@ async fn what_the_body_did_is_told_for_a_minute_and_starts_no_step() {
         words.contains("move.n14 ") && !words.contains("move.n2 "),
         "{words}"
     );
+}
+
+/// What a person did just after one of the lamp's acts is told for ten minutes, by the act it
+/// followed, so the brain learns from being cut in on or thanked (the PM's 13:35 on #12464).
+/// It's information only: nothing is held, and it starts no step.
+#[tokio::test]
+async fn what_people_did_after_its_acts_is_told_by_the_act() {
+    use crate::stream::{Did, Learned};
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let first = Fresh {
+        did: vec![Did {
+            at_us: 10_000_000,
+            ask: "s1-0".into(),
+            what: "move.lean".into(),
+            went: "did".into(),
+        }],
+        learned: vec![
+            Learned {
+                at_us: 12_000_000,
+                after: "s1-0".into(),
+                what: "cut_in".into(),
+                within_ms: 1_400,
+            },
+            Learned {
+                at_us: 13_000_000,
+                after: "elsewhere-3".into(),
+                what: "thanked".into(),
+                within_ms: 900,
+            },
+        ],
+        ..Fresh::default()
+    };
+    stream.poll(130_000_000, &awake(), first);
+    let out = until_said(&mut stream, 640_000_000, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(step.cause, Cause::Clock);
+    let words = model.asked()[0].words.clone();
+    assert!(
+        words.contains("What people did just after your acts, in the last 10 minutes:"),
+        "{words}"
+    );
+    assert!(
+        words.contains("  - 1 min ago: cut_in, 1.4 s after move.lean\n"),
+        "{words}"
+    );
+    assert!(
+        words.contains("  - 1 min ago: thanked, 0.9 s after one of your acts\n"),
+        "{words}"
+    );
+    // The next began at 640 s: both are past ten minutes and go.
+    until_said(&mut stream, 640_000_001, &awake()).await;
+    let words = model.asked()[1].words.clone();
+    assert!(!words.contains("What people did"), "{words}");
 }
