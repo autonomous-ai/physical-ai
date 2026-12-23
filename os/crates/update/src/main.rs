@@ -1424,6 +1424,12 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         {
             first_tried = Some(at);
         }
+        // An old product its own reset in place left stopped (#12192).
+        if command == "serve"
+            && let Some(line) = pai_update::left_stopped::start_again(&config.root, &mut systemd)
+        {
+            eprintln!("lamp-update: {line}");
+        }
         let outcome = round::round(
             &config,
             &mut World {

@@ -2058,6 +2058,13 @@ on lamp-e82d on 11 Nov.
    updater-only loop, which runs no ordinary round, also starts its try at
    once for each owed file (`first_update::owed_at`), `the first update
    after setup is owed: a migration try now`, instead of after its 900 s.
+   And once a try, that loop starts `lampos-setup-done.path` again on an
+   old product that is set up, with no migration under way, when both that
+   path unit and `lampos.target` are inactive (`left_stopped.rs`): 18890's
+   reset in place stopped the path unit with the target, so the next
+   setup's marker started nothing and the voice never came (lamp-bde1). A
+   person's stop keeps the path unit, and a shutdown reads `deactivating`,
+   so neither is started.
 2. A `serve` with `--apply on` looks for the file at each second of its
    wait between rounds (`first_update.rs`, the same looks as the app's
    Check for update), and once as each round begins. Owed, a round starts
