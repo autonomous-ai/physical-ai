@@ -1,0 +1,8 @@
+# The Dec 22 design, changed 23 Dec (the PM, #12464 c7972389981): a new moment during a step waits for the next one. A step
+# in flight is never cut. Run it with `pai-sim run DIR --brain --thought-script thought-cancel.thought.json`: the
+# arrival's record comes slowly (8 s), the person speaks 1 s into it, and the step still ends with its whole record.
+# The line, which isn't one of the six events that step at once, waits for the next step on the rhythm, and that
+# step's moment carries it (its turn, keyed on the words, comes first in the script).
+0:05 arrive
+0:06 say I'm back.
+0:40 end
