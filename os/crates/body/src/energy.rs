@@ -3,7 +3,8 @@
 //! `--stand-seconds`, the idle waits of `crate::idle`. Levels 2 to 5 only go
 //! livelier, never under today, and only inside the caps fixed in code
 //! (`Tuning::ENERGY_SPEED_CAP`, level 5's speed; `--speed` keeps
-//! `Tuning::SPEED_CAP`, 300; the strain, tip and reach bounds, all untouched).
+//! `Tuning::SPEED_CAP`, the same 800 since piece Q; the strain, tip and reach
+//! bounds, all untouched). A unit already at 800 takes no pace from a level.
 //!
 //! Applied: the pose's speed and acceleration, the stand and fold pace, the
 //! idle waits (`Limits::at`, `crate::idle`), the head's roll standing
@@ -695,11 +696,20 @@ mod tests {
         assert!(TABLE[4].stand_roll == 200 && TABLE[..2].iter().all(|row| row.stand_roll == 0));
     }
 
-    /// Level 1 is what the product unit runs today, and is applied as the
-    /// base whatever it is.
+    /// Level 1 is a unit at 300 (lamp-4ace's, the product unit's until piece
+    /// Q), and is applied as the base whatever it is. The product unit now
+    /// runs at level 5's pace, so no level changes its pose's speed.
     #[test]
     fn level_one_is_the_unit_today() {
-        assert_eq!(f32::from(TABLE[0].speed), unit_value("--speed"));
+        assert_eq!(TABLE[0].speed, 300);
+        assert_eq!(unit_value("--speed"), f32::from(TABLE[4].speed));
+        assert_eq!(
+            unit_value("--speed"),
+            f32::from(crate::body::Tuning::SPEED_CAP)
+        );
+        for level in 1..=5 {
+            assert_eq!(speed(unit_value("--speed"), level), unit_value("--speed"));
+        }
         assert_eq!(TABLE[0].stand_seconds, unit_value("--stand-seconds"));
         assert_eq!(TABLE[0].idle_share, 1.0);
         assert_eq!(TABLE[0].idle_size, 1.0);
