@@ -637,11 +637,14 @@ stop model; the offline replay example below still does.
   | 263 recorded "stop"s and "wait"s over a quiet office | 203 | 199 |
   | The same at a fifth of the level | 191 | 178 |
 
-  The aim for the office hour is at most 8. The rule was picked on that same
-  hour, so another hour has to confirm it. By a small transcriber none of the
-  20 was a real "stop" or "wait": 13 had little or no speech, 7 were other
-  talk. No word came later for it. The status line counts what it turns away
-  as `no_speech`.
+  The aim for the office hour is at most 8. The rule was picked on that
+  same hour, and two other office hours don't confirm it: 22 hearings with
+  the rule, 11 an hour. Three hours of read Vietnamese gave 27 an hour,
+  and three of read English 12. Training on Vietnamese as well was no
+  better at the same 199 of 263 words heard: 9.5, 17 and 21 an hour. By a
+  small transcriber none of the 20 was a real "stop" or "wait": 13 had
+  little or no speech, 7 were other talk. No word came later for it. The
+  status line counts what it turns away as `no_speech`.
 - **Talk still sets it off, and a voice over the word still hides it.** 16
   minutes of read speech gave 5 hearings, with the rule and without. The 263
   words mixed plainly under a voice gave 102 hearings with the voice 10 dB
