@@ -59,6 +59,7 @@ THOUGHT_NONSTOP = os.path.join(SCENE_FILES, "thought-nonstop.thought.json")
 ACT_RANK = os.path.join(SCENE_FILES, "act-rank.thought.json")
 FIRST_PAUSE = os.path.join(SCENE_FILES, "first-pause.model.json")
 THOUGHT_MOOD = os.path.join(SCENE_FILES, "thought-mood.thought.json")
+FIRST_UNNAMED = os.path.join(SCENE_FILES, "first-unnamed.thought.json")
 # The same scripted stream for both: its listening says the line is for the lamp, so only the facing differs.
 FIRST_FACED = os.path.join(SCENE_FILES, "first-faced.thought.json")
 THOUGHT_TALK = os.path.join(SCENE_FILES, "thought-talk.thought.json")
@@ -103,7 +104,7 @@ SCENES = {
     "first-look": dict(file="first-look.scene", at="10:00", speed=1, run=("--brain",)),
     "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
     "first-stop": dict(file="first-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
-    "first-unnamed": dict(file="first-unnamed.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
+    "first-unnamed": dict(file="first-unnamed.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_UNNAMED)),
     "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
     "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),
