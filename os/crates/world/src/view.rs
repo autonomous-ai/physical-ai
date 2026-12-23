@@ -15,8 +15,8 @@ use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, ConsentState, DoingNow, Faces, Health, HumanDoingNow,
-    HumanGesture, HumanGestureKind, Level, MusicStyle, SpeakingState, TouchEvent, Voice,
-    WorldDoing, WorldState, consent,
+    HumanGesture, HumanGestureKind, Level, MusicStyle, SpeakingState, SuddenSound, TouchEvent,
+    Voice, WorldDoing, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -70,6 +70,9 @@ pub const FACED_BEFORE_US: u64 = 1_000_000;
 const FACED_KEPT: usize = 256;
 /// A laugh after none for this long is a new one, told on `world/events`.
 pub const LAUGH_APART_US: u64 = 3_000_000;
+/// A sudden sound after none for this long is a new one: a door's slam and
+/// its rattle are one.
+pub const SUDDEN_APART_US: u64 = 3_000_000;
 /// A music score over this, in a window the lamp wasn't speaking in, is
 /// music: the music-sway skill's `above` (`skills/music-sway/skill.toml`).
 pub const MUSIC_ABOVE: f32 = 0.6;
@@ -166,6 +169,8 @@ pub(crate) struct Grown {
     scored_at: Option<u64>,
     /// When the eyes last said a raised hand.
     hand_raised_at: Option<u64>,
+    /// When a short sudden sound was last heard.
+    sudden_at: Option<u64>,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
     spoke_at: Option<u64>,
     /// The newest changes `news` tells, each kind once.
@@ -191,6 +196,7 @@ fn news_of(kind: WorldEventKind) -> Option<&'static str> {
         Kind::MovedBack => "someone moved back",
         Kind::Laughed => "someone laughed",
         Kind::HandRaised => "someone raised a hand",
+        Kind::SuddenSound => "there was a sudden sound",
         Kind::Called => "someone said your name",
         Kind::Conversation => "a talk with you began",
         Kind::ConversationOver => "the talk with you ended",
@@ -565,6 +571,29 @@ impl World {
             self.grown.event(WorldEventKind::HandRaised, at_us, None);
         }
         self.grown.hand_raised_at = Some(at_us);
+    }
+
+    /// A sound that rose out of the room's quiet (`ears/sudden`, which says
+    /// none while the lamp speaks). Only a short one, as the startle takes
+    /// it: a knock, a clap, something dropped, and not a voice beginning or
+    /// a chair. One that began while a gesture of the lamp's own played isn't
+    /// told: it may be its motors, and a step on it could move the lamp
+    /// again. The ears say a sound `ago_ms` after it began, so a gesture's
+    /// last click comes after its end. One
+    /// after none for [`SUDDEN_APART_US`] is a `sudden_sound` event.
+    pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) {
+        let began = at_us.saturating_sub(u64::from(sound.ago_ms) * 1_000);
+        if !sound.short || self.grown.outcomes.gesturing(began, at_us) {
+            return;
+        }
+        let apart = self
+            .grown
+            .sudden_at
+            .is_none_or(|at| at_us.saturating_sub(at) > SUDDEN_APART_US);
+        if apart {
+            self.grown.event(WorldEventKind::SuddenSound, at_us, None);
+        }
+        self.grown.sudden_at = Some(at_us);
     }
 
     /// `air/state`.
