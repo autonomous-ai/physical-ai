@@ -1373,6 +1373,36 @@ def thought_knock_test():
     expect("thought-knock: a move dropped fails", run(thought_knock_scene(outcome="dropped")), 1, "FAIL moved-on-knock")
 
 
+def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!"):
+    """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
+    r = Recording().world(4.0)
+    r.add(22.0, "voice/heard", {"text": "Why don't scientists trust atoms? They make up everything.", "finished": True})
+    r.add(23.0, "voice/said", {"text": said, "finished": True, "request": 2})
+    for at, mark, what in ((23.0, "m1", "laugh"), (30.0, "m2", "nod")):
+        ident = f"d2-{mark}"
+        r.add(22.9, "act/request", {"id": ident, "cause": "l-2", "from": "talk", "action": {"kind": "body", "what": what},
+                                    "when": {"of": "l-2", "mark": mark}})
+        if told:
+            r.add(at, "voice/phrase", {"of": "l-2", "mark": mark, "at_us": int(at * S)})
+        now = {"id": ident, "cause": "l-2", "from": "talk", "turn": turn}
+        r.add(at, "act/turns", dict(now, why=why) if why else now)
+        if turn == "given":
+            r.outcome(at + 1.5 + late_s, ident, "l-2", who="body", what=f"move.{what}", outcome=outcome, took_ms=1500)
+    return r
+
+
+def first_joke_test():
+    run = lambda r: r.run("first-joke")
+    expect("first-joke: passes", run(first_joke_scene()), 0, "PASS laugh-played")
+    expect("first-joke: the laugh passed busy fails and says why", run(first_joke_scene(turn="passed", why="busy")), 1,
+           "FAIL laugh-given: the laugh's turn: passed (busy)")
+    expect("first-joke: a phrase never told fails", run(first_joke_scene(told=False)), 1, "FAIL laugh-phrase")
+    expect("first-joke: a laugh dropped by the body fails", run(first_joke_scene(outcome="dropped")), 1, "FAIL laugh-played")
+    expect("first-joke: a laugh long after its phrase fails", run(first_joke_scene(late_s=3.0)), 1, "FAIL laugh-played")
+    expect("first-joke: never marked fails", run(first_joke_scene().without("act/request")), 1, "FAIL laugh-marked")
+    expect("first-joke: a mark read out fails", run(first_joke_scene(said="[laugh] Ha!")), 1, "FAIL no-mark-spoken")
+
+
 def thought_laugh_test():
     run = lambda r: r.run("thought-laugh", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-laugh: passes", run(thought_laugh_scene()), 0, "PASS picture-heard")
@@ -1393,6 +1423,7 @@ def main():
     thought_test()
     thought_laugh_test()
     thought_knock_test()
+    first_joke_test()
     note_test()
     first_minute_test()
     speed_test()

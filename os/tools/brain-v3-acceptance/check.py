@@ -38,7 +38,7 @@ HELLO_SKILL = "welcome-back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
-           "alone-awake", "act-turns",
+           "alone-awake", "act-turns", "first-joke",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -2500,6 +2500,47 @@ def scene_thought_reply(messages, report, args, requests, over=False):
 
 def scene_thought_reply_over(messages, report, args, requests):
     scene_thought_reply(messages, report, args, requests, over=True)
+
+
+JOKE_WORDS = "trust atoms"
+MARKED_WITHIN_US = 1_000_000   # a marked move ends no later than its own length and this after its phrase begins
+
+
+def scene_first_joke(messages, report, args, requests):
+    """A laugh the talker marks in its words plays: its mark is asked of `pai-act` with the phrase it goes with, the voice
+    tells the phrase as it begins (`voice/phrase`), the turn is given, and the body did it as the phrase began. The nod at
+    a later sentence goes the same way. No mark is ever spoken."""
+    lines = [m for m in heard_lines(messages) if JOKE_WORDS in m.payload["text"].lower()]
+    if not need(report, lines, "the-joke", "his joke"):
+        return
+    t0 = lines[0].at_us
+    asks = [m for m in on(messages, "act/request") if m.at_us >= t0 and m.payload.get("from") == "talk" and act_kind(m) == "body"]
+    turns = {}
+    for m in on(messages, "act/turns"):
+        turns.setdefault(m.payload.get("id"), []).append(m)
+    phrases = on(messages, "voice/phrase")
+    for word in ("laugh", "nod"):
+        ask = next((m for m in asks if act_what(m) == word), None)
+        if not need(report, [ask] if ask else [], f"{word}-marked", f"the talker's {word} on `act/request`"):
+            continue
+        when = ask.payload.get("when") or {}
+        began = [m for m in phrases if m.payload.get("mark") and m.payload.get("mark") == when.get("mark")
+                 and m.payload.get("of") == when.get("of")]
+        if not need(report, began, f"{word}-phrase", f"`voice/phrase` for the {word}'s phrase"):
+            continue
+        told = [m.payload for m in turns.get(ask.payload.get("id")) or []]
+        said = ", ".join(f"{t.get('turn')}" + (f" ({t.get('why')})" if t.get("why") else "") for t in told) or "no turn"
+        report.check(any(t.get("turn") == "given" for t in told), f"{word}-given", f"the {word}'s turn: {said}")
+        ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("ask") == ask.payload.get("id")]
+        if not need(report, ends, f"{word}-outcome", f"`robot/outcome` of the {word}"):
+            continue
+        after = ends[0].at_us - int(ends[0].payload.get("took_ms") or 0) * 1000 - began[0].payload["at_us"]
+        report.check(ends[0].payload.get("outcome") == "did" and abs(after) <= MARKED_WITHIN_US * args.speed, f"{word}-played",
+                     f"the {word} {ends[0].payload.get('outcome')}, begun {after / 1000:.0f} ms after its phrase")
+    spoken = [m for m in on(messages, "voice/said") if m.at_us >= t0 and m.payload.get("text")]
+    marks = [m for m in spoken if re.search(r"[\[<](laugh|nod)|\b(laugh|nod)[\]>]", m.payload["text"])]
+    if need(report, spoken, "answered", "the lamp's words after the joke"):
+        report.check(not marks, "no-mark-spoken", "no mark is in the words spoken" if not marks else f"a mark is spoken at {ns(marks)}")
 
 
 HOLD_AT_US = 500_000        # the hold comes with the hearing (PM 13:16: "at once")
