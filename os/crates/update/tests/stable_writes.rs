@@ -292,8 +292,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-posture.service" => {
             Some("2dbde2617113b06dc349bec7fec7d8cd6455d5ac30b49591a2c3357acd06df81")
         }
+        // Its comment names `thought/state`, the sleep it reads now (#12537),
+        // and it no longer waits for `pai-mood.service`, retired (#12577).
         "product/pai-gate.service" => {
-            Some("37bb8a880e8e3f3ae9b91d0af09640a12996932b74ed7ad9ac7e6317de447534")
+            Some("22090da1ba25de779abda6e7e4b20d7b3cd7d7c1ba670939734da782ab7c0801")
         }
         "product/pai-attention.service" => {
             Some("e37a3808b9d49e197bb06ecfd8f7159a8a0e929b7b8495f912be1e4582b85541")
@@ -379,9 +381,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // watch-you-leave and smoky-air's skill.toml say the choice weighs
         // what a skill starts by itself. Text and comments only: no key or
         // value changes, so an update or a rollback runs every skill as before.
+        // #12537 (Brain v3): night-sleep's SKILL.md says `pai-thought` holds the
+        // lamp's sleep now. Text only: no key or value changes.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "da1b52a56b213a255231cc08bdaf5fdf0a74baeb3641c4d5fd9a60ba1c19687a",
+            "d11b8010e1d089aaf53a62457f4496672708044c487ba39013d0ca56d8a624c7",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -1271,7 +1275,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Brain v3's six new parts on `first/brain-v3` (`added_digest`), and
     // `pai-addons.service` and `pai-policy.service` gone (#11935, #11999).
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
-    assert_eq!(install::PRODUCT.len(), 71);
+    // `pai-mood.service` retired (#12577).
+    assert_eq!(install::PRODUCT.len(), 70);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1307,8 +1312,9 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // With Brain v3's six new parts on `first/brain-v3` (`added_digest`),
     // and `pai-addons.service` and `pai-policy.service` gone (#11935, #11999),
     // the product's and lamp-4ace's record's; and the owner's language one-shot
-    // (`pai-setup-language.service`, #10709's A41).
-    assert_eq!(build.units.len(), 86);
+    // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
+    // (#12577).
+    assert_eq!(build.units.len(), 85);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),
