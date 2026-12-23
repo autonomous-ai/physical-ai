@@ -28731,11 +28731,7 @@ async fn agent_quoted_audio_at_the_limit_needs_clean_eof() {
 }
 
 /// Reuse the engine suite's remote services at the coordinator boundary.
-pub(crate) fn whole_turn_engine(
-    cut: bool,
-    answer_samples: usize,
-    phrases: Arc<crate::phrases::Phrases>,
-) -> (Engine, impl FnOnce(&[i16])) {
+pub(crate) fn whole_turn_engine(cut: bool, answer_samples: usize) -> (Engine, impl FnOnce(&[i16])) {
     let recording = Arc::new(Mutex::new(Vec::new()));
     let question = "What time is it?";
     let answer = "It is noon.";
@@ -28767,8 +28763,7 @@ pub(crate) fn whole_turn_engine(
         Arc::new(|_, _, _, _| panic!("unexpected tool call")),
         Arc::new(crate::scenario_clock::instant),
     )
-    .announcing(false)
-    .phrasing(phrases);
+    .announcing(false);
     (engine, move |pcm| {
         let captured = recording.lock().unwrap();
         let first = captured
