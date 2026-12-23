@@ -2,12 +2,14 @@
 //! (`docs/stop-word.md`), and said on `stop/heard` at once.
 //!
 //! - [`Once`]: when a run of scores is one word.
+//! - [`speech`]: whether someone speaks as it is heard.
 //! - [`own`]: whether the word is one the lamp is saying itself.
 //!
 //! It keeps no sound, and never prints or passes on a word of the lamp's.
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]
 
 pub mod own;
+pub mod speech;
 
 use pai_name::said::HOLD_OFF;
 use std::time::Instant;
