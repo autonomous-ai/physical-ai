@@ -13,14 +13,13 @@ User=pai
 Group=pai
 Slice=pai-parts.slice
 LoadCredential=search-token:/var/lib/pai-cloud/search-token
-# Only the owner of a private service's request folder may bind it (docs/bus.md), and a caller makes the folder
-# when it asks first: pai-mind (root) asks search/ask lazily, on its first web search, so a weather line while
-# pai-search was down left the folder root's for good (/run is kept until a reboot), and pai-search was refused
-# at every start (PermissionDenied, 5 restarts, the main test lamp on 23 Dec). As root, before the program: the
-# folder, if it is there and is the folder itself by its real path (no link followed), is given to pai, the
-# same inode, so a caller's open client keeps sending to it. Nothing else changes, and a missing folder is left
-# for pai-search to make.
-ExecStartPre=-+/bin/sh -c 'b=$$(/usr/bin/realpath -e /run/pai-bus) || exit 0; r="$$b/search/ask/request"; test -d "$$r" || exit 0; test "$$(/usr/bin/realpath -e "$$r")" = "$$r" || exit 0; exec /bin/chown -h pai:pai "$$r"'
+# Only the owner of a private service's listening folder, request/subs, may bind it (docs/bus.md), and /run is kept
+# until a reboot. Root can make both before pai-search does: pai-mind makes `request` when it asks its first web
+# search, and `pai-bus record-all`, run as root on a bench, then makes `subs` in it. pai-search would then be
+# refused at every start (PermissionDenied). As root, before the program: both folders, if they are there, are
+# given to pai, the same inodes, so an open client keeps sending to them. The shell goes into `request` first and
+# checks its real path, and -h follows no link. A missing folder is left for pai-search to make.
+ExecStartPre=-+/bin/sh -c 'b=$$(/usr/bin/realpath -e /run/pai-bus) || exit 0; cd -P "$$b/search/ask/request" || exit 0; test "$$(/bin/pwd -P)" = "$$b/search/ask/request" || exit 0; exec /bin/chown -h pai:pai . ./subs'
 ExecStart=/opt/pai/search/current/pai-search --bus-root /run/pai-bus
 Restart=on-failure
 RestartSec=10s
