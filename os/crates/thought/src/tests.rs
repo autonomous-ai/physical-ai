@@ -1170,10 +1170,10 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b""), "");
 }
 
-/// Only the seven kinds the contract names start a step at once (0.46): not the lamp's
+/// Only the eight kinds the contract names start a step at once (0.47): not the lamp's
 /// own doing, not what each line in a busy room brings.
 #[test]
-fn only_the_seven_kinds_start_a_step() {
+fn only_the_eight_kinds_start_a_step() {
     use pai_msgs::WorldEventKind as K;
     for kind in [
         K::Arrived,
@@ -1183,6 +1183,7 @@ fn only_the_seven_kinds_start_a_step() {
         K::Touch,
         K::Called,
         K::Laughed,
+        K::FacedLine,
     ] {
         assert!(kind.starts_a_step(), "{kind:?}");
     }

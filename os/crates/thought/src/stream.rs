@@ -12,7 +12,8 @@
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
 //! waits [`failed_wait`]. A step is a change when one of seven events of the world started it
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
-//! leaves or looks, a face comes into view, a touch, its name, a laugh), else the clock's. A line
+//! leaves or looks, a face comes into view, a touch, its name, a laugh, a line said by someone turned to the
+//! lamp), else the clock's. A line
 //! heard is part of the moment, like a frame, and never starts a step. Never while asleep (the
 //! mood's) or offline ([`awake`]). A step in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
@@ -155,7 +156,7 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
-    /// Events told in the next moment that are never a change (all but the seven kinds that
+    /// Events told in the next moment that are never a change (all but the eight kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
