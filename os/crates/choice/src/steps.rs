@@ -52,6 +52,7 @@ fn kind_name(kind: ActionKind) -> &'static str {
         ActionKind::Task => "task",
         ActionKind::Note => "note",
         ActionKind::Intention => "intention",
+        ActionKind::Timer => "timer",
     }
 }
 
@@ -119,7 +120,7 @@ pub enum Taken {
     /// ([`Steps::due`]).
     Follows { kind: String },
     /// Passed over, with a short code: `busy`, `held`, `shut`, `world_holds`,
-    /// `kept_rule`, `not_for_lamp`, `not_ours`, `empty`, `too_long` or
+    /// `kept_rule`, `not_for_lamp`, `not_ours`, `unknown_move`, `empty`, `too_long` or
     /// `too_many`.
     Passed { kind: String, why: &'static str },
 }
@@ -290,10 +291,27 @@ impl Steps {
                 taken.push(passed("too_many"));
                 continue;
             }
-            if matches!(kind, "note" | "intention") {
+            if matches!(kind, "note" | "intention" | "timer") {
                 taken.push(passed("not_ours"));
                 continue;
             }
+            // A body action names one of the stream's words, or one of the
+            // body's own names; anything else is passed over here, never
+            // asked of the body to be refused.
+            let body = match kind {
+                "body" => match body_word(&action.what) {
+                    Some(word) => Some(word),
+                    None if action.what.trim().is_empty() => {
+                        taken.push(passed("empty"));
+                        continue;
+                    }
+                    None => {
+                        taken.push(passed("unknown_move"));
+                        continue;
+                    }
+                },
+                _ => None,
+            };
             let output = output_of(kind);
             // What a hold judges the act by: a skill or a task is held as a
             // move is, as the impulse path holds one without words, and its
@@ -346,7 +364,7 @@ impl Steps {
                     && self.moving_for(&step.id)
                     && self.following.len() < MOST_ACTS
                 {
-                    let name = self.move_of(what);
+                    let name = self.move_of(body.as_deref().unwrap_or(what));
                     self.following.push_back(Ask::Move {
                         id: format!("{}-{n}", step.id),
                         cause: step.id.clone(),
@@ -367,7 +385,7 @@ impl Steps {
                 "body" if !what.is_empty() => Some(Ask::Move {
                     id,
                     cause,
-                    name: self.move_of(what),
+                    name: self.move_of(body.as_deref().unwrap_or(what)),
                 }),
                 "light" => self.light_of(action).map(|(light, back)| Ask::Light {
                     id,
@@ -418,6 +436,38 @@ impl Steps {
     }
 }
 
+/// The stream's body words, as `record.md` offers them, the longest first.
+pub const BODY_WORDS: [&str; 5] = ["turn away", "glance", "lean", "look", "nod"];
+
+/// A body action's word: one of [`BODY_WORDS`] as the action begins ("glance
+/// at the door" is `glance`), or one of the body's own names
+/// ([`pai_msgs::BodyMoveRequest::NAMED`]) exactly. None for anything else.
+/// It reads the stream's own vocabulary at the head of `what`, never the
+/// meaning of the rest.
+fn body_word(what: &str) -> Option<String> {
+    let what = what.trim().to_ascii_lowercase();
+    let what = what.trim_end_matches(|c: char| c.is_ascii_punctuation());
+    // One of the body's own names, written with spaces or not ("look down"
+    // is `look_down`).
+    let named = what.replace(' ', "_");
+    if pai_msgs::BodyMoveRequest::NAMED.contains(&named.as_str()) {
+        return Some(named);
+    }
+    let what = what.replace('_', " ");
+    let (word, rest) = BODY_WORDS.iter().find_map(|word| {
+        let rest = what.strip_prefix(*word)?;
+        (rest.is_empty() || rest.starts_with(|c: char| !c.is_ascii_alphanumeric()))
+            .then_some((*word, rest.trim_start()))
+    })?;
+    // `look` turns the head to the face in view. So it is taken bare or as
+    // "look at …", and any other aim after it ("look away", "look out of the
+    // window") is passed over: the head would go the opposite way.
+    if word == "look" && !(rest.is_empty() || rest == "at" || rest.starts_with("at ")) {
+        return None;
+    }
+    Some(word.to_owned())
+}
+
 /// The level a light takes when the step names only its colour.
 pub const LEVEL: u8 = 3;
 
@@ -427,8 +477,8 @@ impl Steps {
     /// view, a `glance` goes left, then right, as a person's would, and
     /// `turn away` lowers the head. Any other word goes as it is, and the
     /// body refuses one it doesn't play.
-    fn move_of(&mut self, what: &str) -> String {
-        match what.to_ascii_lowercase().as_str() {
+    fn move_of(&mut self, word: &str) -> String {
+        match word {
             "look" => "look_at_face".into(),
             "glance" => {
                 self.glanced_left = !self.glanced_left;
@@ -438,8 +488,8 @@ impl Steps {
                     "look_right".into()
                 }
             }
-            "turn away" | "turn_away" => "look_down".into(),
-            other => other.replace(' ', "_"),
+            "turn away" => "look_down".into(),
+            other => other.to_owned(),
         }
     }
 
@@ -1051,6 +1101,44 @@ mod tests {
                 "lean"
             ]
         );
+        // The stream's slips: its word at the head of the action is taken,
+        // the body's own names go as they are, and anything else is passed
+        // over without asking the body.
+        for (what, name) in [
+            ("glance at the door", Some("look_left")),
+            ("Look at him.", Some("look_at_face")),
+            ("nod.", Some("nod")),
+            ("turn away from the window", Some("look_down")),
+            ("turn_away", Some("look_down")),
+            ("lean in", Some("lean")),
+            ("headshake", Some("headshake")),
+            ("look_up", Some("look_up")),
+            ("look down", Some("look_down")),
+            ("Look left.", Some("look_left")),
+            ("look away", None),
+            ("look out of the window", None),
+            ("look at the door", Some("look_at_face")),
+            ("wave", None),
+            ("looking around", None),
+            ("nodding slowly", None),
+            ("tilt the head", None),
+        ] {
+            let taken = Steps::new().step(
+                &step("w", json!([{"kind": "body", "what": what}])),
+                &open(),
+                &no,
+                0,
+            );
+            match name {
+                Some(name) => {
+                    assert!(
+                        matches!(asked(&taken).first(), Some(Ask::Move { name: asked, .. }) if asked == name),
+                        "{what}: {taken:?}"
+                    );
+                }
+                None => assert_eq!(passed(&taken), vec![("body", "unknown_move")], "{what}"),
+            }
+        }
         let mut steps = Steps::new();
         let mut light = |n: usize, word: &str| {
             let taken = steps.step(

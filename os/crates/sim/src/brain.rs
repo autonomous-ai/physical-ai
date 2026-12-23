@@ -243,6 +243,9 @@ pub fn mood(bin: &Path, bus_root: &Path, clock_id: &str) -> Result<Part, String>
 pub struct Model {
     pub second_config: PathBuf,
     pub told: String,
+    /// The scripted model's name and base, when it is the stand-in: the stream is given both on its command line, over the
+    /// robot's line in its door, so it asks the stand-in and never the relay.
+    pub scripted: Option<(String, String)>,
     _standin: Option<pai_model_standin::Standin>,
 }
 
@@ -260,12 +263,48 @@ pub fn model(
         return Ok(Model {
             second_config: path.to_owned(),
             told: "the voice's own fast model, on the team's relay key".to_owned(),
+            scripted: None,
             _standin: None,
         });
     }
+    scripted(dir, ScriptedFiles::MIND, script, DEFAULT_SCRIPT, clock)
+}
+
+/// The files of one scripted model in `DIR/brain`: its token, its requests and the settings file its program is given.
+struct ScriptedFiles {
+    token: &'static str,
+    asked: &'static str,
+    settings: &'static str,
+}
+
+impl ScriptedFiles {
+    /// The mind's: `model.token`, `model.asked.jsonl` and `second.json`, as they have always been named.
+    const MIND: Self = Self {
+        token: "model.token",
+        asked: "model.asked.jsonl",
+        settings: "second.json",
+    };
+    /// The stream's (`pai-thought`): `thought.token`, `thought.asked.jsonl` and `thought.json`.
+    const THOUGHT: Self = Self {
+        token: "thought.token",
+        asked: "thought.asked.jsonl",
+        settings: "thought.json",
+    };
+}
+
+/// A scripted model on a free loopback port: `script` if given, else `default`, its waits on the scene's `clock` when there is
+/// one, and a settings file for it in the same shape as the voice's second route (`llm_base_url`, `llm_model`,
+/// `llm_credential_file`).
+fn scripted(
+    dir: &Path,
+    files: ScriptedFiles,
+    script: Option<&Path>,
+    default: &str,
+    clock: Option<&Path>,
+) -> io::Result<Model> {
     let script = match script {
         Some(path) => pai_model_standin::Script::read(path),
-        None => pai_model_standin::Script::parse(DEFAULT_SCRIPT),
+        None => pai_model_standin::Script::parse(default),
     }
     .map_err(io::Error::other)?;
     let folder = dir.join("brain");
@@ -274,10 +313,11 @@ pub fn model(
         .mode(0o700)
         .create(&folder)?;
     let token = pai_model_standin::fresh_token()?;
-    let token_file = write_private(&folder.join("model.token"), &token)?;
-    let record = folder.join("model.asked.jsonl");
+    let token_file = write_private(&folder.join(files.token), &token)?;
+    let record = folder.join(files.asked);
     let _ = std::fs::remove_file(&record);
     let turns = script.turns.len();
+    let model = script.model.clone();
     let standin = pai_model_standin::Standin::start_at(
         script,
         SocketAddr::from(([127, 0, 0, 1], 0)),
@@ -290,10 +330,11 @@ pub fn model(
     }
     let settings = json!({
         "llm_base_url": standin.base_url(),
-        "llm_model": "lamp-mind",
+        "llm_model": model,
         "llm_credential_file": token_file,
     });
-    let second_config = write_private(&folder.join("second.json"), &settings.to_string())?;
+    let scripted = Some((model.clone(), standin.base_url()));
+    let second_config = write_private(&folder.join(files.settings), &settings.to_string())?;
     Ok(Model {
         second_config,
         told: format!(
@@ -301,7 +342,70 @@ pub fn model(
             standin.base_url(),
             record.display()
         ),
+        scripted,
         _standin: Some(standin),
+    })
+}
+
+/// Brain v3's stream (the Dec 22 design): `pai-thought`, one conversation with its model that answers each moment with a
+/// nine-line record and its actions, published on `thought/step`.
+pub const THOUGHT_PROGRAM: &str = "pai-thought";
+/// The stream's scripted model when `--thought-script FILE` names none: a record for each moment.
+const DEFAULT_THOUGHT_SCRIPT: &str = include_str!("../../model-standin/scripts/stream.json");
+
+/// `--thought-script FILE`: the stream's scripted model's script.
+pub fn thought_script(args: &[String]) -> Option<PathBuf> {
+    args.iter()
+        .position(|arg| arg == "--thought-script")
+        .and_then(|at| args.get(at + 1))
+        .map(PathBuf::from)
+}
+
+/// The stream's model on the virtual lamp: always the scripted one (`script`, else [`DEFAULT_THOUGHT_SCRIPT`]), with its token in
+/// `DIR/brain/thought.token` (0600), every request in `DIR/brain/thought.asked.jsonl` and its settings in
+/// `DIR/brain/thought.json`. The virtual lamp holds no key for the stream's real model.
+pub fn thought_model(dir: &Path, script: Option<&Path>, clock: Option<&Path>) -> io::Result<Model> {
+    scripted(
+        dir,
+        ScriptedFiles::THOUGHT,
+        script,
+        DEFAULT_THOUGHT_SCRIPT,
+        clock,
+    )
+}
+
+/// The line that says the lamp runs without the stream, when its binary isn't in `bin`.
+pub fn thought_missing(bin: &Path) -> Option<String> {
+    (!bin.join(THOUGHT_PROGRAM).is_file())
+        .then(|| format!("no {THOUGHT_PROGRAM} beside pai-sim: no stream, and no thought/step"))
+}
+
+/// `pai-thought` on the lamp's bus, its key from `model`'s settings (the same shape as the mind's `--second-config`), and its
+/// model and base the scripted one's by `--model` and `--model-base`, over the robot's line in the stream's door, which names
+/// the relay (`thought.md`, "The door"), when its binary is in `bin`; else the line that says the lamp runs without the stream.
+pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, String> {
+    if let Some(line) = thought_missing(bin) {
+        return Err(line);
+    }
+    let program = bin.join(THOUGHT_PROGRAM);
+    let Some((name, base)) = &model.scripted else {
+        return Err(format!(
+            "{THOUGHT_PROGRAM}'s model isn't the scripted one: no stream, and no thought/step"
+        ));
+    };
+    Ok(Part {
+        name: THOUGHT_PROGRAM,
+        program,
+        args: words(&[
+            "--bus-root",
+            &bus_root.display().to_string(),
+            "--second-config",
+            &model.second_config.display().to_string(),
+            "--model",
+            name,
+            "--model-base",
+            base,
+        ]),
     })
 }
 
@@ -578,6 +682,52 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn the_stream_gets_its_own_scripted_model_and_the_minds_command_line() {
+        let dir = folder("thought");
+        let model = thought_model(&dir, None, None).unwrap();
+        let settings: Value =
+            serde_json::from_str(&std::fs::read_to_string(&model.second_config).unwrap()).unwrap();
+        assert_eq!(model.second_config, dir.join("brain/thought.json"));
+        assert!(
+            settings["llm_base_url"]
+                .as_str()
+                .unwrap()
+                .starts_with("http://127.0.0.1:")
+        );
+        assert_eq!(
+            settings["llm_credential_file"].as_str().unwrap(),
+            dir.join("brain/thought.token").display().to_string()
+        );
+        // The mind's own files are not the stream's.
+        assert!(!dir.join("brain/second.json").exists());
+        assert!(thought_script(&args(&["--thought-script", "a.json"])) == Some("a.json".into()));
+        assert!(thought_script(&args(&["--mind-script", "a.json"])).is_none());
+
+        let bin = folder("thought-bin");
+        let line = thought(&bin, Path::new("/bus"), &model).unwrap_err();
+        assert!(line.contains("no pai-thought beside pai-sim"), "{line}");
+        std::fs::write(bin.join(THOUGHT_PROGRAM), "").unwrap();
+        let part = thought(&bin, Path::new("/bus"), &model).unwrap();
+        // The stand-in's model and base over the robot's door line, which names the relay: never the relay from here.
+        let base = settings["llm_base_url"].as_str().unwrap();
+        assert_eq!(
+            part.args,
+            args(&[
+                "--bus-root",
+                "/bus",
+                "--second-config",
+                &model.second_config.display().to_string(),
+                "--model",
+                settings["llm_model"].as_str().unwrap(),
+                "--model-base",
+                base,
+            ])
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&bin);
     }
 
     #[test]

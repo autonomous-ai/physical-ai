@@ -92,6 +92,11 @@ pub enum ActionKind {
     Note,
     /// Something it means to do later: back to the stream, no actor.
     Intention,
+    /// A timer (0.51): `what` is its short label ("tea"), at most
+    /// [`ThoughtStep::TIMER_LABEL_MOST`] bytes, and `args.seconds` whole
+    /// seconds from now, 1 to [`ThoughtStep::TIMER_SECONDS_MOST`]. `pai-thought`
+    /// asks `pai-actions`' `set_timer` with them, as the talker does.
+    Timer,
 }
 
 /// One action of a step.
@@ -130,6 +135,24 @@ impl StepAction {
         for key in self.args.keys() {
             check_code("an arg's name", key)?;
         }
+        if self.kind == ActionKind::Timer {
+            if self.what.len() > ThoughtStep::TIMER_LABEL_MOST {
+                return invalid(format!(
+                    "a timer's label is {} bytes: at most {}",
+                    self.what.len(),
+                    ThoughtStep::TIMER_LABEL_MOST
+                ));
+            }
+            match self.args.get("seconds").and_then(serde_json::Value::as_u64) {
+                Some(seconds) if (1..=ThoughtStep::TIMER_SECONDS_MOST).contains(&seconds) => {}
+                _ => {
+                    return invalid(format!(
+                        "a timer's seconds: a whole number from 1 to {}",
+                        ThoughtStep::TIMER_SECONDS_MOST
+                    ));
+                }
+            }
+        }
         let bytes = serde_json::to_vec(&self.args).map_or(usize::MAX, |args| args.len());
         if bytes > ThoughtStep::ARGS_BYTES_MOST {
             return invalid(format!(
@@ -165,6 +188,11 @@ impl ThoughtStep {
     pub const TOPIC: &str = "thought/step";
     /// The most bytes in one answer, or in an action's `what`.
     pub const TEXT_MOST: usize = 480;
+    /// A timer's label at most, in bytes: `set_timer`'s `text` (0.51).
+    pub const TIMER_LABEL_MOST: usize = 300;
+    /// A timer's seconds at most: a year, `set_timer`'s own bound (`pai_schedule`'s
+    /// `MAX_AFTER_SECONDS`), kept here so the contract needs no schedule crate.
+    pub const TIMER_SECONDS_MOST: u64 = 31_536_000;
     /// The most actions in one step.
     pub const ACTIONS_MOST: usize = 8;
     /// The most settings in one action.
@@ -223,7 +251,101 @@ fn check_text(what: &str, text: &str, most: usize, may_be_empty: bool) -> Result
     Ok(())
 }
 
-/// The stream's topic: what `declaration_of` finds for it.
+/// Awake or asleep (`thought/state`), by the one sleep rule: someone seen or heard keeps the
+/// lamp awake, 15 minutes of nobody and it sleeps, and someone who comes, its name, a touch or
+/// a reminder wakes it. Said at each change and every second, with a model or without.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThoughtState {
+    /// When it was said, on the host's monotonic clock.
+    pub at_us: u64,
+    pub asleep: bool,
+    /// Since when it has been so.
+    pub since_us: u64,
+}
+
+impl ThoughtState {
+    pub const TYPE: &str = "pai_msgs/ThoughtState";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "thought/state";
+    /// How long one is good for. Past it, a reader stays as it was.
+    pub const TTL_US: u64 = 2_500_000;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(std::time::Duration::from_secs(1))
+            .lasting(std::time::Duration::from_micros(Self::TTL_US))
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_since(self.at_us, self.since_us)
+    }
+
+    /// The state in a bus message if it holds at `now_us`: from `pai-thought`, unexpired,
+    /// checked, said no later than now and within [`Self::TTL_US`]. Every reader takes it here.
+    pub fn fresh_in(message: &pai_bus::Message, now_us: u64) -> Option<Self> {
+        if message.expired || message.header.source != "thought" {
+            return None;
+        }
+        let state = message.parse::<Self>().ok()?;
+        state.check().ok()?;
+        let since = now_us.checked_sub(state.at_us)?;
+        (since < Self::TTL_US).then_some(state)
+    }
+}
+
+/// How the lamp feels (`thought/mood`): the feeling the stream last named, or none. Said only
+/// when it changes, and kept, so it never runs out by itself: a reader takes it only while a
+/// fresh [`ThoughtState`] says the lamp is awake. It stays on the lamp, as every feeling does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThoughtMood {
+    pub at_us: u64,
+    pub felt: Option<crate::FeltKind>,
+    pub since_us: u64,
+}
+
+impl ThoughtMood {
+    pub const TYPE: &str = "pai_msgs/ThoughtMood";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "thought/mood";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_since(self.at_us, self.since_us)
+    }
+
+    /// The feeling in a bus message at `now_us`, beside the newest `thought/state` message:
+    /// none without a fresh state that is awake.
+    pub fn felt_in(
+        mood: &pai_bus::Message,
+        state: &pai_bus::Message,
+        now_us: u64,
+    ) -> Option<crate::FeltKind> {
+        if ThoughtState::fresh_in(state, now_us)?.asleep || mood.header.source != "thought" {
+            return None;
+        }
+        let mood = mood.parse::<Self>().ok()?;
+        mood.check().ok()?;
+        mood.felt
+    }
+}
+
+fn check_since(at_us: u64, since_us: u64) -> Result<(), Invalid> {
+    if at_us == 0 || since_us > at_us {
+        return invalid(format!(
+            "since_us {since_us} is after at_us {at_us}, or at_us is 0"
+        ));
+    }
+    Ok(())
+}
+
+/// The stream's topics: what `declaration_of` finds for each.
 pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(ThoughtStep::TOPIC, ThoughtStep::declaration())]
+    vec![
+        (ThoughtStep::TOPIC, ThoughtStep::declaration()),
+        (ThoughtState::TOPIC, ThoughtState::declaration()),
+        (ThoughtMood::TOPIC, ThoughtMood::declaration()),
+    ]
 }

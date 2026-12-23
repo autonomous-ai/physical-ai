@@ -292,8 +292,9 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-posture.service" => {
             Some("2dbde2617113b06dc349bec7fec7d8cd6455d5ac30b49591a2c3357acd06df81")
         }
+        // Its comment names `thought/state`, the sleep it reads now (#12537).
         "product/pai-gate.service" => {
-            Some("37bb8a880e8e3f3ae9b91d0af09640a12996932b74ed7ad9ac7e6317de447534")
+            Some("298e2ee0e096f93a80f69628084eca0d79e534445c667a90614aaad62cbc2e62")
         }
         "product/pai-attention.service" => {
             Some("e37a3808b9d49e197bb06ecfd8f7159a8a0e929b7b8495f912be1e4582b85541")
@@ -379,9 +380,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // watch-you-leave and smoky-air's skill.toml say the choice weighs
         // what a skill starts by itself. Text and comments only: no key or
         // value changes, so an update or a rollback runs every skill as before.
+        // #12537 (Brain v3): night-sleep's SKILL.md says `pai-thought` holds the
+        // lamp's sleep now. Text only: no key or value changes.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "da1b52a56b213a255231cc08bdaf5fdf0a74baeb3641c4d5fd9a60ba1c19687a",
+            "d11b8010e1d089aaf53a62457f4496672708044c487ba39013d0ca56d8a624c7",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -767,6 +770,38 @@ const EDITED: &[(&str, &str, &str)] = &[
         "Environment=PAI_SKILLS_ASK=skip\n",
         "",
     ),
+    // Brain v3, piece Q (the PM's 10:10 and 10:17 on #12464, 23 Dec): the
+    // lively body. `--speed` 300 -> 800 and `--servo-acceleration` 60 -> 150,
+    // each `pai_body::body::Tuning`'s cap, so the pose moves at energy level
+    // 5's pace from level 1 (PASS on lamp-52e6, row-6893h), its roll still at
+    // `ROLL_SPEED`. A pai-body from before refuses 800 (its `SPEED_CAP` was
+    // 300) and stops at start, so this unit ships only with the body built
+    // with it, as every product unit and its binary do (one round).
+    // Piece Q's range: the head's pitch reach 150 up and 15 down -> 220 and
+    // 80, `Tuning::REACH_CAP`'s; the pitch window still holds every goal. An
+    // older pai-body refuses 220 at start, as it refuses `--speed 800`, so
+    // this ships in the same round.
+    (
+        "product/pai-body.service",
+        " --reach 150,15,1,250 ",
+        " --reach 220,80,1,250 ",
+    ),
+    (
+        "product/pai-body.service",
+        " --speed 300 --servo-speed 1000 --servo-acceleration 60 ",
+        " --speed 800 --servo-speed 1000 --servo-acceleration 150 ",
+    ),
+    (
+        "product/pai-body.service",
+        "# --speed 300, Tuning::SPEED_CAP (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
+        "# --reach 220,80,1,250 (piece Q, 23 Dec: the range): the head's pitch 220 up and 80 down, Tuning::REACH_CAP's (150 and 15\n\
+         # before); folded every pitch goal is still held to the lamp's --pitch-window, stood up to its servo's own range. Roll 1\n\
+         # (folded, lamp-4ace's head was blocked rolling, never looked into) and yaw 250 (every lamp's, the SDKs') unchanged.\n\
+         # --speed 800 and --servo-acceleration 150 (piece Q, 23 Dec: the lively body), each Tuning's cap: level 5's pace, PASS on\n\
+         # lamp-52e6 (row-6893h), the head's roll still at ROLL_SPEED 300; V1 ran its servos at acceleration 254, and a cap there made\n\
+         # its tracking worse (55 -> 71 degrees). Each servo still runs at the lower of 150 and its own EEPROM cap (#7946). Before:\n\
+         # --speed 300, Tuning::SPEED_CAP then (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.
@@ -868,6 +903,38 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             .replacen(
                 "InaccessiblePaths=-/var/lib/pai-journal ",
                 "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal ",
+                1,
+            )
+            // The camera's third condition is the mute, no longer the ring's mark.
+            .replacen(
+                concat!(
+                    "so off reads, sends and asks nothing (feeds test\n",
+                    "#      with_the_kit_off_no_frame_is_opened_or_sent_and_no_mark_asked_until_it_is_on);\n",
+                ),
+                concat!(
+                    "so off reads and sends nothing (feeds test\n",
+                    "#      with_the_kit_off_no_frame_is_opened_or_sent_until_it_is_on);\n",
+                ),
+                1,
+            )
+            .replacen(
+                concat!(
+                    "#  (b) it honours the not-private check as pai-control does: voice/privacy saying private, or its lease a second\n",
+                    "#      old, reads and sends nothing and lets the ring's mark lapse; no lease ever is not private (feeds test\n",
+                    "#      a_private_or_stale_lease_opens_and_sends_nothing_and_no_lease_is_not_private);\n",
+                    "#  (c) the ring shows the camera in use while any client reads: light/mark (camera, bridge:camera) each second while\n",
+                    "#      the feed runs, and a frame only within 1 s of the ring's light/mark_drawn for it, so a mark never drawn sends\n",
+                    "#      nothing (feeds tests the_camera_mark_is_asked_each_second_while_subscribed_and_stops_after and\n",
+                    "#      without_the_ring_s_word_nothing_is_opened_or_sent_and_with_it_frames_flow).\n",
+                ),
+                concat!(
+                    "#  (b) it honours the privacy slide as pai-control does: voice/privacy saying private, never heard, or its lease a second\n",
+                    "#      old, reads and sends nothing (feeds test an_unheard_closed_or_stale_slide_opens_and_sends_nothing);\n",
+                    "#  (c) the lamp is not muted (voice/mute), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+                    "#      item 4; no mute heard for 3 s is muted (feeds test\n",
+                    "#      a_muted_lamp_opens_and_sends_nothing_whatever_muted_it_and_unmuted_frames_flow).\n",
+                    "#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.\n",
+                ),
                 1,
             ),
         // #11176 documents the new default.
