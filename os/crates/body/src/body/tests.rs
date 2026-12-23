@@ -11475,6 +11475,60 @@ fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
     );
 }
 
+/// Asked to look at someone a moment after their face was last named, with
+/// an empty sight between: the face is still in view, and the lamp turns to
+/// it. `pai-attention` says an empty sight after any look that misses its
+/// focused face, and that dropped the stream's `look_at_face` as "no face in
+/// view" 17 times in 25 on the main test lamp (23 Dec 11:30, Pipeline's read
+/// on #12464).
+#[test]
+fn asked_to_look_just_after_an_empty_sight_it_turns_to_the_face() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let mut asked = false;
+    let (mut fates, mut played) = (Vec::new(), false);
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 3_600)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Thinking, 0)),
+        move || {
+            let now = time.get();
+            // A face to the right, named in every other quarter second, and
+            // an empty sight in the quarters between, as pai-attention says.
+            let face = (now.as_millis() / 250 % 2 == 0).then_some(crate::gaze::Sight {
+                x: 0.4,
+                y: 0.0,
+                size: 0.3,
+                turned: 0.0,
+            });
+            // The look is asked in a quarter that names no face.
+            let look = !asked && now >= Duration::from_millis(8_300);
+            asked |= look;
+            Asked {
+                seen: Some(Seen { face }),
+                gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                ..Default::default()
+            }
+        },
+        |glimpse| {
+            fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate));
+            played |= glimpse.gesture == Some("look_at_face");
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(
+        !fates.contains(&("look_at_face", "dropped: no face in view")),
+        "{fates:?}"
+    );
+    assert!(played, "{fates:?}");
+}
+
 /// Called with somebody in view: no glance; the gaze has them. Called
 /// while it speaks: nothing.
 #[test]
