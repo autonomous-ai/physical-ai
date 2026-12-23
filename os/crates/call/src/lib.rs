@@ -322,7 +322,9 @@ impl Call {
                                 line.start_us >= ended_us && line.start_us - ended_us <= WINDOW_US
                             })
                     }
-                    _ => line.over_words && self.paused_us.is_none(),
+                    // "Wait" said in a pause keeps it: quiet, not an "okay".
+                    _ if self.paused_us.is_some() => line.in_a_pause,
+                    _ => line.over_words,
                 };
                 if wanted && !new_speech {
                     self.ask(index, kind, now_us);
