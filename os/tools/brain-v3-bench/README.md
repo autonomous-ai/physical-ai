@@ -366,6 +366,15 @@ the clips are recordings and stay on the machine that made them. Only `stt_score
   fillers, spelled numbers under a hundred as digits), the corpus's word error rate, "Lamp" and "Hey Lamp"
   heard on the call lines, the error on numbers and times, and the latency to the first and the final words,
   median and p90.
+- **Our own GPU's arm, `stt_server.py`** (the PM's 23 Dec 07:40, item 2): Parakeet TDT 0.6B as a service
+  with the socket of Deepgram's route, so the voice and the Deepgram arm use it with only the route changed
+  (`stt_arm_deepgram.py SET_DIR gpu.tsv --url <its route>`). It decodes the open stretch again every 0.48 s
+  as an interim result. A 300 ms pause (the query's `endpointing`) says it as final with `speech_final`, and
+  `Finalize` answers at once. It keeps and logs no audio and no words, only counts and times. It listens on
+  a private address, and the proxy in front checks the key. Only the model needs NeMo and torch;
+  `stt-server-test.py` runs the rest with a stand-in decoder and no GPU.
+
+      python stt_server.py --listen 127.0.0.1:8765 --device cuda    # on the GPU host, behind the proxy
 
 ## The live watch (`live_watch.py`)
 
@@ -383,7 +392,7 @@ Item 3 of the PM's 03:05 on #11876: the stream on the main test lamp after each 
   - a step's whole time from `pai-thought`'s journal (median, 90th percentile, longest), with refusals, failures, cuts and steps not published;
   - acts ended on `robot/outcome`, by actor and outcome.
 - **Would look robotic:**
-  - more than 3 of the lamp's own remarks an hour, or more than 20 talks an hour;
+  - more than 3 of the lamp's own remarks an hour (answers never count: a window of tests answers many lines);
   - the same body or light word in 2 steps in a row;
   - own remarks in two steps in a row;
   - clock steps or body moves as even as a metronome (6 gaps or more, spread under 5%).
