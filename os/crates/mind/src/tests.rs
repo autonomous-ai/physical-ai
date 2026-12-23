@@ -6815,7 +6815,8 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
         }),
         with: String::new(),
     };
-    let by = || std::time::Instant::now() + Duration::from_secs(8);
+    // As long as `pai-act` gives a talk.
+    let by = || std::time::Instant::now() + Duration::from_secs(3);
     let sick = "my dog is very sick";
     for (words, first) in [
         (sick, Some(Turn::says(&["   "]))),

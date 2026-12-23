@@ -247,7 +247,8 @@ pub(crate) enum LineEnd {
 }
 
 /// Kept from a talk's deadline to word it in, when it waits to see whether the talker answers.
-const TO_WORD_IT: Duration = Duration::from_secs(4);
+/// `pai-act` gives a talk 3 s in all (`TALK_WITHIN_MS`), so the wait is 1 s at most.
+const TO_WORD_IT: Duration = Duration::from_secs(2);
 
 impl Mind {
     /// `line` came out as `end`, or began.
