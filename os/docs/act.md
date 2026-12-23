@@ -91,7 +91,11 @@ light and a paired computer's moves go as before.
   for a verdict go no further, each told `passed` as `held` (the gate holds
   `all` for 3 s just after a stop), and no request made before the stop gets a
   turn after it, a person's own app's included. So a talk waiting for its
-  verdict is never said after "stop".
+  verdict is never said after "stop". The lights its turns asked whose claims
+  still hold are given back as `settle` gives one back (the claim asked again,
+  already lapsed), so none stays up for its 10 s; a person's own light, the
+  app's, a computer's and the mood's are other askers' claims, and a stop
+  leaves them.
 - **A turn holds** until its act's `robot/outcome`, its refusal, or its
   claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and
