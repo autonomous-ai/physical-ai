@@ -722,7 +722,17 @@ fn after_a_stop_the_asleep_hold_comes_back() {
             .is_some()
     );
     assert_eq!(held(&gate, 11 * S).0, vec!["all".to_owned()]);
+    // Past the stop's 3 s it still holds, until someone speaks to the lamp.
     gate.rest(&rest(true), 13 * S);
+    assert_eq!(held(&gate, 13 * S).0, vec!["all".to_owned()]);
+    let called = CallVerdict {
+        called: Called {
+            open: true,
+            why: Some(CalledWhy::Name),
+        },
+        ..judged("line-3", Some(CallKind::Start), 13 * S)
+    };
+    assert_eq!(gate.verdict(&called, 13 * S), None);
     assert_eq!(
         held(&gate, 13 * S),
         (vec!["own".to_owned()], Some("asleep".to_owned()))
