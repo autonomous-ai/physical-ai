@@ -1773,15 +1773,29 @@ sau:
     (`worker::made_running`, `make_skill_local::cut_only_by_wordless_lines`;
     Lead, 23/12: trên Finn một lần tạo của agent dài 108 giây bị một câu 0
     chữ cắt, kỹ năng được tạo và bật mà không nói gì). Chỉ dựa vào số chữ
-    nghe được của mỗi câu sau đó (`make_skill_local::LinesSince`): một câu
-    viết, câu đầu tiên sau một lần dừng, hay câu mà chuyển giọng nói thành
-    chữ thất bại đều tính là có chữ. Một lần tạo kết thúc khi một câu sau
-    còn đang được nghe thì chờ chữ của câu đó tối đa 10 giây
-    (`WORDLESS_WAIT`); vẫn chưa nghe xong thì không nói gì, nên câu không
-    bao giờ được nói đè lên những chữ chưa biết. Kiểm thử:
+    của mỗi câu sau đó, khi chữ của câu đã chốt (`make_skill_local::LinesSince`):
+    câu có bản cuối không chữ nhưng có lời dừng hay lời "có" cho câu đọc lại
+    trên đường, lời dừng được báo trong lúc lệnh chốt chờ, hay chữ trên
+    đường của một câu được gọi tên đều tính là chữ của câu đó. Mỗi câu được
+    giữ theo request riêng của nó cho tới khi biết chữ của nó, nên một câu
+    mới đã nghe xong không bao giờ đứng thay cho một câu cũ hơn còn chưa
+    nghe. Một câu viết, câu đầu tiên sau một lần dừng, câu mà âm thanh không
+    gửi được hay chuyển giọng nói thành chữ thất bại, một lời gọi tên được
+    gộp vào câu sau, và chữ của một câu trước được đặt trước câu sau đều
+    tính là có chữ; âm thanh của một câu trước được gửi lại vào câu sau thì
+    được nghe như của câu sau. Một câu bị bỏ trước khi có chữ và không đi
+    tiếp trong câu mới hơn thì vẫn chưa biết, nên lần tạo không nói gì. Một
+    lần tạo kết thúc khi chữ của một câu sau còn chưa biết thì chờ tối đa
+    10 giây (`WORDLESS_WAIT`); vẫn chưa biết thì không nói gì, nên câu không
+    bao giờ được nói đè lên những chữ chưa biết. Bản ghi này nằm trong tiến
+    trình của worker thứ hai, mà mỗi chu kỳ dịch vụ khởi động lại với
+    request đánh số lại từ 1, nên không có gì được giữ qua một lần tắt
+    tiếng, đầu đèn ngủ hay đổi công tắc riêng tư. Kiểm thử:
     `made_line::a_make_cut_only_by_a_wordless_line_says_its_line_whole`,
-    `made_line::a_cut_make_finishes_silently_and_releases_its_slot` và
-    `made_line::only_lines_with_no_words_since_let_a_cut_makes_line_be_said`.
+    `made_line::a_cut_make_finishes_silently_and_releases_its_slot`,
+    `made_line::only_lines_with_no_words_since_let_a_cut_makes_line_be_said`,
+    `cut_make_lines::a_cut_make_is_told_each_lines_settled_words` và
+    `cut_make_lines::a_line_given_up_unheard_keeps_a_cut_make_silent`.
     Explicitly queued work and separate remakes still use the say service
     (`worker::run_queued_with`). They have no voice turn waiting for a result.
     Trong lúc

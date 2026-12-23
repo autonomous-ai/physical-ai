@@ -246,6 +246,30 @@ fn only_lines_with_no_words_since_let_a_cut_makes_line_be_said() {
     );
     assert!(!lines.only_wordless_after(3, now), "cut by words");
 
+    // One line heard never stands in for an older one still unheard.
+    let lines = LinesSince::new();
+    lines.begun(2);
+    lines.begun(3);
+    lines.heard(3, 0);
+    assert!(
+        !lines.only_wordless_after(1, now),
+        "request 2 still unheard"
+    );
+    lines.heard(2, 0);
+    assert!(lines.only_wordless_after(1, now));
+
+    // Sound sent again into a newer line is heard as that line's.
+    let lines = LinesSince::new();
+    lines.begun(2);
+    lines.begun(3);
+    lines.goes_on_in_a_newer_line(2);
+    assert!(
+        !lines.only_wordless_after(1, now),
+        "request 3 not heard yet"
+    );
+    lines.heard(3, 0);
+    assert!(lines.only_wordless_after(1, now));
+
     // A written line, or the first after a stop, is a person's.
     let lines = LinesSince::new();
     lines.begun(2);

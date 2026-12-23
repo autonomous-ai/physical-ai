@@ -4940,69 +4940,103 @@ pub fn pending() -> bool {
 /// not silence the made skill's line; a line with words does (23 Dec,
 /// #10680, Lead: on Finn, request 1's 108 s make was cut by request 2, heard
 /// 0 words, and the skill was made and put on with nothing said). Keyed on
-/// the heard word count alone, never on what the words are.
-pub struct LinesSince {
+/// each line's settled word count alone, never on what the words are. Each
+/// line is tracked by its own request until its words are known, so one
+/// line heard never stands in for an older one still unheard. Per worker
+/// process: each service cycle starts a new second worker, its requests
+/// numbered from 1 again, so nothing is kept across cycles.
+pub struct LinesSince(std::sync::Mutex<Lines>);
+
+/// [`LinesSince`]'s record.
+struct Lines {
     /// The newest request whose spoken line began.
-    begun: std::sync::atomic::AtomicU64,
-    /// The newest request whose line's words came back, how many or none.
-    heard: std::sync::atomic::AtomicU64,
-    /// The newest request heard with words, or a line taken as worded: a
-    /// written line, the first line after a stop, or one whose speech to
-    /// text failed.
-    worded: std::sync::atomic::AtomicU64,
+    newest: u64,
+    /// The lines begun whose words are not known yet, oldest first.
+    open: Vec<u64>,
+    /// The newest request heard with words, or taken as a person's: a
+    /// written line, the first line after a stop, a line whose words could
+    /// not be heard, or one let go unheard past [`MOST_OPEN`].
+    worded: u64,
 }
+
+/// The most lines [`LinesSince`] keeps open. One let go past it is taken as
+/// a person's, so nothing is said over it.
+const MOST_OPEN: usize = 64;
 
 impl LinesSince {
     pub const fn new() -> Self {
-        use std::sync::atomic::AtomicU64;
-        Self {
-            begun: AtomicU64::new(0),
-            heard: AtomicU64::new(0),
-            worded: AtomicU64::new(0),
-        }
+        Self(std::sync::Mutex::new(Lines {
+            newest: 0,
+            open: Vec::new(),
+            worded: 0,
+        }))
     }
 
-    /// `request`'s spoken line began.
+    fn with<T>(&self, f: impl FnOnce(&mut Lines) -> T) -> T {
+        f(&mut self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()))
+    }
+
+    /// `request`'s spoken line began: its words are not known yet.
     pub fn begun(&self, request: u64) {
-        self.begun
-            .fetch_max(request, std::sync::atomic::Ordering::AcqRel);
+        self.with(|lines| {
+            lines.newest = lines.newest.max(request);
+            if !lines.open.contains(&request) {
+                lines.open.push(request);
+            }
+            if lines.open.len() > MOST_OPEN {
+                let old = lines.open.remove(0);
+                lines.worded = lines.worded.max(old);
+            }
+        });
     }
 
-    /// `request`'s line was heard with `words` words. Its words are kept
-    /// before its hearing, so a reader that sees it heard sees its words.
+    /// `request`'s line was heard, its words settled at `words`.
     pub fn heard(&self, request: u64, words: usize) {
-        if words > 0 {
-            self.worded(request);
-        }
-        self.heard
-            .fetch_max(request, std::sync::atomic::Ordering::AcqRel);
+        self.with(|lines| {
+            lines.open.retain(|open| *open != request);
+            if words > 0 {
+                lines.worded = lines.worded.max(request);
+            }
+        });
     }
 
-    /// `request` counts as a line with words.
+    /// `request` counts as a line with words, a person's.
     pub fn worded(&self, request: u64) {
-        self.worded
-            .fetch_max(request, std::sync::atomic::Ordering::AcqRel);
+        self.with(|lines| {
+            lines.open.retain(|open| *open != request);
+            lines.worded = lines.worded.max(request);
+        });
+    }
+
+    /// `request`'s sound goes again into a newer line, begun already: its
+    /// words are heard as that line's, and that line stays open until then.
+    pub fn goes_on_in_a_newer_line(&self, request: u64) {
+        self.with(|lines| lines.open.retain(|open| *open != request));
     }
 
     /// Whether `request`'s turn was cut only by lines with no words: a line
-    /// began after it, every line begun is heard, and none after it had
-    /// words. The make can finish before the line that cut it ends, so a
-    /// line still being heard is waited for, up to `wait`; still unheard by
-    /// then, it is taken as a person's and nothing is said. The made line is
-    /// never said over a line whose words are not known yet.
+    /// began after it, the words of every line begun after it are known,
+    /// and none of them had any. The make can finish before a line after it
+    /// is heard, so such a line is waited for, up to `wait`; still unheard
+    /// by then, it is taken as a person's and nothing is said. A line given
+    /// up before its words were known, and not gone on in a newer one, stays
+    /// unheard. The made line is never said while any later line's words
+    /// are not known.
     pub fn only_wordless_after(&self, request: u64, wait: std::time::Duration) -> bool {
-        use std::sync::atomic::Ordering::Acquire;
         let until = std::time::Instant::now() + wait;
         loop {
-            // Begun, then heard, then worded: a line seen heard has its
-            // words seen ([`Self::heard`]).
-            let begun = self.begun.load(Acquire);
-            let heard = self.heard.load(Acquire);
-            if self.worded.load(Acquire) > request {
-                return false;
-            }
-            if begun > request && heard >= begun {
-                return true;
+            let known = self.with(|lines| {
+                if lines.worded > request {
+                    return Some(false);
+                }
+                (lines.newest > request && lines.open.iter().all(|open| *open <= request))
+                    .then_some(true)
+            });
+            if let Some(known) = known {
+                return known;
             }
             if std::time::Instant::now() >= until {
                 return false;
@@ -5012,9 +5046,11 @@ impl LinesSince {
     }
 }
 
-/// This process's heard lines ([`LinesSince`]), told by the second route
-/// as each spoken line begins and is heard.
-pub static LINES_SINCE: LinesSince = LinesSince::new();
+worker_global! {
+    /// This worker's heard lines ([`LinesSince`]), told by the second route
+    /// as each spoken line begins and is heard (one a test's thread).
+    pub fn lines_since() -> LinesSince = LinesSince::new();
+}
 
 /// How long a finished make waits for a line still being heard
 /// ([`LinesSince::only_wordless_after`]). The wordless lines that cut
@@ -5026,7 +5062,7 @@ const WORDLESS_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 /// the say service: only when every line since had no words ([`LinesSince`],
 /// 23 Dec, #10680, Lead). Blocking, up to [`WORDLESS_WAIT`].
 pub fn cut_only_by_wordless_lines(request: u64) -> bool {
-    LINES_SINCE.only_wordless_after(request, WORDLESS_WAIT)
+    lines_since().only_wordless_after(request, WORDLESS_WAIT)
 }
 
 /// The requests whose make's work runs now in this process ([`MakeUnderWay`]),

@@ -5549,15 +5549,29 @@ gone ([switches.md](switches.md)). What happens:
     make's is (`worker::made_running`,
     `make_skill_local::cut_only_by_wordless_lines`; the Lead, 23 Dec: on
     Finn a 108 s agent make was cut by a 0-word line and the skill was made
-    and put on with nothing said). It is keyed on each later line's heard
-    word count alone (`make_skill_local::LinesSince`): a written line, the
-    first line after a stop, or one whose speech to text failed counts as
-    worded. A make that ends while a later line is still being heard waits
-    up to 10 s for its words (`WORDLESS_WAIT`); still unheard, it says
-    nothing, so the line is never said over words not known yet. Tests:
+    and put on with nothing said). It is keyed on each later line's word
+    count alone, as the line's words are settled (`make_skill_local::LinesSince`):
+    a final with no words but a stop or a read-back's yes on the way, a
+    stop's words told while its commit waited, or a called line's words on
+    the way count as its words. Each line is kept by its own request until
+    its words are known, so a newer line heard never stands in for an older
+    one still unheard. A written line, the first line after a stop, a line
+    whose sound could not be sent or whose speech to text failed, a call
+    said by name and folded into the next line, and words of an earlier
+    line put before the next count as worded; an earlier line's sound sent
+    again into the next line is heard as that line's. A line given up before
+    its words came and not gone on in a newer one stays unknown, so the
+    make says nothing. A make that ends while a later line's words are not
+    known waits up to 10 s for them (`WORDLESS_WAIT`); still unknown, it
+    says nothing, so the line is never said over words not known yet. The
+    record lives in the second worker's process, which each service cycle
+    starts anew with its requests numbered from 1, so nothing is kept
+    across a mute, a head sleep or a privacy switch. Tests:
     `made_line::a_make_cut_only_by_a_wordless_line_says_its_line_whole`,
-    `made_line::a_cut_make_finishes_silently_and_releases_its_slot` and
-    `made_line::only_lines_with_no_words_since_let_a_cut_makes_line_be_said`.
+    `made_line::a_cut_make_finishes_silently_and_releases_its_slot`,
+    `made_line::only_lines_with_no_words_since_let_a_cut_makes_line_be_said`,
+    `cut_make_lines::a_cut_make_is_told_each_lines_settled_words` and
+    `cut_make_lines::a_line_given_up_unheard_keeps_a_cut_make_silent`.
     Explicitly queued work and separate remakes still use the say service
     (`worker::run_queued_with`). They have no voice turn waiting for a result.
     While the make is under way, or its line is still to be said
