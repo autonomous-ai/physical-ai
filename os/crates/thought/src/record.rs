@@ -63,7 +63,9 @@ fn labelled(line: &str) -> Option<(String, &str)> {
         .trim_matches('*')
         .to_ascii_lowercase()
         .replace(['_', '-'], " ");
-    Some((label, rest.trim()))
+    // `**listening:** for me: ...` leaves the bold's end before the value, which then read as not for
+    // the lamp, and `**actions:** none` as no action, the whole record refused (tests-9674 on #12464).
+    Some((label, rest.trim().trim_start_matches('*').trim_start()))
 }
 
 fn action(line: &str) -> Result<Option<Action>, Refused> {
