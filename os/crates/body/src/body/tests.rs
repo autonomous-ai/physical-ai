@@ -5122,6 +5122,15 @@ fn an_apps_own_move_plays_the_same_on_a_lamp_that_breathes() {
         let (mut lamp, mut clock) = folded(Duration::from_secs(30));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
+        // Found standing: a folded one stands up only for the move.
+        for (servo, at) in lamp
+            .servos
+            .iter_mut()
+            .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+        {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
         let time = clock.time.clone();
         let mut own = Some(&REACHES);
         let mut seen: Vec<(u16, bool)> = Vec::new();
