@@ -4981,7 +4981,14 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **The head and the base only.** The arm isn't asked to move, so a curious move never leans the lamp. Each is eased (smoothstep) at both ends.
 - **`level`, 1 to 5, sizes and paces it** the way the energy level does a built-in clip (`energy::TABLE`'s `clip_size` and `clip_pace`, #8153): level 5 is 1.6 times its size and 1.5 times as quick. No `level` means level 1. A `level` outside 1 to 5 is refused by the request's check.
 - **Bounds.** Every level stays inside the generator's bounds for the fastest a joint may be asked and the farthest from the pose. The body still holds each to its reach, speeds and V1's anti-tip rule as it plays.
-- Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (now 12 names).
+- Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (every contract name).
+
+**v1's recorded moves by v1's names** (contract 0.65, piece Q, the PM's 12:28 and 12:32 on #12464; `crate::v1_moves`):
+- **The names:** `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy` and `stretching`, as v1 named its recordings (`hal/recordings/NAME.csv`).
+- **What plays:** each is the body's own clip cut from that recording (`fear` is `scared`, `happy_wiggle` `happy`, `sad` `caring`, `shock` `surprised`), at the asker's `level`. Without a level it plays as recorded: level 5, the whole recording at about v1's swing and pace (`energy::livelier`). So an excited move is quick and big, and a sleepy one slow.
+- **Its outcome** is reported under the name asked (`move.fear`).
+- **The guards:** the body holds each to the servo's speed, its reach and V1's anti-tip rule as it plays. From the tests' stood-up pose, `greeting` and `scanning` as recorded are refused whole by the anti-tip rule; a lower `level` plays them.
+- **Not here:** `idle`, the body's own shift at rest, which it plays between things by itself; `goodbye`, `playful` and `thinking_deep`, which the clip generator never took; and the dances, which are `skills/music-sway`'s.
 
 A claimed look takes precedence over a
 recording of the same name. A directional look turns the base up to 60 counts or pitches
