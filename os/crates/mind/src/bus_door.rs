@@ -373,7 +373,8 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
 }
 
 /// The recall by a line's words. As the voice asks it: a question's common words ("what", "my")
-/// find nothing on their own, and a word is found in its other forms ("chew" in "chewed").
+/// find nothing on their own, and a word is found in its other forms ("chew" in "chewed"). What was
+/// told comes before what was asked, so a question asked often doesn't find only itself.
 pub fn recall_ask(words: &str) -> Value {
     json!({
         "op": "recall",
@@ -382,6 +383,7 @@ pub fn recall_ask(words: &str) -> Value {
         "max_bytes": RECALL_BYTES,
         "recall_v2": true,
         "stem": true,
+        "told_first": true,
     })
 }
 

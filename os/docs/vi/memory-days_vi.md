@@ -573,6 +573,12 @@ phòng có `more`; với memory cũ không có `more`, khi hai phần cộng l�
 quả; và khi phần của căn phòng không được hỏi vì phần của người đó đã dùng hết
 hạn mức. Khi đó mô hình không được nói những ngày còn lại không có gì.
 
+## Điều đã kể xếp trước điều đã hỏi (`told_first`)
+
+`pai-mind` gửi `"told_first":true` trong mọi `recall`: khi tìm theo từ, các lượt mà câu nghe được
+kết thúc bằng "?" đứng sau mọi kết quả khớp khác, để một câu hỏi được hỏi nhiều lần không tự chiếm hết
+phần gợi lại của chính nó. Các mục, `limit` và `max_bytes` không đổi. Không có trường này thì như trước.
+
 ## Lời sửa mới hơn xếp trước (`newer_first`)
 
 Days nhận `"newer_first":true` trong `search` hoặc `recall`.
