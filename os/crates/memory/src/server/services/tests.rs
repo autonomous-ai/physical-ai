@@ -269,26 +269,111 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
     assert!(!worker.join().unwrap().join("\n").contains("private"));
 }
 
-/// The mind may recall, and only recall.
+/// The mind recalls, keeps what it is asked to keep and journals the lines it
+/// answers (Brain v3: the talk has no other writer), and never forgets.
 #[test]
-fn the_mind_recalls_and_never_writes_or_forgets() {
+fn the_mind_recalls_keeps_and_journals_and_never_forgets() {
     assert!(
         Operation::Recall
             .line(Some(MIND.unit), json!({"query":"tea"}))
             .is_ok()
     );
-    assert!(
-        Operation::Remember
-            .line(Some(MIND.unit), json!({"text":"x"}))
-            .is_err()
-    );
+    for (body, op) in [
+        (json!({"text":"x"}), "remember"),
+        (json!({"op":"remember","text":"x"}), "remember"),
+        (json!({"op":"append","heard":"h","said":"s"}), "append"),
+    ] {
+        let line = Operation::Remember.line(Some(MIND.unit), body).unwrap();
+        let line: Value = serde_json::from_slice(&line).unwrap();
+        assert_eq!(line["op"], op);
+    }
+    for body in [
+        json!({"op":"recall","query":"tea"}),
+        json!({"op":"forget_all"}),
+        json!({"op":"kept"}),
+    ] {
+        assert!(Operation::Remember.line(Some(MIND.unit), body).is_err());
+    }
     assert!(
         Operation::Forget
             .line(Some(MIND.unit), json!({"op":"forget_all"}))
             .is_err()
     );
-    let (_, _, callers) = Operation::Recall.descriptor();
-    assert!(callers.contains(&MIND));
+    for op in [Operation::Recall, Operation::Remember] {
+        let (_, _, callers) = op.descriptor();
+        assert!(callers.contains(&MIND));
+    }
+    let (_, _, callers) = Operation::Forget.descriptor();
+    assert!(!callers.contains(&MIND));
+}
+
+/// What the mind journals is recalled by its words, said as the room's
+/// (`speaker: "unknown"`) when no person is named, and as the person's own
+/// (`"this"`) when one is: through the application's server loop, Days store
+/// and bus, the mind as the caller.
+#[test]
+fn the_minds_lines_are_recalled_and_say_whose_they_are() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmm{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus_root = scratch.0.join("b");
+    let bus = Bus::new(&bus_root).unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+        })
+        .unwrap();
+    let stop = server.stopper();
+    let options = Options {
+        dir: scratch.0.join("store"),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let mut remember = client(&bus, Operation::Remember);
+    let mut recall = client(&bus, Operation::Recall);
+    let heard = "I'm Sam, and my dog is called Biscuit";
+    let line = json!({"op":"append","at_unix_ms":NOW - 60_000,"heard":heard,"said":"Hello Sam!"});
+    assert_eq!(remember.call("line1", &line, WAIT).unwrap()["ok"], true);
+    let keep = json!({"person":PERSON,"at_unix_ms":NOW - 1_000,"text":"takes tea with honey"});
+    assert_eq!(remember.call("keep1", &keep, WAIT).unwrap()["ok"], true);
+    let room = recall
+        .call("read1", &json!({"query":"dog called"}), WAIT)
+        .unwrap();
+    assert_eq!(room["speaker"], "unknown");
+    let entries = room["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["kind"], "exchange");
+    assert_eq!(entries[0]["heard"], heard);
+    let theirs = recall
+        .call("read2", &json!({"person":PERSON,"query":"tea"}), WAIT)
+        .unwrap();
+    assert_eq!(theirs["speaker"], "this");
+    assert!(theirs.to_string().contains("tea with honey"));
+    // A person's own is never the room's, nor the room's theirs.
+    assert_eq!(
+        recall.call("read3", &json!({"query":"tea"}), WAIT).unwrap()["entries"],
+        json!([])
+    );
+    stop.stop();
+    worker.join().unwrap();
 }
 
 /// Recall ahead of the turn, through the application's own server loop,

@@ -630,6 +630,7 @@ impl Mind {
             stopped: None,
             over: line.cut.is_some(),
             before: None,
+            text: String::new(),
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
@@ -677,6 +678,7 @@ impl Mind {
             said: answer.said,
             quiet: quiet.map(str::to_owned),
         };
+        self.journal(&line.words, &answer.text);
         // Said once its first words went: again, whole, only if it acted after them.
         if answer.told_acts != Some(decision.acts.len()) {
             self.publish(decision.clone()).await;
@@ -953,9 +955,35 @@ impl Mind {
         answer.spaced = text.ends_with(char::is_whitespace);
         // Kept before it goes, so a pause that comes as it is said finds it.
         self.held.telling(&answer.cause_id, &answer.id, &text);
+        let kept = text.clone();
         let sent = answer.out.send(text).await.is_ok();
+        if sent {
+            answer.text.push_str(&kept);
+        }
         answer.heard |= sent && visible;
         sent
+    }
+
+    /// The line and what was said to it, journalled in memory (`memory/remember`'s `append`,
+    /// the room's: no person is named yet), so it can be recalled later by its words (the PM's
+    /// 21:18 item 3 on #12464: the talk has no other writer in Brain v3). A line with no words
+    /// is not kept. Off the answer's path, and a refusal changes nothing but the journal's line.
+    fn journal(&self, heard: &str, said: &str) {
+        let heard = heard.trim();
+        if heard.is_empty() {
+            return;
+        }
+        let at_unix_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis() as u64);
+        let body = serde_json::json!({"op": "append", "at_unix_ms": at_unix_ms,
+                                      "heard": heard, "said": said.trim()});
+        let actors = self.actors.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(why) = actors.journal(&new_id("journal"), &body) {
+                eprintln!("pai-mind: a line not journalled: {why}");
+            }
+        });
     }
 
     /// Waits while the voice has a line newer than `line` that may yet have words for the lamp
@@ -1397,6 +1425,8 @@ struct Answer {
     fresh: Option<Offer>,
     /// Visible words went out after `fresh` was prepared: its read-back.
     read_back: bool,
+    /// The words that reached the door, as sent: what the line is journalled as answered with.
+    text: String,
     /// Visible words reached the door: the person heard what the answer was doing.
     heard: bool,
     /// Superseded once its words were heard: it reads the model's round to its end and asks the

@@ -13,9 +13,11 @@ use std::{io, path::Path, time::Duration};
 const VOICE: Writer = Writer::new("pai-voice.service", "root");
 const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 const CONTROL: Writer = Writer::new("pai-control.service", "pai");
-/// Brain v3's mind (`pai-mind`, root's as the voice is): it recalls, and
-/// takes what was recalled ahead of the turn (`crate::ahead`); it never
-/// writes.
+/// Brain v3's mind (`pai-mind`, root's as the voice is): it recalls, takes
+/// what was recalled ahead of the turn (`crate::ahead`), keeps what a person
+/// asks it to keep (`remember`) and journals each line it answers (`append`,
+/// on `memory/remember`: the talk has no other writer in Brain v3, the PM's
+/// 21:18 item 3 on #12464). It never forgets.
 const MIND: Writer = Writer::new("pai-mind.service", "root");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
 /// for a skill's read gate.
@@ -39,7 +41,7 @@ pub(super) enum Operation {
 impl Operation {
     pub(super) fn descriptor(self) -> (&'static str, &'static str, &'static [Writer]) {
         match self {
-            Self::Remember => ("memory/remember", "pai_msgs/Remember", &[VOICE]),
+            Self::Remember => ("memory/remember", "pai_msgs/Remember", &[VOICE, MIND]),
             Self::Recall => ("memory/recall", "pai_msgs/Recall", &[VOICE, MIND, THOUGHT]),
             Self::Forget => ("memory/forget", "pai_msgs/Forget", &[VOICE, CLOUD, CONTROL]),
             Self::Person => (
@@ -77,6 +79,15 @@ impl Operation {
                 }
                 object.insert("op".into(), expected.into());
             }
+            // The mind's two writes, on the one write service: a thing kept
+            // (`remember`, the default) or a line it answered (`append`).
+            Self::Remember if unit == Some(MIND.unit) => match op {
+                None => {
+                    object.insert("op".into(), "remember".into());
+                }
+                Some("remember" | "append") => {}
+                Some(_) => return Err(denied()),
+            },
             Self::Forget if unit == Some(VOICE.unit) => {
                 if !matches!(
                     op,
@@ -270,6 +281,18 @@ impl Server {
             }
             return;
         }
+        // Whose a recall's entries are (the PM's 21:18 item 3, World's ask on
+        // #12464): every request is for one person, so all of an answer is
+        // the person the ask names (`this`), or the room's, `everyone`'s or
+        // every person's, whose speaker memory can't tell (`unknown`).
+        let speaker = if op == Operation::Recall {
+            match request.body.get("person").and_then(Value::as_str) {
+                Some(person) if person != crate::Person::EVERYONE => Some("this"),
+                _ => Some("unknown"),
+            }
+        } else {
+            None
+        };
         let mut forgot = None;
         let result = op
             .line(request.caller.unit.as_deref(), request.body.take())
@@ -281,6 +304,12 @@ impl Server {
                 log(&answer.log);
                 forgot = answer.forgot;
                 op.result(&answer.line)
+            })
+            .map(|mut value| {
+                if let (Some(speaker), Some(object)) = (speaker, value.as_object_mut()) {
+                    object.insert("speaker".into(), speaker.into());
+                }
+                value
             });
         if self.services[index].1.reply(request, result).is_err() {
             log("memory service reply failed");
