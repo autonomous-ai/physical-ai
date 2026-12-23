@@ -244,9 +244,19 @@ the voice reads its private files (not a link, owned by this user or root, not o
 small); a file that doesn't parse is named by line and column, never with its contents. Plain
 `http` only to a loopback address, for the scripted model.
 
+**The person's own model first** (`--own-keys`, the unit gives `/etc/pai/voice/own`;
+[own-keys.md](own-keys.md)): with a model key from the app in that folder, every answer is asked of
+the person's model, with the fields the voice asked it with. The folder is looked at as each ask
+begins, so a key given or removed counts from the next line, with no restart. The lamp's own model
+answers when there is no key, when the files can't be read, and when the person's gives no first
+word: refused, down, an empty answer, or no answer's head in 4 s (`OWN_HEAD_WITHIN`). An answer
+already begun is never asked again. Its health is the part `mind-model`, a warning while it fails.
+The journal names the service and why, never the key, the
+address or a word. The stream (`pai-thought`) keeps the lamp's own model.
+
 ## Running it
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--skills-dir DIR]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--own-keys DIR] [--skills-dir DIR]
 
 Its unit, `deploy/product/pai-mind.service`, runs it as root (it reads `/etc/pai/voice`, like the
 voice), and stays beside the crate until the mind joins the product build. `pai-sim run DIR --brain`
