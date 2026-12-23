@@ -100,15 +100,22 @@ def talk(messages):
             + (f" (after {', '.join(f'{q / 1e6:.1f}' for q in quick)} s)" if quick else ""))
     else:
         say("SHOW", "talk-answered-3s", "no called line while the voice was resting")
-    during = [m for m in lines if state_at(changes, m.at_us) == "speaking"]
-    if during:
-        rested = [first_after(changes, m.at_us, "resting", STOP_WITHIN_US) for m in during]
-        quick = [r - m.at_us for r, m in zip(rested, during) if r is not None]
-        say("SHOW", "stop-1s", f"{len(during)} line(s) heard while speaking; resting within 1 s after {len(quick)}"
-            + (f" ({', '.join(f'{q / 1e3:.0f}' for q in quick)} ms)" if quick else "")
-            + ". The stop is the one the iMac said; the others may be talk across it")
+    # The stops `pai-call` judged (Hearing c7986651772): each `call/verdict` of kind stop or pause said while the voice
+    # was speaking, timed from the verdict to the voice leaving `speaking`. A final line's words come after a stop has
+    # already silenced the lamp, so lines heard while speaking counted talk across it and missed the stops that worked.
+    judged = [m for m in check.on(messages, "call/verdict") if m.payload.get("kind") in ("stop", "pause")
+              and state_at(changes, m.at_us) == "speaking"]
+    if judged:
+        left = [next((at for at, s in changes if at >= m.at_us and s != "speaking"), None) for m in judged]
+        took = [a - m.at_us for a, m in zip(left, judged) if a is not None and a - m.at_us <= 10_000_000]
+        quick = [t for t in took if t <= STOP_WITHIN_US]
+        kinds = Counter(m.payload.get("kind") for m in judged)
+        say("PASS" if len(quick) == len(judged) else "FAIL", "stop-1s",
+            f"{len(quick)} of {len(judged)} stop or pause verdict(s) ({', '.join(f'{k} {v}' for k, v in sorted(kinds.items()))}) "
+            f"left speaking within 1 s (ms: {', '.join(f'{t / 1e3:.0f}' for t in sorted(took)) or 'none'}). A stop the iMac "
+            "said that `pai-call` never judged isn't here: compare with its own list")
     else:
-        say("SHOW", "stop-1s", "no line heard while the voice was speaking")
+        say("SHOW", "stop-1s", "no stop or pause verdict while the voice was speaking")
 
 
 def sees(messages, steps):
