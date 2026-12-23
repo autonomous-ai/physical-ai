@@ -1390,17 +1390,27 @@ fn a_turn_the_body_cut_at_its_own_reach_is_not_a_servo_that_failed() {
             None,
             || Some((Mood::Speaking, 60)),
             || {
+                // The turned look holds the body as a paired computer's
+                // does, so the look to the side is that computer's own:
+                // under the lease only the holder's ask plays (the PM's
+                // 12:04 on #12464).
+                let held = turned.is_some() && time.get() >= Duration::from_secs(6);
                 (
                     Asked {
                         gesture: (time.get() >= Duration::from_secs(14))
                             .then(|| look.take())
                             .flatten(),
-                        held: turned.is_some() && time.get() >= Duration::from_secs(6),
+                        held,
                         aim: turned.map(|yaw| [yaw, 0.0]),
+                        replace: held,
                         ..Asked::default()
                     },
-                    Priority::Conversation,
-                    None,
+                    if held {
+                        Priority::Skill
+                    } else {
+                        Priority::Conversation
+                    },
+                    held.then(|| Source::new("control:c_1")).flatten(),
                 )
             },
             |g| {
