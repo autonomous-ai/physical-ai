@@ -29,7 +29,7 @@ const WARMTH_CAP: f64 = 0.85;
 const AIR_REDUCTION: f64 = 0.08;
 const SLEEP_THRESHOLD: f64 = 0.25;
 const CHANGE_DELTA: f64 = 0.01;
-const EVENT_STREAMS: usize = 13;
+const EVENT_STREAMS: usize = 14;
 /// How someone near seems (#1671): small, like a pet's,
 /// and nothing kept of anyone. A smile is two `positive` reads in a row
 /// (about 4 s); someone low, three `negative` (about 6 s).
@@ -96,6 +96,9 @@ pub enum EventKind {
     /// One read of how the near face seems (#1671, the eyes'
     /// `humans/seems`), `None` for `unsure`.
     Seems(Option<SeemsKind>),
+    /// The feeling the stream's step named (`thought/step`'s mood answer,
+    /// [`crate::step`]): the name only, never the answer's words.
+    Named(FeltKind),
 }
 
 impl EventKind {
@@ -114,6 +117,7 @@ impl EventKind {
             Self::Air(_) => 10,
             Self::Familiar(_) => 11,
             Self::Seems(_) => 12,
+            Self::Named(_) => 13,
         }
     }
 }
@@ -212,6 +216,8 @@ pub struct Engine {
     warmth_pulse: f64,
     air_reduction: f64,
     asleep: bool,
+    /// The sleep began in the night, so the morning ends it.
+    night_sleep: bool,
     sleep_entry_us: Option<u64>,
     last_activity_us: u64,
     company: [Option<Lease>; 3],
@@ -234,6 +240,9 @@ pub struct Engine {
     breath_phase: f64,
     /// The newest feeling (#3691), replaced by the next; none in sleep.
     felt: Option<Felt>,
+    /// The feeling the stream last named, shown only while nothing sensed
+    /// ([`Self::felt`]) holds; none in sleep.
+    named: Option<Felt>,
 }
 
 impl Engine {
@@ -257,6 +266,7 @@ impl Engine {
             warmth_pulse: 0.0,
             air_reduction: 0.0,
             asleep,
+            night_sleep: asleep,
             sleep_entry_us: asleep.then_some(now_us),
             last_activity_us: now_us,
             company: [None; 3],
@@ -272,6 +282,7 @@ impl Engine {
             quiet_until_us: None,
             breath_phase: plain_breath_phase(now_us),
             felt: None,
+            named: None,
         })
     }
 
@@ -319,6 +330,7 @@ impl Engine {
         let before = self.clone();
         self.advance_inner(now_us);
         self.local_minute = local_minute;
+        self.maybe_wake(now_us);
         self.maybe_sleep(now_us);
         Ok(before.changed(self))
     }
@@ -381,11 +393,14 @@ impl Engine {
     }
 
     /// The feeling while it holds: low only while its quiet spell does,
-    /// which ends early when nobody is near.
+    /// which ends early when nobody is near. What was sensed comes first;
+    /// the feeling the stream named shows while nothing sensed holds.
     fn felt_at(&self, at_us: u64) -> Option<Felt> {
-        self.felt.filter(|felt| {
-            at_us < felt.until_us && (felt.kind != FeltKind::Low || self.quiet_at(at_us))
-        })
+        self.felt
+            .filter(|felt| {
+                at_us < felt.until_us && (felt.kind != FeltKind::Low || self.quiet_at(at_us))
+            })
+            .or_else(|| self.named.filter(|felt| at_us < felt.until_us))
     }
 
     /// A feeling seen at `observed`, replacing any older one.
@@ -570,6 +585,16 @@ impl Engine {
                 self.familiar = level.map(|level| (level, event.valid_until_us));
             }
             EventKind::Seems(kind) => self.seems(now_us, observed, kind),
+            // A name only: it moves no number, wakes nothing and is no
+            // activity, so the stream can't keep the lamp up at night.
+            EventKind::Named(kind) => {
+                if !self.asleep {
+                    self.named = Some(Felt {
+                        kind,
+                        until_us: observed.saturating_add(FELT_HOLD_US),
+                    });
+                }
+            }
             EventKind::Air(co2) => {
                 let high_since_us = co2.filter(|ppm| *ppm >= 1_200).map(|_| {
                     self.air
@@ -648,18 +673,18 @@ impl Engine {
         .clamp(0.0, 1.0)
     }
 
+    /// Sleep is by the clock: only in the night, once nobody keeps the lamp
+    /// company and it has been quiet for [`QUIET_BEGIN_US`]. By day, or with
+    /// the local time unknown, quiet only slows it.
     fn eligible_at(&self, at_us: u64) -> bool {
-        !self.company_at(at_us)
-            && at_us.saturating_sub(self.last_activity_us)
-                >= if night(self.local_minute) {
-                    QUIET_BEGIN_US
-                } else {
-                    QUIET_FULL_US
-                }
+        night(self.local_minute)
+            && !self.company_at(at_us)
+            && at_us.saturating_sub(self.last_activity_us) >= QUIET_BEGIN_US
     }
 
     fn enter_sleep(&mut self, at_us: u64) {
         self.asleep = true;
+        self.night_sleep = night(self.local_minute);
         self.sleep_entry_us = Some(at_us);
         self.awake = 0.0;
         self.attention = None;
@@ -668,6 +693,22 @@ impl Engine {
         self.seems_run = None;
         self.quiet_until_us = None;
         self.felt = None;
+        self.named = None;
+    }
+
+    /// The morning ends the night's sleep. Awake is left where it is, at
+    /// nothing, and rises to the day's level over some minutes: the lamp
+    /// comes to slowly, it doesn't start. An unknown local time is no
+    /// morning, and a sleep asked for by day is not the night's.
+    fn maybe_wake(&mut self, now_us: u64) {
+        if self.asleep
+            && self.night_sleep
+            && self.local_minute.is_some()
+            && !night(self.local_minute)
+        {
+            self.asleep = false;
+            self.activity(now_us);
+        }
     }
 
     fn maybe_sleep(&mut self, at_us: u64) {
@@ -718,7 +759,7 @@ impl Engine {
         let elapsed = now_us.saturating_sub(self.now_us) as f64;
         self.breath_phase =
             (self.breath_phase + elapsed / MOOD_BREATH_US as f64 * f64::from(self.pace())).fract();
-        // At most twelve boundaries, independent of elapsed time. These are
+        // At most eleven boundaries, independent of elapsed time. These are
         // changes in a finite lease or in the piecewise-linear awake target,
         // never one iteration per missed tick.
         let mut edges = [now_us; 16];
@@ -743,13 +784,6 @@ impl Engine {
             }
             add(self.last_activity_us.saturating_add(QUIET_BEGIN_US));
             add(self.last_activity_us.saturating_add(QUIET_FULL_US));
-            add(self
-                .last_activity_us
-                .saturating_add(if night(self.local_minute) {
-                    QUIET_BEGIN_US
-                } else {
-                    QUIET_FULL_US
-                }));
             for company in [false, true] {
                 let positive = baseline(self.local_minute) + if company { 0.15 } else { 0.0 };
                 if positive < 0.55 {

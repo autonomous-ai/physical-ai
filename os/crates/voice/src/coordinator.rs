@@ -4206,6 +4206,7 @@ fn flush_provider_input_with(
             | ProviderInput::StepCall { request, .. }
             | ProviderInput::SetupInput { request, .. }
             | ProviderInput::Onboarding { request, .. }
+            | ProviderInput::LampSaid { request, .. }
             | ProviderInput::TurnOpened { request, .. }
             | ProviderInput::LookHeld { request, .. }
             | ProviderInput::LookLetGo { request, .. }
@@ -6143,6 +6144,10 @@ fn conversation_with_gate_inner(
     // played to its end, never one cut off (follows on, #829, the
     // first builder at 09:01 on 17 October).
     let mut lamp_words_ended_us: Option<u64> = None;
+    // When a line of its own that the coordinator plays (`voice/say`'s) was
+    // last heard, played to its end or cut: no provider knows of one, so it
+    // is told with the next lines ([`ProviderInput::LampSaid`]).
+    let mut own_line_us: Option<u64> = None;
     leases.keep(rig, owner, &mut stalls)?;
     // The first five minutes with a new person, led by the lamp
     // (`docs/onboarding.md`). Off unless `PAI_ONBOARDING=on`.
@@ -10145,6 +10150,17 @@ fn conversation_with_gate_inner(
                         }) {
                             name_began_us = name_began_us.max(Some(at_us));
                         }
+                        // The rule measures it from the line's own start;
+                        // one long over is not worth telling.
+                        if let Some(until_us) = own_line_us.filter(|until_us| {
+                            at_us.saturating_sub(*until_us) <= 2 * crate::follows_on::WITHIN_US
+                        }) {
+                            provider_queue.push_back(ProviderInput::LampSaid {
+                                request,
+                                privacy_generation: snapshot.microphone_generation(),
+                                until_us,
+                            });
+                        }
                         if opened {
                             provider_queue.push_back(ProviderInput::TurnOpened {
                                 request,
@@ -10289,7 +10305,9 @@ fn conversation_with_gate_inner(
                             && !crate::not_speech::was_a_sound(
                                 speech_levels.len(),
                                 took_over_turn == Some(turn),
-                                last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
+                                last_spoke_us
+                                    .max(own_line_us)
+                                    .map(|at| monotonic_us().saturating_sub(at)),
                             )
                         {
                             let sent_at = monotonic_us();
@@ -10462,7 +10480,9 @@ fn conversation_with_gate_inner(
                         crate::not_speech::dropped(
                             speech_levels.len(),
                             took_over_turn == Some(current.owner.turn()),
-                            last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
+                            last_spoke_us
+                                .max(own_line_us)
+                                .map(|at| monotonic_us().saturating_sub(at)),
                             said_close(&speech_levels, &loud_blocks, &rise),
                             short_sounds || simple_call,
                             room.busy() && !simple_call,
@@ -10588,7 +10608,9 @@ fn conversation_with_gate_inner(
                         } else if crate::not_speech::was_a_sound(
                             speech_levels.len(),
                             took_over_turn == Some(current.owner.turn()),
-                            last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
+                            last_spoke_us
+                                .max(own_line_us)
+                                .map(|at| monotonic_us().saturating_sub(at)),
                         ) {
                             // Let through only for the model to judge
                             // (`PAI_SHORT_SOUNDS`): unanswered, it is no one
@@ -11241,7 +11263,7 @@ fn conversation_with_gate_inner(
                     .as_ref()
                     .filter(|current| current.playback.is_some())
                     .map(|_| clock)
-                    .or(last_spoke_us),
+                    .or(last_spoke_us.max(own_line_us)),
                 tapped_us,
             },
             clock,
@@ -11277,6 +11299,17 @@ fn conversation_with_gate_inner(
                 listen_first,
             );
             choreography.set_offline(offline || service_down || model_refusing.refusing());
+        }
+        // Its own line plays as a short sound does (`sound_now`), but its
+        // words are the lamp's: what is said after them may be the reply.
+        if reply.as_ref().is_some_and(|current| {
+            current.playback.is_some()
+                && current
+                    .say
+                    .as_ref()
+                    .is_some_and(crate::say::Ticket::has_words)
+        }) {
+            own_line_us = Some(monotonic_us());
         }
         if let Some(current) = reply
             .as_ref()
@@ -12068,14 +12101,20 @@ fn conversation_with_gate_inner(
                 reminder_now_us,
             );
         }
-        // A late one also waits for a pause in the talk, a few minutes at
-        // most: the person mid-conversation is not cut across by it.
+        // Every reminder also waits for a pause in the talk, a few minutes
+        // at most: the person mid-conversation is not cut across by it
+        // (one on time, the first pause; a late one or a repeat, a longer one).
         let overdue_may_begin = reminders
             .as_ref()
             .and_then(|reminders| reminders.offer(reminder_now_us))
             .is_none_or(|offer| {
                 overdue_wait.may_begin(&offer, someone_here)
-                    && talk_pause.may_begin(&offer, said_at_us, reminder_now_us)
+                    && talk_pause.may_begin(
+                        &offer,
+                        said_at_us,
+                        (last_speech_us > 0).then_some(last_speech_us),
+                        reminder_now_us,
+                    )
             });
         if !overdue_may_begin {
             reminder_held = None;

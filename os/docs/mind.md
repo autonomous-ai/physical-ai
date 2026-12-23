@@ -14,8 +14,9 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | The person's line | the voice, by `mind/hear` | each line | yes: the user message |
 | The world view (`world/state`, kept) | `pai-world` | each line and each moment; a stale one reads as absent | yes, as JSON, at most 3,000 bytes (counts and states only: no words, no names) |
 | The lamp's local time and date | the system's zone (`pai_local_time`) and the wall clock the mind runs on: the host's, or the scene's on the virtual lamp's scene clock (`--clock-file`); the kernel says if the host's clock is set | each line and each moment, as it is asked | yes: the time exactly, the date and how it is said, as today's voice tells its second route (`time.rs`); a clock not set is told so, never a time. So "what time is it?" is answered with no round for a tool. A line's call that offers `list_reminders` is also told to call it first for the person's own timers and reminders; a moment's call has no tools, so it isn't |
-| What memory recalls for the line's words, or a moment's | `memory/recall` (private) | each line, by its words, and each moment, by its taken impulses' skills and state facts (`recall_words`); at most 400 ms, then answered without it | yes, at most 6 entries, 1,500 bytes |
+| What memory recalls for the line's words, or a moment's | `memory/recall` (private) | each line, by its words, and each moment, by its taken impulses' skills and state facts (`recall_words`); at most 400 ms, then answered without it | yes, at most 6 entries, 1,500 bytes; each exchange with the day it was said and the day before it, in the lamp's zone (`time::said_day`), so "yesterday" in it reads from that day |
 | What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | asked by the line's own id, `memory/recall {ahead: LINE}`, never the newest line's | **not yet**: left out of the call (`AHEAD_IN_THE_CALL`) until memory confirms at hand-over that the line is its person's; the words recall goes in as before |
+| What the stream is aware of (`thought/step`, event) | `pai-thought` (contract 0.33), its one writer, checked by the kernel on a lamp | each line and each `talk`: the newest step's, while it is under 60 s old by its own `at_us` | yes: its `awareness` answer, at most 600 characters, as the lamp's own stream of thought |
 | The impulses standing (`skills/impulses`, `mood/impulses`, kept) | `pai-skills`, `pai-mood` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
 | The voice's newest line (`hearing/turn`, kept) and its verdict on it (`voice/turn`) | `pai-world` today, for `pai-voice`; `pai-voice` | before a round's acts, every 50 ms while a newer line is under way (contract 0.20) | no: the acts wait on them (rules below) |
@@ -33,7 +34,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | `memory/recall` (private) | `pai-memory` | above | |
 | `search/ask` (private, `pai-search.service`'s replies only) | `pai-search` (voice-removals-b's, #11876 21 Dec 12:21) | `web_search`, which the model may call on a line for what it can't know itself (the weather, the news, a score): a read, not an act, so no act joins the decision and no outcome is waited for. At most 1.8 s; the model is told at most 3 results, each 500 characters, or a short code (`late`, `unavailable`, `failed`, `nothing_found`, `no_query`) and words that. Never an agent's task. The query is never logged | `{query}` (at most 256 characters); answered `{results: [{title, url, text}]}`. The mind's side of the rows until the contract's own land (`search.rs`) |
 | `voice/say` (private action) | `pai-voice` | a moment's words, each piece an ask the voice ends with one `robot/outcome` naming the decision | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: now + 3 s, cause: the decision's id, claim}` (claim at `skill`, the lamp's own line at an opening; its `clock_id` is the kernel's boot id, or `host` where there is none, as on a Mac: the real voice refuses that one, `claim_other_clock`, and only the virtual lamp's stand-in voice takes it) |
-| the fast model | the relay | one round to answer and act, one more to word what the acts came to | see "The model" |
+| the fast model | the relay | one round to answer and act, one more to word what the acts came to, unless the first round's words already said it; one round for a moment or a `talk` | see "The model" |
 
 Every ask to an actor carries the act's id (`<decision>-a<n>`), its cause (the line) and a claim at
 the person's priority for 10 s on the host's monotonic clock. An actor that refuses, isn't there or
@@ -72,8 +73,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   written since, at once, or none after 500 ms, until a reply says how the answer ended (`whole`, `cut`,
   `failed`). A stop, or 3 s without an ask from the line's taking on, ends the answer as hanging up
   does on the chat door. The voice asks them with `PAI_SECOND_AGENT_URL=bus:mind/hear`.
-- **`mind/moment`** (private, `pai-choice.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{impulses, opening, deadline_ms}` gives
-  `{taken, said}`. See "Moments".
+- **`mind/moment`** (private, `pai-choice.service` as `pai` and `pai-act.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{impulses, opening, deadline_ms, talk}` gives
+  `{taken, said}`. See "Moments" and "The stream's talk".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
   `MindDecision`, checked before it goes out. Names and closed settings, never words. The mind
   is listed as its publisher from its start, between decisions too: it shows it is alive every
@@ -89,13 +90,24 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    than a task's plain no, so "No, not that." counts).
 2. The world view, memory's recall and the settings on offer are read together.
 3. The model is asked with the persona, the moment and what memory recalled, and the acts it may
-   ask.
+   ask. The persona is who the lamp is, then how it speaks (`PERSONA`). Who it is comes from the
+   robot's `deploy/robots/lamp/thought/character.md`, the file the stream's opening begins with
+   ([thought.md](thought.md)), so a line, a moment and a `talk` are all in the one character. The
+   file is built in: without it the build fails. How it speaks is a character, not rules (the PM's 11:54 and 12:21
+   on #12464): a curious kid, in short, warm, everyday words, asking about what is in front of it
+   or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
+   "How was the dentist?") rather than a list of what not to say. A moment's and a `talk`'s asks
+   say plain everyday words too, and keep one boundary: advice, and a person's health, body and
+   looks, are left out.
 4. Its text goes out as it comes. Before the first words, the decision is published (`said: true`),
    because pai-world gives a reply to the decision said before it began.
 5. The acts it asked (at most 4) are asked of their actors, one by one, each checked against the
    rules first.
 6. If it acted, the model is asked once more, with no functions, to word what the acts came to. The
-   first words after the acts are spaced from those before; every other piece stays as written.
+   first words after the acts are spaced from those before; every other piece stays as written. That
+   second call goes when the first round's words reached the voice before its acts and every act did
+   what was asked (`ok`, its outcome `done`, and not `already`): those words were the answer (the Dec 22
+   build). A read, a search or a task's prepare has no outcome, so it is always worded.
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
    `model_failed`, `model_empty`, `cut`, `superseded`, `acted`).
@@ -113,6 +125,8 @@ from when the mind reads it, so a moment read or begun late never has more time 
 gave it. The first words are ready inside it less 150 ms, and the voice takes them inside it. One moment at a time: a newer one, or a person's line, stops the rest.
 
 **One impulse, at most one said decision.** The mind reserves a moment's impulses, all at once, just before their words go to the voice, and lets them go if the voice refuses them or takes them too late (with no answer from the voice it isn't known, so they stay reserved: at most a line not said, never two); it remembers the newest 256. A moment that would say one another moment said, or is saying now, says nothing and answers only those taken. A moment asked again for one it said is answered `{taken: [it], said: false}`, so the choice never has its skill say it plain, and nothing is said: its decision is `said: false`, `quiet: already_said`. A moment with some said and some new words only the new ones and answers both taken. The mind speaks a line of its own only on `mind/moment`: it reads `skills/impulses` and `mood/impulses` only to word the ids a moment hands it, never to speak by itself (the main test lamp's double hello, 21 Dec 14:20).
+
+**The stream's talk** (contract 0.33, the Dec 22 build: the talker words every line, so the lamp has one voice). A `mind/moment` ask with a `talk` (`{id, what, answers}`, from `pai-choice` carrying out a step's `talk` action) has no impulses. `what` is what to say ("greet him"), never the words. The mind words it in one call with no tools, in the lamp's character, with the world view, the time, what memory recalls for `what`, and the stream's awareness. It says it through `voice/say` as a moment's words are said, begun inside the deadline or never, and answers `{taken: [talk.id], said}`. A `talk.id` is said once, as an impulse is, and a `talk` whose `answers` names a line the mind heard by `mind/hear` is answered taken with nothing said (`quiet: already_said`): that line had its answer there, and one line gets one answer. With `answers` it answers that person's line: `pai-choice` asks it only when `pai-call` said the line was for the lamp, the mind reads the line's words from the last 16 lines it heard by `mind/hear` (by id; one it never heard gets the instruction alone), and the decision is `cause: line` with the line's id. Without, it is the lamp's own line: `cause: moment`, named by `talk.id`.
 
 It never takes an **owed** impulse: a reminder's words stay with its skill and never travel on the
 bus, so the choice runs the skill plain. **Past the deadline nothing is said**: the voice ask
@@ -185,6 +199,10 @@ then gives each ask of the model: when it was asked, when its first words came (
 none before them) and when it was done, all counted from when the line came. The acts are asked once an
 ask is done, so a slow answer says whether the time went before the first ask, in the model, or in the
 acts between one ask's end and the next. An ask's time includes opening a connection when none is warm.
+
+A second journal line, `reads for <the line's id>`, says how long each read before the first ask took:
+the world view, the time, memory's recall, the settings and the stream's awareness. They run at once,
+so the slowest one is the wait. It holds times only, never what was read.
 
 ## The model
 

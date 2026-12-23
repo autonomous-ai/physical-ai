@@ -36,6 +36,8 @@ after the last one closes or hides. With nobody watching, nothing runs on the la
   sends, what it reads, at what rate and when it last spoke. See [The Programs view](#the-programs-view).
 - **Brain v3 links**: the design's programs in their lanes, every link the design draws, coloured by what the lamp does
   with it. See [The Brain v3 links view](#the-brain-v3-links-view).
+- **Stream**: the stream of thought (the Dec 22 design), live: its boxes lit as their topics carry messages, its
+  state, and each step with how it ended and how each action went. See [Stream](#stream).
 - **Turns**: one row per line the lamp heard, and one per start of its own. See [Turns](#turns).
 - **Machine**: every unit as a part in its lane, every topic as a pin on its publisher, a link to each part that
   reads it; a unit that runs the trial build carries the A/B badge.
@@ -45,6 +47,41 @@ after the last one closes or hides. With nobody watching, nothing runs on the la
 
 **1 dot = 1 real message**, shown about 2 s after the lamp's kernel stamped it. Faint dots are steady streams the
 lamp sends ten or more times a second (audio, animation, sensors), bright dots everything else.
+
+## Stream
+
+The stream of thought as it runs (the product owner's ask: "monitor and understand the streaming of thoughts").
+
+- **The boxes**, laid out as the design's layout (`brain-v3.md`, rows 14 to 19): the senses, `pai-world` (the shared world),
+  `pai-thought` (which thinks, sleeps and feels: its own topics and, while it runs, `pai-mood`'s), and `pai-act` (the shared action),
+  the one action layer, which `pai-call` and the reflexes (`pai-attention`, `pai-expression`) ask too; then the
+  body, the light, the talker and the voice, skills, tasks, and memory with its timers. `pai-act`'s box lights for
+  `act/request`, and for `pai-choice`'s `policy/decisions` while that still runs. A box lights
+  for 1.5 s when one of its topics carries a message (the listener's own times, as every view's dots), and
+  `pai-thought` lights at each step it ends. An arrow lights with the box it goes to; the dashed one is each
+  act's outcome going back to the world.
+- **Its state:** awake or asleep (`thought/state`, the stream's own sleep, or `mood/state` while `pai-mood` runs) and the needs (`mood/state`, or `world/state`'s `self.needs` until that comes), the
+  feeling (not read today: the step's and `thought/mood`'s feeling stays on the lamp), and the last 30 minutes' steps: done, cut,
+  failed or refused, and their median time. A state not said for 10 s shows as not known, so a stopped lamp never
+  reads as awake; a feeling goes after 90 s, as `pai-mood` holds one, or when the lamp sleeps. Steps are kept for
+  30 minutes (at most 2,500), and the page draws the newest 80.
+- **Curious**, for The Curious Lamp: the lamp's own words, live, in three columns. **Noticed** is the step's
+  `seeing` answer, told again only when it changes. **Asked** is each of its own talks (a `talk` answering no line):
+  a question when it has a question mark or begins with "ask", "find out" or "wonder", otherwise shown as "said".
+  **Learned** is each `note` action. The panel also counts each column over the last 30 minutes. It keeps the newest
+  60 in memory only, never in `last.json`, and a forget (`memory/forgot`, of one person or everyone) clears it
+  whole: the loop passes only that a forget came, never whose.
+- **The timeline**, the newest step at the top: when it ended, its cause (an event or the clock), how long it took,
+  how it ended (done; cut by a new moment; failed, with the relay's status; refused, by a fixed code), its
+  actions' count, and each action: what `pai-choice` did with it (passed over or refused, by code) and its
+  `robot/outcome` (did, dropped, failed or cut, why, by whom, how long), joined by the action's id (the step's id,
+  "-", its place in the step). A step with no action is a rest.
+- **Where it comes from:** `pai-thought`'s and `pai-choice`'s journals, cut to codes on the lamp by
+  `journal_filter.py` (they write "never the words"; a refused step's reason, which can quote the model, becomes a
+  fixed code or "other"), and `robot/outcome`. `thought/step` itself stays on the lamp
+  (`pai_msgs::STAYS_ON_THE_LAMP`), so each action's kind and name show only from its outcome, and the nine
+  answers are not shown. Nothing is saved: like the Turns rows, the steps live in the server's memory
+  (`stream.py`).
 
 ## Turns
 
@@ -159,6 +196,48 @@ the table of programs in [the design](../../docs/brain-v3.md), with every link f
 The page shows the contract version and the commit (top of "Design vs lamp"). After the docs change, pull and
 start the server again.
 
+## The visual debugger (`--debug`)
+
+The owner's ask (the PM's 11:52 on #12464): every piece of data and the flow, live. Run `serve.py` with `--debug`
+and open `http://127.0.0.1:<port>/debug`; without the flag, `/debug` doesn't exist and nothing below changes.
+
+- **What it reads:** the lamp's listener sends every message of every topic whole (up to 16 KB, the batch's `w`),
+  **the topics that stay on the lamp too, in this mode only**. It still skips the sound streams and private
+  services' asks. The journal's step events come as always.
+- **What it reads that the plain views don't:** the topics that stay on the lamp, whole (`thought/step`, the
+  feeling fields, and the rest of `pai_msgs::STAYS_ON_THE_LAMP`), every topic's other fields, and `hearing/line`
+  whole. **Never, in any mode:** `mind/thread` (private to `pai-memory` and `pai-learn` by name), the sound streams,
+  `voice/` and `mic2/`, and private services' asks and answers.
+- **Where it is kept:** `debug.py` holds the last 10 minutes (at most 96 MB) in the server's memory. The page holds
+  the same in its own. Nothing is written down, and a restart starts empty. Loopback only, as every page.
+- **A forget reaches it:** on `memory/forgot` the server lets go of everything it kept before, and an open page
+  clears its copy on the same message. Until a forget or 10 minutes, it holds what the lamp said and heard.
+- **The page:**
+  - **The flow:** picture 09's layers (the lamp, senses, the shared world, reflexes, conversation, the stream,
+    the shared action, actions, outcomes). A layer lights for 1.5 s when one of its topics carries a message, and
+    each topic pill flashes. Click a pill for that topic's newest message, whole. Topics outside the picture are
+    listed under "Every other topic seen", with their counts.
+  - **The shared action:** `pai-act`'s turns over the last 10 minutes by rank (the SDK, turning to you, speaking,
+    the brain's moves, breathing): asked (`act/request`), given, waiting (`follows`, `waits`) and passed, with the
+    why codes. Each step card's action shows its turn and rank, and what the person did next (`learn/notes`).
+  - **The gate's hold** in the header while `gate/hold` holds a scope, and **what the eyes saw** (`eyes/saw`) in
+    each step card's "In".
+  - **The rest share:** over the last 10 minutes, how many steps there were, the share that ended in rest (no
+    action; green from 90%), and how many acted with nobody in view (`world/state`'s `people_in_view` 0), by kind.
+  - **Each step as a card:** what went in (its cause, the people in view, the events and heard lines since the step
+    before), what came out (its answers), and each action with `pai-act`'s turn (`act/turns`: given, cut, busy),
+    `pai-choice`'s fate while it runs, and what happened (`robot/outcome`), plus the step's time from the journal.
+  - **Body and voice**, plain facts over the last minute and the last 10, never a rule:
+    - moves by kind (`robot/outcome` from the body), each kind's count, how many it did and its median time;
+    - the longest run of the same body action asked again in a row (the step's `body` actions, with their settings);
+    - each joint's lowest, highest and range used (`body/joint_states`);
+    - the warmest servo (the newest `diagnostics` with `warmest_joint`);
+    - the lamp's own lines (the step's talks answering no line), the same words again marked with how often.
+  - **The shared world** (`world/state`'s people and the rest, the last minute's `world/events`) and **Curious**.
+  - **Camera and audio:** Bench M2's `/media` page (`?pane=camera`, `?pane=audio`), when the server has it.
+  - **Time:** Live, Pause, one step back or on (← →, space), and a scrub bar over the 10 minutes.
+- `/debug?once=1` draws what is kept once, with no stream (a screenshot); `/debug/kept.json` is the same as JSON.
+
 ## What leaves the lamp
 
 One SSH session; nothing is installed on the lamp, and nothing is written but the listener's sockets. It is a
@@ -175,8 +254,8 @@ no unit.
   - **the listener**: one subscriber socket named `dash` on each topic some program already listens to (so no
     program sends a message only for this view), made and removed the way the bus library does it. Every 1 s it
     sends each message's send time (the kernel's stamp), size and sender pid (the kernel's credentials).
-    Messages are taken with a 1-byte buffer, so no payload is copied, except the closed fields below. It never
-    listens to the topics that stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`), `mind/thread`, audio streams, a
+    Messages are taken with a 1-byte buffer, so no payload is copied, except the closed fields below. Without
+    `--debug` (the visual debugger, above) it never listens to the topics that stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`), `mind/thread`, audio streams, a
     private service's asks and replies, or `voice/` and `mic2/` (with it on them, the first answer audio was
     181 ms slower over 30 turns each way; those links are judged by their publisher entries). For a private
     service it listens to `<name>/done`, the bus's content-free receipt of each call (the caller's unit, a status,
@@ -185,33 +264,69 @@ no unit.
     the message is dropped there): `world/state` (numbers and states, never `felt`), `policy/decisions`,
     `name/heard` (score), `voice/state`, `voice/timing`, `voice/turn`, `hearing/line` (its id, final, called and
     why, start; never `who`), `mind/decision` (ids, cause, acts as actor, verb and setting codes, said, quiet),
-    `robot/outcome`, `world/events`, `learn/notes`, and every `<name>/done` receipt; and the kept values of the
+    `robot/outcome`, `world/events`, `learn/notes`, `mood/state` (`asleep` and the needs, never `felt`), `thought/state` (`asleep` and `since_us`; `thought/mood` isn't read, so its feeling stays on the lamp), and every
+    `<name>/done` receipt. **`thought/step` is the one topic of `STAYS_ON_THE_LAMP` the loop reads** (`CURIOUS`), for
+    the Curious panel, and only the lamp's own words leave: the `seeing` answer, each `note`'s text and each talk
+    answering no line, as one line of at most 480 bytes. Never `listening`, `people`, `habits` or `thought` (what it
+    heard, whom it saw and what it thinks of them), a talk answering a person's line, a task, or any other field; and the kept values of the
     voice's state, mute and privacy, the build, the room, the light, the speaker, the voice link, `gate/hold`,
     `gate/senses`, `body/posture`, `hearing/turn`, `memory/ahead`, `skills/impulses` and `mood/impulses` (ids, skill
     names, codes, numbers, times). Each id, code and name must match `pai_msgs`'s own alphabets (no space, so a
     sentence cannot pass for one).
 - **`journal_filter.py`**, given to `python3 -c` as its own source text, as the login user: follows pai-voice's,
-  pai-name's, pai-policy's and pai-mind's journal and keeps, for known lines only, a time, numbers, ids and a fixed
+  pai-name's, pai-policy's, pai-mind's, pai-thought's and pai-choice's journal and keeps, for known lines only, a time, numbers, ids and a fixed
   code (the name's score, words heard as a count, the first answer audio in ms, the answered or held-back reason,
   the policy's decisions, and pai-mind's lines, which it writes "never the words": a line's id, how it ended, its
-  times and its model's rounds, its acts' count, a decision's ids). A line no rule knows is dropped on the lamp.
+  times and its model's rounds, its acts' count, a decision's ids; pai-thought's steps: an id, a cause, a count, a
+  time, and how a step ended as a fixed code; pai-choice's per action: an id, a kind and a code). A line no rule knows is dropped on the lamp.
 
 **Cost** (a lamp with about 300 topics, the loop listening on about 130 of them, about 200 messages a second): the
 loop about 1.7% of one core, the journal follower 0.02%, about 18 MB.
 
 ## Privacy
 
-- Names, states, counts, rates, ids and times only. Never read: a person's words or names, audio, `mind/thread`,
+- Without `--debug`: names, states, counts, rates, ids and times only. Never read: a person's words or names, audio, `mind/thread`,
   the words of `voice/heard`, `voice/said` or `voice/line`, memory's contents, a private service's asks or answers,
   and the topics and fields `pai_msgs` keeps on the lamp. Journals only through `journal_filter.py`'s fixed rules.
+- **But for the camera pane:** it shows the lamp's own camera frames and the faces' boxes on them, as the product
+  owner asked for the debugger. They stay in the server's memory on this computer, served on `127.0.0.1` alone; a
+  screenshot of it is posted only with no person in it. The audio pane carries levels, scores and ids, never words
+  or sound (see [Camera and audio](#camera-and-audio)).
 - Nothing under `/etc`, and no key, token or credential file, is read.
 - The lamp's host, as ssh is given it, is never written to a page or a log.
 - The page makes no request except to the server it came from, and uses no CDN or external file.
+
+## Camera and audio
+
+Two panes for the visual debugger (the PM's 11:52 on #12464), at `/media` (`media.html`; `?pane=camera` or
+`?pane=audio` shows one alone, for the debugger to place in a frame of its own). **Only with `--debug`** (the
+debugger's switch) or `--media-replay`: without either, every `/media` path answers 404 and no session reaches the
+lamp, so the plain dashboard never shows the camera. **Local only:** they are served
+on `127.0.0.1` alone, kept in the server's memory (the newest frame and the last 15 s), never written to a file or
+a log, and never posted.
+
+- **Camera:** the eyes' newest frame, as the camera made it (`camera/image`'s file, `/run/pai-eyes-image/camera.jpg`),
+  at most 4 a second, with `humans/faces/tracked` drawn on it: each face's box and id, green when it looks at the
+  lamp, amber when it faces it, grey when turned away, and thick while it speaks. While the camera is shut (a mute,
+  privacy, or the eyes off) the eyes keep no file, so nothing is sent and the pane says the camera is shut.
+- **Audio:** `ears/level` (the room's loudness in dBFS, with its floor, and the lamp's own voice in purple) over
+  the last 15 s, with the scores of `name/heard`, `name/rising` and `stop/heard` as bars on the same time line, and
+  a table of the last events: each score, and each `hearing/line` with its id, final or not, how it was called and
+  its `who` slot. **Never the words and never sound**: `hearing/line` is read for those fields alone, and no audio
+  stream is touched.
+- **How:** `media_loop.py`, sent on standard input as Brain's loop is, in an SSH session of its own
+  (`sudo -n /usr/bin/python3 -u -`: root, since the frame file is the `lampos` user's alone and the bus the `pai`
+  group's). It runs only while a pane asks (`/media/state.json` four times a second) and ends 20 s after the last
+  ask; while another holds the lamp under `lamp-lock.sh` it doesn't connect. It writes nothing on the lamp but one
+  subscriber socket, `dash-media`, on each of the four event topics some program already listens to, given the
+  topic folder's group, and removed as it ends. `media.py` is the server's side.
+- **Without a lamp:** `serve.py --replay FILE --media-replay MEDIA.jsonl` plays `media_loop.py`'s lines again.
 
 ## Test
 
 ```sh
 python3 -B -I os/tools/brain-dash/dash-test.py
+python3 -B -I os/tools/brain-dash/media-test.py
 ```
 
 Without a lamp: `serve.py --replay FILE.jsonl --port 8779` plays recorded lamp lines again (one line each, as the

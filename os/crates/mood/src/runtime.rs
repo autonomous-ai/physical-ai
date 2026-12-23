@@ -8,7 +8,7 @@ use crate::{
 use jiff::Timestamp;
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_local_time::LocalTime;
-use pai_msgs::{ClockStamp, Diagnostic, Level, MoodState};
+use pai_msgs::{ClockStamp, Diagnostic, Level, MoodState, ThoughtStep};
 use serde::Serialize;
 use std::{
     fs::{self, File, OpenOptions},
@@ -346,6 +346,9 @@ struct BusTransport<C> {
     output: Publisher,
     impulses: Publisher,
     world: Subscriber,
+    /// The stream's steps, from `pai-thought` alone (the kernel names the
+    /// sender): only the feeling its mood answer names is taken.
+    steps: Subscriber,
     diagnostic: Publisher,
     diagnostic_at: Option<u64>,
     // Fields drop in declaration order. Keep the lock until bus/socket Drops
@@ -387,6 +390,12 @@ impl<C: Clock> BusTransport<C> {
         let mut impulses =
             bus.publisher_declared(IMPULSES_TOPIC, &Impulses::declaration(), "mood")?;
         let world = bus.subscribe_typed(WORLD_TOPIC, "mood", WORLD_TYPE)?;
+        let steps = bus.subscribe_from(
+            ThoughtStep::TOPIC,
+            "mood",
+            ThoughtStep::TYPE,
+            ThoughtStep::WRITERS,
+        )?;
         let mut diagnostic =
             bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "mood")?;
         if clock.stamps_its_clock() {
@@ -407,6 +416,7 @@ impl<C: Clock> BusTransport<C> {
             output,
             impulses,
             world,
+            steps,
             diagnostic,
             diagnostic_at: None,
         })
@@ -458,6 +468,7 @@ impl<C: Clock> Transport for BusTransport<C> {
             // Drain notices so this process does not accumulate diagnostics.
             let _ = input.notices();
         }
+        self.poll_steps(&mut events, counts);
         Ok(events)
     }
 
@@ -516,6 +527,33 @@ impl<C: Clock> Transport for BusTransport<C> {
 }
 
 impl<C: Clock> BusTransport<C> {
+    /// The feelings the stream's new steps name. A step is parsed, its mood
+    /// answer read for a name, and the rest dropped here.
+    fn poll_steps(&mut self, events: &mut Vec<Event>, counts: &Counters) {
+        for _ in 0..DRAIN_PER_TOPIC {
+            let message = match self.steps.recv(Duration::ZERO) {
+                Ok(Some(message)) => message,
+                Ok(None) => break,
+                Err(_) => {
+                    counts.read_errors.fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            };
+            counts.received.fetch_add(1, Ordering::Relaxed);
+            match message.parse::<ThoughtStep>() {
+                Ok(step) if step.check().is_ok() => {
+                    if events.len() < MAX_BATCH {
+                        events.extend(crate::step::feeling(&step));
+                    }
+                }
+                _ => {
+                    counts.rejected.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
+        let _ = self.steps.notices();
+    }
+
     fn diagnose(&mut self, state: &MoodState, counts: &Counters) {
         if self
             .diagnostic_at
@@ -919,5 +957,66 @@ mod tests {
             .parse()
             .unwrap();
         assert_eq!(impulses, out.impulses);
+    }
+
+    /// A step from `pai-thought` whose mood answer names a feeling comes in
+    /// as that name alone; the same step from any other unit is refused, and
+    /// one that names none gives nothing.
+    #[test]
+    fn only_the_streams_own_step_gives_a_feeling_and_only_its_name() {
+        use crate::engine::EventKind;
+        use pai_msgs::{FeltKind, StepAnswers, StepCause};
+        let root = tempfile::Builder::new()
+            .prefix("mot")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let clock = Arc::new(SystemClock::new("UTC", Some("step-test")).unwrap());
+        let mut transport = BusTransport::new(root.path(), clock.clone()).unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut thought = bus
+            .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), "thought")
+            .unwrap();
+        let mut taken = |unit: &'static str, mood: &str| -> Vec<EventKind> {
+            transport.steps = bus
+                .subscribe_from_naming(
+                    ThoughtStep::TOPIC,
+                    "mood",
+                    ThoughtStep::TYPE,
+                    ThoughtStep::WRITERS,
+                    Box::new(move |_| {
+                        Some(pai_bus::caller::Caller {
+                            pid: std::process::id(),
+                            uid: 0,
+                            unit: Some(unit.into()),
+                        })
+                    }),
+                )
+                .unwrap();
+            let step = ThoughtStep {
+                id: "run-1".into(),
+                at_us: clock.sample().unwrap().now_us,
+                cause: StepCause::Clock,
+                cause_id: None,
+                answers: StepAnswers {
+                    mood: mood.into(),
+                    ..StepAnswers::default()
+                },
+                actions: Vec::new(),
+            };
+            thought.publish_json(step.at_us, &step).unwrap();
+            transport
+                .poll(&Counters::default())
+                .unwrap()
+                .into_iter()
+                .map(|event| event.kind)
+                .collect()
+        };
+        assert_eq!(
+            taken("pai-thought.service", "glad"),
+            [EventKind::Named(FeltKind::Glad)]
+        );
+        assert_eq!(taken("pai-thought.service", "calm"), []);
+        assert_eq!(taken("pai-thought.service", "glad, they are back"), []);
+        assert_eq!(taken("pai-skills.service", "glad"), []);
     }
 }

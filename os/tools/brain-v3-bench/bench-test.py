@@ -186,6 +186,13 @@ class BrainV3Acts(unittest.TestCase):
         out = [(1003000 + k, "robot/outcome", o) for k, o in enumerate(outcomes)]
         return side.analyze(rec(*(heard + out)), [], played, self.spec)["lines"][0]
 
+    def test_with_nobody_in_view_the_call_s_glance_and_no_face_are_kept(self):
+        r = self.look({"ask": "body-1", "who": "body", "what": "move.called", "outcome": "did"},
+                      {"ask": "d-7-a1", "cause": "l-21", "who": "body", "what": "move.look_at_face", "outcome": "dropped", "why": "no_face"})
+        self.assertEqual((r["act_done"], r["look_no_face"], r["called_n"]), (False, True, 1))
+        r = self.look({"ask": "d-7-a1", "cause": "l-21", "who": "body", "what": "move.look_at_face", "outcome": "dropped", "why": "busy"})
+        self.assertEqual((r["look_no_face"], r["called_n"]), (False, 0))
+
     def test_a_look_is_named_as_the_contract_names_it(self):
         # Contract 0.10: the verb, then after a dot what it acted on. A body move is move.<move>.
         def done(what, outcome="did", who="body"):

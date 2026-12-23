@@ -412,6 +412,20 @@ def look_done(messages, line, heard, start_ms, end_ms):
     return False
 
 
+def nobody_to_look_at(messages, start_ms, end_ms):
+    """For a look asked with nobody in view: whether a look_at_face was dropped `no_face`, and how many of
+    the body's call glances (`move.called`) played from the line's start to the next line."""
+    no_face, called = False, 0
+    for ms, t, pl in messages:
+        if t != "robot/outcome" or pl.get("who") != "body" or not start_ms <= ms < end_ms:
+            continue
+        if pl.get("what") == "move.look_at_face" and pl.get("outcome") == "dropped" and pl.get("why") == "no_face":
+            no_face = True
+        elif pl.get("what") == "move.called" and pl.get("outcome") == "did":
+            called += 1
+    return no_face, called
+
+
 # pai-tasks' acts that start a task: `run` is the bus goal's (the mind's and, later, the voice's), `work` and
 # `confirm` its socket's (os/crates/tasks, TASK_ACTS). Its `cancel` and `stop` end one.
 TASK_STARTS = {"run", "work", "confirm"}
@@ -612,6 +626,9 @@ def analyze(recording_lines, journal_rows, played, spec):
             r["line"] = line_of(messages, p["end_ms"])
             r["act_done"] = by_voice or look_done(messages, r["line"], r["request"] is not None, p["end_ms"], nxt)
             r["act_by"] = "voice call" if by_voice else ("robot/outcome" if r["act_done"] else None)
+            # With nobody in view there is no face to look at: look_at_face drops no_face, and the living
+            # answer is the call's glance toward the voice, let go (Builder 4, #12464 c7972727136).
+            r["look_no_face"], r["called_n"] = nobody_to_look_at(messages, p["start_ms"], nxt)
         elif act == "task":
             # A: the voice's calls and its hand-over and news lines. B: the mind's asks and pai-tasks' robot/outcome.
             mine = [msg for ms, _, _, msg in voice if p["end_ms"] <= ms < nxt]

@@ -1782,7 +1782,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         }
         Some((file, boot)) => {
             eprintln!(
-                "pai-body: robot/outcome on the scene's clock {} ({boot}), and its aims and moods judged by it too; its door, pose and joints on the host's",
+                "pai-body: robot/outcome on the scene's clock {} ({boot}), and its aims, moods and room/presence judged by it too; its door, pose and joints on the host's",
                 file.display()
             );
             Some(pai_body::claims::SceneClock::new(file, boot)?)
@@ -1986,8 +1986,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // Whether anyone is at the lamp (`room/presence`, #7301).
     let mut presence_in = match pai_bus::Bus::from_environment() {
         Ok(bus) => {
+            // On a scene, `room/presence` is stamped on its clock and judged by it.
+            let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
             eprintln!("pai-body: whether anyone is at the lamp is read");
-            Some(pai_body::presence_in::PresenceIn::on(bus))
+            Some(pai_body::presence_in::PresenceIn::on(bus).on_scene(on_scene))
         }
         Err(error) => {
             eprintln!("pai-body: no bus: whether anyone is at the lamp is not read: {error}");
@@ -2288,8 +2290,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .as_ref()
                     .map_or(0.0, |gaze| f32::from(gaze.reach[0])),
             ),
-            up: limits.pitch_up,
-            down: limits.pitch_down,
+            // A paired computer's look keeps the reach its SDK knows (`Limits::for_apps`).
+            up: limits.for_apps().pitch_up,
+            down: limits.for_apps().pitch_down,
         };
     }
     // One line to the journal on each change of mood, and twice a second
@@ -2921,6 +2924,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .is_some_and(|presence| presence.present()),
                 someone: presence_in.as_mut().and_then(|presence| presence.someone()),
                 quiet: quiet_now(),
+                heard: name.as_mut().is_some_and(|name| name.heard_line()),
             };
             // Read all the same, so that nothing kept from before the pause
             // is acted on after it.

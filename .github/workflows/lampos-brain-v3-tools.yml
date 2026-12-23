@@ -42,6 +42,8 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-bench/room-sound-test.py
       - name: desk trial 6's speech to text tools (scoring, the clock, Deepgram's stream on a stand-in)
         run: python3 -B -I os/tools/brain-v3-bench/stt-test.py
+      - name: desk trial 6's speech to text server (the voice's socket, on a stand-in decoder)
+        run: python3 -B -I os/tools/brain-v3-bench/stt-server-test.py
       - name: the reply hops' tests
         run: python3 -B -I os/tools/brain-v3-bench/reply-hops-test.py
       - name: the design as data, and this branch's own docs

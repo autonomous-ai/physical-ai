@@ -432,6 +432,13 @@ pub struct BodyMoveRequest {
     /// the body's own names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn: Option<DrawnMove>,
+    /// How lively the move is, 1 to 5 (contract 0.64, piece Q): the
+    /// asker's choice for this move alone, sized and paced as the energy
+    /// level sizes and paces a built-in clip. Taken by the curious moves
+    /// (`peek`, `tilt`, `perk_up`, `bob`; absent, as drawn: 1) and v1's
+    /// recorded moves (contract 0.65; absent, as recorded: 5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<u8>,
 }
 
 /// A move sent whole on [`BodyMoveRequest`]: how far each joint is from the
@@ -477,9 +484,12 @@ impl BodyMoveRequest {
     /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
     /// the largest face in view, as a skill's `look_at = "face"`; with none in view, its outcome
     /// says so), and a small lean toward the person (`lean`, contract 0.39: how it looks is the
-    /// body's). A body's own recorded moves may add more, but none of these is refused for its
-    /// name.
-    pub const NAMED: [&str; 8] = [
+    /// body's), and a curious kid's moves (contract 0.64, piece Q): a quick `peek` toward
+    /// something new, a listener's `tilt`, a `perk_up` when someone comes and a playful `bob`,
+    /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
+    /// played as recorded without a `level`. A body's own recorded moves may add more, but none
+    /// of these is refused for its name.
+    pub const NAMED: [&str; 27] = [
         "nod",
         "headshake",
         "look_left",
@@ -488,6 +498,27 @@ impl BodyMoveRequest {
         "look_down",
         "look_at_face",
         "lean",
+        "peek",
+        "tilt",
+        "perk_up",
+        "bob",
+        // v1's recorded moves by v1's own names (contract 0.65, piece Q): the body's clip cut from
+        // each recording, at the asker's `level`, or as recorded (5) without one.
+        "acknowledge",
+        "confused",
+        "curious",
+        "excited",
+        "fear",
+        "greeting",
+        "happy_wiggle",
+        "laugh",
+        "listening",
+        "sad",
+        "scanning",
+        "shock",
+        "shy",
+        "sleepy",
+        "stretching",
     ];
 
     pub fn declaration() -> Declaration {
@@ -502,6 +533,9 @@ impl BodyMoveRequest {
             self.renews.as_deref(),
         )?;
         check_name("move", &self.r#move)?;
+        if self.level.is_some_and(|level| !(1..=5).contains(&level)) {
+            return invalid("a move's level is 1 to 5".into());
+        }
         self.drawn.as_ref().map_or(Ok(()), DrawnMove::check)
     }
 }
@@ -534,9 +568,17 @@ impl BodyMoveReply {
 /// impulses are to be worded, from its manifest. It is words, so a private
 /// service (`Server::bind_private`, `Client::new_private`): no observer sees
 /// it. The mind keeps it for the skill until the skill changes.
+///
+/// `all` (contract 0.36, the stream): the list of every skill on the lamp
+/// for the stream's opening, asked by `pai-thought` with `skill` empty. The
+/// stream picks when a skill runs (`skills/run`); this list says what each
+/// does and the steps a run may name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillsBriefRequest {
+    /// The skill asked of; empty when `all`.
     pub skill: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all: bool,
 }
 
 impl SkillsBriefRequest {
@@ -553,18 +595,61 @@ impl SkillsBriefRequest {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        check_skill(&self.skill)
+        match (self.all, self.skill.is_empty()) {
+            (true, true) => Ok(()),
+            (true, false) => invalid("the list (`all`) names no skill".into()),
+            (false, _) => check_skill(&self.skill),
+        }
     }
 }
 
 /// The skill's brief, or none: a skill with no brief gets one plain line
-/// from the mind.
+/// from the mind. For `all`, `brief` is null and `skills` holds the list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillsBriefReply {
     /// At most [`SkillsBriefReply::BRIEF_MOST`] bytes, one line; null when
     /// the skill has none.
     #[serde(default)]
     pub brief: Option<String>,
+    /// Every skill on the lamp, for `all` (contract 0.36); empty otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<SkillListed>,
+}
+
+/// One skill in the stream's list: its name, what it does, and the steps a
+/// `skills/run` may name in `args.on` (none for a skill of one).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillListed {
+    pub skill: String,
+    /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
+    pub does: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on: Vec<String>,
+}
+
+impl SkillListed {
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_skill(&self.skill)?;
+        if !one_line(&self.does, SkillsBriefReply::BRIEF_MOST) {
+            return invalid(format!(
+                "{}: what a skill does is 1 to {} bytes, one line",
+                self.skill,
+                SkillsBriefReply::BRIEF_MOST
+            ));
+        }
+        if self.on.iter().any(|on| !one_line(on, 64)) {
+            return invalid(format!(
+                "{}: a step's name is 1 to 64 bytes, one line",
+                self.skill
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// `text` is 1 to `most` bytes, not blank, with no control character.
+fn one_line(text: &str, most: usize) -> bool {
+    !text.trim().is_empty() && text.len() <= most && !text.chars().any(char::is_control)
 }
 
 impl SkillsBriefReply {
@@ -591,7 +676,8 @@ impl SkillsBriefReply {
                 ))
             }
             _ => Ok(()),
-        }
+        }?;
+        self.skills.iter().try_for_each(SkillListed::check)
     }
 }
 

@@ -219,7 +219,8 @@ fn repeated_noise_cannot_renew_a_startle_or_keep_the_lamp_awake() {
     send(&mut mood, 1 + SUDDEN_COOLDOWN_US, EventKind::SuddenSound);
     assert!(state(&mood).energy > 0.55);
     assert!(state(&mood).energy <= 0.70);
-    mood.advance(QUIET_FULL_US, DAY).unwrap();
+    // An hour of noise is still an hour of quiet: the night finds it asleep.
+    mood.advance(QUIET_FULL_US, NIGHT).unwrap();
     assert!(state(&mood).asleep);
 }
 
@@ -283,7 +284,7 @@ fn ignored_warmth_returns_to_neutral_and_never_becomes_resentment() {
     mood.advance(u64::MAX, DAY).unwrap();
     close(state(&mood).warmth, 0.60);
     close(state(&mood).energy, 0.30);
-    assert!(state(&mood).asleep);
+    assert!(!state(&mood).asleep, "by day it is only slow");
 }
 
 #[test]
@@ -328,7 +329,7 @@ fn a_missing_company_source_expires_and_does_not_prevent_sleep() {
     let mut mood = engine(DAY);
     mood.apply(1, leased(1, MAX_EVENT_LEASE_US, EventKind::Voice(true)))
         .unwrap();
-    mood.advance(1 + QUIET_FULL_US, DAY).unwrap();
+    mood.advance(1 + QUIET_FULL_US, NIGHT).unwrap();
     assert!(state(&mood).asleep);
 }
 
@@ -370,8 +371,7 @@ fn ordinary_company_and_semantics_do_not_wake_a_sleeping_lamp() {
         close(value.warmth, 0.60);
         assert_eq!(value.attention, None);
     }
-    mood.advance(8, DAY).unwrap();
-    mood.advance(24 * 60 * MINUTE_US, DAY).unwrap();
+    mood.advance(8 * 60 * MINUTE_US, NIGHT).unwrap();
     assert!(state(&mood).asleep);
 }
 
@@ -447,41 +447,162 @@ fn queued_pre_sleep_observations_cannot_wake_or_affect_a_new_awake_period() {
     assert!(!state(&mood).asleep);
 }
 
+/// Awake in the night, woken by its name at 1 us: it sleeps again after
+/// fifteen quiet minutes, at this moment exactly.
+const SLEEPS_AGAIN_US: u64 = 1 + QUIET_BEGIN_US;
+
+fn up_at_night() -> Engine {
+    let mut mood = engine(NIGHT);
+    send(&mut mood, 1, EventKind::Name);
+    assert!(!state(&mood).asleep);
+    mood
+}
+
 #[test]
 fn automatic_sleep_also_fences_a_delayed_wake_observation_atomically() {
-    let mut mood = engine(DAY);
+    let mut mood = up_at_night();
     let before = mood.clone();
+    let now = SLEEPS_AGAIN_US + SECOND_US;
     assert_eq!(
         mood.apply(
-            QUIET_FULL_US + SECOND_US,
-            leased(QUIET_FULL_US - 1, MAX_EVENT_LEASE_US, EventKind::Name)
+            now,
+            leased(SLEEPS_AGAIN_US - 1, MAX_EVENT_LEASE_US, EventKind::Name)
         ),
         Err(Reject::BeforeSleep)
     );
     assert_eq!(mood, before);
-    mood.advance(QUIET_FULL_US + SECOND_US, DAY).unwrap();
+    mood.advance(now, NIGHT).unwrap();
     assert!(state(&mood).asleep);
     mood.apply(
-        QUIET_FULL_US + SECOND_US,
-        leased(QUIET_FULL_US + 1, MAX_EVENT_LEASE_US, EventKind::Name),
+        now,
+        leased(SLEEPS_AGAIN_US + 1, MAX_EVENT_LEASE_US, EventKind::Name),
     )
     .unwrap();
     assert!(!state(&mood).asleep);
 }
 
+/// By day no quiet puts it to sleep, however long; nor does it with the
+/// local time unknown. In the night fifteen quiet minutes do, exactly.
 #[test]
-fn day_and_night_sleep_use_exact_inactivity_boundaries_without_tick_dwell() {
-    let mut day = engine(DAY);
-    day.advance(QUIET_FULL_US - 1, DAY).unwrap();
-    assert!(!state(&day).asleep);
-    day.advance(QUIET_FULL_US, DAY).unwrap();
-    assert!(state(&day).asleep);
-    let mut night = engine(NIGHT);
-    send(&mut night, 1, EventKind::Name);
-    night.advance(QUIET_BEGIN_US, NIGHT).unwrap();
+fn quiet_puts_it_to_sleep_only_in_the_night() {
+    for minute in [DAY, None] {
+        let mut mood = engine(minute);
+        for hours in 1..=14 {
+            mood.advance(hours * QUIET_FULL_US, minute).unwrap();
+            assert!(!state(&mood).asleep, "{minute:?}, {hours} h");
+        }
+        assert!(state(&mood).awake <= 0.15 + 0.000_002, "slow, not asleep");
+    }
+    let mut night = up_at_night();
+    night.advance(SLEEPS_AGAIN_US - 1, NIGHT).unwrap();
     assert!(!state(&night).asleep);
-    night.advance(QUIET_BEGIN_US + 1, NIGHT).unwrap();
+    night.advance(SLEEPS_AGAIN_US, NIGHT).unwrap();
     assert!(state(&night).asleep);
+}
+
+/// 22:00 and 07:00 to the minute. A room quiet since the evening is asleep
+/// at the hour; the morning wakes it, and it comes to over some minutes.
+#[test]
+fn the_clock_puts_it_to_sleep_and_the_morning_wakes_it() {
+    let mut mood = engine(Some(20 * 60));
+    let at = QUIET_FULL_US;
+    mood.advance(at, Some(21 * 60 + 59)).unwrap();
+    assert!(!state(&mood).asleep);
+    mood.advance(at + 1, Some(22 * 60)).unwrap();
+    assert!(state(&mood).asleep);
+    mood.advance(at + 2, Some(6 * 60 + 59)).unwrap();
+    assert!(state(&mood).asleep);
+    // An unknown time is no morning, and doesn't lose the one that comes.
+    mood.advance(at + 3, None).unwrap();
+    assert!(state(&mood).asleep);
+    mood.advance(at + 4, Some(7 * 60)).unwrap();
+    let woken = state(&mood);
+    assert!(!woken.asleep);
+    assert!(woken.awake < 0.01, "it doesn't start: {}", woken.awake);
+    assert_eq!(woken.attention, None);
+    mood.advance(at + 4 + 2 * MINUTE_US, DAY).unwrap();
+    close(state(&mood).awake, 0.35);
+    mood.advance(at + 4 + 14 * MINUTE_US, DAY).unwrap();
+    assert!(state(&mood).awake > 0.69);
+}
+
+/// Company at the sleep hour keeps it up; fifteen minutes after they go it
+/// sleeps.
+#[test]
+fn company_at_the_sleep_hour_keeps_it_up() {
+    let mut mood = engine(Some(21 * 60));
+    let mut at = 1;
+    for step in 0..240 {
+        at = 1 + step * 15 * SECOND_US;
+        mood.advance(at, if step < 120 { Some(21 * 60) } else { NIGHT })
+            .unwrap();
+        mood.apply(
+            at,
+            leased(
+                at,
+                MAX_EVENT_LEASE_US,
+                EventKind::Faces(Some(face(BOOT, "f1"))),
+            ),
+        )
+        .unwrap();
+        assert!(!state(&mood).asleep, "step {step}");
+    }
+    mood.advance(at + QUIET_BEGIN_US - 1, NIGHT).unwrap();
+    assert!(!state(&mood).asleep);
+    mood.advance(at + QUIET_BEGIN_US, NIGHT).unwrap();
+    assert!(state(&mood).asleep);
+}
+
+/// A sleep asked for by day is not the night's: no clock ends it.
+#[test]
+fn a_sleep_asked_for_by_day_is_not_ended_by_the_clock() {
+    let mut mood = engine(DAY);
+    send(&mut mood, 1, EventKind::Sleep);
+    for (now, minute) in [(2, DAY), (3, NIGHT), (4, DAY)] {
+        mood.advance(now, minute).unwrap();
+        assert!(state(&mood).asleep);
+    }
+    send(&mut mood, 5, EventKind::Name);
+    assert!(!state(&mood).asleep);
+}
+
+/// The stream's feeling: held a short while, moving no number; what was
+/// sensed comes before it; a sleeping lamp takes none and none wakes it.
+#[test]
+fn a_feeling_the_stream_named_is_held_a_short_while() {
+    use pai_mood::engine::FELT_HOLD_US;
+    use pai_msgs::FeltKind::{Glad, Lively, Low};
+    let mut mood = engine(DAY);
+    let mut plain = mood.clone();
+    // Low with nobody near: the lamp's own, so no spell beside anyone.
+    send(&mut mood, 1, EventKind::Named(Low));
+    assert_eq!(state(&mood).felt, felt(Low, 1 + FELT_HOLD_US));
+    plain.advance(1, DAY).unwrap();
+    same_values(&mood, &plain);
+    // The next step's name takes its place.
+    send(&mut mood, 2, EventKind::Named(Lively));
+    assert_eq!(state(&mood).felt, felt(Lively, 2 + FELT_HOLD_US));
+    // A kindly touch is felt first, and the stream can't talk over it.
+    send(&mut mood, 3, EventKind::Touch { kind: true });
+    assert_eq!(state(&mood).felt, felt(Glad, 3 + FELT_HOLD_US));
+    let later = 40 * SECOND_US;
+    send(&mut mood, later, EventKind::Named(Low));
+    assert_eq!(state(&mood).felt, felt(Glad, 3 + FELT_HOLD_US));
+    mood.advance(3 + FELT_HOLD_US, DAY).unwrap();
+    assert_eq!(state(&mood).felt, felt(Low, later + FELT_HOLD_US));
+    mood.advance(later + FELT_HOLD_US, DAY).unwrap();
+    assert_eq!(state(&mood).felt, None);
+
+    // It is no activity: named every 15 s all through, the lamp still
+    // sleeps at its moment, and asleep it takes none.
+    let mut night = up_at_night();
+    for step in 1..=80 {
+        let at = 1 + step * 15 * SECOND_US;
+        night.advance(at, NIGHT).unwrap();
+        let _ = night.apply(at, event(at, EventKind::Named(Glad)));
+        assert_eq!(state(&night).asleep, at >= SLEEPS_AGAIN_US, "step {step}");
+    }
+    assert_eq!(state(&night).felt, None);
 }
 
 #[test]
@@ -796,21 +917,52 @@ fn deadlines_near_the_monotonic_limit_saturate_without_extending_attention() {
 
 #[test]
 fn sleep_entry_is_independent_of_long_tick_and_accepts_only_later_events() {
-    let end = QUIET_FULL_US + SECOND_US;
-    let mut coarse = engine(DAY);
-    let mut fine = engine(DAY);
-    coarse.advance(end, DAY).unwrap();
+    let end = SLEEPS_AGAIN_US + SECOND_US;
+    let mut coarse = up_at_night();
+    let mut fine = up_at_night();
+    coarse.advance(end, NIGHT).unwrap();
     for now in (SECOND_US..=end).step_by(SECOND_US as usize) {
-        fine.advance(now, DAY).unwrap();
+        fine.advance(now, NIGHT).unwrap();
     }
+    fine.advance(end, NIGHT).unwrap();
     same_values(&coarse, &fine);
     for mood in [&mut coarse, &mut fine] {
         mood.apply(
             end,
-            leased(QUIET_FULL_US + 1, MAX_EVENT_LEASE_US, EventKind::Name),
+            leased(SLEEPS_AGAIN_US + 1, MAX_EVENT_LEASE_US, EventKind::Name),
         )
         .unwrap();
         assert!(!state(mood).asleep);
+    }
+}
+
+/// Twenty quiet minutes into the evening when the night begins: still too
+/// awake to sleep, it settles and sleeps between two ticks, at one moment
+/// however long the tick.
+#[test]
+fn settling_to_sleep_inside_a_long_step_matches_frequent_steps() {
+    let begins = 20 * MINUTE_US;
+    let mut fine = engine(Some(21 * 60 + 40));
+    fine.advance(begins, NIGHT).unwrap();
+    assert!(!state(&fine).asleep);
+    let mut coarse = fine.clone();
+    let mut slept = None;
+    for now in (begins..=begins + 10 * MINUTE_US).step_by(SECOND_US as usize) {
+        fine.advance(now, NIGHT).unwrap();
+        if state(&fine).asleep {
+            slept.get_or_insert(now);
+        }
+    }
+    let slept = slept.expect("asleep within ten minutes");
+    assert!(slept > begins);
+    coarse.advance(begins + 10 * MINUTE_US, NIGHT).unwrap();
+    same_values(&coarse, &fine);
+    for (observed, taken) in [(slept - SECOND_US, false), (slept + SECOND_US, true)] {
+        let mut mood = engine(Some(21 * 60 + 40));
+        mood.advance(begins, NIGHT).unwrap();
+        let name = leased(observed, MAX_EVENT_LEASE_US, EventKind::Name);
+        let result = mood.apply(slept + 2 * SECOND_US, name);
+        assert_eq!(result.is_ok(), taken, "{result:?}");
     }
 }
 
@@ -821,24 +973,28 @@ fn long_jump_ends_at_neutral_with_no_catch_up_pulses() {
     send(&mut mood, 2, EventKind::SuddenSound);
     mood.advance(u64::MAX, None).unwrap();
     let value = state(&mood);
-    assert!(value.asleep);
-    close(value.awake, 0.0);
+    assert!(!value.asleep);
+    close(value.awake, 0.15);
     close(value.energy, 0.30);
     close(value.warmth, 0.60);
     assert_eq!(value.attention, None);
     assert_eq!(value.check(), Ok(()));
 }
 
+/// A corrected clock is the clock: a lamp that began on a wrong night wakes
+/// once the day is known. It is no activity, so a corrected night still finds
+/// the quiet the room has had.
 #[test]
-fn wall_clock_samples_do_not_reset_activity_or_wake_sleep() {
+fn a_corrected_wall_clock_decides_sleep_without_counting_as_activity() {
     let mut mood = engine(NIGHT);
-    for minute in [DAY, Some(19 * 60), NIGHT, None] {
-        mood.advance(mood.now_us() + 1, minute).unwrap();
-        assert!(state(&mood).asleep);
+    mood.advance(1, DAY).unwrap();
+    assert!(!state(&mood).asleep);
+    let mut quiet = engine(DAY);
+    for (now, minute) in [(MINUTE_US, Some(19 * 60)), (2 * MINUTE_US, None)] {
+        quiet.advance(now, minute).unwrap();
     }
-    send(&mut mood, 5, EventKind::Name);
-    mood.advance(5 + QUIET_FULL_US, None).unwrap();
-    assert!(state(&mood).asleep);
+    quiet.advance(QUIET_FULL_US, NIGHT).unwrap();
+    assert!(state(&quiet).asleep);
 }
 
 #[test]

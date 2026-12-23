@@ -126,7 +126,7 @@ is released or the reader has failed.
 | Two people talk near it | Stays out | Now. A glance at whoever laughs was dropped (the lead on #1711, 21 Oct: the owner never asked for it); `skills/laugh-glance` stays parked and off |
 | A bang, something dropped | One startled glance, then lets it go; the next ones get nothing | Now when awake; resting #710 |
 | Music | Once, a slight sway when music has played a while, only if it is not working with you | A core skill, `skills/music-sway` on `ears/classes` (#1669), its bar kept from lamp-52e6 (#2475). On in the product since #5770, with the product's ears scoring room sounds with our own YAMNet conversion, released with the update (#6232, sound-events.md) |
-| A long silence | Breathing eye, tiny shifts of weight; dozes after a while | Rest clip now; sleep to build |
+| A long silence | Breathing eye, tiny shifts of weight; slower by day, and asleep only at night (22:00 to 07:00, [mood.md](mood.md#sleep-and-wake)) | Rest clip now; sleep to build |
 | You smile, sound glad or lively, or seem low | Glad: a small lift of the head and a warm breath at your light's level; lively: the same lift, quicker; low: a small, slow lowering and its light a shade warmer and dimmer, keeping you quiet company. Once, small, never while talking, over your work, asleep or at night | Built: `pai-expression` shows it in the head and the light together as it begins ([alive.md](alive.md#the-feeling-in-the-head-and-the-ring)). The bigger move after a talk is `skills/feelings` (#3691), installed off. Both on Mood's `felt`; neither has had its lamp check |
 
 ### Sight
@@ -214,7 +214,7 @@ What this changes in the design above:
 - **The eye:** its listening, thinking, speaking and muted patterns are
   fixed and never borrowed by mood; mood shows only as pace and warmth.
 - **Sleep:** once asleep (the base held, or night), noise does not wake
-  it; only its name, a touch, or a reminder you set.
+  it; only its name, a touch, a reminder you set, or the morning.
 - **Working light:** while a person is working under it (a face close and
   still, or the light asked for), the body moves plainly and little.
 - **Touch:** four meanings only (a tap, a stroke, a hold, and a pet: a

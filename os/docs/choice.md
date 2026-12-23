@@ -44,8 +44,8 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
 
 | Kind | Asked of | How |
 |---|---|---|
-| `body` | `pai-body`, `body/move` | by name. The stream's words map to the body's names: `look` is `look_at_face`, `glance` goes `look_left`, then `look_right` the next time, and `turn away` is `look_down`. Any other word goes as it is, and the body refuses one it doesn't play |
-| `light` | `pai-light`, `light/request` | `warm` (level 3), `dim` and `lift` (one level down or up from the light last asked, 1 to 5), `settle` (the claim asked again, already lapsed, which gives the ring back), `off`, or one of the ring's ten colours. Anything else is passed over |
+| `body` | `pai-body`, `body/move` | by name. The stream's words map to the body's names: `look` is `look_at_face`, `glance` goes `look_left`, then `look_right` the next time, and `turn away` is `look_down`; `nod` and `lean` go as they are. The stream's word is taken as the action begins ("glance at the door" is `glance`), and one of the body's own names (`BodyMoveRequest::NAMED`) goes, with spaces or not ("look down" is `look_down`). `look` turns to the face in view, so it's taken bare or as "look at …" only: another aim after it ("look away", "look out of the window") is passed over, since the head would go the opposite way. Anything else is passed over as `unknown_move`, never asked of the body: it reads the stream's five words at the head of `what`, never the meaning of the rest |
+| `light` | `pai-light`, `light/request` | `warm` (level 3), `dim` and `lift` (one level down or up from the light last asked, 1 to 5), `settle` (the claim asked again, already lapsed and with no id, which gives the ring back and ends the light it gave back; no outcome of its own), `off`, or one of the ring's ten colours. Anything else is passed over |
 | `skill` | `pai-skills`, `skills/run` | `{skill, impulse: null, args}` |
 | `talk` | `pai-mind`, `mind/moment` | `{impulses: [], opening, deadline_ms: 3000, talk: {id, what, answers}}`. The talker words every line, so the lamp has one voice. One that answers a person's line goes only when `pai-call`'s `call/verdict` said that line was for the lamp |
 | `task` | not yet | passed over until a task's prepare and confirm with `pai-tasks` are agreed |
@@ -56,6 +56,23 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   passes the next one over: the stream steps again soon and asks again if it
   still wants it. A light is free once it's sent, since the ring keeps the
   newest. A talk the mind didn't say frees the voice at once.
+- **A step's own moves follow one another** ("lean, then look"). A later
+  move of the step that is moving waits in the step's order (`follows` in the
+  journal). It goes once the move before it ended, after a beat that differs
+  from one time to the next (180, 260, 220 and 320 ms in turn,
+  `steps::PAUSES_US`), as a person's second move comes just after the first
+  and never on a metronome. The gate and the world view's holds are weighed
+  again as each goes; held, what still waits is passed over. Only a move
+  that ended `did` lets the next go: one `cut` (a person's stop), `dropped`
+  (its holder refused it) or `failed` passes over what waits after it, so
+  the lamp never carries on with its plan after being told to stop
+  (`the move went cut, the 2 after it passed over` in the journal). A person's kept
+  rules hold no move (they hold only what speaks on its own).
+  A newer step with moves of its own replaces what still waits; a move from
+  another step while the head moves is still passed over (`busy`).
+  A lean is said `did` once it is in (0.7 s, `pai-body`), so the look after it
+  goes a beat later, over the lean's way back, and not after its whole 2.9 s
+  (`body.md`, "A lean and the look after it overlap").
 - **Every hold kept, as the impulse path keeps them** (`decide`). Each act is
   the lamp's own (`ActFor::Own`):
   - a `gate/hold` of its output holds it, and a skill is held as a move
@@ -72,7 +89,7 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
 - A step the stream says again asks nothing twice, and at most six actions a
   step are taken. Each one passed over is a journal line with its short code
   (`busy`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
-  `not_ours`, `empty`, `too_long`, `too_many`). No words are logged.
+  `not_ours`, `unknown_move`, `empty`, `too_long`, `too_many`). No words are logged.
 - Its claims are `skill`, the lamp's own, from `pai-choice`, on the host's
   clock.
 

@@ -683,11 +683,26 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         "quiet_hours_over",
         "health",
         "laughed",
+        "called",
     ] {
         let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
         assert_eq!(
             event.kind.is_the_lamps_own(),
             kind == "outcome" || kind == "task_began"
+        );
+        assert_eq!(
+            event.kind.starts_a_step(),
+            [
+                "arrived",
+                "left",
+                "face_came",
+                "facing",
+                "touch",
+                "called",
+                "laughed"
+            ]
+            .contains(&kind),
+            "{kind}"
         );
     }
     assert!(WorldEvent { at_us: 0, ..event }.check().is_err());
@@ -1381,6 +1396,24 @@ fn a_move_may_be_sent_whole() {
         serde_json::from_value(json!({"id": "move-4", "claim": claim(), "move": "nod"})).unwrap();
     assert_eq!(named.drawn, None);
     assert!(!serde_json::to_string(&named).unwrap().contains("drawn"));
+    // A curious move at the asker's level (piece Q): 1 to 5, or none.
+    assert_eq!(named.level, None);
+    assert!(!serde_json::to_string(&named).unwrap().contains("level"));
+    let peek: BodyMoveRequest = serde_json::from_value(
+        json!({"id": "move-5", "claim": claim(), "move": "peek", "level": 4}),
+    )
+    .unwrap();
+    assert_eq!((peek.level, peek.check()), (Some(4), Ok(())));
+    for level in [0, 6] {
+        let ask = BodyMoveRequest {
+            level: Some(level),
+            ..peek.clone()
+        };
+        assert!(ask.check().is_err(), "level {level}");
+    }
+    for name in ["peek", "tilt", "perk_up", "bob", "lean"] {
+        assert!(BodyMoveRequest::NAMED.contains(&name), "{name}");
+    }
 }
 
 /// Contract 0.5: memory says whether it holds a recall for the open line,
@@ -1448,7 +1481,8 @@ fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
     assert_eq!(ask.check(), Ok(()));
     assert!(
         SkillsBriefRequest {
-            skill: "Reminders!".into()
+            skill: "Reminders!".into(),
+            all: false,
         }
         .check()
         .is_err()
@@ -1467,9 +1501,39 @@ fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
     );
     for bad in [" ".to_owned(), "x".repeat(301), "two\nlines".to_owned()] {
         assert!(
-            SkillsBriefReply { brief: Some(bad) }.check().is_err(),
+            SkillsBriefReply {
+                brief: Some(bad),
+                skills: Vec::new()
+            }
+            .check()
+            .is_err(),
             "a bad brief"
         );
+    }
+    // Contract 0.33: the stream's list for its opening, every skill with what it does and
+    // its steps by name; a list names no skill, and each line is the brief's size.
+    let all: SkillsBriefRequest = contract(json!({"skill": "", "all": true}), &["skill"]);
+    assert_eq!(all.check(), Ok(()));
+    let named: SkillsBriefRequest =
+        serde_json::from_value(json!({"skill": "dance", "all": true})).unwrap();
+    assert!(named.check().is_err());
+    let list: SkillsBriefReply = contract(
+        json!({"brief": null, "skills": [
+            {"skill": "posture", "does": "Says which part to ease.", "on": ["neck", "trunk"]},
+            {"skill": "dance", "does": "Dances to the music."}
+        ]}),
+        &[],
+    );
+    assert_eq!(list.check(), Ok(()));
+    for bad in [
+        json!({"skill": "Posture", "does": "x"}),
+        json!({"skill": "posture", "does": " "}),
+        json!({"skill": "posture", "does": "x".repeat(301)}),
+        json!({"skill": "posture", "does": "x", "on": [""]}),
+    ] {
+        let reply: SkillsBriefReply =
+            serde_json::from_value(json!({"brief": null, "skills": [bad]})).unwrap();
+        assert!(reply.check().is_err(), "{reply:?}");
     }
     assert_eq!(SkillsBriefRequest::SERVICE, "skills/brief");
     assert_eq!(
@@ -1929,6 +1993,24 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
         value["actions"] = json!([{"kind": kind, "what": "x"}]);
         let read: ThoughtStep = serde_json::from_value(value).unwrap();
         assert_eq!(read.check(), Ok(()), "{kind}");
+    }
+    // A timer (0.51): a label and whole seconds from now, 1 to a year.
+    let timer = |args: Value| {
+        let mut value = step();
+        value["actions"] = json!([{"kind": "timer", "what": "tea", "args": args}]);
+        serde_json::from_value::<ThoughtStep>(value)
+            .unwrap()
+            .check()
+    };
+    assert_eq!(timer(json!({"seconds": 600})), Ok(()));
+    for bad in [
+        json!({}),
+        json!({"seconds": 0}),
+        json!({"seconds": 1.5}),
+        json!({"seconds": "600"}),
+        json!({"seconds": ThoughtStep::TIMER_SECONDS_MOST + 1}),
+    ] {
+        assert!(timer(bad.clone()).is_err(), "{bad}");
     }
     // The stream never words a line: there is no `voice` kind.
     for kind in ["dance", "voice"] {

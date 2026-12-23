@@ -190,6 +190,11 @@ impl Refresh {
         now.saturating_duration_since(self.asked_at) >= every
     }
 
+    /// Whether memory has answered since the start or the last forget.
+    pub fn answered(&self) -> bool {
+        self.answered
+    }
+
     /// Memory's newer answer `day`, at `now`: the day's parts to put in the opening when they
     /// changed. No answer changes nothing: a memory that is down for a moment never takes the
     /// pages out of the opening.
@@ -350,6 +355,7 @@ mod tests {
         let later = start + RETRY_EVERY;
         assert_eq!(refresh.took(&none, later), None);
         assert!(refresh.due(later + RETRY_EVERY));
+        assert!(!refresh.answered());
         // Memory answers with pages: the opening takes them, then asks only each hour.
         let pages = Day {
             person: "Tea, not coffee.".into(),
@@ -358,6 +364,7 @@ mod tests {
         };
         let at = later + RETRY_EVERY;
         assert_eq!(refresh.took(&pages, at), Some(pages.told()));
+        assert!(refresh.answered());
         assert!(!refresh.due(at + RETRY_EVERY));
         assert!(refresh.due(at + REFRESH_EVERY));
         // The same answer changes nothing; memory down for a moment never takes the pages out.

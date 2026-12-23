@@ -3,8 +3,10 @@
 //! One handler, [`Mind::hear`], serves two doors: the voice's existing hand-over, a loopback
 //! chat-completions endpoint ([`http`], `docs/second-voice.md` "Local agent as the mind"), and the
 //! bus asks `mind/hear` and `mind/words` ([`bus_door`]). For each line it reads the kept
-//! `world/state`, asks `memory/recall`, calls the fast model once ([`model`]), sends the answer out clause by clause
-//! and publishes `mind/decision`. Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
+//! `world/state`, asks `memory/recall`, reads what the stream is aware of (`thought/step`, the Dec 22
+//! build), calls the fast model ([`model`]), sends the answer out clause by clause and publishes
+//! `mind/decision`, which the stream reads back as a moment. A second call words what the acts came
+//! to, only when the first call's words didn't already say it ([`acts::all_did`]). Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
 //! prepared on the model's call, started only on the same person's later yes (R12).
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
@@ -52,6 +54,11 @@ pub const MODEL_NAME: &str = "lamp-mind";
 pub const RECALL_WITHIN: Duration = Duration::from_millis(400);
 /// The most of the world view, in bytes of JSON, the model is told.
 pub const MOST_WORLD_BYTES: usize = 3_000;
+/// The stream's steps (`pai-thought`, the Dec 22 build): the newest one's awareness is what the
+/// talker knows of the moment beyond the world view.
+pub const THOUGHT_TOPIC: &str = pai_msgs::ThoughtStep::TOPIC;
+/// The most of the stream's awareness, in characters, the model is told.
+pub const MOST_AWARE_CHARS: usize = 600;
 
 /// A line as the handler takes it, from either door: from `mind/hear`'s ask
 /// (`pai_msgs::MindHearRequest`), or the chat door's one user message.
@@ -195,6 +202,11 @@ pub trait Senses: Send + Sync + 'static {
     fn time(&self) -> Option<String> {
         None
     }
+    /// What the stream is aware of now: the newest `thought/step`'s awareness answer, while that
+    /// step is current. None by default, before the stream has stepped, or where it can't be read.
+    fn aware(&self) -> Option<String> {
+        None
+    }
     /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
     /// (a line not renewed for 500 ms is over): none by default, or where it can't be read.
     fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
@@ -291,14 +303,37 @@ pub struct Mind {
     spoken: repair::Spoken,
     /// The impulses a moment said, newest last ([`moment::SAID_KEPT`]): one impulse is said once.
     said_impulses: std::sync::Mutex<std::collections::VecDeque<String>>,
+    /// The lines heard lately, by id with their words, newest last ([`LINES_KEPT`]): a stream's
+    /// `talk` that answers one names it by id only, and its words are read here.
+    lines: std::sync::Mutex<std::collections::VecDeque<(String, String)>>,
 }
 
-/// How the lamp is asked to speak. Short and plain: the voice says every word of it.
-pub const PERSONA: &str = "You are the lamp: a small robot desk lamp on someone's desk, with a \
-head that moves, a ring of light and a voice. You answer what was just said to you, out loud. \
-Speak in one to three short sentences of plain spoken words: no lists, markup, emoji or stage \
-directions. If you do not know, say so briefly. Never make up a live figure such as a price, a \
-score or the weather. Use the moment below to answer about yourself and the room truthfully.";
+/// How many lines heard are kept for a `talk` that answers one: far more than a step names.
+pub const LINES_KEPT: usize = 16;
+
+/// Who the lamp is: the robot's own file, the one the stream's opening begins with
+/// (`pai-thought`), so what it thinks and what it says come from one character. It is built in, as
+/// the stream's is: with no such file the build fails, and a lamp never runs without it.
+pub const CHARACTER: &str = include_str!("../../../deploy/robots/lamp/thought/character.md");
+
+/// Who the lamp is ([`CHARACTER`]), then how it is asked to speak. Short and plain: the voice
+/// says every word of it.
+pub const PERSONA: &str = concat!(
+    include_str!("../../../deploy/robots/lamp/thought/character.md"),
+    "\n",
+    "You answer what was just said to you, out loud, in plain spoken words, the way you would say \
+them across a desk. You talk like a curious kid: short, warm, everyday words, one thought at a \
+time. What you ask about is what is in front of you or what you remember, and once you have \
+asked, you listen. When something live is asked, like the weather or a price, and the moment \
+below doesn't have it, you say you would have to look it up. You use the moment below to answer \
+about yourself and the room truthfully.\n",
+    "How you sound, in a few moments:\n\
+- They put a mug down by you. You: \"Is that coffee?\"\n\
+- They come back in from outside. You: \"Was it cold out there?\"\n\
+- They told you this morning about the dentist, and now they're back. You: \"How was the dentist?\"\n\
+- They answer the question you asked. You: \"Oh, nice.\"\n\
+- They ask what time it is. You: \"Ten past twelve.\""
+);
 
 /// The system message for one line: the persona, the moment, the lamp's local time and date, and
 /// what memory recalled.
@@ -332,6 +367,29 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
             text.push_str("\n- ");
             text.push_str(line);
         }
+    }
+    text
+}
+
+/// A step's awareness answer, if it says anything.
+pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
+    let aware = step.answers.awareness.trim();
+    (!aware.is_empty()).then(|| aware.to_owned())
+}
+
+/// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
+/// the lamp's own stream of thought holds it, so the talker answers from what the lamp has noticed.
+pub fn aware_note(aware: &str) -> String {
+    let mut text = String::from(
+        "\n\nWhat you are aware of now, from your own stream of thought (yours, not the person's):\n",
+    );
+    let aware = aware.trim();
+    match aware.char_indices().nth(MOST_AWARE_CHARS) {
+        Some((end, _)) => {
+            text.push_str(&aware[..end]);
+            text.push_str(" (cut)");
+        }
+        None => text.push_str(aware),
     }
     text
 }
@@ -390,6 +448,7 @@ impl Mind {
             said_no: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
             said_impulses: std::sync::Mutex::default(),
+            lines: std::sync::Mutex::default(),
         })
     }
 
@@ -425,6 +484,12 @@ impl Mind {
     /// line, from either door, stops this one at its next piece; a closed `out` stops it too.
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+        if let Ok(mut lines) = self.lines.lock() {
+            lines.push_back((line.line.clone(), line.words.clone()));
+            while lines.len() > LINES_KEPT {
+                lines.pop_front();
+            }
+        }
         if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
         }
@@ -441,6 +506,7 @@ impl Mind {
             told_acts: None,
             first: None,
             rounds: Vec::new(),
+            reads: None,
             started: asked,
             fresh: None,
             read_back: false,
@@ -464,6 +530,9 @@ impl Mind {
             answer.acts.len(),
             told_rounds(&answer.rounds)
         );
+        if let Some(reads) = &answer.reads {
+            eprintln!("pai-mind: reads for {}: {}", line.line, told_reads(reads));
+        }
         // Work offered in this answer waits for a yes only if the answer ended whole and said
         // something after the prepare returned, as the voice's `may_confirm` takes a heard line:
         // a read-back cut, superseded or never said asked nothing (words before the call are no
@@ -499,12 +568,16 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
-        let (world, time, recalled, offered) = tokio::join!(
-            self.world(),
-            self.time(),
-            self.recall(&line.line, &line.words),
-            self.settings()
+        let (world, time, recalled, offered, aware) = tokio::join!(
+            timed(self.world()),
+            timed(self.time()),
+            timed(self.recall(&line.line, &line.words)),
+            timed(self.settings()),
+            timed(self.aware())
         );
+        answer.reads = Some([world.1, time.1, recalled.1, offered.1, aware.1]);
+        let (world, time, recalled, offered, aware) =
+            (world.0, time.0, recalled.0, offered.0, aware.0);
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let settings = rules::settings(&offered);
         let reminders = settings
@@ -512,6 +585,9 @@ impl Mind {
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        if let Some(aware) = aware {
+            system.push_str(&aware_note(&aware));
+        }
         // The person cut in on the last words: this line is answered knowing it, once.
         if let Some(cut) = self.actors.cut(&self.spoken.recent()) {
             self.spoken.told(&cut);
@@ -537,7 +613,8 @@ impl Mind {
             tools.extend(tasks::tools(waiting));
         }
         let mut ask = Ask::line(&system, &line.words, tools);
-        // The first round may ask acts; the second only words what they came to.
+        // The first round may ask acts; the second only words what they came to, and is not called
+        // when the first's words already said it ([`acts::all_did`]).
         for round in 0..2 {
             let calls = match self.round(turn, ask.clone(), answer).await {
                 Ok(calls) => calls,
@@ -563,6 +640,11 @@ impl Mind {
             }
             if answer.out.is_closed() {
                 return quiet::CUT;
+            }
+            // Its words went before its acts, and every act did what was asked: those words were
+            // the answer, and the second call, which would only say it again, goes.
+            if answer.heard && acts::all_did(&results) {
+                break;
             }
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
@@ -1044,6 +1126,22 @@ impl Mind {
             .ok()
             .flatten()
     }
+    /// The words of a line heard lately, by its id: none once it is older than [`LINES_KEPT`].
+    pub(crate) fn line_words(&self, line: &str) -> Option<String> {
+        let lines = self.lines.lock().ok()?;
+        lines
+            .iter()
+            .rev()
+            .find(|(id, _)| id == line)
+            .map(|(_, words)| words.clone())
+    }
+    async fn aware(&self) -> Option<String> {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.aware())
+            .await
+            .ok()
+            .flatten()
+    }
 
     /// A `web_search` the model called: what the search found, as the model is told it, or why
     /// nothing, inside [`search::WITHIN`]. A read, not an act: nothing joins the decision's acts.
@@ -1099,6 +1197,8 @@ struct Answer {
     told_acts: Option<usize>,
     /// Each ask of the model, in order.
     rounds: Vec<Round>,
+    /// How long each read before the first ask of the model took, as [`READS`] names them.
+    reads: Option<[std::time::Duration; READS.len()]>,
     /// How long after the line came its first words went.
     first: Option<std::time::Duration>,
     started: std::time::Instant,
@@ -1136,6 +1236,26 @@ struct Round {
     /// Its end. Its acts are asked only now, so words said before them never make the model's
     /// time read as the acts'.
     done: Option<Duration>,
+}
+
+/// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.
+const READS: [&str; 5] = ["world", "time", "memory", "settings", "stream"];
+
+/// What `read` gave, and how long it took.
+async fn timed<T>(read: impl Future<Output = T>) -> (T, std::time::Duration) {
+    let began = std::time::Instant::now();
+    let got = read.await;
+    (got, began.elapsed())
+}
+
+/// The reads' times for the journal: "world 2 ms, time 0 ms, memory 190 ms, ...".
+fn told_reads(reads: &[std::time::Duration; READS.len()]) -> String {
+    READS
+        .iter()
+        .zip(reads)
+        .map(|(name, took)| format!("{name} {} ms", took.as_millis()))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Each ask of the model for the journal, so a slow answer says where its time went: before the

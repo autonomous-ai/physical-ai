@@ -53,7 +53,7 @@ no history of anyone.
 |---|---|
 | Awake day target | 0.70 from 07:00 to 19:00 local time; 0.40 from 19:00 to 22:00; 0.15 otherwise. |
 | Company | Fresh company evidence adds 0.15 to the awake target, without accumulating per frame, word or heartbeat. |
-| Long quiet | No inactivity penalty for 15 minutes, then a rise to a maximum penalty of 0.55 at 60 minutes. Clamp the resulting target. |
+| Long quiet | No inactivity penalty for 15 minutes, then a rise to a maximum penalty of 0.55 at 60 minutes. Clamp the resulting target. By day this slows the lamp and never puts it to sleep. |
 | Awake settling | Approach the target with a two-minute half-life. Name and attending touch raise awake to at least 0.85. |
 | Calm energy | Baseline 0.30. An accepted bang adds 0.25 to a transient component with a 15-second half-life and 120-second cooldown. Total energy is capped at 0.70, including the air offset. |
 | Warmth | Baseline 0.60. Kindly touch adds 0.05 to an excess capped at 0.25; the excess has a 20-minute half-life and a 10-second cooldown. |
@@ -62,6 +62,7 @@ no history of anyone.
 | Someone low (#1671) | Three `negative` reads in a row (about 6 s; with the eyes' expression model, `PAI_EYES_NPU`'s `,expression`, a sad or stressed face reads `negative`, where Blendshape V2 alone almost never did) let go energy's transient and lower energy 0.10 for two minutes while a face is near: a slower breath and fewer idle moves, keeping them company quietly. A smile, or nobody near (said, or the face's lease lapsing), ends it, and it doesn't come back with the face. It doesn't renew while they stay low: after two minutes the lamp is its usual self beside them. A change of near face doesn't end it or a run of reads, since one person's passing id changes often; a second person who sits down beside someone low finds the lamp quiet for the rest of those two minutes. |
 | Air | Fresh CO2 at or above 1,200 ppm must remain uninterrupted for ten minutes before an energy offset can grow toward -0.08, with a five-minute half-life. Freshness loss or clear air ends the sustained qualification. |
 | What it felt (#3691) | Mood names the feeling behind the numbers in `mood/state`'s optional `felt`. A smile or kindly touch is `glad` for 90 seconds (`FELT_HOLD_US`). Three negative face readings start a two-minute `low` spell that ends early when nobody is near. A smile ends the spell, even during its cooldown. A kindly touch still lifts warmth during the spell and leaves `low` in place. A bang and the air affect energy alone. Sleep ends any feeling. |
+| What the stream says it feels (the Dec 22 build, piece 21) | A step of `pai-thought` answers how the lamp feels (`thought/step`'s `mood`). The answer is a closed one: `glad`, `lively`, `low` or `calm`, the whole answer (contract 0.41). Mood holds each of the first three as `felt` for 90 seconds from when the step began. `calm`, an empty answer and anything outside the set change nothing: no word is looked for in a sentence (`crates/mood/src/step.rs`). What was sensed (a smile, a touch, someone low) shows first, and the stream's feeling only while nothing sensed holds. It moves no number, is no activity, wakes nothing, and none is taken asleep. |
 
 These values are authored starting values, not thresholds fitted to this
 lamp, a health standard or a claim about human feelings. Quiet returns warmth
@@ -74,16 +75,26 @@ A bang or air reading does not reset this inactivity clock.
 ## Sleep and wake
 
 Sleep is an explicit latch, not merely an awake value near zero. While it is
-latched, published awake is zero and attention is empty. Automatic sleep needs
-no fresh company or active Voice lease, awake at or below 0.25, and at least
-60 minutes of quiet by day or 15 minutes at night. There is no additional
-120-second dwell. A fresh explicit sleep request in the core can latch sleep
+latched, published awake is zero and attention is empty. Sleep is by the clock
+(the Dec 22 build): the night is 22:00 to 07:00 local time. In the night the
+lamp falls asleep once there is no fresh company or active Voice lease, awake
+is at or below 0.25 and it has been quiet for 15 minutes, so never in the
+middle of a talk. A room already quiet at 22:00 finds it asleep within a few
+minutes. By day, or with the local time unknown, no quiet puts it to sleep,
+however long: it only slows, and the stream goes on thinking alone. There is
+no additional 120-second dwell. A fresh explicit sleep request in the core can latch sleep
 without waiting for decay; no live producer supplies it yet. Startup at a
 night target below the threshold starts asleep. Day startup is 0.70; evening
 or unknown local time starts at 0.40. There is no saved mood or sleep file to
 restore after restart.
 
-Only three qualified causes can clear a running instance's sleep latch:
+07:00 ends the night's sleep. Awake is left at zero and rises to the day's
+level with its two-minute half-life, so the lamp comes to slowly. An unknown
+local time is no morning. A sleep asked for by day is not the night's, and the
+clock doesn't end it.
+
+Besides the morning, three qualified causes can clear a running instance's
+sleep latch. Woken so in the night, it sleeps again after 15 quiet minutes:
 
 - A fresh name event.
 - A fresh attending or waking touch.
@@ -91,9 +102,16 @@ Only three qualified causes can clear a running instance's sleep latch:
 
 The event must have been observed after the sleep boundary. An old queued
 name or touch cannot undo a later sleep, and the gesture that requested sleep
-cannot also wake it. Morning, company, generic speech, a bang, air,
-thanks/laughter and a wall-clock correction do not clear sleep. A bang while
+cannot also wake it. Company, generic speech, a bang, air, thanks/laughter and
+the stream's feeling do not clear sleep. A corrected wall clock is the clock:
+a lamp that started on a wrong night wakes once the day is known. A bang while
 asleep does not add energy.
+
+**What stops while it sleeps, and what doesn't.** `mood/state`'s `asleep` is
+the one word for it. `pai-thought` takes no step while it is true, or while no
+fresh state is heard, and `pai-gate` holds the lamp's own acts (`own`). The
+reflexes still answer: "Hey Lamp" and a tap go to `pai-mind`, not the stream,
+and wake Mood here.
 
 This follows Creature's final sleep rule: its earlier morning-company example
 does not create a fourth wake cause. A name event is possible only if the
@@ -152,7 +170,7 @@ publisher's 16-character lowercase-hex boot token and a passing ID bounded
 to 128 bytes; sound and touch add no invented geometry.
 
 Optional `felt` (#3691) is what the lamp felt while it holds: `kind`
-(`glad` or `low`, as the table above says) and `until_us`, on the
+(`glad`, `lively` or `low`, as the table above says) and `until_us`, on the
 stamp's monotonic clock. `check()` takes it only when `until_us` is after the
 stamp and no more than two minutes after it (`MOOD_FELT_MOST_US`). A state
 without it felt nothing to name. Mood publishes a state at once, within its
@@ -193,7 +211,9 @@ part 2, #11818).
 | `rest` | from 0 to 1 over 16 waking hours | sleep: it halves each hour asleep |
 | `curiosity` | from 0 to 1 over 2 waking hours | someone arriving: 0.5. A touch: 0.3. A talk starting: 0.6 |
 
-Company and curiosity don't build while the lamp sleeps. Mood reads
+The three are plain counters, and the stream's moment carries them as
+`world/state` gives them (`self.needs`); what to do about one is the stream's
+to say. Company and curiosity don't build while the lamp sleeps. Mood reads
 `world/state` (`here`, `turn`, who is talking and to whom, `people[]`, `touch`, `hold[]`, `muted`, `privacy`,
 `quiet_hours` and `self.last[]`). Whether they are
 settled, busy or talking to the lamp is mood's own reading of those facts
@@ -261,7 +281,7 @@ observation. Both report whether the state changed meaningfully.
 `snapshot(now_us, sequence, session_id)` returns the checked wire state only
 at the engine's current time; it does not advance the clock. Event leases are
 half-open (`observed_us <= now_us < valid_until_us`), positive and no longer
-than 15 seconds. Each of the fifteen event kinds (`EVENT_STREAMS`) has a strictly increasing
+than 15 seconds. Each of the fourteen event kinds (`EVENT_STREAMS`) has a strictly increasing
 observation watermark. Future, expired, duplicate, out-of-order and pre-sleep
 observations are rejected atomically.
 
@@ -302,6 +322,12 @@ shape, age and ordering checks before the pure engine accepts an event.
 | `schedule/due` / `ScheduleDue` | `schedule` | 3 s | A user-created due-item token, not reminder text, delivery acknowledgement or speech permission. |
 | `humans/familiar` / `HumanFamiliar` | `eyes` | 5 s | The level of the remembered person recognised at the lamp, or none; no name (#1670; said only while the owner's opt-in on `seen/opt_in` stands, and `null` once when it ends). Held for its lease, never kept. |
 | `humans/seems` / `HumanSeems` | `eyes` | 5 s | How the near face seems, as its kind only (`unsure` is none, the confidence stays the reader's) (#1671, `pai-eyes --seems` or `--seems-blendshapes`). Only the count of reads in a row of one kind is kept, never a read or whose face. With both of the eyes' readers on (the measure's set-up), only the product reader's reads are taken (Blendshape V2's, `from: blendshapes`, and with `PAI_EYES_NPU`'s `,expression` the expression read's, `from: expression`): a FER+ read (`from: fer_plus`, or no `from`) within 10 s of the product reader's last (`BLENDSHAPES_HOLD_US`) is dropped, so FER+ never breaks the product reader's run. FER+ alone is taken as before (Ten's 75c9 run on #2602, 22 Oct 02:05: each FER+ smile was followed by Blendshape's `unsure`, and Mood never smiled). |
+
+Beside these, Mood reads `thought/step` (`pai_msgs::ThoughtStep`, an event)
+from `pai-thought.service` alone, as the kernel names the sender. It is dated
+by `at_us`, when the step began, and good for 15 seconds from then. The mood
+answer is matched whole against its closed set and the step is dropped: its
+words are never kept, logged or said again.
 
 Mood no longer reads `mood/nudge`, an add-on's nudge: its only writer, the add-ons' judge `pai-addons`, was removed on Brain v3 (20 Dec 2026, [addons.md](addons.md)).
 
@@ -577,9 +603,9 @@ it.
 
 ## Replays and the future lamp trial
 
-The authored 24-hour fixture covers sleep through dawn/company/noise,
-name and touch wakes, warmth rising and decaying, quiet dozing, a reminder
-wake, repeated bangs, sustained/cleared/stale air and target competition.
+The authored 24-hour fixture covers the night's sleep through noise, the
+morning's slow waking, name and touch, warmth rising and decaying, long quiet
+by day, a reminder, repeated bangs, sustained/cleared/stale air and target competition.
 Publisher restart and clock corrections are separate engine/adapter tests;
 they are not claimed as events in this day curve. Its event provenance must explicitly say
 **synthetic**. Accelerating its clock does not make it a recorded day or a
@@ -589,6 +615,8 @@ The retained [trace and curve](verification/mood-host-20261014/README.md)
 contain 1,441 minute samples and 29,364 authored inputs. Rebuilding and
 repeating the generator reproduced the trace byte for byte. The SVG labels
 its data synthetic and uses the same zero-to-one axes for all three scalars.
+They are from before sleep was by the clock, so they show the old daytime
+sleeps; `run_authored_day` gives the day as it is now.
 
 First accepted the authored 24-hour replay for handoff and reports a real
 sanitized-day recording beginning at 18:23 ICT on 2026-10-14, to be offered

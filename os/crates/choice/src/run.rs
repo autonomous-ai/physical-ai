@@ -288,7 +288,21 @@ pub fn run_on(
         }
         while let Ok(Some(message)) = outcomes.recv(Duration::ZERO) {
             if let Ok(outcome) = serde_json::from_slice::<RobotOutcome>(&message.payload) {
-                steps.outcome(&outcome.ask);
+                // The contract's four (`pai_msgs::Went`); one not known is
+                // taken as done, as before it was read.
+                let went = match outcome.outcome.as_str() {
+                    "dropped" => pai_msgs::Went::Dropped,
+                    "failed" => pai_msgs::Went::Failed,
+                    "cut" => pai_msgs::Went::Cut,
+                    _ => pai_msgs::Went::Did,
+                };
+                let passed = steps.outcome(&outcome.ask, &went);
+                if passed > 0 {
+                    note(format!(
+                        "thought/step {}: the move went {}, the {passed} after it passed over",
+                        outcome.ask, outcome.outcome
+                    ));
+                }
                 choice.outcome(now, &outcome);
             }
         }
@@ -328,7 +342,7 @@ pub fn run_on(
                 Answer::Act { id, accepted, why } => {
                     if !accepted {
                         note(format!("thought/step {id}: refused ({why})"));
-                        steps.outcome(&id);
+                        steps.outcome(&id, &pai_msgs::Went::Dropped);
                     }
                 }
             }
@@ -342,6 +356,26 @@ pub fn run_on(
                 }
             }
         }
+        // What holds the stream's acts now: the gate, the world view's holds
+        // and the people's kept rules, as the impulse path reads them
+        // (`decide`).
+        let step_gate = crate::steps::Gate {
+            senses_open: senses_at
+                .as_ref()
+                .filter(|(at, _)| now.saturating_sub(*at) <= STALE_US)
+                .map(|(_, open)| *open),
+            hold: hold_at
+                .as_ref()
+                .filter(|(at, _)| now.saturating_sub(*at) <= STALE_US)
+                .map(|(_, scopes)| pai_msgs::GateHold {
+                    scopes: scopes.clone(),
+                    why: None,
+                }),
+            world_holds: (choice.opening().holds.iter())
+                .map(|(scope, _)| scope.clone())
+                .collect(),
+            rule_holds_own: choice.opening().rule_holds_own,
+        };
         while let Ok(Some(message)) = thought.recv(Duration::ZERO) {
             let step = match message.parse::<pai_msgs::ThoughtStep>() {
                 Ok(step) if step.check().is_ok() => step,
@@ -354,31 +388,20 @@ pub fn run_on(
                     continue;
                 }
             };
-            let gate = crate::steps::Gate {
-                senses_open: senses_at
-                    .as_ref()
-                    .filter(|(at, _)| now.saturating_sub(*at) <= STALE_US)
-                    .map(|(_, open)| *open),
-                hold: hold_at
-                    .as_ref()
-                    .filter(|(at, _)| now.saturating_sub(*at) <= STALE_US)
-                    .map(|(_, scopes)| pai_msgs::GateHold {
-                        scopes: scopes.clone(),
-                        why: None,
-                    }),
-                // The world view's holds and the people's kept rules, as the
-                // impulse path reads them (`decide`).
-                world_holds: (choice.opening().holds.iter())
-                    .map(|(scope, _)| scope.clone())
-                    .collect(),
-                rule_holds_own: choice.opening().rule_holds_own,
-            };
+            let gate = step_gate.clone();
             let for_lamp = |line: &str| lines.iter().any(|(id, open)| id == line && *open);
             for taken in steps.step(&step, &gate, &for_lamp, now) {
                 let ask = match taken {
                     crate::steps::Taken::Passed { kind, why } => {
                         note(format!(
                             "thought/step {}: {kind} passed over ({why})",
+                            step.id
+                        ));
+                        continue;
+                    }
+                    crate::steps::Taken::Follows { kind } => {
+                        note(format!(
+                            "thought/step {}: {kind} follows the step's move before it",
                             step.id
                         ));
                         continue;
@@ -394,7 +417,7 @@ pub fn run_on(
                     } => {
                         // An event the ring arbitrates: the newest light
                         // stands, so the light is free once it is sent.
-                        steps.outcome(&id);
+                        steps.outcome(&id, &pai_msgs::Went::Did);
                         if let Err(error) =
                             light_request(&id, &cause, light, back).and_then(|request| {
                                 lights.publish_json(pai_ipc::monotonic_us(), &request)
@@ -406,7 +429,7 @@ pub fn run_on(
                     crate::steps::Ask::Task { id, .. } => {
                         // Not yet carried here: a task is prepared and
                         // confirmed with `pai-tasks` first, agreed on #11876.
-                        steps.outcome(&id);
+                        steps.outcome(&id, &pai_msgs::Went::Did);
                         note(format!("thought/step {id}: a task, not carried yet"));
                     }
                     ask => {
@@ -415,6 +438,12 @@ pub fn run_on(
                     }
                 }
             }
+        }
+        // The moving step's next move, a beat after the one before ended.
+        if let Some(ask) = steps.due(&step_gate, now) {
+            note(format!("thought/step {}: the next move goes", ask.id()));
+            let opening = choice.opening().open.map_or("settled", |open| open.name());
+            let _ = actors.send((ask, opening));
         }
         acts.extend(choice.step(now));
         for act in acts {
@@ -534,12 +563,18 @@ fn light_request(
 ) -> io::Result<pai_msgs::LightRequest> {
     let bad = |error: String| io::Error::new(io::ErrorKind::InvalidData, error);
     let mut claim = own_claim();
-    if back {
+    let asked = if back {
+        // Given back with no id of its own (`pai-light`: "a light given back
+        // without one ends the ask it gives back"): the light it ends says
+        // how it went, and the give-back is no ask of its own, so it is
+        // never told as a dropped light.
         claim.until_us = pai_ipc::monotonic_us();
-    }
-    let request: pai_msgs::LightRequest = serde_json::from_value(json!({
-        "claim": claim, "light": light, "id": id, "cause": cause}))
-    .map_err(|error| bad(error.to_string()))?;
+        json!({"claim": claim, "light": light})
+    } else {
+        json!({"claim": claim, "light": light, "id": id, "cause": cause})
+    };
+    let request: pai_msgs::LightRequest =
+        serde_json::from_value(asked).map_err(|error| bad(error.to_string()))?;
     request.check().map_err(|error| bad(error.0))?;
     Ok(request)
 }
@@ -855,6 +890,35 @@ pub fn call_id() -> String {
     static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     format!("choice-{}-{n}", start_tag())
+}
+
+#[cfg(test)]
+mod step_lights {
+    use super::*;
+
+    fn warm() -> serde_json::Map<String, Value> {
+        json!({"on": true, "colour": "warm", "level": 3})
+            .as_object()
+            .unwrap()
+            .clone()
+    }
+
+    /// A step's light is an ask of its own, with its id and its step as the
+    /// cause, so the ring tells how it went. A `settle` gives the light back
+    /// with no id and its claim already lapsed: it ends the light it gives
+    /// back, and is never told itself as a light the ring dropped.
+    #[test]
+    fn a_settle_gives_the_light_back_with_no_id_of_its_own() {
+        let asked = light_request("s1-0", "s1", warm(), false).unwrap();
+        assert_eq!(asked.id.as_deref(), Some("s1-0"));
+        assert_eq!(asked.cause.as_deref(), Some("s1"));
+        assert!(asked.claim.until_us > pai_ipc::monotonic_us());
+        let back = light_request("s2-0", "s2", warm(), true).unwrap();
+        assert_eq!(back.id, None);
+        assert_eq!(back.cause, None);
+        assert!(back.claim.until_us <= pai_ipc::monotonic_us());
+        assert_eq!(back.claim.source, "pai-choice");
+    }
 }
 
 #[cfg(test)]

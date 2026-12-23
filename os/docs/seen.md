@@ -147,7 +147,7 @@ lamp also says once when the opt-in is turned off.
    or not. The voice's start and setup's walk leave a kept no in place too
    ([onboarding.md](onboarding.md), "Room sounds"). The reset still removes
    the file, the no too, so the next setup starts at the default.
-2. **The ring shows its mark whenever a frame is going out.**
+2. **No red dot.** The ring's camera mark is removed (the product owner, 23 Dec: "yes remove it!", #12464). A frame goes out only behind the gate below: the privacy slide open and capture not muted (the voice's privacy lease), the opt-in said back, someone at the desk, and the lamp awake.
 3. **No frames** while the privacy slide is on, nobody is at the desk, or
    the lamp is asleep. Phase 0 also closed on a stranger in view; the
    owner removed that check on #6543 (17 Nov: "just remove it completely,
@@ -174,7 +174,7 @@ lamp also says once when the opt-in is turned off.
   | Rule | Read from | Closed when |
   |---|---|---|
   | The opt-in | `consent/state`'s `seen_activity`, from the voice's service alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
-  | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so the ring's first camera mark never comes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
+  | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so no frame goes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
   | The privacy is open | `voice/privacy` (`MicrophonePrivacy`) | the lease is invalid, is not permitted, or is older than 50 ms. The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
   | Someone is at the desk | `room/presence` (`someone`) and `humans/faces/tracked` | nobody, no face in view, or either value stale |
   | Awake | `expression/state` (`says_asleep()`, valid and enabled) | asleep, falling asleep, disabled or stale |
@@ -224,48 +224,14 @@ lamp also says once when the opt-in is turned off.
   Without the account it is `Discard`, and the copy is wiped right after;
   with it, activity's sink ([phase 2](#phase-2-activity)). The sink
   is asked before each request (`Sink::ready`) and told when sending stops
-  (`Sink::stopped`), which is where the ring's mark holds (below).
+  (`Sink::stopped`).
 
-- **The ring's mark before any frame** (`mark.rs`, phase 0's second line,
-  1b). `Marked` wraps the sink, so `Discard` is gated by it too, and it
-  fails closed:
-  - Before each request it asks the ring for its mark on `light/mark`
-    (`pai_msgs::RingMark`): claim source `lamp_seen`, `camera`, a `blink`,
-    priority `skill`, held 1 s ahead (`mark::HOLD_US`) on the boot's clock
-    (`/proc/sys/kernel/random/boot_id`). No frame is asked of the camera
-    until the ring says on `light/mark_drawn` (`pai_msgs::RingMarkDrawn`,
-    only from the ring's own publisher `voice_ring_mark`, for `lamp_seen`,
-    on this boot) that it drew the mark at or after that ask. Not drawn
-    within 1 s (`mark::WAIT_US`): still no frame, and the mark is asked
-    again. No ring, no bus, no boot id or a ring at ceiling 0 means no
-    frame.
-  - A frame passes to the sink only if it was captured while the blink was
-    surely lit: its capture time (`Frame.dequeue_completed_at_us`) is
-    at or after the ring's first word that it drew the mark since the ask,
-    and no later than the ask plus 0.6 s (`mark::BLINK_US`, the ring's
-    `ring_mark::BLINK_US`). The ring starts a blink when it takes the ask,
-    which is after the ask and before its first draw, and holds it 0.6 s,
-    so the dot is lit through that whole window, however late the first
-    draw. The ring's word must also be within 1 s of now
-    (`mark::SHOWN_WITHIN_US`, as pai-control's
-    `camera::MARK_SHOWN_WITHIN`). Any other frame is dropped and wiped.
-    The capture time, the ask and the ring's word are all on the boot's
-    `CLOCK_MONOTONIC`, and the ring's word counts only for this boot's
-    clock id.
-  - So that the camera's newest frame isn't one from before the dot lit,
-    no frame is asked for until 40 ms after the first draw
-    (`mark::FRESH_US`, about one frame at 25 fps), and the request takes
-    no frame older than the time since that draw (`Sink::max_age_us`,
-    under `frames::MAX_AGE_US`). No request goes after the ask plus 0.6 s:
-    a blink that ends with no frame inside it is asked again
-    (`blinks_missed` on `diagnostics`). Each frame passed makes the next
-    one ask its own mark: one blink for each frame.
-  - When sending stops (the gate closes, the camera is lost, the lineage
-    changes, the process stops) the mark is let go: it is asked for no
-    more and its ask is forgotten, so a word from the ring from before the
-    next ask counts for nothing. The ring takes no earlier end for a claim,
-    so letting go is not renewing it: a blink shows for 0.6 s, and the
-    claim lapses within 1 s.
+- **No ring's mark** (removed 23 Dec, #12464). Until then a `Marked` sink
+  (`mark.rs`) asked the ring for its red dot on `light/mark` before every
+  frame and passed none until `light/mark_drawn` said it was drawn. The
+  gate above was already the privacy rule: the slide open and capture not
+  muted (`voice/privacy`), so removing the mark lets through no frame the
+  gate would stop.
 
 - **The opt-in** (`opt_in.rs`). It is kept as room sounds and face
   expressions are ([cloud.md](cloud.md), #5500, #5884), in
@@ -418,10 +384,7 @@ lamp also says once when the opt-in is turned off.
   eat, break and the rest).
 - **Health.** Once a second it says on `diagnostics` (part `seen`, so on
   `robot/health`) whether the gate is open or why not, its frame counts
-  (`requested`, `handed`, `grant_changed`, `lost`), and its marks: asked,
-  not drawn in time, blinks that ended with no frame inside them, and
-  frames dropped with no mark drawn for them or captured outside the
-  blink. With activity on, also its bursts (below), and `warn` while they
+  (`requested`, `handed`, `grant_changed`, `lost`). With activity on, also its bursts (below), and `warn` while they
   retreat.
 
 ## Phase 2: activity
@@ -429,10 +392,9 @@ lamp also says once when the opt-in is turned off.
 With a camera (`--camera-image`, `camera/image` since #10152) and the account (`--account`, setup's `backend.json`; `--key`,
 the account key; both as the product unit's `LoadCredential=` gives them,
 read by path inside the process), the frames' sink is activity's
-(`activity.rs`) instead of `Discard`. It still sits inside the ring's mark
-and behind the gate, so a frame reaches it only while the gate is clear
-(the on line for the kept yes begun included: `not_said_yet` closes it)
-**and** the ring said it drew the mark for that frame. Any gate close,
+(`activity.rs`) instead of `Discard`. It still sits behind the gate, so a
+frame reaches it only while the gate is clear (the on line for the kept
+yes begun included: `not_said_yet` closes it). Any gate close,
 that one too, aborts a burst under way.
 
 - **One burst a minute** (`activity::EVERY_US`), of **8 frames**
@@ -441,8 +403,7 @@ that one too, aborts a burst under way.
   minutes. A burst already in progress holds the next one back
   until it ends, so two never overlap and none is queued. The sink wants a frame
   (`Sink::ready`) only while a burst is due or under way with frames left,
-  so between bursts no frame is asked for and the ring is not asked for its
-  mark (`Marked` asks the sink inside first). The taker asks for the
+  so between bursts no frame is asked for. The taker asks for the
   frames 1.2 s apart (`activity::SPACING_US`), and the burst sends them at
   least 1.1 s apart (`burst::Pace::gap`): the server buffers a frame into
   its clip only a second or more after the last.
@@ -702,26 +663,24 @@ Tests: `sitting.rs`, `switch_off_a_stretch_is_a_break`,
 `endpoint.rs`): posture uses the same base, key and host rule, on the pose
 path. Without the switch or the account it sends nothing and says nothing.
 
-Activity and posture share the frames: the sink inside the ring's mark is
-both, and each takes a frame only when it wants one (`Sink::ready` is
-either's). One frame and one blink can serve both.
+Activity and posture share the frames: the frames' sink is both, and each
+takes a frame only when it wants one (`Sink::ready` is either's). One frame
+can serve both.
 
-- **Behind the same rules.** Posture is the frames' sink inside the ring's
-  mark, so a frame reaches it only while the gate is open and the ring drew
-  the mark for it.
+- **Behind the same rules.** Posture is the frames' sink behind the gate,
+  so a frame reaches it only while the gate is open.
 - **Only once posture was said.** Posture's gate (`pose::gate`) is the
   frames' gate, closed `not_said_yet` too until an on line naming posture
   (`said_back::POSTURE_ON_LINE`) has begun for the kept yes (the
   said-back record's `posture`, above). Only the plain line said, posture
-  asks no mark and takes no frame, while activity's bursts go on.
+  takes no frame, while activity's bursts go on.
 - **Only the camera's own JPEG**, as activity takes: MJPG, at least
   320×240, not derived, and sent at 320×240 as activity's are (`scale.rs`,
   above: a larger frame is scaled down inside its copy). Another frame, or
   one that does not decode at its size, is skipped and counted
   (`pose_wrong_frame`), with no request and no backoff. It is ready for a frame only every 30 s (V1's
   `POSE_SAMPLE_INTERVAL_S`), with no request running and the backoff not
-  holding back. While neither sense wants a frame, no mark is asked for,
-  so the ring blinks only for a frame on its way.
+  holding back. While neither sense wants a frame, none is asked for.
 - **One socket for each frame** (`pose/client.rs`), on a thread of its own
   so the gate and the ring never wait:
   1. connect to `<base>/ws/hal/api/dl/pose-estimation/ws` with
@@ -875,7 +834,7 @@ So `pai-seen` has no stranger rule anywhere, with or without a switch:
 
 What this agrees to: once the owner has opted in and been told, pictures
 go whenever someone is at the desk with a face in view, whoever they are,
-under the same mark, rates, privacy slide and sleep rules. The keep still
+under the same rates, privacy slide and sleep rules. The keep still
 starts afresh when a face comes back under another passing id after a
 short closing, so a window and timers kept for one face are not taken on
 by the next, unless that id is the one face in view, within 4 s, in the
@@ -1011,7 +970,7 @@ model sees a close person (`hold.rs`):
   confidence threshold, 0.3 (`hold::CONFIDENCE`, as the lamp configures
   it), and at least 15% of the frame's width apart (`hold::CLOSE_SHARE`, to
   be tuned on a lamp). Posture keeps its frame every 30 s and activity its
-  bursts, each behind the ring's mark; the short-closing keep sees the gate
+  bursts, each behind the gate; the short-closing keep sees the gate
   open meanwhile. The opt-in, its line, the privacy and sleep
   still hold every step: a privacy lease or a state not known closes that
   step, and the hold stays.
@@ -1045,7 +1004,7 @@ model sees a close person (`hold.rs`):
   with the newest pose answer when its frame went under 30 s ago
   (`Pose::recent_answer`, forgotten with the window), since the 30 s rate
   lets no new frame go yet; otherwise posture's next frame is already due
-  and goes at the ring's next mark. Until a close person's answer comes, a
+  and goes at the next request. Until a close person's answer comes, a
   lost face keeps the hold for at most 45 s since it began
   (`hold::FIRST_ANSWER_US`), with no frames beyond posture's and activity's
   own rates; with none by then (no answer, or only a far one), it ends.
