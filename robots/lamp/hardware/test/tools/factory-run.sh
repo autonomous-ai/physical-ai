@@ -373,9 +373,9 @@ rec "$(grep -m1 '^HAT=' <<<"$out")"
 # overlays written now and the run stops here, before any input, for one power cycle: the kit never
 # reboots a lamp.
 if [[ $HAT == v2 ]]; then
-  pwm_live=no; for p in /sys/class/pwm/pwmchip*; do [[ $(readlink -f "$p") == *2527000* ]] && pwm_live=yes; done
-  if [[ $pwm_live == no ]]; then
-    [[ -f $HOME_DIR/hatv2/overlays.sh ]] || fail "no $HOME_DIR/hatv2/overlays.sh: copy the kit again"
+  # live = channel 5 takes enable=1: pwm0 itself is there without the overlay (lamp-d152, 23 Dec)
+  [[ -f $HOME_DIR/hatv2/fan-check.py && -f $HOME_DIR/hatv2/overlays.sh ]] || fail "no $HOME_DIR/hatv2/fan-check.py or overlays.sh: copy the kit again"
+  if ! python3 "$HOME_DIR/hatv2/fan-check.py" --live >/dev/null 2>&1; then
     ov=$(bash "$HOME_DIR/hatv2/overlays.sh"); rc=$?; echo "$ov"
     [[ $rc == 0 ]] || fail "HAT v2 overlays: ${ov#RECORD HATV2_SETUP=FAIL: }"
     rec "${ov#RECORD }" "FAN_TEST=NOT RUN: pwm5 written now, live after a power cycle"
@@ -744,6 +744,7 @@ if [[ $HAT == v2 ]]; then
   r=$(sed -n 's/^FAN|//p' <<<"$out" | tail -1)
   IFS='|' read -r _ f100 f50 f0 < <(grep '^RPM|' <<<"$out" | tail -1)
   rec "FAN_TEST=${r/|/: }" "FAN_RPM_100=${f100:-none}" "FAN_RPM_50=${f50:-none}" "FAN_RPM_0=${f0:-none}"
+  [[ -n $r ]] || { rec "FAN_TEST=FAIL: fan-check.py gave no verdict"; fail "fan test: fan-check.py gave no verdict: $(tail -1 <<<"$out")"; }
   [[ $rc == 0 ]] || fail "fan test: ${r#*|}"
   if systemctl is-active -q lamp-fan; then rec "FAN_DURING_STRESS=lamp-fan's curve"
   else

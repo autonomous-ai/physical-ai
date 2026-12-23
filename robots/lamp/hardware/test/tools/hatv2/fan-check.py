@@ -6,9 +6,12 @@
 # Limits from hat_fan.py's table (100 % -> 4197 RPM, 50 % -> 1769, 0 % -> 0): 100 % at least 3000 RPM,
 # 50 % 900 to 2700 and below the 100 % reading, 0 % at most 300.
 # Last line: FAN|PASS|text or FAN|FAIL|text. Exit 0 PASS, 1 FAIL, 2 the fan cannot be driven yet
-# (pwm5 not active: the overlay is written at setup and only takes effect after a power cycle).
+# (pwm5 not live: the overlay is written at setup and only takes effect after a power cycle).
+# pwm0 (2527000) is there without the overlay; only channel 5 refuses to turn on (ENODEV, "can't
+# parse pwm device": lamp-d152, 23 Dec), so live means channel 5 takes enable=1.
 #   fan-check.py            the check
 #   fan-check.py --full     only the fan at 100 % (no check), e.g. for the lead to look at it
+#   fan-check.py --live     only whether pwm5 is live: LIVE|yes (exit 0) or LIVE|no (exit 2)
 import fcntl, glob, json, os, select, struct, subprocess, sys, time
 
 PWM_CTRL, CH, PERIOD_NS = "2527000", 5, 40000          # hat_fan.py: pwm0 channel 5 (PD5), 25 kHz, inverted
@@ -42,6 +45,25 @@ def chip():
 def wr(path, val):
     with open(path, "w") as f:
         f.write(str(val))
+
+
+def pwm_live(pc):
+    """Channel 5 turns on (the pwm5 overlay was read at boot); the fan's duty is left as it was."""
+    if not pc:
+        return False
+    pwm = f"{pc}/pwm{CH}"
+    try:
+        if not os.path.isdir(pwm):
+            wr(f"{pc}/export", CH)
+            time.sleep(0.3)
+        if open(pwm + "/enable").read().strip() == "1":
+            return True
+        if open(pwm + "/period").read().strip() == "0":
+            wr(pwm + "/period", PERIOD_NS)
+        wr(pwm + "/enable", 1)
+        return True
+    except OSError:
+        return False
 
 
 def lamp_fan_active():
@@ -132,9 +154,13 @@ def rpm_service():
 
 def main():
     pc = chip()
-    if not pc:
-        out("FAIL", "pwm5 not active (no pwm0 at 2527000): the overlay is in /boot/orangepiEnv.txt but takes effect "
-            "only after the lamp powers off and on", 2)
+    live = pwm_live(pc)
+    if "--live" in sys.argv[1:]:
+        print(f"LIVE|{'yes' if live else 'no'}", flush=True)
+        sys.exit(0 if live else 2)
+    if not live:
+        out("FAIL", "pwm5 not live (" + ("no pwm0 at 2527000" if not pc else "channel 5 refuses to turn on") +
+            "): the pwm5 overlay takes effect only after it is in /boot/orangepiEnv.txt and the lamp powers off and on", 2)
     drive = Drive(pc)
     if "--full" in sys.argv[1:]:
         drive.set(100)
@@ -152,8 +178,13 @@ def main():
                 time.sleep(COUNT_S)
                 got[speed] = rpm_service()
             print(f"fan {speed} %: {got[speed]} RPM ({how}); SoC {soc_c()} C", flush=True)
+    except OSError as e:
+        out("FAIL", f"the fan could not be driven: {e}", 1)
     finally:
-        drive.restore()
+        try:
+            drive.restore()
+        except OSError:
+            pass
         if lfd is not None:
             os.close(lfd)
     full, half, off = got[100], got[50], got[0]
