@@ -75,6 +75,35 @@ for i in range(200):
 check("at most 80 events are kept", len(m.state()["events"]) == 80)
 check("without a lamp or a replay the session says so", (m.run() or m.state()["conn"]["state"]) == "none")
 
+# the words heard and said: a line's pieces joined into one entry, timed by its first piece, until it finishes
+piece = loop.event_fields("voice/heard", {"text": "hello ", "finished": False, "request": 4, "locale": "en_GB"})
+check("a piece of words keeps text, finished and request", piece == {"text": "hello ", "finished": False, "request": 4})
+check("a piece's words are cut at 2000", len(loop.event_fields("voice/said", {"text": "x" * 5000})["text"]) == 2000)
+m3 = media.Media()
+m3.line({"k": "ev", "topic": "voice/heard", "t": now - 500, "f": piece})
+m3.line({"k": "ev", "topic": "voice/said", "t": now - 400, "f": {"text": "Hi", "finished": True, "request": 4}})
+m3.line({"k": "ev", "topic": "voice/heard", "t": now - 300, "f": {"text": "lamp", "finished": False, "request": 4}})
+m3.line({"k": "ev", "topic": "voice/heard", "t": now - 200, "f": {"text": "", "finished": True, "request": None}})
+m3.line({"k": "ev", "topic": "voice/heard", "t": now - 100, "f": {"text": "", "finished": True, "request": None}})
+m3.line({"k": "ev", "topic": "voice/heard", "t": now, "f": {"text": "next", "finished": False, "request": 5}})
+ev = m3.state()["events"]
+check("a heard line's pieces are one entry, a closing empty piece ends it, and the next line is its own",
+      [(e["topic"], e["f"]["text"], e["f"]["finished"]) for e in ev] ==
+      [("voice/heard", "hello lamp", True), ("voice/said", "Hi", True), ("voice/heard", "next", False)])
+check("a joined line is timed by its first piece", ev[0]["t"] == m3.here(now - 500))
+
+# touch and air
+touch = loop.event_fields("controls/touch", {"source": "head", "gesture": "stroke", "active_names": ["left", "<b>"],
+                                             "position": 0.4, "released_us": 9, "enabled": True, "session_id": "s"})
+check("a touch keeps source, gesture, its pads' names, position, released and enabled",
+      touch == {"source": "head", "gesture": "stroke", "pads": ["left"], "position": 0.4, "released": True,
+                "enabled": True})
+air = loop.air_fields({"co2_ppm": 950, "pm2_5": 3.5, "humidity": 140, "temperature": 24.5, "feel": "fine"})
+check("air keeps its values, and one out of range is dropped",
+      air["co2_ppm"] == 950 and air["pm2_5"] == 3.5 and air["humidity"] is None and air["feel"] == "fine")
+m3.line({"k": "air", "t": now, "fresh": True, "f": air})
+check("the air's newest reading is in the state", m3.state()["air"]["co2_ppm"] == 950)
+
 # a lamp whose clock is 9 s behind: its frame is placed on this computer's clock, so it is not taken for old
 m2 = media.Media()
 m2.line({"k": "st", "t": now - 9000, "cam": True, "subs": {}})
@@ -97,7 +126,7 @@ def media_status(extra, port):
                 try:
                     c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
                     out = {}
-                    for path in ("/media", "/media/state.json", "/media/frame.jpg"):
+                    for path in ("/media", "/media.js", "/media/state.json", "/media/frame.jpg"):
                         c.request("GET", path, headers={"Host": "127.0.0.1:%d" % port})
                         r = c.getresponse()
                         r.read()
@@ -112,11 +141,12 @@ def media_status(extra, port):
 
 
 plain = media_status(None, 8791)
-check("the plain dashboard answers 404 on every /media path", plain == {"/media": 404, "/media/state.json": 404,
+check("the plain dashboard answers 404 on every /media path", plain == {"/media": 404, "/media.js": 404,
+                                                                         "/media/state.json": 404,
                                                                          "/media/frame.jpg": 404})
 replayed = media_status("media-replay", 8792)
 check("with --media-replay /media is served", replayed is not None and replayed["/media"] == 200
-      and replayed["/media/state.json"] == 200)
+      and replayed["/media.js"] == 200 and replayed["/media/state.json"] == 200)
 
 print("%d failed" % len(FAILS) if FAILS else "all passed")
 sys.exit(1 if FAILS else 0)
