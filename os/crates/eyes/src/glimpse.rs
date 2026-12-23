@@ -10,13 +10,15 @@
 //!   memory only, never written anywhere.
 //! - **A thread of its own answers the call** ([`serve`]): it decodes that
 //!   frame at a DCT scale, shrinks it to the longest side asked and encodes
-//!   it as a JPEG, so a look never waits on it. Nothing is decoded or encoded
+//!   it as a JPEG, so a look never waits on it. The camera's permission is
+//!   asked again as it answers: a frame read under a hold that is no longer
+//!   the permission's is never given, whether or not the loop has turned. Nothing is decoded or encoded
 //!   unless the stream asks, and a frame older than
 //!   [`camera_glimpse::FRESH`] is no picture.
 //! - **Only `pai-thought` may ask** ([`camera_glimpse::CALLERS`], the kernel
 //!   naming each caller), and the picture goes to it alone, attached to the
 //!   reply: never on a topic, never in the journal, which says counts only.
-use crate::{camera_image, look_decode};
+use crate::{camera_image, look_decode, permit::Permit};
 use pai_bus::{Bus, service::Server};
 use pai_msgs::camera_glimpse::{self, Glimpse};
 use std::{
@@ -73,9 +75,16 @@ impl Shelf {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Newest::default();
     }
 
-    /// The newest frame's bytes and capture time, if it is fresh at `now_us`.
-    fn fresh(&self, now_us: u64) -> Option<(Vec<u8>, u64)> {
-        let newest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+    /// The newest frame's bytes and capture time, if it is fresh at `now_us`
+    /// and the permission's hold now, `held`, is still the one it was read
+    /// under: asked as the call is answered, not only at the camera loop's
+    /// next turn, so a camera taken back is never shown a moment later
+    /// (Reviewer 1 on #12667). A frame whose hold has ended goes at once.
+    fn fresh(&self, now_us: u64, held: Option<u64>) -> Option<(Vec<u8>, u64)> {
+        let mut newest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if newest.at_us > 0 && held != Some(newest.hold) {
+            *newest = Newest::default();
+        }
         let fresh = camera_glimpse::FRESH.as_micros() as u64;
         (newest.at_us > 0 && now_us.saturating_sub(newest.at_us) <= fresh)
             .then(|| (newest.jpeg.clone(), newest.at_us))
@@ -84,7 +93,9 @@ impl Shelf {
 
 /// Bind `camera/glimpse` on `bus` and answer it on a thread of its own from
 /// `shelf`, until the bus goes.
-pub fn start(bus: &Bus, shelf: Shelf) -> io::Result<()> {
+/// Each answer is given under the camera's permission as `permit` holds it
+/// then.
+pub fn start(bus: &Bus, shelf: Shelf, permit: Permit) -> io::Result<()> {
     let mut server = Server::bind_private(
         bus,
         camera_glimpse::SERVICE,
@@ -94,7 +105,7 @@ pub fn start(bus: &Bus, shelf: Shelf) -> io::Result<()> {
     )?;
     std::thread::Builder::new()
         .name("bus-glimpse".into())
-        .spawn(move || serve(&mut server, &shelf))?;
+        .spawn(move || serve(&mut server, &shelf, &|| permit.held()))?;
     Ok(())
 }
 
@@ -107,8 +118,9 @@ struct Told {
     bytes: usize,
 }
 
-/// Answer `camera/glimpse` from `shelf` until the bus goes.
-pub fn serve(server: &mut Server, shelf: &Shelf) {
+/// Answer `camera/glimpse` from `shelf` until the bus goes, each frame only
+/// while `held()`, the camera's permission's hold now, is still its own.
+pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>) {
     let mut told = Told::default();
     let mut told_at = Instant::now();
     loop {
@@ -141,7 +153,7 @@ pub fn serve(server: &mut Server, shelf: &Shelf) {
             .and_then(|longest| {
                 let now_us = pai_ipc::monotonic_us();
                 let (jpeg, at_us) = shelf
-                    .fresh(now_us)
+                    .fresh(now_us, held())
                     .ok_or_else(|| camera_glimpse::NONE.to_owned())?;
                 let now_unix_us = SystemTime::now()
                     .duration_since(SystemTime::UNIX_EPOCH)
@@ -301,30 +313,43 @@ mod tests {
     #[test]
     fn a_frame_is_given_only_while_fresh_and_held() {
         let shelf = Shelf::default();
+        let held = Some(7);
         assert!(
-            shelf.fresh(pai_ipc::monotonic_us()).is_none(),
+            shelf.fresh(pai_ipc::monotonic_us(), held).is_none(),
             "none kept yet"
         );
         let now = pai_ipc::monotonic_us();
         shelf.frame(b"frame", now, 7);
-        assert_eq!(shelf.fresh(now), Some((b"frame".to_vec(), now)));
+        assert_eq!(shelf.fresh(now, held), Some((b"frame".to_vec(), now)));
         let stale = now + camera_glimpse::FRESH.as_micros() as u64 + 1;
         assert!(
-            shelf.fresh(stale).is_none(),
+            shelf.fresh(stale, held).is_none(),
             "older than FRESH is no picture"
         );
-        // The same hold keeps it; another, or none, takes it.
+        // The same hold keeps it; another, or none, takes it at the loop's turn.
         shelf.alive(Some(7));
-        assert!(shelf.fresh(now).is_some());
+        assert!(shelf.fresh(now, held).is_some());
         shelf.alive(Some(8));
-        assert!(shelf.fresh(now).is_none());
+        assert!(shelf.fresh(now, held).is_none());
         shelf.frame(b"frame", now, 7);
         shelf.alive(None);
-        assert!(shelf.fresh(now).is_none());
+        assert!(shelf.fresh(now, held).is_none());
+        // The camera taken back with no turn of the loop since (Reviewer 1 on
+        // #12667): the ask is answered no picture, and the frame is gone for
+        // the next ask too.
+        shelf.frame(b"frame", now, 7);
+        assert!(shelf.fresh(now, None).is_none(), "taken back: no picture");
+        assert!(shelf.fresh(now, held).is_none(), "and it is gone");
+        shelf.frame(b"frame", now, 7);
+        assert!(
+            shelf.fresh(now, Some(8)).is_none(),
+            "another hold: no picture"
+        );
+        assert!(shelf.0.lock().unwrap().jpeg.capacity() == 0);
         // A close takes it, and its bytes with it.
         shelf.frame(b"frame", now, 7);
         shelf.closed();
-        assert!(shelf.fresh(now).is_none());
+        assert!(shelf.fresh(now, held).is_none());
         assert!(shelf.0.lock().unwrap().jpeg.capacity() == 0);
     }
 

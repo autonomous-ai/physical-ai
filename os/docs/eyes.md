@@ -3743,7 +3743,9 @@ picture reaches `pai-thought` by a private call, never on a topic:
   camera made it, in place of the one before. It is kept under the
   permission's hold it was read under, the same as `camera/image`'s: a frame
   read under a hold that has ended goes at the loop's next turn, and every
-  close of the camera takes it. It is never written anywhere.
+  close of the camera takes it. It is never written anywhere. The
+  permission is asked again as each call is answered, so a camera taken back
+  is never shown, even before the loop's next turn (Reviewer 1 on #12667).
 - **`camera/glimpse` answers on a thread of its own** (`glimpse.rs`). Each ask
   decodes that frame at a DCT scale (`look_decode::rgb_at_least`, a 1280 by
   960 frame at 1/2 for 640), shrinks it by the mean of what each pixel covers
