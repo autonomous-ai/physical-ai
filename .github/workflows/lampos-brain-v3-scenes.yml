@@ -235,7 +235,7 @@ jobs:
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-pause --root "$HOME/.lampsim" --no-build
         continue-on-error: true
-      - name: "the feeling held: a step's glad shows on thought/mood within 1 s and drops 90 s after"
+      - name: "the feeling held: a step's glad shows on mood/state within 1 s and drops 90 s after"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-mood --root "$HOME/.lampsim" --no-build
         continue-on-error: true

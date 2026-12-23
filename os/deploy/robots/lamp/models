@@ -6,4 +6,4 @@
 #
 # The stream: Qwen 4 on the company relay's Qwen route, where the desk trials asked it. The
 # relay's .../ai/v1 is the voice's DeepSeek route, which refuses a Qwen model (#11876 c7968944048).
-pai-thought qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/ai/v1/qwen/v1
+pai-thought qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1

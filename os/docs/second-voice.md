@@ -84,6 +84,7 @@ refused (unknown fields are refused).
 | `stt_base_url` | no | the company's speech-to-text proxy; empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_LISTENING_BASE_URL` goes over it (#2882) |
 | `stt_credential_file` | no | its key; empty or absent: `llm_credential_file` |
 | `stt_language` | no | sent as `language`; absent: `en` |
+| `stt_model` | no | the relay's speech-to-text model: `nova` (Deepgram's, as V1), `parakeet` (ours, its socket `ws/parakeet/audio/transcriptions`, the same query and replies), or `split` (the product owner's speech split, below); absent: `nova`. Deepgram's own address has Nova alone |
 | `deepgram_credential_file` | no | when set, speech to text goes straight to Deepgram with this key, and the two `stt_*` above are not used |
 | `tts_base_url` | no | empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_SPEECH_BASE_URL` goes over it (#2882) |
 | `tts_credential_file` | no | empty or absent: `llm_credential_file` |
@@ -5895,6 +5896,11 @@ after a take-over, but now for every turn:
     product's switches too), `with_hey_only_a_call_whose_greeting_speech_to_text_lost_is_kept`
     (lamp-74ff's switches), `with_hey_only_words_call_the_lamp_only_after_a_greeting`.
   - **One simple rule, with `PAI_SIMPLE_CALL=on`** (on in the product).
+    - **While `pai-call` runs, it says which lines are answered**
+      (`call_in.rs`; [call.md](call.md)): the window and the call's carry
+      below are then the voice's own copy, used only while `pai-call` is
+      silent for 3 s or can't tell of the line. "Hey Lamp" in the words calls
+      either way. The journal says when the two differ.
     - A detector wake at the start and an explicit “Hey Lamp” at the start of
       the transcript independently count as calls. A later mention, “Mom”,
       or a similar word cannot start a turn by text. A tap also opens an
@@ -9642,3 +9648,26 @@ after its first sound at the least.
 
 The brightness measurement is diagnostic only. No event from a hearing
 outside a line is published as a call or used to authorize a later line.
+
+## The speech split (`stt_model: "split"`)
+
+The product owner's split (the PM's 15:26 on #12464): Parakeet hears the room, and Deepgram's
+Nova takes over once a line is for the lamp. Chosen per line, at its start, in the second
+route's spoken turn:
+
+- **A line in a conversation is Nova's from its first sound:** one that takes the next line's
+  socket kept from the last, follows the lamp's words, cuts in, or begins over its voice.
+- **Any other line is Parakeet's,** opened by the voice-activity detection like every line,
+  and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll).
+- **A Parakeet line that is answered was called,** by its name heard partway or by the call
+  after it. Before it is answered, Nova reads its kept sound again, whole, and the mind is asked
+  with Nova's words. The re-read waits at most 2.5 s. If it hears nothing, or Nova is down or
+  late, Parakeet's words answer, so the line is never held up or dropped. The journal says
+  `re-read by nova: N words in T ms`, never the words.
+- **One model down** (rows 10 and 11): a line whose model won't open is heard by the other.
+  Nova down, a conversation's line is Parakeet's, and its re-read failing too, Parakeet's words
+  answer; Parakeet down, a line is Nova's from its start. Nothing waits on the model missing,
+  and the journal says `<model> could not open: <other> hears it`.
+- **Not yet:** `hearing/line`'s `heard_by` and `reread`, and `voice/stt`, wait for #12629's
+  `hearing/line` (Hearing's). A tap's and a typed line's conversation don't yet open Nova on
+  their next line.

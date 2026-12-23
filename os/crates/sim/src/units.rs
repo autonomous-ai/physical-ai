@@ -97,10 +97,6 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/pai-attention.service"),
     ),
     (
-        "pai-mood",
-        include_str!("../../../deploy/product/pai-mood.service"),
-    ),
-    (
         "pai-choice",
         include_str!("../../../deploy/product/pai-choice.service"),
     ),
@@ -117,6 +113,8 @@ const PARTS: &[(&str, &str)] = &[
     // Brain v3's mind keeps its unit beside its crate until it ships in the
     // product list; the virtual lamp starts it with `--brain`.
     ("pai-mind", include_str!("../../mind/pai-mind.service")),
+    // Its verdict is taken from its own unit alone (`CallVerdict::WRITERS`).
+    ("pai-call", include_str!("../../call/pai-call.service")),
     // The stream (Dec 22): its unit kept beside its crate, as the mind's; `thought/step` has that unit as its one writer.
     (
         "pai-thought",
