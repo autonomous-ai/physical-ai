@@ -1,0 +1,4 @@
+# The first minute (the product owner's bar, 23 Dec; piece 11): a person arrives, and the light lifts, then the head turns,
+# each begun within 1 s of the arrival. Run it with `pai-sim run DIR --brain`.
+0:05 arrive
+0:20 end

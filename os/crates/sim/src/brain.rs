@@ -11,8 +11,9 @@
 //! one caller the mind takes; so `pai-sim hear TEXT DIR` reaches the mind and the answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
-    AnswerEnd, Called, CalledWhy, LineBy, LineSource, MindHearReply, MindHearRequest,
-    MindWordsReply, MindWordsRequest, SaidLine, Speech,
+    AnswerEnd, Called, CalledWhy, HearingLine, LineBy, LineSource, MicrophonePrivacy,
+    MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, SaidLine, Speech, TouchEvent,
+    Voice, VoiceState,
 };
 use serde_json::{Value, json};
 use std::{
@@ -263,9 +264,44 @@ pub fn model(
             _standin: None,
         });
     }
+    scripted(dir, ScriptedFiles::MIND, script, DEFAULT_SCRIPT, clock)
+}
+
+/// The files of one scripted model in `DIR/brain`: its token, its requests and the settings file its program is given.
+struct ScriptedFiles {
+    token: &'static str,
+    asked: &'static str,
+    settings: &'static str,
+}
+
+impl ScriptedFiles {
+    /// The mind's: `model.token`, `model.asked.jsonl` and `second.json`, as they have always been named.
+    const MIND: Self = Self {
+        token: "model.token",
+        asked: "model.asked.jsonl",
+        settings: "second.json",
+    };
+    /// The stream's (`pai-thought`): `thought.token`, `thought.asked.jsonl` and `thought.json`.
+    const THOUGHT: Self = Self {
+        token: "thought.token",
+        asked: "thought.asked.jsonl",
+        settings: "thought.json",
+    };
+}
+
+/// A scripted model on a free loopback port: `script` if given, else `default`, its waits on the scene's `clock` when there is
+/// one, and a settings file for it in the same shape as the voice's second route (`llm_base_url`, `llm_model`,
+/// `llm_credential_file`).
+fn scripted(
+    dir: &Path,
+    files: ScriptedFiles,
+    script: Option<&Path>,
+    default: &str,
+    clock: Option<&Path>,
+) -> io::Result<Model> {
     let script = match script {
         Some(path) => pai_model_standin::Script::read(path),
-        None => pai_model_standin::Script::parse(DEFAULT_SCRIPT),
+        None => pai_model_standin::Script::parse(default),
     }
     .map_err(io::Error::other)?;
     let folder = dir.join("brain");
@@ -274,10 +310,11 @@ pub fn model(
         .mode(0o700)
         .create(&folder)?;
     let token = pai_model_standin::fresh_token()?;
-    let token_file = write_private(&folder.join("model.token"), &token)?;
-    let record = folder.join("model.asked.jsonl");
+    let token_file = write_private(&folder.join(files.token), &token)?;
+    let record = folder.join(files.asked);
     let _ = std::fs::remove_file(&record);
     let turns = script.turns.len();
+    let model = script.model.clone();
     let standin = pai_model_standin::Standin::start_at(
         script,
         SocketAddr::from(([127, 0, 0, 1], 0)),
@@ -290,10 +327,10 @@ pub fn model(
     }
     let settings = json!({
         "llm_base_url": standin.base_url(),
-        "llm_model": "lamp-mind",
+        "llm_model": model,
         "llm_credential_file": token_file,
     });
-    let second_config = write_private(&folder.join("second.json"), &settings.to_string())?;
+    let second_config = write_private(&folder.join(files.settings), &settings.to_string())?;
     Ok(Model {
         second_config,
         told: format!(
@@ -302,6 +339,54 @@ pub fn model(
             record.display()
         ),
         _standin: Some(standin),
+    })
+}
+
+/// Brain v3's stream (the Dec 22 design): `pai-thought`, one conversation with its model that answers each moment with a
+/// nine-line record and its actions, published on `thought/step`.
+pub const THOUGHT_PROGRAM: &str = "pai-thought";
+/// The stream's scripted model when `--thought-script FILE` names none: a record for each moment.
+const DEFAULT_THOUGHT_SCRIPT: &str = include_str!("../../model-standin/scripts/stream.json");
+
+/// `--thought-script FILE`: the stream's scripted model's script.
+pub fn thought_script(args: &[String]) -> Option<PathBuf> {
+    args.iter()
+        .position(|arg| arg == "--thought-script")
+        .and_then(|at| args.get(at + 1))
+        .map(PathBuf::from)
+}
+
+/// The stream's model on the virtual lamp: always the scripted one (`script`, else [`DEFAULT_THOUGHT_SCRIPT`]), with its token in
+/// `DIR/brain/thought.token` (0600), every request in `DIR/brain/thought.asked.jsonl` and its settings in
+/// `DIR/brain/thought.json`. The virtual lamp holds no key for the stream's real model.
+pub fn thought_model(dir: &Path, script: Option<&Path>, clock: Option<&Path>) -> io::Result<Model> {
+    scripted(
+        dir,
+        ScriptedFiles::THOUGHT,
+        script,
+        DEFAULT_THOUGHT_SCRIPT,
+        clock,
+    )
+}
+
+/// `pai-thought` on the lamp's bus, its model from `settings` (the same shape as the mind's `--second-config`), when its binary
+/// is in `bin`; else the line that says the lamp runs without the stream.
+pub fn thought(bin: &Path, bus_root: &Path, settings: &Path) -> Result<Part, String> {
+    let program = bin.join(THOUGHT_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {THOUGHT_PROGRAM} beside pai-sim: no stream, and no thought/step"
+        ));
+    }
+    Ok(Part {
+        name: THOUGHT_PROGRAM,
+        program,
+        args: words(&[
+            "--bus-root",
+            &bus_root.display().to_string(),
+            "--second-config",
+            &settings.display().to_string(),
+        ]),
     })
 }
 
@@ -351,19 +436,136 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     // Their `at_us` is the bus's own monotonic time (the scene's, on a scene's clock), so the header says whose clock it is.
     said.stamp_monotonic_clock();
     lines.stamp_monotonic_clock();
-    let mut request: u64 = 0;
-    loop {
-        let Some(message) = heard.recv(Duration::from_secs(1))? else {
-            continue;
-        };
-        let Ok(line) = message.parse::<Speech>() else {
-            continue;
-        };
-        if !line.finished || line.text.trim().is_empty() {
-            continue;
+    let mut hearing =
+        bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")?;
+    hearing.stamp_monotonic_clock();
+    let mut speaks =
+        bus.subscribe_typed(VoiceState::TOPIC, "sim_mind_hand_over", VoiceState::TYPE)?;
+    let mut touches =
+        bus.subscribe_typed(TouchEvent::TOPIC, "sim_mind_hand_over", TouchEvent::TYPE)?;
+    let mut leases = bus.subscribe_typed(
+        MicrophonePrivacy::TOPIC,
+        "sim_mind_hand_over",
+        MicrophonePrivacy::TYPE,
+    )?;
+    let mut calls = Calls::default();
+    // As the real voice: with the privacy slide closed nothing is heard, so a line said then is on no topic and answered by nobody.
+    let mut shut = false;
+    std::thread::scope(|scope| {
+        let (hand, handed) = std::sync::mpsc::channel::<HearingLine>();
+        scope.spawn(move || answer_lines(bus, asks, say_socket, &handed, &mut said, &mut lines));
+        loop {
+            let message = heard.recv(Duration::from_millis(100))?;
+            let now_us = bus.now().monotonic_us;
+            while let Some(state) = speaks.recv(Duration::ZERO)? {
+                if let Ok(state) = state.parse::<VoiceState>() {
+                    calls.voice(state.state == Voice::Speaking, now_us);
+                }
+            }
+            while let Some(touch) = touches.recv(Duration::ZERO)? {
+                if touch.parse::<TouchEvent>().is_ok_and(|touch| touch.enabled) {
+                    calls.touched_us = Some(now_us);
+                }
+            }
+            while let Some(lease) = leases.recv(Duration::ZERO)? {
+                if let Ok(lease) = lease.parse::<MicrophonePrivacy>() {
+                    shut = !lease.permitted || lease.physical_muted == Some(true);
+                }
+            }
+            let Some(message) = message else {
+                continue;
+            };
+            let Ok(line) = message.parse::<Speech>() else {
+                continue;
+            };
+            if shut || !line.finished || line.text.trim().is_empty() {
+                continue;
+            }
+            // Said at once, whatever the mind is still answering: every line heard reaches the stream. Only a called one is
+            // the mind's to answer.
+            let called = calls.of(&line.text, now_us);
+            let line = heard_line(own_id(), &line.text, called, now_us);
+            line.check()
+                .map_err(|why| io::Error::other(why.to_string()))?;
+            hearing.publish_json(line.start_us, &line)?;
+            if line.called.open && hand.send(line).is_err() {
+                return Err(io::Error::other("the hand-over's answers stopped"));
+            }
         }
+    })
+}
+
+/// How long after the lamp's own words, or after a touch, a line with no name is still said to it: the voice's rule (its window,
+/// and `hearing.rs`'s `TOUCH_CALLS_US`).
+const WINDOW_US: u64 = 20_000_000;
+const TOUCH_CALLS_US: u64 = 10_000_000;
+
+/// What calls a line, as the real voice has it: the lamp's name, a touch just before it, or the window after its own words.
+#[derive(Default)]
+struct Calls {
+    speaking: bool,
+    /// When the lamp last spoke, or stopped.
+    spoke_us: Option<u64>,
+    touched_us: Option<u64>,
+}
+
+impl Calls {
+    /// The voice's state, as it is said: speaking or not.
+    fn voice(&mut self, speaking: bool, at_us: u64) {
+        if speaking || self.speaking {
+            self.spoke_us = Some(at_us);
+        }
+        self.speaking = speaking;
+    }
+
+    fn of(&self, words: &str, at_us: u64) -> Called {
+        let within = |then: Option<u64>, most: u64| {
+            then.is_some_and(|then| at_us.saturating_sub(then) <= most)
+        };
+        let why = if crate::scene::calls_the_lamp(words) {
+            Some(CalledWhy::Name)
+        } else if within(self.touched_us, TOUCH_CALLS_US) {
+            Some(CalledWhy::Touch)
+        } else if self.speaking || within(self.spoke_us, WINDOW_US) {
+            Some(CalledWhy::Window)
+        } else {
+            None
+        };
+        Called {
+            open: why.is_some(),
+            why,
+        }
+    }
+}
+
+/// A whole line as the real voice says it on `hearing/line` (`crates/voice/src/hearing.rs`), with its words and what called it.
+/// The stand-ins hear no sound and see nobody say it.
+pub fn heard_line(line: String, words: &str, called: Called, at_us: u64) -> HearingLine {
+    HearingLine {
+        line,
+        r#final: true,
+        called,
+        who: None,
+        start_us: at_us.max(1),
+        words: Some(words.trim().to_owned()),
+        sound: None,
+    }
+}
+
+/// Asks the mind each line handed over, one at a time and in order, and says its answers.
+fn answer_lines(
+    bus: &Bus,
+    asks: &Bus,
+    say_socket: &Path,
+    handed: &std::sync::mpsc::Receiver<HearingLine>,
+    said: &mut pai_bus::Publisher,
+    lines: &mut pai_bus::Publisher,
+) {
+    let mut request: u64 = 0;
+    for line in handed {
         let asked = Instant::now();
-        match ask_mind(asks, line.text.trim(), bus.now().monotonic_us) {
+        let words = line.words.as_deref().unwrap_or_default();
+        match ask_mind(asks, &line.line, words, line.called, line.start_us) {
             Ok(answer) if answer.words.trim().is_empty() => {
                 eprintln!(
                     "pai-sim: the mind answered with no words in {} ms (first piece at {} ms)",
@@ -464,24 +666,23 @@ pub fn run_hand_over(
 
 /// One line to the mind as the voice hands it over (pai-voice's `mind_ask.rs`): taken by `mind/hear`, then its answer's words
 /// asked for by `mind/words`, again after each reply, until it ends. `asks` is on the host's clock; `start_us`, when the line was
-/// heard, is on the topics' (the scene's, on a scene).
-pub fn ask_mind(asks: &Bus, words: &str, start_us: u64) -> io::Result<Answer> {
+/// heard, is on the topics' (the scene's, on a scene), and `line` is its id on `hearing/line`.
+pub fn ask_mind(
+    asks: &Bus,
+    line: &str,
+    words: &str,
+    called: Called,
+    start_us: u64,
+) -> io::Result<Answer> {
     let started = Instant::now();
     let client = |service, stem| Client::new_private(asks, service, stem, "voice");
     let mut hear = client(MindHearRequest::SERVICE, MindHearRequest::STEM)?;
     let mut more = client(MindWordsRequest::SERVICE, MindWordsRequest::STEM)?;
     let request = MindHearRequest {
-        line: own_id(),
+        line: line.to_owned(),
         words: words.to_owned(),
         who: None,
-        called: Called {
-            open: true,
-            why: Some(if crate::scene::calls_the_lamp(words) {
-                CalledWhy::Name
-            } else {
-                CalledWhy::Window
-            }),
-        },
+        called,
         start_us: start_us.max(1),
     };
     request
@@ -578,6 +779,46 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn the_stream_gets_its_own_scripted_model_and_the_minds_command_line() {
+        let dir = folder("thought");
+        let model = thought_model(&dir, None, None).unwrap();
+        let settings: Value =
+            serde_json::from_str(&std::fs::read_to_string(&model.second_config).unwrap()).unwrap();
+        assert_eq!(model.second_config, dir.join("brain/thought.json"));
+        assert!(
+            settings["llm_base_url"]
+                .as_str()
+                .unwrap()
+                .starts_with("http://127.0.0.1:")
+        );
+        assert_eq!(
+            settings["llm_credential_file"].as_str().unwrap(),
+            dir.join("brain/thought.token").display().to_string()
+        );
+        // The mind's own files are not the stream's.
+        assert!(!dir.join("brain/second.json").exists());
+        assert!(thought_script(&args(&["--thought-script", "a.json"])) == Some("a.json".into()));
+        assert!(thought_script(&args(&["--mind-script", "a.json"])).is_none());
+
+        let bin = folder("thought-bin");
+        let line = thought(&bin, Path::new("/bus"), &model.second_config).unwrap_err();
+        assert!(line.contains("no pai-thought beside pai-sim"), "{line}");
+        std::fs::write(bin.join(THOUGHT_PROGRAM), "").unwrap();
+        let part = thought(&bin, Path::new("/bus"), &model.second_config).unwrap();
+        assert_eq!(
+            part.args,
+            args(&[
+                "--bus-root",
+                "/bus",
+                "--second-config",
+                &model.second_config.display().to_string()
+            ])
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&bin);
     }
 
     #[test]
@@ -775,6 +1016,9 @@ mod tests {
         let asks = Bus::new(dir.join("bus")).unwrap();
         let asked_of_mind = mind_once(&asks, true, &["I'm ", "folded."], AnswerEnd::Whole);
         let scene_us = bus.now().monotonic_us;
+        let mut hearing = bus
+            .subscribe_typed(HearingLine::TOPIC, "test_hearing", HearingLine::TYPE)
+            .unwrap();
         let mut said = bus
             .subscribe_typed(Speech::TOPICS[1], "test_said", Speech::TYPE)
             .unwrap();
@@ -821,9 +1065,94 @@ mod tests {
         assert_eq!(asked.words, "Hey Lamp, are you standing?");
         assert_eq!(asked.called.why, Some(CalledWhy::Name));
         assert_eq!(asked.start_us, scene_us, "the scene's time, which stands");
+        // The same line, under the same id, was on `hearing/line` with its words; and one said while the mind is not there to
+        // answer, called by nobody, is said all the same.
+        let told = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(told.header.clock.as_deref(), Some(crate::scene::BOOT_ID));
+        let told: HearingLine = told.parse().unwrap();
+        assert_eq!(told.line, asked.line);
+        assert_eq!(told.words.as_deref(), Some("Hey Lamp, are you standing?"));
+        assert!(told.r#final && told.called.open && told.check().is_ok());
+        let aside = Speech {
+            text: "pass me the salt".into(),
+            ..line
+        };
+        heard.publish_json(bus.now().monotonic_us, &aside).unwrap();
+        let until = Instant::now() + Duration::from_secs(2);
+        let told = loop {
+            assert!(Instant::now() < until, "not said while the mind was asked");
+            if let Some(message) = hearing.recv(Duration::from_millis(100)).unwrap() {
+                let told: HearingLine = message.parse().unwrap();
+                if told.words.as_deref() == Some("pass me the salt") {
+                    break told;
+                }
+            }
+        };
+        assert!(!told.called.open);
+        // With the privacy slide closed nothing is heard: the line is on no topic of the stream's.
+        let mut privacy = bus
+            .publisher_declared(
+                MicrophonePrivacy::TOPIC,
+                &MicrophonePrivacy::declaration(),
+                "voice",
+            )
+            .unwrap();
+        let lease = MicrophonePrivacy {
+            stamp: pai_msgs::ClockStamp {
+                clock_id: crate::scene::BOOT_ID.into(),
+                at_us: scene_us,
+                sequence: 1,
+            },
+            session_id: "0123456789abcdef".into(),
+            controller_boot: "0123456789abcdef0123456789abcdef".into(),
+            microphone_generation: 1,
+            observed_us: scene_us,
+            expires_at_us: scene_us + 50_000,
+            permitted: false,
+            physical_muted: Some(true),
+            no_slide: false,
+        };
+        privacy.publish_json(scene_us, &lease).unwrap();
+        std::thread::sleep(Duration::from_millis(400));
+        while hearing.recv(Duration::ZERO).unwrap().is_some() {}
+        heard.publish_json(bus.now().monotonic_us, &aside).unwrap();
+        assert!(
+            hearing.recv(Duration::from_millis(600)).unwrap().is_none(),
+            "heard with the slide closed"
+        );
         let asked: Value = serde_json::from_str(sayer.join().unwrap().trim()).unwrap();
         assert_eq!(asked["text"], "I'm folded.");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    const WINDOW: Called = Called {
+        open: true,
+        why: Some(CalledWhy::Window),
+    };
+
+    /// A line is the mind's to answer as the real voice has it: by the name, a touch, or the 20 s after the lamp's own words.
+    #[test]
+    fn a_line_is_called_by_the_name_a_touch_or_the_window_after_its_words() {
+        const S: u64 = 1_000_000;
+        let mut calls = Calls::default();
+        let why = |calls: &Calls, words: &str, at: u64| calls.of(words, at).why;
+        assert_eq!(why(&calls, "pass me the salt", 100 * S), None);
+        assert!(!calls.of("pass me the salt", 100 * S).open);
+        assert_eq!(
+            why(&calls, "Hey Lamp, hello", 100 * S),
+            Some(CalledWhy::Name)
+        );
+        calls.voice(false, 100 * S);
+        assert_eq!(why(&calls, "and then?", 101 * S), None, "it never spoke");
+        calls.voice(true, 102 * S);
+        assert_eq!(why(&calls, "wait", 103 * S), Some(CalledWhy::Window));
+        calls.voice(false, 110 * S);
+        calls.voice(false, 125 * S);
+        assert_eq!(why(&calls, "yes", 130 * S), Some(CalledWhy::Window));
+        assert_eq!(why(&calls, "yes", 131 * S), None, "20 s after its words");
+        calls.touched_us = Some(140 * S);
+        assert_eq!(why(&calls, "yes", 150 * S), Some(CalledWhy::Touch));
+        assert_eq!(why(&calls, "yes", 151 * S), None);
     }
 
     #[test]
@@ -1101,7 +1430,7 @@ mod tests {
         let dir = short_folder("ask");
         let bus = Bus::new(&dir).unwrap();
         let mind = mind_once(&bus, true, &["I'm ", "folded."], AnswerEnd::Whole);
-        let answer = ask_mind(&bus, "are you standing?", 7).unwrap();
+        let answer = ask_mind(&bus, "l-1", "are you standing?", WINDOW, 7).unwrap();
         assert_eq!(answer.words, "I'm folded.");
         assert!(answer.first_ms.is_some());
         let asked = mind.join().unwrap();
@@ -1131,7 +1460,7 @@ mod tests {
             let dir = short_folder("refuse");
             let bus = Bus::new(&dir).unwrap();
             let mind = mind_once(&bus, takes, pieces, ended);
-            match (ask_mind(&bus, "hello", 1), expected) {
+            match (ask_mind(&bus, &own_id(), "hello", WINDOW, 1), expected) {
                 (Ok(answer), Ok(words)) => assert_eq!(answer.words, words),
                 (Err(error), Err(why)) => assert!(error.to_string().contains(why), "{error}"),
                 (other, _) => panic!("{takes} {pieces:?} {ended:?}: {other:?}"),

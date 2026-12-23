@@ -1,0 +1,6 @@
+# The first minute: a line with no name is heard, not answered. `hearing/line` says it with no call, the talker decides
+# nothing on it, and nothing is said for 10 s. Run it with `pai-sim run DIR --brain`.
+0:05 arrive
+0:08 sit
+0:15 say where did I put that file
+0:35 end
