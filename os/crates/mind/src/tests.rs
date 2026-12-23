@@ -6763,9 +6763,9 @@ fn at_phrase(of: &str, mark: &str) -> Option<(String, String)> {
 #[tokio::test]
 async fn a_move_marked_in_the_words_is_asked_with_its_phrase_and_never_said() {
     let model = Scripted::new(vec![Turn::says(&[
-        "<nod> Yeah, I ",
-        "saw that. <hap",
-        "py_wiggle> So good! <warm>",
+        "[nod] Yeah, I ",
+        "saw that. [hap",
+        "py_wiggle] So good! [warm]",
     ])]);
     let stage = Arc::new(Stage::default());
     let marks = WordMarks::default();
@@ -6850,8 +6850,8 @@ fn on_the_bus_each_mark_comes_with_its_words() {
 #[tokio::test]
 async fn the_streams_package_reaches_the_talker_and_what_it_keeps_goes_with_the_words() {
     let model = Scripted::new(vec![Turn::says(&[
-        "<curious> What's in the box? ",
-        "Can I <warm> see?",
+        "[curious] What's in the box? ",
+        "Can I [warm] see?",
     ])]);
     let stage = Arc::new(Stage::default());
     let mind = bare(&model, &stage);
@@ -6864,7 +6864,7 @@ async fn the_streams_package_reaches_the_talker_and_what_it_keeps_goes_with_the_
     let decision = mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
     let ask = model.asked()[0].words.clone();
     assert!(ask.contains("How you feel saying it: curious."), "{ask}");
-    assert!(ask.contains("<curious> <warm>") && !ask.contains("backflip"));
+    assert!(ask.contains("[curious] [warm]") && !ask.contains("backflip"));
     let (s1, s2) = (format!("{}-s1", decision.id), format!("{}-s2", decision.id));
     assert_eq!(
         *stage.said.lock().unwrap(),
