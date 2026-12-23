@@ -17,7 +17,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What memory recalls for the line's words, or a moment's | `memory/recall` (private) | each line, by its words, and each moment, by its taken impulses' skills and state facts (`recall_words`); at most 400 ms, then answered without it | yes, at most 6 entries, 1,500 bytes; each exchange with the day it was said and the day before it, in the lamp's zone (`time::said_day`), so "yesterday" in it reads from that day |
 | What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | asked by the line's own id, `memory/recall {ahead: LINE}`, never the newest line's | **not yet**: left out of the call (`AHEAD_IN_THE_CALL`) until memory confirms at hand-over that the line is its person's; the words recall goes in as before |
 | What the stream is aware of (`thought/step`, event) | `pai-thought` (contract 0.33), its one writer, checked by the kernel on a lamp | each line and each `talk`: the newest step's, while it is under 60 s old by its own `at_us` | yes: its `awareness` answer, at most 600 characters, as the lamp's own stream of thought |
-| What the lamp itself said (`voice/line`, event) | the voice | each line, each moment and each `talk`: the last 10 minutes' lines, the newest 12, each with how long ago and whether it was cut. A forget in memory (`memory/forgot`) lets them all go | yes: at most 300 characters of each, as the stream is told them, so it goes on from what it said and asked |
+| What the lamp itself said (`voice/line`, event) | the voice | each line, each moment and each `talk`: the last 10 minutes' lines, the newest 12, each with how long ago and whether it was cut. A forget in memory (`memory/forgot`) lets them all go | yes: at most 300 characters of each, as the stream is told them, so it goes on from what it said and asked. The lines said to the lamp in those 10 minutes are told among them, in order (the newest 16 it answered, kept in the program, let go by the same forget), but for the line being answered |
 | The impulses standing (`skills/impulses`, kept) | `pai-skills` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
 | The voice's newest line (`hearing/turn`, kept) and its verdict on it (`voice/turn`) | `pai-world` today, for `pai-voice`; `pai-voice` | before a round's acts, every 50 ms while a newer line is under way (contract 0.20) | no: the acts wait on them (rules below) |
@@ -44,7 +44,8 @@ doesn't answer within 1.5 s is told to the model as a short code (`not_there`, `
 
 An act its actor took is said to have worked only when its outcome says so (`robot/outcome`, the
 mind's checklist test 35, `src/outcomes.rs`). After a round's acts, the mind waits for their
-outcomes together, at most 1.5 s in all, and tells the model each act's `state`: `done` on `did`;
+outcomes together, at most 1.5 s in all (0.3 s for a move, a stand or a skill's run while the person
+has heard nothing yet: it goes on for seconds, and the wait is only silence), and tells the model each act's `state`: `done` on `did`;
 `failed`, `dropped` or `cut` with `ok: false` and the actor's reason; or `started` while no outcome
 has come (a nod still going, a long skill), which is worded as under way, never as done. An ask its
 actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
@@ -119,7 +120,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
    "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
    functions does, it calls it and a few words go with it; two of the example moments are a move
-   someone asks for ("a happy wiggle"). A moment's and a `talk`'s asks
+   someone asks for ("a happy wiggle"). What goes on out in the world it looks up, and when that
+   brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). A moment's and a `talk`'s asks
    say plain everyday words too, and keep one boundary: advice, and a person's health, body and
    looks, are left out.
 4. Its text goes out as it comes. Before the first words, the decision is published (`said: true`),
@@ -129,8 +131,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 6. If it acted, the model is asked once more, with no functions, to word what the acts came to. The
    first words after the acts are spaced from those before; every other piece stays as written. That
    second call goes when the first round's words reached the voice before its acts and every act did
-   what was asked (`ok`, its outcome `done`, and not `already`): those words were the answer (the Dec 22
-   build). A read, a search or a task's prepare has no outcome, so it is always worded.
+   what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
+   still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read, a search or a task's prepare has no outcome, so it is always worded.
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
    `model_failed`, `model_empty`, `cut`, `superseded`, `acted`, `paused`, `stopped`).
@@ -215,10 +217,11 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 | The model's first piece | at most 8 s, the request included (a ceiling: the target is a first word at about 2 s, decision 7) |
 | Each later piece | at most 10 s |
 | An actor's answer to an ask | at most 1.5 s |
-| A round's acts' outcomes | waited for together, at most 1.5 s, before the words after the acts |
+| A round's acts' outcomes | waited for together, at most 1.5 s (a motion's 0.3 s while nothing was heard), before the words after the acts |
 | A claim | holds 10 s |
 | A moment's first words | ready inside `deadline_ms` less 150 ms and taken by the voice inside `deadline_ms`, both counted from the ask's stamp on the bus (the choice sends 2,000 ms, less any time the ask waited in its queue) |
 | A moment's words begin | within 3 s (`start_before_us`), kept by the voice at most 10 s |
+| The stream's answer to a person's line begins | within 8 s, in a pause of the room's talk ([speaking-first.md](speaking-first.md), "Asking on the bus") |
 | The model connection | read to its end after `[DONE]` (at most 2 s) so it is kept; opened again ahead of a line when the world view shows someone just come, a conversation open or a line being said (from its first word, as the voice does), after 20 s idle |
 | A request on the chat door | whole within 5 s, head at most 16 KiB, body at most 256 KiB |
 
@@ -257,3 +260,18 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
   cut-in leaves no words in a quiet room (test 120). Where the words were cut isn't told: the
   voice doesn't say it on `robot/outcome`.
 - Settings need `pai-actions` to take the mind; remembering needs memory's owner to let it write.
+
+## Quick web searches
+
+For current facts, only `pai-mind.service` and `pai-voice.service` (both root) may ask `pai-search.service` (pai) over the private
+`search/ask` service. The unit uses a search-only credential from `pai-cloud`. Requests go to
+`127.0.0.1:7741/v1/search/search` with a bearer header. The proxy owns the relay key, DeepSeek
+request, rate limits and fallback. The service logs neither questions nor results.
+
+One lookup runs at a time. A second gets `busy`. The lookup has 1.4 s inside the 1.5 s reply
+budget, shortened by the caller's deadline. The answer contains at most three short results
+or a reason. See the [service contract](brain-v3-contract.md).
+
+To replace the search backend, implement `Provider` in `pai-search` and select it at
+startup in the binary. The implementation returns SearXNG-shaped JSON and must cancel
+when dropped. The service enforces the deadline and filters results for both callers.

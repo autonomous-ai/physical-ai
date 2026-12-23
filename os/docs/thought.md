@@ -113,6 +113,19 @@ first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`
 stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
 on #12464: 192 looks at one still face in 7 minutes). They start no step.
 
+**What the light shows now** is told too, with whose it is and since when: `Your light now: warm at
+level 3, the light you asked for, since 40 s ago.` (`stream::Lit`, `lit_of`). It comes from
+`light/show`, which `pai-light` says each second: the request shown over the person's light if
+there is one, whose by its claim's source (`pai-choice` or `pai-act`: the light you asked for;
+`expression`: your mood's glow; `skill:…`: a skill's light; else another part's), with its
+pattern if it moves, else the person's own light. It is taken from `pai-light.service` alone, as
+the kernel names the sender (`stream::lights`, `LIGHT_SHOWN_BY`), and only what
+`LightShow::check` takes gives words, so a colour outside the ten never reaches the moment
+(Reviewer 1 on #12687). The since changes only when what shows or
+whose it is does, so the stream knows it already has the light it would ask for (the PM's 16:51
+on #12464: 686 light asks in 30 minutes, most of them for the light already showing). A light
+unsaid for `LIT_KEEPS` = 5 s is not told. It starts no step.
+
 **What people did just after its acts** in the last ten minutes is told too, each by the act it
 followed: `What people did just after your acts, in the last 10 minutes:`, then
 `  - 1 min ago: cut_in, 1.4 s after move.lean` (`stream::Learned`, `LEARNED_KEEPS`, at most
@@ -145,8 +158,29 @@ with a new picture leaves the history's one out, so no ask carries two. Each lin
 stopped) the picture goes, and the stream sees nothing; asleep, nothing is taken, and each wake or
 forget starts with none. **A picture alone is no news:** it never makes a rest keep its own
 exchange or stops a moment saying "Nothing new". A picture is never journaled or printed
-(`Frame`'s and the picture's `Debug` give its size or place alone). Nothing on the bus gives frames
-to the stream yet: `pai-eyes`' small JPEG on a lamp-only topic is core-loop-m2's (#12464).
+(`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
+from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may
+ask (`pai_msgs::camera_glimpse`, #12667; the JPEG goes to the stream alone as a sealed
+attachment, on no topic). `glimpse.rs` asks it on a thread of its own, one call at a time and at
+most once a second, so the step loop never waits on the camera: while awake the loop asks when
+`Stream::wants_picture` says so (a second before a picture is due, or at once after a change or
+a finished look) and takes the answer at its next tick. A `no picture` answer (the camera shut,
+the lamp muted, its frame stale) lets the conversation's picture go at once
+(`Stream::no_picture`). **The camera's own permission gates every picture:** the stream reads
+`voice/camera_permit` from the voice's service alone, as the eyes do (`glimpse::permits`,
+`CameraPermit::WRITERS`; a yes holds for its 1.5 s `LIFESPAN`, a no shuts it at once, and it
+is shut until the first yes). While it is shut no glimpse is asked and none given is taken, and
+the moment it shuts every picture goes and a step whose ask carries one is let go at once
+(`Stream::eyes_closed`), its words and events kept for the next step: a mute stops pictures
+leaving the lamp at once, not one ask later (blue's privacy read on #12668). A step with a
+picture that fails is journaled by its status, `type` and `code` alone (`without_words`). Once a
+minute the journal says how many steps began and how many carried a picture
+(`Stream::take_seen_counts`), counts only, so a lamp's read can tell that pictures go. The
+journal says once a minute how many were asked and given, never a picture. **If the route
+refuses a step that carried a picture** (a 4xx), the step goes again at once without it, its
+moment kept, the journal says `images refused (N so far)`, and pictures rest for
+`PICTURES_PAUSE` = 10 min before they are tried again (the PM's 15:35 on #12464). A refusal of
+the step without its picture is the usual one: its moment goes.
 
 At most 12 of each are told; older ones are counted. After a step that did something (one action
 or more) the moment stays in the history as one line, without the picture, with the model's
@@ -273,8 +307,9 @@ action with nothing to do. On any other kind the words stay as written.
 
 A `body` action names a move of the body's: one of its own names exactly
 (`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's
-five moves at its start (`record::MOVES`: nod, glance, lean, look, turn away), in any case, with
-`turn_away` taken as `turn away`. What follows the move goes in `args.at` ("glance at the door" gives
+moves at its start (`record::MOVES`: nod, glance, lean, look, turn away, and the curious peek, tilt,
+perk up and bob of contract 0.64), in any case, with `turn_away` taken as `turn away` and `perk up`
+given as the body's `perk_up`. A `{"level": N}` after it stays in `args`, for the body's liveliness. What follows the move goes in `args.at` ("glance at the door" gives
 `what: glance`, `at: "at the door"`), unless the model gave its own `at`. `look` turns the head to the
 face in view, so it takes no aim but "at …": "look away" would turn it the opposite way. A body
 action that names no move ("shrug", "look away", or a move run into a word, "nodding") is left out,

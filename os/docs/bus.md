@@ -435,7 +435,7 @@ topic, F2 of #10152's plan) that this one does not provide.
 
 | Topic | Writers taken | Subscriber |
 |---|---|---|
-| `voice/camera_permit` | `pai-voice.service` as root | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`) |
+| `voice/camera_permit` | `pai-voice.service` as root | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`); pai-thought (`thought`, `crates/thought/src/glimpse.rs`): no picture goes to the model without it |
 | `seen/opt_in` | `pai-seen.service` as `pai` | pai-eyes (`eyes_visits`, `crates/eyes/src/visits.rs`) |
 | `consent/state` | `pai-voice.service` as root | pai-eyes (`eyes_consent`), pai-ears (`ears_consent`), pai-seen (`seen_consent`), pai-skills (`skills_consent`) and pai-cloud (`cloud_consent`, with `PAI_SEEN_MORE_DOINGS=on`, #10709), each through `pai_msgs::ConsentFollow` |
 | `body/gaze_command` | pai-attention (the head's aim, after each look), pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
@@ -825,6 +825,7 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | `memory/forget` | pai-memory, `pai-memory` | pai-voice as root; pai-cloud and pai-control as `pai` | none | `/run/pai-memory/forget.sock`: pai-cloud (`PAI_MEMORY_FORGET_SOCKET`, #11760); pai-control (#11759). The face-removal tool's `forget_person` on `memory.sock` (row above) belongs here too, once the service names root by hand, as `eyes/who` does |
 | `memory/person` | pai-memory, `pai-memory` | pai-skills as `pai` | pai-skills, the owner's name for a made skill's read (#10709's A42; `memory.md` "The owner's name") | none: pai-skills' own credential of the name file (`PAI_SKILLS_OWNER_FILE`) is gone, and memory holds it |
 | `memory/page` | pai-memory, `pai-memory` | pai-thought as root | pai-thought, the stream's opening: yesterday's page and the person's (the Dec 22 build's piece 13; `memory.md` "The pages") | none: the pages are new, plain files under memory's own directory (`Pages/`), and no other program reads them |
+| `camera/glimpse` | pai-eyes, `pai` | pai-thought as root | pai-thought, the camera's newest picture for the stream, a JPEG attached to the reply (`pai_msgs::camera_glimpse`; `eyes.md` "The stream's glimpse") | none: it is new, and the picture is never on a topic or a socket |
 | `eyes/who` | pai-eyes, `pai` | pai-voice as root; pai-cloud, pai-skills and pai-bridge as `pai`; root by hand (`Writer::by_hand`, a person's tool) | the four units (`pai_ipc::eyes_who`) | none: `who.sock` is gone (#11720), and no unit names it (#10152): no unit passes pai-eyes `--who-socket`, and the voice's `PAI_EYES_WHO_SOCKET` is `eyes/who`, its on-switch for asking on the bus (`eyes_bus::root_from`: set and not empty) |
 | `eyes/known` | pai-eyes, `pai` | pai-voice as root; pai-skills as `pai`; root by hand | both units | none |
 | `eyes/photo` | pai-eyes, `pai` | pai-cloud as `pai` | pai-cloud | none (#11718) |
@@ -1150,7 +1151,7 @@ that owns it:
 | `light/reached` | the voice's ring worker, with `PAI_LIGHT_REQUESTS=on` ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | nothing yet; `pai-skills`, to wait for a skill's light before its look (#1146) |
 | `light/mark` | `pai-control`, while a computer streams the camera or the microphone, and once for each snapshot ([control.md](control.md), "The camera", "The microphone"); `pai-bridge`, while a kit client reads `camera/jpeg` (`bridge:camera`, [developer-kit-product.md](developer-kit-product.md)) | the voice's ring worker, whenever it has the bus: one small steady red dot over every face, a turn's included |
 | `light/mark_drawn` | the voice's ring worker, after each frame it shows with the mark | `pai-bridge`: a `camera/jpeg` frame is read and sent only within 1 s of one for `bridge:camera`, at or after its first ask ([developer-kit-product.md](developer-kit-product.md)) |
-| `light/show` | `pai-light` ([light.md](light.md)) | the voice's ring worker, from `pai-light.service` alone |
+| `light/show` | `pai-light` ([light.md](light.md)) | the voice's ring worker, from `pai-light.service` alone; `pai-thought`, to tell each moment what the light shows now ([thought.md](thought.md)) |
 | `light/outranked` | `pai-light` ([light.md](light.md)) | `pai-skills`, a run's own subscription: the run says what was over its light in its journal and at its give-back ([skills.md](skills.md)) |
 | `eyes/light` | the eyes, with `PAI_BUS=on` ([eyes.md](eyes.md), "A dark picture") | nothing yet: the room's light for the body or a skill to read |
 | `diagnostics` | every part that says how it is: the voice, the eyes, the body, the policy, and the board through the health program | the health program; `pai-voice`, to know whether `pai-call` runs |

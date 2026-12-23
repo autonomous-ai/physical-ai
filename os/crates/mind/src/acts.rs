@@ -34,6 +34,10 @@ pub const SAY_SKILL: &str = "mind";
 pub const SAY_EXPIRES_MS: u64 = 10_000;
 /// The mind's words begin within this or not at all (`voice/say`'s `start_before_us`).
 pub const SAY_START_WITHIN_US: u64 = 3_000_000;
+/// An answer to a person's line waits longer for a pause in the room's talk: with 3 s, every
+/// answer asked while people talked on ran out unsaid (the main test lamp, 23 Dec, 16:36). Still
+/// within its claim ([`CLAIM_US`]).
+pub const ANSWER_START_WITHIN_US: u64 = 8_000_000;
 /// How long an actor has to take or refuse an ask.
 pub const ASK_LIMIT: Duration = Duration::from_millis(1_500);
 /// How long a claim holds: the act starts within it, or not at all.
@@ -52,6 +56,23 @@ pub fn all_did(results: &[Value]) -> bool {
     !results.is_empty()
         && results.iter().all(|result| {
             result["ok"] == true && result["state"] == "done" && result["result"]["already"] != true
+        })
+}
+
+/// Whether a function's act is the body's own motion, or a skill's run, which goes on for seconds.
+pub fn goes_on(name: &str) -> bool {
+    matches!(name, "move" | "run_skill" | SET_POSE)
+}
+
+/// Whether the words the person already heard are the whole answer to a round's acts: each did
+/// what was asked ([`all_did`]), or it is a motion under way ([`goes_on`]). A second call could
+/// only say the same move again ("Like this!", then "I'm wiggling!").
+pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
+    !results.is_empty()
+        && calls.len() == results.len()
+        && calls.iter().zip(results).all(|(call, result)| {
+            all_did(std::slice::from_ref(result))
+                || (goes_on(&call.name) && result["ok"] == true && result["state"] == "started")
         })
 }
 
@@ -480,7 +501,12 @@ impl Actors for BusActors {
         // Begun soon or not at all: words for a moment that has passed read as a machine's.
         // On the voice's own host clock, which the voice judges it by, whatever clock the mind
         // runs on.
-        let start_before_us = pai_bus::monotonic_us().saturating_add(SAY_START_WITHIN_US);
+        let start_within_us = if answers {
+            ANSWER_START_WITHIN_US
+        } else {
+            SAY_START_WITHIN_US
+        };
+        let start_before_us = pai_bus::monotonic_us().saturating_add(start_within_us);
         // An ask like every other (contract, "An ask, a claim, an outcome"): its cause, so the
         // voice ends it with one `robot/outcome` that names the decision, and a claim at `skill`,
         // the lamp's own line at an opening, on the host's clock as every claim.

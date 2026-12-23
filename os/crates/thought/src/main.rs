@@ -5,8 +5,8 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::{
-    ActRequest, Actor, HearingLine, LearnNote, Online, RobotOutcome, SaidLine, ThoughtListening,
-    ThoughtStep, WorldEvent, WorldState,
+    ActRequest, Actor, HearingLine, LearnNote, LightShow, Online, RobotOutcome, SaidLine,
+    ThoughtListening, ThoughtStep, WorldEvent, WorldState,
 };
 use pai_thought::rest::Keeper;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
@@ -444,6 +444,15 @@ fn run(args: Args) -> Result<(), String> {
     // What the opening holds of the day now, for a skills' list that comes late.
     let mut day_told = first_day.told();
     let mut skills_asking: Option<tokio::task::JoinHandle<Result<Option<String>, String>>> = None;
+    // The camera's newest picture, asked on a thread of its own while awake (the product owner:
+    // stream images to Qwen 4 every few seconds; #12667's `camera/glimpse`).
+    let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
+    // Pictures go only while the camera may be open, as the voice says it to the eyes.
+    let mut permits = pai_thought::glimpse::permits(&bus, SOURCE)
+        .map_err(|error| format!("{}: {error}", pai_msgs::CameraPermit::TOPIC))?;
+    let mut permit = pai_thought::glimpse::Permit::default();
+    let mut eyes_were_open = false;
+    let mut seen_said = std::time::Instant::now();
     // Memory is asked again in the background: until it answers (it may start after this does),
     // then each hour, so the opening gets its pages late rather than never, and yesterday's page
     // follows the day's turn (`day::Refresh`).
@@ -466,6 +475,10 @@ fn run(args: Args) -> Result<(), String> {
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
     // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
     let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
+    // What the ring of light shows now, from `pai-light` (the PM's 16:51 on #12464, item 3).
+    // Taken from `pai-light.service` alone, as the kernel names the sender.
+    let mut lights =
+        stream::lights(&bus, SOURCE).map_err(|error| format!("{}: {error}", LightShow::TOPIC))?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -544,6 +557,14 @@ fn run(args: Args) -> Result<(), String> {
             for (id, told) in take(&mut lines).iter().filter_map(line_told) {
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
+            }
+            if let Some(show) = take(&mut lights).iter().rev().find_map(|message| {
+                message
+                    .parse::<LightShow>()
+                    .ok()
+                    .filter(|show| show.check().is_ok())
+            }) {
+                fresh.light = stream::lit_of(&show, now);
             }
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
@@ -678,6 +699,27 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: step {id}: cut by a wake");
                 }
             }
+            for message in take(&mut permits) {
+                if let Ok(said) = message.parse::<pai_msgs::CameraPermit>() {
+                    permit.said(said.allowed, std::time::Instant::now());
+                }
+            }
+            let eyes_open = permit.open(std::time::Instant::now());
+            if eyes_were_open
+                && !eyes_open
+                && let Some(Out::Cut(id)) = stream.eyes_closed()
+            {
+                eprintln!("pai-thought: step {id}: let go, the camera closed with a picture in it");
+            }
+            eyes_were_open = eyes_open;
+            match glimpses.taken() {
+                Some(pai_thought::glimpse::Given::Picture(jpeg)) if view.awake && eyes_open => {
+                    fresh.frames.push(stream::Frame { at_us: now, jpeg });
+                }
+                Some(pai_thought::glimpse::Given::NoPicture) => stream.no_picture(),
+                _ => {}
+            }
+            let saw_now = view.awake;
             for said in stream.poll(now, &view, fresh) {
                 match said {
                     Out::Step(step, took) => {
@@ -728,7 +770,26 @@ fn run(args: Args) -> Result<(), String> {
                     Out::Summarised(older) => eprintln!(
                         "pai-thought: the day so far now holds the {older} older exchanges"
                     ),
+                    Out::ImagesRefused(id, count) => eprintln!(
+                        "pai-thought: step {id}: images refused ({count} so far): it goes on \
+                         without, and pictures rest 10 min"
+                    ),
                 }
+            }
+            if seen_said.elapsed() >= Duration::from_secs(60) {
+                let (steps, seeing) = stream.take_seen_counts();
+                eprintln!(
+                    "pai-thought: {seeing} of {steps} steps carried a picture in the last minute{}",
+                    if eyes_open {
+                        ""
+                    } else {
+                        " (the camera is shut)"
+                    }
+                );
+                seen_said = std::time::Instant::now();
+            }
+            if saw_now && eyes_open && stream.wants_picture(now) {
+                glimpses.ask();
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
                 let _ = out.alive();

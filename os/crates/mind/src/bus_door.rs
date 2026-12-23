@@ -141,6 +141,8 @@ struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
     forgets: Option<pai_bus::Subscriber>,
     kept: VecDeque<(u64, String, bool)>,
+    /// When the newest forget came: 0 before any.
+    forgot_us: u64,
 }
 
 impl SaidLately {
@@ -156,6 +158,7 @@ impl SaidLately {
             }),
             forgets,
             kept: VecDeque::new(),
+            forgot_us: 0,
         }
     }
 }
@@ -433,6 +436,7 @@ impl Senses for BusSenses {
             lines,
             forgets,
             kept,
+            forgot_us,
         } = &mut *said;
         if let Some(lines) = lines {
             while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
@@ -446,6 +450,7 @@ impl Senses for BusSenses {
         // Read after the lines, so a line is never kept past a forget that came after it.
         if let Some(forgets) = forgets {
             while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                *forgot_us = message.header.at_us.max(*forgot_us);
                 kept.retain(|(at_us, _, _)| *at_us > message.header.at_us);
             }
         }
@@ -458,10 +463,15 @@ impl Senses for BusSenses {
         kept.iter()
             .map(|(at_us, text, cut)| crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
+                theirs: false,
                 text: text.clone(),
                 cut: *cut,
             })
             .collect()
+    }
+
+    fn forgot_us(&self) -> u64 {
+        self.said.lock().map_or(0, |said| said.forgot_us)
     }
 
     fn aware(&self) -> Option<String> {
