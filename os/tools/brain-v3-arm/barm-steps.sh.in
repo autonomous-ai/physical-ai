@@ -45,6 +45,19 @@ part_journal() {
   if [ -n "$inv" ]; then journalctl _SYSTEMD_INVOCATION_ID="$inv" -o cat --no-pager 2>/dev/null
   else journalctl -u "$1" -b -o cat --no-pager 2>/dev/null; fi
 }
+# Whether the unit's own ExecCondition holds it off on this lamp: any of them exits 1 to 254,
+# as systemd skips the start then (255 is a failure, not a skip). Its prefixes (-@:+!|) aside.
+held_by_condition() {
+  conds=$(systemctl cat "$1" 2>/dev/null | sed -n 's/^ExecCondition=[-@:+!|]*//p')
+  [ -n "$conds" ] || return 1
+  printf '%s\n' "$conds" | {
+    while IFS= read -r c; do
+      sh -c "$c" >/dev/null 2>&1; r=$?
+      if [ "$r" -ne 0 ] && [ "$r" -ne 255 ]; then exit 0; fi
+    done
+    exit 1
+  }
+}
 part_word() {
   said=$(part_journal "$1" | grep "^$1: " | tail -1)
   if [ "$(systemctl is-active "$1" || true)" != active ]; then
@@ -215,6 +228,11 @@ check)
     pid=$(systemctl show -p MainPID --value $b)
     exe=$( [ "${pid:-0}" != 0 ] && readlink /proc/$pid/exe 2>/dev/null || true)
     printf '%-14s %s %s\n' $b "$st" "$exe"
+    # A unit whose own ExecCondition says it isn't on for this lamp (pai-bridge with Connect
+    # SDK off) is skipped by systemd at its start: inactive is right for it, and said.
+    if [ "$st" != active ] && held_by_condition $b; then
+      printf '%-14s skipped: its ExecCondition says it is off on this lamp\n' $b; continue
+    fi
     [ "$st" = active ] || why "$b is ${st:-unknown}, not active"
     # Every program runs from $BIN, but an unswapped voice runs today's binary.
     if [ "$b" = pai-voice ] && ! swapped pai-voice; then :
