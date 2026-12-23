@@ -29,6 +29,12 @@ use std::collections::{HashMap, VecDeque};
 /// How long a turn holds its device with no outcome: its claim's length.
 /// An outcome is an event and may be lost.
 pub const HOLDS_US: u64 = 10_000_000;
+/// A move's claim and turn hold this long: v1's longest moves play 8 to 11 s
+/// (`scanning` 11.3 s), and a folded lamp stands first, 4 to 6 s more, so 10 s
+/// cut them before they ended (Mood's and Peter-actor's 17:5x on #12464). The
+/// body takes a claim of up to 30 s (`Claim::MOST_US`), and the turn still ends
+/// on the move's own outcome, so the longer hold keeps nothing once it's over.
+pub const MOVE_HOLDS_US: u64 = 20_000_000;
 /// How long a talk answering a line waits for `pai-call`'s verdict on it:
 /// the stream's own judgement of a line reaches `pai-call` with the same
 /// step, so the verdict comes just after the request, and never later than
@@ -426,7 +432,7 @@ impl Turns {
                         id: request.id.clone(),
                         cause: request.cause.clone(),
                         rank: rank(request.from),
-                        until_us: now_us.saturating_add(HOLDS_US),
+                        until_us: now_us.saturating_add(MOVE_HOLDS_US),
                     },
                 );
                 return Some(ask);
@@ -557,14 +563,25 @@ impl Turns {
 }
 
 /// How long a request's turn and claim last: `args.lasts_ms` when it says,
-/// at most [`HOLDS_US`], else [`HOLDS_US`].
+/// at most [`holds_us`] of its kind, else that.
 fn lasts_us(request: &ActRequest) -> u64 {
+    let most = holds_us(request.action.kind);
     request
         .action
         .args
         .get("lasts_ms")
         .and_then(Value::as_u64)
-        .map_or(HOLDS_US, |ms| ms.saturating_mul(1_000).clamp(1, HOLDS_US))
+        .map_or(most, |ms| ms.saturating_mul(1_000).clamp(1, most))
+}
+
+/// How long an act of `kind` holds its turn and its claim at most: a move
+/// [`MOVE_HOLDS_US`], the rest [`HOLDS_US`].
+pub fn holds_us(kind: ActionKind) -> u64 {
+    if kind == ActionKind::Body {
+        MOVE_HOLDS_US
+    } else {
+        HOLDS_US
+    }
 }
 
 /// Why the gate or the world holds a request now, if they do. A person's
@@ -883,7 +900,7 @@ mod tests {
         // No outcome: the turn lapses with its claim.
         let late = req("e2", "e2", "expression", "body", "nod");
         assert!(matches!(
-            turns.request(&late, &open(), no, 50 + HOLDS_US),
+            turns.request(&late, &open(), no, 50 + MOVE_HOLDS_US),
             Taken::Given(_)
         ));
     }
@@ -1027,8 +1044,42 @@ mod tests {
         let mut turns = Turns::new();
         turns.request(&lean, &open(), no, 0);
         turns.request(&look, &open(), no, 0);
-        assert!(turns.poll(&open(), no, HOLDS_US - 1).is_empty());
-        assert_eq!(turns.poll(&open(), no, HOLDS_US).len(), 1);
+        assert!(turns.poll(&open(), no, MOVE_HOLDS_US - 1).is_empty());
+        assert_eq!(turns.poll(&open(), no, MOVE_HOLDS_US).len(), 1);
+    }
+
+    /// A move holds its turn long enough to play whole, from a fold too: v1's
+    /// longest moves outlast 10 s, so a move's hold is 20 s, a light's and a
+    /// talk's 10 s. `lasts_ms` shortens it, and never past the kind's own.
+    #[test]
+    fn a_move_holds_its_turn_long_enough_to_play_whole() {
+        assert_eq!(holds_us(ActionKind::Body), MOVE_HOLDS_US);
+        assert_eq!(holds_us(ActionKind::Light), HOLDS_US);
+        // Scanning, 11.3 s, from a fold, which stands first in up to 6 s.
+        const { assert!(MOVE_HOLDS_US > 11_300_000 + 6_000_000) };
+        let no = &unjudged;
+        let mut turns = Turns::new();
+        let scanning = req("s1-0", "s1", "thought", "body", "scanning");
+        assert!(matches!(
+            turns.request(&scanning, &open(), no, 0),
+            Taken::Given(_)
+        ));
+        let nod = req("s2-0", "s2", "thought", "body", "nod");
+        assert_eq!(
+            turns.request(&nod, &open(), no, HOLDS_US),
+            Taken::Passed("busy")
+        );
+        let later = req("s3-0", "s3", "thought", "body", "nod");
+        assert!(matches!(
+            turns.request(&later, &open(), no, MOVE_HOLDS_US),
+            Taken::Given(_)
+        ));
+        let mut long = req("s4-0", "s4", "thought", "body", "nod");
+        long.action.args.insert("lasts_ms".into(), json!(60_000));
+        assert_eq!(lasts_us(&long), MOVE_HOLDS_US);
+        let mut glow = req("s4-1", "s4", "thought", "light", "warm");
+        glow.action.args.insert("lasts_ms".into(), json!(60_000));
+        assert_eq!(lasts_us(&glow), HOLDS_US);
     }
 
     /// The same id again renews its turn and claim: a light is asked again

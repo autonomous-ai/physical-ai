@@ -101,8 +101,10 @@ light and a paired computer's moves go as before.
     rate: the stream asks again in its next step if it still wants the move.
   - A person's app (2) goes over it, and a paired computer's lease keeps the
     head from it.
-- **A turn holds** until its act's `robot/outcome`, its refusal, or 10 s, the
-  claim's length.
+- **A turn holds** until its act's `robot/outcome`, its refusal, or its
+  claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
+  (`scanning` 11.3 s) play whole even from a fold, which stands first, and
+  10 s for the rest (`HOLDS_US`). `args.lasts_ms` shortens it, never past that.
 - **Not carried yet:** `task`, `note` and `timer` are let go until their
   parts' asks are agreed. An `intention` stays in the stream (`not_ours`).
 

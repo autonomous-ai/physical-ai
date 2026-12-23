@@ -432,11 +432,16 @@ fn one_writer(
 /// An act's claim at `priority`, on the host's clock as every part judges a
 /// claim, for as long as a turn holds ([`turns::HOLDS_US`]).
 fn claim(priority: Priority) -> pai_msgs::Claim {
+    claim_for(priority, turns::HOLDS_US)
+}
+
+/// The claim `pai-act` asks at `priority`, for `holds_us` from now.
+fn claim_for(priority: Priority, holds_us: u64) -> pai_msgs::Claim {
     pai_msgs::Claim {
         source: SOURCE.into(),
         priority,
         clock_id: pai_bus::kernel_boot_id().unwrap_or("host").to_owned(),
-        until_us: pai_ipc::monotonic_us() + turns::HOLDS_US,
+        until_us: pai_ipc::monotonic_us() + holds_us,
     }
 }
 
@@ -539,8 +544,9 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> (bool, String) {
             level,
             priority,
         } => {
-            let mut asked =
-                json!({"id": id, "cause": cause, "claim": claim(priority), "move": name});
+            // A move holds its claim long enough to play whole from a fold.
+            let mut asked = json!({"id": id, "cause": cause,
+                "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name});
             if let Some(level) = level {
                 asked["level"] = Value::from(level);
             }
