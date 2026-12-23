@@ -2924,7 +2924,10 @@ What the body does with the request:
   and never less than the gesture it replaces, and then three seconds
   more. Not stood up for, and dropped: a lamp paused (`robot/pause`), one
   a hand on the head put to sleep (`dropped: asleep`, "Asleep" below),
-  stopping, held by a hand where a joint gave way, or that let go under
+  stopping, held by a hand where a joint gave way (not a head that only
+  stopped short of its goal, never taken away from it and under its load
+  bound: it plays the move from where it is, no farther than where it
+  stopped until its two seconds of hold and that move are over, and no hand is said), or that let go under
   overload or a hand and lies where it slumped (until a mood or somebody
   in front of it stands it up), and one that may not stand. A gesture
   asked while another plays is dropped too, or, under `--arbitration on`,
@@ -4562,8 +4565,10 @@ So **the first move that would go past a kept stop tries it once**, the
 lamp's own or an app's. The head gets past, and the stop is forgotten; or it
 meets it again, the stop is kept at once for its five minutes, and no other
 move tries it. A real stop costs one push more, not one a move, and moves
-away from it (a nod) still play. Poses (the
-moods, a look, a pose an app holds) never try it. The journal says `gesture
+away from it (a nod) still play. The lamp's
+own poses (the moods, its own look) never try it. An app that holds the body
+tries it once with each new look or pose it asks, and not with one it goes on
+asking (`a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not`). Its look no longer counts once the lamp is ending its run: the head goes home with the fold. The journal says `gesture
 perk_up tries wrist_pitch once past the stop kept at 1736`
 (`a_move_gets_past_a_kept_stop_that_is_no_longer_there`,
 `a_kept_stop_that_is_real_is_tried_by_one_move_only`).
@@ -5201,9 +5206,14 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **Not here:** `idle`, the body's own shift at rest, which it plays between things by itself; `goodbye`, `playful` and `thinking_deep`, which the clip generator never took; and the dances, which are `skills/music-sway`'s.
 
 A claimed look takes precedence over a
-recording of the same name. A directional look turns the base up to 60 counts or pitches
-the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
-at nominal pace. The claimed `look_up` is separate from the idle shift.
+recording of the same name. `look_left`, `look_right` and `look_down` are looks at a thing on
+that side: the base turns up to 200 counts (about 18 degrees) or the head goes
+down up to 100 (about 9), stays there 1.2 seconds and comes back, 2.4 seconds
+in all (`clips::LOOKS_AT`), so someone in the room sees where the lamp looks
+and its eyes get a picture. **At `level` 1 each is a glance:** 60 counts of the
+base or 40 of the head, 1.2 seconds in all (`clips::LOOKS`), as `pai-act` asks
+for a `glance`. `look_up` is the glance's size at any level, since a standing
+head has no room above it. The claimed `look_up` is separate from the idle shift.
 The socket's list of gestures is unchanged.
 
 A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,

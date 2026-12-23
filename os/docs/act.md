@@ -175,7 +175,7 @@ them into the parts' names. That is translation, not meaning:
 - **body:** one of `nod`, `glance`, `lean`, `look`, `turn away` at the head of
   `what` ("glance at the door" is `glance`), or one of the body's own names,
   with spaces or not ("look down"). `look` is `look_at_face`, a `glance` goes
-  `look_left` then `look_right`, and `turn away` is `look_down`. `look` and
+  `look_left` then `look_right` at level 1, the small look, and `turn away` is `look_down`. `look` and
   `lean` go toward the person, so another aim after them ("look away", "lean
   back") is passed over as `unknown_move`. The body's own curious moves (`peek`, `tilt`,
   `perk_up`, `bob`, #12592) go by their names the same way, and `args.level`

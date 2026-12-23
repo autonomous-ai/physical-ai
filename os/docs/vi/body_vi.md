@@ -41,9 +41,12 @@ giây. Cái nghiêng có điểm chuyển giao ở 60 % (`clips::LEAN_HANDS_OVER
 hoặc yêu cầu trước điểm ấy, vẫn bị báo `busy`. Một lần gọi sẽ kết thúc cái
 nghiêng thay vì tạm dừng nó. Động tác này qua quy
 tắc chống đổ của V1 ở mọi mức, như các clip khác. Trên dịch vụ này, động tác nhìn được ưu tiên
-hơn bản ghi cùng tên. Khi nhìn theo hướng, đế xoay tối đa 60 đơn vị hoặc đầu ngẩng hay cúi
-tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầu trong tổng cộng
-1,2 giây ở tốc độ chuẩn. Động tác `look_up` theo yêu cầu tách biệt với
+hơn bản ghi cùng tên. `look_left`, `look_right` và `look_down` là nhìn một vật ở phía ấy:
+đế xoay tối đa 200 đơn vị (khoảng 18 độ) hoặc đầu cúi tối đa 100 (khoảng 9 độ), dừng ở đó
+1,2 giây rồi trở về, tổng cộng 2,4 giây (`clips::LOOKS_AT`), để người trong phòng thấy đèn
+nhìn đi đâu và mắt đèn chụp được hình. **Ở `level` 1, mỗi động tác là một cái liếc:** đế 60 đơn vị
+hoặc đầu 40, tổng cộng 1,2 giây (`clips::LOOKS`), như `pai-act` yêu cầu cho `glance`. `look_up`
+luôn nhỏ như cái liếc ở mọi mức, vì đầu đèn đang đứng không còn chỗ để ngẩng thêm. Động tác `look_up` theo yêu cầu tách biệt với
 động tác lúc nghỉ. Danh sách cử chỉ qua socket không thay đổi.
 Sau khi một động tác được yêu cầu bắt đầu (nhìn, hay cử chỉ được yêu cầu; không
 tính các cử chỉ đệm nhỏ của giọng nói, như gật đầu), đèn không liếc lúc nghỉ trong 15 s
@@ -324,10 +327,17 @@ hoặc năm phút trôi qua (#11876). Điểm dừng đó có thể không có t
 23/12, đầu của đèn thử nghiệm bị giữ ở 1.736 suốt năm phút và mười lần
 `perk_up` liên tiếp không nhúc nhích, dù tối đó đầu đã lên tới 1.694.
 
+Đầu tự dừng trước đích như vậy, không bị kéo ra xa đích và tải dưới giới hạn,
+không được coi là có tay giữ: đèn không báo có tay, và một động tác được yêu
+cầu lúc đó vẫn chạy từ vị trí hiện tại của đầu. Trong hai giây đó, và đến khi cử động ấy xong, đầu không
+đi quá chỗ đã dừng, vì vật chặn có thể là một bàn tay.
+
 Vì vậy, chuyển động đầu tiên muốn vượt qua điểm dừng được thử một lần, dù
 là của đèn hay của ứng dụng. Nếu vượt qua được, điểm dừng bị quên. Nếu gặp
 lại, nó được ghi nhớ ngay thêm năm phút và không chuyển động nào khác thử
-nữa. Các tư thế (tâm trạng, hướng nhìn, tư thế ứng dụng giữ) không thử.
+nữa. Các tư thế của chính đèn (tâm trạng, hướng nhìn) không thử. Ứng dụng
+đang giữ thân đèn được thử một lần với mỗi hướng nhìn hoặc tư thế mới, chứ
+không phải với tư thế đang giữ. Khi đèn đang kết thúc phiên chạy, hướng nhìn của ứng dụng không còn được tính: đầu trở về cùng lúc cánh tay gập.
 
 ## Hướng nhìn bằng cả cánh tay (`src/aim.rs`)
 
