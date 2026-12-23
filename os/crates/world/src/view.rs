@@ -389,8 +389,8 @@ impl World {
         self.grown.air = Some((at_us, *air));
     }
 
-    /// `mood/state`: the feeling, and the needs once they are said. A
-    /// value outside 0 to 1 is not taken.
+    /// `mood/state`: the feeling's numbers. A value outside 0 to 1 is not
+    /// taken.
     pub fn mood(&mut self, mood: &MoodSeen, at_us: u64) {
         let unit = |value: f32| (0.0..=1.0).contains(&value);
         if unit(mood.awake) && unit(mood.energy) && unit(mood.warmth) {
@@ -621,9 +621,6 @@ impl World {
             .mood
             .as_ref()
             .filter(|(at, _)| fresh(*at, pai_msgs::MOOD_STATE_TTL_US));
-        let needs = mood
-            .and_then(|(_, mood)| mood.needs)
-            .filter(crate::contract::needs_sound);
         let mood = mood.map(|(_, mood)| SelfMood {
             awake: mood.awake,
             energy: mood.energy,
@@ -686,7 +683,6 @@ impl World {
                 doing: grown.outcomes.doing(),
                 last: grown.last.iter().cloned().collect(),
                 mood,
-                needs,
                 health,
                 posture,
                 waiting,

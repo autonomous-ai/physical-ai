@@ -227,7 +227,7 @@ pub trait Senses: Send + Sync + 'static {
     /// What memory recalls for these words, one line each for the model; empty when memory is
     /// away or refuses.
     fn recall(&self, line: &str, words: &str) -> Vec<String>;
-    /// The impulses standing now (`skills/impulses` and `mood/impulses`, kept): none by default.
+    /// The impulses standing now (`skills/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()
     }

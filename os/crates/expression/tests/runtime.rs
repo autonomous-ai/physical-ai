@@ -619,15 +619,13 @@ mod sleep_name {
         }
     }
 
-    /// The one sleep rule over the bus: the head bows by `thought/state`'s
-    /// `asleep` and lifts when it says awake, with no `mood/state` at all; the
-    /// rule gone quiet lifts nothing.
+    /// The one sleep rule over the bus: the head bows by `mood/state`'s
+    /// `asleep` and lifts when it says awake; the rule gone quiet lifts nothing.
     #[test]
     fn the_head_follows_the_sleep_rule_on_the_bus() {
         let mut lamp = SleepingService::new();
         lamp.sleep();
         lamp.state = Voice::Resting;
-        assert!(lamp.mood.is_none(), "Mood says nothing here");
         lamp.rule = false;
         for _ in 0..50 {
             assert!(has(&lamp.step(), "asleep"), "the rule quiet for 10 s");
@@ -656,9 +654,8 @@ mod sleep_name {
         mood_says: Publisher,
         /// The breath's phase and Mood's energy, once it speaks.
         mood: Option<(f32, f32)>,
-        /// The one sleep rule (`thought/state`): whether it speaks, and what
+        /// The one sleep rule (`mood/state`): whether it speaks, and what
         /// it says.
-        rule_says: Publisher,
         rule: bool,
         asleep: bool,
         now_us: u64,
@@ -770,17 +767,10 @@ mod sleep_name {
                     .publisher_declared(
                         pai_msgs::MoodState::TOPIC,
                         &pai_msgs::MoodState::declaration(),
-                        "mood",
+                        pai_msgs::MoodState::SOURCE,
                     )
                     .unwrap(),
                 mood,
-                rule_says: bus
-                    .publisher_declared(
-                        pai_msgs::ThoughtState::TOPIC,
-                        &pai_msgs::ThoughtState::declaration(),
-                        "thought",
-                    )
-                    .unwrap(),
                 rule: false,
                 asleep: false,
                 now_us: START_US,
@@ -910,15 +900,8 @@ mod sleep_name {
                     },
                 )
                 .unwrap();
-            if self.rule {
-                let state = pai_msgs::ThoughtState {
-                    at_us: self.now_us,
-                    asleep: self.asleep,
-                    since_us: 0,
-                };
-                self.rule_says.publish_json(self.now_us, &state).unwrap();
-            }
-            if let Some((phase, energy)) = self.mood {
+            if self.rule || self.mood.is_some() {
+                let energy = self.mood.map_or(0.3, |(_, energy)| energy);
                 let state = pai_msgs::MoodState {
                     stamp: ClockStamp {
                         clock_id: "test".into(),
@@ -934,7 +917,7 @@ mod sleep_name {
                     familiarity: pai_msgs::Familiarity::Unknown,
                     familiar: None,
                     felt: None,
-                    breath: Some(pai_msgs::MoodBreath {
+                    breath: self.mood.map(|(phase, _)| pai_msgs::MoodBreath {
                         phase,
                         pace: pai_msgs::mood_pace(0.7, energy, self.asleep),
                     }),
@@ -1506,7 +1489,7 @@ fn a_closed_switch_reads_from_the_last_privacy_lease_said() {
 }
 
 /// #1670: the service takes the lamp's one breath and its liveliness from
-/// Mood's state only: fresh, valid and from `mood`; else neither.
+/// Mood's state only: fresh, valid and from `pai-thought`; else neither.
 #[test]
 fn mood_in_reads_only_a_fresh_valid_state_from_mood() {
     use pai_msgs::{Familiarity, MOOD_STATE_TTL_US, MoodBreath, MoodState};
@@ -1535,7 +1518,11 @@ fn mood_in_reads_only_a_fresh_valid_state_from_mood() {
         }),
     };
     let mut mood = bus
-        .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+        .publisher_declared(
+            MoodState::TOPIC,
+            &MoodState::declaration(),
+            MoodState::SOURCE,
+        )
         .unwrap();
     mood.publish_json(1, &state(0.70, 1)).unwrap();
     // At its stamp: its phase, and the most lively.
@@ -1555,7 +1542,7 @@ fn mood_in_reads_only_a_fresh_valid_state_from_mood() {
         runtime::mood_in(latest().as_ref(), 5_000_000),
         (Some(0.5), Some(0.0))
     );
-    // From anyone but Mood: nothing.
+    // From anyone but `pai-thought`: nothing.
     bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "replay")
         .unwrap()
         .publish_json(3, &state(0.70, 3))
@@ -1597,7 +1584,7 @@ mod feeling_light {
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow};
     use pai_msgs::{
-        FeltKind, GateHold, LightRequest, PatternKind, Priority, ThoughtMood, ThoughtState,
+        Familiarity, Felt, FeltKind, GateHold, LightRequest, MoodState, PatternKind, Priority,
     };
     use std::time::Duration;
 
@@ -1612,7 +1599,6 @@ mod feeling_light {
         voice: Publisher,
         joints: Publisher,
         mood: Publisher,
-        thought: Publisher,
         gate: Publisher,
         asks: Subscriber,
         wall_ms: Arc<AtomicU64>,
@@ -1654,8 +1640,11 @@ mod feeling_light {
             Self {
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
-                thought: publisher(ThoughtState::TOPIC, ThoughtState::declaration(), "thought"),
-                mood: publisher(ThoughtMood::TOPIC, ThoughtMood::declaration(), "thought"),
+                mood: publisher(
+                    MoodState::TOPIC,
+                    MoodState::declaration(),
+                    MoodState::SOURCE,
+                ),
                 gate: publisher(
                     GateHold::TOPIC,
                     GateHold::declaration(),
@@ -1684,18 +1673,23 @@ mod feeling_light {
                 at_us: self.now_us,
                 sequence: self.now_us,
             };
-            let state = ThoughtState {
-                at_us: self.now_us,
+            let mood = MoodState {
+                stamp: stamp.clone(),
+                session_id: "mood".into(),
+                awake: 1.0,
+                energy: 0.3,
+                warmth: 0.6,
                 asleep: false,
-                since_us: 0,
+                attention: None,
+                familiarity: Familiarity::Unknown,
+                familiar: None,
+                breath: None,
+                felt: self.felt.map(|kind| Felt {
+                    kind,
+                    until_us: self.now_us + 60_000_000,
+                }),
             };
-            self.thought.publish_json(self.now_us, &state).unwrap();
-            let felt = ThoughtMood {
-                at_us: self.now_us,
-                felt: self.felt,
-                since_us: 0,
-            };
-            self.mood.publish_json(self.now_us, &felt).unwrap();
+            self.mood.publish_json(self.now_us, &mood).unwrap();
             let hold = GateHold {
                 scopes: self.holds.clone(),
                 why: (!self.holds.is_empty()).then(|| "asleep".to_owned()),

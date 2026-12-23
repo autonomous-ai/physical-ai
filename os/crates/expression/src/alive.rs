@@ -197,11 +197,13 @@ impl Breath {
         }
         let seconds = self.period_us as f64 / 1e6;
         // A breath of `a` peaks at speed pi * a / T and acceleration
-        // 2 * pi² * a / T²; checked at the largest size any energy gives.
+        // 2 * pi² * a / T²; checked at the largest size any energy gives,
+        // under the feeling that breathes deepest, at the quickest pace.
+        let seconds = seconds / f64::from(pai_msgs::MOOD_PACE_QUICKEST);
         if !head_only(self.inhale)
             || self.inhale.base_yaw != 0.0
             || self.inhale.values().iter().any(|value| {
-                let most = value.abs() * SIZE_MOST;
+                let most = value.abs() * SIZE_MOST * crate::feeling::BREATH_DEEPEST;
                 most > IDLE_REACH
                     || PI * most / seconds > IDLE_SPEED
                     || 2.0 * PI * PI * most / (seconds * seconds) > IDLE_ACCELERATION
@@ -653,7 +655,7 @@ pub(crate) struct Life {
     drifts: u64,
     anchor: Option<([f32; 2], u64)>,
     worked: Option<u64>,
-    /// What the one sleep rule says (`thought/state`'s `asleep`).
+    /// What the one sleep rule says (`mood/state`'s `asleep`).
     /// `None` while it says nothing: the head stays as it is.
     rule_asleep: Option<bool>,
     /// When a reflex last had it up: see [`UP_FOR_US`].
@@ -713,6 +715,9 @@ pub(crate) struct Life {
     own_held: bool,
     /// The lamp's one breath's phase now, where Mood keeps it (#1670).
     mood_breath: Option<f64>,
+    /// How deep the breath goes with what the lamp feels
+    /// (`feeling::Feeling::breath`): 1, its own.
+    felt_breath: f64,
     /// How lively the moves are from the lamp's inner state (#1670).
     mood_liveliness: Option<f32>,
     tapped_muted_us: Option<u64>,
@@ -800,6 +805,7 @@ impl Life {
             privacy_muted: false,
             own_held: false,
             mood_breath: None,
+            felt_breath: 1.0,
             mood_liveliness: None,
             tapped_muted_us: None,
             body_goals: None,
@@ -1241,6 +1247,11 @@ impl Life {
     }
 
     /// How lively the moves are from the lamp's inner state (#1670).
+    /// How deep the breath goes with what the lamp feels: 1, its own.
+    pub(crate) fn set_felt_breath(&mut self, deep: f64) {
+        self.felt_breath = deep;
+    }
+
     pub(crate) fn set_mood_liveliness(&mut self, liveliness: Option<f32>) {
         self.mood_liveliness = liveliness;
     }
@@ -1567,8 +1578,9 @@ impl Life {
         // The breath, as the ring's. Its phase jumps once an hour where the
         // ring's does; the body's breath is let catch up at twice its own
         // fastest speed rather than leap.
-        let wanted = self.alive.breath.at(now_us, size, self.mood_breath);
-        let most = 2.0 * self.alive.breath.speed(size) * step as f64 / 1e6;
+        let deep = size * self.felt_breath;
+        let wanted = self.alive.breath.at(now_us, deep, self.mood_breath);
+        let most = 2.0 * self.alive.breath.speed(deep) * step as f64 / 1e6;
         let breath = match self.breath {
             Some(last) => {
                 let last = last.values();
@@ -1718,7 +1730,7 @@ mod routine_tests {
         }
     }
 
-    /// Asleep by the one sleep rule (`thought/state`'s `asleep`).
+    /// Asleep by the one sleep rule (`mood/state`'s `asleep`).
     fn night(life: &mut Life) -> u64 {
         life.set_rule_asleep(Some(true));
         assert!(life.step(START, &resting()).asleep);

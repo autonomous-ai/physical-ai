@@ -489,11 +489,13 @@ impl Senses for BusSenses {
     }
 
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
-        // The skills' and the lamp's own (pai-mood's), each a kept set of its writer's, in date.
+        // The skills' kept set, in date.
         let now = crate::clock::now_us();
-        [pai_msgs::Impulses::TOPIC, "mood/impulses"]
+        self.bus
+            .latest(pai_msgs::Impulses::TOPIC)
+            .ok()
+            .flatten()
             .into_iter()
-            .filter_map(|topic| self.bus.latest(topic).ok().flatten())
             .filter(|message| !message.expired)
             .filter_map(|message| message.parse::<pai_msgs::Impulses>().ok())
             // Held to the contract's checks: an unchecked fact's free text never reaches the model.

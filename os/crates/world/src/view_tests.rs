@@ -1428,18 +1428,12 @@ fn at_most_four_people_are_held() {
 }
 
 #[test]
-fn the_lamps_mood_needs_and_health_show_while_fresh() {
+fn the_lamps_mood_and_health_show_while_fresh() {
     let mut run = Replay::new();
-    let mood = |needs: Option<Value>| {
-        let mut mood = json!({ "stamp": { "clock_id": "mono", "at_us": T0, "sequence": 1 },
-            "session_id": "m1", "awake": 0.8, "energy": 0.5, "warmth": 0.6, "asleep": false,
-            "familiarity": "unknown", "felt": { "kind": "glad", "until_us": T0 + 5 * S } });
-        if let Some(needs) = needs {
-            mood["needs"] = needs;
-        }
-        mood
-    };
-    run.feed(Input::Mood, "mood", T0, mood(None));
+    let mood = json!({ "stamp": { "clock_id": "mono", "at_us": T0, "sequence": 1 },
+        "session_id": "m1", "awake": 0.8, "energy": 0.5, "warmth": 0.6, "asleep": false,
+        "familiarity": "unknown", "felt": { "kind": "glad", "until_us": T0 + 5 * S } });
+    run.feed(Input::Mood, "thought", T0, mood);
     run.feed(
         Input::Health,
         "health",
@@ -1453,49 +1447,10 @@ fn the_lamps_mood_needs_and_health_show_while_fresh() {
     let felt = me.mood.unwrap();
     assert_eq!((felt.awake, felt.energy, felt.warmth), (0.8, 0.5, 0.6));
     assert_eq!(felt.felt, None, "what the lamp felt stays in mood/state");
-    assert!(me.needs.is_none(), "pai-mood says no needs yet");
     assert_eq!(
         me.health.as_deref(),
         Some("warn:body"),
         "no words of the message"
-    );
-    run.feed(
-        Input::Mood,
-        "mood",
-        T0 + 2 * S,
-        mood(Some(
-            json!({ "company": 0.7, "rest": 0.1, "curiosity": 0.3 }),
-        )),
-    );
-    let needs = run
-        .world
-        .view(T0 + 2 * S, false)
-        .lamp
-        .clone()
-        .unwrap()
-        .needs
-        .unwrap();
-    assert_eq!(
-        (needs.company, needs.rest, needs.curiosity),
-        (0.7, 0.1, 0.3)
-    );
-    // A need outside 0 to 1 is not one.
-    run.feed(
-        Input::Mood,
-        "mood",
-        T0 + 3 * S,
-        mood(Some(
-            json!({ "company": 7.0, "rest": 0.1, "curiosity": 0.3 }),
-        )),
-    );
-    assert!(
-        run.world
-            .view(T0 + 3 * S, false)
-            .lamp
-            .clone()
-            .unwrap()
-            .needs
-            .is_none()
     );
     let later = run.world.view(T0 + 10 * S, false).lamp.clone().unwrap();
     assert!(later.mood.is_none() && later.health.is_some());

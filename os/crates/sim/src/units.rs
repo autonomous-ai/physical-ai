@@ -97,10 +97,7 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/pai-attention.service"),
     ),
     (
-        "pai-mood",
-        include_str!("../../../deploy/product/pai-mood.service"),
-    ),
-    (
+        "
         "pai-learn",
         include_str!("../../../deploy/product/pai-learn.service"),
     ),

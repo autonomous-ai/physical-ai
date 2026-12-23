@@ -193,7 +193,6 @@ Every box is merged on the branch. Solid arrows are topics; dashed arrows are as
 | `pai-gate` (new) | `gate/senses` starts shut and opens only on a reading that says open (`no_slide` on a lamp built without one). `gate/hold` holds the lamp's own acts while it sleeps, never a person's ask or anything owed. It has its unit, and the virtual lamp starts it | merged #11815, #11825, #11828; a person's mute kept by the gate #12171, following `voice/mute` #12198 |
 | `pai-attention` (new) | One focus, who the lamp attends to, from the faces, the name heard and `world/state`, said on `attention/focus` (a face's passing track id, never a name) and read into the world view as `focus` | merged #11817, #11843, #11852 |
 | `pai-expression` | The feeling shows in the head: `glad` lifts it a little, `low` lowers it, only while resting or listening. It reads the person's turn from `hearing/turn` as it reads `voice/activity` today, once the voice says it | merged #11819, #11823 |
-| `pai-mood` | The lamp's needs for company, rest and curiosity build and are met, and company raises the lamp's own lean, look and line as impulses on `mood/impulses`. An unknown slide holds them. It sleeps by the clock, 22:00 to 07:00, and holds the feeling a step of the stream names | merged #11821, #11849; the clock and the stream's feeling: piece 21 |
 | `pai-learn` (new) | What a person did after each act (repeated, corrected, cut in, left, thanked, went on), on `learn/notes`. The virtual lamp runs it | merged #11836, #11851; on a scene's clock #12024 |
 | `pai-voice` | It hands its final line to `pai-mind` through the local-agent hand-over it already has, and takes `pai-mind.service` as a `voice/say` caller. A whole-turn test runs a recorded turn and a cut-in through both workers. A `voice/say` goal may carry an ask's `cause` and `claim`, checked as the body checks them, and each such ask ends with the voice's own `robot/outcome` ([speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); today's goals are told as before | merged #11796, #11870; outcomes #11909; it says `hearing/turn` and `hearing/line` itself, and `pai-world` reads its turn #12196 |
 | The test rig and the views | `pai-sim` plays a desk on a clock the scene moves, runs the real `pai-world` and a scripted model, and plays scene words for talk, the lamp's pose, `--mind` and `remind AT TEXT`. `pai-bus record-all` keeps every topic in arrival order, `pai-world replay` feeds a recording back through the world view, and the why tool (`tools/brain-v3-why`) prints one act's chain by id from a recording. The first loop's acceptance scenes (six now) and their checker are in. The whole loop runs in one command, `pai-sim run DIR --brain`, with `pai-posture`, `pai-mind`, `pai-mood` and `pai-expression` beside the lamp. Mirror's Brain pane shows the view's `self`, the impulses held, the decisions with their reasons and the outcomes | merged #11795, #11797, #11798, #11799, #11801, #11802, #11804, #11806, #11809, #11813, #11831, #11838, #11860, #11866, #11869, #11877, #11883, #11891 |
@@ -229,7 +228,7 @@ flowchart TB
     subgraph LAMP["On the lamp"]
         senses["SENSES<br/>pai-name · pai-ears · pai-eyes<br/>pai-controls · pai-seen · pai-air<br/>pai-npu · pai-voice's capture half"]
         bus{{"THE BUS<br/>/run/pai-bus"}}
-        deciding["WORLD AND DECIDING<br/>pai-choice · pai-mood<br/>pai-world"]
+        deciding["WORLD AND DECIDING<br/>pai-choice · pai-thought<br/>pai-world"]
         acting["ACTING<br/>pai-voice · pai-phonon · pai-actions · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-tasks · pai-services"]
         memory["MEMORY AND IDENTITY<br/>pai-memory<br/>known faces, in pai-eyes<br/>voice prints, in pai-voice"]
         life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest · pai-records<br/>pai-control · pai-bridge · pai-peek<br/>systemd keeps them all: pai.target"]
@@ -270,7 +269,6 @@ flowchart TB
 | Program | What it does | Doc |
 |---|---|---|
 | pai-world | one snapshot of the moment, `world/state`, from 17 topics, once a second and on change, each value good for 3 s. Counts and closed states only. Run by the product unit | [world.md](world.md) |
-| pai-mood | a small, deterministic inner state, published for others to read; it commands nothing | [mood.md](mood.md) |
 | pai-choice | Brain v3's choice: lets through, at its opening, what the lamp would start by itself (the skills' and the mood's impulses, the Welcome back hello among them), by hard rules and the people's rules about speaking first. No model. It replaced `pai-policy` (removed 20 Dec 2026, [policy.md](policy.md)) | [choice.md](choice.md) |
 
 **Acting**
@@ -379,7 +377,6 @@ flowchart LR
     T --> B["pai-body<br/>turns to the call"]
     T --> X["pai-expression<br/>perks up"]
     T --> P["pai-policy<br/>attention, in shadow"]
-    T --> M["pai-mood"]
     T --> D["pai-control<br/>a paired computer's watch"]
     T --> S["pai-skills<br/>a skill's trigger"]
     T --> W["pai-world<br/>the moment's snapshot"]
@@ -583,7 +580,6 @@ flowchart LR
 | `ears/classes` (pai-ears, 2 a second) | pai-skills (music-sway) | it sways to music |
 | `room/activity` (pai-eyes), `humans/doing` (pai-seen) | pai-skills (sit-back), pai-expression, pai-voice's desk time (`PAI_DESK_TIME`) | a nudge to sit back, and the voice knows how long the person has been at the desk |
 | `air/state` (pai-air) | pai-voice (`PAI_AIR_FACTS`), pai-mood | the voice can say what the air is like when asked; the air-nudge skills are optional, installed by choice (#10573) |
-| `voice/heard`, `controls/state`, `ears/sudden`, `schedule/due` and the gestures (several) | pai-mood | the lamp's mood (`mood/state`), which sets the ring's and the head's shared breath ([mood.md](mood.md)) |
 
 pai-skills reads only the topics its installed skills' triggers name, so its rows change with the skills; the rows above name the skills the product installs by default.
 
@@ -925,7 +921,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `messages/out` | — | cloud | — |
 | `mic2/audio` | voice | eyes_speech, name | events |
 | `mood/nudge` | — | mood | — |
-| `mood/state` | mood | control | kept value |
+| `mood/state` | thought | control | kept value |
 | `name/heard` | name | body, control, expression, mood, onboarding, policy, second, second_wordless, voice_body_ask, world | events |
 | `name/near` | name | — | events |
 | `name/rising` | name | voice | events |

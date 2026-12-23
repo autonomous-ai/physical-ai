@@ -612,8 +612,6 @@ fn view() -> Value {
         "here": {"someone": true, "since_us": 2},
         "turn": {"state": "pausing", "since_us": 4},
         "self": {"doing": [{"who": "body", "what": "breath", "since_us": 3}], "last": [{"ask": "say-3", "cause": "imp-1", "act": "say", "outcome": "did"}],
-                 "mood": {"awake": 0.75, "energy": 0.5, "warmth": 0.625, "felt": "glad"},
-                 "needs": {"company": 0.25, "rest": 0.125, "curiosity": 0.375},
                  "health": "ok", "posture": {"stand": "standing", "share": 100},
                  "waiting": [{"kind": "mind", "since_us": 4}],
                  "hand": {"pushed": true, "since_us": 5}},
@@ -666,8 +664,6 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
                 .collect()
         }),
         with(&|v| v.people[0].known = false),
-        with(&|v| v.lamp.as_mut().unwrap().mood.as_mut().unwrap().energy = 1.5),
-        with(&|v| v.lamp.as_mut().unwrap().needs.as_mut().unwrap().rest = -0.1),
         with(&|v| v.lamp.as_mut().unwrap().posture.as_mut().unwrap().share = 101),
         with(&|v| {
             let last = v.lamp.as_ref().unwrap().last[0].clone();
@@ -682,21 +678,6 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
     }
     assert_eq!(WorldView::TYPE, WorldState::TYPE);
     declared("world/state", WorldView::declaration());
-}
-
-#[test]
-fn what_the_lamp_felt_stays_on_the_lamp_in_the_world_view_too() {
-    let payload = serde_json::to_vec(&view()).unwrap();
-    let out: Value = serde_json::from_slice(&leaving_the_lamp("world/state", &payload)).unwrap();
-    assert!(out["self"]["mood"].get("felt").is_none(), "{out}");
-    assert_eq!(out["self"]["mood"]["energy"], 0.5);
-    assert_eq!(out["people"], view()["people"]);
-    // Today's state, and a mood/state, leave as before.
-    let today = serde_json::to_vec(&state()).unwrap();
-    assert_eq!(&*leaving_the_lamp("world/state", &today), &today[..]);
-    let mood = br#"{"felt":{"kind":"glad","until_us":5},"awake":0.5}"#;
-    let out: Value = serde_json::from_slice(&leaving_the_lamp("mood/state", mood)).unwrap();
-    assert_eq!(out, json!({"awake": 0.5}));
 }
 
 #[test]
@@ -1961,21 +1942,6 @@ fn an_acts_name_is_its_verb_then_what_it_acted_on() {
         };
         assert!(sent.check().is_err(), "{bad}");
     }
-}
-
-#[test]
-fn the_lamps_own_needs_are_impulses_on_moods_own_topic() {
-    // Contract 0.10: pai-mood writes the same shape on its own kept topic,
-    // so it never replaces the skills' set.
-    assert_ne!(Impulses::MOOD_TOPIC, Impulses::TOPIC);
-    declared("mood/impulses", Impulses::declaration());
-    declared("skills/impulses", Impulses::declaration());
-    let company: Impulses = contract(
-        json!({"impulses": [{"id": "mood-1", "skill": "company", "kind": "own",
-                             "words": false, "since_us": 10, "until_us": 90}]}),
-        &["impulses"],
-    );
-    assert_eq!(company.check(), Ok(()));
 }
 
 #[test]
