@@ -66,6 +66,12 @@ của chính nó, kể cả bảy tên ở trên. Động tác Body không chơi
 các động tác nhận được riêng với socket, mỗi bên có giới hạn riêng (`MOST_MOVES`
 tên, `MOST_REPLACED_BYTES` cho các động tác đã đổi).
 
+**Cái nhìn do luồng suy nghĩ yêu cầu, và việc dõi theo** (piece Q, PM lúc 12:25 trên #12464):
+- **Cái nhìn bắt đầu việc dõi theo.** `look_at_face` khi có khuôn mặt trong khung hình khiến ánh nhìn dõi theo khuôn mặt đó từ lúc ấy, bất kể tâm trạng, bằng những điều chỉnh nhỏ xen giữa các lúc đứng yên (`Gaze::look_asked`), như khi dõi theo người đang nói.
+- **Khi nào kết thúc:** khi không thấy khuôn mặt nào trong 1,5 giây (`FRESH_US`; một lần không thấy, như attention báo sau mỗi lần nhìn trượt, chưa tính là đã đi), hoặc khi có yêu cầu nhìn sang chỗ khác (một hướng, hay `peek`: `Gaze::look_away`). Sau đó đầu buông ra như sau khi nói chuyện.
+- **Nhìn vào khuôn mặt mà đầu đã hướng tới thì không phải động tác mới.** Trong `ALREADY_LOOKING` (40 đơn vị yaw và 30 đơn vị pitch, khoảng 3,5° và 2,6°), cái nhìn chạy đứng yên và được báo xong như một cái nhìn, thay vì quay ra rồi quay về. Khuôn mặt ở xa hơn thì vẫn quay tới như trước.
+- Kiểm thử: `at_rest_the_streams_look_is_followed_until_the_face_is_gone` và `asked_to_look_at_a_face_it_is_already_on_it_turns_nothing`.
+
 Với `look_at_face`, Body dùng khuôn mặt đã được chọn trong luồng điều khiển
 hướng nhìn, với cùng hiệu chuẩn camera và giới hạn sáu giây như khi giữ
 quyền điều khiển. Khi luồng báo không có mặt, Body không bỏ ngay vị trí đã lưu:
