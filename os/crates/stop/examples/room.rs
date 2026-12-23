@@ -4,14 +4,15 @@
 //!
 //! The sound (16 kHz, one channel, 16 bits, from the lamp's microphone) goes
 //! through the program's own listener, 20 ms at a time, at its own step. It
-//! prints the minutes heard and how many words each bar would have taken: no
+//! prints the minutes heard and how many words each bar would have taken, by
+//! the model alone and, as the program does, with speech beside them: no
 //! word and no sound. With `times`, also how far into the file each one at the
 //! program's own bar was, to listen to it there.
 use pai_name::{
     hear::Hearer,
     quiet::{LEAD, Quiet},
 };
-use pai_stop::{LEAST, MODEL, Once, STEP_MS};
+use pai_stop::{LEAST, MODEL, Once, STEP_MS, speech::Speech};
 use std::{
     path::Path,
     time::{Duration, Instant},
@@ -34,13 +35,20 @@ fn main() {
         .and_then(|hearer| hearer.with_lead(LEAD))
         .expect("the models");
     let mut hearer = Quiet::new(hearer);
-    let mut taken: Vec<(Once, u32)> = BARS.iter().map(|&bar| (Once::new(bar), 0)).collect();
+    let bars = || BARS.map(|bar| (Once::new(bar), 0u32));
+    let (mut alone, mut taken) = (bars(), bars());
+    let mut speech = Speech::new();
     let began = Instant::now();
     for (count_of, block) in samples[from..to].chunks(320).enumerate() {
         let at = began + Duration::from_millis(20 * count_of as u64);
+        speech.hear(block);
         for score in hearer.hear(block).expect("heard").scores {
+            for (once, count) in &mut alone {
+                *count += u32::from(once.score(score.name, at));
+            }
+            let with_speech = if speech.spoke() { score.name } else { 0.0 };
             for (bar, (once, count)) in BARS.iter().zip(&mut taken) {
-                let took = once.score(score.name, at);
+                let took = once.score(with_speech, at);
                 *count += u32::from(took);
                 if took && *bar == LEAST && args.len() > 4 {
                     let at_s = (from + (count_of + 1) * 320) as f64 / 16_000.0;
@@ -50,8 +58,8 @@ fn main() {
         }
     }
     print!("minutes={:.1}", (to - from) as f64 / 16_000.0 / 60.0);
-    for (bar, (_, count)) in BARS.iter().zip(&taken) {
-        print!(" at_{bar}={count}");
+    for ((bar, (_, alone)), (_, count)) in BARS.iter().zip(&alone).zip(&taken) {
+        print!(" at_{bar}={count}/{alone}");
     }
     println!();
 }

@@ -626,12 +626,26 @@ stop model; the offline replay example below still does.
   said: one played run shows what another bar would have heard. Each of its
   own words also has how far into the reply it was heard and was due, which
   shows how narrow the window can be.
-- **In an office it takes too much for a stop word.** An hour of kept office
-  sound from a lamp's microphone (23 Dec 2026, `--example room`, which prints
-  counts only) gave 20 hearings at the bar of 0.9, 9 at 0.95 and 3 at 0.98;
-  the aim is at most 8. By a small transcriber run beside it, none was a real
-  "stop" or "wait": 13 had little or no speech and 7 were other talk. So it
-  isn't ready for a lamp people use.
+- **A word counts only with speech beside it** (`speech.rs`): the voice's own
+  detector must score 0.5 or more for 30 ms on end within the last 0.8 s. The
+  model alone takes knocks and hum for a word in an office. Heard at the bar
+  of 0.9 (23 Dec 2026, on a Mac, `--example room`, which prints counts only):
+
+  | Sound | Model alone | With speech |
+  |---|---:|---:|
+  | An hour of kept office sound from a lamp's microphone | 20 | 7 |
+  | 263 recorded "stop"s and "wait"s over a quiet office | 203 | 199 |
+  | The same at a fifth of the level | 191 | 178 |
+
+  The aim for the office hour is at most 8. The rule was picked on that same
+  hour, so another hour has to confirm it. By a small transcriber none of the
+  20 was a real "stop" or "wait": 13 had little or no speech, 7 were other
+  talk. No word came later for it. The status line counts what it turns away
+  as `no_speech`.
+- **Talk still sets it off, and a voice over the word still hides it.** 16
+  minutes of read speech gave 5 hearings, with the rule and without. The 263
+  words mixed under a voice gave 102 hearings with the voice 10 dB below
+  them, and 60 with it as loud. Only a better model helps there.
 - **Naming the word was tried on 23 Dec 2026 and left out.** A small model
   on the same sixteen embeddings, run on what `stop.onnx` had taken for a
   word (6,157 test windows, speakers it never trained on), almost never
