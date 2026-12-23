@@ -153,7 +153,8 @@ contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 ac
 checked by `ThoughtStep::check` before it goes out; one that fails is said as refused. A refused
 answer isn't kept in the history.
 
-The `habits` line asks for a routine on the person's page whose time is now, by name, else nothing.
+The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
+else nothing.
 The routines come from the night's tidy (Builder 2b's `## Routines` section of a person's page, read
 into the opening with the page), so the stream notices a routine's moment and decides in the same step
 whether to act on it (the PM's 08:37 on #12464).
