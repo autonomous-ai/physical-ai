@@ -1,10 +1,10 @@
 //! The stream's tests: the record, the route, and the stream on a scripted model.
 use crate::record::{self, Kind, Refused};
-use crate::route;
 use crate::stream::{
     Cause, Conversation, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out, Stream, View, awake as awake_for,
     picture,
 };
+use crate::{door, route};
 use pai_mind::model::{End, Scripted, Settings, Turn};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -239,16 +239,19 @@ fn a_kind_not_on_the_list_refuses_the_record() {
 }
 
 #[test]
-fn the_route_is_the_relays_qwen_route_with_thinking_off_and_none_of_the_voices_extras() {
+fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras() {
     let settings: Settings = serde_json::from_value(json!({
-        "llm_base_url": "https://campaign-api.autonomous.ai/ai",
+        "llm_base_url": "https://campaign-api.autonomous.ai/ai/v1",
         "llm_model": "the-voices-own",
         "llm_credential_file": "/etc/pai/voice/key",
         "llm_extra": {"thinking": {"type": "disabled"}, "top_p": 0.9, "stream": false},
     }))
     .unwrap();
-    let route = route::route(&settings, route::DEFAULT_MODEL, None).unwrap();
-    // The relay's Qwen route, not the voice's DeepSeek one at `.../ai/v1` (#11876 c7968944048).
+    // The robot's door names the relay's Qwen route, not the voice's DeepSeek one at `.../ai/v1`
+    // (#11876 c7968944048): the base is the door's line, never a rule about the model's name.
+    let robot = door::parse(door::ROBOT).unwrap();
+    let line = &robot[door::PROGRAM];
+    let route = route::route(&settings, line).unwrap();
     assert_eq!(
         route.url,
         "https://campaign-api.autonomous.ai/ai/v1/qwen/v1/chat/completions"
@@ -258,43 +261,79 @@ fn the_route_is_the_relays_qwen_route_with_thinking_off_and_none_of_the_voices_e
     assert_eq!(route.extra["temperature"], 0.3);
     // The voice's own model's fields never reach the stream's.
     assert_eq!(route.extra.len(), 2, "{:?}", route.extra);
-    // The relay given as `.../ai/v1` is its `.../ai`: the Qwen route still.
-    let mut given_v1 = settings.clone();
-    given_v1.llm_base_url = "https://campaign-api.autonomous.ai/ai/v1/".into();
+    // A line with no base asks the settings' own base, as it is: a Qwen name changes nothing.
+    let plain = door::Line {
+        model: "qwen/qwen4-35b-a3b".into(),
+        base: None,
+    };
     assert_eq!(
-        route::route(&given_v1, route::DEFAULT_MODEL, None)
-            .unwrap()
-            .url,
-        "https://campaign-api.autonomous.ai/ai/v1/qwen/v1/chat/completions"
-    );
-    // Another model on the relay keeps its `.../ai/v1`.
-    assert_eq!(
-        route::route(&settings, "deepseek/flash", None).unwrap().url,
+        route::route(&settings, &plain).unwrap().url,
         "https://campaign-api.autonomous.ai/ai/v1/chat/completions"
     );
-    // `--model-base` is taken as it is, and must still be https.
-    assert_eq!(
-        route::route(
-            &settings,
-            "m",
-            Some("https://campaign-api.autonomous.ai/ai/v1/other/v1/")
-        )
-        .unwrap()
-        .url,
-        "https://campaign-api.autonomous.ai/ai/v1/other/v1/chat/completions"
-    );
-    assert!(route::route(&settings, "m", Some("http://example.com/v1")).is_err());
     // A stand-in on loopback is taken; plain http elsewhere is not.
-    let mut local = settings.clone();
-    local.llm_base_url = "http://127.0.0.1:9/v1".into();
+    let local = door::Line {
+        model: "m".into(),
+        base: Some("http://127.0.0.1:9/v1".into()),
+    };
     assert_eq!(
-        route::route(&local, "qwen/qwen4-35b-a3b", None)
-            .unwrap()
-            .url,
+        route::route(&settings, &local).unwrap().url,
         "http://127.0.0.1:9/v1/chat/completions"
     );
-    local.llm_base_url = "http://example.com/v1".into();
-    assert!(route::route(&local, "m", None).is_err());
+    let far = door::Line {
+        model: "m".into(),
+        base: Some("http://example.com/v1".into()),
+    };
+    assert!(route::route(&settings, &far).is_err());
+}
+
+#[test]
+fn the_door_is_one_line_a_program_and_the_owners_line_wins() {
+    let lines = door::parse(
+        "# a comment\n\npai-thought qwen/qwen4-35b-a3b https://x.example/v1/  # the stream\npai-mind deepseek/flash\n",
+    )
+    .unwrap();
+    assert_eq!(
+        lines["pai-thought"].base.as_deref(),
+        Some("https://x.example/v1")
+    );
+    assert_eq!(lines["pai-mind"].base, None);
+    for bad in [
+        "pai-thought",
+        "pai-thought a b c",
+        "thought m",
+        "pai-thought m http://example.com/v1",
+        "pai-thought a\npai-thought b",
+    ] {
+        assert!(door::parse(bad).is_err(), "{bad:?}");
+    }
+    // The robot's door has the stream's line.
+    assert!(
+        door::parse(door::ROBOT)
+            .unwrap()
+            .contains_key(door::PROGRAM)
+    );
+    // The owner's file goes over the robot's line; one that isn't there leaves it.
+    let dir = std::env::temp_dir().join(format!("pai-door-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let owner = dir.join("models");
+    let (line, from) = door::line(door::PROGRAM, &owner).unwrap().unwrap();
+    assert_eq!(
+        (line.model.as_str(), from.as_str()),
+        ("qwen/qwen4-35b-a3b", "the robot's door")
+    );
+    std::fs::write(&owner, "pai-thought qwen/qwen4-9b https://y.example/v1\n").unwrap();
+    let (line, from) = door::line(door::PROGRAM, &owner).unwrap().unwrap();
+    assert_eq!(line.model, "qwen/qwen4-9b");
+    assert_eq!(from, owner.display().to_string());
+    // An owner's line for another program leaves the stream's as the robot's.
+    std::fs::write(&owner, "pai-mind other\n").unwrap();
+    assert_eq!(
+        door::line(door::PROGRAM, &owner).unwrap().unwrap().1,
+        "the robot's door"
+    );
+    std::fs::write(&owner, "pai-thought\n").unwrap();
+    assert!(door::line(door::PROGRAM, &owner).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -1106,7 +1145,7 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
     let chat = pai_mind::model::ChatModel::new(
         pai_mind::model::Route {
             url: format!("{}/chat/completions", standin.base_url()),
-            model: route::DEFAULT_MODEL.into(),
+            model: "qwen/qwen4-35b-a3b".into(),
             extra: route::thinking_off(),
             deepseek: false,
         },

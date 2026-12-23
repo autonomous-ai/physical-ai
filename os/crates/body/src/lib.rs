@@ -44,6 +44,7 @@ pub mod stop_in;
 #[cfg(unix)]
 pub mod stop_signal;
 
+pub mod aim;
 pub mod blend;
 pub mod calibration;
 pub mod clips;
