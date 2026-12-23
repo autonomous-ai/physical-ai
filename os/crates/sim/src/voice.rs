@@ -54,6 +54,10 @@ struct State {
     bus: Bus,
     /// When it was last said, on the bus's time.
     said_us: Option<u64>,
+    /// The line being spoken, by what cancels it.
+    saying: Option<Arc<AtomicBool>>,
+    /// A person stopped the line being spoken ([`State::stop`]).
+    stopped: bool,
 }
 
 impl State {
@@ -68,7 +72,33 @@ impl State {
             now: Voice::Resting,
             bus: bus.clone(),
             said_us: None,
+            saying: None,
+            stopped: false,
         }
+    }
+
+    /// A line begins; `cancelled` is what cuts it.
+    fn begin(&mut self, cancelled: &Arc<AtomicBool>) {
+        self.saying = Some(Arc::clone(cancelled));
+        self.stopped = false;
+        self.say(Voice::Speaking);
+    }
+
+    /// The line ended; whether a person stopped it.
+    fn end(&mut self) -> bool {
+        self.saying = None;
+        self.say(Voice::Resting);
+        std::mem::take(&mut self.stopped)
+    }
+
+    /// A person said stop: cuts the line being spoken, whoever asked for it. False with none.
+    fn stop(&mut self) -> bool {
+        let Some(saying) = &self.saying else {
+            return false;
+        };
+        saying.store(true, Ordering::SeqCst);
+        self.stopped = true;
+        true
     }
 
     fn say(&mut self, now: Voice) {
@@ -625,6 +655,15 @@ fn say(
     let Ok(asked) = serde_json::from_str::<Value>(&line) else {
         return Ok(());
     };
+    // A stop heard over the voice (`brain.rs`'s hand-over): what is being said ends, whoever asked for it.
+    if asked["stop"] == true {
+        let outcome = if locked(state).stop() {
+            "stopped"
+        } else {
+            "nothing"
+        };
+        return writeln!(stream, "{}", json!({"outcome": outcome}));
+    }
     // A computer's own sound for the speaker (`speaker.stream`): not a line to say.
     if asked["stream"].is_object() {
         // A page that speaks for the lamp (`--page`) plays it; the host's player is not started then.
@@ -685,7 +724,7 @@ fn say(
         json!({"event": "begun", "at_us": pai_ipc::monotonic_us(), "id": 1})
     )?;
     tell(lines, &asked, None, bus.now().monotonic_us);
-    locked(state).say(Voice::Speaking);
+    locked(state).begin(&cancelled);
     utter(&asked, &cancelled, phonon);
     // A reminder said to its end is completed before the voice rests, as the real voice completes it: still pending, its skill
     // would ask for it again at once.
@@ -695,8 +734,13 @@ fn say(
     {
         eprintln!("pai-sim: the reminder said was not completed: {error}");
     }
-    locked(state).say(Voice::Resting);
-    if cancelled.load(Ordering::SeqCst) {
+    if locked(state).end() {
+        writeln!(
+            stream,
+            "{}",
+            json!({"outcome": "dropped", "why": "user_interrupted"})
+        )?;
+    } else if cancelled.load(Ordering::SeqCst) {
         writeln!(
             stream,
             "{}",
