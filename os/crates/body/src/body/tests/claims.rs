@@ -672,6 +672,126 @@ fn same_named_asks_get_distinct_results_and_the_person_wins() {
     );
 }
 
+/// Turning to someone (the PM's 14:50 on #12464, Peter-actor's A): `pai-act` grants
+/// attention's turn and cuts a move of the stream's under way by asking `look_at_face` at
+/// `conversation`, over the `skill` it sends the stream's moves at. The body's own rule does
+/// it: the stronger claim wins, and the lean is told `cut`. A move at `conversation` itself,
+/// the mind's own, ties the turn and keeps the body: the turn is the one dropped. And a turn
+/// with no face to turn to is dropped `no_face` as it comes, so it cuts nothing.
+#[test]
+fn pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face() {
+    // (what plays, a face in view, the lean's end, the turn's end and why)
+    let cases = [
+        (Priority::Skill, true, Went::Cut, None),
+        (
+            Priority::Conversation,
+            true,
+            Went::Did,
+            Some((Went::Dropped, None)),
+        ),
+        (
+            Priority::Skill,
+            false,
+            Went::Did,
+            Some((Went::Dropped, Some("no_face"))),
+        ),
+    ];
+    for (playing, face, lean_ends, turn_ends) in cases {
+        let mut f = Fixture::new("pai-act.service");
+        let clock = pai_bus::kernel_boot_id().unwrap();
+        let until = pai_bus::monotonic_us() + 20_000_000;
+        assert!(f.ask("stream", "lean", playing, clock, until));
+        assert!(f.ask("turn", "look_at_face", Priority::Conversation, clock, until));
+        let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        // The lean is about 2.9 s; the turn comes half a second into it.
+        let mut due = VecDeque::from([10_000, 10_500]);
+        // Someone sits to one side the whole time, or nobody, and the eyes look every 150 ms.
+        let mut last = Duration::ZERO;
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            Some(Looking::new([342, 200], [250, 120]).unwrap()),
+            || Some((Mood::Resting, 0)),
+            || {
+                let now = time.get();
+                let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                    last = now;
+                    Seen {
+                        face: face.then_some(crate::gaze::Sight {
+                            x: 0.4,
+                            y: 0.0,
+                            size: 0.2,
+                            turned: 0.0,
+                        }),
+                    }
+                });
+                let ms = now.as_millis();
+                if due.front().is_some_and(|&at| ms >= at) {
+                    due.pop_front();
+                    let (clip, priority, source) = f.door.borrow().take().unwrap();
+                    return (
+                        Asked {
+                            gesture: Some(clip),
+                            seen,
+                            ..Asked::default()
+                        },
+                        priority,
+                        Some(source),
+                    );
+                }
+                (
+                    Asked {
+                        seen,
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                    None,
+                )
+            },
+            |g| f.door.borrow_mut().step(g, &[]),
+        );
+        assert_eq!(report.stop, Stop::Cancelled);
+        let mut ends: Vec<_> = (0..2).map(|_| f.next()).collect();
+        ends.sort_by_key(|e| e.ask.clone());
+        let summary: Vec<_> = ends
+            .iter()
+            .map(|e| (e.ask.as_str(), e.outcome, e.why.as_deref(), e.by.as_deref()))
+            .collect();
+        let (stream, turn) = (&ends[0], &ends[1]);
+        assert_eq!((stream.ask.as_str(), turn.ask.as_str()), ("stream", "turn"));
+        assert_eq!(
+            stream.outcome, lean_ends,
+            "{playing:?} face {face}: {summary:?}"
+        );
+        match turn_ends {
+            // The stronger claim wins: the lean is cut by the turn, which goes on.
+            None => {
+                assert_eq!(stream.by.as_deref(), Some("mind"), "{summary:?}");
+                assert_ne!(turn.outcome, Went::Dropped, "{summary:?}");
+            }
+            Some((outcome, why)) => {
+                assert_eq!(
+                    turn.outcome, outcome,
+                    "{playing:?} face {face}: {summary:?}"
+                );
+                if let Some(why) = why {
+                    assert_eq!(turn.why.as_deref(), Some(why), "{summary:?}");
+                } else {
+                    // A tie keeps the holder: the turn never began, and says who held it.
+                    assert_eq!(turn.by.as_deref(), Some("mind"), "{summary:?}");
+                }
+            }
+        }
+        assert!(ends.iter().all(|e| e.cause.as_deref() == Some("line-1")));
+    }
+}
+
 #[test]
 fn queued_expiry_and_shutdown_each_finish_an_accepted_ask_once() {
     let mut f = Fixture::new("pai-mind.service");
