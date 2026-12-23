@@ -28458,17 +28458,29 @@ fn an_intake_that_spends_a_millisecond_in_every_step_moves_no_stop_hand_or_let_g
         );
     }
 }
+/// A step of [`mood_at_a_stop`]: when, the head's pitch goal, where it is,
+/// times eased, times stopped as a stall.
+type AtStop = (Duration, u16, u16, u16, u16);
+
 /// A standing lamp, with the product's give-way and slump, in `mood` for
 /// `seconds`; its head's pitch cannot lift (go under) `stop`, and reads
-/// `load` while its goal is under it. Each step's (time, pitch goal, pitch
-/// position, times eased, times stopped as a stall).
+/// `load` while its goal is under it. Each step is an
+/// [`AtStop`].
 fn mood_at_a_stop(
     mood: Mood,
     seconds: u64,
     stop: Option<f32>,
     load: u16,
+<<<<<<< HEAD
 ) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
     moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new(), |_| None)
+||||||| 10be86080d
+) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
+    moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new())
+=======
+) -> (BodyReport, Vec<AtStop>) {
+    moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new())
+>>>>>>> 8063b59f2538fbb80d3a382e0d280cc09be41ac0
 }
 
 /// [`mood_at_a_stop`], the stop gone from `until`, the curious move named
@@ -28482,8 +28494,14 @@ fn moves_at_a_stop(
     until: Option<Duration>,
     held: bool,
     asks: Vec<(Duration, &'static str)>,
+<<<<<<< HEAD
     look: fn(Duration) -> Option<[f32; 2]>,
 ) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
+||||||| 10be86080d
+) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
+=======
+) -> (BodyReport, Vec<AtStop>) {
+>>>>>>> 8063b59f2538fbb80d3a382e0d280cc09be41ac0
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.floor_until = until;
     lamp.arm_moves = true;
@@ -28716,7 +28734,7 @@ fn a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not() {
     let run =
         |stop, until| moves_at_a_stop(Mood::Resting, 90, stop, 170, until, true, Vec::new(), look);
     let (_, free) = run(None, None);
-    let highest = |seen: &[(Duration, u16, u16, u16, u16)], from: u64, to: u64| {
+    let highest = |seen: &[AtStop], from: u64, to: u64| {
         seen.iter()
             .filter(|step| step.0 >= secs(from) && step.0 < secs(to))
             .map(|step| step.2)
