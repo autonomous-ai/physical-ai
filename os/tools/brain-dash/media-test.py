@@ -125,6 +125,36 @@ check("air keeps its values, and one out of range is dropped",
 m3.line({"k": "air", "t": now, "fresh": True, "f": air})
 check("the air's newest reading is in the state", m3.state()["air"]["co2_ppm"] == 950)
 
+# the loop's own read of a forget, on a bus folder of its own (Linux: the loop uses epoll): one subscriber socket on
+# memory/forgot, whose subs/ some program made; a forget for a named person comes out as {"k", "t"} alone
+if hasattr(__import__("select"), "epoll"):
+    import io
+    import socket
+    with tempfile.TemporaryDirectory() as root:
+        os.makedirs(os.path.join(root, "memory/forgot/subs"))
+        loop.ROOT = root
+        subs = loop.Subs()
+        subs.sync()
+        socks = os.listdir(os.path.join(root, "memory/forgot/subs"))
+        tx = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        for name in socks:
+            tx.sendto(b'{"source":"memory","seq":1}\n{"person":"p-anna"}', os.path.join(root, "memory/forgot/subs", name))
+        out, keep = io.StringIO(), sys.stdout
+        sys.stdout = out
+        try:
+            subs.drain(1.0)
+        finally:
+            sys.stdout = keep
+        subs.cleanup()
+        got = [json.loads(x) for x in out.getvalue().splitlines()]
+        check("the loop hears a forget on its own socket and passes on that it came, never whose",
+              subs.why.get("memory/forgot") == "ok" and len(got) == 1 and sorted(got[0]) == ["k", "t"]
+              and got[0]["k"] == "forgot" and "anna" not in out.getvalue())
+        check("the loop's socket is gone as it ends", os.listdir(os.path.join(root, "memory/forgot/subs")) == [])
+    loop.ROOT = "/run/pai-bus"
+else:
+    print("SKIP the loop's own read of a forget (no epoll here; CI runs it on Linux)")
+
 # a lamp whose clock is 9 s behind: its frame is placed on this computer's clock, so it is not taken for old
 m2 = media.Media()
 m2.line({"k": "st", "t": now - 9000, "cam": True, "subs": {}})

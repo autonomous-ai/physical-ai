@@ -56,3 +56,5 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene-test.py
       - name: the live dashboard (its Turns rows, journal rules, field lists, no words)
         run: python3 -B -I os/tools/brain-dash/dash-test.py
+      - name: the camera and audio panes (their fields, the words' forget and 10 minutes, the /media gate)
+        run: python3 -B -I os/tools/brain-dash/media-test.py
