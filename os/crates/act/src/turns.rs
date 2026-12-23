@@ -37,8 +37,8 @@ pub const HOLDS_US: u64 = 10_000_000;
 pub const MOVE_HOLDS_US: u64 = 20_000_000;
 /// How long a talk answering a line waits for `pai-call`'s verdict on it:
 /// the stream's own judgement of a line reaches `pai-call` with the same
-/// step, so the verdict comes just after the request, and never later than
-/// this (`pai-call`'s own window).
+/// step, so the verdict comes just after the request. `pai-call` waits longer
+/// (`STREAM_WITHIN_US`), but that is for the stream to judge the line at all.
 pub const VERDICT_WITHIN_US: u64 = 8_000_000;
 /// The level a light takes when the request names only its colour.
 pub const LEVEL: u8 = 3;
@@ -65,12 +65,11 @@ pub enum Device {
     Skills,
     Tasks,
     Memory,
-    Timers,
 }
 
 /// The device a kind takes: none for the light, which takes every request,
-/// nor for an intention, which stays in the stream. A kind added later (a
-/// timer) takes the timers'.
+/// nor for a timer (two set in one step are both set), nor for an intention,
+/// which stays in the stream.
 pub fn device_of(kind: ActionKind) -> Option<Device> {
     match kind {
         ActionKind::Body => Some(Device::Head),
@@ -78,9 +77,7 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         ActionKind::Skill => Some(Device::Skills),
         ActionKind::Task => Some(Device::Tasks),
         ActionKind::Note => Some(Device::Memory),
-        ActionKind::Light | ActionKind::Intention => None,
-        #[allow(unreachable_patterns)]
-        _ => Some(Device::Timers),
+        ActionKind::Light | ActionKind::Timer | ActionKind::Intention => None,
     }
 }
 
@@ -150,8 +147,16 @@ pub enum Ask {
         args: Value,
         priority: Priority,
     },
-    /// Not carried yet: a task, a note, a timer. Let go by the bus side
-    /// until its part's ask is agreed.
+    /// A timer (contract 0.51): its short label, and whole seconds from now.
+    Timer {
+        id: String,
+        cause: Option<String>,
+        label: String,
+        seconds: u64,
+        priority: Priority,
+    },
+    /// Not carried yet: a task, a note. Let go by the bus side until its
+    /// part's ask is agreed.
     Other { id: String, kind: ActionKind },
 }
 
@@ -162,6 +167,7 @@ impl Ask {
             | Self::Light { id, .. }
             | Self::Talk { id, .. }
             | Self::Skill { id, .. }
+            | Self::Timer { id, .. }
             | Self::Other { id, .. } => id,
         }
     }
@@ -590,7 +596,14 @@ impl Turns {
                 priority,
             }),
             ActionKind::Talk | ActionKind::Skill | ActionKind::Intention => None,
-            // A task, a note, and a kind added later (a timer).
+            ActionKind::Timer if !what.is_empty() => Some(Ask::Timer {
+                id,
+                cause,
+                label: what.to_owned(),
+                seconds: action.args.get("seconds").and_then(Value::as_u64)?,
+                priority,
+            }),
+            // A task, a note.
             _ if !what.is_empty() => Some(Ask::Other {
                 id,
                 kind: action.kind,
@@ -813,6 +826,24 @@ mod tests {
         serde_json::from_value(json!({"id": id, "at_us": 1, "cause": cause, "from": from,
             "action": {"kind": kind, "what": what}}))
         .unwrap()
+    }
+
+    /// Two timers of one step are both asked, each its label and seconds: a
+    /// timer takes no turn.
+    #[test]
+    fn a_steps_two_timers_are_both_asked() {
+        let mut turns = Turns::new();
+        for (id, label, length) in [("s1-0", "tea", 300), ("s1-1", "eggs", 480)] {
+            let mut timer = req(id, "s1", "thought", "timer", label);
+            timer.action.args.insert("seconds".into(), json!(length));
+            assert_eq!(timer.check(), Ok(()));
+            let taken = turns.request(&timer, &open(), &|_| None, 0);
+            assert!(
+                matches!(given(&taken), Ask::Timer { label: said, seconds, .. }
+                    if said == label && *seconds == length),
+                "{taken:?}"
+            );
+        }
     }
 
     /// A request with attention's reason to turn to someone, `called`: a

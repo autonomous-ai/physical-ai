@@ -98,6 +98,9 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   its answer or an entry that isn't text) leaves the list as it was and tries
   again 5 minutes later, said once in the journal until it changes. **An empty
   list never replaces one:** one bad answer must not empty it.
+- **A conversation the model never answers** is passed over after two rounds
+  that got no further, but only once a later one is answered (at most three in a
+  round), so while the model is out of reach nothing is lost.
 - **A forget** that removed any talk (one thing, one person or everything)
   removes the list in `pai-memory` itself, since it can't be told which entry
   came from what was forgotten, and moves the list's mark on. `pai-learn` takes
