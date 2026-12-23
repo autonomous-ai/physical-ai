@@ -263,17 +263,18 @@ fn the_posture_says_the_stand_a_person_asked_and_when() {
         )
     );
     // A new ask is said within the least gap, not a second later.
-    posture.asked(Some((StandAsked { share: 100 }, asked_at + 60_000)));
+    posture.asked(Some((StandAsked { share: 60 }, asked_at + 60_000)));
     posture.joints(&joints(0.3, 0.0, 0.0), 2_040_000);
     assert_eq!(posture.take(2_040_000), None);
     let again = posture.take(2_000_000 + LEAST_GAP_US).unwrap();
-    assert_eq!(again.asked.map(|asked| asked.share), Some(100));
-    // None kept, or one the body would not take: no ask.
+    assert_eq!(again.asked.map(|asked| asked.share), Some(60));
+    // None kept, one the body would not take, or the stand as made: no ask.
     let mut at = 3_000_000;
     for kept in [
         None,
         Some((StandAsked { share: 0 }, asked_at)),
         Some((StandAsked { share: 101 }, asked_at)),
+        Some((StandAsked { share: 100 }, asked_at)),
     ] {
         posture.asked(kept);
         posture.joints(&joints(0.3, 0.0, 0.0), at);

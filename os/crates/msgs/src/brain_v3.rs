@@ -174,7 +174,8 @@ pub struct BodyPosture {
     #[serde(default)]
     pub since_us: u64,
     /// The stand a person asked, which the body holds in place of its own
-    /// (contract 0.82), or null when none is kept: why a lamp stands at 30%.
+    /// (contract 0.82), or null when none is kept or it is 100, the stand as
+    /// made: why a lamp stands at 30%.
     #[serde(default)]
     pub asked: Option<AskedStand>,
     /// A hand left it where it is (contract 0.82): the last move of the

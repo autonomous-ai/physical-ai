@@ -437,10 +437,12 @@ impl Posture {
     /// The stand a person asked, as the bus now keeps it on
     /// `body/stand_asked`, with the Unix milliseconds it was said; `None`
     /// when none is kept. A share `pai-body` would not take (0, over 100) is
-    /// no ask, as the body reads it. Said with the next posture.
+    /// no ask, as the body reads it, and 100 is the stand as made, which
+    /// `pai-skills` asks once a person's height ends as the lamp sleeps
+    /// (#12710). Said with the next posture.
     pub fn asked(&mut self, asked: Option<(StandAsked, u64)>) {
         let asked = asked
-            .filter(|(asked, _)| asked.check().is_ok())
+            .filter(|(asked, _)| asked.check().is_ok() && asked.share < StandAsked::MOST)
             .map(|(asked, at_unix_ms)| AskedStand {
                 share: asked.share,
                 at_unix_ms,

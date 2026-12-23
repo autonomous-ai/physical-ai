@@ -394,7 +394,7 @@ fn on_the_scene_clock_only_the_scenes_body_is_read() {
 /// The main lamp on 23 Dec: `body/stand_asked {"share":30}` kept by the bus
 /// since 20 Dec, from `pai-skills`' pose skill. pai-posture, started after it,
 /// says that ask on `body/posture` with the time it was said, and a new ask
-/// within a second or so. The body itself isn't here: only its topics.
+/// within a second or so; 100, the stand as made, is no ask. The body itself isn't here: only its topics.
 #[test]
 fn it_says_the_stand_a_person_asked_as_the_bus_keeps_it() {
     let root = root("psa");
@@ -461,9 +461,9 @@ fn it_says_the_stand_a_person_asked_as_the_bus_keeps_it() {
         first.since_us > 0 && first.since_us <= first.at_us,
         "{first:?}"
     );
-    asks.publish_json(monotonic_us(), &StandAsked { share: 100 })
+    asks.publish_json(monotonic_us(), &StandAsked { share: 60 })
         .unwrap();
-    let again = until(100, Duration::from_secs(3));
+    let again = until(60, Duration::from_secs(3));
     assert!(again.asked.unwrap().at_unix_ms >= asked_at);
     // The same stand all along: when it began to stand is kept.
     assert_eq!(again.since_us, first.since_us);
