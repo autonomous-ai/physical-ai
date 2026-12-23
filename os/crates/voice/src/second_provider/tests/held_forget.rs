@@ -21,13 +21,34 @@ enum Lamp {
     /// A call, then a line, then another round's line: the round asked
     /// again.
     CallsAskedAgain(&'static str, &'static str, &'static str),
+    /// Asked nothing: the line is [`LESSON`]'s trigger, which its app takes.
+    NotAsked,
+}
+
+/// The trigger of the one app running while a turn is [`Lamp::NotAsked`].
+const LESSON: &str = "start my english lesson";
+
+/// That app, which takes each line it is told.
+struct Lesson;
+
+impl crate::app_triggers::Apps for Lesson {
+    fn running(&self) -> Vec<pai_msgs::AppsTriggers> {
+        vec![pai_msgs::AppsTriggers {
+            app: "english-lessons".into(),
+            triggers: vec![LESSON.into()],
+        }]
+    }
+
+    fn take(&self, _: u64, _: &str, _: &str) -> bool {
+        true
+    }
 }
 
 impl Lamp {
     /// The forget it calls, if any.
     fn name(&self) -> &'static str {
         match self {
-            Lamp::Says(_) => "",
+            Lamp::Says(_) | Lamp::NotAsked => "",
             Lamp::Calls(name, _)
             | Lamp::CallsWithStale(name, _)
             | Lamp::CallsAskedAgain(name, ..) => name,
@@ -123,6 +144,7 @@ async fn run_full(
     let mut chats = VecDeque::new();
     for (who, _, lamp, _) in turns {
         match lamp {
+            Lamp::NotAsked => {}
             Lamp::Says(line) => chats.push_back(vec![text(line), Ok(ChatEvent::Done)]),
             Lamp::Keeps(kept, line) => {
                 let calls = vec![call("c1", crate::remember::REMEMBER, json!({"text": kept}))];
@@ -232,6 +254,12 @@ async fn run_full(
     let called_at = CALLED_AT.with(|at| at.replace(None));
     // A line begun with the name waits up to 2.5 s with the name's carry.
     let each_event = Duration::from_secs(if carries { 4 } else { 2 });
+    if turns
+        .iter()
+        .any(|(_, _, lamp, _)| matches!(lamp, Lamp::NotAsked))
+    {
+        engine = engine.starting_apps_by_words(crate::app_triggers::AppStart(Arc::new(Lesson)));
+    }
     if sight.is_some() {
         engine = engine.confirming_forgets_by_sight(eyes.clone(), path.clone());
     }
@@ -1105,6 +1133,26 @@ async fn a_forget_they_asked_for_just_before_runs_on_the_call() {
     );
     let ran = run(&[asked, held, ("A", "Yes.", Lamp::Says("Done."), 5)]).await;
     assert_eq!(ran.forgets, [(EVERYTHING.to_owned(), json!({"name": "A"}))]);
+}
+
+/// A line an app took is their turn just before, though no model was asked
+/// (Reviewer 1 on #12759): a "Yes." after it answers no ask to forget from
+/// the line before that, so the forget the model calls is held.
+#[tokio::test]
+async fn an_ask_before_a_line_an_app_took_runs_nothing_on_the_yes_after() {
+    let ran = run(&[
+        ("A", "Forget my face.", Lamp::Says("Your face, really?"), 0),
+        ("A", "Start my English lesson.", Lamp::NotAsked, 5),
+        (
+            "A",
+            "Yes.",
+            Lamp::Calls(FACE, "Shall I forget your face?"),
+            5,
+        ),
+    ])
+    .await;
+    assert!(ran.forgets.is_empty(), "{:?}", ran.forgets);
+    assert_eq!(ran.asked.len(), 3, "the app's line asked the model");
 }
 
 /// The reviewer-lead's P2 on #3706: A asks in words, the model asks in
