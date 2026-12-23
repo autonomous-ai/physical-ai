@@ -128,7 +128,9 @@ by a model, with the words as backup, and `pai-call` decides.
   `pai-gate` holds the motors at once. The line's words then make it a stop,
   or end the doubt with one more verdict: a line that asks more is called, and
   a "wait" gets one with no `kind`, never a second pause. With no words, or one
-  written wrong, the pause stands and the motors' hold ends after 3 s.
+  written wrong, the pause stands and the motors' hold ends after 3 s, unless
+  the name was heard in the line at the bar or is its one word: "Hey Lamp"
+  sets the stop model off too, so that line is called.
 - **By the words** (`src/asked.rs`): only when the whole line asks nothing
   else. "Lamp, stop." and "that is enough" stop; "wait" and "hold on a
   second" pause; "stop the timer" and "wait, is that it" are requests.

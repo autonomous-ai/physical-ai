@@ -298,11 +298,18 @@ impl Call {
             return;
         };
         let kind = asked::stop_or_pause(words);
+        let named = asked::only_the_name(words)
+            || self
+                .best_hearing(self.lines[index].start_us)
+                .is_some_and(|score| score >= LEAST_SCORE);
         let line = &mut self.lines[index];
         match (line.asked, kind) {
             // One word, or none: the stop itself, written wrong ("Top."). What
-            // the model heard stands, and the line is never answered.
-            (Some(_), None) if words.split_whitespace().nth(1).is_none() => {}
+            // the model heard stands, and the line is never answered. Not so
+            // if it may have been a stop and the name was said: that is a
+            // call (hear-m2 on #12464, 24 Dec: the name at 0.998, no answer).
+            (Some(_), None)
+                if words.split_whitespace().nth(1).is_none() && !(line.unsure && named) => {}
             // The same over a move alone, where it may be talk in the room:
             // judged as if the model had heard nothing.
             (Some(_), None) if !line.asked_of_words => {
@@ -538,6 +545,19 @@ impl Call {
         verdicts
     }
 
+    /// The best hearing of the name in the window of a line begun at
+    /// `start_us`.
+    fn best_hearing(&self, start_us: u64) -> Option<f32> {
+        self.hearings
+            .iter()
+            .filter(|&&(began_us, _)| {
+                began_us.saturating_add(NAME_BEFORE_US) >= start_us
+                    && began_us <= start_us.saturating_add(NAME_AT_THE_START_US)
+            })
+            .map(|&(_, score)| score)
+            .reduce(f32::max)
+    }
+
     /// The verdict on `line` at `now_us`, and the best hearing of the name
     /// in its window, called or not (a near miss shows, for the detector's
     /// tuning). None while it can still be called.
@@ -551,15 +571,7 @@ impl Call {
             return Some((called, None));
         }
         let (start_us, over_words) = (line.start_us, line.over_words);
-        let score = self
-            .hearings
-            .iter()
-            .filter(|&&(began_us, _)| {
-                began_us.saturating_add(NAME_BEFORE_US) >= start_us
-                    && began_us <= start_us.saturating_add(NAME_AT_THE_START_US)
-            })
-            .map(|&(_, score)| score)
-            .reduce(f32::max);
+        let score = self.best_hearing(start_us);
         let tapped = self.taps.iter().any(|&at_us| {
             at_us <= start_us.saturating_add(TAPPED_INTO_US)
                 && at_us.saturating_add(TAPPED_BEFORE_US) >= start_us

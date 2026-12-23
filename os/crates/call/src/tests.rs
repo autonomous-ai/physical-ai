@@ -688,6 +688,31 @@ fn a_hearing_with_no_word_named_is_a_pause_until_the_words_tell() {
     assert_eq!(unsure(&mut call, 101 * S), [(false, None, false)]);
 }
 
+/// hear-m2 on the test lamp, 24 Dec: the lamp's name set the stop model off
+/// too, the line came back with no words, and nobody was answered.
+#[test]
+fn a_call_by_name_taken_for_a_stop_is_answered_though_its_words_are_lost() {
+    for (text, score, answered) in [
+        ("", Some(0.998), true),
+        ("Lamp.", None, true),
+        ("Clamp.", Some(0.95), true),
+        ("", Some(0.85), false),
+        ("", None, false),
+        // The stop itself, with the name before it.
+        ("Lamp, stop.", Some(0.998), false),
+    ] {
+        let mut call = over_its_words();
+        if let Some(score) = score {
+            call.heard(score, 100 * S);
+        }
+        call.stop_heard(None, 100 * S + 400 * MS);
+        call.take(100 * S + 400 * MS);
+        words(&mut call, "l-1", text, 102 * S);
+        let open = call.take(102 * S).iter().any(|verdict| verdict.called.open);
+        assert_eq!(open, answered, "{text:?} {score:?}");
+    }
+}
+
 /// A line begun beside a lamp that is silent and moving.
 fn over_a_move() -> Call {
     let mut call = Call::new();
