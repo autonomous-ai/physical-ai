@@ -500,6 +500,11 @@ is not. One JSON line in:
   read-relative expiry. Routine clients preserve their original transition
   deadline here; a delayed connection or read cannot give the hum a new
   lifetime. Existing clients that omit it keep their current behavior.
+- On the bus only (`voice/say`), an exact line's optional `marks`,
+  `[{id, at}]`, are where in its `text` the phrases begin that a move or a
+  light goes with. They are never said; `voice/phrase` tells when each
+  plays, under the ask's id ([brain-v3-contract.md](brain-v3-contract.md)).
+  One that doesn't read is left out, and the line is said all the same.
 
 When the voice begins the turn, one line, so that the body and the light
 can move with the words (the first builder on #939):
