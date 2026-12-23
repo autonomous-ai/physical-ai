@@ -815,6 +815,9 @@ impl Stream {
         self.shown_us = None;
         self.let_go = 0;
         self.cause_id = None;
+        // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
+        // on #12745).
+        self.last_seeing = None;
         self.conversation = Conversation::new(opening);
         cut
     }

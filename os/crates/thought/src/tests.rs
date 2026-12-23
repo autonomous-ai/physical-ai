@@ -2095,3 +2095,35 @@ async fn a_long_quiet_with_someone_there_is_told() {
     settle().await;
     assert!(!model.asked()[1].words.contains("Nothing has been said"));
 }
+
+/// A forget drops what the stream said it saw: the first picture after it comes with no "What
+/// you saw before" (Reviewer 1's HOLD on #12745).
+#[tokio::test]
+async fn a_forget_drops_what_it_saw_before() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    settle().await;
+    stream.poll(1_000_001, &awake(), Fresh::default());
+    settle().await;
+    // A forget: the step under way, if any, goes with it.
+    let _cut = stream.afresh("opening".into());
+    let picture = Fresh {
+        frames: vec![Frame {
+            at_us: 5_000_000,
+            jpeg: b"rose".to_vec(),
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(5_000_000, &awake(), picture);
+    settle().await;
+    stream.poll(5_000_001, &awake(), Fresh::default());
+    let asked = model.asked();
+    let words = &asked.last().unwrap().words;
+    assert!(
+        words.contains("Your camera's newest picture is attached"),
+        "{words}"
+    );
+    assert!(!words.contains("What you saw before"), "{words}");
+}
