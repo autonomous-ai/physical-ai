@@ -300,7 +300,7 @@ def done_bar(messages, steps, rows):
     begun = sum(max(ns) - min(ns) + 1 for ns in runs.values())
     missing = sum(max(ns) - min(ns) + 1 - len(set(ns)) for ns in runs.values())
     say("PASS" if begun and missing <= STEP_CUT_MOST * begun else "FAIL" if begun else "SHOW", "bar-steps-cut-10",
-        f"{missing} of {begun} step(s) begun never ended ({100 * missing / begun:.0f}%: cut or failed, from the step "
+        f"{missing} of {begun} step(s) begun never ended ({100 * missing / begun:.0f}%: cut, failed or refused, from the step "
         f"numbers missing within each run)" if begun else "no numbered `thought/step`")
 
     # Awake or asleep.
