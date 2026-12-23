@@ -257,7 +257,7 @@ as deep as ever.
 - **While the lamp speaks a feeling comes in, and none goes.** Joy named as a happy answer begins shows
   with the words, in the same slow move as at rest (the PM's 20:15 on #12464, 23 Dec: the body stays
   still while it talks). Once in, the head keeps it until the words end, even when the feeling ends or
-  another is named meanwhile (only `curious` makes way, for the joy the words bring): on the main test lamp its own movement cut two of its own answers (the
+  another is named meanwhile (`curious` and `confused` hold no height, so they make way at once, at rest too): on the main test lamp its own movement cut two of its own answers (the
   PM's finding on #11876, 20 Dec), and a feeling going at the first word moved the head for the first
   two seconds of every answer. A behaviour of the catalogue still takes the head, as below.
 - Any behaviour of the catalogue shown that tick (the nod, the thinking glance, a sudden-sound glance)
