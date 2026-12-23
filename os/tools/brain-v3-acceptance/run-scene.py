@@ -54,6 +54,9 @@ STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
+THOUGHT_BUSY = os.path.join(SCENE_FILES, "thought-busy.thought.json")
+# The same scripted stream for both: its listening says the line is for the lamp, so only the facing differs.
+FIRST_FACED = os.path.join(SCENE_FILES, "first-faced.thought.json")
 THOUGHT_TALK = os.path.join(SCENE_FILES, "thought-talk.thought.json")
 FIRST_STOP = os.path.join(SCENE_FILES, "first-stop.model.json")
 SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
@@ -82,15 +85,20 @@ SCENES = {
     "thought-hey": dict(file="thought-hey.scene", at="10:00", speed=1, run=("--brain",)),
     "thought-cancel": dict(file="thought-cancel.scene", at="10:00", speed=1,
                            run=("--brain", "--thought-script", THOUGHT_CANCEL)),
-    "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=10, run=("--brain",)),
+    "thought-busy": dict(file="thought-busy.scene", at="10:00", speed=1,
+                         run=("--brain", "--thought-script", THOUGHT_BUSY)),
+    # Speed 5, not 10: at 10 a loaded 4-core runner misses `aim-each-look` (runs 3 and 5), not the stream.
+    "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=5, run=("--brain",)),
     "thought-talk": dict(file="thought-talk.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_TALK)),
     # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.
     "first-arrival": dict(file="first-arrival.scene", at="10:00", speed=1, run=("--brain",)),
+    "first-arrival-awake": dict(file="first-arrival-awake.scene", at="10:00", speed=1, run=("--brain",)),
     "first-look": dict(file="first-look.scene", at="10:00", speed=1, run=("--brain",)),
     "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
     "first-stop": dict(file="first-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
-    "first-unnamed": dict(file="first-unnamed.scene", at="10:00", speed=1, run=("--brain",)),
+    "first-unnamed": dict(file="first-unnamed.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
+    "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
