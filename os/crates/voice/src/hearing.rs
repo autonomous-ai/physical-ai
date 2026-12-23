@@ -564,8 +564,12 @@ impl Hearing {
 
     /// A line typed on the lamp itself, begun at `at_us` (`crate::typed_line`): said once,
     /// final, with its `words`, called for `typed` and with no `who`, since nobody was
-    /// heard. Its id, from the same count as a heard line's.
-    pub fn typed(&mut self, at_us: u64, words: &str) -> String {
+    /// heard. Its id, from the same count as a heard line's. None while the microphones are
+    /// shut: a muted lamp takes no typed line either.
+    pub fn typed(&mut self, at_us: u64, words: &str) -> Option<String> {
+        if self.shut {
+            return None;
+        }
         self.serial += 1;
         let tag = if self.tag.is_empty() {
             "world"
@@ -586,7 +590,7 @@ impl Hearing {
             words: Some(words.to_owned()),
             sound: None,
         });
-        line
+        Some(line)
     }
 
     fn say_line(
@@ -881,8 +885,8 @@ static TYPED: std::sync::Mutex<Vec<(u64, String, std::sync::mpsc::Sender<String>
 pub const TYPED_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// Says a line typed on the lamp itself, `words` begun at `start_us`, on `hearing/line`
-/// ([`Hearing::typed`]), and gives its id; none when the thread doesn't say it in
-/// [`TYPED_WAIT`] (it isn't running).
+/// ([`Hearing::typed`]), and gives its id; none while the lamp is muted, and when the thread
+/// doesn't say it in [`TYPED_WAIT`] (it isn't running). Not for the coordinator: it waits.
 pub fn typed_line(start_us: u64, words: &str) -> Option<String> {
     let (tx, rx) = std::sync::mpsc::channel();
     TYPED.lock().ok()?.push((start_us, words.to_owned(), tx));
@@ -1052,7 +1056,9 @@ pub fn run(
         let now = microphones.settle(&mut mute, &mut lease, &mut hearing);
         if let Ok(mut typed) = TYPED.lock() {
             for (start_us, words, id) in typed.drain(..) {
-                let _ = id.send(hearing.typed(start_us, &words));
+                if let Some(line) = hearing.typed(start_us, &words) {
+                    let _ = id.send(line);
+                }
             }
         }
         let (said_turns, said_lines) = hearing.take();

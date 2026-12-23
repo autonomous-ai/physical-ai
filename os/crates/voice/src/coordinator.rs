@@ -12075,7 +12075,8 @@ fn conversation_with_gate_inner(
         // A line typed on the lamp itself (`crate::typed_line`, the PM's 15:14 on #12464): a
         // person's line, started as a written turn marked typed when the lamp is free, as the
         // give-way line below is. Muted or paused, refused at once; still not free after
-        // `WAIT_FREE`, refused as busy. Never over a person or the lamp's own words.
+        // `WAIT_FREE`, refused as busy. Never over a person or the lamp's own words, but one
+        // `pai-call` judged a stop or a pause has already cut them (`crate::pause_in`).
         if let Some(ask) = crate::typed_line::next() {
             let muted =
                 paused || owner.snapshot(now())?.microphone_permission() != Permission::Allowed;
@@ -12090,7 +12091,6 @@ fn conversation_with_gate_inner(
                 && snapshot.listening_ready(now())
                 && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
             {
-                let line = crate::hearing::typed_line(monotonic_us(), &ask.text);
                 snapshot = commit_written_turn(
                     owner,
                     reply,
@@ -12109,6 +12109,7 @@ fn conversation_with_gate_inner(
                     trace,
                     json!({"kind":"typed_line_taken","turn":request,"at_us":monotonic_us()}),
                 )?;
+                let line = ask.line.clone();
                 ask.answer(crate::typed_line::Outcome::taken(line, request));
             } else if ask.expired() {
                 ask.answer(crate::typed_line::Outcome::refused("busy"));

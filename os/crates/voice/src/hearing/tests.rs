@@ -1238,7 +1238,7 @@ fn a_line_heard_out_is_said_as_its_words_come() {
 #[test]
 fn a_typed_line_is_said_once_final_and_called_for_typed() {
     let mut hearing = Hearing::new("voice1");
-    let id = hearing.typed(5_000, "do a happy wiggle");
+    let id = hearing.typed(5_000, "do a happy wiggle").unwrap();
     assert_eq!(id, "voice1-typed-1");
     let (turns, lines) = hearing.take();
     assert!(turns.is_empty(), "nobody spoke: no turn");
@@ -1256,7 +1256,14 @@ fn a_typed_line_is_said_once_final_and_called_for_typed() {
     assert_eq!(line.who, None);
     assert_eq!(line.words.as_deref(), Some("do a happy wiggle"));
     assert!(line.check().is_ok());
-    assert_eq!(hearing.typed(6_000, "and again"), "voice1-typed-2");
+    assert_eq!(
+        hearing.typed(6_000, "and again").as_deref(),
+        Some("voice1-typed-2")
+    );
+    let _ = hearing.take();
+    hearing.shut(true, 7_000);
+    assert_eq!(hearing.typed(8_000, "muted"), None);
+    assert!(hearing.take().1.is_empty());
     let mut open = line.clone();
     open.r#final = false;
     assert!(open.check().is_err());

@@ -14,6 +14,9 @@
 //!   `hearing/line`, final and called for `typed` (`crate::hearing::typed_line`), which the mind
 //!   is told too. It never talks over a person: a lamp mid-line for [`WAIT_FREE`] answers
 //!   `busy`, and a muted or paused one `muted`.
+//! - **A stop is not kept waiting:** the line is said on `hearing/line` as it comes, though the
+//!   lamp speaks, so `pai-call` judges it at once. One it takes for a stop or a pause cuts the
+//!   speech as a spoken one does (`crate::pause_in`), and is taken, with no answer ([`settled`]).
 //! - **The journal:** counts and codes only, never the words typed.
 use serde::{Deserialize, Serialize};
 use std::{
@@ -42,7 +45,8 @@ pub struct Outcome {
     pub accepted: bool,
     /// Its `hearing/line` id, when it was said there.
     pub line: Option<String>,
-    /// The voice's request for it: `voice/heard` and `voice/said` carry it.
+    /// The voice's request for it: `voice/heard` and `voice/said` carry it. None for a stop or a
+    /// pause, which is not answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<u64>,
     /// Why it wasn't taken: `bad_text`, `muted`, `busy`, `no_voice`.
@@ -87,6 +91,8 @@ pub fn text_of(line: &str) -> Option<String> {
 /// A typed line waiting for the lamp to be free.
 pub struct Ask {
     pub text: String,
+    /// Its `hearing/line` id, when it was said there.
+    pub line: Option<String>,
     asked: Instant,
     told: mpsc::Sender<Outcome>,
 }
@@ -116,12 +122,40 @@ pub fn put_back(ask: Ask) {
     }
 }
 
-/// Queues `text` and waits for what became of it.
+/// The line `line` was a stop or a pause, which its verdict has already done: taken, and no
+/// turn is made of it. A line not typed, or not waiting, is none of these.
+pub fn settled(line: &str) {
+    let ask = ASKS.lock().ok().and_then(|mut asks| {
+        let at = asks
+            .iter()
+            .position(|ask| ask.line.as_deref() == Some(line))?;
+        asks.remove(at)
+    });
+    if let Some(ask) = ask {
+        ask.answer(Outcome {
+            accepted: true,
+            line: Some(line.to_owned()),
+            request: None,
+            why: None,
+        });
+    }
+}
+
+/// Says `text` on `hearing/line`, queues it and waits for what became of it. Muted, it is not
+/// said there.
 pub fn hand_over(text: String) -> Outcome {
+    // The queue to the hearing thread is the process's: in a test, another test's thread would
+    // say this line as its own.
+    let line = if cfg!(test) {
+        None
+    } else {
+        crate::hearing::typed_line(pai_bus::monotonic_us(), &text)
+    };
     let (told, outcome) = mpsc::channel();
     match ASKS.lock() {
         Ok(mut asks) => asks.push_back(Ask {
             text,
+            line,
             asked: Instant::now(),
             told,
         }),
@@ -285,6 +319,23 @@ mod tests {
         });
         let answer = ask(&path, r#"{"text":"do a happy wiggle"}"#);
         taker.join().unwrap();
+        // One judged a stop while it waited is taken with no request, and leaves the queue. In
+        // this test, not one of its own: the queue is the process's.
+        let (told, outcome) = mpsc::channel();
+        put_back(Ask {
+            text: "stop".into(),
+            line: Some("voice-typed-2".into()),
+            asked: Instant::now(),
+            told,
+        });
+        settled("voice-line-9");
+        assert!(outcome.try_recv().is_err(), "another line's stop");
+        settled("voice-typed-2");
+        assert_eq!(
+            serde_json::to_string(&outcome.try_recv().unwrap()).unwrap(),
+            r#"{"accepted":true,"line":"voice-typed-2"}"#
+        );
+        assert!(next().is_none());
         assert_eq!(
             answer,
             r#"{"accepted":true,"line":"voice-typed-1","request":7}"#

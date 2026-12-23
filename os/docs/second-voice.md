@@ -9667,6 +9667,9 @@ asked, and the stream hears it.
   any written turn is: nothing in hand, nobody heard, the speaker free. A muted or paused lamp
   refuses at once (`muted`), and one still busy after 3 s refuses (`busy`), so typing never
   talks over a person.
+- **A typed "stop" or "wait" stops the lamp's words at once.** Its line goes on `hearing/line` as
+  it comes, though the lamp speaks, and `pai-call` judges it as it does a spoken one. It is
+  accepted with no `request`, since a stop is not answered.
 - **What it says:** its words go on `voice/heard` as one finished piece with its request, so
   `voice/said` ties to it. Its line goes on `hearing/line`, final at once, called for `typed`,
   with no `who`. The mind is asked with `why: "typed"`.
