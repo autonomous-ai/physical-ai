@@ -1845,6 +1845,12 @@ pub enum Did {
     /// samples): the words it was told as `Said` were never heard, so they
     /// move the conversation's window nothing (#9697, 494 on gd, 12 Dec).
     Unheard(u64),
+    /// With `PAI_SIMPLE_CALL`, a line of the lamp's own that the coordinator
+    /// played itself (`voice/say`'s, [`ProviderInput::LampSaid`]) was last
+    /// heard at this time: a conversation goes on from its end, as from an
+    /// answer's (the product owner, 27 Nov 2026: "any conversation has a 20s
+    /// window so reminder, proactive, chatting, etc.").
+    OwnLine(u64),
 }
 /// Where the engine says what the lamp did.
 pub type LampDid = Arc<dyn Fn(Did) + Send + Sync>;
@@ -9400,6 +9406,18 @@ impl Engine {
             }
             // Begun in a computer's turn: the rule takes its line as a call,
             // as a tap's, whenever its words are judged.
+            // Said by the coordinator, so no answer's words told the rule:
+            // both ends of the lamp's words move on to it, never back.
+            ProviderInput::LampSaid { until_us, .. } => {
+                if self.shared.simple_call {
+                    self.shared
+                        .said_until_us
+                        .fetch_max(until_us, Ordering::Relaxed);
+                    if let Some(did) = &self.shared.did {
+                        did(Did::OwnLine(until_us));
+                    }
+                }
+            }
             ProviderInput::TurnOpened { request, .. } => {
                 if let Some(opened) = self.shared.opened.as_ref() {
                     opened(request);
