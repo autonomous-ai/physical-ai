@@ -19,6 +19,7 @@ pub mod clauses;
 pub mod clock;
 pub mod held;
 pub mod http;
+pub mod marks;
 pub mod model;
 pub mod moment;
 pub mod outcomes;
@@ -443,6 +444,7 @@ const FULL_SHARE: u64 = 95;
 /// what memory recalled.
 pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) -> String {
     let mut text = String::from(PERSONA);
+    text.push_str(&marks::note());
     match world {
         Some(world) => {
             let mut json = world.to_string();
@@ -484,17 +486,25 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
 
 /// A step's awareness answer, if it says anything, and what the step saw: the camera's pictures
 /// go to the stream alone, so its words for them are the talker's eyes ("what's on my desk?" was
-/// answered "Let me look", and nothing came: the main test lamp, 23 Dec).
+/// answered "Let me look", and nothing came: the main test lamp, 23 Dec). First the feeling it
+/// named: what the lamp says, and how it moves saying it, starts from how it feels.
 pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
     let aware = step.answers.awareness.trim();
     let seeing = step.answers.seeing.trim();
     let sees = (!seeing.is_empty()).then(|| format!("What you see now: {seeing}"));
-    let parts: Vec<String> = (!aware.is_empty())
-        .then(|| aware.to_owned())
+    let mood = step
+        .answers
+        .mood
+        .trim_matches(|c: char| !c.is_alphanumeric());
+    let feels = (!mood.is_empty()).then(|| format!("You feel {}.", mood.to_lowercase()));
+    let parts: Vec<String> = feels
         .into_iter()
+        .chain((!aware.is_empty()).then(|| aware.to_owned()))
         .chain(sees)
         .collect();
-    (!parts.is_empty()).then(|| parts.join("\n"))
+    // A feeling alone is no awareness: the newest step that had some stays.
+    let some = !aware.is_empty() || !seeing.is_empty();
+    some.then(|| parts.join("\n"))
 }
 
 /// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
@@ -605,6 +615,18 @@ impl Mind {
     /// once more to word what the acts came to, and the decision published and returned. A newer
     /// line, from either door, stops this one at its next piece; a closed `out` stops it too.
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
+        self.hear_marked(line, out, None).await
+    }
+
+    /// [`Self::hear`] for a caller that says when each phrase of the words begins: `marks` gets
+    /// where each marked one is ([`marks`]), before the words it stands before go out, and its move
+    /// or light waits for it. With none, a marked move or light goes as its words do.
+    pub async fn hear_marked(
+        &self,
+        line: Line,
+        out: mpsc::Sender<String>,
+        marks: Option<WordMarks>,
+    ) -> Heard {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
         if let Ok(mut lines) = self.lines.lock() {
             lines.push_back((line.line.clone(), line.words.clone()));
@@ -636,6 +658,11 @@ impl Mind {
             stopped: None,
             over: line.cut.is_some(),
             before: None,
+            marks: marks::Marks::default(),
+            waiting: Vec::new(),
+            marked: 0,
+            sent_chars: 0,
+            marks_out: marks,
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
@@ -644,6 +671,11 @@ impl Mind {
         } else {
             self.answer(turn, &id, &line, &mut answer).await
         };
+        // Marked after its last word, or with no words at all. A cut answer's go with its words.
+        if ended == ended::WHOLE && answer.stopped.is_none() {
+            let at = answer.sent_chars;
+            self.ask_marked(&mut answer, at);
+        }
         // Timing and how it ended, for the journal: never the words.
         eprintln!(
             "pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}",
@@ -912,12 +944,19 @@ impl Mind {
                 // Cut: the voice let it go, which a person's stop or touch does too, and it doesn't
                 // say which: a stop ends the acts too.
                 Some(Piece::Text(text)) => {
-                    if !self.send(answer, text).await {
+                    let bits = answer.marks.push(&text);
+                    if !self.send_bits(answer, bits).await {
                         return Err(quiet::CUT);
                     }
                 }
                 Some(Piece::Calls(asked)) => calls.extend(asked),
-                Some(Piece::Done) => return Ok(calls),
+                Some(Piece::Done) => {
+                    let bits = answer.marks.finish();
+                    if answer.stopped.is_none() && !self.send_bits(answer, bits).await {
+                        return Err(quiet::CUT);
+                    }
+                    return Ok(calls);
+                }
                 Some(Piece::Failed(why)) => {
                     // The reason is a short code of the client's (a status, `transport`,
                     // `stalled`), never the model's words.
@@ -930,6 +969,49 @@ impl Mind {
                 // A stopped answer keeps the calls that came before its round's end or its bound.
                 None if answer.stopped.is_some() && !calls.is_empty() => return Ok(calls),
                 None => return Err(answer.stopped.unwrap_or(quiet::MODEL_FAILED)),
+            }
+        }
+    }
+
+    /// The model's words sent on, each mark among them kept until the words it stands before.
+    async fn send_bits(&self, answer: &mut Answer, bits: Vec<marks::Bit>) -> bool {
+        for bit in bits {
+            match bit {
+                marks::Bit::Text(text) => {
+                    if !self.send(answer, text).await {
+                        return false;
+                    }
+                }
+                marks::Bit::Mark(mark) => answer.waiting.push(mark),
+            }
+        }
+        true
+    }
+
+    /// The marks waiting, asked of `pai-act`: with the phrase that begins `at` characters into the
+    /// answer, when it has words and its caller says when they begin; else at once.
+    fn ask_marked(&self, answer: &mut Answer, at: u32) {
+        for mark in std::mem::take(&mut answer.waiting) {
+            let Some(act) = mark.act() else { continue };
+            answer.marked += 1;
+            let name = format!("m{}", answer.marked);
+            let out = answer.marks_out.as_ref().filter(|_| answer.said);
+            let when = out.map(|out| {
+                if let Ok(mut out) = out.lock() {
+                    out.push(pai_msgs::WordMark {
+                        id: name.clone(),
+                        at,
+                    });
+                }
+                pai_msgs::ActWhen {
+                    of: answer.cause_id.clone(),
+                    mark: name.clone(),
+                }
+            });
+            let id = format!("{}-{name}", answer.id);
+            if let Some(request) = mark.request(id, &answer.cause_id, when) {
+                self.actors.request(&request);
+                answer.acts.push(act);
             }
         }
     }
@@ -959,8 +1041,15 @@ impl Mind {
         if visible && answer.fresh.is_some() {
             answer.read_back = true;
         }
-        if visible && !answer.said {
-            answer.said = true;
+        let begins = visible && !answer.said;
+        answer.said |= visible;
+        // Before its words go: the voice and the body each have the mark no later than its phrase.
+        if visible {
+            let space = text.chars().take_while(|c| c.is_whitespace()).count();
+            let at = answer.sent_chars + u32::try_from(space).unwrap_or(0);
+            self.ask_marked(answer, at);
+        }
+        if begins {
             self.spoken.said(&answer.id);
             answer.told_acts = Some(answer.acts.len());
             // Handed to the decisions' thread, never waited for here: the first words go now.
@@ -977,6 +1066,7 @@ impl Mind {
             answer.first = Some(answer.asked_at());
         }
         answer.spaced = text.ends_with(char::is_whitespace);
+        answer.sent_chars += u32::try_from(text.chars().count()).unwrap_or(0);
         // Kept before it goes, so a pause that comes as it is said finds it.
         self.held.telling(&answer.cause_id, &answer.id, &text);
         let sent = answer.out.send(text).await.is_ok();
@@ -1481,7 +1571,20 @@ struct Answer {
     over: bool,
     /// The answer that was held as this one began ([`held::Held::now`]).
     before: Option<held::Telling>,
+    /// The model's text, its marks taken out of it.
+    marks: marks::Marks,
+    /// The marks whose phrase has not come yet.
+    waiting: Vec<marks::Marked>,
+    /// How many were asked.
+    marked: u32,
+    /// How many characters went to the door.
+    sent_chars: u32,
+    /// Where the marked phrases go, for a caller that says when each begins.
+    marks_out: Option<WordMarks>,
 }
+
+/// Where an answer's marked phrases begin, for the door that gives the voice its words.
+pub type WordMarks = Arc<std::sync::Mutex<Vec<pai_msgs::WordMark>>>;
 
 /// Why a line that asks for quiet is answered with nothing.
 fn quiet_for(kind: pai_msgs::CallKind) -> &'static str {

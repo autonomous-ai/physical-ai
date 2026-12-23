@@ -1263,6 +1263,7 @@ fn ids_and_lists_are_bounded() {
             id: "s1-0".into(),
             what: "greet him".into(),
             answers: None,
+            args: Default::default(),
         }),
         ..moment.clone()
     };

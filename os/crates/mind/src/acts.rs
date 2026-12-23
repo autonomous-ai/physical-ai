@@ -136,17 +136,21 @@ pub trait Actors: Send + Sync + 'static {
     /// Words said through the voice (`voice/say`), caused by `cause` (the decision's id): the
     /// goal's id once the voice has taken them, within `within` (the ask's own deadline: past it
     /// the voice never starts them). `answers`: they answer a person's line, so the conversation
-    /// that line is in doesn't hold them.
+    /// that line is in doesn't hold them. `marks`: where their marked phrases begin.
     fn say(
         &self,
         _call_id: &str,
         _cause: &str,
         _text: &str,
         _answers: bool,
+        _marks: &[pai_msgs::WordMark],
         _within: Duration,
     ) -> Result<String, String> {
         Err("not_there".to_owned())
     }
+    /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
+    /// says how it went on `robot/outcome`.
+    fn request(&self, _request: &pai_msgs::ActRequest) {}
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
     /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
@@ -450,6 +454,8 @@ pub struct BusActors {
     /// The voice's say action, kept between asks.
     voice: Mutex<Option<pai_bus::action::Client>>,
     clients: Mutex<HashMap<&'static str, Client>>,
+    /// `act/request`, kept from the first marked move on.
+    requests: Mutex<Option<pai_bus::Publisher>>,
     /// The actors' outcomes, as `robot/outcome` brings them.
     outcomes: Arc<crate::outcomes::Kept>,
     /// `pai-skills`' folder, read for each line: named at the mind's start alone.
@@ -484,6 +490,25 @@ impl BusActors {
         Self::with_outcomes(bus, outcomes)
     }
 
+    fn send_request(&self, request: &pai_msgs::ActRequest) -> std::io::Result<()> {
+        request.check().map_err(std::io::Error::other)?;
+        let mut held = self
+            .requests
+            .lock()
+            .map_err(|_| std::io::Error::other("busy"))?;
+        let publisher = match held.as_mut() {
+            Some(publisher) => publisher,
+            None => held.insert(self.bus.publisher_declared(
+                pai_msgs::ActRequest::TOPIC,
+                &pai_msgs::ActRequest::declaration(),
+                crate::bus_door::SOURCE,
+            )?),
+        };
+        publisher
+            .publish_json(pai_bus::monotonic_us(), request)
+            .map(drop)
+    }
+
     /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them.
     pub fn with_outcomes(bus: Bus, outcomes: Arc<crate::outcomes::Kept>) -> Self {
         Self {
@@ -491,6 +516,7 @@ impl BusActors {
             bus,
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
+            requests: Mutex::new(None),
             outcomes,
             skills: SKILLS_FOLDER.into(),
         }
@@ -549,6 +575,12 @@ fn code(error: &io::Error) -> String {
 }
 
 impl Actors for BusActors {
+    fn request(&self, request: &pai_msgs::ActRequest) {
+        if let Err(error) = self.send_request(request) {
+            eprintln!("pai-mind: act/request {}: not sent: {error}", request.id);
+        }
+    }
+
     fn ask(&self, service: Service, call_id: &str, body: &Value) -> Result<Value, String> {
         let mut clients = self.clients.lock().map_err(|_| "busy".to_owned())?;
         if !clients.contains_key(service.name) {
@@ -570,6 +602,7 @@ impl Actors for BusActors {
         cause: &str,
         text: &str,
         answers: bool,
+        marks: &[pai_msgs::WordMark],
         within: Duration,
     ) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
@@ -598,9 +631,12 @@ impl Actors for BusActors {
             clock_id,
             until_us: now.saturating_add(CLAIM_US),
         };
-        let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
+        let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
+        if !marks.is_empty() {
+            asked["marks"] = json!(marks);
+        }
         match client.goal(call_id, &asked, within) {
             Ok(Ok(goal)) => Ok(goal),
             Ok(Err(why)) => Err(if named(&why) {
