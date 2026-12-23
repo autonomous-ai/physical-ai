@@ -282,7 +282,8 @@ if len(sys.argv) > 2 and sys.argv[1] == "--cpu-only":
     end = time.time() + float(sys.argv[2])
     while time.time() < end:
         time.sleep(5); print(f"SoC {soc_temp()} C, state {soak.state}", flush=True)
-    soak.stop(); record(CPU=soak.summary()); sys.exit(0)
+    soak.stop(); v = soak.verdict(); record(CPU=soak.summary(), CPU_RESULT=v)   # the same verdict as in a run
+    sys.exit(3 if v.startswith("FAIL") else 0)
 
 
 env = open(ENV_FILE).read() if os.path.exists(ENV_FILE) else ""
