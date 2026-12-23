@@ -207,8 +207,8 @@ build hash taken out. Same board (Orange Pi 4 Pro), two lamps.
   `--mixer-card allwinnerhdmi --mixer-control Speaker --volume-ceiling 100`,
   `--keep-days 30 --memory-days`, …), and `CPUAffinity=6 7` (the board's
   two fast cores; keeper.md).
-- The body's speeds and limits: `--reach 150,15,1,250 --speed 300
-  --servo-speed 1000 --servo-acceleration 60 --gaze-reach 480,120
+- The body's speeds and limits: `--reach 150,15,1,250 --speed 800
+  --servo-speed 1000 --servo-acceleration 150 --gaze-reach 480,120
   --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle on
   --force-limit 600 --wake on --rest-glance on --look-at-name on`.
 - The controls' wiring, `controls-pins.json`: a property of the board.
@@ -254,9 +254,8 @@ with its own enabled default. The 21 included skills are listed in
 The product no longer supplies `humans/posture` or `humans/doing_more`,
 so the bundle omits Posture and the four seen reactions. Sit back still
 uses the local leaning-in signal. Earlier installations retain their files.
-Night sleep (#940) is on: when the lamp sleeps at night, moved out of
-Expression ([alive.md](alive.md#night-sleep-is-a-skill)), with Expression's
-built-in sleep as the fallback for one release.
+Night sleep (#940) is still installed, and Expression refuses its rest: `pai-thought`
+says when the lamp sleeps ([alive.md](alive.md#one-sleep-rule)).
 Startle (#2822) is the startle's move, Expression's glance at a sudden
 sound: Expression reads its `[startle]` when it starts and plays it as its
 reflex ([expression.md](expression.md#the-startle-a-glance-at-a-sudden-sound));

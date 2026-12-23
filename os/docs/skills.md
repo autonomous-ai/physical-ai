@@ -2640,7 +2640,8 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   a conversation going on, as the unplug's lines (`Says::exact_answers`),
   only while its own record says the owner ran that skill now by voice
   within 45 s (`made_run::answers_now`, `ANSWERS_WITHIN`, the thread's
-  `GOING_ON_FOR`); otherwise it waits as any exact line; `answers` goes
+  `GOING_ON_FOR`), or for the mind's answer to a person's line
+  (`say::MIND_SKILL`, brain-v3-contract.md); otherwise it waits as any exact line; `answers` goes
   only with exact text. That record is kept in the coordinator, where the
   say service reads it: on the second route the run is made in the
   worker's process, which tells the coordinator `MadeRunNow` (skill name
@@ -2895,8 +2896,8 @@ says so.
 | Who was here | installable | "Was anyone here while I was out?" (#1685): the owner's call, 19 Oct: an installable skill. The model is told the lamp's record of the room from `room/presence` (#1721), times only, never a picture or who. The skill comes from the Store. The product already provides `PAI_PRESENCE=on` and `PAI_USE_SKILL=on` (test `the_product_runs_who_was_heres_reads_with_times_only`) |
 | Morning agenda, Tomorrow's plan, Morning mail | installable | V1's Store skills Morning Routine and daily-briefing, ported as reads of a linked service (Fourteen's marks on #5385, 6 Nov, items A2 to A4): once a local day, with someone settled at the desk (`near = 0.14`), the lamp reads aloud today's Google Calendar (07:00 to 11:00, after 2 minutes), tomorrow's (18:00 to 21:30, after 2 minutes) or the five newest mails' senders and subjects (07:00 to 11:00, after 20 minutes, so it doesn't follow straight on from the agenda). Each is one `read` step and nothing else, under the read's own gate and words ([services.md](services.md), "A made skill's read"), with no tool, so none takes a session function. One read at a time on the lamp: a second skill's read waits until a minute after the first one ended, under its own hour (services.md, "One read at a time", #5618), so mail never comes between the agenda's lines. Each needs its owner's service linked and the owner's face known to the lamp, and says nothing without them. Not in the product's install (`NOT_PRODUCT_SKILLS`): they come from the Skills Store |
 | Ask Grok (`ask-grok`, #11312) | installable | Asked by a person, never on its own: "what's the AI news today?", "what are people on X saying about Tesla?", "what did @xai just post?", "ask Grok ...". Its tool `ask_grok`, through `use_skill`, answers with a note that has the model read the `grokbot` service with the voice's own `service_read` (the person's words as `query`) and say two or three sentences naming the sources in words, never a link ([services.md](services.md), "Ask Grok"). Its `when` sends news, X and what is happening now to it, not to an agent's task; long research or writing stays a task. No `[permissions] services` grant: a question to Grok is a free-form read, which a skill's read step never makes. The thinking look while it waits is the voice's own. Not in the product's install (`NOT_PRODUCT_SKILLS`): it comes from the Skills Store, as it needs the person's own xAI key. A daily briefing is not built: a timed skill says fixed words, and a question to Grok needs the model |
-| Night sleep (#940) | core | When the lamp sleeps at night, moved out of Expression with today's numbers: 23:00 to 06:00, nobody seen, the voice resting and the lamp awake for 15 minutes, then Expression's rest (with `PAI_REST_THROUGH_SOUNDS=on`, a sound heard as no words does not begin the voice's 15 minutes again: only words, its name, a push, a touch or the lamp speaking do; a sound with no words, a baby or an alarm too, does not, #1672); no light, sound or words, asked of nobody. Expression's bow, breath and reflex wakes are unchanged, except that with the same switch in `pai-expression` the voice thinking no longer wakes the night's sleep, only the lamp's own answer does, and its name stirs it rather than waking it (#4285) ([alive.md](alive.md#night-sleep-is-a-skill)). On in the product units (`PAI_SKILL_ROUTINES`), with Expression's built-in sleep as the fallback for one release |
-| Bedtime and Morning (`bedtime-morning`) | core, on in the product (#5753) | Installed for every product lamp, with authored evening glow, morning hum and output-limit data; its own rest and wake moved to Night sleep (#940); no tool. On since #5753 after its nights on lamp-06c1 (#2803, #2804), with `PAI_OUTPUT_CAPS=on` in the product's Actions, Skills and voice units for its night ceilings |
+| Night sleep (#940) | core | Asked Expression for rest from 23:00 to 06:00 after 15 minutes with nobody. `pai-thought` says when the lamp sleeps now, at any hour, so its rest is refused, on or off ([alive.md](alive.md#one-sleep-rule)); the skill is to be taken out |
+| Bedtime and Morning (`bedtime-morning`) | core, on in the product (#5753) | Installed for every product lamp, with authored evening glow, morning hum and output-limit data; its own rest and wake are gone: `pai-thought` says when the lamp sleeps; no tool. On since #5753 after its nights on lamp-06c1 (#2803, #2804), with `PAI_OUTPUT_CAPS=on` in the product's Actions, Skills and voice units for its night ceilings |
 | Desk tutor, Desk tutor's marks | installable | Desk tutor reads handwriting from the full look's still (`pai-eyes --full-look`), which a product lamp takes since #2791's product half. With its marks, its two functions would take a product Live session past its 32 (#1667's count). Its marks are called only after its look. Both become core once a session can take their functions (#1668) |
 
 Which of the skills to come are core and which installable is the owner's
@@ -3596,11 +3597,9 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   `light`); `"prepare_unplug"`, `body = { prepare_unplug = true }`, its completion
   reads and the reserved `stay_plugged_in` tool; `"sleep"` (#940, Night
   sleep), the night's sleep: its runs ask nobody (no `[ask]`, never an
-  impulse), it has only `rest` steps and no tool, pai-skills
-  claims the night for the folder `night-sleep` on `expression/sleep_claim`
-  while its rest can be had (a fresh Expression, no repeating refusal),
-  and Expression holds that skill's rest as its own sleep
-  ([alive.md](alive.md#night-sleep-is-a-skill)). The runtime knows these by
+  impulse), it has only `rest` steps and no tool, and
+  Expression refuses `night-sleep`'s rest now that `pai-thought` says when
+  the lamp sleeps ([alive.md](alive.md#one-sleep-rule)). The runtime knows these by
   the declaration, never by the skill's name: a renamed copy without it is
   refused, one with it gets the same, and a skill of kind `installable` or
   `addon` declaring any is not loaded (nor installed): `[permissions] core =
@@ -5752,7 +5751,7 @@ gone ([switches.md](switches.md)). What happens:
     in; over another answer a "never mind" is about that answer), by the
     no's path (`make_skill_local::declined_over_speech`, journalled) and the
     lamp says "Okay, I won't make it." (`WONT_MAKE_LINE`, rendered ahead
-    in the owner's language) in place of "Okay, I'll stop there."; a bare
+    in the owner's language) where a bare stop says nothing; a bare
     stop ends the speech and the make goes on. The asker-or-owner rule
     above holds on both. Tests:
     `a_line_taking_a_make_back_must_call_make_skill`,
@@ -7188,7 +7187,7 @@ first."). Then, in code (`made_run::asked`):
   stops nothing. With one under way, the button's Stop, a spoken stop the
   coordinator hears over the lamp (`PAI_STOP_WORDS`), and the second
   route's stop answer (`StopAnswered`, also for a stop said to the lamp
-  while it is quiet: not-speech.md, "A stop always gets one line") take it
+  while it is quiet: not-speech.md, "A stop is met with quiet") take it
   as stopped, once, and ask pai-skills on the skills' private `skills/call`
   (`call.sock` stays for the audio ops, pai-tasks and Hermes), on a thread of
   their own after the reply's cut, which never waits for it:
