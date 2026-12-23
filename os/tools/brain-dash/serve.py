@@ -59,7 +59,7 @@ A_LAMP = r"^lamp-[0-9a-z]+$"
 # Typing to the lamp (the PM's 15:14 on #12464): a typed line handed to pai-voice on the lamp itself, which puts it
 # on hearing/line marked typed (Builder 2b's side). Only with --debug, only from this page (Handler.from_this_page),
 # one at a time. The command ends with the line as JSON; it prints one line, pai-voice's answer.
-SAY_COMMAND = "sudo -n -u pai /usr/bin/pai-voice type"
+SAY_COMMAND = "sudo -n /opt/pai/voice/current/pai-voice type"     # #12673; it answers {accepted, line, request, why}
 SAY_MOST = 300
 SAY_TIMEOUT_S = 15
 SAY_LOCK = threading.Lock()

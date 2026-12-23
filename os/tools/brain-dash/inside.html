@@ -385,7 +385,7 @@ function renderReflexes(t){
 // -- the words: begin (dash-test.py runs this block alone, so it uses nothing from outside but insertSorted, newest,
 // skew and WINDOW_MS, which the test gives it)
 const words = [];               // [at (the bus's clock), "heard"|"said", text, request]
-const typedHere = [];           // [at, text, line id, why]: lines typed on this page
+const typedHere = [];           // [at, text, line id, why, request]: lines typed on this page
 let forgotAt = -Infinity;       // the newest forget's time: no word from before it comes back
 // A forget (memory/forgot): every word kept goes, and so does any older word a later poll still carries, since the
 // media session lets go of its own copy a few seconds after this page hears the forget.
@@ -422,7 +422,9 @@ setInterval(pollWords, 1000);
 const REFLEX = new Set(["attention", "expression"]);   // their asks are under Reflexes
 function renderTalk(t){
   const from = t - WINDOW_MS, items = [];
-  for (const [at, kind, text] of words) if (at > from && at <= t) items.push([at, kind, `“${esc(text)}”`, ""]);
+  const typedReq = new Set(typedHere.map(x => x[4]).filter(x => x != null));
+  for (const [at, kind, text, req] of words) if (at > from && at <= t && !(kind === "heard" && typedReq.has(req)))
+    items.push([at, kind, `“${esc(text)}”`, ""]);
   for (const [at, text, line, why] of typedHere) if (at > from && at <= t)
     items.push([at, "typed", `“${esc(text)}”`, line ? `typed · ${esc(line)}` : `typed · <span class="bad">not sent: ${esc(why || "?")}</span>`]);
   // each line's call, once per line: its newest hearing/line
@@ -431,7 +433,8 @@ function renderTalk(t){
   for (const [line, [at, b]] of lines){
     if (typedHere.some(x => x[2] === line)) continue;
     const call = b.called && b.called.open ? `<span class="ok">for the lamp</span>${b.called.why ? " (" + esc(b.called.why) + ")" : ""}` : `<span class="q">not for the lamp</span>`;
-    items.push([at, "act", `a line ${b.typed ? "typed" : "heard"} · ${esc(line)} · ${call}${b.who ? " · " + esc(b.who) : ""}`, ""]);
+    const typed = b.typed || (b.called && b.called.why === "typed");    // #12673 marks a typed line by its reason
+    items.push([at, "act", `a line ${typed ? "typed" : "heard"} · ${esc(line)} · ${call}${b.who ? " · " + esc(b.who) : ""}`, ""]);
   }
   for (const [at, b] of byTopic.get("call/verdict") || []) if (at > from && at <= t)
     items.push([at, "act", `the call: <b>${esc(b.kind || "start")}</b>`, ""]);
@@ -467,7 +470,7 @@ $("sayform").addEventListener("submit", async e => {
   } catch (err) { out = {error: "no answer from this server"}; }
   $("saysend").disabled = false;
   const at = newest || (Date.now() - skew);
-  if (out.accepted){ typedHere.push([at, text, out.line || "sent", null]); $("saytext").value = ""; $("sayout").textContent = ""; }
+  if (out.accepted){ typedHere.push([at, text, out.line || "sent", null, out.request != null ? out.request : null]); $("saytext").value = ""; $("sayout").textContent = ""; }
   else { typedHere.push([at, text, null, out.why || out.error]); $("sayout").className = "bad"; $("sayout").textContent = "not sent: " + (out.why || out.error || "?"); }
   if (cursor != null) cursor = null;
   render();

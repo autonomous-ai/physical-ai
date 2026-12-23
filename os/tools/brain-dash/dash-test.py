@@ -244,7 +244,7 @@ class TypeToTheLamp(unittest.TestCase):
         self.logged = []
         serve.log = self.logged.append
         # a stand-in for ssh: pai-voice's answer
-        serve.SSH = [sys.executable, "-c", "print('{\"accepted\":true,\"line\":\"h-9\",\"why\":null}')"]
+        serve.SSH = [sys.executable, "-c", "print('{\"accepted\":true,\"line\":\"h-9\",\"request\":41}')"]
 
     def tearDown(self):
         serve.DEBUG, serve.REPLAY, serve.SSH, serve.LAMP, serve.BESIDE_LOCK, serve.lock_state, serve.log = self.old
@@ -289,7 +289,7 @@ class TypeToTheLamp(unittest.TestCase):
         finally:
             serve.subprocess.run = real
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"accepted": True, "line": "h-9", "why": None})
+        self.assertEqual(json.loads(body), {"accepted": True, "line": "h-9", "request": 41})
         self.assertEqual(seen[0], serve.SAY_COMMAND + " " + serve.shlex.quote('{"text":"do a happy wiggle; it\'s fine"}'))
         self.assertFalse(any("wiggle" in line for line in self.logged), self.logged)
 

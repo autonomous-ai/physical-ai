@@ -71,8 +71,9 @@ Top to bottom, in the lamp's own order:
      session keeps them, `/media/state.json`), each line's call (`hearing/line`: for the lamp or not, typed), the
      call's verdict, and each act that answers (everything but the reflexes) with `pai-act`'s turn and the part's
      outcome ("curious: did", "peek: passed busy"). **A text box types to the lamp:** the line goes over the page's
-     own lamp session to `pai-voice` on the lamp (`SAY_COMMAND` in `serve.py`, Builder 2b's side), which puts it on
-     `hearing/line` marked typed, called at once, and it is answered out loud. Only with `--debug`, only from this page
+     own lamp session to `pai-voice` on the lamp (`SAY_COMMAND` in `serve.py`: `pai-voice type`, #12673), which puts it on
+     `hearing/line` called at once with `why: typed` and its words on `voice/heard`, and it is answered out loud; muted
+     or busy, it says so and the box shows why. Only with `--debug`, only from this page
      (its Origin and a header no other site can send), one line at a time, never while a test holds the lamp; the
      words stay out of the log.
    - **Also beside them:** the reflexes (`act/request` from `attention` and `expression`, and the gate's hold), the
