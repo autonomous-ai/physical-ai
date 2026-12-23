@@ -1804,13 +1804,35 @@ def answer_of(step, label):
     return str((step.payload.get("answers") or {}).get(label, "")).strip().lower()
 
 
+class Felt:
+    """One change of the lamp's feeling: when, and the feeling's name or None."""
+    def __init__(self, at_us, felt, n):
+        self.at_us, self.n, self.payload = at_us, n, {"felt": felt}
+
+
+def felt_changes(messages):
+    """The feeling's changes, from `thought/mood` (#12537, said on change) or, once #12577 folds it in, from `mood/state`'s
+    `felt` (`{kind, until_us}`, said with every state): each state that names another feeling than the last is a change."""
+    said = on(messages, "thought/mood")
+    if said:
+        return said
+    out, last = [], "unset"
+    for m in on(messages, "mood/state"):
+        felt = (m.payload.get("felt") or {}).get("kind") if isinstance(m.payload.get("felt"), dict) else None
+        if felt != last:
+            out.append(Felt(m.at_us, felt, m.n))
+            last = felt
+    return out
+
+
 def scene_thought_mood(messages, report, args, requests):
     """The feeling held (#12537): a step naming `glad` puts it on `thought/mood` within 1 s; it holds while named and
-    drops by itself about 90 s after it was last named; `thought/mood` is said only on a change."""
+    drops by itself about 90 s after it was last named; `thought/mood` is said only on a change. Once #12577 folds the
+    feeling into `mood/state`, the same is read from its `felt`, whose repeats are its heartbeat, not a fault."""
     named = [m for m in steps(messages) if answer_of(m, "mood") in ("glad", "lively", "low")]
     if not need(report, named, "named", "a step whose `mood` answer names a feeling"):
         return
-    moods = on(messages, "thought/mood")
+    moods = felt_changes(messages)
     first = named[0]
     felt = next((m for m in moods if m.at_us >= first.at_us - ROUNDING_US and m.payload.get("felt") == answer_of(first, "mood")), None)
     report.check(felt is not None and felt.at_us - first.at_us <= 1_000_000 * args.speed, "felt-within-1s",
@@ -1824,6 +1846,8 @@ def scene_thought_mood(messages, report, args, requests):
     report.check(gone is not None and abs(gone.at_us - want) <= FELT_SLACK_US * args.speed, "drops-after-90s",
                  f"dropped {(gone.at_us - last) / 1e6:.0f} s after it was last named" if gone
                  else f"still held at the end, {(messages[-1].at_us - last) / 1e6:.0f} s after it was last named")
+    if not on(messages, "thought/mood"):
+        return
     said = [m.payload.get("felt") for m in moods if felt.at_us <= m.at_us <= (gone.at_us if gone else messages[-1].at_us)]
     repeats = sum(1 for a, b in zip(said, said[1:]) if a == b)
     report.check(not repeats, "said-on-change", f"{len(said)} `thought/mood` message(s), each a change" if not repeats
