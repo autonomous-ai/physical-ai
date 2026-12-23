@@ -189,7 +189,8 @@ pub fn tools(settings: &[Value]) -> Vec<Value> {
         function(
             SET_POSE,
             "Set how tall you stand, when someone asks. \"normal\" is your full height: \"stand up\", \
-             \"stand up straight\", \"stand tall\" and \"get up\" all ask for it. \"lower\" is for \
+             \"stand up straight\", \"stand tall\", \"get up\" and \"back to your normal height\" \
+             all ask for it. \"lower\" is for \
              \"get lower\", \"sit\" for \"sit down\". The world view's self.posture share says how \
              tall you stand now: 100 is your full height, and as tall as you go. \"Back to normal\" \
              asks for it while your share is under 100; at 100 it means what was changed last, such \
