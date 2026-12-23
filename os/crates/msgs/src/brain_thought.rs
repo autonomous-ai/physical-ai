@@ -328,8 +328,12 @@ impl ActRequest {
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/request";
-    /// The units a reader takes it from. Each sender adds its own line as it begins sending.
-    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-thought.service", "root")];
+    /// The units a reader takes it from. Each sender adds its own line as it begins sending:
+    /// the stream's steps, and turning to someone (`pai-attention`, as `pai`).
+    pub const WRITERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-thought.service", "root"),
+        pai_bus::Writer::new("pai-attention.service", "pai"),
+    ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

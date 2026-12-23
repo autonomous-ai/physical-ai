@@ -128,6 +128,37 @@ second, the body takes only its word and drops the datagrams
 (`pai_body::targets::Aims`, [body.md](body.md)); a second after pai-attention's
 last word, the eyes' aim is taken again.
 
+## Asking for the turn
+
+Turning to someone is asked of the shared action layer, as row 19 of the
+design has it (the PM's 14:50 on #12464, 23 Dec): `pai-attention` sends
+`act/request` (`from: "attention"`, which `pai-act` ranks 3, before the
+talker, the stream and the reflexes) with the action `{"kind": "body",
+"what": "look", "args": {"why", "lasts_ms"}}`, the shape `pai-act` takes
+(#12651): `why` is the focus's reason (`called`, `arrived` or `speaking`), and
+`lasts_ms` how long the turn holds, 2,000 (the gaze's own turn). The `cause` is
+always `attention`: to `pai-act` every turn to someone is then one plan, so a
+turn to a second person (B starts speaking while A's arrival holds the head)
+follows the first's, where a different cause at the same rank would be passed
+over as `busy` and B left with no claim against the stream's moves:
+
+- **When:** once, each time the focus moves to another person who called,
+  came or speaks, or the person it holds calls the lamp.
+- **Never for `facing`:** someone simply sitting there is no turn, so a nod
+  while they talk still plays.
+- **Not again** while the same person is held for the same reason. With
+  nobody in view the last ask is forgotten, so someone who comes back is
+  turned to again.
+- **Its id** is `attention-<boot>-<n>`: the first 8 letters and digits of the
+  kernel's boot id (the scene's with `--clock-file`), and a count since it
+  started, so it is unique across restarts.
+
+`pai-act` then gives the head to that turn for its claim's length, passes
+the stream's and the reflexes' body moves over as `busy`, and cuts a lower
+move under way by asking `look_at_face` at `conversation`. The gaze stream
+itself is unchanged: the body follows it as before. The diagnostics count the
+asks (`asked`).
+
 ## Next
 
 - The contract's page gets the topic's row (Builder 4's P2 on #11817: the PM's
