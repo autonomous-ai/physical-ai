@@ -4302,7 +4302,8 @@ cả hai người viết.
   **Với `PAI_MAKE_WEB_JUDGED` bật (#10046; tắt trừ khi được đặt, bật
   trong unit sản phẩm),** trên đèn mà agent viết make web thành code
   (`net_code_by`), dòng `internet:` trơn và web task của #7742 được đánh
-  giá bằng `WEB_WATCH_JUDGE` (ba phần: `internet`, `own`, `mark`), không
+  giá bằng `WEB_WATCH_JUDGE` (bốn phần: `internet`, `own`, `mark`, và
+  `service` của #10680, chỉ quy tắc bên dưới đọc), không
   còn bằng `WATCH_JUDGE` một từ: chỉ là việc theo dõi khi cả ba phần
   đúng. Trên Alex (lamp-9adf, 11/12, o05/o08) bộ đánh giá một từ đã coi
   "when I say quake, tell me the latest big earthquake" và "when I say
@@ -4333,7 +4334,33 @@ cả hai người viết.
   cố định ("every morning at eight, tell me the weather") cũng được giữ
   như đã tạo, vì bộ đánh giá không phân biệt được nó với lời nhắc kia;
   cần thêm một phần riêng trong bộ đánh giá. Mỗi make như vậy tốn một lần
-  gọi bộ đánh giá. Số liệu host eval trên #10046 đo ở e50f7dcbdd, trước
+  gọi bộ đánh giá. Khi đã dạy việc theo dõi của dạng giữa và `net` bật,
+  trên mọi đèn (#10680, Nova
+  lamp-74ff 20/12, kit-10046c f16: "Tell me if Avalanche goes above seven
+  dollars." được trả lời theo đồng hồ lúc 09:00 với `grants =
+  ["amplitude-read"]`, một task cho agent và một script không lấy gì từ
+  web cũng không nói dòng `internet:`, rồi được giữ như đã tạo: không
+  `net`, không chạy), task cho agent của DeepSeek do trigger bắt đầu mà
+  không cấp `net` (`unreaching_started_task`, chỉ theo hình dạng) hỏi
+  `WEB_WATCH_JUDGE`, có phần thứ tư `service` phân biệt giá trị trong tài
+  khoản riêng của người dùng trên một dịch vụ đã liên kết với giá trị công
+  khai: theo dõi một giá trị công khai (đủ ba phần, `service` sai) thì
+  được giữ là việc theo dõi, việc theo dõi theo đồng hồ của dạng giữa, cấp
+  `net`, báo một lần khi điều kiện còn đúng; giá trị của dịch vụ đã liên
+  kết, không trả lời `service`, không có mốc, không chắc hay trễ: giữ như
+  đã tạo. Chi phí: mỗi bản nháp như vậy của DeepSeek (có trigger, có task,
+  không `net`) hỏi bộ đánh giá một lần mỗi make, tối đa
+  `WATCH_JUDGE_WITHIN`, trừ khi make đó đã hỏi rồi. Mới chỉ có unit test
+  (`f16_a_clocked_task_reaching_nothing_judged_a_watch_is_the_middle_forms_watch`);
+  còn nợ một ROW: một bản nháp kiểu f16, một việc theo dõi dịch vụ đã
+  liên kết, một bản nháp do trigger presence bắt đầu, và một trong các
+  phép đọc khác (một make tin tức buổi sáng), vì ROW của các phép đọc khác
+  (art 1213b, e98f7d93bc) có trước phần thứ tư của bộ đánh giá, mà giờ
+  chúng cũng hỏi prompt đó. Giới hạn đã biết, như với bản nháp lỗi được giữ
+  là việc theo dõi: một bản nháp do presence bắt đầu ("when I sit down,
+  tell me if Bitcoin is over ninety thousand") được đánh giá là theo dõi
+  giá trị công khai sẽ thành việc theo dõi theo đồng hồ 90 phút, mất
+  trigger presence. Số liệu host eval trên #10046 đo ở e50f7dcbdd, trước
   hai quy tắc này; hai quy tắc này mới chỉ có unit test
   (`on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
   `with_the_switch_on_openclaw_a_phrase_asks_bare_line_goes_to_it_as_code`,

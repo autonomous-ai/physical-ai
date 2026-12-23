@@ -8363,7 +8363,8 @@ the same code for both writers.
   product unit), a web make is routed by the request's meaning where a
   draft's shape misroutes it** (`make_skill_local::WEB_JUDGED_ENVIRONMENT`).
   The judgement is `WEB_WATCH_JUDGE` (`web_watch_judgement`), asked at most
-  once a make, in three parts, `{"internet": …, "own": …, "mark": …}`: a
+  once a make, in four parts, `{"internet": …, "own": …, "mark": …,
+  "service": …}` (the fourth, #10680, read only by rule (5) below): a
   value only the internet tells, checked on its own (never a skill the
   person's words start, "when I say quake, tell me the latest big
   earthquake"), and a mark named, however often it is checked ("hourly,
@@ -8454,7 +8455,33 @@ the same code for both writers.
   morning at eight, tell me the weather": `own`, no `mark`) is kept as
   made too, as the judge can't tell it from that reminder; telling them
   apart needs a part of its own in the judge. One judge call on each
-  such make. Off, every make is as before. **The host
+  such make. (5) With the middle form's watch taught and `net` on, on any
+  lamp (#10680, Nova
+  lamp-74ff 20 Dec, kit-10046c f16: "Tell me if Avalanche goes above seven
+  dollars." was answered on the clock at 09:00 with `grants =
+  ["amplitude-read"]`, a task for the agent and a script that neither
+  fetched nor said its `internet:` line, and kept as made: no `net`, no
+  run), DeepSeek's task for the lamp's agent that a trigger starts with
+  no `net` grant (`unreaching_started_task`, its shape alone) asks
+  `WEB_WATCH_JUDGE`, whose fourth part `service` tells a value in the
+  person's own account on a linked service from a public one: a watch on
+  a public value (all three parts, `service` false) is held as its watch,
+  the middle form's clock watch granted `net`, told once while it holds;
+  a linked service's value, `service` not answered, no mark, unsure or
+  late: kept as made (journal `DeepSeek's task for the lamp's agent a
+  trigger starts has no net: the request is … (#10680)`). Its cost: each
+  such DeepSeek draft (a trigger, a task, no `net`) asks the judge once a
+  make, up to `WATCH_JUDGE_WITHIN`, unless the make already asked it. Unit
+  tests only so far
+  (`f16_a_clocked_task_reaching_nothing_judged_a_watch_is_the_middle_forms_watch`);
+  a ROW is owed: an f16-style draft, one linked-service watch, one
+  presence-triggered draft, and one of the other reads (a daily headline
+  make), as the other reads' ROW (art 1213b, e98f7d93bc) predates the
+  judge's fourth part, whose prompt they now ask too. Known limit, as for
+  a failed draft held as its watch: a presence-triggered draft ("when I sit
+  down, tell me if Bitcoin is over ninety thousand") judged a watch on a
+  public value becomes the 90 min clock watch, its presence trigger lost.
+  Off, every make is as before. **The host
   eval**, measured at e50f7dcbdd, before the bare line's three-part judge
   and rule (4), which have unit tests only so far (the OKR's 100 asks × Hermes and OpenClaw made by text on a
   build host with gpt-4.1-mini through the relay as the lamp's model and
