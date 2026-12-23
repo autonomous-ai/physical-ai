@@ -2054,7 +2054,10 @@ on lamp-e82d on 11 Nov.
    moves it, reads it there (`first_update::file`, as `setup_lifecycle`
    finds the done marker). Before, it looked only at the renamed name, so
    on such a lamp the first update was never owed and the walk held the
-   migration job for up to 8 rounds (#12192, lamp-bde1 on 18890).
+   migration job for up to 8 rounds (#12192, lamp-bde1 on 18890). Its
+   updater-only loop, which runs no ordinary round, also starts its try at
+   once for each owed file (`first_update::owed_at`), `the first update
+   after setup is owed: a migration try now`, instead of after its 900 s.
 2. A `serve` with `--apply on` looks for the file at each second of its
    wait between rounds (`first_update.rs`, the same looks as the app's
    Check for update), and once as each round begins. Owed, a round starts
