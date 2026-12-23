@@ -200,6 +200,8 @@ struct Wording<'a> {
     ids: Vec<String>,
     /// Impulses said before, answered taken with them.
     before: Vec<String>,
+    /// The person's line it answers, if any.
+    answers: Option<String>,
     by: Instant,
 }
 
@@ -314,6 +316,7 @@ impl Mind {
             ask: ask_of(&briefed),
             ids,
             before,
+            answers: None,
             by,
         };
         self.say_moment(wording, current, decide, &mut reply).await
@@ -400,6 +403,7 @@ impl Mind {
             ask: talk_ask(&talk),
             ids: vec![talk.id.clone()],
             before: Vec::new(),
+            answers: talk.answers.as_ref().map(|answers| answers.line.clone()),
             by,
         };
         self.say_moment(wording, current, decide, &mut reply).await
@@ -422,6 +426,7 @@ impl Mind {
             ask,
             ids,
             before,
+            answers,
             by,
         } = wording;
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
@@ -492,7 +497,7 @@ impl Mind {
                 .await;
         }
         let within = by.saturating_duration_since(Instant::now());
-        let said = self.say(id, 1, first, within).await;
+        let said = self.say(id, 1, answers.as_deref(), first, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
         // (Reviewer 4's P3 on #12215). Refused, or taken late and stopped: let go.
@@ -530,7 +535,13 @@ impl Mind {
         }
         if !rest.is_empty() && current() {
             let _ = self
-                .say(id, 2, rest.join(" "), Duration::from_secs(3))
+                .say(
+                    id,
+                    2,
+                    answers.as_deref(),
+                    rest.join(" "),
+                    Duration::from_secs(3),
+                )
                 .await;
         }
         let decision = decide(true, None);
@@ -556,14 +567,18 @@ impl Mind {
         &self,
         id: &str,
         n: u32,
+        answers: Option<&str>,
         text: String,
         within: Duration,
     ) -> Result<String, String> {
         let actors = self.actors.clone();
         let (call_id, cause) = (format!("{id}-s{n}"), id.to_owned());
-        tokio::task::spawn_blocking(move || actors.say(&call_id, &cause, &text, within))
-            .await
-            .unwrap_or_else(|_| Err("failed".to_owned()))
+        let answers = answers.map(str::to_owned);
+        tokio::task::spawn_blocking(move || {
+            actors.say(&call_id, &cause, answers.as_deref(), &text, within)
+        })
+        .await
+        .unwrap_or_else(|_| Err("failed".to_owned()))
     }
 
     /// Words the voice took too late: stopped.

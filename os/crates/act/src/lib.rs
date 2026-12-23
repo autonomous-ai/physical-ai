@@ -7,7 +7,8 @@
 //!
 //! - `body`: `body/move`, by name.
 //! - `light`: `light/request`.
-//! - `talk`: `mind/moment`'s `talk`: the talker words it.
+//! - `talk`: `mind/moment`'s `talk`: the talker words it. The talker's own
+//!   words (`from: talk`) go to the voice, `voice/say`.
 //! - `skill`: `skills/run`.
 //! - `task`, `note`, `timer`: passed over as not carried yet, until their
 //!   parts' asks are agreed.
@@ -42,6 +43,12 @@ pub const BUS_NAME: &str = "act";
 /// The talker's service and the skills', with the types they are declared as.
 pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
 pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
+/// The voice's say, with its type, and the name the talker's words go under.
+pub const VOICE_SAY_ACTION: &str = "voice/say";
+pub const VOICE_SAY_TYPE: &str = "pai_msgs/Say";
+const SAY_SKILL: &str = "mind";
+/// How long the voice may keep the talker's words before they mean nothing.
+const SAY_EXPIRES_MS: u64 = 10_000;
 pub const SKILLS_RUN_SERVICE: &str = "skills/run";
 pub const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
 /// A kept topic not renewed in this long is taken as gone.
@@ -86,6 +93,11 @@ pub struct Act {
     lights: pai_bus::Publisher,
     told: pai_bus::Publisher,
     parts: Sender<turns::Ask>,
+    /// The voice's own thread: the talker answers the parts' thread only once
+    /// its words are taken, so the words can't wait behind that ask.
+    voice: Sender<turns::Ask>,
+    /// The talker's words asked of the voice, told once it answers.
+    saying: Vec<ActRequest>,
     answers: Receiver<Answer>,
     senses_at: Option<(u64, bool)>,
     hold_at: Option<(u64, Vec<String>)>,
@@ -137,7 +149,9 @@ impl Act {
                 BUS_NAME,
             )?,
             told: bus.publisher_declared(ActTurn::TOPIC, &ActTurn::declaration(), BUS_NAME)?,
-            parts: parts(bus.clone(), answers_in),
+            parts: parts(bus.clone(), answers_in.clone()),
+            voice: voice(bus.clone(), answers_in),
+            saying: Vec::new(),
             answers,
             senses_at: None,
             hold_at: None,
@@ -198,6 +212,10 @@ impl Act {
     /// What became of a request: sent, told on `act/turns`, and journaled.
     fn taken(&mut self, request: &ActRequest, taken: turns::Taken, now_us: u64) {
         match taken {
+            turns::Taken::Given(ask @ turns::Ask::Say { .. }) => {
+                self.saying.push(request.clone());
+                self.send(ask, now_us);
+            }
             turns::Taken::Given(ask) => {
                 self.tell(request, "given", None, now_us);
                 self.send(ask, now_us);
@@ -254,6 +272,9 @@ impl Act {
                 (self.note)(format!("act/request {id}: {kind:?} not carried yet"));
                 let gate = self.gate(now_us);
                 self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
+            }
+            ask @ turns::Ask::Say { .. } => {
+                let _ = self.voice.send(ask);
             }
             ask => {
                 let _ = self.parts.send(ask);
@@ -355,6 +376,11 @@ impl Act {
             }
         }
         while let Ok(answer) = self.answers.try_recv() {
+            if let Some(at) = self.saying.iter().position(|said| said.id == answer.id) {
+                let request = self.saying.swap_remove(at);
+                let why = (!answer.accepted).then_some("refused");
+                self.tell(&request, why.map_or("given", |_| "passed"), why, now_us);
+            }
             if !answer.accepted {
                 (self.note)(format!(
                     "act/request {}: refused ({})",
@@ -502,6 +528,68 @@ fn parts(bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
     asks_in
 }
 
+/// A thread that asks the voice to say the talker's words (`voice/say`), one
+/// after another.
+fn voice(bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
+    let (asks_in, asks) = mpsc::channel::<turns::Ask>();
+    let _ = thread::Builder::new()
+        .name("act-voice".into())
+        .spawn(move || {
+            let mut client = None;
+            for ask in asks {
+                let id = ask.id().to_owned();
+                let (accepted, why) = match say(&bus, &mut client, ask) {
+                    Ok(Ok(_)) => (true, String::new()),
+                    Ok(Err(why)) => (false, why),
+                    Err(error) => {
+                        // The client is in doubt: a new one next time.
+                        client = None;
+                        (false, error.to_string())
+                    }
+                };
+                if answers.send(Answer { id, accepted, why }).is_err() {
+                    return;
+                }
+            }
+        });
+    asks_in
+}
+
+/// The words asked of the voice as the talker asked them itself: exact, begun
+/// soon or not at all, with their cause and a claim. The voice never takes an
+/// ask past its deadline.
+fn say(
+    bus: &Bus,
+    slot: &mut Option<pai_bus::action::Client>,
+    ask: turns::Ask,
+) -> io::Result<Result<String, String>> {
+    let turns::Ask::Say {
+        id,
+        cause,
+        words,
+        within_ms,
+        priority,
+    } = ask
+    else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    if slot.is_none() {
+        *slot = Some(pai_bus::action::Client::new_private(
+            bus,
+            VOICE_SAY_ACTION,
+            VOICE_SAY_TYPE,
+            BUS_NAME,
+        )?);
+    }
+    let client = slot.as_mut().expect("made above");
+    let start_before_us =
+        pai_bus::monotonic_us().saturating_add(turns::SAY_WITHIN_MS.saturating_mul(1_000));
+    let asked = json!({"skill": SAY_SKILL, "text": words, "exact": true,
+        "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
+        "cause": cause, "claim": claim(priority)});
+    client.goal(&id, &asked, Duration::from_millis(within_ms))
+}
+
 /// The parts' clients, each made when first needed and dropped when a call
 /// fails.
 struct Clients<'a> {
@@ -575,8 +663,9 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> (bool, String) {
                 }
             }
         }
-        // The light is sent at once, and the rest isn't carried yet.
-        Ask::Light { .. } | Ask::Other { .. } => (false, "not_here".into()),
+        // The light is sent at once, the words on the voice's thread, and the rest isn't
+        // carried yet.
+        Ask::Light { .. } | Ask::Say { .. } | Ask::Other { .. } => (false, "not_here".into()),
     }
 }
 

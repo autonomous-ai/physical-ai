@@ -68,6 +68,15 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
     }
 }
 
+/// The talker's words are begun within this or not at all.
+pub const SAY_WITHIN_MS: u64 = 3_000;
+
+/// Whether a request is the talker's own words, ready to be said, and not
+/// something for the talker to word: sent back to it, they would go round.
+pub fn is_words(request: &ActRequest) -> bool {
+    request.action.kind == ActionKind::Talk && request.from == ActFrom::Talk
+}
+
 /// The claim a rank is sent under: the parts cap what `pai-act` may claim at
 /// `conversation` (`pai-body`'s door).
 pub fn priority_of(from: ActFrom) -> Priority {
@@ -121,6 +130,15 @@ pub enum Ask {
         what: String,
         answers: Option<String>,
     },
+    /// The talker's own words, ready to be said (a `talk` from `talk`), within
+    /// `within_ms` or not at all.
+    Say {
+        id: String,
+        cause: Option<String>,
+        words: String,
+        within_ms: u64,
+        priority: Priority,
+    },
     Skill {
         id: String,
         cause: Option<String>,
@@ -139,6 +157,7 @@ impl Ask {
             Self::Move { id, .. }
             | Self::Light { id, .. }
             | Self::Talk { id, .. }
+            | Self::Say { id, .. }
             | Self::Skill { id, .. }
             | Self::Other { id, .. } => id,
         }
@@ -170,6 +189,8 @@ struct Turn {
     cause: Option<String>,
     rank: u8,
     until_us: u64,
+    /// It answers a person's line.
+    answers: bool,
 }
 
 /// The devices' turns.
@@ -261,7 +282,16 @@ impl Turns {
                 self.following.push_back(request.clone());
                 return Taken::Follows;
             }
-            if rank(request.from) >= turn.rank {
+            // The talker's next words of the same decision: the voice says them
+            // after the ones before.
+            let its_next_words = is_words(request)
+                && request.cause.is_some()
+                && request.cause == turn.cause
+                && rank(request.from) == turn.rank;
+            // An answer to a person goes before the lamp's own line.
+            let answers_over_own =
+                device == Device::Voice && action.answers.is_some() && !turn.answers;
+            if rank(request.from) >= turn.rank && !its_next_words && !answers_over_own {
                 return Taken::Passed("busy");
             }
             // A higher rank: what waited behind the turn it cuts goes too.
@@ -279,6 +309,7 @@ impl Turns {
                 cause: request.cause.clone(),
                 rank: rank(request.from),
                 until_us: now_us.saturating_add(lasts_us(request)),
+                answers: action.answers.is_some(),
             },
         );
         Taken::Given(ask)
@@ -390,6 +421,7 @@ impl Turns {
                         cause: request.cause.clone(),
                         rank: rank(request.from),
                         until_us: now_us.saturating_add(HOLDS_US),
+                        answers: false,
                     },
                 );
                 return Some(ask);
@@ -428,6 +460,23 @@ impl Turns {
                     priority,
                 })
             }
+            ActionKind::Talk if !what.is_empty() && is_words(request) => Some(Ask::Say {
+                id,
+                cause,
+                words: what.to_owned(),
+                within_ms: action
+                    .args
+                    .get("within_ms")
+                    .and_then(Value::as_u64)
+                    .map_or(SAY_WITHIN_MS, |ms| ms.clamp(1, SAY_WITHIN_MS)),
+                // The lamp's own line is claimed as the talker claimed it, at an opening's
+                // `skill`; one that answers a person's, at `conversation`.
+                priority: if action.answers.is_some() {
+                    priority
+                } else {
+                    Priority::Skill
+                },
+            }),
             ActionKind::Talk if !what.is_empty() => Some(Ask::Talk {
                 id,
                 cause,
@@ -632,6 +681,61 @@ mod tests {
             Taken::Given(ask) => ask,
             other => panic!("{other:?}"),
         }
+    }
+
+    /// The talker's own words go to the voice, never back to the talker; they
+    /// take the turn of the stream's talk they word, and the same decision's
+    /// next words follow them. An answer goes before the lamp's own line, and
+    /// another line of its own waits.
+    #[test]
+    fn the_talkers_words_go_to_the_voice_and_take_their_talks_turn() {
+        let mut turns = Turns::new();
+        let (gate, no) = (open(), &judged);
+        turns.request(
+            &req("s1-0", "s1", "thought", "talk", "greet him"),
+            &gate,
+            no,
+            0,
+        );
+        let taken = turns.request(&req("d1-s1", "d1", "talk", "talk", "Oh, hi."), &gate, no, 1);
+        assert!(
+            matches!(given(&taken), Ask::Say { words, priority: Priority::Skill, within_ms, .. }
+                if words == "Oh, hi." && *within_ms == SAY_WITHIN_MS)
+        );
+        let taken = turns.request(
+            &req("d1-s2", "d1", "talk", "talk", "You're back."),
+            &gate,
+            no,
+            2,
+        );
+        assert!(matches!(given(&taken), Ask::Say { .. }));
+        let own = req("d2-s1", "d2", "talk", "talk", "Nice light.");
+        assert_eq!(turns.request(&own, &gate, no, 3), Taken::Passed("busy"));
+        let mut answer = req("s2-0", "s2", "thought", "talk", "tell him the time");
+        answer.action.answers = Some("line-7".into());
+        assert!(matches!(
+            given(&turns.request(&answer, &gate, no, 4)),
+            Ask::Talk { .. }
+        ));
+        let mut words = req("d3-s1", "d3", "talk", "talk", "It's ten.");
+        words.action.answers = Some("line-7".into());
+        words.action.args.insert("within_ms".into(), json!(900));
+        let taken = turns.request(&words, &gate, no, 5);
+        assert!(matches!(
+            given(&taken),
+            Ask::Say {
+                priority: Priority::Conversation,
+                within_ms: 900,
+                ..
+            }
+        ));
+        // Said: the voice is free for the next.
+        turns.outcome("d3-s1", &Went::Did, &gate, 6);
+        let own = req("d4-s1", "d4", "talk", "talk", "Nice light.");
+        assert!(matches!(
+            given(&turns.request(&own, &gate, no, 7)),
+            Ask::Say { .. }
+        ));
     }
 
     /// Each kind goes to its part with the request's id and cause, under the

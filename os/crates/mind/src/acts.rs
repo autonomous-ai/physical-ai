@@ -20,7 +20,7 @@ use pai_bus::Bus;
 use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
 use pai_bus::service::Writer;
-use pai_msgs::{Claim, Priority, RobotOutcome};
+use pai_msgs::{ActFrom, ActRequest, ActTurn, Claim, Priority, RobotOutcome};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::io;
@@ -103,11 +103,12 @@ pub trait Actors: Send + Sync + 'static {
     fn settings(&self) -> Vec<Value>;
     /// Words said through the voice (`voice/say`), caused by `cause` (the decision's id): the
     /// goal's id once the voice has taken them, within `within` (the ask's own deadline: past it
-    /// the voice never starts them).
+    /// the voice never starts them). `answers` is the person's line they answer, if any.
     fn say(
         &self,
         _call_id: &str,
         _cause: &str,
+        _answers: Option<&str>,
         _text: &str,
         _within: Duration,
     ) -> Result<String, String> {
@@ -338,6 +339,8 @@ pub fn act(
 /// The actors on the bus, and the settings `pai-actions` can offer.
 pub struct BusActors {
     bus: Bus,
+    /// The way to the shared action layer, kept between asks.
+    layer: Mutex<Option<Layer>>,
     /// The voice's say action, kept between asks.
     voice: Mutex<Option<pai_bus::action::Client>>,
     clients: Mutex<HashMap<&'static str, Client>>,
@@ -360,7 +363,131 @@ fn servers(service: Service) -> &'static [Writer] {
     }
 }
 
+/// `act/request` out, and what became of each ask back (`act/turns`).
+struct Layer {
+    asks: pai_bus::Publisher,
+    turns: pai_bus::Subscriber,
+}
+
+impl Layer {
+    fn open(bus: &Bus) -> io::Result<Self> {
+        Ok(Self {
+            // Listening before anything is asked, so no answer is missed.
+            turns: Self::turns(bus)?,
+            asks: bus.publisher_declared(
+                ActRequest::TOPIC,
+                &ActRequest::declaration(),
+                crate::bus_door::SOURCE,
+            )?,
+        })
+    }
+
+    /// `act/turns` from its one writer, as the kernel names it on a lamp.
+    #[cfg(target_os = "linux")]
+    fn turns(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+        bus.subscribe_from(
+            ActTurn::TOPIC,
+            crate::bus_door::SOURCE,
+            ActTurn::TYPE,
+            ActTurn::WRITERS,
+        )
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn turns(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+        bus.subscribe_typed(ActTurn::TOPIC, crate::bus_door::SOURCE, ActTurn::TYPE)
+    }
+
+    /// What became of the request `id`: given its turn, or why not, by `until`.
+    fn became_of(&mut self, id: &str, until: Instant) -> Result<(), String> {
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            match self.turns.recv(left).map_err(|error| code(&error))? {
+                None => return Err("no_answer".to_owned()),
+                Some(message) => {
+                    let Ok(turn) = message.parse::<ActTurn>() else {
+                        continue;
+                    };
+                    match turn.turn.as_str() {
+                        _ if turn.id != id => {}
+                        "given" => return Ok(()),
+                        "passed" => return Err(turn.why.unwrap_or_else(|| "refused".to_owned())),
+                        // It waits for its turn, or its line's verdict.
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `text` in parts of at most `most` bytes, cut where a sentence ends, else at a space.
+fn parts_of(text: &str, most: usize) -> Vec<&str> {
+    let (mut parts, mut left) = (Vec::new(), text.trim());
+    while left.len() > most {
+        let fits = &left[..left.floor_char_boundary(most)];
+        let at = fits
+            .rmatch_indices([' ', '\n'])
+            .find(|(at, _)| fits[..*at].ends_with(['.', '!', '?']))
+            .or_else(|| fits.rmatch_indices([' ', '\n']).next())
+            .map_or(fits.len(), |(at, _)| at);
+        parts.push(left[..at].trim());
+        left = left[at..].trim();
+    }
+    parts.push(left);
+    parts
+}
+
 impl BusActors {
+    /// The words as an `act/request` from `talk` (`docs/act.md`): the action layer gives them the
+    /// voice's turn, and answers once the voice took them. Its first part's id is the goal's.
+    fn say_by_the_layer(
+        &self,
+        call_id: &str,
+        cause: &str,
+        answers: Option<&str>,
+        text: &str,
+        within: Duration,
+    ) -> Result<String, String> {
+        let until = Instant::now() + within;
+        let mut held = self.layer.lock().map_err(|_| "busy".to_owned())?;
+        if held.is_none() {
+            *held = Some(Layer::open(&self.bus).map_err(|error| code(&error))?);
+        }
+        let layer = held.as_mut().ok_or("busy")?;
+        for (n, words) in parts_of(text, pai_msgs::ThoughtStep::TEXT_MOST)
+            .into_iter()
+            .enumerate()
+        {
+            let id = match n {
+                0 => call_id.to_owned(),
+                n => format!("{call_id}.{}", n + 1),
+            };
+            let left = until.saturating_duration_since(Instant::now());
+            let action = json!({"kind": "talk", "what": words, "answers": answers,
+                "args": {"within_ms": left.as_millis() as u64}});
+            let request = ActRequest {
+                id: id.clone(),
+                at_us: pai_bus::monotonic_us().max(1),
+                cause: Some(cause.to_owned()),
+                from: ActFrom::Talk,
+                action: serde_json::from_value(action).map_err(|_| "refused".to_owned())?,
+            };
+            request.check().map_err(|_| "refused".to_owned())?;
+            layer
+                .asks
+                .publish_json(request.at_us, &request)
+                .map_err(|error| code(&error))?;
+            match layer.became_of(&id, until) {
+                Ok(()) => {}
+                // Its first words are said: what follows them is only not said.
+                Err(_) if n > 0 => break,
+                Err(why) => return Err(why),
+            }
+        }
+        Ok(call_id.to_owned())
+    }
+
     /// The actors on `bus`, and their outcomes read from it: without them every act the model
     /// asks is told as started, never as done.
     pub fn new(bus: Bus) -> Self {
@@ -375,6 +502,7 @@ impl BusActors {
     pub fn with_outcomes(bus: Bus, outcomes: Arc<crate::outcomes::Kept>) -> Self {
         Self {
             bus,
+            layer: Mutex::new(None),
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
             outcomes,
@@ -445,9 +573,18 @@ impl Actors for BusActors {
         &self,
         call_id: &str,
         cause: &str,
+        answers: Option<&str>,
         text: &str,
         within: Duration,
     ) -> Result<String, String> {
+        // Until `pai-act` runs on every lamp, one without it says the words as before.
+        if self
+            .bus
+            .subscribers(ActRequest::TOPIC)
+            .is_ok_and(|readers| !readers.is_empty())
+        {
+            return self.say_by_the_layer(call_id, cause, answers, text, within);
+        }
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
         if voice.is_none() {
             let client = pai_bus::action::Client::new_private(

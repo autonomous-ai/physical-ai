@@ -29,6 +29,9 @@ use std::{
 /// The mind may claim up to `conversation`, or `person` with a cause, as
 /// `pai-body` takes its claims (`crates/body/src/claims.rs`, `admitted`).
 const MIND: &str = "pai-mind.service";
+/// The shared action layer, which asks for the lamp's own minds: up to
+/// `conversation`, as `pai-body` takes its claims.
+const ACT: &str = "pai-act.service";
 /// A skill may claim up to `skill`, as `pai-body` takes its claims.
 const SKILLS: &str = "pai-skills.service";
 /// The touch controls speak for a person: any priority.
@@ -70,8 +73,8 @@ pub(super) fn split(body: &Value) -> Result<(Value, Option<String>, Option<Claim
 /// Whether `unit`, by the name the kernel gives it, may claim `priority`,
 /// with a cause or not, as `pai-body` takes a claim
 /// (`crates/body/src/claims.rs`, `admitted`): the mind up to
-/// `conversation`, or `person` with a cause (the line said to the lamp); a
-/// skill up to `skill`; the touch controls, which speak for a person, any.
+/// `conversation`, or `person` with a cause (the line said to the lamp); the
+/// action layer up to `conversation`; a skill up to `skill`; the touch controls, which speak for a person, any.
 /// Any other unit carries no claim, as the body takes none from a unit it
 /// does not name. Only the parts that speak for a person say `person`
 /// (contract, "Who may say `person`"): the contract's third, "the app's
@@ -80,12 +83,12 @@ pub(super) fn permitted(unit: &str, priority: Priority, caused: bool) -> Result<
     let most = match unit {
         MIND if priority == Priority::Person && !caused => return Err("person_needs_cause"),
         MIND if priority == Priority::Person => Priority::Person,
-        MIND => Priority::Conversation,
+        MIND | ACT => Priority::Conversation,
         SKILLS => Priority::Skill,
         CONTROLS => Priority::Person,
         _ => Priority::Idle,
     };
-    let named = [MIND, SKILLS, CONTROLS].contains(&unit);
+    let named = [MIND, ACT, SKILLS, CONTROLS].contains(&unit);
     if named && priority <= most {
         Ok(())
     } else if priority == Priority::Person {

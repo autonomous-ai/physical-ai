@@ -36,7 +36,9 @@ pub struct ActTurn {
     pub kind: ActionKind,
     /// One of [`ActTurn::TURNS`]: `given` (sent to its part), `follows`
     /// (waits for the move before it), `waits` (a talk waiting for its
-    /// line's verdict), or `passed` (not sent; `why` says why).
+    /// line's verdict), or `passed` (not sent; `why` says why). The talker's
+    /// own words are `given` once the voice took them, and `passed` as
+    /// `refused` when it didn't: the talker reads here whether it spoke.
     pub turn: String,
     /// Why it was passed over, one of [`ActTurn::WHYS`]. A line not for the
     /// lamp is said `held` here, as it may leave the lamp: the journal keeps
@@ -56,7 +58,7 @@ impl ActTurn {
     pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
     /// Why one was passed over: codes only, never words, since this topic
     /// may leave the lamp.
-    pub const WHYS: [&str; 10] = [
+    pub const WHYS: [&str; 11] = [
         "busy",
         "leased",
         "held",
@@ -67,6 +69,7 @@ impl ActTurn {
         "seen",
         "not_ours",
         "not_carried",
+        "refused",
     ];
 
     pub fn declaration() -> Declaration {

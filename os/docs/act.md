@@ -28,7 +28,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `world/state`;
   - `call/verdict` from `pai-call` alone, and `robot/outcome`.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
-  `talk` and `skills/run`, plus `act/turns`, what became of each request.
+  `talk`, `voice/say` for the talker's words, and `skills/run`, plus `act/turns`, what became of each request.
 
 ## `act/request`
 
@@ -72,6 +72,16 @@ light and a paired computer's moves go as before.
   each goes once the one before ended `did`. One that ended `cut`, `dropped`
   or `failed` passes over what waited, and so does a higher rank taking the
   head.
+- **The talker's own words** (a `talk` from `talk`) are ready to be said: they
+  go to the voice (`voice/say`), never back to the talker. They take the
+  voice's turn from the stream's `talk` they word, and the same decision's
+  next words follow them. `args.within_ms` is how long the voice has to take
+  them, at most 3 s. On `act/turns` they are `given` once the voice took them,
+  and `passed` as `refused` when it didn't, which is how the talker knows
+  whether it spoke. Their claim is `conversation` when they answer a person's
+  line and `skill` when the line is the lamp's own.
+- **An answer to a person's line** takes the voice from the lamp's own line,
+  whoever asked for either.
 - **The same id again renews** its turn and its claim, and a light is asked
   again under that id, so the ring keeps one ask and cuts nothing: a reflex
   keeping its light or its look while its reason holds.
@@ -123,6 +133,6 @@ them into the parts' names. That is translation, not meaning:
 `{id, cause, from, kind, turn, why, at_us}`, one per request: `given`,
 `follows`, `waits`, or `passed` with its code (`busy`, `leased`, `held`,
 `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `not_ours`,
-`not_carried`). Ids and codes only, never words, so it may leave the lamp. A
+`not_carried`, `refused`). Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
 reason (`ActTurn::check`). The Stream screen and the live watch read it.

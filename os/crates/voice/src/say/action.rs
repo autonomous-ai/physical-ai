@@ -89,6 +89,8 @@ impl Endpoint {
                 Writer::new("pai-voice.service", "root"),
                 // Brain v3: the mind says its moments (the hello, the lamp's own line) here (#11867).
                 Writer::new("pai-mind.service", "root"),
+                // The shared action layer, for the mind's words once it runs.
+                Writer::new("pai-act.service", "pai"),
             ],
         )?;
         Self::serve(&bus, server, lines)

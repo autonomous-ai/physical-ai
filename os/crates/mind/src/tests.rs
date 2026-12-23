@@ -148,6 +148,7 @@ impl acts::Actors for Stage {
         &self,
         call_id: &str,
         cause: &str,
+        _answers: Option<&str>,
         text: &str,
         within: Duration,
     ) -> Result<String, String> {
@@ -4611,6 +4612,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         actors.say(
             "d-1.ab-1-s1",
             "d-1.ab-1",
+            None,
             "Nice to see you.",
             Duration::from_secs(3),
         )
@@ -4640,6 +4642,67 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     );
     let id = voice.accept(goal).unwrap();
     assert_eq!(asked.join().unwrap(), Ok(id));
+}
+
+/// With the action layer listening, the talker's words are its `act/request`, one of them for each
+/// part of long ones, and said only once `act/turns` says the voice took them.
+#[test]
+fn the_minds_words_go_through_the_action_layer_where_it_runs() {
+    use pai_msgs::{ActFrom, ActRequest, ActTurn};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut asked = bus
+        .subscribe_typed(ActRequest::TOPIC, "act", ActRequest::TYPE)
+        .unwrap();
+    let mut told = bus
+        .publisher_declared(ActTurn::TOPIC, &ActTurn::declaration(), "act")
+        .unwrap();
+    let actors = Arc::new(acts::BusActors::with_outcomes(bus, Default::default()));
+    let mut say = |id: &'static str, text: String, turns: &[(&str, Option<&str>)]| {
+        let actors = Arc::clone(&actors);
+        let saying = std::thread::spawn(move || {
+            actors.say(id, "d-1.ab-1", Some("l-7"), &text, Duration::from_secs(5))
+        });
+        let mut got = Vec::new();
+        for (turn, why) in turns {
+            let request = asked
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("a request")
+                .parse::<ActRequest>()
+                .unwrap();
+            let turn = ActTurn {
+                id: request.id.clone(),
+                cause: request.cause.clone(),
+                from: request.from,
+                kind: request.action.kind,
+                turn: (*turn).into(),
+                why: why.map(str::to_owned),
+                at_us: 1,
+            };
+            told.publish_json(pai_bus::monotonic_us(), &turn).unwrap();
+            got.push(request);
+        }
+        (saying.join().unwrap(), got)
+    };
+    let (said, asks) = say("d-1.ab-1-s1", "Nice to see you.".into(), &[("given", None)]);
+    assert_eq!(said, Ok("d-1.ab-1-s1".to_owned()));
+    let ask = &asks[0];
+    assert_eq!((ask.id.as_str(), ask.from), ("d-1.ab-1-s1", ActFrom::Talk));
+    assert_eq!(ask.cause.as_deref(), Some("d-1.ab-1"));
+    assert_eq!(ask.action.what, "Nice to see you.");
+    assert_eq!(ask.action.answers.as_deref(), Some("l-7"));
+    let (said, _) = say("d-2-s1", "Hello.".into(), &[("passed", Some("busy"))]);
+    assert_eq!(said, Err("busy".to_owned()));
+    let long = "A lamp has a story to tell. ".repeat(30);
+    let (said, asks) = say("d-3-s1", long.clone(), &[("given", None), ("given", None)]);
+    assert_eq!(said, Ok("d-3-s1".to_owned()));
+    let whole: Vec<_> = asks.iter().map(|ask| ask.action.what.as_str()).collect();
+    assert_eq!(whole.join(" "), long.trim());
+    assert!(
+        whole.iter().all(|part| part.ends_with("tell.")),
+        "{whole:?}"
+    );
 }
 
 /// The PM's 06:44 item on #11876: a newer line came while the model was still in the round whose
