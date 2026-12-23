@@ -11481,6 +11481,58 @@ fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
 /// focused face, and that dropped the stream's `look_at_face` as "no face in
 /// view" 17 times in 25 on the main test lamp (23 Dec 11:30, Pipeline's read
 /// on #12464).
+/// Piece Q (the PM's 12:25): a look at a face the head is already on is no
+/// new move. Asked with the face in the middle of the picture, `look_at_face`
+/// plays still (said done as a look is) and the base doesn't turn out and back.
+#[test]
+fn asked_to_look_at_a_face_it_is_already_on_it_turns_nothing() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let mut asked = false;
+    let (mut played, mut yaw) = (false, Vec::new());
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 3_600)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Thinking, 0)),
+        move || {
+            let now = time.get();
+            let look = !asked && now >= Duration::from_millis(8_300);
+            asked |= look;
+            Asked {
+                seen: Some(Seen {
+                    face: Some(crate::gaze::Sight {
+                        // 342 x 0.08: 27 counts off, inside `ALREADY_LOOKING`,
+                        // where the face turn's bins would have turned 20 out and back.
+                        x: 0.08,
+                        y: 0.0,
+                        size: 0.3,
+                        turned: 0.0,
+                    }),
+                }),
+                gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                ..Default::default()
+            }
+        },
+        |glimpse| {
+            if glimpse.gesture == Some("look_at_face") {
+                played = true;
+                yaw.push(glimpse.goals[2]);
+            }
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(played);
+    let (least, most) = (yaw.iter().min().unwrap(), yaw.iter().max().unwrap());
+    // The gaze's own small corrections may move it a count or two; no look out and back.
+    assert!(most - least <= 5, "the base turned {least}..{most}");
+}
+
 #[test]
 fn asked_to_look_just_after_an_empty_sight_it_turns_to_the_face() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(14));
