@@ -15,7 +15,8 @@
 //!   of a line called by its name or a tap (a stop ends that carry);
 //! - by its **name**: `pai-name` heard it at [`LEAST_SCORE`] or more, begun
 //!   no earlier than [`NAME_BEFORE_US`] before the line and no later than
-//!   [`NAME_AT_THE_START_US`] into it, or its words open with "Hey Lamp";
+//!   [`NAME_AT_THE_START_US`] into it, or its words open with "Hey Lamp", or
+//!   with nearly that where the name was nearly heard ([`NEAR_SCORE`]);
 //! - with none of these, by the **brain**: the stream says the line is for the
 //!   lamp (`thought/listening`). No rule of this program's weighs it.
 //!
@@ -51,6 +52,14 @@ pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 /// The least a hearing scores to call the lamp: the voice's bar.
 pub const LEAST_SCORE: f32 = 0.9;
+/// A hearing under the bar, but this high, calls a line whose words are a
+/// greeting alone, or a greeting and a word begun as the name is ("Hey,
+/// Lap"): the sound and the words each nearly have the call. On lamp-dbda on
+/// 24 Dec, 4 of 16 "Hey Lamp"s scored 0.850 to 0.869, and only one was
+/// written as such. With any word after the greeting, "Hey man" and "Hello
+/// Max" called too, 4 of 112 such lines (hear-m2, #12464). It goes with the
+/// words' bridge.
+pub const NEAR_SCORE: f32 = 0.8;
 /// The name counts for a line if it began to be heard no more than this
 /// before the line began: the name is the first thing said, and the voice
 /// takes a moment to be sure someone is speaking. The voice's own.
@@ -89,8 +98,8 @@ const LINE_LONGEST_US: u64 = 60_000_000;
 /// Lines remembered, judged or not, so a line said again every 100 ms on
 /// `hearing/turn` is judged once.
 const LINES_KEPT: usize = 32;
-/// Hearings of the name remembered.
-const HEARINGS_KEPT: usize = 16;
+/// Hearings of the name remembered, near ones too.
+const HEARINGS_KEPT: usize = 64;
 /// Taps remembered.
 const TAPS_KEPT: usize = 8;
 /// A stop this soon after its body or a skill was last seen acting is still
@@ -114,8 +123,8 @@ struct Line {
     ended_us: Option<u64>,
     /// The stream took it as said to the lamp.
     for_the_lamp: bool,
-    /// Its words open with the lamp's name.
-    named: bool,
+    /// How its words open.
+    opening: asked::Opening,
     /// Begun while the lamp's words were paused.
     in_a_pause: bool,
     /// The stop or pause heard in it so far.
@@ -204,7 +213,7 @@ impl Call {
             a_call: false,
             ended_us: None,
             for_the_lamp: false,
-            named: false,
+            opening: asked::Opening::default(),
             in_a_pause: self.paused_us.is_some(),
             asked: asked.map(|heard| heard.kind),
             asked_of_words: asked.is_some_and(|heard| heard.of_words),
@@ -370,7 +379,7 @@ impl Call {
                     self.ask(index, kind, of_words, now_us);
                 }
             }
-            (None, None) => line.named |= asked::names_the_lamp(words),
+            (None, None) => line.opening = asked::opening(words),
         }
     }
 
@@ -415,7 +424,8 @@ impl Call {
         });
     }
 
-    /// The lamp's name heard (`name/heard`), begun at `began_us`.
+    /// The lamp's name heard (`name/heard`), or nearly (`name/near`), begun at
+    /// `began_us`.
     pub fn heard(&mut self, score: f32, began_us: u64) {
         if !score.is_finite() {
             return;
@@ -568,7 +578,11 @@ impl Call {
             Some(CalledWhy::Touch)
         } else if going_on {
             Some(CalledWhy::Window)
-        } else if line.named || score.is_some_and(|score| score >= LEAST_SCORE) {
+        } else if line.opening.names
+            || score.is_some_and(|score| {
+                score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
+            })
+        {
             Some(CalledWhy::Name)
         } else if line.for_the_lamp {
             Some(CalledWhy::ForMe)
