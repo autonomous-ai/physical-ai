@@ -33,6 +33,29 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// Waits until the program's loop has started. Until then it answers an ask `busy`, and still
+/// takes it, so the wait asks for a skill it doesn't have, on the host's clock.
+fn wait_until_started(host: &Bus) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    for attempt in 0.. {
+        let body = json!({"id": "warm", "cause": "warm", "skill": "no-such-skill", "impulse": null,
+            "claim": {"source": "mind", "priority": "person",
+                      "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                      "until_us": pai_bus::monotonic_us() + 10_000_000},
+            "args": {}});
+        let answer: Result<Value, _> =
+            pai_bus::service::Client::new_private(host, "skills/run", "pai_msgs/SkillsRun", "test")
+                .and_then(|mut client| {
+                    client.call(&format!("warm-{attempt}"), &body, Duration::from_secs(3))
+                });
+        match answer {
+            Ok(answer) if answer["why"] != "busy" => return,
+            other => assert!(Instant::now() < deadline, "not started: {other:?}"),
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
 fn hold(scope: &str) -> GateHold {
     GateHold {
         scopes: vec![scope.into()],
@@ -244,6 +267,7 @@ fn a_held_skills_run_is_refused_and_leaves_no_ask_open() {
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
 
     let mut ask = |call: &str, priority: &str| {
         // The service is there once the program is.
@@ -546,6 +570,7 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
+    wait_until_started(&host);
     thread::sleep(Duration::from_millis(500));
 
     // The stream's actor asks on the host's clock, and is answered there,
@@ -778,6 +803,7 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
     // Down, then up: the second is refused `under_way` when the first never ends.
     for (n, (height, share)) in [("sit", 30), ("normal", 100)].into_iter().enumerate() {
         let id = format!("d-1-a{n}");
