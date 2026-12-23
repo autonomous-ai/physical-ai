@@ -748,6 +748,12 @@ impl Climb {
 /// refuse and leave the joint short of.
 const OWN_RANGE_MARGIN: u16 = 20;
 
+/// A face the head is this close to, yaw and pitch in counts (about 3.5 and 2.6
+/// degrees), is one it already looks at: a `look_at_face` then turns nothing
+/// (piece Q, the PM's 12:25: "a look at what the head already looks at is no
+/// new move"). Two of the face turn's 20-count bins.
+pub(crate) const ALREADY_LOOKING: [f32; 2] = [40.0, 30.0];
+
 /// The window over which a joint off its goal must have turned toward it to
 /// be following: five steps, a tenth of a second.
 const FOLLOW_STEPS: usize = 5;
@@ -1653,6 +1659,13 @@ pub struct Limits {
     pub start_reach: u16,
 }
 
+/// The head's pitch reach up and down, counts, that people's apps meet (`Limits::for_apps`): the
+/// product unit's `--reach 150,15,…` before piece Q, what rc12's SDK was built against.
+pub const APP_PITCH: [f32; 2] = [150.0, 15.0];
+/// The pose's speed, counts a second, that a held head moves at and `body/limits` says
+/// (`Limits::for_apps`): the product unit's `--speed 300` before piece Q.
+pub const APP_SPEED: f32 = 300.0;
+
 /// What may be chosen at start, each inside a cap fixed here.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Tuning {
@@ -1665,9 +1678,17 @@ pub struct Tuning {
 }
 
 impl Tuning {
-    /// The largest reach that may be chosen: about 16 degrees up, 2 down,
-    /// 9 of roll and 22 of yaw.
-    pub const REACH_CAP: [u16; 4] = [180, 25, 100, 250];
+    /// The largest reach that may be chosen: about 19 degrees up, 7 down,
+    /// 9 of roll and 22 of yaw. The pitch's was 180 and 25 (16 and 2
+    /// degrees) until piece Q (23 Dec 2026): every pitch goal is held to the
+    /// lamp's absolute pitch window folded (`pitch_window`, the guard that
+    /// keeps the head off its base) and to its servo's own range less
+    /// `OWN_RANGE_MARGIN` stood up, so the reach only says how far a pose,
+    /// a mood or a look-away asks; 220 is what a gesture already plays the
+    /// pitch to (`GESTURE_REACH`). The yaw's 250 stays: it is also every
+    /// lamp's (`moves::YAW_REACH_ANY`), which a skill's load and the SDKs
+    /// check a move against.
+    pub const REACH_CAP: [u16; 4] = [220, 80, 100, 250];
     /// The fastest `--speed` (piece Q, 23 Dec 2026): level 5's pace of
     /// `crate::energy`, the fastest this follower has been measured at on a
     /// lamp (lamp-52e6, row-6893h, #6893: PASS), about 70 degrees a second.
@@ -1709,6 +1730,22 @@ impl Limits {
             stand_roll: self
                 .stand_roll
                 .max(f32::from(crate::energy::of(level).stand_roll)),
+            ..self
+        }
+    }
+
+    /// These limits as people's apps meet them (eighth and blue on #12600, the PM's 13:07: rc12's
+    /// PhysicalAI SDK is frozen until 10 Jan): what `body/limits` says, how far a paired computer's
+    /// look or hold aims the head (the lease door's reach) and how fast a held head moves stay the
+    /// product unit's before piece Q, [`APP_PITCH`] and [`APP_SPEED`]; a unit given less keeps its
+    /// own. The brain's poses, moods and clips keep the wider reach and the lively pace.
+    pub fn for_apps(self) -> Self {
+        let speed = self.speed.min(APP_SPEED);
+        Self {
+            pitch_up: self.pitch_up.min(APP_PITCH[0]),
+            pitch_down: self.pitch_down.min(APP_PITCH[1]),
+            speed,
+            acceleration: self.acceleration.min(speed * 6.0),
             ..self
         }
     }
@@ -2753,6 +2790,14 @@ pub fn app_reach_of(
     reach
 }
 
+/// The farthest the base turns for the body's own moves either way without the reach map covering the
+/// yaw (piece Q, the PM's 12:32 and 12:33 on #12464: "a curious look really turns"): 480 counts, 42
+/// degrees, what the gaze already turns every product lamp to (`--gaze-reach 480,120`) and about what
+/// v1's recorded moves used. Past it waits for the map to cover the yaw (#7513's PR 2). A move an app
+/// or a skill sent (`moves::is_move`) keeps [`app_reach_mapped`]'s, today's (blue on #12464,
+/// c7981455945: rc12's SDK leaves a joint's reach to the lamp).
+pub const YAW_WITHOUT_MAP: u16 = 480;
+
 /// [`app_reach_of`] for the joints the lamp's reach map covers (#7513): the shoulder, the elbow and
 /// the head's pitch take 90% of the hardware's range; the head's roll and the base's yaw, which the
 /// map does not hold yet, keep today's reach (`yaw_reach` for the base) until it does.
@@ -2769,6 +2814,29 @@ pub fn app_reach_mapped(
         reach.high[index] = today.high[index];
     }
     reach
+}
+
+/// The base's reach either way for the body's own moves (its clips, the curious and v1's moves, its
+/// looks), never a sent one: [`YAW_WITHOUT_MAP`] where the yaw servo's own range has room for it,
+/// never past 90% of that, on a lamp given every lamp's yaw reach (`moves::YAW_REACH_ANY`, the
+/// product's 250). A lamp given less keeps its own, and a yaw servo storing the whole turn keeps
+/// today's.
+pub fn own_yaw_reach(
+    ranges: &[(u16, u16); 5],
+    home: Option<[u16; 3]>,
+    standing: Option<Standing>,
+    yaw_reach: u16,
+) -> (u16, u16) {
+    let today = crate::moves::Reach::today(yaw_reach);
+    if yaw_reach < crate::moves::YAW_REACH_ANY || ranges[Joint::BaseYaw.index()] == (0, ENCODER_MAX)
+    {
+        return (today.low[2], today.high[2]);
+    }
+    let hardware = app_reach_of(ranges, home, standing, yaw_reach);
+    (
+        hardware.low[2].min(YAW_WITHOUT_MAP).max(today.low[2]),
+        hardware.high[2].min(YAW_WITHOUT_MAP).max(today.high[2]),
+    )
 }
 
 /// The window each arm goal must be inside, shoulder then elbow, for a body
@@ -6524,6 +6592,27 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         None => (GESTURE_REACH, GESTURE_REACH),
     };
+    // The body's own moves' base reach (`own_yaw_reach`): wider than a sent move's on a lamp whose
+    // yaw servo stores its range; the same as it without the app's reach.
+    let (own_yaw_low, own_yaw_high) = match (app, report.own_ranges) {
+        (Some(_), Some(ranges)) => {
+            let (low, high) =
+                own_yaw_reach(&ranges, home, standing, gesture_yaw_reach(&limits) as u16);
+            (
+                yaw_reach_low.max(f32::from(low)),
+                yaw_reach_high.max(f32::from(high)),
+            )
+        }
+        _ => (yaw_reach_low, yaw_reach_high),
+    };
+    // The base's reach for a clip: a sent move's, or the body's own.
+    let yaw_of = |clip: &Clip| {
+        if crate::moves::is_move(clip) {
+            (yaw_reach_low, yaw_reach_high)
+        } else {
+            (own_yaw_low, own_yaw_high)
+        }
+    };
     bus.ease_reach = ARM_EASE_REACH
         + app.map_or(0, |app| {
             app.low[3]
@@ -7503,6 +7592,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         .max(looking.map_or(0.0, |looking| looking.reach[0]));
     // `stand_roll` is the limits' own, taken from the energy level the body
     // is at (`Limits::at`).
+    // The head pitch servo's own stored range less the margin, when it was
+    // read (`Limits::own_ranges`): a goal outside it ends the run
+    // (`Bus::window`), so a pose is held inside it, never asked past it
+    // (piece Q: a stood-up head may look down as far as its wider reach).
+    let own_pitch = bus.windows[Joint::WristPitch.index()];
     let bounds = |home: [f32; 3], stand: f32, stand_roll: f32| -> ([f32; 3], [f32; 3]) {
         let (floor, ceiling) = if head_share(stand) > 0.0 {
             (f32::from(limits.pitch_floor), 4_095.0)
@@ -7512,6 +7606,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 f32::from(limits.pitch_window.1),
             )
         };
+        let (floor, ceiling) = (
+            floor.max(f32::from(own_pitch.0)),
+            ceiling.min(f32::from(own_pitch.1)),
+        );
         // Folded, the head can dip only a little before it meets the base.
         // Stood up there is nothing under it, so it may look down as far as
         // it may look up; in between, in proportion to how clear it is.
@@ -7981,13 +8079,36 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         face_target.observe(now, asked_now.seen, looking, look);
+        // A look asked elsewhere (a direction, a peek) ends the gaze's
+        // following of the stream's look.
+        if asked_now.gesture.is_some_and(|clip| {
+            clips::LOOKS.iter().any(|look| look.name == clip.name) || clip.name == "peek"
+        }) && let Some(gaze) = gaze.as_mut()
+        {
+            gaze.look_away();
+        }
         if asked_now
             .gesture
             .is_some_and(|clip| std::ptr::eq(clip, clips::face_look([0.; 2])))
         {
-            asked_now.gesture = looking
-                .and_then(|lens| face_target.turn(now, lens, look))
-                .map(clips::face_look);
+            let turn = looking.and_then(|lens| face_target.turn(now, lens, look));
+            // The stream's look at the face in view (piece Q, the PM's 12:25):
+            // the gaze follows it from now on in its small corrections, and a
+            // look at a face the head is already on is no new move: the clip
+            // plays still (`clips::face_look`'s middle, every frame nothing),
+            // said done as a look is, so the head doesn't turn out and back.
+            if turn.is_some()
+                && let Some(gaze) = gaze.as_mut()
+            {
+                gaze.look_asked();
+            }
+            asked_now.gesture = turn.map(|turn| {
+                if turn[0].abs() <= ALREADY_LOOKING[0] && turn[1].abs() <= ALREADY_LOOKING[1] {
+                    clips::face_look([0.; 2])
+                } else {
+                    clips::face_look(turn)
+                }
+            });
             if asked_now.gesture.is_none() {
                 gesture_fates.push_told(
                     ("look_at_face", "dropped: no face in view"),
@@ -9840,12 +9961,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && let Some((clip, since)) = playing
             && since == now
             && clip.frames.iter().any(|frame| {
+                let (yaw_low, yaw_high) = yaw_of(clip);
                 frame.iter().enumerate().any(|(joint, offset)| {
-                    let reach = if *offset < 0 {
+                    let mut reach = if *offset < 0 {
                         gesture_low
                     } else {
                         gesture_high
                     };
+                    reach[2] = if *offset < 0 { yaw_low } else { yaw_high };
                     f32::from(offset.unsigned_abs()) > reach[joint]
                 })
             })
@@ -10186,11 +10309,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             None => {
                 easing_out = None;
-                let (reach_low, reach_high) = if posing {
+                let (mut reach_low, mut reach_high) = if posing {
                     (POSE_REACH, POSE_REACH)
                 } else {
                     (gesture_low, gesture_high)
                 };
+                // The base's reach for what plays: a sent move's, or the body's own (`yaw_of`).
+                if !posing && let Some((clip, _)) = playing {
+                    (reach_low[2], reach_high[2]) = yaw_of(clip);
+                }
                 for (index, now_at) in gesture_now.iter_mut().enumerate() {
                     let wanted = gesture_wanted[index].clamp(-reach_low[index], reach_high[index]);
                     *now_at += (wanted - *now_at).clamp(-GESTURE_STEP[index], GESTURE_STEP[index]);
@@ -10631,6 +10758,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // What is wanted of each joint with the move laid over, while one
         // plays: a stall in a move is held against this (`Stall::with_move`).
         let yaw_home = home_now[2];
+        // The base's reach for what plays now: a sent move's, or the body's own (`yaw_of`).
+        let (yaw_reach_low, yaw_reach_high) =
+            playing.map_or((yaw_reach_low, yaw_reach_high), |(clip, _)| yaw_of(clip));
         let moving_of = |wanted_of: &[f32; 3], index: usize| {
             gesturing.then(|| {
                 let mut sum = wanted_of[index] + over_of[index];
@@ -10729,6 +10859,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 asleep[index] = false;
             }
+            // Held by a paired computer: the pace of before piece Q at the level the
+            // body is at, as its SDK knows it (`Limits::for_apps`).
+            let pace = if asked_now.held {
+                let apps = base.for_apps().at(energy);
+                Limits {
+                    speed: limits.speed.min(apps.speed),
+                    acceleration: limits.acceleration.min(apps.acceleration),
+                    ..limits
+                }
+            } else {
+                limits
+            };
             velocity[index] = follow_step(
                 wanted - commanded[index],
                 velocity[index],
@@ -10736,9 +10878,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // The head's roll at level 1's pace whatever the level
                 // (`ROLL_SPEED`).
                 &if index == 1 {
-                    limits.for_roll(base)
+                    pace.for_roll(base)
                 } else {
-                    limits
+                    pace
                 },
                 step,
             );
@@ -10824,6 +10966,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 commanded[index]
             };
             let mut sum = led + over;
+            // The base's reach for what plays now: a sent move's, or the body's own (`yaw_of`).
+            let (yaw_reach_low, yaw_reach_high) =
+                playing.map_or((yaw_reach_low, yaw_reach_high), |(clip, _)| yaw_of(clip));
             if index == 2 && over != 0.0 {
                 // Whatever is laid over the look, the base is asked no
                 // farther from home than its reach, or than the look alone
