@@ -1027,7 +1027,7 @@ def first_minute_test():
     expect("first-pause: the cut stamped at the wait's own instant, after it on the bus, passes (World c7982069339)",
            pause_scene(quiet_ms=0), 0, "PASS speaking-at-the-wait")
 
-    def hold_scene(then=None, hold=True, lifts_s=3.1, unsure=True, gate=True, spoke=False):
+    def hold_scene(then=None, hold=True, lifts_s=3.1, unsure=True, gate=True, spoke=False, moved_in_hold=False):
         """`stop sound` at 22 s over the lamp's answer; `then` is None (silent), "wait" (at 23 s, go on at 30 s) or "stop"."""
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
@@ -1055,6 +1055,12 @@ def first_minute_test():
                 r.add(25.0, "voice/state", {"state": "speaking"})
         elif lifts_s:
             r.add(22.0 + lifts_s, "gate/hold", {"scopes": [], "why": None})
+        if then is None:
+            r.add(21.0, "thought/step", {"id": "s1", "at_us": int(21.0 * S), "cause": "change", "actions": [], "answers": ANSWERS})
+            r.outcome(21.8, "s1-1", "s1", who="body", what="move.nod", took_ms=600)
+            if moved_in_hold:
+                r.outcome(24.0, "s2-1", "s1", who="body", what="move.nod", took_ms=600)
+            r.outcome(26.5, "s3-1", "s1", who="body", what="move.nod", took_ms=600)
         r.world(45.0)
         return r.run({None: "first-hold-silent", "wait": "first-hold-wait", "stop": "first-hold-stop"}[then])
     expect("first-hold-silent: held at once, unsure pause, lifted by itself at 3.1 s, passes", hold_scene(), 0, "PASS lifts-alone")
@@ -1062,6 +1068,8 @@ def first_minute_test():
     expect("first-hold-silent: no unsure pause fails", hold_scene(unsure=False), 1, "FAIL verdict-unsure")
     expect("first-hold-silent: never lifted fails", hold_scene(lifts_s=None), 1, "FAIL lifts-alone")
     expect("first-hold-silent: lifted at 0.5 s fails", hold_scene(lifts_s=0.5), 1, "FAIL lifts-alone")
+    expect("first-hold-silent: no move begun while held, one after, passes", hold_scene(), 0, "PASS body-goes-on")
+    expect("first-hold-silent: a nod begun while held fails (#12619)", hold_scene(moved_in_hold=True), 1, "FAIL body-held")
     expect("first-hold-wait: lifted at the wait, quiet, on at go on, passes", hold_scene("wait"), 0, "PASS goes-on")
     expect("first-hold-wait: still held 2 s after the wait fails", hold_scene("wait", lifts_s=None), 1, "FAIL wait-lifts")
     expect("first-hold-wait: speaking before go on fails", hold_scene("wait", spoke=True), 1, "FAIL holds")

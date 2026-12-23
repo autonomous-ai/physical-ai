@@ -2128,6 +2128,23 @@ def scene_first_hold_silent(messages, report, args, requests):
     report.check(took is not None and HOLD_ALONE_US - HOLD_SLACK_US <= took <= HOLD_ALONE_US + HOLD_SLACK_US, "lifts-alone",
                  f"lifted by itself {took / 1e6:.1f} s after it (about {HOLD_ALONE_US // 1_000_000} s)" if took is not None
                  else "the hold never lifted")
+    body_obeys(messages, report, held, lifted)
+
+
+def body_obeys(messages, report, held, lifted):
+    """The body obeys the hold (Mood's #12619): while `move` is held, none of the lamp's own moves begins; once it lifts,
+    they go on. The stream's steps ask a nod each (the nonstop script), so moves are asked all through."""
+    end = lifted.at_us if lifted else float("inf")
+    moves = [(m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m) for m in on(messages, "robot/outcome")
+             if m.payload.get("who") == "body" and m.payload.get("outcome") == "did"
+             and str(m.payload.get("what", "")).startswith("move.")]
+    begun = [m for start, m in moves if held.at_us + ROUNDING_US < start < end]
+    report.check(not begun, "body-held", "no move of the lamp's own began while held" if not begun
+                 else f"{len(begun)} move(s) began while held: {ns(begun)}")
+    if lifted:
+        after = [m for start, m in moves if start >= lifted.at_us]
+        report.check(bool(after), "body-goes-on", f"moves again {(min(s for s, _ in moves if s >= lifted.at_us) - lifted.at_us) / 1000:.0f} ms"
+                     f" after the hold lifted" if after else "no move after the hold lifted")
 
 
 def scene_first_hold_wait(messages, report, args, requests):
