@@ -2322,6 +2322,9 @@ def within_limits(messages, report, since_us=0):
         f"{k} {lo}–{hi}" for k, (lo, hi) in widest.items()) if not out else f"{len(out)} past its limits: " + "; ".join(out[:4]))
 
 
+SAID_SLACK_US = 100_000   # an outcome is stamped when it is said, a little after the move's own end (Bench M2 b c8006614461)
+
+
 def moves_played(messages, report, names):
     """Each move in `names` asked by the stream's steps plays: a `robot/outcome` `did` for `move.NAME` caused by a step,
     the head running one at a time, every joint inside `body/limits`."""
@@ -2337,7 +2340,7 @@ def moves_played(messages, report, names):
                      else f"no outcome for `move.{name}`")
     plays = sorted((m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us, str(m.payload.get("what", ""))[5:])
                    for m in ours if m.payload.get("outcome") == "did")
-    overlap = [f"{b[2]} {(a[1] - b[0]) / 1000:.0f} ms before {a[2]} ended" for a, b in zip(plays, plays[1:]) if b[0] < a[1] - ROUNDING_US]
+    overlap = [f"{b[2]} {(a[1] - b[0]) / 1000:.0f} ms before {a[2]} ended" for a, b in zip(plays, plays[1:]) if b[0] < a[1] - SAID_SLACK_US]
     report.check(not overlap, "one-at-a-time", "the head played one move at a time" if not overlap
                  else f"{len(overlap)} move(s) began before the last ended: " + "; ".join(overlap[:4]))
     within_limits(messages, report)
