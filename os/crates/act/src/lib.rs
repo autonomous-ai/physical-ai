@@ -250,7 +250,6 @@ impl Act {
     /// One act to its part: the light on `light/request` at once, what isn't
     /// carried yet let go, the rest on the asks' thread.
     fn send(&mut self, ask: turns::Ask, now_us: u64) {
-        self.turns.lit(&ask, now_us);
         match ask {
             turns::Ask::Light {
                 id,
@@ -441,17 +440,13 @@ impl Act {
         }
     }
 
-    /// A person's stop (`gate/stop`): every turn ends, the light the lamp's
-    /// acts still show is given back, and nothing asked before it goes. What waited (a step's later moves, a talk waiting for
+    /// A person's stop (`gate/stop`): every turn ends and nothing asked
+    /// before it goes. What waited (a step's later moves, a talk waiting for
     /// its verdict) is told passed over as `held`, as the gate holds `all`
     /// just after a stop.
     fn stop(&mut self, stop: &pai_msgs::GateStop, now_us: u64) {
         self.stopped = Some(stop.id.clone());
         let dropped = self.turns.stop(stop.at_us);
-        // The ring keeps a light until its claim ends unless it is given back.
-        if let Some(light) = self.turns.light_back(now_us) {
-            self.send(light, now_us);
-        }
         (self.note)(format!(
             "gate/stop {}: every turn ends, {} waiting passed over",
             stop.id,

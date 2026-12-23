@@ -189,8 +189,6 @@ pub struct Turns {
     following: VecDeque<ActRequest>,
     /// Talks answering a line, waiting for its verdict, each since when.
     waiting_verdict: VecDeque<(ActRequest, u64)>,
-    /// The light last sent and not given back, and when its claim ends.
-    lit: Option<(Ask, u64)>,
     seen: VecDeque<String>,
     /// The colour and level last asked: `dim` and `lift` go from it.
     shown: Option<(String, u8)>,
@@ -385,24 +383,6 @@ impl Turns {
             done.push((None, Taken::Given(ask)));
         }
         done
-    }
-
-    /// A light sent at `now_us`: kept while its claim holds, for
-    /// [`Self::light_back`]. One given back is no longer the lamp's.
-    pub fn lit(&mut self, ask: &Ask, now_us: u64) {
-        if let Ask::Light { back, lasts_us, .. } = ask {
-            self.lit = (!back).then(|| (ask.clone(), now_us.saturating_add(*lasts_us)));
-        }
-    }
-
-    /// The light still shown at `now_us` for an act, given back: on a stop,
-    /// so it doesn't stay for the rest of its claim. Once for each.
-    pub fn light_back(&mut self, now_us: u64) -> Option<Ask> {
-        let (mut ask, until_us) = self.lit.take()?;
-        if let Ask::Light { back, .. } = &mut ask {
-            *back = true;
-        }
-        (until_us > now_us).then_some(ask)
     }
 
     /// A person's stop, taken at `at_us` (`gate/stop`): every turn ends, as
@@ -1096,37 +1076,6 @@ mod tests {
             turns.request(&between, &gate, no, 300),
             Taken::Passed("held")
         );
-    }
-
-    /// The stream's light is given back on a stop while its claim holds,
-    /// once, and not after it lapsed or was given back already.
-    #[test]
-    fn a_stop_gives_back_the_light_still_shown() {
-        let mut turns = Turns::new();
-        let (gate, no) = (open(), &unjudged);
-        let warm = req("s1-0", "s1", "thought", "light", "warm");
-        let Taken::Given(ask) = turns.request(&warm, &gate, no, 10) else {
-            panic!("not given")
-        };
-        turns.lit(&ask, 10);
-        let Some(Ask::Light {
-            id, light, back, ..
-        }) = turns.light_back(100)
-        else {
-            panic!("not given back")
-        };
-        assert_eq!((id.as_str(), back), ("s1-0", true));
-        assert_eq!(light["colour"], "warm");
-        assert_eq!(turns.light_back(100), None);
-        turns.lit(&ask, 10);
-        assert_eq!(turns.light_back(10 + HOLDS_US), None);
-        let settle = req("s2-0", "s2", "thought", "light", "settle");
-        turns.lit(&ask, 10);
-        let Taken::Given(settle) = turns.request(&settle, &gate, no, 20) else {
-            panic!("not given")
-        };
-        turns.lit(&settle, 20);
-        assert_eq!(turns.light_back(100), None);
     }
 
     #[test]
