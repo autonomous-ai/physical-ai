@@ -13,7 +13,11 @@ Nothing here is saved: like the Turns rows, the steps stay in the server's memor
 """
 import collections
 
-KEEP_STEPS = 150
+KEEP_MS = 30 * 60 * 1000     # steps are kept for the last 30 minutes, which the counts cover
+KEEP_STEPS = 2500            # and never more than this (a step a second for 40 minutes)
+ROWS = 80                    # the newest steps the page draws
+STATE_STALE_MS = 10 * 1000   # pai-mood says its state at least once a second: older than this is not known
+FEELING_MS = 90 * 1000       # how long pai-mood holds a feeling a step named
 FEELINGS = ("glad", "lively", "low", "calm")
 # robot/outcome's word -> the page's
 OUTCOME_WORD = {"did": "did", "dropped": "dropped", "failed": "failed", "cut": "cut"}
@@ -31,7 +35,8 @@ class Stream:
     def __init__(self):
         self.steps = collections.OrderedDict()          # step id -> its facts
         self.loose = collections.OrderedDict()          # an action or outcome whose step is not known yet
-        self.state = {"asleep": None, "needs": None, "at": None}
+        self.state = {"asleep": None, "needs": None, "at": None}   # from mood/state
+        self.world_needs = (None, None)                             # (needs, at) from world/state
         self.feeling = None                             # (mood, at) from the newest step that named one
         self.last_step_at = None
 
@@ -41,7 +46,8 @@ class Stream:
         if step is None:
             step = self.steps[sid] = {"id": sid, "at": at, "cause": None, "ms": None, "count": None, "end": None,
                                       "why": None, "said": {}, "acts": {}, "mood": None}
-            while len(self.steps) > KEEP_STEPS:
+            while self.steps and (len(self.steps) > KEEP_STEPS
+                                  or at - next(iter(self.steps.values()))["at"] > KEEP_MS):
                 self.steps.popitem(last=False)
             for key in [k for k in self.loose if k == sid or k.startswith(sid + "-")]:
                 for kind, item in self.loose.pop(key):
@@ -116,13 +122,13 @@ class Stream:
                           "needs": {k: v for k, v in (needs or {}).items()
                                     if k in ("company", "rest", "curiosity") and isinstance(v, (int, float))} or None,
                           "at": at}
-        elif topic == "world/state" and self.state.get("at") is None:
-            # Until mood/state is read, the needs the stream itself is shown (world/state's self.needs).
+        elif topic == "world/state":
+            # While mood/state isn't read, the needs the stream itself is shown (world/state's self.needs).
             needs = (f.get("self") or {}).get("needs") if isinstance(f.get("self"), dict) else None
             if isinstance(needs, dict):
-                self.state = dict(self.state, needs={k: v for k, v in needs.items()
-                                                     if k in ("company", "rest", "curiosity")
-                                                     and isinstance(v, (int, float))} or None)
+                self.world_needs = ({k: v for k, v in needs.items()
+                                     if k in ("company", "rest", "curiosity") and isinstance(v, (int, float))}
+                                    or None, at)
         elif topic == "thought/step" and isinstance(f.get("id"), str):
             step = self._step(f["id"], at)
             mood = f.get("mood")
@@ -139,12 +145,25 @@ class Stream:
                 act["what"] = action.get("what") or act["what"]
 
     # -- what the page shows ---------------------------------------------------------------------------------
+    def state_at(self, t):
+        """The state as known at `t`: what is older than its window is not known (None), so a lamp that stopped
+        saying it never shows as awake."""
+        fresh = lambda at, window: isinstance(at, int) and isinstance(t, int) and t - at <= window
+        asleep, needs = None, None
+        if fresh(self.state["at"], STATE_STALE_MS):
+            asleep, needs = self.state["asleep"], self.state["needs"]
+        elif fresh(self.world_needs[1], STATE_STALE_MS):
+            needs = self.world_needs[0]
+        feeling = self.feeling if self.feeling and fresh(self.feeling[1], FEELING_MS) and asleep is not True else None
+        return {"asleep": asleep, "needs": needs, "at": self.state["at"],
+                "feeling": feeling[0] if feeling else None, "feeling_at": feeling[1] if feeling else None}
+
     def snapshot(self, t):
         steps = list(self.steps.values())
-        recent = [s for s in steps if isinstance(t, int) and t - s["at"] <= 30 * 60 * 1000]
+        recent = [s for s in steps if isinstance(t, int) and t - s["at"] <= KEEP_MS]
         counts = collections.Counter(s["end"] or "running" for s in recent)
         rows = []
-        for s in reversed(steps):
+        for s in reversed(steps[-ROWS:]):
             acts = [s["acts"][k] for k in sorted(s["acts"], key=lambda k: int(k) if k.isdigit() else 0)]
             rows.append(dict(s, acts=acts))
         return {
@@ -152,7 +171,6 @@ class Stream:
             "last_30_min": {"steps": len(recent), "done": counts.get("done", 0), "cut": counts.get("cut", 0),
                             "failed": counts.get("failed", 0), "refused": counts.get("refused", 0),
                             "median_ms": median([s["ms"] for s in recent if isinstance(s["ms"], int)])},
-            "state": dict(self.state, feeling=self.feeling[0] if self.feeling else None,
-                          feeling_at=self.feeling[1] if self.feeling else None),
+            "state": self.state_at(t),
             "last_step_at": self.last_step_at,
         }

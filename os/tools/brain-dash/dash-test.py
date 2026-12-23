@@ -243,6 +243,23 @@ class StreamView(unittest.TestCase):
         for s in strings(self.a_stream().snapshot(1766300004000)):
             self.assertRegex(s, SAFE)
 
+    def test_thirty_minutes_of_steps_count_whole_and_the_page_gets_the_newest(self):
+        s = stream.Stream()
+        start = 1766300000000
+        for n in range(384):
+            at = start + n * 4680       # 384 steps over 30 minutes, this morning's rate
+            s.journal({"k": "tstep", "at": at, "id": "e8-%d" % n, "cause": "clock", "actions": 0, "ms": 800})
+        snap = s.snapshot(start + 383 * 4680)
+        self.assertEqual((snap["last_30_min"]["steps"], snap["last_30_min"]["done"]), (384, 384))
+        self.assertEqual(len(snap["steps"]), stream.ROWS)
+        self.assertEqual(snap["steps"][0]["id"], "e8-383")
+
+    def test_a_state_no_longer_said_is_not_known(self):
+        s = self.a_stream()
+        self.assertEqual(s.snapshot(1766300000500 + 5000)["state"]["asleep"], False)
+        late = s.snapshot(1766300000500 + 11000)["state"]
+        self.assertEqual((late["asleep"], late["needs"]), (None, None))
+
     def test_mood_state_leaves_the_lamp_without_its_feeling(self):
         kept = lamp_loop.allowed(lamp_loop.FIELDS["mood/state"],
                                  '{"asleep": false, "felt": "glad", "needs": {"rest": 0.5}}')
