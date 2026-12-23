@@ -15,7 +15,7 @@ import re
 
 # The design's programs that its diagram's words do not name, by the box they are drawn in.
 PLACED = {
-    "S": ["pai-name", "pai-call", "pai-posture", "pai-eyes", "pai-ears", "pai-controls", "pai-air"],
+    "S": ["pai-name", "pai-stop", "pai-call", "pai-posture", "pai-eyes", "pai-ears", "pai-controls", "pai-air"],
     "A": ["pai-attention", "pai-mood", "pai-expression", "pai-gate"],
     "C": ["pai-policy"],
     # The stream (contract 0.33): the model's one continuing conversation, beside the mind's turns.

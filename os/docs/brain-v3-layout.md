@@ -11,7 +11,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | Number | What it covers | Piece | Owner | PR | Merged |
 |---|---|---|---|---|---|
 | 0.49 | `thought/step` comes nonstop while awake: the next as soon as the last ends | B | Core Loop-140c | #12525 | yes, `429430c191` |
-| 0.50 | `stop/heard`, from `pai-stop`, the stop model as its own sense | E | Hear | | no |
+| 0.50 | `stop/heard`, from `pai-stop`, the stop model as its own sense | E | Stop (Dec 23) | PRNUM | no |
 | 0.51 | the record's `timer` kind (`{kind: timer, what: label, args: {seconds}}`), sent on as a `schedule/call` set | B | core-loop-m2 | #12547 | yes, `659358c09f` |
 | 0.52 | `pai-act`, the shared action, and its two topics: `act/request` (what the lamp's minds ask; stays on the lamp) and `act/turns` (each turn's `id`, `cause`, `from`, device, given, cut, busy or held, code and time, with no `what`, `args` or `answers`, so it may leave the lamp; PM 10:46 item 4); `pai-choice` goes | A | Quiet 2 (lead, #12573); Core Loop-140c (`pai-thought`'s side, #12568) | #12568, #12573 | no |
 | 0.53 | `thought/listening`, the brain's "for me" answer for a line | D | Hearing (Dec 22) | #12542 | no |
@@ -36,7 +36,7 @@ The next free number is 0.63.
 | `thought/state` | kept; at each change and each second, good for 2.5 s | `pai-thought` | `pai-expression` | `{at_us, asleep, since_us}` (Mood, 09:20). Asleep after 15 minutes with nobody seen or heard; someone coming, the name or a touch wakes it. **Goes with #12577**, into `mood/state` (PM 11:46) |
 | `thought/mood` | kept; only when it changes | `pai-thought` | `pai-expression` | `{at_us, felt: "glad" \| "lively" \| "low" \| null, since_us}` (Mood, 09:20). A feeling stays 30 s before another replaces it, and goes to null 90 s after a step last named it. **Goes with #12577**, into `mood/state` (PM 11:46) |
 | `thought/listening` | event; just before each step's record | `pai-thought` | `pai-call` alone, in place of `thought/step` | `{step, line, for_me, at_us}`, for each line a `talk` of that step answers, with no words (Hearing, 09:35, #12542) |
-| `stop/heard` | **open, Hear** | `pai-stop` | `pai-call` | a stop or a pause ("stop"; "wait", "hold on"), from the stop model (#828). Until it reaches a lamp, after 500 played lines and an office hour, the words decide as now |
+| `stop/heard` | event; once for each word heard | `pai-stop` | `pai-call` | `{score, ago_ms, word}`, `word` `stop` or `pause`, absent until the model can name it: "stop", "wait" or "hold on", from the stop model (#828), never one the lamp says itself. Until it reaches a lamp, after 500 played lines and an office hour, the words decide as now |
 
 ## Topics and services that change
 
@@ -69,7 +69,7 @@ The next free number is 0.63.
 | Program | Unit and user | Piece |
 |---|---|---|
 | `pai-act` | **its own program, `os/crates/act`, unit `pai-act.service` as user `pai`** (PM 10:05 item 1; Quiet 2, 10:39). Quiet 2's `Carrier` (#12556) is its core, run by `pai-act`'s own `main`. Every caller list names `pai-act.service` as `pai` | A, M |
-| `pai-stop` | **open, Hear** | E, M |
+| `pai-stop` | its own program, `os/crates/stop`, unit `pai-stop.service` as user `pai` (Stop (Dec 23), PRNUM). It enters the arm in a PR of its own | E, M |
 
 ## Callers named before 09:39
 

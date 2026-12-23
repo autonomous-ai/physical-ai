@@ -17,7 +17,8 @@
 //!
 //! The offline replay example can run `stop.onnx` (`models/stop/`, #828)
 //! on the same sixteen embeddings to score "stop", "wait" or "hold on"
-//! (`docs/stop-word.md`). The product does not load this model.
+//! (`docs/stop-word.md`). `pai-name` does not load this model; `pai-stop`
+//! runs it in the name's place ([`Hearer::load_stop`]).
 use std::{
     collections::VecDeque,
     path::Path,
@@ -721,14 +722,27 @@ impl Hearer {
     /// Keep both front-end models in the bundle. An explicit classifier
     /// replaces only name.onnx and must pass the same startup check.
     pub fn load_with_name(directory: &Path, classifier: Option<&Path>) -> Result<Self, String> {
-        let [mel, embedding, name] = FILES;
-        let default_name = directory.join(name);
+        let default_name = directory.join(FILES[2]);
         let classifier = classifier.unwrap_or(&default_name);
+        Self::with_classifier(directory, load(classifier, &[1, CONTEXT, EMBEDDING])?)
+    }
+
+    /// The front end from `directory` with the stop model's own `bytes` in
+    /// the name's place, refused unless they are the pinned file: each
+    /// step's [`Score::name`] is then the stop word's (`pai-stop`).
+    pub fn load_stop(directory: &Path, bytes: &[u8]) -> Result<Self, String> {
+        is_the_stop_model(bytes).map_err(|why| format!("{STOP_FILE}: {why}"))?;
+        let stop = load_bytes(bytes, Path::new(STOP_FILE), &[1, CONTEXT, EMBEDDING])?;
+        Self::with_classifier(directory, stop)
+    }
+
+    fn with_classifier(directory: &Path, name: Plan) -> Result<Self, String> {
+        let [mel, embedding, _] = FILES;
         let mut hearer = Self {
             models: Models {
                 mel: load(&directory.join(mel), &[1, CHUNK])?,
                 embedding: load(&directory.join(embedding), &[1, FRAMES, BINS, 1])?,
-                name: load(classifier, &[1, CONTEXT, EMBEDDING])?,
+                name,
                 stop: None,
             },
             streams: vec![Stream::new(0)],

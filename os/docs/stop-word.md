@@ -569,11 +569,56 @@ what the first builder would add. It is as small as it can be.
    is quiet stops nothing, and the false alarms of ordinary talk measured
    here only matter while the lamp speaks.
 
-## Product status
+## `pai-stop`: the model as its own sense
 
-The name listener and its check command no longer load a separate stop
-model or publish `stop/heard`. The offline replay example below remains
-available for experiments. The voice route still handles spoken stops.
+On Brain v3's branch the model runs in a program of its own,
+`crates/stop`, not in `pai-name` as proposed above. `pai-name` loads no
+stop model; the offline replay example below still does.
+
+- **It hears** `mic2/audio`, through `pai-name`'s own listener code: the
+  same front end, steps and leading silence. The two front-end files are
+  the ones installed for the name. `stop.onnx` is built into the program.
+- **Two grids of 80 ms steps, 40 ms apart.** Over 20 of the Mac's voices
+  saying each phrase alone (one laptop, no lamp), the clips that reached
+  0.9:
+
+  | Phrase | 80 ms | 40 ms | 20 ms | 10 ms |
+  |---|---:|---:|---:|---:|
+  | "Stop." | 10 | 10 | 10 | 18 |
+  | "Lamp, stop." | 15 | 15 | 15 | 16 |
+  | "Wait." | 4 | 12 | 12 | 12 |
+  | "Hold on." | 6 | 6 | 6 | 7 |
+  | "We stopped at the shop." | 1 | 1 | 11 | 12 |
+  | "I was waiting for you." | 0 | 0 | 0 | 0 |
+  | three phrases with no such word | 0 | 0 | 0 | 0 |
+
+  Finer steps bring "stopped" in with "stop", and cost as many times more
+  of a core.
+- **It says** `stop/heard` at the step the score first reaches 0.9, once a
+  word: the next counts after the score has fallen and 1 s has passed.
+  `word` is left out, since the model gives one score for all three.
+  `pai-call` decides what a hearing means ([call.md](call.md)).
+- **The lamp's own "wait" is not said.** The voice writes the lamp's words
+  before they sound (`voice/said`, `voice/line`) and says when each piece
+  of its sound plays (`voice/playout`). `pai-stop` places each stop word in
+  the text ("stop…", "wait…", "hold on", and "sounds like", the commonest
+  mistake above) by the letters before it at the lamp's pace: 15 letters a
+  second, 30 % either way, until a reply of 40 letters or more has played
+  to its end, then that reply's pace, 15 % either way. A hearing from 0.3 s
+  before that time to 0.9 s after it is counted as its own and not said.
+  Against six of the Mac's voices, words 10 to 40 s into a story all fell
+  inside the window. **The cost:** a person's stop in that same time is
+  left to the line's words, 0.5 to 0.9 s later. The window grows with how
+  far into the reply the word is.
+- **What it can't tell:** the model's mistakes on the lamp's other words
+  (3 an hour of a clean generated voice at 0.9, above), and its own word
+  when the voice gives a reply's text only after its sound.
+- **The journal** has each hearing's score, each of its own words', and the
+  best of each run from 0.5 to under the bar, never a word of what was
+  said: one played run shows what another bar would have heard.
+- **Not yet trusted.** It has not run on a lamp. First come 500 played
+  lines, the lamp saying both words itself among them, and an hour in the
+  office. Without it `pai-call` takes a stop from the line's words.
 ## Scoring played stops on each canceller stage: `stop_words_replay`
 
 Which stage of the echo canceller lets "Stop." through to `stop.onnx`
