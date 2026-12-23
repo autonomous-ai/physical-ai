@@ -155,7 +155,9 @@ gave it. The first words are ready inside it less 150 ms, and the voice takes th
 
 **Moves inside the words** (contract 0.94, 0.96 and 0.97; the PM's 22:46 on #12464, 23 Dec). In the same
 call as the words, the model may write a move's or a light's name in square brackets just before the
-phrase it goes with: `[nod] Yeah, I saw that.` (Not angle ones: its model writes its own calls in those.) It is offered the named moves (`BodyMoveRequest::NAMED`)
+phrase it goes with: `[nod] Yeah, I saw that.` (Not angle ones: its model writes its own calls in those.) It is told that one or two are plenty in a short
+answer, and that a story, or anything long, has one at about every second sentence (the PM's 04:34 on 24 Dec: in a long
+story the body was nearly still). It is offered the named moves (`BodyMoveRequest::NAMED`)
 and four lights (`warm`, `dim`, `lift`, `settle`). `marks.rs` takes each mark out as the text streams,
 so the words that are said, kept and shown never have one; a name it doesn't know is dropped. So is a
 stage direction written as a script writes it (`*tilts head*`, `[light warms]`, `<leans in>`) and
