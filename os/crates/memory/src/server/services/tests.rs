@@ -799,3 +799,103 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
     let (_, _, callers) = Operation::Page.descriptor();
     assert_eq!(callers, &[THOUGHT]);
 }
+
+/// A note the stream keeps reaches memory from `pai-act`, the one writer of each part's request
+/// (the Dec 22 build, piece I): onto today's page, or the owner's when it is about them. A note
+/// that isn't one line is a bad request, and with no pages kept it is answered `none`.
+#[test]
+fn a_note_from_the_action_layer_is_on_its_page() {
+    let root = PathBuf::from(format!("/tmp/lmn{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    let at = 1_791_892_800_000;
+    let day = json!({"id": "s-7-2", "cause": "s-7", "what": "the window is open"});
+    let about = json!({"id": "s-7-3", "cause": "s-7", "what": "likes tea black", "about": "owner"});
+    for ask in [&day, &about] {
+        assert_eq!(
+            take_note(ask, Some(&pages), at),
+            Ok(json!({"taken": true})),
+            "{ask}"
+        );
+    }
+    let read = |dir: &str| -> String {
+        fs::read_dir(store_dir.join(crate::pages::DIR).join(dir))
+            .unwrap()
+            .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect()
+    };
+    let days = read("days");
+    assert!(days.contains(" the window is open\n"), "{days:?}");
+    assert!(
+        !days.contains("likes tea"),
+        "a note about him stays off the day's page"
+    );
+    assert!(read("people").contains("likes tea black"));
+    let bad = json!({"id": "s-7-4", "cause": "s-7", "what": "two\nlines"});
+    assert_eq!(
+        take_note(&bad, Some(&pages), at),
+        Err("bad_request".to_owned())
+    );
+    assert_eq!(
+        take_note(&day, None, at),
+        Ok(json!({"taken": false, "why": "none"}))
+    );
+}
+
+/// `memory/note` names `pai-act` alone: the stream itself, which writes the step, is refused, so
+/// a note reaches a page only through the action layer.
+#[test]
+fn only_the_action_layer_may_write_a_note() {
+    let _turn = one_store_at_a_time();
+    let (name, ty, callers) = Operation::Note.descriptor();
+    assert_eq!(
+        (name, ty),
+        (pai_msgs::memory_note::SERVICE, pai_msgs::memory_note::TYPE)
+    );
+    assert_eq!(callers, &[ACT]);
+    let root = PathBuf::from(format!("/tmp/lmo{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(THOUGHT.unit.into()),
+            };
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+        })
+        .unwrap();
+    let stop = server.stopper();
+    let options = Options {
+        dir: scratch.0.join("store"),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let mut note = client(&bus, Operation::Note);
+    let ask = json!({"id": "s-7-2", "cause": "s-7", "what": "the window is open"});
+    assert!(note.call("t1", &ask, WAIT).is_err());
+    stop.stop();
+    worker.join().unwrap();
+}

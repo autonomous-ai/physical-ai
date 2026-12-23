@@ -512,7 +512,7 @@ WORLD_EVENTS = ("arrived", "left", "paused", "touch", "outcome", "hand_on", "han
                 "known", "facing", "facing_away", "near", "moved_back", "talking", "talking_over", "conversation",
                 "conversation_over", "room_quiet", "room_busy", "air", "task_began", "task_ended", "muted", "unmuted",
                 "slide_shut", "slide_open", "quiet_hours", "quiet_hours_over", "health",
-                "laughed", "called", "faced_line")
+                "laughed", "called", "faced_line", "hand_raised")
 OPENINGS = ("away", "busy", "settled", "arrived", "paused", "to_me")
 
 

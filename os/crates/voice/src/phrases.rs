@@ -7,12 +7,16 @@
 //! The voice has no letter times from the speech service, so inside a piece a
 //! mark's place is its share of what the piece takes to say ([`spoken`]). A
 //! piece's first word is exact.
-use pai_msgs::{PhrasesEnd, VoicePhrase, WordsMark};
+use pai_msgs::{PhrasesEnd, VoicePhrase, WordMark};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 /// Samples of a spoken character ([`spoken`]), while its piece's sound is
 /// still coming: 15 a second (measured: 15.5, from 13.8 to 17.2).
 const CHARACTER_SAMPLES: u64 = pai_audio::RENDER_RATE as u64 / 15;
+
+/// The longest an answer cut unheard may still be said in another line's
+/// place (`kept_round::KEPT_FOR`).
+const KEPT_FOR_US: u64 = 20_000_000;
 
 /// A piece of the answer, as it is sent to the speaker.
 #[derive(Debug, Default)]
@@ -32,10 +36,12 @@ struct Answer {
     /// its end is told too.
     of: Option<String>,
     /// The marks not told yet, in the order of their places.
-    marks: Vec<WordsMark>,
+    marks: Vec<WordMark>,
     pieces: Vec<Piece>,
     /// The coordinator has had it as its reply.
     seen: bool,
+    /// Some of it played, or a phrase of it was told.
+    sounded: bool,
 }
 
 #[derive(Debug, Default)]
@@ -45,6 +51,26 @@ struct Held {
     gone: Vec<VoicePhrase>,
     /// The last answer told over: what still comes of it is nothing's.
     over: Option<u64>,
+    /// The end of an answer cut before any of it was heard, and until when
+    /// it is kept back: a line with no words says that answer in its own
+    /// place (`kept_round`), under the same `of`, and then it was no end.
+    kept: Option<(VoicePhrase, u64)>,
+}
+
+impl Held {
+    /// `answer` was cut: its end, told now if any of it was heard.
+    fn cut(&mut self, answer: Answer, now_us: u64) {
+        let sounded = answer.sounded;
+        for end in answer.ended(PhrasesEnd::Cut, now_us) {
+            if sounded {
+                self.gone.push(end);
+            } else {
+                let until_us = now_us.saturating_add(KEPT_FOR_US);
+                let older = self.kept.replace((end, until_us));
+                self.gone.extend(older.map(|(end, _)| end));
+            }
+        }
+    }
 }
 
 /// The newest answer's phrases, between the route and the coordinator.
@@ -178,7 +204,8 @@ impl Phrases {
     /// never told over, was cut.
     fn with(&self, request: u64, change: impl FnOnce(&mut Answer)) {
         let mut held = self.held();
-        if held.over == Some(request) {
+        let newest = held.answer.as_ref().map(|answer| answer.request);
+        if held.over == Some(request) || newest > Some(request) {
             return;
         }
         if held
@@ -192,10 +219,10 @@ impl Phrases {
                 marks: Vec::new(),
                 pieces: Vec::new(),
                 seen: false,
+                sounded: false,
             };
             if let Some(before) = held.answer.replace(new).filter(|before| before.seen) {
-                held.gone
-                    .extend(before.ended(PhrasesEnd::Cut, pai_ipc::monotonic_us()));
+                held.cut(before, pai_ipc::monotonic_us());
             }
         }
         if let Some(answer) = held.answer.as_mut() {
@@ -203,19 +230,32 @@ impl Phrases {
         }
     }
 
+    /// The answer held, if it is `request`'s: a late packet of another one
+    /// begins none.
+    fn on(&self, request: u64, change: impl FnOnce(&mut Answer)) {
+        let mut held = self.held();
+        let answer = held.answer.as_mut();
+        if let Some(answer) = answer.filter(|answer| answer.request == request) {
+            change(answer);
+        }
+    }
+
     /// A phrase of `request`'s answer is marked: it is told under `of`.
-    pub fn mark(&self, request: u64, of: &str, mark: WordsMark) {
+    pub fn mark(&self, request: u64, of: &str, mark: WordMark) {
         if mark.check().is_err() || !pai_msgs::is_id(of) {
             return;
         }
         self.with(request, |answer| {
-            if answer.marks.len() >= WordsMark::MOST {
+            if answer.marks.len() >= WordMark::MOST {
                 return;
             }
             answer.of.get_or_insert_with(|| of.to_owned());
             let after = answer.marks.partition_point(|kept| kept.at <= mark.at);
             answer.marks.insert(after, mark);
         });
+        // An answer cut unheard goes on here: its cut was no end. After the
+        // answer begins, which may be what cut it.
+        self.held().kept.take_if(|(end, _)| end.of == of);
     }
 
     /// A piece of it goes to the speaker: its words, none for a wait sound.
@@ -233,7 +273,7 @@ impl Phrases {
 
     /// `samples` more of its newest piece's sound.
     pub fn samples(&self, request: u64, samples: usize) {
-        self.with(request, |answer| {
+        self.on(request, |answer| {
             if let Some(piece) = answer.pieces.last_mut() {
                 piece.samples += samples as u64;
             }
@@ -242,9 +282,49 @@ impl Phrases {
 
     /// Its newest piece's sound has all come.
     pub fn piece_over(&self, request: u64) {
-        self.with(request, |answer| {
+        self.on(request, |answer| {
             if let Some(piece) = answer.pieces.last_mut() {
                 piece.over = true;
+            }
+        });
+    }
+
+    /// An exact line is `request`'s reply: its marks, told under `of`, and
+    /// its words by the pieces its sound comes in ([`Self::laid`]).
+    pub fn line(&self, request: u64, of: &str, marks: &[WordMark], words: Vec<String>) {
+        for mark in marks {
+            self.mark(request, of, mark.clone());
+        }
+        self.on(request, |answer| {
+            // Nothing says it later in another's place: a cut is told at once.
+            answer.sounded = true;
+            answer.pieces = words
+                .into_iter()
+                .map(|words| Piece {
+                    words,
+                    ..Piece::default()
+                })
+                .collect();
+        });
+    }
+
+    /// Whether `request`'s answer is held, or was.
+    pub fn has(&self, request: u64) -> bool {
+        let held = self.held();
+        let answer = held.answer.as_ref().map(|answer| answer.request);
+        answer == Some(request) || held.over == Some(request)
+    }
+
+    /// Where in an exact line's sound each of its pieces done so far ends,
+    /// and how much of its sound has come.
+    pub fn laid(&self, request: u64, ends: &[u64], put: u64) {
+        self.on(request, |answer| {
+            let mut from = 0;
+            for (at, piece) in answer.pieces.iter_mut().enumerate() {
+                let end = ends.get(at).copied().unwrap_or(put);
+                piece.samples = end.saturating_sub(from);
+                piece.over = at < ends.len();
+                from = from.max(end);
             }
         });
     }
@@ -260,14 +340,16 @@ impl Phrases {
         now_us: u64,
     ) -> Vec<VoicePhrase> {
         let mut held = self.held();
-        let mut told = std::mem::take(&mut held.gone);
         if let Some(cut) = held
             .answer
             .take_if(|answer| answer.seen && reply != Some(answer.request))
         {
             held.over = Some(cut.request);
-            told.extend(cut.ended(PhrasesEnd::Cut, now_us));
+            held.cut(cut, now_us);
         }
+        let mut told = std::mem::take(&mut held.gone);
+        let let_go = held.kept.take_if(|(_, until_us)| now_us >= *until_us);
+        told.extend(let_go.map(|(end, _)| end));
         let Some(answer) = held
             .answer
             .as_mut()
@@ -276,6 +358,7 @@ impl Phrases {
             return told;
         };
         answer.seen = true;
+        answer.sounded |= playing.is_some();
         let (Some(of), Some(playing)) = (answer.of.clone(), playing) else {
             return told;
         };

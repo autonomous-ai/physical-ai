@@ -104,7 +104,7 @@ impl Language {
     /// (`system/domain/device.go`'s `elevenLabsVoicesByLang`) for vi, ja and
     /// zh. V1 had no Korean voice: Kanna is a Korean native speaker's pick
     /// from a listening test (#4473, 30 Oct). V1 had no French voice
-    /// either (#8381): French speaks in English's default, Rachel, on
+    /// either (#8381): French speaks in Rachel, English's default until 23 Dec 2026, on
     /// [`SPEECH_MODEL`], which speaks French, until a French speaker's
     /// listening test picks one. V1 had no Danish voice either (#9703): Danish
     /// speaks in the same Rachel on [`SPEECH_MODEL`], which speaks Danish,

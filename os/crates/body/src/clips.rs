@@ -274,6 +274,38 @@ pub const CALLED: Clip = Clip {
     ],
 };
 
+/// A look at a thing on that side, asked by its name with no level: far
+/// enough for someone in the room to see where the lamp looks (about 18
+/// degrees of the base, 9 of the head down; a glance's five read as nothing
+/// in the PM's film, #12464 24 Dec), and held over a second, so its eyes get
+/// a picture of it. The base's farthest is under `face_look`'s 240, at its
+/// pace. Up has no such look: a standing head has no room above it.
+pub(crate) static LOOKS_AT: [Clip; 3] = [
+    Clip {
+        name: "look_left",
+        step_ms: 100,
+        frames: &look_at(2, -200),
+    },
+    Clip {
+        name: "look_right",
+        step_ms: 100,
+        frames: &look_at(2, 200),
+    },
+    Clip {
+        name: "look_down",
+        step_ms: 100,
+        frames: &look_at(0, 100),
+    },
+];
+
+/// The look `name` asks for: at a thing ([`LOOKS_AT`]), or, at level 1, a
+/// glance that way ([`LOOKS`]).
+pub(crate) fn look(name: &str, level: Option<u8>) -> Option<&'static Clip> {
+    let named = |clip: &&Clip| clip.name == name;
+    let at = LOOKS_AT.iter().find(named).filter(|_| level != Some(1));
+    at.or_else(|| LOOKS.iter().find(named))
+}
+
 /// Claimed looks turn once, linger briefly and return to the current pose.
 /// Keep them out of ALL so socket gestures and idle shifts stay unchanged.
 pub(crate) static LOOKS: [Clip; 4] = [
@@ -346,6 +378,19 @@ const fn glance(axis: usize, reach: i16) -> [[i16; 5]; 13] {
     while i < ease.len() {
         frames[i][axis] = reach * ease[i] / 8;
         frames[12 - i][axis] = frames[i][axis];
+        i += 1;
+    }
+    frames
+}
+
+/// Out over 0.6 s, there for 1.2, back over 0.6.
+const fn look_at(axis: usize, reach: i16) -> [[i16; 5]; 25] {
+    let mut frames = [[0; 5]; 25];
+    let ease = [0, 1, 3, 5, 7, 9, 10, 10, 10, 10, 10, 10, 10];
+    let mut i = 0;
+    while i < ease.len() {
+        frames[i][axis] = reach * ease[i] / 10;
+        frames[24 - i][axis] = frames[i][axis];
         i += 1;
     }
     frames

@@ -152,7 +152,11 @@ impl Stops {
             return None;
         }
         self.quiet_until = Some(now + HOLD_OFF);
-        Some(StopHeard { score, ago_ms: 0 })
+        Some(StopHeard {
+            score,
+            ago_ms: 0,
+            word: None,
+        })
     }
 }
 

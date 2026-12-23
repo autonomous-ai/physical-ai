@@ -297,6 +297,8 @@ pub use world::*;
 
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
+pub mod memory_note;
 /// `memory/page`: the lamp's plain pages, memory's private service for the
 /// stream's opening (the Dec 22 build's piece 13).
 pub mod memory_page;
@@ -2071,8 +2073,8 @@ impl NameHeard {
 }
 
 /// "Stop", "wait" or "hold on" was heard in what the microphone hears
-/// (`stop/heard`, #828): by `pai-name`'s fourth model, `stop.onnx`, on the
-/// numbers it already makes for the name. A sign, never proof: talk sets
+/// (`stop/heard`, #828): by `pai-stop`, the stop model (`stop.onnx`) as its
+/// own sense (contract 0.50). A sign, never proof: talk sets
 /// it off now and then, and a word under a louder voice is missed. Said at
 /// the step the score first reaches the listener's bar, since a stop is
 /// wanted at once.
@@ -2083,12 +2085,27 @@ pub struct StopHeard {
     /// How long before this was sent the score reached the bar, in
     /// milliseconds.
     pub ago_ms: u32,
+    /// Which was said, when the listener can tell. Left out when it can't:
+    /// the lamp then goes still, and the words settle it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<StopWord>,
+}
+
+/// What a stop word asks: "stop" ends it, "wait" and "hold on" pause it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopWord {
+    Stop,
+    Pause,
 }
 
 impl StopHeard {
     pub const TYPE: &str = "pai_msgs/StopHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "stop/heard";
+    /// Who may write it: a reader that acts on a stop takes it from
+    /// `pai-stop` alone, as the lamp's user `pai`.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-stop.service", "pai")];
 
     /// Each hearing is over when it has been sent. None is promised.
     pub fn declaration() -> Declaration {
@@ -4498,9 +4515,15 @@ mod tests {
         let heard = StopHeard {
             score: 0.93,
             ago_ms: 0,
+            word: None,
         };
         let text = "{\"score\":0.93,\"ago_ms\":0}";
         round_trip(&heard, text);
+        let paused = StopHeard {
+            word: Some(StopWord::Pause),
+            ..heard
+        };
+        round_trip(&paused, "{\"score\":0.93,\"ago_ms\":0,\"word\":\"pause\"}");
         needs::<StopHeard>(text, "ago_ms");
         assert_eq!(heard.check(), Ok(()));
         assert!(

@@ -19231,11 +19231,11 @@ async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversa
         ..Script::default()
     });
     let (mut engine, _, _) = scripted(script.clone());
-    let mut follows = start(1);
-    if let ProviderInput::Start { follows_on, .. } = &mut follows {
-        *follows_on = true;
-    }
-    engine.submit(follows);
+    engine
+        .shared
+        .said_until_us
+        .store(monotonic_us(), Ordering::Relaxed);
+    engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
     until_the_agent_asked(&mut engine, &script, 1).await;
@@ -19248,6 +19248,69 @@ async fn under_the_split_a_called_parakeet_line_is_reread_by_nova_and_a_conversa
         script.asked.lock().unwrap()[0],
         vec![Message::user("And tomorrow?".to_owned())]
     );
+}
+
+/// Under the split a spare socket never makes a room line a conversation's: with one asked for,
+/// room lines one after the other are each Parakeet's, and Nova is never opened.
+#[tokio::test]
+async fn under_the_split_a_spare_socket_never_makes_a_room_line_novas() {
+    use crate::second_config::SttModel;
+    let script = Arc::new(Script {
+        agent_route: true,
+        splits: true,
+        heard: Mutex::new(
+            ["one", "two", "three"]
+                .map(|words| Ok(words.to_owned()))
+                .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine
+        .heeding(Arc::new(|_, _, _, _, _| Some("no name")))
+        .keeping_a_listener_ready(true);
+    engine.listening(true, 0);
+    for request in [1, 2, 3] {
+        engine.submit(start(request));
+        engine.submit(audio(request, 1));
+        engine.submit(end(request));
+        turn(&mut engine).await;
+    }
+    assert_eq!(*script.models.lock().unwrap(), [SttModel::Parakeet; 3]);
+}
+
+/// Under the split a line begun in the reply window of the lamp's words is Nova's from its first
+/// sound, with no re-read; one begun after the window is Parakeet's.
+#[tokio::test]
+async fn under_the_split_a_line_in_the_reply_window_is_novas() {
+    use crate::second_config::SttModel;
+    let within = crate::follows_on::WITHIN_US;
+    for (ago_us, models) in [
+        (within / 2, vec![SttModel::Nova]),
+        (within + 1_000_000, vec![SttModel::Parakeet, SttModel::Nova]),
+    ] {
+        let script = Arc::new(Script {
+            agent_route: true,
+            splits: true,
+            heard: Mutex::new(
+                ["and now?", "And now?"]
+                    .map(|words| Ok(words.to_owned()))
+                    .into(),
+            ),
+            chats: Mutex::new([vec![text("Yes."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (mut engine, _, _) = scripted(script.clone());
+        engine
+            .shared
+            .said_until_us
+            .store(monotonic_us() - ago_us, Ordering::Relaxed);
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        until_the_agent_asked(&mut engine, &script, 1).await;
+        assert_eq!(*script.models.lock().unwrap(), models, "{ago_us} us after");
+    }
 }
 
 /// Under the split, one model down (rows 10 and 11 of the table): with Parakeet down, a line
@@ -19289,11 +19352,11 @@ async fn under_the_split_one_model_down_the_other_hears_the_line() {
         ..Script::default()
     });
     let (mut engine, _, _) = scripted(script.clone());
-    let mut follows = start(1);
-    if let ProviderInput::Start { follows_on, .. } = &mut follows {
-        *follows_on = true;
-    }
-    engine.submit(follows);
+    engine
+        .shared
+        .said_until_us
+        .store(monotonic_us(), Ordering::Relaxed);
+    engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
     until_the_agent_asked(&mut engine, &script, 1).await;
@@ -19505,8 +19568,8 @@ async fn a_kept_answer_cut_again_before_a_sound_is_said_by_the_next_wordless_lin
 /// was said. What counts as heard is what was played, not what was sent:
 /// the next line with no words says it from its start, whichever of that
 /// line's Start and the older turn's end comes first, and again when that
-/// saying is cut unheard too. Once a word of it was played it is let go, as
-/// before.
+/// saying is cut unheard too. Once some of it was played, only what comes
+/// after that is said.
 #[tokio::test]
 async fn an_agents_answer_sent_but_not_heard_is_said_by_the_next_wordless_line() {
     for (ended_first, played, again) in [
@@ -19567,11 +19630,98 @@ async fn an_agents_answer_sent_but_not_heard_is_said_by_the_next_wordless_line()
             played == 0,
             "{case}: {said:?}"
         );
+        assert!(said.ends_with("Then a ship came."), "{case}: {said:?}");
         assert_eq!(
             script.asked.lock().unwrap().len(),
             1,
             "{case}: never asked again"
         );
+    }
+}
+
+/// The main test lamp, 23 Dec 23:31 and 24 Dec 00:03: two stories from the
+/// agent, each cut in its middle by a line of no words, were never said on.
+/// The agent has written far more by then than was sent. Each line of no words
+/// that cuts it has it said on from the sentence it was cut in, as long as
+/// that saying got a sentence further; the agent is asked once, and is told
+/// how much of its own answer was heard. After a Stop none of it is said.
+#[tokio::test]
+async fn a_story_cut_in_its_middle_by_wordless_lines_is_said_on() {
+    for stopped in [false, true] {
+        let script = Arc::new(Script {
+            agent_route: true,
+            heard: Mutex::new(
+                ["Tell me a story.", "", "", ""]
+                    .map(|words| Ok(words.to_owned()))
+                    .into(),
+            ),
+            chats: Mutex::new(
+                [vec![
+                    text("One came. Two came. Three came. Four came. Five came."),
+                    Ok(ChatEvent::Done),
+                ]]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let (mut engine, _, _) = scripted(script.clone());
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        // Cut just into the second sentence of what `cut` said.
+        let cut_by = |engine: &mut Engine, line: u64, samples: u64| {
+            let mut start = start_cutting(line, line - 1, samples);
+            if let ProviderInput::Start { after_stop, .. } = &mut start {
+                *after_stop = stopped;
+            }
+            engine.submit(start);
+            engine.retire_through(line - 1);
+            engine.submit(audio(line, 1));
+            engine.submit(end(line));
+        };
+        let first = first_piece_sent(&mut engine, 1).await;
+        cut_by(&mut engine, 2, first + 1);
+        let said = said_by(&mut engine, 2).await.concat();
+        if stopped {
+            assert_eq!(said, "");
+            continue;
+        }
+        assert_eq!(said, "Two came. Three came. Four came. Five came.");
+        assert_eq!(*engine.shared.cut_heard.lock().unwrap(), None);
+        let first = first_piece_sent(&mut engine, 2).await;
+        cut_by(&mut engine, 3, first + 1);
+        let said = said_by(&mut engine, 3).await.concat();
+        assert_eq!(said, "Three came. Four came. Five came.");
+        // Cut again before that got a sentence further: it stays cut.
+        let first = first_piece_sent(&mut engine, 3).await;
+        cut_by(&mut engine, 4, first - 1);
+        assert_eq!(said_by(&mut engine, 4).await.concat(), "");
+        let heard = "Onecame.Twocame.".len() as u32;
+        assert_eq!(
+            *engine.shared.cut_heard.lock().unwrap(),
+            Some((1, heard)),
+            "told as the agent's own answer"
+        );
+        assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+    }
+}
+
+/// Reads the engine until a second piece of `request`'s answer has begun: the
+/// samples of its first.
+async fn first_piece_sent(engine: &mut Engine, request: u64) -> u64 {
+    let until = std::time::Instant::now() + Duration::from_secs(3);
+    loop {
+        {
+            let said = engine.shared.said.lock().unwrap();
+            if said.0 == request && said.1.len() > 1 {
+                return said.1[0].samples;
+            }
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "request {request} is said"
+        );
+        let _ = tokio::time::timeout(Duration::from_millis(10), engine.next()).await;
     }
 }
 
