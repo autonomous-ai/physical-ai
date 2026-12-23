@@ -311,6 +311,33 @@ fn every_named_move_plays_and_reports_once() {
     );
 }
 
+/// A curious move (piece Q) plays at the level its asker chose: the body
+/// takes that level's clip of it (`crate::curious`), and no level is level 1.
+#[test]
+fn a_curious_move_plays_at_the_level_asked() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    for (id, level) in [
+        ("perk-1", None),
+        ("perk-5", Some(5_u8)),
+        ("perk-2", Some(2)),
+    ] {
+        let mut body = serde_json::json!({"id":id,"cause":"step-1","move":"perk_up",
+        "claim":{"source":"mind","priority":"conversation","clock_id":boot,
+            "until_us":pai_bus::monotonic_us() + 10_000_000}});
+        if let Some(level) = level {
+            body["level"] = level.into();
+        }
+        let reply: BodyMoveReply =
+            serde_json::from_value(f.client.call(id, &body, Duration::from_secs(2)).unwrap())
+                .unwrap();
+        assert!(reply.accepted, "{id}: {reply:?}");
+        let (clip, ..) = f.door.borrow().take().unwrap();
+        let wanted = crate::curious::played("perk_up", level.unwrap_or(1)).unwrap();
+        assert!(std::ptr::eq(clip, wanted), "{id}");
+    }
+}
+
 /// The moves the shipped skills drew, by file name.
 fn shipped() -> Vec<(String, Value)> {
     let skills = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
