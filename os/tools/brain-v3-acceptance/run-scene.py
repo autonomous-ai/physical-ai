@@ -100,6 +100,10 @@ SCENES = {
     "first-unnamed": dict(file="first-unnamed.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
     "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
+    "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),
+    "sleep-night": dict(file="sleep-quiet.scene", at="23:00", speed=10, run=("--brain",)),
+    "sleep-wakes": dict(file="sleep-wakes.scene", at="14:00", speed=10, run=("--brain",)),
+    "sleep-muted": dict(file="sleep-muted.scene", at="14:00", speed=10, run=("--brain",)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
 STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-")))

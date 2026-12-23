@@ -28,7 +28,8 @@ import sys
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-summary", "thought-talk",
-          "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest")
+          "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1508,6 +1509,100 @@ def scene_first_rest(messages, report, args, requests):
         busy = [m for m in clock if m.payload.get("actions")]
         report.say("PASS" if len(busy) <= 2 else "WARN", "steps-rest",
                    f"{len(clock)} steps in the two minutes, {len(busy)} with actions")
+
+# Awake and asleep, one rule (PM 08:09, #12464): asleep 15 minutes after the last person goes, never by the clock.
+SLEEP_AFTER_US = 15 * 60_000_000
+SLEEP_EARLY_US = 30_000_000    # the scene's leave, and `world/events`' `left` after it, are a few seconds apart
+SLEEP_LATE_US = 120_000_000    # `pai-mood` says its state on a change and on its own beat
+WAKE_WITHIN_US = 3_000_000
+
+
+def moods(messages):
+    """(at_us, asleep) from each `mood/state` that says it."""
+    return [(m.at_us, m.payload["asleep"]) for m in on(messages, "mood/state") if isinstance(m.payload.get("asleep"), bool)]
+
+
+def awake_while_there(messages, report, came, went):
+    there = [(at, asleep) for at, asleep in moods(messages) if came.at_us + 2_000_000 <= at <= went.at_us]
+    slept = [at for at, asleep in there if asleep]
+    report.check(bool(there) and not slept, "awake-with-someone",
+                 f"{len(there)} `mood/state` while they were there, all awake" if there and not slept
+                 else "no `mood/state` while they were there" if not there
+                 else f"asleep with someone there at {[round((at - came.at_us) / 1e6, 1) for at in slept[:4]]} s after the arrival")
+
+
+def fell_asleep(messages, report, went, until_us=None):
+    """The first `mood/state` asleep after `went`, checked 15 minutes later, give or take; its time, or None."""
+    after = [at for at, asleep in moods(messages) if asleep and at > went.at_us and (until_us is None or at < until_us)]
+    if not after:
+        report.check(False, "asleep-after-15min", "never asleep after they left")
+        return None
+    gap = after[0] - went.at_us
+    report.check(SLEEP_AFTER_US - SLEEP_EARLY_US <= gap <= SLEEP_AFTER_US + SLEEP_LATE_US, "asleep-after-15min",
+                 f"asleep {gap / 60e6:.1f} min after the last person left (15 wanted)")
+    return after[0]
+
+
+def no_thought_asleep(messages, report, slept_us, until_us):
+    thought = [m for m in steps(messages) if slept_us < m.at_us < until_us]
+    report.check(not thought, "no-thought-asleep", "no `thought/step` while asleep" if not thought
+                 else f"{len(thought)} step(s) while asleep ({ns(thought[:3])})")
+
+
+def scene_sleep_quiet(messages, report, args, requests):
+    """Someone around: awake and the stream thinks. Nobody for 15 minutes: asleep, and no step after. Not by the clock."""
+    came, went = events(messages, "arrived", "face_came"), events(messages, "left")
+    if not (need(report, came, "arrived", "`world/events` arrival") and need(report, went, "left", "`world/events` leaving")):
+        return
+    awake_while_there(messages, report, came[0], went[-1])
+    thought = [m for m in steps(messages) if came[0].at_us <= m.at_us <= went[-1].at_us]
+    report.check(len(thought) >= 2, "thinks-with-someone", f"{len(thought)} step(s) while they were there")
+    slept = fell_asleep(messages, report, went[-1])
+    if slept is not None:
+        no_thought_asleep(messages, report, slept + 1_000_000, messages[-1].at_us + 1)
+
+
+scene_sleep_afternoon = scene_sleep_night = scene_sleep_quiet
+
+
+def scene_sleep_wakes(messages, report, args, requests):
+    """Asleep 15 minutes after they leave, and awake, with a step, within 3 s of their return."""
+    came, went = events(messages, "arrived", "face_came"), events(messages, "left")
+    if not (need(report, came, "arrived", "`world/events` arrival") and need(report, went, "left", "`world/events` leaving")):
+        return
+    back = [m for m in came if m.at_us > went[0].at_us]
+    if not report.check(bool(back), "came-back", "a second arrival, after the leaving" if back else "no arrival after the leaving"):
+        return
+    slept = fell_asleep(messages, report, went[0], back[0].at_us)
+    if slept is None:
+        return
+    no_thought_asleep(messages, report, slept + 1_000_000, back[0].at_us)
+    woke = [at for at, asleep in moods(messages) if not asleep and back[0].at_us <= at <= back[0].at_us + WAKE_WITHIN_US]
+    report.check(bool(woke), "wakes-within-3s", f"awake {(woke[0] - back[0].at_us) / 1e3:.0f} ms after the return" if woke
+                 else "no awake `mood/state` within 3 s of the return")
+    stepped = [m for m in steps(messages) if back[0].at_us <= m.at_us <= back[0].at_us + WAKE_WITHIN_US]
+    report.check(bool(stepped), "steps-on-wake", f"a step {(stepped[0].at_us - back[0].at_us) / 1e3:.0f} ms after the return"
+                 if stepped else "no `thought/step` within 3 s of the return")
+
+
+def scene_sleep_muted(messages, report, args, requests):
+    """Muted with someone in view: awake, and the stream steps on through the muted minutes."""
+    came = events(messages, "arrived", "face_came")
+    if not need(report, came, "arrived", "`world/events` arrival"):
+        return
+    muted = [m for m in on(messages, "world/state") if m.payload.get("muted") is True]
+    if not report.check(bool(muted), "muted", f"`world/state` muted from {ns(muted[:1])}" if muted
+                        else "`world/state` never says muted (the scene's `mute`)"):
+        return
+    start, end = muted[0].at_us, messages[-1].at_us
+    slept = [at for at, asleep in moods(messages) if asleep and start <= at <= end]
+    report.check(not slept, "awake-muted", "awake through the muted span" if not slept
+                 else f"asleep while muted, from {(slept[0] - start) / 1e6:.1f} s")
+    thought = [m for m in steps(messages) if start <= m.at_us <= end]
+    least = int((end - start) / RHYTHM_SLOWEST_US) - 1
+    report.check(len(thought) >= max(least, 1), "thinks-muted",
+                 f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at least {max(least, 1)})")
+
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

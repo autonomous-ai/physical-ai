@@ -745,6 +745,65 @@ def first_minute_test():
     expect("first-rest: a lean in the last 30 s fails", rest(act_s=120.0).run("first-rest"), 1, "FAIL rests")
     expect("first-rest: a line fails", rest(said_s=60.0).run("first-rest"), 1, "FAIL nothing-said")
 
+    def sleep(slept_min=15.5, night=False, asleep_with_someone=False, step_asleep=False, back_s=None, woke_ms=800,
+              step_back_ms=500):
+        """Someone from 5 s to 70 s; `mood/state` every 30 s, asleep from `slept_min` after they leave; back at `back_s`."""
+        r = Recording().world(4.0)
+        r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
+        for t in (6.0, 20.0, 35.0, 50.0):
+            step(r, t, f"t{int(t)}", cause="clock")
+        r.add(70.0, "world/events", {"kind": "left", "at_us": int(70 * S)})
+        slept_s = 70.0 + slept_min * 60
+        end_s = (back_s + 60) if back_s else slept_s + 60
+        t = 10.0
+        while t < end_s:
+            asleep = (slept_s <= t < (back_s or 1e9)) or (asleep_with_someone and t < 70)
+            r.add(t, "mood/state", {"asleep": asleep, "mood": "calm"})
+            t += 30.0
+        r.add(slept_s, "mood/state", {"asleep": True, "mood": "calm"})
+        if step_asleep:
+            step(r, slept_s + 120, "z1", cause="clock")
+        if back_s:
+            r.add(back_s, "world/events", {"kind": "arrived", "at_us": int(back_s * S)})
+            r.add(back_s + woke_ms / 1000, "mood/state", {"asleep": False, "mood": "calm"})
+            step(r, back_s + step_back_ms / 1000, "w1")
+        r.world(end_s)
+        return r
+    expect("sleep-afternoon: awake with him, asleep 15.5 min after he left, no step asleep, passes",
+           sleep().run("sleep-afternoon"), 0, "PASS asleep-after-15min")
+    expect("sleep-night: asleep with someone there (the old night clock) fails", sleep(asleep_with_someone=True).run("sleep-night"),
+           1, "FAIL awake-with-someone")
+    expect("sleep-afternoon: asleep 5 min after he left fails", sleep(slept_min=5).run("sleep-afternoon"), 1,
+           "FAIL asleep-after-15min")
+    expect("sleep-afternoon: still awake 20 min after fails", sleep(slept_min=25).run("sleep-afternoon"), 1,
+           "FAIL asleep-after-15min")
+    expect("sleep-afternoon: a step while asleep fails", sleep(step_asleep=True).run("sleep-afternoon"), 1,
+           "FAIL no-thought-asleep")
+    expect("sleep-wakes: awake and a step within 3 s of the return passes", sleep(back_s=1100.0).run("sleep-wakes"), 0,
+           "PASS steps-on-wake")
+    expect("sleep-wakes: awake 5 s after the return fails", sleep(back_s=1100.0, woke_ms=5000).run("sleep-wakes"), 1,
+           "FAIL wakes-within-3s")
+    expect("sleep-wakes: no step on the return fails", sleep(back_s=1100.0, step_back_ms=6000).run("sleep-wakes"), 1,
+           "FAIL steps-on-wake")
+
+    def muted(every_s=8.0, asleep=False, said=True):
+        r = Recording().world(4.0)
+        r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
+        if said:
+            r.add(20.0, "world/state", {"people": [{"track": 1}], "muted": True, **facts("settled"),
+                                        "self": {"posture": {"stand": "standing", "share": 100}}})
+        t = 21.0
+        while t < 140.0:
+            step(r, t, f"m{int(t)}", cause="clock")
+            t += every_s
+        r.add(60.0, "mood/state", {"asleep": asleep, "mood": "calm"})
+        r.world(140.0)
+        return r
+    expect("sleep-muted: muted, awake and stepping every 8 s passes", muted().run("sleep-muted"), 0, "PASS thinks-muted")
+    expect("sleep-muted: asleep while muted fails", muted(asleep=True).run("sleep-muted"), 1, "FAIL awake-muted")
+    expect("sleep-muted: no steps while muted fails", muted(every_s=200.0).run("sleep-muted"), 1, "FAIL thinks-muted")
+    expect("sleep-muted: never muted doesn't make the case", muted(said=False).run("sleep-muted"), 1, "FAIL muted")
+
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
     step(r, 5.4, "s2", actions=[("body", "look"), ("talk", "greet him, one word")])
