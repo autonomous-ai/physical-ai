@@ -162,13 +162,16 @@ pub fn stand_seconds(base: f32, level: u8) -> f32 {
 /// servo's speed (`Limits::clip_ceiling`), and checks it against V1's
 /// anti-tip rule as played. Level 1, and any other clip (a move from a
 /// file, a shift at rest, the call's glance), is the clip itself. Each is
-/// made once and kept: at most 24 clips for each of 4 levels.
+/// made once and kept: at most 26 clips (`clips::ALL`'s 24 and `V1_ONLY`'s 2) for each of 4 levels.
 pub fn livelier(clip: &'static Clip, level: u8) -> &'static Clip {
-    static MADE: [[OnceLock<Clip>; 4]; crate::clips::ALL.len()] =
-        [const { [const { OnceLock::new() }; 4] }; crate::clips::ALL.len()];
+    // ALL's clips, then v1's played only by name (`clips::V1_ONLY`, piece Q).
+    const MADE_LEN: usize = crate::clips::ALL.len() + crate::clips::V1_ONLY.len();
+    static MADE: [[OnceLock<Clip>; 4]; MADE_LEN] =
+        [const { [const { OnceLock::new() }; 4] }; MADE_LEN];
     let level = taken(level);
     let built_in = crate::clips::ALL
         .iter()
+        .chain(crate::clips::V1_ONLY.iter())
         .position(|own| own.name == clip.name && own.frames == clip.frames);
     let (Some(index), 2..=5) = (built_in, level) else {
         return clip;
@@ -526,10 +529,13 @@ fn step_at(clip: &Clip, frames: &[[i16; 5]], pace: f32) -> u16 {
 /// Found on the host over the first 21 clips at level 5 (the three added 15 Dec need none); the rest take x1.6
 /// (sleepy and excited, held at 1.44 and 1.27 before V1's swing held them,
 /// now pass at x1.6, #8153).
-pub const CLIP_SIZE_CAP: [(&str, f32); 3] = [
+pub const CLIP_SIZE_CAP: [(&str, f32); 4] = [
     ("greeting", 1.54),
     ("surprised", 1.27),
     ("dance_groove", 1.59),
+    // v1's `goodbye` (`clips::V1_ONLY`, piece Q): at x1.6 its frame 23 leaned the lamp back 16.17 mm
+    // on lamp-4ace and lamp-52e6 (Reviewer 1 on #12640).
+    ("goodbye", 1.58),
 ];
 
 /// Levels 2 to 4's own caps, as they were before #8201 (the lead's call,
@@ -645,7 +651,7 @@ mod tests {
     #[test]
     fn the_skill_timeout_covers_every_level() {
         let ceiling = f32::from(crate::body::Tuning::SERVO_SPEED_CAP);
-        for clip in crate::clips::ALL {
+        for clip in crate::clips::ALL.into_iter().chain(crate::clips::V1_ONLY) {
             let longest = longest_us(clip);
             for level in 1..=5 {
                 let played = livelier(clip, level);
@@ -852,7 +858,7 @@ mod tests {
         assert!((7_600.0..7_800.0).contains(&bar), "{bar}");
         assert!(bar <= BASE_BEND && BASE_BEND - bar < 1.0, "{bar}");
         for level in 2..=5 {
-            for clip in crate::clips::ALL {
+            for clip in crate::clips::ALL.into_iter().chain(crate::clips::V1_ONLY) {
                 // Played as it is played: each step stretched under the
                 // servo's 1,000, which makes some steps uneven (#8183).
                 let bend = base_bend(livelier(clip, level), Some(1_000.0));
@@ -940,7 +946,7 @@ mod tests {
     #[test]
     fn level_one_plays_every_clip_as_recorded() {
         for said in [0, 1, 6] {
-            for clip in crate::clips::ALL {
+            for clip in crate::clips::ALL.into_iter().chain(crate::clips::V1_ONLY) {
                 let played = livelier(clip, said);
                 assert!(std::ptr::eq(played, clip), "{}", clip.name);
                 assert_eq!(played.frames, clip.frames);
@@ -973,7 +979,7 @@ mod tests {
         let reach = crate::body::GESTURE_REACH;
         let ceiling = Some(1_000.0);
         let (mut grown, mut full_pace, mut slowed) = (0, 0, vec![]);
-        for clip in crate::clips::ALL {
+        for clip in crate::clips::ALL.into_iter().chain(crate::clips::V1_ONLY) {
             // Sized against the clip as long as level 5 plays it (#8153,
             // `longer`): the cut clip itself for one not cut.
             let long = longer(clip, 5);
@@ -1079,7 +1085,9 @@ mod tests {
                 "dance_chill",
                 "dance_hype",
                 "dance_waltz",
-                "listening"
+                "listening",
+                // v1's, by name only (`clips::V1_ONLY`): its base sweeps 75 counts each way.
+                "playful"
             ]
         );
         // The same clip at the same level is the same one, made once.
@@ -1091,7 +1099,7 @@ mod tests {
 
     /// Each built-in clip and its `crates/body/recordings/NAME.csv` (#8153), as the
     /// generator names them (`tools/generate_clips.py`).
-    const RECORDINGS: [(&str, &str); 23] = [
+    const RECORDINGS: [(&str, &str); 25] = [
         ("nod", "nod"),
         ("headshake", "headshake"),
         ("greeting", "greeting"),
@@ -1115,6 +1123,9 @@ mod tests {
         ("dance_jazz", "music_jazz"),
         ("listening", "listening"),
         ("scared", "fear"),
+        // v1's played only by name (`clips::V1_ONLY`, piece Q).
+        ("goodbye", "goodbye"),
+        ("playful", "playful"),
     ];
 
     /// Use the same recordings as the clip generator, including in a lampOS-only checkout.
@@ -1150,7 +1161,7 @@ mod tests {
         let ceiling = Some(1_000.0);
         let mut whole = 0;
         let recordings = recordings();
-        for clip in crate::clips::ALL {
+        for clip in crate::clips::ALL.into_iter().chain(crate::clips::V1_ONLY) {
             // A drawn clip has no recording to be held to.
             if crate::clips::DRAWN.contains(&clip.name) {
                 continue;
@@ -1267,7 +1278,7 @@ mod tests {
     #[test]
     fn level_five_swings_no_joint_past_v1() {
         let recordings = recordings();
-        for clip in crate::clips::ALL {
+        for clip in crate::clips::ALL.into_iter().chain(crate::clips::V1_ONLY) {
             // A drawn clip has no recording to be held to.
             if crate::clips::DRAWN.contains(&clip.name) {
                 continue;
@@ -1319,7 +1330,7 @@ mod tests {
             at.clone().max().unwrap() - at.min().unwrap()
         };
         let mut under_gain = Vec::new();
-        for clip in crate::clips::ALL {
+        for clip in crate::clips::ALL.into_iter().chain(crate::clips::V1_ONLY) {
             for level in 2..=5 {
                 let (here, there) = (cut_frames(clip, level), cut_frames(clip, level - 1));
                 let (now, under) = (livelier(clip, level), livelier(clip, level - 1));
@@ -1376,7 +1387,7 @@ mod tests {
     /// sits below level 1, under the floor's 10% (V2's (A) on #8307) or on
     /// the head roll the floor leaves out (`UNFLOORED_ROLL`; pinned, so a
     /// change is said).
-    const BELOW_ONE: [(&str, usize, i32, i32); 7] = [
+    const BELOW_ONE: [(&str, usize, i32, i32); 9] = [
         ("curious", 2, 142, 133),
         ("happy", 3, 171, 160),
         ("surprised", 0, 190, 186),
@@ -1384,6 +1395,9 @@ mod tests {
         ("confused", 2, 142, 129),
         ("scanning", 1, 309, 199),
         ("dance_hype", 3, 155, 143),
+        // v1's `playful` (`clips::V1_ONLY`, piece Q): its roll and its base.
+        ("playful", 1, 55, 43),
+        ("playful", 2, 139, 126),
     ];
 
     /// `clip` at `level` 2 to 4 capped as [`under_five`] caps it, but with
@@ -1503,7 +1517,7 @@ mod tests {
     fn levels_two_to_four_play_as_before_8201_never_more_than_the_level_above() {
         let mut held = Vec::new();
         let (mut floored, mut floored_at) = (Vec::new(), Vec::new());
-        for clip in crate::clips::ALL {
+        for clip in crate::clips::ALL.into_iter().chain(crate::clips::V1_ONLY) {
             for level in 2..=4u8 {
                 let (old, now) = (before_8201(clip, level), livelier(clip, level));
                 let above = livelier(clip, level + 1);
@@ -1566,7 +1580,7 @@ mod tests {
         // more than V1 does at level 5, the capped level 2 sits below level
         // 1 there; only a joint the cap holds at level 2 may (pinned).
         let mut below_one = Vec::new();
-        for clip in crate::clips::ALL {
+        for clip in crate::clips::ALL.into_iter().chain(crate::clips::V1_ONLY) {
             for level in 1..=4u8 {
                 let (here, above) = (livelier(clip, level), livelier(clip, level + 1));
                 let stretch = &above.frames[cut_frames(clip, level + 1)];
@@ -1599,7 +1613,7 @@ mod tests {
         // (clip level joint), where the cap holds (clip level joint), and
         // where level 2 sits below level 1 (clip joint), with their swings.
         eprintln!("pin below_one {below_one:?}");
-        let floored_at_one: [&str; 9] = [
+        let floored_at_one: [&str; 11] = [
             "caring 2 4: L1 338, cap 231",
             "caring 3 4: L1 338, cap 231",
             "caring 4 4: L1 338, cap 231",
@@ -1609,8 +1623,11 @@ mod tests {
             "dance_waltz 3 4: L1 307, cap 257",
             "dance_waltz 4 3: L1 48, cap 43",
             "dance_waltz 4 4: L1 307, cap 257",
+            // v1's `playful` (`clips::V1_ONLY`): its base's 3 counts at level 1.
+            "playful 2 3: L1 3, cap 0",
+            "playful 3 3: L1 3, cap 2",
         ];
-        let pinned: [&str; 59] = [
+        let pinned: [&str; 68] = [
             "curious 2 2: L1 142, now 133",
             "curious 3 2: L1 142, now 133",
             "curious 4 2: L1 142, now 137",
@@ -1670,6 +1687,16 @@ mod tests {
             "scared 2 2: L1 85, now 85",
             "scared 3 2: L1 85, now 85",
             "scared 4 2: L1 85, now 85",
+            // v1's `playful` (`clips::V1_ONLY`, piece Q), measured as the others.
+            "playful 2 0: L1 37, now 38",
+            "playful 2 1: L1 55, now 43",
+            "playful 2 2: L1 139, now 126",
+            "playful 3 1: L1 55, now 51",
+            "playful 3 2: L1 139, now 139",
+            "playful 4 0: L1 37, now 49",
+            "playful 4 1: L1 55, now 51",
+            "playful 4 3: L1 3, now 3",
+            "playful 4 4: L1 60, now 80",
         ];
         assert_eq!(floored, floored_at_one);
         assert_eq!(held, pinned);
