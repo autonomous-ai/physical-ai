@@ -30,7 +30,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 |---|---|---|---|
 | `body/move` | `pai-body` | a named move, any of the contract's `BodyMoveRequest::NAMED` (the names every body plays, v1's recorded moves among them): when someone asks for a move, the one they name or the nearest to it | `{id, cause, claim, move}` |
 | `actions/call` (private) | `pai-actions` | the lamp's own settings: its volume, its light, its timers and reminders | `{op: call, name, args, id, cause, claim}` |
-| `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only. A person's stand (`set_pose`: stand up tall, back to normal, lower, sit) is the Pose skill, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15). What a skill's function makes is made at once, never after a line: the mind's own words go beside it | `{id, cause, claim, skill, args}` |
+| `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only. The model is offered the installed skills' own functions, each with what it is for (at most 32, read for each line from `pai-skills`' `tools.json`, in its own folder, `/run/pai-skills` or `--skills-dir`, at most 64 KB), so a developer's skill is started by what it is for. Left out: the Move and Pose skills' (`move` and `set_pose` are offered already), any whose name is already a function here, and the functions that run no skill (`wellbeing_nudges`, `stay_plugged_in`). With no list to be read, `run_skill` with a name is offered instead. A person's stand (`set_pose`: stand up tall, back to normal, lower, sit) is the Pose skill, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15). What a skill's function makes is made at once, never after a line: the mind's own words go beside it | `{id, cause, claim, skill, args}` |
 | `memory/remember` (private) | `pai-memory` | something the person asked it to keep | `{op: remember, at_unix_ms, text}` |
 | `memory/recall` (private) | `pai-memory` | above | |
 | `search/ask` (private, `pai-search.service`'s replies only) | `pai-search` (voice-removals-b's, #11876 21 Dec 12:21) | `web_search`, which the model may call on a line for what it can't know itself (the weather, the news, a score): a read, not an act, so no act joins the decision and no outcome is waited for. At most 1.8 s; the model is told at most 3 results, each 500 characters, or a short code (`late`, `unavailable`, `failed`, `nothing_found`, `no_query`) and words that. Never an agent's task. The query is never logged | `{query}` (at most 256 characters); answered `{results: [{title, url, text}]}`. The mind's side of the rows until the contract's own land (`search.rs`) |
@@ -220,6 +220,7 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 | A claim | holds 10 s |
 | A moment's first words | ready inside `deadline_ms` less 150 ms and taken by the voice inside `deadline_ms`, both counted from the ask's stamp on the bus (the choice sends 2,000 ms, less any time the ask waited in its queue) |
 | A moment's words begin | within 3 s (`start_before_us`), kept by the voice at most 10 s |
+| The stream's answer to a person's line begins | within 8 s, in a pause of the room's talk ([speaking-first.md](speaking-first.md), "Asking on the bus") |
 | The model connection | read to its end after `[DONE]` (at most 2 s) so it is kept; opened again ahead of a line when the world view shows someone just come, a conversation open or a line being said (from its first word, as the voice does), after 20 s idle |
 | A request on the chat door | whole within 5 s, head at most 16 KiB, body at most 256 KiB |
 
@@ -245,7 +246,7 @@ small); a file that doesn't parse is named by line and column, never with its co
 
 ## Running it
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--skills-dir DIR]
 
 Its unit, `crates/mind/pai-mind.service`, runs it as root (it reads `/etc/pai/voice`, like the
 voice), and stays beside the crate until the mind joins the product build. `pai-sim run DIR --brain`
