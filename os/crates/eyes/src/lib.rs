@@ -77,6 +77,7 @@ pub mod read_rt;
 pub mod record;
 pub mod reopen;
 pub mod repair_writer;
+pub mod saw;
 pub mod required_face;
 pub mod seems;
 pub mod seems_log;

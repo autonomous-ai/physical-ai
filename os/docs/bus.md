@@ -646,6 +646,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `thought/step` | event | none | `pai-thought` alone (contract 0.33; checked by the kernel, `ThoughtStep::WRITERS`) | `pai-choice` (its actions), `pai-call` (its listening answer), `pai-mind` (its awareness), `pai-learn` (its learning), `pai-memory` (its note actions), `pai-mood` (the feeling its mood answer names). Carries words: it stays on the lamp and no skill reads it |
 | `thought/state` | latest | 1 s, and at each change; good for 2.5 s | `pai-thought` alone | `pai-expression` (the head sleeps and wakes by it), `pai-gate` (asleep holds the lamp's own acts). `asleep` and `since_us`, by the one sleep rule ([thought.md](thought.md#awake-asleep-and-the-feeling-held)) |
 | `thought/mood` | latest | only when it changes | `pai-thought` alone | `pai-expression` (the feeling the head shows). In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ` |
+| `eyes/saw` | event | after a look the body reports done, once its frame is described | `pai-eyes` alone | `pai-thought` (the moment's `What you saw when you last looked`). In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ` |
 | `world/state` (grown) | latest | as today | `pai-world` (merged on the branch) | every program |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-learn`, `pai-thought` |
 | `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |

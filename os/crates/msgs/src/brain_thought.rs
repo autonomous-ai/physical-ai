@@ -332,6 +332,54 @@ impl ThoughtMood {
     }
 }
 
+/// What the camera saw at one of the lamp's looks, in words (`eyes/saw`): `pai-eyes`, which reads
+/// the camera, takes the first frame after the head settles from a look the body reports done,
+/// asks the vision model for a few plain lines (what is there, and any words on a page) and says
+/// them here, for `pai-thought` to tell in its next moment (the PM's 13:07 on #12464). The
+/// stream never sees a frame: `pai-thought.service` keeps `camera/image`'s folder out of its
+/// reach. The words can be someone's writing, so the topic never leaves the lamp
+/// ([`crate::STAYS_ON_THE_LAMP`]), no skill reads it, and no journal holds them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EyesSaw {
+    /// The look's `robot/outcome` ask: which look it answers.
+    pub ask: String,
+    /// The look by name, as its outcome said it (`move.look_down`).
+    pub what: String,
+    /// When the frame was captured: milliseconds since 1970.
+    pub at_unix_ms: u64,
+    /// The words.
+    pub text: String,
+}
+
+impl EyesSaw {
+    pub const TYPE: &str = "pai_msgs/EyesSaw";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "eyes/saw";
+    /// The most bytes of `text`.
+    pub const TEXT_MOST: usize = 2_048;
+    /// The one unit a reader takes it from: `pai-eyes.service`, as `pai`
+    /// (`pai_bus::Bus::subscribe_from`; bus.md, "Writers checked").
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-eyes.service", "pai")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("ask", &self.ask)?;
+        if self.what.is_empty() || self.what.len() > 64 {
+            return invalid(format!("what is {} bytes", self.what.len()));
+        }
+        if self.at_unix_ms == 0 {
+            return invalid("at_unix_ms is 0".into());
+        }
+        if self.text.trim().is_empty() || self.text.len() > Self::TEXT_MOST {
+            return invalid(format!("text is {} bytes", self.text.len()));
+        }
+        Ok(())
+    }
+}
+
 fn check_since(at_us: u64, since_us: u64) -> Result<(), Invalid> {
     if at_us == 0 || since_us > at_us {
         return invalid(format!(
@@ -347,5 +395,6 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
         (ThoughtStep::TOPIC, ThoughtStep::declaration()),
         (ThoughtState::TOPIC, ThoughtState::declaration()),
         (ThoughtMood::TOPIC, ThoughtMood::declaration()),
+        (EyesSaw::TOPIC, EyesSaw::declaration()),
     ]
 }

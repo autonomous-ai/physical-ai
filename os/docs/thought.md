@@ -118,6 +118,16 @@ steps, `NOTES_KEEPS`, at most `NOTES_MOST` = 12), so it doesn't write the same n
 PM's 13:46 on #12464: 98% of steps acted and 97 notes were written in 10 minutes in an empty
 room). A forget lets the notes go with its own lines; a wake keeps them.
 
+**What the camera saw at the newest look** is told too, in words, until a newer look replaces it
+or 10 minutes pass: `What you saw when you last looked (30 s ago):`, then the words on one line
+(`stream::Saw`, `SAW_KEEPS`, at most `SAW_CHARS` = 600 characters). It's what is there and any
+words on a page, so the lamp can look down and read what someone is writing (the PM's 12:49 on
+#12464). The stream never sees a frame: `pai-thought.service` keeps `camera/image`'s folder out
+of its reach (`InaccessiblePaths`, #10152), so the words come from the part that reads the camera.
+They come from `pai-eyes` on `eyes/saw` (contract 0.66; eyes.md, "What a look saw, in words"),
+read from `pai-eyes.service` alone, and are never journaled. A forget lets them go. They start no
+step.
+
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
 

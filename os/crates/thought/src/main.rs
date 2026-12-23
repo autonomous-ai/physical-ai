@@ -5,8 +5,8 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::{
-    Actor, HearingLine, LearnNote, Online, RobotOutcome, SaidLine, ThoughtStep, WorldEvent,
-    WorldState,
+    Actor, EyesSaw, HearingLine, LearnNote, Online, RobotOutcome, SaidLine, ThoughtStep,
+    WorldEvent, WorldState,
 };
 use pai_thought::rest::Keeper;
 use pai_thought::route::{self, DEFAULT_MODEL};
@@ -214,6 +214,19 @@ fn skills_told(reply: &Value) -> Option<String> {
          skill names it in `what`, and for one with steps, `args.on` names the step.\n{}",
         lines.join("\n")
     ))
+}
+
+/// `eyes/saw` from `pai-eyes` alone, as the kernel names the sender (Linux, every lamp). Off
+/// Linux no kernel names a sender, so it is read by its type alone, as every one-writer reader
+/// reads it on a Mac.
+#[cfg(target_os = "linux")]
+fn saw_reader(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_from(EyesSaw::TOPIC, SOURCE, EyesSaw::TYPE, EyesSaw::WRITERS)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn saw_reader(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(EyesSaw::TOPIC, SOURCE, EyesSaw::TYPE)
 }
 
 /// What is waiting on `subscriber`, without waiting.
@@ -425,6 +438,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
     // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
     let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
+    // What a look saw, in words, from the eyes alone: the stream never sees a frame (the PM's
+    // 13:07 on #12464).
+    let mut saw = saw_reader(&bus).map_err(|error| format!("{}: {error}", EyesSaw::TOPIC))?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -515,6 +531,17 @@ fn run(args: Args) -> Result<(), String> {
                             .and_then(|what| what.as_str().map(str::to_owned))
                             .unwrap_or_default(),
                         within_ms: note.within_ms,
+                    });
+                }
+            }
+            // The newest look's words; never journaled.
+            for message in take(&mut saw) {
+                if let Ok(seen) = message.parse::<EyesSaw>()
+                    && seen.check().is_ok()
+                {
+                    fresh.saw = Some(stream::Saw {
+                        at_us: now,
+                        text: seen.text,
                     });
                 }
             }

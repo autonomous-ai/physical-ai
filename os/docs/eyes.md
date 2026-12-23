@@ -6691,6 +6691,35 @@ an answer. Without these inputs the body gets the usual largest near face.
 `speaking` it rests on holds only for a near face (above), so the asker sits
 within about half a metre. Tested on the host only.
 
+## What a look saw, in words (`eyes/saw`, `saw.rs`)
+
+The stream (`pai-thought`) asks the body to look: down at a page, up at the ceiling, around the
+room. It never sees a frame (`pai-thought.service` keeps `camera/image`'s folder out of its
+reach, #10152), and the eyes' own reads give it face boxes alone. So the eyes, which read the
+camera, say what a look saw in words (the PM's 13:07 on #12464, contract 0.66):
+
+1. A look the body reports done is waited on: a body `robot/outcome` that went `did` for
+   `move.look*`, `move.glance*`, `move.peek` or `move.scanning` (`saw::is_look`).
+2. The head is waited for as a full look waits for it (`pai_msgs::head_settle::Wanted`, from
+   `body/joint_states`), and the first `camera/image` frame after it settled is the look's: the
+   eyes' own frame from their own file, captured within a second, whole, at most 1 MiB.
+3. The vision model the voice's look uses is asked for two or three plain sentences: what is
+   there, and any words on a page, a screen or a sign, copied out (`saw::ASKED`). Its route is
+   the second route's settings as `pai_mind::model::Settings::route` reaches it (DeepSeek
+   through the relay on a lamp), with the settings and the relay's key handed in as the unit's
+   credentials `second` and `credential` (the eyes run as `pai`; `/etc/pai/voice` is root's).
+4. The words go on `eyes/saw` (`pai_msgs::EyesSaw`: `ask`, `what`, `at_unix_ms`, `text` of at
+   most 2,048 bytes), which `pai-thought` reads from `pai-eyes.service` alone and tells in its
+   next moment as `What you saw when you last looked`.
+
+The camera's own permission is the only consent: the eyes have a frame only while the slide is
+open and the lamp isn't muted, and a frame from before the look is never taken. The words can be
+someone's writing, so `eyes/saw` is in `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`, and the
+journal says only `a look described: N bytes in M ms` or why it wasn't (a code, never the
+model's words). One look is described at a time: a look whose frame comes while another is being described is
+let go. With blank
+credentials (a lamp with no account) it says so once at start and describes nothing.
+
 ## The camera's frame link for pai-seen (removed)
 
 `pai-seen` reads the camera from `camera/image` since #10393

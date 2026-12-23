@@ -580,6 +580,9 @@ fn main() -> std::process::ExitCode {
         eprintln!("{error}");
         return std::process::ExitCode::from(2);
     }
+    // What a look saw, in words, on `eyes/saw` (`saw`): on a thread of its own, when the unit
+    // gives it the second route's settings and key.
+    pai_eyes::saw::start();
     match run(arguments) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {

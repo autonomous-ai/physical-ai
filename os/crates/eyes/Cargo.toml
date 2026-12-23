@@ -70,6 +70,10 @@ rustix = { version = "=1.1.5", features = ["process"] }
 # A photo's parts on the bus's eyes/photo (`photo_parts`), and the
 # recorded bus messages a replay test reads.
 base64 = "0.22"
+# What a look saw, in words (`saw`): the second route's settings and chat, as the voice's look
+# reaches its model, on a runtime of its own.
+pai-mind = { path = "../mind" }
+tokio = { version = "=1.53.1", features = ["rt", "time"] }
 
 [dev-dependencies]
 # The permit's tests name the voice's service as the sender in the kernel's
