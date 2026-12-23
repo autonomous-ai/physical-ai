@@ -89,7 +89,7 @@ refused (unknown fields are refused).
 | `tts_base_url` | no | empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_SPEECH_BASE_URL` goes over it (#2882) |
 | `tts_credential_file` | no | empty or absent: `llm_credential_file` |
 | `tts_provider` | no | `openai` (the default) or `elevenlabs`; anything else is refused |
-| `tts_voice` | no | the voice; absent: OpenAI `nova`, ElevenLabs `Rachel` |
+| `tts_voice` | no | the voice; absent: OpenAI `nova`, ElevenLabs `Piper` (the product owner's pick, 23 Dec 2026; `Rachel` before) |
 | `tts_model` | no | the voice's model (letters, digits, `-` `.` `_`); absent: OpenAI `tts-1`, ElevenLabs `eleven_flash_v2_5`. `PAI_SECOND_SPEECH_MODEL` goes over it (the owner on 19 Oct: "use v4 turbo", `eleven_v4_turbo`) |
 | `llm_extra` | no | fields the chat request also carries, for an OpenAI-compatible endpoint that needs its own (DeepSeek's `{"thinking":{"type":"disabled"}}`, a model's `reasoning_effort`); at most 16, never `model`, `messages`, `stream`, `tools` or `tool_choice` |
 | `gemini_base_url` | no | Google's Gemini API for `PAI_SECOND_CHAT=gemini` and `PAI_SECOND_SPEECH=gemini`; absent: `https://generativelanguage.googleapis.com/v1beta` |
@@ -240,7 +240,7 @@ For `vi`, `ja`, `zh`, `ko`, `fr`, `da` or `es`:
 | Speech to text | Nova-3 uses the language code over `stt_language` | `SecondConfig::with_environment` |
 | The character | "Always speak English" becomes "Always speak Vietnamese", "Japanese", "Mandarin Chinese, in simplified characters" or "Korean"; a character without the rule gets it at its end. The call name stays "Lamp" | `ProviderConfig::instruction` |
 | The voice (ElevenLabs only) | vi, ja, zh: `eleven_flash_v2_5`, over `PAI_SECOND_SPEECH_MODEL` (`eleven_v4_turbo`), with V1's first voice for the language (`system/domain/device.go`): Ngan (vi), Shizuka (ja), Amy (zh). Speech tags are then off, as for any model that does not read them. ko: English's model, `PAI_SECOND_SPEECH_MODEL` (`eleven_v4_turbo`), kept (only where the unit names it: without the variable Korean keeps the configured `tts_model`, and with neither falls to `eleven_flash_v2_5`; every unit in `deploy/` that runs the second route names v4), so the speech tags stay on as in English, in Kanna's voice (`5I7B1di44aCL15NkP0jn`). V1 had no Korean voice; Kanna and v4 are a Korean native speaker's picks from a listening test ([#4473](https://github.com/autonomous-ai/physical-ai/issues/4473#issuecomment-6535649111)): `eleven_flash_v2_5` drops the pitch at the end of a Korean sentence | `SecondConfig::with_environment`, `Language::voice`, `Language::speech_model` |
-| French (#8381) | `fr`: Nova-3 hears it; the character says "Always speak French"; ElevenLabs speaks `eleven_flash_v2_5` in English's default voice, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no French voice, and none is picked until a French speaker's listening test, as Kanna was for Korean. Latin script, as Vietnamese: a turn heard in another script is asked again; no stop words. The name: the French call is "Hey Lamp", as in English (the owner, 23 Nov), read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hé lampe, …", "Lampe, allume la lumière.", "La lampe est cassée." and a bare "Lampe." are none). Heard on lamp-e82d on 23 Nov (#8387's check): with `language=fr` Deepgram wrote "Hey Lamp, …" as "Et non, …", though the query still asks `keyterm=Lamp`, so no call sign was written. The same check heard the model say 15:40 as "vingt heures moins vingt", the English "twenty to four" turned word by word: French is told after the character to say a time on the 24-hour clock (`FRENCH_TIME`) | `Language::voice`, `Language::speech_model`, `attention::written`, `language::FRENCH_TIME` |
+| French (#8381) | `fr`: Nova-3 hears it; the character says "Always speak French"; ElevenLabs speaks `eleven_flash_v2_5` in Rachel, English's default until 23 Dec 2026 (`21m00Tcm4TlvDq8ikWAM`): V1 has no French voice, and none is picked until a French speaker's listening test, as Kanna was for Korean. Latin script, as Vietnamese: a turn heard in another script is asked again; no stop words. The name: the French call is "Hey Lamp", as in English (the owner, 23 Nov), read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hé lampe, …", "Lampe, allume la lumière.", "La lampe est cassée." and a bare "Lampe." are none). Heard on lamp-e82d on 23 Nov (#8387's check): with `language=fr` Deepgram wrote "Hey Lamp, …" as "Et non, …", though the query still asks `keyterm=Lamp`, so no call sign was written. The same check heard the model say 15:40 as "vingt heures moins vingt", the English "twenty to four" turned word by word: French is told after the character to say a time on the 24-hour clock (`FRENCH_TIME`) | `Language::voice`, `Language::speech_model`, `attention::written`, `language::FRENCH_TIME` |
 | Danish (#9703) | `da`: Nova-3 hears it; the character says "Always speak Danish"; ElevenLabs speaks `eleven_flash_v2_5`, which speaks Danish, in the voice French has, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no Danish voice, and none is the default until a Danish speaker's listening test. The owner can choose one of 40 Danish voices from ElevenLabs' Voice Library in the app (`pai_msgs::chosen_voice::ELEVENLABS_VOICES`, #9703). Latin script, as Vietnamese and French: a turn heard in another script is asked again; no stop words. The name: the Danish call is "Hey Lamp", as in English and French, read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hej lampe, …", "Lampen er i stykker." and a bare "Lampe." are none). Deepgram `da` may write the English "Hey" as "Hej": "Hej Lamp, …" opens a line as "Hey Lamp, …" does, "Lamp" a whole word. What else `da` writes for the call is not seen on a lamp yet, so there are no stand-ins and no near-hearing reading as French's "Et non,". Danish is told after the character how to say a time (`DANISH_TIME`): the English "half past three" turned word by word is « halv tre », which is 2:30 in Danish; 3:30 is « halv fire » | `Language::voice`, `Language::speech_model`, `attention::written`, `language::DANISH_TIME` |
 | Spanish (#10520) | `es`: Nova-3 hears it (Latin American Spanish, the first owner in Argentina); the character says "Always speak Spanish"; ElevenLabs speaks `eleven_flash_v2_5`, which speaks Spanish, in the voice French and Danish have, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no Spanish voice, and none is the default until a Spanish speaker's listening test. Spanish voices from ElevenLabs' Voice Library for the app's chooser are #10549's (Mobile and the backend, as Danish's were #9789's). Latin script, as Vietnamese, French and Danish: a turn heard in another script is asked again; no stop words. The name: the Spanish call is "Hey Lamp", as in English, French and Danish, read as English reads it; "lámpara", the everyday word for a lamp, is never the name, nor "lampara" written without its accent ("Ey lámpara, …", "La lámpara está rota." and a bare "Lámpara." are none). Deepgram `es` may write the English "Hey" as "Ey", "Hei" or "Hay": each opens a line as "Hey Lamp, …" does, "Lamp" a whole word; a bare "Hay" ("there is") is never a call. What else `es` writes for the call is not seen on a lamp yet, so there are no stand-ins. No time rule as French's and Danish's: the English clock's words turned word by word come out right in Spanish ("half past three" is « las tres y media ») | `Language::voice`, `Language::speech_model`, `attention::written` |
 | English-only gates | #926 (removed in Brain v3 with asking again): a cut-in with no English word was no fragment in any of them; Vietnamese, written in the Latin script, still asked again for a turn heard in another script, while Japanese, Chinese and Korean had no `--ask-unclear` (their script is the conversation's own). The stop-word stream: Vietnamese keeps it, hearing in Vietnamese with #2939's Vietnamese backchannels; Japanese, Chinese and Korean, which it has no words for, have none | `not_speech::unclear_arguments_from_environment`, `not_speech::unclear_in_conversation`, `stop_words::listen`, the coordinator's stop stream |
@@ -3487,6 +3487,12 @@ it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_CHAT=deepseek`, `PAI_SECOND_SEARCH=deepseek`,
 `PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo`, the down-line and the wait cue.
 Live stays a per-lamp setting: a drop-in with `PAI_VOICE_ROUTE=gemini`.
+**Since ruling 1 of 23 Dec 2026 the product unit's lines are answered by the mind:**
+`PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=bus:mind/hear`, as the B arm's
+drop-in set them before. The voice hands every line it would answer to `pai-mind`
+over the bus's private ask and speaks the mind's words; `pai-mind`, `pai-thought`
+and `pai-call` are product units beside it ([mind.md](mind.md)). The per-lamp units
+above keep `deepseek` until the voice's own chat is removed.
 
 **A product lamp needs nothing a person adds** (the first builder at 21:08
 and 21:14). Every service goes through the Autonomous relay with the one key
@@ -9464,10 +9470,14 @@ running, nothing changes; pai-control's side is always on too.
 
 ## An installed app's spoken trigger (#7415 pieces 6 and 3b-2b, always on)
 
-Even a line that exactly matches a manifest trigger goes to chat. A phrase
-match alone cannot send a request or hold the line while the app responds.
-Only the model can request an app start. Triggers made solely from the lamp's
-own command words are excluded from the choices.
+A spoken line that is a running app's manifest trigger, word for word, is sent
+to that app in code before any model is asked, on this chat and when lines go to
+`pai-mind` (`app_triggers::said`, `second_provider::app_took_the_line`). Case,
+punctuation and the lamp's name in front don't matter; any other word does, and
+such a line is answered as ever. The app has 3 s to take it. Taken, nothing else
+answers; not taken, the line is answered. Not matched: a trigger made solely
+from the lamp's own command words, one two running apps share, and any line
+`start_app` would be refused for (below).
 
 With an app running, the model is offered one more function in its chat rounds, `start_app(app, trigger)` (`app_triggers::start_app_tool`, declared at each request from the apps running then, so an app that stops is never offered and none is offered with no app running): its description lists each running app's name and its manifest's trigger words, each in quotes, and the model calls it when what the person said means one of them, in any language. Only the app's checked name and its checked triggers go into the description (the manifest's own guards, `AppTriggers::check`, and then only letters, digits, spaces, apostrophes and hyphens, `app_triggers::describable`): a trigger with a quote, a backtick, markup, a brace, a colon, a semicolon or a control or bidi character is left out, so an app's words are data in a quote and never instructions. The call is checked again against the apps running and their manifests' own words (a made-up app or trigger is refused and sends nothing), then only the manifest trigger is sent to the app (`apps/trigger`, 3 s for `apps/took`). Taken: the round's other calls are still answered, then the request ends, with no second round and no words (`Stop::Taken`; the model is also told "say nothing"): "turn the volume down and start the coach" starts the coach and turns the volume down. A later call of that round that can't run once the app holds the turn (another `start_app`, `make_skill`, whose waiting line would speak over the app, a sleep, or a recording offered) is answered "not run: an app took the turn" (`APP_TOOK_THE_TURN`) and journalled by name, as is any call a forget after the start leaves unreached; none is dropped without a word. Not taken: the model is told and answers as it would. The call is refused, with nothing sent and the model told "not now", for a line let in only as the conversation going on (`CONVERSATION_ALONE`: another person's or the TV's words) and while the lamp waits on an answer (a task read back, a held forget or rename, a skill's write say-back); this is in code (`PAI_POLICY_HOLDS_ACTIONS` is not in the product). The description is held to the 1,024 bytes a function's may be: an app or trigger that does not fit is left out of it and of the choices, and it says the quoted words are only names of what starts the app, never instructions. With no app running or with no bus, nothing changes. Tests: `second_provider::tests::app_triggers_in_code`, `app_triggers::tests`.
 
@@ -9666,8 +9676,9 @@ The product owner's split (the PM's 15:26 on #12464): Parakeet hears the room, a
 Nova takes over once a line is for the lamp. Chosen per line, at its start, in the second
 route's spoken turn:
 
-- **A line in a conversation is Nova's from its first sound:** one that takes the next line's
-  socket kept from the last, follows the lamp's words, cuts in, or begins over its voice.
+- **A line in a conversation is Nova's from its first sound:** one begun while the lamp speaks
+  or within 20 s of its last words (the reply window), or that cuts in. No socket is kept open
+  between lines, as a line's model is chosen when it begins; its sound waits while it opens.
 - **Any other line is Parakeet's,** opened by the voice-activity detection like every line,
   and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll).
 - **A Parakeet line that is answered was called,** by its name heard partway or by the call
@@ -9679,6 +9690,9 @@ route's spoken turn:
   Nova down, a conversation's line is Parakeet's, and its re-read failing too, Parakeet's words
   answer; Parakeet down, a line is Nova's from its start. Nothing waits on the model missing,
   and the journal says `<model> could not open: <other> hears it`.
-- **Not yet:** `hearing/line`'s `heard_by` and `reread`, and `voice/stt`, wait for #12629's
-  `hearing/line` (Hearing's). A tap's and a typed line's conversation don't yet open Nova on
-  their next line.
+- **What it says:** each final `hearing/line` names the model that heard it from its start,
+  `sound.heard_by`, `nova` or `parakeet` (after a fallback, the one that did). A `parakeet` line
+  that is called is the one Nova re-reads, so the re-read needs no mark of its own.
+- **A tap and a typed line:** a line a tap calls began as Parakeet's, so it is re-read by Nova
+  before it is answered; the line after a typed one's answer is in the reply window, so it is Nova's.
+- **Not yet:** `voice/stt`, when each model opens.

@@ -2182,6 +2182,9 @@ struct Shared {
     /// The skill a heard line plainly asks for by its name: called in code
     /// as round 1 ([`Engine::calling_skills_named`]).
     skill_named: Option<SkillNamed>,
+    /// The running apps, for a spoken line that says one's trigger: started
+    /// in code, before any model ([`Engine::starting_apps_by_words`]).
+    apps_by_words: Option<crate::app_triggers::AppStart>,
     /// Whether words name one of the skills made on the lamp, by its name
     /// ([`Engine::knowing_made_names`]).
     made_named: Option<MadeNamed>,
@@ -2486,6 +2489,9 @@ struct Shared {
     /// The request whose answer was cut last, and how many characters of it,
     /// spaces left out, were played: told to the mind with the next line.
     cut_heard: Mutex<Option<(u64, u32)>>,
+    /// When each marked phrase plays (`voice/phrase`), told by the
+    /// coordinator.
+    phrases: Arc<crate::phrases::Phrases>,
     /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
     send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
@@ -4447,6 +4453,7 @@ async fn play_words(
             }
         }
     }
+    shared.phrases.piece_over(request);
     if played == 0 {
         eprintln!(
             "pai-voice second: request {request}: its fixed line could not be said: the voice gave no sound for it twice ({why})"
@@ -5434,6 +5441,7 @@ impl Engine {
                 unasked_follow_up: None,
                 read_back_asked: None,
                 skill_named: None,
+                apps_by_words: None,
                 made_named: None,
                 made_read: None,
                 skill_asks: None,
@@ -5527,6 +5535,7 @@ impl Engine {
                 kept_answer: Mutex::new(None),
                 kept_said: Mutex::new(None),
                 cut_heard: Mutex::new(None),
+                phrases: crate::phrases::shared(),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),
@@ -8082,6 +8091,16 @@ impl Engine {
         self
     }
 
+    /// A spoken line that is a running app's trigger, word for word, also
+    /// after the lamp's name, is told to that app in code and asked of no
+    /// model, on either route ([`app_took_the_line`]). Before any turn only.
+    pub fn starting_apps_by_words(mut self, apps: crate::app_triggers::AppStart) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.apps_by_words = Some(apps);
+        }
+        self
+    }
+
     /// With [`Self::calling_skills_named`]: whether the lamp's last words
     /// name a skill made on the lamp (`named`), so the lamp was talking of
     /// its made skills and a made skill's name said next answers it
@@ -8562,6 +8581,13 @@ impl Engine {
         self
     }
 
+    /// A loop test's own phrases, in place of the process's.
+    #[cfg(test)]
+    pub(crate) fn phrasing(mut self, phrases: Arc<crate::phrases::Phrases>) -> Self {
+        Arc::get_mut(&mut self.shared).unwrap().phrases = phrases;
+        self
+    }
+
     /// Whether a turn after a quiet spell opens with [`ANNOUNCEMENT`], said
     /// because this voice cannot be Gemini's: off when it is the lamp's only
     /// voice (`PAI_VOICE_ROUTE=second`, `--only-voice`), with no other voice
@@ -8759,7 +8785,12 @@ impl Engine {
                 if !self.begin(request, session) {
                     return;
                 }
-                kept_round::answer_counted(&self.shared, request, heard_of_cut);
+                kept_round::answer_counted(
+                    &self.shared,
+                    request,
+                    heard_of_cut,
+                    over_the_lamps_voice && !after_stop,
+                );
                 // The lines a make whose turn was cut reads, by their heard
                 // words (`make_skill_local::LinesSince`, 23 Dec, #10680,
                 // Lead): this one begun, its words not known yet; the first
@@ -9068,9 +9099,13 @@ impl Engine {
                         (said.0 == cut.request)
                             .then(|| crate::said_as_heard::heard_whole(&said.1, cut.samples))
                     })
+                    // The rest of an answer, said in another line's place, is
+                    // told as that answer's.
+                    && let (of, heard) = kept_round::heard_of(&self.shared, cut.request)
+                        .unwrap_or((cut.request, heard))
                     && let Ok(mut told) = self.shared.cut_heard.lock()
                 {
-                    *told = Some((cut.request, u32::try_from(heard).unwrap_or(u32::MAX)));
+                    *told = Some((of, u32::try_from(heard).unwrap_or(u32::MAX)));
                 }
                 let (audio, heard) = mpsc::channel(AUDIO_QUEUE);
                 let sound = Arc::new(AtomicBool::new(false));
@@ -11146,6 +11181,14 @@ impl Shared {
         .await;
     }
 
+    /// Whether a line begun at `began_us` is in the reply window: the lamp's
+    /// words are still playing, or finished at most
+    /// [`crate::follows_on::WITHIN_US`] before.
+    fn in_the_reply_window(&self, began_us: u64) -> bool {
+        let until_us = self.said_until_us.load(Ordering::Relaxed);
+        until_us > 0 && began_us.saturating_sub(until_us) <= crate::follows_on::WITHIN_US
+    }
+
     /// When `samples` more of the lamp's words sent at `now_us` will have
     /// been played, after those sent before them ([`Did::Said`]).
     fn said_through(&self, samples: usize, now_us: u64) -> u64 {
@@ -11163,6 +11206,7 @@ impl Shared {
     /// A piece of `request`'s answer begins: its words, none for a wait
     /// sound. The first of a newer request's starts its record afresh.
     fn said_piece(&self, request: u64, words: Option<&str>) {
+        self.phrases.piece(request, words);
         // Any piece but the wait sound, which marks itself after this.
         if let Ok(mut only) = self.wait_sound_only.lock() {
             *only = None;
@@ -11194,6 +11238,7 @@ impl Shared {
 
     /// `samples` more of `request`'s newest piece sent.
     fn said_samples(&self, request: u64, samples: usize) {
+        self.phrases.samples(request, samples);
         if let Ok(mut said) = self.said.lock()
             && said.0 == request
             && let Some(piece) = said.1.last_mut()
@@ -11391,6 +11436,16 @@ fn split_other(model: crate::second_config::SttModel) -> crate::second_config::S
     }
 }
 
+/// The model `model` as `hearing/line` names it: the split hears by these two alone.
+fn heard_by_of(model: crate::second_config::SttModel) -> pai_msgs::HeardBy {
+    match model {
+        crate::second_config::SttModel::Parakeet => pai_msgs::HeardBy::Parakeet,
+        crate::second_config::SttModel::Nova | crate::second_config::SttModel::Split => {
+            pai_msgs::HeardBy::Nova
+        }
+    }
+}
+
 /// The longest a re-read is waited for; past it, the line's own words answer.
 pub const REREAD_WITHIN: Duration = Duration::from_millis(2_500);
 
@@ -11482,12 +11537,13 @@ async fn spoken(
         "opened"
     };
     // The speech split (`SttModel::Split`, the PM's 15:26 on #12464): a line in a conversation
-    // (the next line's socket kept from the last, after the lamp's words, cutting in or over
-    // its voice) is Nova's from its first sound; any other line is Parakeet's, re-read by Nova
-    // from its kept sound if it is answered ([`reread`]).
+    // (begun within the reply window of the lamp's words, cutting in or over its voice) is
+    // Nova's from its first sound; any other line is Parakeet's, re-read by Nova from its kept
+    // sound if it is answered ([`reread`]).
     let heard_by = shared.services.splits().then(|| {
-        let conversation =
-            kept.is_some() || marks.follows_on || marks.cut_in || marks.over_the_lamps_voice;
+        let conversation = shared.in_the_reply_window(monotonic_us())
+            || marks.cut_in
+            || marks.over_the_lamps_voice;
         if conversation {
             crate::second_config::SttModel::Nova
         } else {
@@ -11533,6 +11589,10 @@ async fn spoken(
             return shared.fail(request, FailedStage::InputOpen, &error).await;
         }
     };
+    // Which model hears it, on its final `hearing/line` (`sound.heard_by`).
+    if let Some(model) = heard_by {
+        crate::hearing::heard_by(request, heard_by_of(model));
+    }
     // How long the line's sound waited for it, in its 10 ms blocks.
     eprintln!(
         "pai-voice second: request {request}: speech to text {from} in {} ms, {} ms of the line's sound waiting",
@@ -13795,9 +13855,11 @@ async fn spoken(
             !says_stop(&text)
         };
         if says_kept {
-            match kept_round::take_answer(&shared, request) {
-                Ok((of, answer)) => {
-                    if agent_reply::say_kept(&shared, (request, of), answer).await {
+            // Heard in part, it is said on for a line of no words alone.
+            let wordless = empty && line_words.is_none();
+            match kept_round::take_answer(&shared, request, wordless) {
+                Ok(kept) => {
+                    if agent_reply::say_kept(&shared, request, kept).await {
                         return;
                     }
                 }
@@ -15626,6 +15688,58 @@ fn lamp_awaits_an_answer(shared: &Shared, request: u64) -> bool {
             .is_some_and(|held| held.is_held())
 }
 
+/// Whether no app may be started by `request`'s line: one let in only as the
+/// conversation going on (another person's or the TV's words must not start
+/// the owner's app), one said while the lamp waits on an answer, or a care
+/// turn (#7689 part 2).
+fn no_app_may_take(shared: &Shared, request: u64) -> bool {
+    shared
+        .conversation_alone
+        .as_ref()
+        .and_then(|note| note(request))
+        == Some(worker::CONVERSATION_ALONE)
+        || lamp_awaits_an_answer(shared, request)
+        || shared
+            .care
+            .as_ref()
+            .is_some_and(|care| care.is_turn(request))
+}
+
+/// Whether `request`'s spoken line, `said`, is a running app's trigger
+/// ([`crate::app_triggers::said`]) and that app took it: it speaks for
+/// itself, so nothing else answers. An app that doesn't take it within
+/// [`crate::app_triggers::HOLD`] leaves the line to be answered as any other.
+async fn app_took_the_line(shared: &Shared, request: u64, said: &str) -> bool {
+    let Some(apps) = shared.apps_by_words.clone() else {
+        return false;
+    };
+    let named = shared.name_led.as_ref().is_some_and(|led| led(request));
+    let line = past_the_name_heard_as(said, named).unwrap_or(said);
+    let Some((app, trigger)) = crate::app_triggers::said(line, &apps.0.running()) else {
+        return false;
+    };
+    if no_app_may_take(shared, request) {
+        eprintln!(
+            "pai-voice second: request {request}: says {app}'s trigger, not told to it: the line is not plainly for the lamp, an answer is awaited, or it is a care turn"
+        );
+        return false;
+    }
+    let told = app.clone();
+    // Blocking up to the hold, so off the runtime's thread.
+    let took = tokio::task::spawn_blocking(move || apps.0.take(request, &told, &trigger))
+        .await
+        .unwrap_or(false);
+    eprintln!(
+        "pai-voice second: request {request}: says {app}'s trigger: {}",
+        if took {
+            "the app took the line and speaks for itself"
+        } else {
+            "the app did not take it, so the line is answered"
+        }
+    );
+    took
+}
+
 fn sent_given_over(shared: &Shared, request: u64) {
     let given = shared
         .write_sent_in
@@ -16447,8 +16561,13 @@ fn unsay_pieces(shared: &Shared, request: u64, carried: &Carried) -> Option<usiz
 
 /// Opens a listener for the next line under privacy `generation` and keeps
 /// it, in place of any kept before, at most [`KEPT_FOR`]: a lamp nobody
-/// talks to keeps nothing open ([`Engine::keeping_a_listener_ready`]).
+/// talks to keeps nothing open ([`Engine::keeping_a_listener_ready`]). None
+/// under the speech split, where the next line's model is not known until it
+/// begins.
 fn keep_a_listener(shared: &Arc<Shared>, generation: u64) {
+    if shared.services.splits() {
+        return;
+    }
     let number = shared.spares.fetch_add(1, Ordering::Relaxed) + 1;
     if let Ok(mut spare) = shared.spare.lock()
         && let Some(old) = spare.replace(Kept {
@@ -21184,6 +21303,20 @@ async fn answer(
     prepared: Option<Prepared>,
     memory_write_owner: Option<WriteOwner>,
 ) {
+    // An app's own trigger, said word for word, is the app's: no model is
+    // asked, on either route.
+    if asked == Asker::Spoken && app_took_the_line(shared, context.0, &said).await {
+        let request = context.0;
+        if shared.stages(request, &times).await {
+            shared
+                .emit(ProviderOutput::TurnComplete {
+                    request,
+                    idle: true,
+                })
+                .await;
+        }
+        return;
+    }
     // Only a conversational request may reach a tool-capable agent. Quoted
     // add-on data and due reminders retain their no-tools delivery contract.
     if agent_reply::handles(shared.services.as_ref(), asked) {
@@ -23695,7 +23828,8 @@ async fn answer(
                     }
                 }
                 match event {
-                    ChatEvent::Calling(_) | ChatEvent::Argued(..) => {}
+                    // Only the mind marks phrases (`agent_reply`).
+                    ChatEvent::Calling(_) | ChatEvent::Argued(..) | ChatEvent::Mark(..) => {}
                     ChatEvent::Text(piece) => {
                         let piece = match silent_after.as_mut() {
                             Some(silent) => silent.piece(piece),
@@ -26059,15 +26193,8 @@ async fn answer(
                 // only as the conversation going on (another person's or the
                 // TV's words must not start the owner's app) and while
                 // the lamp waits on a yes to a task, forget or rename.
-                let app_start_blocked = call.name == crate::app_triggers::START_APP
-                    && (shared
-                        .conversation_alone
-                        .as_ref()
-                        .and_then(|note| note(request))
-                        == Some(worker::CONVERSATION_ALONE)
-                        || lamp_awaits_an_answer(shared, request)
-                        // A care turn (#7689 part 2): no app takes it.
-                        || shared.care.as_ref().is_some_and(|care| care.is_turn(request)));
+                let app_start_blocked =
+                    call.name == crate::app_triggers::START_APP && no_app_may_take(shared, request);
                 // An installed app's tool (#8406): refused,
                 // nothing sent, as `start_app` is for the same lines, and
                 // otherwise checked and told to the app off the runtime's
@@ -27331,6 +27458,7 @@ impl Playback<'_> {
                     }
                 }
             }
+            shared.phrases.piece_over(request);
             if answering && played {
                 pieces_said += 1;
                 eprintln!("{}", piece_audio_line(request, pieces_said, piece_samples));

@@ -6,8 +6,8 @@ topic was proposed on #11791 for the contract.
 
 `pai-attention` keeps one focus: the face the lamp attends to, and why. It
 reads four topics and says two: the focus, and the head's aim from it
-([Aiming the head](#aiming-the-head)). The eyes' own datagram to the body
-still goes too, until it is taken out (the vision lead's step, #11258).
+([Aiming the head](#aiming-the-head)). The eyes send the body
+no aim of their own.
 
 | Reads | For |
 |---|---|
@@ -122,16 +122,27 @@ took the largest near face, and during an answer the one seen asking.
 
 On the scene clock the aim is stamped on it, as the focus is.
 
-**One aim at a time in the body.** Until the eyes' datagram goes, the body
-gets two aims a look. While `body/gaze_command` has said anything in the last
-second, the body takes only its word and drops the datagrams
-(`pai_body::targets::Aims`, [body.md](body.md)); a second after pai-attention's
-last word, the eyes' aim is taken again.
+**When the looks stop.** The camera closed, or failed, with the last aim at
+someone: 2 s after the last look pai-attention says `{"face":null}` once
+(`LOOKS_STOPPED_US`). The body counts someone as there until it is told nobody
+is, and stays up for them, so without this it would stay up for a person who
+left while the camera was closed.
+
+**One aim at a time in the body.** `pai-eyes` sends the body no aim of its
+own (it did, one datagram a look, until 23 Dec). This is meant: one aim, no
+second opinion. So `pai-attention` is needed for all the body does with a
+face. While it is stopped, the head follows nobody, and a folded lamp doesn't
+stand up for someone who sits down in front of it; if it failed while aiming at
+someone, the body counts them as there until it is back. Its unit
+restarts it 10 s after a failure, and gives up after five in 10 minutes. The
+body still has its gaze socket: for the simulator's stand-in face, a skill's
+look where no unit names the sender, and the developer bridge's `body/gaze`. While
+`body/gaze_command` has said anything in the last second, the body takes only
+its word and drops the socket's datagrams (`pai_body::targets::Aims`,
+[body.md](body.md)).
 
 ## Next
 
 - The contract's page gets the topic's row (Builder 4's P2 on #11817: the PM's
   call, 0.3), and gets `body/gaze_command`'s row with `pai-attention` its
   writer of the aim, as the design's table has it.
-- The eyes' datagram to the body's `gaze.sock` goes, so the aim has one
-  writer (the vision lead's, #11258).

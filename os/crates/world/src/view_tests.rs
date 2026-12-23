@@ -2028,6 +2028,67 @@ fn laughs(run: &mut Replay) -> usize {
         .count()
 }
 
+/// A gesture as the eyes say it on `humans/gestures`.
+fn gesture_seen(kind: &str) -> Value {
+    json!({"kind": kind, "x": 0.31, "y": 0.42, "size": 0.07, "confidence": 0.93, "from": "hand"})
+}
+
+/// A hand raised to the lamp is told once, on `world/events`, and shows in
+/// the picture as an age for a minute. Nothing of where it was or how sure
+/// the eyes were is kept, and a kind the eyes don't say yet is not taken.
+#[test]
+fn a_raised_hand_is_told_once_and_shows_in_the_picture_for_a_minute() {
+    let mut run = Replay::new();
+    let raised = |run: &mut Replay| {
+        run.world
+            .take_events()
+            .into_iter()
+            .filter(|event| event.kind == WorldEventKind::HandRaised)
+            .collect::<Vec<_>>()
+    };
+    assert!(run.world.view(T0, false).seen.is_none(), "nothing seen");
+    for kind in ["thumbs_up", "index_up", "wave"] {
+        run.feed(Input::HandRaised, "eyes", T0, gesture_seen(kind));
+    }
+    assert!(run.world.view(T0, false).seen.is_none());
+    assert!(raised(&mut run).is_empty());
+    let at = T0 + S;
+    run.feed(Input::HandRaised, "eyes", at, gesture_seen("raised_hand"));
+    let told = raised(&mut run);
+    assert_eq!(told.len(), 1);
+    assert_eq!((told[0].at_us, &told[0].r#ref), (at, &None));
+    assert!(told[0].kind.starts_a_step() && !told[0].kind.is_the_lamps_own());
+    // The other hand up in the same look, and the hand lost and found again
+    // soon after, are the same moment: no new event, and the age starts again.
+    for more in [at, at + 2 * S] {
+        run.feed(Input::HandRaised, "eyes", more, gesture_seen("raised_hand"));
+    }
+    assert!(raised(&mut run).is_empty());
+    let view = run.world.view(at + 3 * S, false);
+    assert_eq!(
+        serde_json::to_value(&view).unwrap()["seen"],
+        json!({"raised_hand_ms_ago": 1_000})
+    );
+    // The one line of what is new says it from when it went up.
+    assert_eq!(view.news.as_deref(), Some("someone raised a hand 3 s ago"));
+    // Its age alone isn't a new moment; its going is.
+    assert!(same_view(&view, &run.world.view(at + 4 * S, false)));
+    // Raised again, it is told again and the minute starts again.
+    let again = at + 30 * S;
+    run.feed(
+        Input::HandRaised,
+        "eyes",
+        again,
+        gesture_seen("raised_hand"),
+    );
+    assert_eq!(raised(&mut run).len(), 1);
+    let last = run.world.view(again + 60 * S, false);
+    assert!(last.seen.is_some());
+    let gone = run.world.view(again + 60 * S + MS, false);
+    assert!(gone.seen.is_none());
+    assert!(!same_view(&last, &gone));
+}
+
 /// The Dec 22 build, piece 16: a laugh in the room reaches the picture as
 /// `heard.laughed_ms_ago`, and its start is one `laughed` event, which the
 /// stream steps on.
@@ -2062,4 +2123,85 @@ fn a_laugh_is_told_once_and_shows_in_the_picture_for_a_minute() {
     // It shows for a minute after the last, then goes.
     assert!(run.world.view(again + 60 * S, false).heard.is_some());
     assert!(run.world.view(again + 60 * S + MS, false).heard.is_none());
+}
+
+/// The PM's 22:30, 23 Dec: how long since anyone spoke, to the lamp or not, however long the quiet
+/// is. A line of the room's noise, with no words in it, is nobody speaking.
+#[test]
+fn how_long_since_anyone_spoke_is_told_however_long_the_quiet() {
+    let mut run = Replay::new();
+    let line = |at: u64, words: Value| {
+        json!({"line": "l-1", "final": true, "called": {"by": "none"},
+               "start_us": at - S, "words": words})
+    };
+    run.feed(Input::HearingLine, "voice", T0, line(T0, Value::Null));
+    assert!(run.world.view(T0, false).heard.is_none(), "noise");
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + S,
+        line(T0 + S, json!("dear Anna")),
+    );
+    let ago = |run: &mut Replay, at: u64| run.world.view(at, false).heard.unwrap().spoke_ms_ago;
+    assert_eq!(ago(&mut run, T0 + 3 * S), Some(2_000));
+    assert_eq!(ago(&mut run, T0 + 1_801 * S), Some(1_800_000));
+    // Its age alone isn't a new moment, and none of the words are in the picture.
+    assert!(same_view(
+        &run.world.view(T0 + 1_801 * S, false),
+        &run.world.view(T0 + 1_802 * S, false)
+    ));
+    let told = serde_json::to_string(&run.world.view(T0 + 2 * S, false)).unwrap();
+    assert!(!told.contains("Anna"), "{told}");
+    // Noise after it doesn't start the count again, and neither does `voice/heard` alone: it still
+    // carries the lamp's own voice heard back, which `hearing/line` takes out of the words.
+    let later = T0 + 1_810 * S;
+    run.feed(Input::HearingLine, "voice", later, line(later, Value::Null));
+    assert_eq!(ago(&mut run, later), Some(1_809_000));
+    let heard = json!({"request": 1, "text": "hello", "finished": false});
+    run.feed(Input::Heard, "voice", later, heard);
+    assert_eq!(ago(&mut run, later + S), Some(1_810_000));
+}
+
+/// What changed in the last half minute, in one line, each kind once with its age; the lamp's own
+/// acts aren't news.
+#[test]
+fn the_news_is_one_short_line_of_what_changed_lately() {
+    let mut run = Replay::new();
+    assert_eq!(run.world.view(T0, false).news, None);
+    run.world.grown.event(WorldEventKind::Laughed, T0, None);
+    run.world.grown.event(WorldEventKind::Outcome, T0, None);
+    run.world.grown.event(WorldEventKind::Facing, T0 + S, None);
+    run.world
+        .grown
+        .event(WorldEventKind::Laughed, T0 + 5 * S, None);
+    let view = run.world.view(T0 + 5 * S, false);
+    assert_eq!(
+        view.news.as_deref(),
+        Some("someone turned to you 4 s ago, someone laughed just now")
+    );
+    view.check().unwrap();
+    assert_eq!(
+        run.world.view(T0 + 32 * S, false).news.as_deref(),
+        Some("someone laughed 27 s ago")
+    );
+    assert_eq!(run.world.view(T0 + 36 * S, false).news, None);
+}
+
+/// The four longest changes there are fit the line's bound.
+#[test]
+fn the_longest_news_fits() {
+    let mut run = Replay::new();
+    for kind in [
+        WorldEventKind::FaceGone,
+        WorldEventKind::ConversationOver,
+        WorldEventKind::SlideOpen,
+        WorldEventKind::Known,
+        WorldEventKind::HandOn,
+        WorldEventKind::SlideShut,
+    ] {
+        run.world.grown.event(kind, T0, None);
+    }
+    let view = run.world.view(T0 + 29 * S, false);
+    assert_eq!(view.news.as_ref().unwrap().split(", ").count(), 4);
+    view.check().unwrap();
 }

@@ -5578,6 +5578,11 @@ thread_local! {
     /// place of the environment's (`body/hand`).
     pub(super) static TEST_HAND_IN: std::cell::RefCell<Option<crate::search_pushed::HandIn>> =
         const { std::cell::RefCell::new(None) };
+    /// A loop test's own bus for what the voice tells, and the phrases its
+    /// second route marks.
+    pub(super) static TEST_PHRASES: std::cell::RefCell<
+        Option<(crate::bus_out::BusOut, std::sync::Arc<crate::phrases::Phrases>)>,
+    > = const { std::cell::RefCell::new(None) };
     /// The same for `pai-call`'s pauses (`call/verdict`) and the gate's
     /// stops (`gate/stop`).
     pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
@@ -6426,12 +6431,6 @@ fn conversation_with_gate_inner(
     let news_by_skill = crate::task_news::by_skill();
     let mut reminder_held: Option<(String, u64)> = None;
     let mut news_held: Option<(String, u64)> = None;
-    let mut gesture_cue = crate::body_link::Cue::seeded(monotonic_us());
-    // The character's energy level, read as the body reads it (#6893): above
-    // 1 an answer with no gesture of its own may get a small fill.
-    let mut energy = pai_bus::Bus::from_environment()
-        .ok()
-        .map(pai_body::energy_in::EnergyIn::on);
     leases.keep(rig, owner, &mut stalls)?;
     // What the voice is doing, heard and said, for whoever listens on the
     // lamp's bus. Nothing here waits for a listener.
@@ -6444,6 +6443,15 @@ fn conversation_with_gate_inner(
     if let Some(given) = TEST_HAND_IN.with(|slot| slot.borrow_mut().take()) {
         hand_in = Some(given);
     }
+    // When each marked phrase plays (`voice/phrase`), and when the last sound
+    // the speaker took ends, by its turn.
+    #[cfg_attr(not(test), expect(unused_mut))]
+    let mut phrases = crate::phrases::shared();
+    #[cfg(test)]
+    if let Some((bus, marked)) = TEST_PHRASES.with(|slot| slot.borrow_mut().take()) {
+        (bus_out, phrases) = (Some(bus), marked);
+    }
+    let mut sounding_until: Option<(u64, u64)> = None;
     // The voice's own timing, for the part that plans what the lamp shows
     // (docs/expression.md). Only if that is switched on.
     let mut expression_out = rig
@@ -8982,37 +8990,8 @@ fn conversation_with_gate_inner(
                         &mut look_wanted,
                         trace,
                     )?;
-                    // The lamp's own words, as its answer begins: a nod
-                    // with a yes, a shake with a no, when it has a body.
-                    // Held words are not its own yet.
-                    gesture_cue.level = energy.as_mut().map_or(1, |energy| energy.level());
-                    // During the care hold, only a nod (#7689).
-                    if !held
-                        && let (Some(turn), Some(body)) = (request, body_link.as_mut())
-                        && let Some(reply) =
-                            gesture_cue.decide(turn, &text, finished, monotonic_us(), care_holds)
-                    {
-                        eprintln!("{}", reply.line(turn));
-                        if let Some((gesture, lively)) = reply.gesture {
-                            if lively {
-                                body.lively_gesture(gesture);
-                            } else {
-                                body.gesture(gesture);
-                            }
-                            // The face's accent with the move (#940).
-                            if let Some(choreography) = choreography.as_mut() {
-                                choreography.set_accent(
-                                    crate::ring_face::accent_code(gesture),
-                                    monotonic_us(),
-                                );
-                            }
-                            let mut asked = json!({"kind":"body_gesture_asked","turn":turn,"gesture":gesture,"at_us":monotonic_us()});
-                            if lively {
-                                asked["lively"] = json!(true);
-                            }
-                            record(trace, asked)?;
-                        }
-                    }
+                    // The lamp's moves while it speaks are the brain's to choose
+                    // (`pai-act`, ruling 1 of 23 Dec): the voice asks none of its own.
                     // Words heard or said during the care hold are kept
                     // nowhere, the session's trace too (the first builder's
                     // P2 on #7752).
@@ -10802,38 +10781,6 @@ fn conversation_with_gate_inner(
                             if let Some(bus) = bus_out.as_mut() {
                                 bus.said_from(turn, &text, finished, monotonic_us(), from_agent);
                             }
-                            gesture_cue.level = energy.as_mut().map_or(1, |energy| energy.level());
-                            // During the care hold, only a nod (#7689).
-                            if let Some(body) = body_link.as_mut()
-                                && let Some(reply) = gesture_cue.decide(
-                                    turn,
-                                    &text,
-                                    finished,
-                                    monotonic_us(),
-                                    care_holds,
-                                )
-                            {
-                                eprintln!("{}", reply.line(turn));
-                                if let Some((gesture, lively)) = reply.gesture {
-                                    if lively {
-                                        body.lively_gesture(gesture);
-                                    } else {
-                                        body.gesture(gesture);
-                                    }
-                                    // The face's accent with the move (#940).
-                                    if let Some(choreography) = choreography.as_mut() {
-                                        choreography.set_accent(
-                                            crate::ring_face::accent_code(gesture),
-                                            monotonic_us(),
-                                        );
-                                    }
-                                    let mut asked = json!({"kind":"body_gesture_asked","turn":turn,"gesture":gesture,"at_us":monotonic_us()});
-                                    if lively {
-                                        asked["lively"] = json!(true);
-                                    }
-                                    record(trace, asked)?;
-                                }
-                            }
                         }
                         // An answer that opened with nothing said ends
                         // unheard now, as it would have when it came.
@@ -11205,6 +11152,16 @@ fn conversation_with_gate_inner(
                 && !sound_finished;
             if let Some(bus) = bus_out.as_mut() {
                 bus.reply_ended(turn, !played_whole, monotonic_us());
+                // A reply cut short is taken away before it comes here
+                // ([`crate::phrases::Phrases::tick`]); a gap in its sound is
+                // no cut.
+                let failed = matches!(current.cloud.outcome, Some(RequestOutcome::Failed { .. }));
+                let how = if failed || current.notice.fed_whole() == Some(false) {
+                    pai_msgs::PhrasesEnd::Cut
+                } else {
+                    pai_msgs::PhrasesEnd::Done
+                };
+                bus.phrases(phrases.ended(turn, how, monotonic_us()), monotonic_us());
             }
             holding_answer.settled(turn, played_whole, monotonic_us());
             care_still.settled(turn, played_whole, monotonic_us());
@@ -11427,6 +11384,46 @@ fn conversation_with_gate_inner(
             mic.tick(clock);
         }
         let taken = playback_mask.take_taken();
+        if let Some(piece) = taken.last() {
+            let (_, until_us) = crate::expression_out::sounds(
+                piece.frames,
+                piece.queued_frames,
+                piece.queue_observed_at_us,
+            );
+            sounding_until = Some((piece.turn, until_us));
+        }
+        if let Some(bus) = bus_out.as_mut() {
+            let exact = reply
+                .as_ref()
+                .filter(|current| current.notice.origin() == SpeechOrigin::ExactLine);
+            if let Some(current) = exact {
+                let turn = current.owner.turn();
+                if !phrases.has(turn)
+                    && let Some(marked) = current.say.as_ref().and_then(crate::say::Ticket::marked)
+                {
+                    phrases.line(turn, marked.of, marked.marks, marked.words);
+                }
+                if phrases.has(turn) {
+                    let (ends, put) = current.notice.laid();
+                    phrases.laid(turn, &ends, put);
+                }
+            }
+            // Held back for a person, what waits has no time to play at.
+            let playing = reply
+                .as_ref()
+                .filter(|current| current.playback.is_some() && !attending)
+                .and_then(|current| {
+                    let (_, until_us) =
+                        sounding_until.filter(|(turn, _)| *turn == current.owner.turn())?;
+                    let handed = match current.notice.origin() {
+                        SpeechOrigin::ExactLine => current.notice.handed(),
+                        _ => current.handed,
+                    };
+                    Some(crate::phrases::Playing { handed, until_us })
+                });
+            let turn = reply.as_ref().map(|current| current.owner.turn());
+            bus.phrases(phrases.tick(turn, playing, clock), clock);
+        }
         if let Some(out) = expression_out.as_mut() {
             // The first sound of an answer that has come and is not yet
             // playing: when its start will open, and the speaker's queue
@@ -14731,7 +14728,7 @@ fn play_stream(
             )?;
             return Ok(None);
         }
-        crate::say::Admitted::Opened { by, ticket, feed } => (by, ticket, feed),
+        crate::say::Admitted::Opened { by, ticket, feed } => (by, *ticket, feed),
     };
     record(
         trace,

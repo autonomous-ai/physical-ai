@@ -651,11 +651,19 @@ one is chosen) and kept in the thread as the lamp's:
   (`said_as_heard::unheard`, `second_provider::say_rest_of_cut`; the
   journal: "a line with no words cut request N's answer: its M words not
   yet played whole are said"). The mind's answer, on the agent's route,
-  is held to the same rule once the mind has written all of it
-  (`agent_reply::answer`; the main test lamp, 22 Dec 00:09: request 538's
-  answer stopped at word 9 of 22 for a line of no words, and the rest was
-  never said): the rest is the mind's own words, so nothing is asked or
-  done twice. This is not the retired
+  is said on in the same way, whether or not it is still being written or
+  sent (the main test lamp, 22 Dec 00:09, 23 Dec 23:31 and 24 Dec 00:03: two
+  of the three were stories, cut in their middle, whose rest was never
+  said). The voice keeps the mind's whole answer past the cut
+  (`kept_round`), with how far it was heard, and goes on from the start of
+  the sentence it was cut in: the mind's own words, so nothing is asked or
+  done twice. It is said on after each such cut, as long as the last time
+  got at least a sentence further; cut again before that, it stays cut, so
+  a sound that keeps coming never has one sentence said over and over. The
+  mind is told how much of its own answer was heard, and nothing of a cut
+  once the rest is said to its end. The rest carries no marks: their line
+  was told cut. The journal: "a line with no words cut request N's answer
+  from the agent: the rest of it is said". This is not the retired
   `PAI_CUT_IN_WORDLESS_RESUMES` (#10529): no bridge line, no counted run,
   no model asked to go on, only the words the route already sent.
   An answer from the agent (the mind) that no sound of had reached the

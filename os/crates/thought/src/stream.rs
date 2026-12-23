@@ -12,10 +12,10 @@
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
-//! waits [`failed_wait`]. A step is a change when one of eight events of the world started it
+//! waits [`failed_wait`]. A step is a change when one of nine events of the world started it
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
-//! leaves or looks, a face comes into view, a touch, its name, a laugh, a line said by someone
-//! turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
+//! leaves or looks, a face comes into view, a touch, its name, a laugh, a hand raised to it, a
+//! line said by someone turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
 //! frame, and never starts a step. Never while asleep (the mood's) or offline ([`awake`]). A step
 //! in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
@@ -138,6 +138,50 @@ pub struct View {
     pub conversation_open: bool,
     /// The picture of now, as text (the world view, compact).
     pub picture: String,
+    /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
+    pub time: String,
+    /// The routines on the person's page due now (`day::due`), told after the time.
+    pub due: Vec<String>,
+}
+
+/// The first moment the lamp's clock can be trusted: 2025-01-01 UTC. Before it, the clock was
+/// never set (a lamp up before the network), and a time told would be wrong.
+const CLOCK_SET_MS: u64 = 1_735_689_600_000;
+
+const WEEKDAYS: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
+
+/// The lamp's local time at `unix_ms` in `zone`, as each moment tells it: "09:32 on Tuesday".
+/// Empty before the clock was set ([`CLOCK_SET_MS`]). The stream is never told the time
+/// otherwise, and a routine "around 9:30 on weekdays" needs both.
+pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
+    let Some((minute, weekday)) = clock(unix_ms, zone) else {
+        return String::new();
+    };
+    format!(
+        "{:02}:{:02} on {}",
+        minute / 60,
+        minute % 60,
+        WEEKDAYS[weekday]
+    )
+}
+
+/// The local minute of the day and the weekday (0 is Monday) at `unix_ms`; none before the clock
+/// was set ([`CLOCK_SET_MS`]).
+pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usize)> {
+    if unix_ms < CLOCK_SET_MS {
+        return None;
+    }
+    // 1970-01-01 was a Thursday.
+    let weekday = (zone.day(unix_ms) + 3).rem_euclid(7) as usize;
+    Some((zone.minute_of_day(unix_ms), weekday))
 }
 
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
@@ -157,6 +201,8 @@ pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
+        time: String::new(),
+        due: Vec::new(),
     }
 }
 
@@ -166,7 +212,7 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
-    /// Events told in the next moment that are never a change (all but the eight kinds that
+    /// Events told in the next moment that are never a change (all but the nine kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
@@ -878,11 +924,14 @@ impl Stream {
 
     /// The whole moment the model is told.
     fn moment(&self, cause: Cause, view: &View, now_us: u64) -> String {
-        let mut text = format!(
-            "A new moment ({}).\nThe picture: {}\n",
-            cause_name(cause),
-            view.picture
-        );
+        let mut text = format!("A new moment ({}).\n", cause_name(cause));
+        if !view.time.is_empty() {
+            text.push_str(&format!("It is {}.\n", view.time));
+        }
+        for routine in &view.due {
+            text.push_str(&format!("A routine due now, from their page: {routine}\n"));
+        }
+        text.push_str(&format!("The picture: {}\n", view.picture));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
             text.push_str(&told(&self.events));
@@ -1331,6 +1380,26 @@ impl Stream {
     }
 }
 
+/// The acts a published step asks of `pai-act` (`act/request`): one per action, in the
+/// record's order, each `<step>-<n>` (`n` its place) with the step as its cause. A rest asks
+/// nothing, and an `intention` stays in the stream: the stream holds, rests and follows
+/// nothing itself, which is `pai-act`'s (the design's row 19).
+pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest> {
+    step.actions
+        .iter()
+        .enumerate()
+        .filter(|(_, action)| action.kind != pai_msgs::ActionKind::Intention)
+        .map(|(n, action)| pai_msgs::ActRequest {
+            id: format!("{}-{n}", step.id),
+            at_us,
+            cause: Some(step.id.clone()),
+            from: pai_msgs::ActFrom::Thought,
+            action: action.clone(),
+            when: None,
+        })
+        .collect()
+}
+
 /// Whether a step's failure is the service refusing the request itself (`status 4xx`), not a
 /// failure on the way: a timeout (408) or too many requests (429) is the way, not the request.
 pub fn refused(why: &str) -> bool {
@@ -1420,7 +1489,12 @@ pub fn picture(world: &Value) -> String {
         "air",
         // A laugh in the room in the last minute (`heard{laughed_ms_ago}`, the Dec 22 build's
         // piece 16): the step it started is told `laughed`, the steps after it see it here.
+        // With it, how long since anyone spoke (`spoke_ms_ago`, contract 0.90).
         "heard",
+        // A hand raised to the lamp in the last minute (`seen{raised_hand_ms_ago}`), the same way.
+        "seen",
+        // What changed lately, in one line of `pai-world`'s.
+        "news",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()

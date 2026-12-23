@@ -3894,7 +3894,7 @@ pub fn serve(
                 scoped_tool_runner(scoped_settings, search.clone(), early.clone()),
                 weather,
             ),
-            app_start,
+            app_start.clone(),
         ),
         app_help.clone(),
     );
@@ -4623,6 +4623,10 @@ pub fn serve(
                 .remove(function)
                 .unwrap_or_default()
         }));
+    }
+    // A running app's trigger, said word for word, starts it in code.
+    if let Some(start) = app_start {
+        engine = engine.starting_apps_by_words(start);
     }
     if let Some(settings) = skills_named {
         let named = Arc::new(crate::skill_named::Heard::new(settings));
@@ -13837,9 +13841,13 @@ fn save(file: Option<&Path>) {
 /// opens its own as its sound begins, by the lamp's own voice-activity
 /// detection, and closes it at its end, so a quiet room holds nothing open
 /// (the PM's 13:16 on #12464). The line's sound waits while it opens, and
-/// none is lost. Nova through the relay, and Deepgram's own address, keep
-/// one, as before.
+/// none is lost. Nor under the speech split, where a line's model is chosen as
+/// it begins. Nova through the relay, and Deepgram's own address, keep one, as
+/// before.
 fn keeps_a_listener(config: &crate::second_config::SecondConfig) -> bool {
+    if config.stt_model == crate::second_config::SttModel::Split {
+        return false;
+    }
     let parakeet = config.stt_model == crate::second_config::SttModel::Parakeet
         && matches!(config.stt, crate::second_config::Stt::Autonomous { .. });
     if parakeet {

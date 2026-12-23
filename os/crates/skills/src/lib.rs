@@ -57,6 +57,7 @@ pub mod requested_audio;
 pub mod routine;
 pub mod service_read;
 pub mod service_write;
+pub mod stops;
 pub mod task;
 pub mod task_sure;
 pub mod unplug;
@@ -193,8 +194,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// 0.42): the words of every line heard in the room, said to the lamp or not,
 /// for the lamp's own thought. `thought/listening` and `call/verdict` are the
 /// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
-/// and whether it was to the lamp.
-pub const NEVER_READ: [&str; 23] = [
+/// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
+/// asks of `pai-act`, a talk's or a note's words among them.
+pub const NEVER_READ: [&str; 24] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -218,6 +220,7 @@ pub const NEVER_READ: [&str; 23] = [
     pai_msgs::HearingLine::TOPIC,
     pai_msgs::ThoughtListening::TOPIC,
     pai_msgs::CallVerdict::TOPIC,
+    pai_msgs::ActRequest::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
@@ -3658,7 +3661,7 @@ fn enabled_by_default() -> bool {
 pub enum Call {
     /// The body folds and proves it is safe before the skill says ready.
     PrepareUnplug,
-    /// To the body, in the form pai-eyes sends a face on the gaze socket
+    /// To the body, in the form pai-attention aims the head with
     /// (`body/gaze_command` on a lamp, the gaze socket elsewhere, #10709): its centre from
     /// the middle of the picture (-1 to 1) and its height as a share of it.
     /// Before a run it names no face.

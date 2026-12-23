@@ -133,6 +133,10 @@ pub trait Actors: Send + Sync + 'static {
     fn skills(&self) -> Value {
         Value::Null
     }
+    /// The running apps, whose tools the model may call: none by default.
+    fn apps(&self) -> Option<&dyn crate::app_tools::Apps> {
+        None
+    }
     /// Words said through the voice (`voice/say`), caused by `cause` (the decision's id): the
     /// goal's id once the voice has taken them, within `within` (the ask's own deadline: past it
     /// the voice never starts them). `answers`: they answer a person's line, so the conversation
@@ -142,13 +146,22 @@ pub trait Actors: Send + Sync + 'static {
         _call_id: &str,
         _cause: &str,
         _text: &str,
+        _marks: &[pai_msgs::WordMark],
         _answers: bool,
         _within: Duration,
     ) -> Result<String, String> {
         Err("not_there".to_owned())
     }
+    /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
+    /// says how it went on `robot/outcome`.
+    fn request(&self, _request: &pai_msgs::ActRequest) {}
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
+    /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`): on
+    /// the bus by [`BusActors`], nowhere by default. A refusal is the short code why.
+    fn journal(&self, _call_id: &str, _body: &Value) -> Result<(), String> {
+        Ok(())
+    }
     /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
     /// `until`: none by default, or when it hasn't.
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
@@ -450,10 +463,14 @@ pub struct BusActors {
     /// The voice's say action, kept between asks.
     voice: Mutex<Option<pai_bus::action::Client>>,
     clients: Mutex<HashMap<&'static str, Client>>,
+    /// `act/request`, kept from the first marked move on.
+    requests: Mutex<Option<pai_bus::Publisher>>,
     /// The actors' outcomes, as `robot/outcome` brings them.
     outcomes: Arc<crate::outcomes::Kept>,
     /// `pai-skills`' folder, read for each line: named at the mind's start alone.
     skills: PathBuf,
+    /// The running apps, through pai-control.
+    apps: crate::app_tools::BusApps,
 }
 
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
@@ -482,12 +499,33 @@ impl BusActors {
         Self::with_outcomes(bus, outcomes)
     }
 
+    fn send_request(&self, request: &pai_msgs::ActRequest) -> std::io::Result<()> {
+        request.check().map_err(std::io::Error::other)?;
+        let mut held = self
+            .requests
+            .lock()
+            .map_err(|_| std::io::Error::other("busy"))?;
+        let publisher = match held.as_mut() {
+            Some(publisher) => publisher,
+            None => held.insert(self.bus.publisher_declared(
+                pai_msgs::ActRequest::TOPIC,
+                &pai_msgs::ActRequest::declaration(),
+                crate::bus_door::SOURCE,
+            )?),
+        };
+        publisher
+            .publish_json(pai_bus::monotonic_us(), request)
+            .map(drop)
+    }
+
     /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them.
     pub fn with_outcomes(bus: Bus, outcomes: Arc<crate::outcomes::Kept>) -> Self {
         Self {
+            apps: crate::app_tools::BusApps::new(bus.clone()),
             bus,
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
+            requests: Mutex::new(None),
             outcomes,
             skills: SKILLS_FOLDER.into(),
         }
@@ -546,6 +584,12 @@ fn code(error: &io::Error) -> String {
 }
 
 impl Actors for BusActors {
+    fn request(&self, request: &pai_msgs::ActRequest) {
+        if let Err(error) = self.send_request(request) {
+            eprintln!("pai-mind: act/request {}: not sent: {error}", request.id);
+        }
+    }
+
     fn ask(&self, service: Service, call_id: &str, body: &Value) -> Result<Value, String> {
         let mut clients = self.clients.lock().map_err(|_| "busy".to_owned())?;
         if !clients.contains_key(service.name) {
@@ -558,6 +602,10 @@ impl Actors for BusActors {
             .map_err(|error| code(&error))
     }
 
+    fn journal(&self, call_id: &str, body: &Value) -> Result<(), String> {
+        self.ask(MEMORY_REMEMBER, call_id, body).map(drop)
+    }
+
     /// Every setting `pai-actions` can offer, from its own catalog as a library: no other
     /// program's file is read. One it doesn't offer now (no mixer, the light not its own yet) is
     /// refused by `pai-actions`, and the model words that.
@@ -566,6 +614,7 @@ impl Actors for BusActors {
         call_id: &str,
         cause: &str,
         text: &str,
+        marks: &[pai_msgs::WordMark],
         answers: bool,
         within: Duration,
     ) -> Result<String, String> {
@@ -600,9 +649,12 @@ impl Actors for BusActors {
             clock_id,
             until_us: now.saturating_add(CLAIM_US),
         };
-        let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
+        let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
+        if !marks.is_empty() {
+            asked["marks"] = json!(marks);
+        }
         match client.goal(call_id, &asked, within) {
             Ok(Ok(goal)) => Ok(goal),
             Ok(Err(why)) => Err(if named(&why) {
@@ -643,6 +695,10 @@ impl Actors for BusActors {
 
     fn skills(&self) -> Value {
         skills_file(&self.skills).unwrap_or(Value::Null)
+    }
+
+    fn apps(&self) -> Option<&dyn crate::app_tools::Apps> {
+        Some(&self.apps)
     }
 }
 

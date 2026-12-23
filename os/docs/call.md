@@ -17,7 +17,7 @@ cost, privacy and time).
 
 **On a lamp, it says which lines are answered:** the voice follows it (below),
 and it holds a step's answer to a line. Its
-unit is `crates/call/pai-call.service`, user `pai`: `pai-choice` takes
+unit is `deploy/product/pai-call.service`, user `pai`: `pai-choice` takes
 `call/verdict` from that unit alone (`CallVerdict::WRITERS`), and lets a
 step's `talk` that answers a line go only if this verdict called it (the
 PM, #11876, 23 Dec 05:05). Its rules are the voice's base ones, the name, a
@@ -34,7 +34,7 @@ the detector missed: the bridge.
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks: a line begun over its words goes on with them, and a tap while it speaks stops it |
 | `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
-| `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). Its bar is the model's owner's. Nothing says it until `pai-stop` lands |
+| `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). Its bar is `pai-stop`'s |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
 | `thought/listening` | whether the brain took a line as said to the lamp (`for_me`). From `pai-thought` alone, no words |
 

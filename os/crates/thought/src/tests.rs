@@ -2,7 +2,7 @@
 use crate::record::{self, Kind, Refused};
 use crate::stream::{
     Cause, Conversation, Did, FRAME_MOST_BYTES, Frame, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out,
-    Stream, View, awake as awake_for, base64, picture,
+    Stream, View, awake as awake_for, base64, picture, time_told,
 };
 use crate::{door, route};
 use pai_mind::model::{End, Scripted, Settings, Turn};
@@ -54,8 +54,8 @@ fn small_slips_are_taken() {
 }
 
 /// The record's own examples in the robot's opening (`record.md`), each from its line
-/// "Example of a whole record" to the next such line or the end: a step with actions, then a
-/// step where nothing is new.
+/// "Example of a whole record" to the next such line or the end: a happy step with
+/// actions, a sad one, then a step where nothing is new.
 fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
     let mut examples = Vec::new();
@@ -88,7 +88,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         "the stream never words a line"
     );
     let examples = openings_examples();
-    assert_eq!(examples.len(), 2, "{examples:?}");
+    assert_eq!(examples.len(), 3, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
     assert_eq!(
         example.answers.selection,
@@ -98,8 +98,18 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     // An arrival is no fact to keep: the example writes no note (Pipeline, #12464 c7982624621).
     assert_eq!(kinds, [Kind::Body, Kind::Talk]);
     assert_eq!(example.actions[1].what, "greet them, one word");
+    // Beside someone sad it feels sad, and says so in body, light and words.
+    let sad = record::parse(examples[1]).unwrap();
+    let kinds: Vec<Kind> = sad.actions.iter().map(|action| action.kind).collect();
+    assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk]);
+    // Each names its mood by a word the body shows, or calm.
+    let moods: Vec<String> = examples
+        .iter()
+        .map(|example| record::parse(example).unwrap().answers.mood)
+        .collect();
+    assert_eq!(moods, ["happy", "sad", "calm"]);
     // A step where nothing is new ends in rest.
-    let quiet = record::parse(examples[1]).unwrap();
+    let quiet = record::parse(examples[2]).unwrap();
     assert_eq!(quiet.answers.selection, "rest");
     assert!(quiet.actions.is_empty());
 }
@@ -357,10 +367,25 @@ fn the_picture_keeps_a_laugh_heard_in_the_last_minute() {
     let world = json!({"people_in_view": 1, "heard": {"laughed_ms_ago": 2000}});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(told["heard"]["laughed_ms_ago"], 2000);
-    // No laugh in the last minute: `world/state` leaves `heard` out, and so does the picture.
+    // How long since anyone spoke, and what is new, are in the moment too (contract 0.90).
+    let spoke = json!({"heard": {"spoke_ms_ago": 90_000}, "news": "someone laughed just now"});
+    let told: serde_json::Value = serde_json::from_str(&picture(&spoke)).unwrap();
+    assert_eq!(told, spoke);
+    // Nothing heard: `world/state` leaves `heard` out, and so does the picture.
     let quiet: serde_json::Value =
         serde_json::from_str(&picture(&json!({"people_in_view": 1}))).unwrap();
     assert!(quiet.get("heard").is_none());
+}
+
+/// A hand raised to the lamp shows in the picture the same way (`world/state`'s `seen`).
+#[test]
+fn the_picture_keeps_a_hand_raised_in_the_last_minute() {
+    let world = json!({"people_in_view": 1, "seen": {"raised_hand_ms_ago": 1500}});
+    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+    assert_eq!(told["seen"]["raised_hand_ms_ago"], 1500);
+    let none: serde_json::Value =
+        serde_json::from_str(&picture(&json!({"people_in_view": 1}))).unwrap();
+    assert!(none.get("seen").is_none());
 }
 
 fn awake() -> View {
@@ -369,6 +394,8 @@ fn awake() -> View {
         people: 1,
         conversation_open: false,
         picture: "{\"people_in_view\":1}".into(),
+        time: "09:32 on Tuesday".into(),
+        due: vec!["- 09:30 mon-fri: coffee".into()],
     }
 }
 
@@ -429,7 +456,7 @@ async fn a_step_is_published_and_kept_as_one_line() {
     assert!(
         asked[0]
             .words
-            .contains("The picture: {\"people_in_view\":1}")
+            .contains("It is 09:32 on Tuesday.\nA routine due now, from their page: - 09:30 mon-fri: coffee\nThe picture: {\"people_in_view\":1}")
     );
     // The history holds the moment as a line, without the picture.
     let next = stream.conversation().ask("now");
@@ -1260,10 +1287,10 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b""), "");
 }
 
-/// Only the eight kinds the contract names start a step at once (0.47): not the lamp's
+/// Only the nine kinds the contract names start a step at once (0.47): not the lamp's
 /// own doing, not what each line in a busy room brings.
 #[test]
-fn only_the_eight_kinds_start_a_step() {
+fn only_the_nine_kinds_start_a_step() {
     use pai_msgs::WorldEventKind as K;
     for kind in [
         K::Arrived,
@@ -1274,6 +1301,7 @@ fn only_the_eight_kinds_start_a_step() {
         K::Called,
         K::Laughed,
         K::FacedLine,
+        K::HandRaised,
     ] {
         assert!(kind.starts_a_step(), "{kind:?}");
     }
@@ -1290,6 +1318,72 @@ fn only_the_eight_kinds_start_a_step() {
     ] {
         assert!(!kind.starts_a_step(), "{kind:?}");
     }
+}
+
+/// A published step's acts go to `pai-act` on `act/request` (the design's row 19): one per
+/// action, in the record's order, each `<step>-<n>` with the step as its cause and `thought` as
+/// who asks. An intention stays in the stream; a rest asks nothing.
+#[test]
+fn a_steps_acts_go_to_pai_act_in_order() {
+    use crate::stream::act_requests;
+    use pai_msgs::{ActFrom, ActRequest, ActionKind, ThoughtStep};
+    let record = record::parse(
+        "thought: greet him\nactions:\n- body: nod\n- intention: ask about the trip later\n\
+         - talk: greet him, one word\n- light: warm\n",
+    )
+    .unwrap();
+    let step = ThoughtStep {
+        id: "r1-7".into(),
+        at_us: 5,
+        cause: Cause::Clock,
+        cause_id: None,
+        answers: record.answers,
+        actions: record.actions,
+    };
+    let acts = act_requests(&step, 9);
+    let kinds: Vec<ActionKind> = acts.iter().map(|act| act.action.kind).collect();
+    assert_eq!(
+        kinds,
+        [ActionKind::Body, ActionKind::Talk, ActionKind::Light]
+    );
+    // Each id is the action's place in the record, so the intention's place is skipped.
+    let ids: Vec<&str> = acts.iter().map(|act| act.id.as_str()).collect();
+    assert_eq!(ids, ["r1-7-0", "r1-7-2", "r1-7-3"]);
+    for act in &acts {
+        assert_eq!(
+            (act.cause.as_deref(), act.from, act.at_us),
+            (Some("r1-7"), ActFrom::Thought, 9)
+        );
+        act.check().unwrap();
+    }
+    assert_eq!(acts[1].action.what, "greet him, one word");
+    // The wire shape `pai-act` reads.
+    let wire = serde_json::to_value(&acts[0]).unwrap();
+    assert_eq!(wire["from"], "thought");
+    assert_eq!(wire["action"]["kind"], "body");
+    assert_eq!(wire["action"]["what"], "nod");
+    // A rest asks nothing.
+    let rest = ThoughtStep {
+        actions: Vec::new(),
+        ..step.clone()
+    };
+    assert!(act_requests(&rest, 9).is_empty());
+    // An intention is refused on the topic itself.
+    let mut intention = acts[0].clone();
+    intention.action.kind = ActionKind::Intention;
+    assert!(intention.check().is_err());
+    // A cause may be null, but a named one must be an id.
+    let mut no_cause = acts[0].clone();
+    no_cause.cause = None;
+    assert!(no_cause.check().is_ok());
+    no_cause.cause = Some(String::new());
+    assert!(no_cause.check().is_err());
+    // `app` is a sender to come, on the wire as such.
+    let mut app = acts[0].clone();
+    app.from = ActFrom::App;
+    assert_eq!(serde_json::to_value(&app).unwrap()["from"], "app");
+    assert_eq!(ActRequest::TOPIC, "act/request");
+    assert!(pai_msgs::STAYS_ON_THE_LAMP.contains(&ActRequest::TOPIC));
 }
 
 /// `thought/listening`: one answer for each line a talk of the step answers, a yes only when its
@@ -1332,6 +1426,43 @@ fn a_step_says_of_each_line_it_answers_whether_it_was_for_the_lamp() {
     );
     let own = json!([{"kind": "talk", "what": "greet him"}]);
     assert!(crate::stream::listening(&step("for me: x", own), 7).is_empty());
+}
+
+#[test]
+fn a_moment_tells_the_lamps_local_time_and_weekday_once_the_clock_is_set() {
+    use pai_local_time::LocalTime;
+    // 2026-12-22 02:32 UTC, a Tuesday: 09:32 at seven hours east.
+    let at = 1_797_906_720_000;
+    assert_eq!(
+        time_told(at, &LocalTime::Offset(7 * 60)),
+        "09:32 on Tuesday"
+    );
+    // Across midnight the weekday follows the local day.
+    assert_eq!(
+        time_told(at, &LocalTime::Offset(-3 * 60)),
+        "23:32 on Monday"
+    );
+    // A clock never set says nothing rather than a wrong time.
+    assert_eq!(time_told(60_000, &LocalTime::Offset(0)), "");
+}
+
+#[test]
+fn a_routine_on_the_page_is_due_within_five_minutes_on_its_days() {
+    use crate::day::{due, routines};
+    let page = "He likes tea.\n\n## Routines\n- 09:30 mon-fri: coffee\n- 17:15 sat: a walk\n- 11:00 daily: stretches\n- coffee around 9:30 on weekdays\n\n## Notes\n- 10:00 daily: not a routine here";
+    let all = routines(page);
+    // Only lines in the form, and only from the section: the prose line is no routine.
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert!(routines("He likes tea.\n- 09:30 daily: coffee").is_empty());
+    let tuesday = 1;
+    let at = |h: u16, m: u16, day: usize| due(&all, h * 60 + m, day);
+    assert_eq!(at(9, 31, tuesday), ["- 09:30 mon-fri: coffee"]);
+    assert_eq!(at(9, 25, tuesday), ["- 09:30 mon-fri: coffee"]);
+    assert!(at(9, 36, tuesday).is_empty() && at(14, 0, tuesday).is_empty());
+    // Not on a Saturday; the walk is, in the afternoon.
+    assert!(at(9, 31, 5).is_empty());
+    assert_eq!(at(17, 12, 5), ["- 17:15 sat: a walk"]);
+    assert_eq!(at(10, 58, 6), ["- 11:00 daily: stretches"]);
 }
 
 #[test]
