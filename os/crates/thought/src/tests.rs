@@ -2478,6 +2478,9 @@ fn every_move_the_opening_names_is_a_move() {
         .filter(|name| !name.is_empty())
         .collect();
     assert_eq!(moves.len(), 22, "{moves:?}");
+    // `look` turns to the face in view whatever it aims at, so the opening never teaches "look
+    // at" a thing: it names the side instead (Reviewer 4 on #12773).
+    assert!(!opening.contains("look at the") && !opening.contains("looked at the"));
     for name in moves {
         let record = record::parse(&format!("actions:\n- body: {name}\n")).unwrap();
         assert_eq!((record.actions.len(), record.dropped), (1, 0), "{name}");
