@@ -2626,6 +2626,26 @@ impl ImpulseSide {
             engine.ran_now(skill, now_us);
         }
         self.running.insert(skill.to_owned(), Asked::of(body, id));
+        // Nothing but the note for the asker's line: given back with the answer, as the voice's
+        // own call is told it (`tool_call`), and the run is over.
+        if by_function
+            && act == ActFor::Person
+            && !runner.made.borrow().contains(skill)
+            && let [Call::Say(note)] = calls.as_slice()
+        {
+            publish_events(&mut run, out);
+            publish(
+                out,
+                SkillEvent {
+                    skill: skill.to_owned(),
+                    stage: SkillStage::Done,
+                    why: "note given to its asker".into(),
+                    allowed: None,
+                },
+            );
+            self.run_ended(skill, "");
+            return json!({"accepted": true, "next": note});
+        }
         start_or_queue(run, calls, true, runs, out, runner);
         json!({"accepted": true})
     }
@@ -2682,7 +2702,8 @@ fn leave_out_the_say(body: &serde_json::Value, calls: &mut Vec<Call>) {
 /// A function's run a person asked of the mind: its `say` is the note for the line of whoever
 /// called it, and the mind says that line itself, so what the run makes goes at once, never held
 /// for a spoken line (the PM's ruling, 23 Dec: "stand up" never reached the body, its note never
-/// begun under the mind's own answer). A run that makes nothing but words keeps them.
+/// begun under the mind's own answer). A run that makes nothing but words keeps them: its note is
+/// the answer, and goes back to the mind to word.
 fn leave_out_the_note(calls: &mut Vec<Call>) {
     let words = |call: &Call| {
         matches!(

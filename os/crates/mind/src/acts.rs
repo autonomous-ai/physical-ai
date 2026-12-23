@@ -64,13 +64,17 @@ pub fn goes_on(name: &str) -> bool {
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
 /// what was asked ([`all_did`]), or it is a motion under way ([`goes_on`]). A second call could
-/// only say the same move again ("Like this!", then "I'm wiggling!").
+/// only say the same move again ("Like this!", then "I'm wiggling!"). Never when the actor gave
+/// something to be worded (`next`: a skill's note, the answer the person asked for).
 pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
     !results.is_empty()
         && calls.len() == results.len()
         && calls.iter().zip(results).all(|(call, result)| {
-            all_did(std::slice::from_ref(result))
-                || (goes_on(&call.name) && result["ok"] == true && result["state"] == "started")
+            result["next"].is_null()
+                && (all_did(std::slice::from_ref(result))
+                    || (goes_on(&call.name)
+                        && result["ok"] == true
+                        && result["state"] == "started"))
         })
 }
 
@@ -330,7 +334,7 @@ fn told(reply: Result<Value, String>) -> Value {
                 .or(body["ok"].as_bool())
                 .unwrap_or(false);
             let mut told = json!({"ok": taken});
-            for field in ["why", "error", "result", "say", "message"] {
+            for field in ["why", "error", "result", "say", "message", "next"] {
                 if !body[field].is_null() {
                     told[field] = body[field].clone();
                 }

@@ -1633,6 +1633,39 @@ async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
     assert_eq!(told["tool_calls"][0]["function"]["name"], "give_pep_talk");
 }
 
+/// A skill whose answer is its note ("what can you do?") gives the note back, and it is worded
+/// even after a first word was heard and the run is done: that word was not the answer.
+#[tokio::test]
+async fn a_skills_note_is_worded_by_the_talker() {
+    let stage = Stage {
+        skills: json!({
+            "tools": [{"name": "lamp_help", "description": "How to use this lamp."}],
+            "skills": {"lamp_help": "faq"},
+        }),
+        ..Stage::default()
+    }
+    .answering(
+        acts::SKILLS_RUN,
+        Ok(json!({"accepted": true, "next": "Answer from these notes: it dances."})),
+    )
+    .ending(acts::SKILLS_RUN, Duration::ZERO, Went::Did, None);
+    let (mind, model, ..) = acting(
+        vec![
+            Turn::says(&["Ooh, lots."]).calling("lamp_help", json!({})),
+            Turn::says(&["I can dance!"]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(&mind, line("l-72", "what can you do")).await;
+    assert_eq!(out.concat().trim(), "Ooh, lots. I can dance!");
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let told = asked[1].messages.last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(told.contains("it dances"), "{told}");
+}
+
 /// The list is read where `pai-skills` says on the bus it keeps it, each time: a skill installed
 /// since is there on the next line. None said, or no file there, and there is no list.
 #[test]
