@@ -17,7 +17,7 @@ ROWS = (
     ("3. Conversation: under 3 s, no Hey Lamp for follow-ups, no repeats", ("first-hey", "thought-hey", "thought-talk", "thought-reply",
                                                                            "thought-reply-over", "first-unnamed", "thought-said")),
     ("4. Two people talking to each other: a glance, no butting in", ("split-two",)),
-    ("5. It moves on its own, and the move fits", ("thought-curious", "thought-laugh", "thought-feelings", "thought-v1-moves",
+    ("5. It moves on its own, and the move fits", ("thought-curious", "thought-laugh", "thought-knock", "thought-feelings", "thought-v1-moves",
                                                    "act-turns", "act-rank")),
     ("6. Stop and wait: quiet within 1 s", ("first-stop", "first-stop-word", "first-pause", "first-hold-silent", "first-hold-wait",
                                              "first-hold-stop")),
