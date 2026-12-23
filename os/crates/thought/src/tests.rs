@@ -2699,3 +2699,70 @@ fn every_move_the_opening_names_is_a_move() {
         assert_eq!((record.actions.len(), record.dropped), (1, 0), "{name}");
     }
 }
+
+/// A step that speaks hands its move, its light and its feeling over in the talk's `args`, and
+/// asks none of them itself; a step with no talk keeps its acts (contract 0.97).
+#[test]
+fn a_talk_carries_the_steps_move_light_and_feeling() {
+    let spoken = record::parse(
+        "the mood: Happy\nactions:\n- body: happy wiggle\n- light: lift {\"level\": 4}\n\
+         - talk: ask what the news is\n- note: he has news\n",
+    )
+    .unwrap();
+    let packed = record::packaged(spoken, true);
+    let kinds: Vec<Kind> = packed.actions.iter().map(|act| act.kind).collect();
+    assert_eq!(kinds, [Kind::Talk, Kind::Note]);
+    assert_eq!(
+        serde_json::to_value(&packed.actions[0].args).unwrap(),
+        json!({"feeling": "happy", "moves": ["happy_wiggle"], "light": "lift", "level": 4})
+    );
+    assert!(packed.actions[0].check().is_ok());
+    let quiet = record::parse("the mood: calm\nactions:\n- body: lean\n- light: warm\n").unwrap();
+    assert_eq!(record::packaged(quiet.clone(), true), quiet);
+}
+
+/// Every move the record takes reaches the talker by a name it has a mark for, so a look goes
+/// with the words as a nod does (Reviewer 4 on #12781).
+#[test]
+fn a_packages_moves_are_names_the_talker_takes() {
+    for word in record::MOVES
+        .into_iter()
+        .chain(pai_msgs::BodyMoveRequest::NAMED)
+    {
+        for left in [true, false] {
+            let step =
+                record::parse(&format!("actions:\n- body: {word}\n- talk: ask him\n")).unwrap();
+            let packed = record::packaged(step, left);
+            assert_eq!(packed.actions.len(), 1, "{word}");
+            let moves = packed.actions[0].args["moves"].as_array().unwrap();
+            let name = moves[0].as_str().unwrap();
+            assert!(
+                pai_msgs::BodyMoveRequest::NAMED.contains(&name),
+                "{word}: {name}"
+            );
+        }
+    }
+    let sides = [true, false].map(|left| {
+        let step = record::parse("actions:\n- body: glance at the door\n- talk: ask\n").unwrap();
+        record::packaged(step, left).actions[0].args["moves"].clone()
+    });
+    assert_eq!(sides, [json!(["look_left"]), json!(["look_right"])]);
+}
+
+/// What the talker can't carry stays the step's own act, a mood outside the twelve is not sent,
+/// and a package too big for the contract leaves the step as it was (Reviewer 1 on #12781).
+#[test]
+fn a_talk_goes_whatever_the_step_had_beside_it() {
+    let blue =
+        record::parse("the mood: a bit odd today\nactions:\n- light: blue\n- talk: ask him\n")
+            .unwrap();
+    let packed = record::packaged(blue, true);
+    let kinds: Vec<Kind> = packed.actions.iter().map(|act| act.kind).collect();
+    assert_eq!(kinds, [Kind::Light, Kind::Talk]);
+    assert!(packed.actions[1].args.is_empty());
+    let mut full = record::parse("actions:\n- body: nod\n- talk: ask him\n").unwrap();
+    for n in 0..pai_msgs::ThoughtStep::ARGS_MOST {
+        full.actions[1].args.insert(format!("k{n}"), json!(n));
+    }
+    assert_eq!(record::packaged(full.clone(), true), full);
+}

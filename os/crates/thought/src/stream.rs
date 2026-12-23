@@ -1464,6 +1464,8 @@ impl Stream {
                     self.taken(running.took);
                     match record::parse(&text).and_then(|record| {
                         answered(record, &running.line_ids, running.cause, &running.cause_id)
+                            // A glance goes left, then right, as a person's would.
+                            .map(|record| record::packaged(record, running.id % 2 == 1))
                     }) {
                         Ok(record) => {
                             if record.dropped > 0 {
