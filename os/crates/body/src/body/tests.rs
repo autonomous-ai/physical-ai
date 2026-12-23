@@ -4868,21 +4868,32 @@ fn expression_run_with(
     rest_glance: bool,
 ) -> (BodyReport, Vec<(Duration, [u16; 3])>) {
     let asked = move |at| (at >= from && at < until).then_some(offsets);
-    expression_stream(mood, asked, seconds, rest_glance, true)
+    expression_stream(mood, asked, seconds, rest_glance, false)
 }
 
 /// [`expression_run_with`], asked what `asked` says at each moment, on a
-/// lamp that `stands` or stays folded.
+/// lamp found standing (`found_up`) or folded, which a voice at rest leaves
+/// as it is.
 fn expression_stream(
     mood: Mood,
     asked: impl Fn(Duration) -> Option<[f32; 3]> + 'static,
     seconds: u64,
     rest_glance: bool,
-    stands: bool,
+    found_up: bool,
 ) -> (BodyReport, Vec<(Duration, [u16; 3])>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
+    if found_up {
+        for (servo, at) in lamp
+            .servos
+            .iter_mut()
+            .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+        {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
+    }
     let limits = Limits::folded_with(Tuning {
         reach: [150, 15, 1, 250],
         speed: 120,
@@ -4902,7 +4913,7 @@ fn expression_stream(
         &mut clock,
         limits,
         Some(HOME),
-        stands.then(|| standing(100, 60)),
+        Some(standing(100, 60)),
         None,
         move || Some((mood, 60)),
         move || Asked {
@@ -5740,8 +5751,8 @@ fn without_the_switch_a_resting_lamp_writes_exactly_as_when_nothing_is_asked() {
 }
 
 /// With `rest_glance`, a lamp at rest lifts its head for as long as it is
-/// asked, within the smaller reach, turns its base as far as asked (it
-/// stands), and rests again where it was.
+/// asked, within the smaller reach, turns no base, and rests again where it
+/// was.
 #[test]
 fn a_resting_lamp_glances_with_the_switch_and_comes_back_to_rest() {
     let (from, until) = (Duration::from_secs(8), Duration::from_millis(9_500));
@@ -5761,8 +5772,8 @@ fn a_resting_lamp_glances_with_the_switch_and_comes_back_to_rest() {
     let tilt = during.iter().map(|goals| goals[1]).max().unwrap() - before[1];
     // The roll's own reach here is one count, and it is kept to it.
     assert!(tilt <= 1, "tilted {tilt}");
-    let turned = during.iter().map(|goals| goals[2]).max().unwrap() - before[2];
-    assert!((38..=40).contains(&turned), "turned {turned}");
+    // Folded, as it is here, the base stays where it is.
+    assert!(during.iter().all(|goals| goals[2] == before[2]));
     let after = seen
         .iter()
         .rfind(|step| step.0 < Duration::from_millis(13_500))
