@@ -165,6 +165,33 @@ pub fn unheard(pieces: &[Piece], samples: u64) -> Vec<String> {
         .collect()
 }
 
+/// How many characters, spaces left out, the words of `pieces` played whole
+/// in their first `samples` have: where in the answer's own text the rest
+/// that [`unheard`] gives begins.
+pub fn heard_whole(pieces: &[Piece], samples: u64) -> usize {
+    let mut left = samples;
+    let mut heard = 0;
+    let mut whole = 0;
+    for piece in pieces {
+        if left < piece.samples {
+            break;
+        }
+        left -= piece.samples;
+        heard += piece
+            .words
+            .as_deref()
+            .unwrap_or_default()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .count();
+        // One with no sound yet is skipped only when sound after it played.
+        if piece.samples > 0 {
+            whole = heard;
+        }
+    }
+    whole
+}
+
 /// How many words `pieces` have in all.
 pub fn words_in(pieces: &[Piece]) -> usize {
     pieces

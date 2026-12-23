@@ -1039,6 +1039,13 @@ is said. A bus call is answered in about 0.1 ms ([bus.md](bus.md)).
 moment's first line the time left to the moment plus 150 ms, and every
 later line 3 s.
 
+**An answer waits for a pause, not for quiet.** `pai-mind`'s exact line marked
+`answers`, its answer to a person's line, starts once no line is open and
+nobody has been heard for 0.3 s, and may wait 8 s for that. Its other words,
+and every other say, need a full second with nobody heard; the mind gives
+its own 3 s. On the main test lamp on 23 December people talked on in the room, that
+second never came, and each answer ran out unsaid (`expired`).
+
 **A Brain v3 ask** (`first/brain-v3` only; the contract's
 [an ask, a claim, an outcome](brain-v3-contract.md#an-ask-a-claim-an-outcome)).
 A goal may also carry `cause` (an id, or null) and `claim`

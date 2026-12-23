@@ -13,7 +13,7 @@ spec = importlib.util.spec_from_file_location("brain_design", os.path.join(HERE,
 bd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bd)
 
-CONTRACT = """**Version 0.9, 20 December 2026**
+CONTRACT = """**Each change has a note of its own, in contract/.**
 
 | Name | Kind | Writer | Readers | Shape |
 |---|---|---|---|---|
@@ -152,6 +152,24 @@ class NamedInCode(unittest.TestCase):
 
     def test_an_event_s_links_are_not_marked(self):
         self.assertNotIn("named", self.topics["hearing/line"]["links"][0])
+
+
+class TheVersion(unittest.TestCase):
+    def newest(self, *names):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, bd.NOTES))
+            for name in names:
+                open(os.path.join(d, bd.NOTES, name), "w").close()
+            return bd.newest_note(d)
+
+    def test_is_the_highest_note_by_whole_numbers(self):
+        self.assertEqual(self.newest("0.9.md", "0.77.md", "README.md"), "0.77")
+        self.assertEqual(self.newest("0.99.md", "0.100.md", "0.9.md"), "0.100")
+
+    def test_is_none_without_a_note(self):
+        self.assertIsNone(self.newest("README.md"))
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(bd.newest_note(d))
 
 
 class ThisCheckout(unittest.TestCase):

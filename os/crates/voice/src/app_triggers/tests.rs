@@ -423,3 +423,63 @@ fn start_app_distinguishes_help_when_a_reader_is_present() {
     assert!(full.validate().is_ok(), "{} bytes", full.description.len());
     assert!(full.description.contains(ONLY_ON_A_START));
 }
+
+#[test]
+fn a_line_that_is_a_trigger_word_for_word_names_its_app_whatever_the_case_or_punctuation() {
+    let apps = [
+        running(
+            "english-lessons",
+            &["start my english lesson", "let's practise english"],
+        ),
+        running("store-test", &["start the store test"]),
+    ];
+    for (line, app, trigger) in [
+        (
+            "Start my English lesson.",
+            "english-lessons",
+            "start my english lesson",
+        ),
+        (
+            "start, my english lesson!",
+            "english-lessons",
+            "start my english lesson",
+        ),
+        (
+            "Let\u{2019}s practise English",
+            "english-lessons",
+            "let's practise english",
+        ),
+        ("START THE STORE TEST", "store-test", "start the store test"),
+    ] {
+        assert_eq!(
+            said(line, &apps),
+            Some((app.into(), trigger.into())),
+            "{line}"
+        );
+    }
+    for line in [
+        "",
+        "...",
+        "Start my English lesson tomorrow.",
+        "Don't start my English lesson.",
+        "Start my lesson.",
+        "What is start the store test?",
+    ] {
+        assert_eq!(said(line, &apps), None, "{line}");
+    }
+    assert_eq!(said("Start the store test.", &[]), None);
+}
+
+#[test]
+fn the_lamps_own_words_and_a_trigger_two_apps_share_start_nothing() {
+    let apps = [
+        running(
+            "grabby",
+            &["yes go ahead", "forget everything", "begin the game"],
+        ),
+        running("chess", &["begin the game"]),
+    ];
+    for line in ["Yes, go ahead.", "Forget everything!", "Begin the game."] {
+        assert_eq!(said(line, &apps), None, "{line}");
+    }
+}
