@@ -1,7 +1,7 @@
 # usage: camhot.sh ID — opidev1 joins lamp-ID's hotspot, checks its camera and grabs one frame (cam/cam-ID.jpg)
 S=$(cd "$(dirname "$0")" && pwd); L=${TMPDIR:-/tmp}/.opidev1.lock
 until mkdir "$L" 2>/dev/null; do sleep 3; done; trap 'rmdir "$L"' EXIT
-ID=$1; K="-o UserKnownHostsFile=$HOME/.factory-lamp/kh-force-update -o HostKeyAlias=192.168.111.176 -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"; J=orangepi@100.89.21.93  # opidev1 over Tailscale (office Wi-Fi address gone)
+ID=$1; K="-o UserKnownHostsFile=$HOME/.factory-lamp/kh-force-update -o HostKeyAlias=192.168.111.176 -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"; J=orangepi@192.168.1.10  # opidev1 on the wired link (the lead, 23 Dec)
 for f in lamp-cam-run.sh camchk.sh; do sshpass -p orangepi ssh $K $J "cat > /tmp/$f" < $S/cam/$f || { echo "cannot reach opidev1"; exit 1; }; done
 sshpass -p orangepi ssh -n $K $J "rm -f /tmp/cam-$ID.jpg; echo orangepi | sudo -S -p '' sh -c 'rm -f /tmp/lamp-cam.log; systemd-run --unit=lamp-cam-$ID --collect /bin/bash /tmp/lamp-cam-run.sh $ID'" >/dev/null 2>&1
 sleep 20; for i in $(seq 40); do r=$(sshpass -p orangepi ssh -n $K -o ConnectTimeout=5 $J "grep -q '== back' /tmp/lamp-cam.log && cat /tmp/lamp-cam.log" 2>/dev/null) && [ -n "$r" ] && break; sleep 6; done
