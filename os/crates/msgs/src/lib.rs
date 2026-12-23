@@ -333,7 +333,7 @@ pub mod phonon;
 /// switch, `docs/control.md`).
 pub mod local_agent;
 
-/// The face expressions and room sounds yeses, kept for the eyes and the
+/// The face expressions and room sounds yeses, kept for the skills and the
 /// ears, given by voice or in the app (#5500, `docs/onboarding.md`).
 pub mod consent;
 

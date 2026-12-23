@@ -1,6 +1,6 @@
 //! `pai-sim`: the virtual desktop lamp's hardware edge (docs/simulator-lamp.md).
 //!
-//! pai-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--faces[=mouth,seems,who] [--faces-models DIR] (real faces on the camera's picture, the page's or --camera=always's; on with --full; the weights are fetched once on first use)] [--microphone] [--controls] [--kit[=PORT]]
+//! pai-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--faces[=mouth,who] [--faces-models DIR] (real faces on the camera's picture, the page's or --camera=always's; on with --full; the weights are fetched once on first use)] [--microphone] [--controls] [--kit[=PORT]]
 //!     Starts everything in DIR (short, private, outside a world-writable
 //!     folder): the simulated servo bus, the real pai-body on it, the ring,
 //!     the voice and the volume, and the real pai-control; prints a pairing
@@ -1199,7 +1199,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     } else if page_camera {
         pai_sim::page::sight_at(&sight, warp_for_page);
     }
-    // `--faces[=mouth,seems]`: the eyes' own detector, mesh and reader on the lamp's picture, in place of the stand-in's one fixed face (faces.rs).
+    // `--faces[=mouth,who]`: the eyes' own detector and mesh on the lamp's picture, in place of the stand-in's one fixed face (faces.rs).
     // Off unless asked for: the stand-ins stay the default. It reads `sight.jpg`, so the host's webcam must be open for the lamp's whole life.
     // Whether `--faces=who` started: the eyes then know faces, and the kit gets no know-nobody stand-in.
     let mut recognising = false;
@@ -1218,6 +1218,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     {
         let switches = pai_sim::faces::Switches::parse(words.strip_prefix("--faces="))
             .map_err(std::io::Error::other)?;
+        if words.split(['=', ',']).any(|word| word.trim() == "seems") {
+            eprintln!(
+                "pai-sim: --faces=seems is no longer used: the eyes do not read how a face seems (#12464); the faces and their mouths are read"
+            );
+        }
         if !camera_always && !page_camera {
             return Err(std::io::Error::other(
                 "--faces reads the lamp's picture, so it needs the browser's camera (--page) or --camera=always (the host's webcam open for the lamp's whole life; its light stays on)",
@@ -1253,21 +1258,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 } else {
                     || true
                 };
-                people = people.seeing(&bus, eyes, switches.seems, live)?;
+                people = people.seeing(eyes, live);
                 if page_camera {
                     eprintln!(
                         "pai-sim: the page's camera stays on while the page is open, so the lamp can see you (the page's camera switch turns it off; the lamp then goes by the stand-in again)"
                     );
                 }
                 eprintln!(
-                    "pai-sim: real faces on the lamp's picture{}{}: the eyes' own detector (CPU){}; the head does not follow a face in this version",
+                    "pai-sim: real faces on the lamp's picture{}: the eyes' own detector (CPU){}; the head does not follow a face in this version",
                     if switches.mouth {
                         ", their mouths (speaking)"
-                    } else {
-                        ""
-                    },
-                    if switches.seems {
-                        ", how the near face seems (humans/seems)"
                     } else {
                         ""
                     },

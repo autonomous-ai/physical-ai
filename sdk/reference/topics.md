@@ -2231,9 +2231,9 @@ Example values (made up from the type, not from a lamp):
 
 How the near face seems, never through the bridge: a mood is read on the lamp and never leaves it (#1671), so no client is told of this topic. It is for the lamp's own parts (Mood).
 
-How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. `from`: `fer_plus`, `blendshapes` or `expression` (the expression model on the NPU beside Blendshape V2), the reader that said it; without it, `fer_plus` (the one reader before it). `mood` (optional): `happy`, `sad`, `stressed`, `tired`, `focused` or `none`, said by the product's readers, with the expression read the mood the sitting's last seconds of reads name together (the eyes' `friend`, `none` until three reads); `kind` stays the read's own, happy `positive` and sad or stressed `negative`, tired, focused and none `unsure`. Stays on the lamp (`STAYS_ON_THE_LAMP`). With both readers on, a consumer that wants one takes the stream, not `latest`, and splits by `from`. No name, print or picture. Nothing reads it since `pai-mood` went (#1671, eyes.md)
+Said by nothing since 24 Dec 2026, when the eyes' read was taken out (eyes.md). How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. `from`: `fer_plus`, `blendshapes` or `expression` (the expression model on the NPU beside Blendshape V2), the reader that said it; without it, `fer_plus` (the one reader before it). `mood` (optional): `happy`, `sad`, `stressed`, `tired`, `focused` or `none`, said by the product's readers, with the expression read the mood the sitting's last seconds of reads name together (the eyes' `friend`, `none` until three reads); `kind` stays the read's own, happy `positive` and sad or stressed `negative`, tired, focused and none `unsure`. Stays on the lamp (`STAYS_ON_THE_LAMP`). With both readers on, a consumer that wants one takes the stream, not `latest`, and splits by `from`. No name, print or picture. Nothing reads it since `pai-mood` went (#1671, eyes.md)
 
-- **Published by:** Eyes, with `--seems` or `--seems-blendshapes` (#1671)
+- **Published by:** Nothing since 24 Dec 2026 (Eyes before)
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `HumanSeems` (`crates/msgs/src/seems.rs`):
@@ -3610,7 +3610,7 @@ Example values (made up from the type, not from a lamp):
 What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp started), and `request`, the one `LightRequest` shown over it while its claim holds, with `taken_at_us`, when it was last taken. Past its 3 s a request in it is shown no longer (contract 0.28)
 
 - **Published by:** `pai-light`; `pai-light` (light.md)
-- **Listened to by:** the voice's ring worker, from `pai-light.service` alone
+- **Listened to by:** the voice's ring worker, from `pai-light.service` alone; `pai-thought`, to tell each moment what the light shows now (thought.md)
 
 Fields of `LightShow` (`crates/msgs/src/arbitration.rs`):
 
@@ -6307,13 +6307,13 @@ Example values (made up from the type, not from a lamp):
 The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::allowed`'s answer, the voice's `PAI_NOTICING_BY_DEFAULT` with it), and, left out when false or unknown, `no` (a kept `"no"`), `by` (who kept it: `app`, `voice`, or `default` for a missing file read as on; at most 32 bytes), `at_unix_s` and `gone` (no file at all). `Consent::kept` gives a reader the `Kept` its file gave, the default's yes only for no file. Said at once on a change (three times, 10 ms apart) and every second. A reader takes it only from `pai-voice.service` run as root, never from the kept file, and fails closed: no message, one past its lifespan (from its monotonic stamp, never past 3 s), or one that does not read as a checked `ConsentState` is no to every yes
 
 - **Published by:** Voice, with `PAI_BUS=on` (`consent_out.rs`), its own writes and root's helper's seen by a watch on the folder; the voice (`pai-voice serve`, `consent_out.rs`), at each change to the consent folder and once a second (onboarding.md, "The yeses on the bus")
-- **Listened to by:** pai-eyes (the seems read and the activity read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in), pai-skills (where a face looks and what Mood felt, the desk cover) and pai-cloud (the skills page's desk cover, `seen_more_allowed`, #10709), from the voice's service alone
+- **Listened to by:** pai-eyes (the activity read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in), pai-skills (where a face looks and what Mood felt, the desk cover) and pai-cloud (the skills page's desk cover, `seen_more_allowed`, #10709), from the voice's service alone
 
 Fields of `ConsentState` (`crates/msgs/src/consent_state.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `face_expressions` | object, see [`Consent`](#type-consent) | — | The face expressions yes (`consent::FACE_EXPRESSIONS`): the eyes' seems read, and where a face looks and what Mood felt for pai-skills. |
+| `face_expressions` | object, see [`Consent`](#type-consent) | — | The face expressions yes (`consent::FACE_EXPRESSIONS`): where a face looks and what Mood felt, for pai-skills. |
 | `room_sounds` | object, see [`Consent`](#type-consent) | — | The room sounds yes (`consent::ROOM_SOUNDS`): pai-ears' sound classes on a lamp with no slide. |
 | `seen_activity` | object, see [`Consent`](#type-consent) | — | The owner's yes to seen activity (`consent::SEEN_ACTIVITY`): pai-seen, the eyes' activity read and pai-skills' desk cover. |
 

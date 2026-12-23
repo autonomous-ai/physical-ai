@@ -28,7 +28,7 @@ use crate::{
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
     Bodies, CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanDoingNow, HumanFamiliar,
-    HumanSeems, Level, RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
+    Level, RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
 };
 use serde::Serialize;
 use std::{io, time::Duration};
@@ -449,9 +449,6 @@ pub struct BusOut {
     /// is (#1670), said only while visits are counted (the owner's opt-in
     /// on `seen/opt_in`, `crate::visits`).
     familiar: Option<Publisher>,
-    /// With `pai-eyes --seems`: how the person at the lamp seems from
-    /// their face (#1671).
-    seems: Option<Publisher>,
     /// With `PAI_EYES_NPU`'s `,activity`: what the person at the desk is
     /// doing, as the activity read names it (#10529).
     doing_now: Option<Publisher>,
@@ -493,11 +490,9 @@ impl BusOut {
     /// A bus that cannot is said once and the eyes go on without. With
     /// `familiar` (the recogniser), how familiar the remembered person at the
     /// lamp is is declared too (#1670; said only while visits are counted,
-    /// `crate::visits`), with `seems` (`--seems`), how the person at the
-    /// lamp seems from their face (#1671), and with `doing_now`
-    /// (`PAI_EYES_NPU`'s `,activity`), what the person at the desk is doing
-    /// (#10529).
-    pub fn from_environment(familiar: bool, seems: bool, doing_now: bool) -> Option<Self> {
+    /// `crate::visits`), and with `doing_now` (`PAI_EYES_NPU`'s
+    /// `,activity`), what the person at the desk is doing (#10529).
+    pub fn from_environment(familiar: bool, doing_now: bool) -> Option<Self> {
         if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
@@ -526,9 +521,6 @@ impl BusOut {
         {
             eprintln!("pai-eyes: what the person at the desk is doing is not said: {error}");
         }
-        if seems && let Err(error) = out.say_seems(&bus) {
-            eprintln!("pai-eyes: how the person at the lamp seems is not said: {error}");
-        }
         if doing_now && let Err(error) = out.say_doing_now(&bus) {
             eprintln!("pai-eyes: what the person at the desk is doing now is not said: {error}");
         }
@@ -554,9 +546,6 @@ impl BusOut {
         match self.activity {
             Some(_) => topics.extend([RoomActivity::TOPIC, StoodUp::TOPIC]),
             None => off.push(format!("{} ({ACTIVITY_ENVIRONMENT})", RoomActivity::TOPIC)),
-        }
-        if self.seems.is_some() {
-            topics.push(HumanSeems::TOPIC);
         }
         if self.doing_now.is_some() {
             topics.push(HumanDoingNow::TOPIC);
@@ -590,7 +579,6 @@ impl BusOut {
             presence: None,
             familiar: None,
             activity: None,
-            seems: None,
             doing_now: None,
         })
     }
@@ -723,24 +711,6 @@ impl BusOut {
     pub fn familiar(&mut self, level: Option<FamiliarLevel>, now_us: u64) {
         if let Some(out) = self.familiar.as_mut() {
             let _ = out.publish_json(now_us, &HumanFamiliar { level });
-        }
-    }
-
-    /// Also say how the person at the lamp seems from their face, on
-    /// `humans/seems` (#1671).
-    pub fn say_seems(&mut self, bus: &Bus) -> io::Result<()> {
-        let mut out =
-            bus.publisher_declared(HumanSeems::TOPIC, &HumanSeems::declaration(), SOURCE)?;
-        out.expires_after(Some(HumanSeems::LASTS));
-        self.seems = Some(out);
-        Ok(())
-    }
-
-    /// At each read of the near face: how it seems, as a kind and a
-    /// confidence only. Nothing without [`Self::say_seems`].
-    pub fn seems(&mut self, read: HumanSeems, now_us: u64) {
-        if let Some(out) = self.seems.as_mut() {
-            let _ = out.publish_json(now_us, &read);
         }
     }
 
@@ -1076,7 +1046,6 @@ impl BusOut {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::SeemsKind;
 
     /// A face of this box in a 640 by 480 picture, its nose `nose` eye
     /// distances to the right of the point between its eyes.
@@ -2315,46 +2284,6 @@ mod tests {
             said.push(message.parse::<HumanFamiliar>().unwrap().level);
         }
         assert_eq!(said, [Some(FamiliarLevel::Regular), None]);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    /// #1671: with the face read on, each read says a kind and a
-    /// confidence, from the eyes, good for five seconds; without it,
-    /// nothing is said.
-    #[test]
-    fn how_the_person_at_the_lamp_seems_is_said_only_when_switched_on() {
-        let root = std::path::PathBuf::from(format!("/tmp/les-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = Bus::new(&root).unwrap();
-        let mut hears = bus
-            .subscribe_typed(HumanSeems::TOPIC, "test", HumanSeems::TYPE)
-            .unwrap();
-        let mut out = BusOut::on(&bus).unwrap();
-        let read = |kind, confidence| HumanSeems {
-            kind,
-            confidence,
-            from: pai_msgs::SeemsReader::FerPlus,
-            mood: None,
-        };
-        out.seems(read(SeemsKind::Positive, 0.9), 1_000_000);
-        assert!(hears.recv(Duration::ZERO).unwrap().is_none());
-        out.say_seems(&bus).unwrap();
-        out.seems(read(SeemsKind::Negative, 0.7), 2_000_000);
-        out.seems(read(SeemsKind::Unsure, 0.3), 4_000_000);
-        let mut said = Vec::new();
-        while let Some(message) = hears.recv(Duration::ZERO).unwrap() {
-            assert_eq!(message.header.source, "eyes");
-            assert_eq!(message.header.expires_ms, Some(5_000));
-            let text = String::from_utf8_lossy(&message.payload).into_owned();
-            // A kind, a confidence and which reader said it: nothing else.
-            assert_eq!(text.matches(':').count(), 3, "{text}");
-            said.push(message.parse::<HumanSeems>().unwrap());
-        }
-        assert_eq!(
-            said,
-            [read(SeemsKind::Negative, 0.7), read(SeemsKind::Unsure, 0.3)]
-        );
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -1755,7 +1755,7 @@ fn the_decoded_look_is_announced_and_its_pixels_stay_in_the_ring() {
 fn the_ring_is_handed_by_a_private_call_to_the_vision_programs_alone() {
     const { assert!(CameraRingRequest::PRIVATE) };
     assert_eq!(CameraRingRequest::SERVICE, "camera/ring");
-    assert_eq!(CameraRingRequest::CALLERS.len(), 8);
+    assert_eq!(CameraRingRequest::CALLERS.len(), 7);
     let asked: CameraRingRequest = contract(json!({}), &[]);
     assert_eq!(asked, CameraRingRequest::default());
     // The design's ring as the bench lays it out: a page for the ring's own

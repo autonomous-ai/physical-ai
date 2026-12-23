@@ -264,7 +264,7 @@ flowchart TB
 | pai-controls | the button and the head's touch pads: taps, holds, strokes; and the privacy slide's position, on `controls/state` | [controls.md](controls.md), [privacy-switch.md](privacy-switch.md) |
 | pai-seen | activity at the desk and sitting time; posture, off in the product since 30 Nov | [seen.md](seen.md) |
 | pai-air (+ its bus clock) | the air sensor | [air.md](air.md) |
-| pai-npu | the only owner of the board's NPU (`/dev/vipcore`), with its models fetched from the Skills Store's model folder; its private services on the bus (`npu/infer`, `npu/look`, `npu/activity`, `npu/asd`, `npu/body`, `npu/expression`, `npu/app`) are asked by the eyes, and `npu/app` by pai-control for an app's pictures | [npu.md](npu.md) |
+| pai-npu | the only owner of the board's NPU (`/dev/vipcore`), with its models fetched from the Skills Store's model folder; its private services on the bus (`npu/infer`, `npu/look`, `npu/activity`, `npu/asd`, `npu/body`, `npu/app`) are asked by the eyes, but `npu/app` by pai-control for an app's pictures | [npu.md](npu.md) |
 
 **World and deciding**
 

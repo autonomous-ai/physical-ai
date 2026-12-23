@@ -209,6 +209,15 @@ op `unavailable` and retries the fetch after 30 seconds, doubling the delay
 up to 30 minutes; the eyes ask again every 5 minutes and make no activity
 read meanwhile. Returning to 21233 restores its units without `,activity`.
 
+The same two units lose `,expression` and its comment again on 24 December
+2026, and pai-eyes' line its `--seems-blendshapes` model, which `install` no
+longer places (eyes.md, "How the person at the lamp seems: taken out"). The
+test applies just those edits (`EDITED`). pai-eyes takes the older line's
+option and `,expression` once and ignores them, and pai-npu, which serves no
+expression model any more, its own `,expression`. A model file already on a
+lamp stays there. Returning to 21233 restores its units, whose eyes read the
+near face again.
+
 pai-npu's unit takes no `--socket` and pai-control's comment names the
 bus's `npu/app` instead of `npu.sock` (#10152: `npu.sock` moved onto the
 bus). pai-npu's unit takes no `--faces-socket` either, and its and

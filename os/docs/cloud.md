@@ -3357,7 +3357,7 @@ pick" (Mobile's words). It is shown only when `can` lists `led.privacy.set`.
 
 ## The two yeses from the app (#5500, `consent.get`, `consent.set`)
 
-The owner's face expressions yes (pai-eyes reads how a near face seems)
+The owner's face expressions yes (skills see where a face looks only with it)
 and, on a lamp with no privacy slide, the room sounds yes (pai-ears notices
 music and laughter), until now given only by a spoken yes at onboarding
 ([onboarding.md](onboarding.md), "The two yeses from the app"). On with `PAI_CLOUD=on`; on in the product unit

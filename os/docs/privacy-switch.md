@@ -596,7 +596,7 @@ the one of them that always runs, says every yes there on the bus's
 twice 10 ms later, and every second, each message good for 3 s. It sees
 the helper's changes by an inotify watch on the folder (`consent_out`, read
 again before each second's message too), so the helper asks nothing of the
-voice. The readers (the eyes' seems read and activity read, pai-ears'
+voice. The readers (the eyes' activity read, pai-ears'
 classes, pai-seen and pai-skills) take the topic only from `pai-voice.service` run as root, as
 the kernel names each datagram's sender, never from its kept file, and
 hold it on a thread of their own (`pai_msgs::ConsentFollow`: a look or the
@@ -627,23 +627,12 @@ a no (a forget, a redo of setup, the app's off) drops the window,
 starts it again, the first loading the model, with no restart of
 pai-ears.
 
-**Face reads stay off without a yes.** pai-eyes' read of how the near
-face seems (`--seems-blendshapes` in the product's unit, `--seems` for our
-own lamps' measure; `humans/seems`, eyes.md) is gated the same way, on every
-lamp, slide or not (the reviewer-lead's P2 on #2872): when a read is due,
-`seems::due` asks the face-expressions yes as `consent/state` holds it now.
-None heard, run out or a no: no face is read and nothing goes on
-`humans/seems`, and a Blendshape V2 read begun before the no and done after
-it is dropped. A due read asks again 2 s later, so a no stops the reads
-within a second of the voice saying it. With PAI_EYES_NPU's `,expression`,
-the mood is judged over the sitting's reads (`friend.rs`, eyes.md): a few
-numbers of each read, in memory only and never written, which the eyes drop
-as soon as they find no yes and when the camera closes; a sitting that ended
-(no read for 15 s, or someone else) is dropped by the next read, which comes
-only with the yes and a near face. The journal says once each time the yes
-comes or goes. The
-eyes still look: the camera, the gaze, presence, who is there and the
-speaking read are unchanged. Current eyes omit gaze and pitch estimates. Skills, which
+**What a face tells a skill stays off without a yes.** The eyes do not read
+how a face seems, yes or no (taken out on 24 Dec 2026, eyes.md), so the
+face-expressions yes gates nothing in them: the camera, the gaze, presence,
+who is there and the speaking read run without it. `pai-thought` judges the
+feeling from the pictures it sends the model, and reads no yes for it: a kept
+no to face expressions doesn't stop that (asked on #12464). Current eyes omit gaze and pitch estimates. Skills, which
 can send what they read off the lamp, see neither `looking` nor `pitch`
 without the yes: `pai-skills` takes both out of `humans/faces/tracked`
 before any skill sees it unless `consent/state` holds the yes
@@ -685,7 +674,7 @@ product's unit; `humans/doing_now`, eyes.md, "The activity read") offers
 the look's picture to pai-npu only while a face is in view and seen
 activity's yes holds: when a read is due (at most every 5.25 s),
 `doing_now::due` asks the seen-activity yes as `consent/state` holds it
-now (the eyes' one follower, the face reads' own; none heard, run out or a
+now (the eyes' one follower; none heard, run out or a
 no is no), and with no yes no picture goes and the embeddings kept are
 dropped at once. The journal says once each time the yes comes or goes.
 Nothing of a read is kept but the last 4 embeddings, in memory, dropped
@@ -694,8 +683,7 @@ read. The yes is read at each due look even while the op's breaker is open
 (no picture copied then), so a yes gone drops them within 5.25 s. `humans/doing_now`
 is never sent to a client of the developer kit's bridge
 (`pai_msgs::STAYS_ON_THE_LAMP`) and no skill reads it (`NEVER_READ`); a
-program deployed through the bridge can still read it on the lamp, as it can
-`humans/seems`.
+program deployed through the bridge can still read it on the lamp.
 
 **One rule for the yeses, and the default (#7767).** The face-expressions
 and room-sounds files above and seen activity's (seen.md) are all read by
@@ -707,8 +695,8 @@ off, and a missing file is off unless `PAI_NOTICING_BY_DEFAULT=on`
 reading is what every reader is told). Health and crash reports'
 `share` (cloud.md) keeps the same rule with its own default: no record is
 on (the product owner, 25 Nov 2026). With the switch on, a missing
-face-expressions or room-sounds file reads as a yes, so faces are read and room sounds
-classified by default, while a kept `{"face_expressions":"no",...}` or
+face-expressions or room-sounds file reads as a yes, so skills see where a face looks and room sounds
+are classified by default, while a kept `{"face_expressions":"no",...}` or
 `{"room_sounds":"no",...}` (`consent::no_bytes`) stays no. Off, each reader
 answers exactly as described above. With the switch on, the voice's "stop
 looking" (`stop_looking_at_my_desk`) keeps a face-expressions no as well as

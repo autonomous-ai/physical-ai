@@ -554,6 +554,53 @@ const EDITED: &[(&str, &str, &str)] = &[
         " --body-socket /run/pai-body/gaze.sock",
         "",
     ),
+    // The eyes do not read how a face seems (#12464, the PM's ruling of 24
+    // Dec 2026): their line names no Blendshape V2 model, and neither unit
+    // asks for the expression model. pai-eyes takes an old line's
+    // --seems-blendshapes and `,expression` and ignores them.
+    (
+        "product/pai-eyes.service",
+        "# `,expression`: the seems read asks the expression model for the near face's mood, Blendshape V2 alone without its\n\
+         # answer (#1671; the owner approved AffectNet-trained mood models on 15 Dec, as relayed on #10529: https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908).\n",
+        "",
+    ),
+    (
+        "product/pai-eyes.service",
+        "asd,gaze,expression,activity\n",
+        "asd,gaze,activity\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        "# How the near face seems, on humans/seems for Mood (#1671, #2799): Google's\n\
+         # Blendshape V2 from Face Mesh V2's points, both placed by install (models.json). FER+ (`--seems`)\n\
+         # never runs here: its training pictures are for research only. Nothing is read without the\n\
+         # lamp's yes, for everyone it sees, on consent/state, taken from the voice's service alone (privacy-switch.md). The mesh\n\
+         # runs on the look, one a look, so the speaking read above reads the lips, and the read takes its\n\
+         # points on its own thread, off the look (eyes.md).\n",
+        "# The face mesh (--mouth-model, placed by install, models.json) runs on the look, one a look, so the speaking\n\
+         # read above reads the lips (eyes.md).\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        " --seems-blendshapes /opt/pai/eyes/models/face_blendshapes.onnx",
+        "",
+    ),
+    (
+        "product/pai-npu.service",
+        "# `,expression`: the expression read's model, from the Store's expression/ folder (#1671); until the Store has it, the\n\
+         # op is refused `unavailable` and the eyes' seems read is Blendshape V2's alone.\n",
+        "",
+    ),
+    (
+        "product/pai-npu.service",
+        "npu/look, npu/asd, npu/body, npu/expression and npu/activity (#10152",
+        "npu/look, npu/asd, npu/body and npu/activity (#10152",
+    ),
+    (
+        "product/pai-npu.service",
+        "asd,gaze,expression,activity\n",
+        "asd,gaze,activity\n",
+    ),
     (
         "product/pai-cloud.service",
         "# The eyes' known file: beside it, their `tellable`, read just before guard mode's named text\n\

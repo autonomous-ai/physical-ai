@@ -3635,8 +3635,8 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   triggered by them would be triggered by its own runs; the receipts of what
   a skill's runs make, `brain/calls` (its start and its tool calls),
   `cloud/model_calls`, `brain/cut` and `tasks/approvals`; `brain/config`,
-  the brain's setup by its files; `humans/seems`, how the near face seems,
-  read on the lamp for Mood (#1671); `humans/doing_now`, what the person at
+  the brain's setup by its files; `humans/seems`, how the near face seemed,
+  said by nothing since 24 Dec 2026 (#1671); `humans/doing_now`, what the person at
   the desk is doing as the lamp's eyes read it, which stays on the lamp
   (#10529); `world/doing`, the same kind as Brain v3's world passes it to
   the mind alone (contract 0.5); `voice/level`, how loud the person is, drawn

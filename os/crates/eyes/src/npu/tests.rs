@@ -584,7 +584,6 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             print: None,
             asd: false,
             gaze: false,
-            expression: false,
             activity: false,
         })
     );
@@ -596,7 +595,6 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             print: None,
             asd: false,
             gaze: false,
-            expression: false,
             activity: false,
         })
     );
@@ -608,7 +606,6 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             print: None,
             asd: false,
             gaze: false,
-            expression: false,
             activity: false,
         })
     );
@@ -948,7 +945,6 @@ fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode()
         print,
         asd: false,
         gaze: false,
-        expression: false,
         activity: false,
     };
     assert_eq!(
@@ -997,7 +993,6 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             print: Some(Mode::On),
             asd: true,
             gaze: false,
-            expression: false,
             activity: false,
         })
     );
@@ -1009,37 +1004,19 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             print: None,
             asd: true,
             gaze: false,
-            expression: false,
             activity: false,
         })
     );
-    // `,expression` (#1671): the seems read asks the expression model.
-    assert_eq!(
-        parse("on,mesh,print,asd,expression"),
-        Ok(Switch {
-            mode: Mode::On,
-            mesh: true,
-            print: Some(Mode::On),
-            asd: true,
-            gaze: false,
-            expression: true,
-            activity: false,
-        })
-    );
-    for refused in ["expression", "off,expression", "on,expression,expression"] {
-        assert!(parse(refused).is_err(), "{refused}");
-    }
     // `,activity` (#10529): the look's picture goes to Perception Encoder, and
     // the product's whole line reads so.
     assert_eq!(
-        parse("on,mesh,print,asd,gaze,expression,activity"),
+        parse("on,mesh,print,asd,gaze,activity"),
         Ok(Switch {
             mode: Mode::On,
             mesh: true,
             print: Some(Mode::On),
             asd: true,
             gaze: true,
-            expression: true,
             activity: true,
         })
     );
@@ -1066,6 +1043,39 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
     }
 }
 
+/// The read of how a face seems is gone (24 Dec 2026), and units from before
+/// that still ask for its model: their switch reads as without `,expression`,
+/// said once at start, and where it was refused it still is.
+#[test]
+fn an_older_switch_s_expression_is_taken_and_changes_nothing() {
+    for (older, without) in [
+        (
+            "on,mesh,print,asd,gaze,expression,activity",
+            "on,mesh,print,asd,gaze,activity",
+        ),
+        (
+            "on,mesh,print,asd,gaze,expression",
+            "on,mesh,print,asd,gaze",
+        ),
+        ("shadow,expression,mesh", "shadow,mesh"),
+        ("on,expression", "on"),
+    ] {
+        let switch = Switch::parse(Some(older));
+        assert!(switch.is_ok(), "{older}");
+        assert_eq!(switch, Switch::parse(Some(without)), "{older}");
+        assert_eq!(
+            expression_note(Some(older)).unwrap(),
+            "PAI_EYES_NPU's ,expression is no longer used: the eyes do not read how a face seems (#12464)"
+        );
+        assert_eq!(expression_note(Some(without)), None);
+    }
+    for refused in ["expression", "off,expression", "on,expression,expression"] {
+        assert!(Switch::parse(Some(refused)).is_err(), "{refused}");
+        assert_eq!(expression_note(Some(refused)), None, "{refused}");
+    }
+    assert_eq!(expression_note(None), None);
+}
+
 #[test]
 fn the_switch_takes_gaze_once_after_shadow_or_on() {
     // `,gaze`: the gaze model on pai-npu, which the eyes ask with `,mesh`
@@ -1079,7 +1089,6 @@ fn the_switch_takes_gaze_once_after_shadow_or_on() {
             print: Some(Mode::On),
             asd: true,
             gaze: true,
-            expression: false,
             activity: false,
         })
     );
@@ -1669,35 +1678,38 @@ fn the_breaker_says_when_it_opens_and_closes() {
     assert_eq!((BREAK_AFTER, COOL_OFF), (3, Duration::from_secs(30)));
 }
 
-/// The expression read's breaker (#1671): Blendshape V2's read stands in,
-/// for 5 minutes each time, and a model still `unavailable` at each try is
-/// said once, not every 5 minutes; a new word is said, and so is the close.
+/// The breaker of an op with no CPU model (the activity read's): what stands
+/// in is named, for 5 minutes each time, and a model still `unavailable` at
+/// each try is said once, not every 5 minutes; a new word is said, and so is
+/// the close.
 #[test]
-fn the_expression_breaker_names_its_stand_in_and_says_a_kept_refusal_once() {
+fn a_breaker_with_no_cpu_model_names_its_stand_in_and_says_a_kept_refusal_once() {
     let start = Instant::now();
-    let mut breaker =
-        Breaker::new("expression").standing_in("Blendshape V2's read alone", EXPRESSION_COOL_OFF);
+    let mut breaker = Breaker::new("activity").standing_in("no activity read", ACTIVITY_COOL_OFF);
     let missing = Failure::Refused("unavailable".to_owned());
     assert_eq!(breaker.answered(Some(&missing), start), None);
     assert_eq!(breaker.answered(Some(&missing), start), None);
     assert_eq!(
         breaker.answered(Some(&missing), start).unwrap(),
-        "PAI_EYES_NPU expression: 3 failures in a row (unavailable): Blendshape V2's read alone for 300 s (breaker open)"
+        "PAI_EYES_NPU activity: 3 failures in a row (unavailable): no activity read for 300 s (breaker open)"
     );
     let mut at = start;
     for _ in 0..3 {
-        assert!(!breaker.allows(at + EXPRESSION_COOL_OFF - Duration::from_millis(1)));
-        at += EXPRESSION_COOL_OFF;
+        assert!(!breaker.allows(at + ACTIVITY_COOL_OFF - Duration::from_millis(1)));
+        at += ACTIVITY_COOL_OFF;
         assert!(breaker.allows(at));
         assert_eq!(breaker.answered(Some(&missing), at), None, "said once");
     }
-    at += EXPRESSION_COOL_OFF;
+    at += ACTIVITY_COOL_OFF;
     assert!(breaker.allows(at));
     // A late answer is said, and keeps it open only the usual 30 s.
     let late = Failure::Failed("late".to_owned());
-    assert!(breaker.answered(Some(&late), at).unwrap().ends_with(
-        "the NPU failed again (failed): Blendshape V2's read alone for 30 s (breaker open)"
-    ));
+    assert!(
+        breaker
+            .answered(Some(&late), at)
+            .unwrap()
+            .ends_with("the NPU failed again (failed): no activity read for 30 s (breaker open)")
+    );
     assert!(!breaker.allows(at + COOL_OFF - Duration::from_millis(1)));
     at += COOL_OFF;
     assert!(breaker.allows(at));
@@ -2637,28 +2649,8 @@ fn the_activity_answer_is_its_embedding() {
     ));
 }
 
-/// The expression answer's one tensor, `[1, 8]` at fl 10, read back as its
-/// eight scores; any other shape is refused (#1671).
-#[test]
-fn the_expression_answer_is_its_eight_scores() {
-    let described = json!({"dims": [1, 8], "format": "i16", "quant": {"dfp": 10}});
-    let bytes: Vec<u8> = (0..8i16).flat_map(|v| (v * 1024).to_le_bytes()).collect();
-    assert_eq!(
-        expression_scores_of(std::slice::from_ref(&described), &bytes).unwrap(),
-        vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
-    );
-    let other = json!({"dims": [1, 7], "format": "i16", "quant": {"dfp": 10}});
-    assert!(expression_scores_of(&[other], &bytes[..14]).is_err());
-    assert!(expression_scores_of(&[described.clone(), described], &bytes).is_err());
-    assert_eq!(
-        expression_ask_line(),
-        json!({"op": "expression", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528})
-    );
-}
-
-/// Each of the eyes' links names its own call: the seems read's
-/// `npu/expression` and the activity read's `npu/activity` beside the
-/// look's, Light-ASD's and the body's.
+/// Each of the eyes' links names its own call: the activity read's
+/// `npu/activity` beside the look's, Light-ASD's and the body's.
 #[test]
 fn each_link_asks_on_its_own_call() {
     let root = PathBuf::from(format!("/tmp/eyes-npu-links-{}", std::process::id()));
@@ -2666,49 +2658,8 @@ fn each_link_asks_on_its_own_call() {
     assert_eq!(Link::faces(&bus).name(), NpuLook::NAME);
     assert_eq!(Link::asd(&bus).name(), NpuAsd::NAME);
     assert_eq!(Link::body(&bus).name(), NpuBody::NAME);
-    assert_eq!(Link::expression(&bus).name(), NpuExpression::NAME);
     assert_eq!(Link::activity(&bus).name(), NpuActivity::NAME);
     let _ = std::fs::remove_dir_all(&root);
-}
-
-/// The seems read's ask through a stand-in pai-npu on `npu/expression`: the
-/// face attached under the expression's ask line, its eight scores read
-/// back; a face of another size never asked; with nobody on the call the
-/// ask fails at once.
-#[test]
-fn an_expression_ask_on_npu_expression_gives_its_eight_scores() {
-    let asks = Arc::new(AtomicUsize::new(0));
-    let counted = asks.clone();
-    let stand_in = StandIn::serving(NpuExpression::NAME, move |asked, face| {
-        counted.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(*asked, expression_ask_line());
-        assert_eq!(face.len(), crate::expression::BYTES);
-        let bytes: Vec<u8> = (0..8i16).flat_map(|v| (v * 1024).to_le_bytes()).collect();
-        let line = json!({
-            "ok": true,
-            "bytes": bytes.len(),
-            "tensors": [{"dims": [1, 8], "format": "i16", "quant": {"dfp": 10}}],
-        });
-        Reply::Answer(line, bytes)
-    });
-    assert_eq!(stand_in.link.name(), NpuExpression::NAME);
-    let face = vec![0u8; crate::expression::BYTES];
-    assert_eq!(
-        ask_expression(&stand_in.link, &face, EXPRESSION_WAIT).unwrap(),
-        vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
-    );
-    assert!(matches!(
-        ask_expression(&stand_in.link, &face[1..], EXPRESSION_WAIT),
-        Err(Failure::Failed(_))
-    ));
-    assert_eq!(asks.load(Ordering::SeqCst), 1);
-    let nobody = StandIn::nobody(NpuExpression::NAME);
-    let began = Instant::now();
-    assert!(matches!(
-        ask_expression(&nobody.link, &face, Duration::from_secs(5)),
-        Err(Failure::Failed(_))
-    ));
-    assert!(began.elapsed() < Duration::from_secs(1), "nobody: at once");
 }
 
 /// A due look, `past_due` past due, with only the activity read's ask in

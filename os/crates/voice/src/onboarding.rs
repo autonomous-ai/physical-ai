@@ -363,7 +363,7 @@ pub const NO_SLIDE: &str = "no-slide";
 /// Retained for saved progress, consent storage and redo. New walks skip this step.
 pub const FACE_EXPRESSIONS: &str = "face_expressions";
 /// The face expressions yes's file, beside [`ROOM_SOUNDS_PATH`]: said to
-/// pai-eyes and pai-skills on `consent/state`.
+/// pai-skills on `consent/state`.
 pub const FACE_EXPRESSIONS_PATH: &str = "/var/lib/pai/consent/face-expressions.json";
 /// [`FACE_EXPRESSIONS_PATH`] for a voice whose room sounds yes is at
 /// `room_sounds`: its sibling, so a test's folder keeps both.

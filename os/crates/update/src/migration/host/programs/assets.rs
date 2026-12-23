@@ -313,7 +313,7 @@ mod tests {
         fs::create_dir_all(old.join("voice").join(voice)).unwrap();
         symlink(voice, old.join("voice/current")).unwrap();
         build.models = install::models().unwrap();
-        assert_eq!(build.models.len(), 22);
+        assert_eq!(build.models.len(), 21);
         for m in &mut build.models {
             let path = old.join(m.path.strip_prefix(manifest::MODELS_ROOT).unwrap());
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -335,7 +335,7 @@ mod tests {
             .unwrap();
         build.models = install::models().unwrap();
         let parts = plan(&build).unwrap();
-        let exact = binary_bytes + 244_495_855 + 4096;
+        let exact = binary_bytes + 242_613_272 + 4096;
         capacity(&parts, 4096, exact).unwrap();
         assert!(capacity(&parts, 4096, exact - 1).is_err());
         assert!(capacity(&parts, u64::MAX, u64::MAX).is_err());

@@ -1,8 +1,9 @@
 # HSEmotion's expression model for the A733's NPU (`expression`, #1671)
 
 The conversion's record for `pai-npu`'s `expression` op (docs/npu.md, "`expression`"): what
-`../convert_expression.sh` wrote for the model this build pins (`pai_npu::faces`, `EXPRESSION_MODEL_FILE`,
-`EXPRESSION_MODEL_BYTES`, `EXPRESSION_MODEL_SHA256`), so the pin can be checked against it.
+`../convert_expression.sh` wrote for the model builds before 24 Dec 2026 pinned (`EXPRESSION_MODEL_FILE`,
+`EXPRESSION_MODEL_BYTES`, `EXPRESSION_MODEL_SHA256`). No build since runs it: the op was taken out with the eyes'
+read of how a face seems (docs/eyes.md).
 
 - **The model:** HSEmotion's EfficientNet-B0 with eight AffectNet expressions, `enet_b0_8_best_vgaf.onnx`
   (16,039,595 bytes, SHA-256 `fa07e841…c898`), its output's order anger, contempt, disgust, fear, happiness,

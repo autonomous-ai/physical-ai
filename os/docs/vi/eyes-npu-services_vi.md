@@ -13,7 +13,6 @@ nhân hệ điều hành xác nhận, cùng nội dung JSON của yêu cầu.
 | npu/look | NpuLook | pai-eyes.service chạy bằng pai | dòng `faces`, `mesh` hoặc `print` của một lần nhìn, dòng `gaze` hoặc `gaze_mesh` của hướng nhìn, hoặc dòng `palm` hoặc `hand` của bàn tay, với các byte đính kèm, hoặc `{"op":"faces","image":REF}` |
 | npu/asd | NpuAsd | pai-eyes.service chạy bằng pai | dòng `asd_visual` hoặc `asd_audio` của Light-ASD với các byte đính kèm |
 | npu/body | NpuBody | pai-eyes.service chạy bằng pai | `pose`, ảnh 192×192 đính kèm |
-| npu/expression | NpuExpression | pai-eyes.service chạy bằng pai | dòng `expression` của phép đọc biểu cảm, ảnh cắt 224×224 khuôn mặt gần đính kèm |
 | npu/activity | NpuActivity | pai-eyes.service chạy bằng pai | dòng `activity` của phép đọc hoạt động, ảnh 256×256 đính kèm |
 
 Khi bật bus của mắt, dịch vụ riêng who chạy cùng socket nhận diện và trả
@@ -29,7 +28,7 @@ lại khi thử lại cùng yêu cầu. Quyền cũ đến muộn không thể m
 sau lệnh đóng mới hơn. Chấp nhận yêu cầu biên nhận chỉ đưa vào hàng đợi.
 Đợi thông báo camera đã đóng để xác nhận.
 
-`npu/app`, `npu/look`, `npu/asd`, `npu/body`, `npu/expression` và
+`npu/app`, `npu/look`, `npu/asd`, `npu/body` và
 `npu/activity` là các lệnh gọi riêng
 (bus.md, "Private calls"): yêu cầu chỉ đến pai-npu và câu trả lời chỉ
 đến bên gọi, bên gọi chỉ nhận nó từ `pai-npu.service` chạy bằng `pai`.

@@ -7,5 +7,4 @@
 # NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
 search/ask	server	pai-search (voice-removals-b, #11876 21 Dec 12:21)
 policy/decisions	reader	pai-learn, the contract's reader (its old reader, the voice's progress news, went with PAI_PROGRESS_NEWS, #12266)
-humans/seems	reader	none since pai-mood went (23 Dec 2026): the eyes' owner takes the read out, or pai-thought takes it (asked on #12464)
 light/mark_drawn	reader	none is coming: the red dot's removal (#12464); #12535 takes the publisher and this line out

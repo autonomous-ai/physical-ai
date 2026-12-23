@@ -47,7 +47,7 @@
 //!   for a new language. The reset's plan wipes both. `pai-cloud` sends
 //!   them only with `PAI_CHOSEN_VOICE=on`;
 //! - the owner's two yeses from the app (`consent`, #5500,
-//!   `docs/onboarding.md`): face expressions for pai-eyes and room sounds
+//!   `docs/onboarding.md`): face expressions for pai-skills and room sounds
 //!   for pai-ears, each a file in [`Config::consent`] as the voice's
 //!   onboarding keeps it, with `"by":"app"` ([`pai_msgs::consent`]),
 //!   `root:lampos` 0640 (the folder's group; 0600 with none). Off removes
