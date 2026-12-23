@@ -262,7 +262,7 @@ pub fn packaged(record: Record, left: bool) -> Record {
     let work = task.map(|task| packed.actions[task].what.clone());
     if talks.is_none() {
         packed.actions[at].kind = Kind::Talk;
-        packed.actions[at].what = OFFER_TASK.to_owned();
+        packed.actions[at].what = pai_msgs::MindTalk::OFFER_TASK.to_owned();
     }
     let mut talk = packed.actions.remove(at);
     let mut moves = Vec::new();
@@ -319,9 +319,6 @@ pub fn packaged(record: Record, left: bool) -> Record {
     packed.actions.insert(before, talk);
     packed
 }
-
-/// What a step's task with no talk of its own asks the talker to say.
-const OFFER_TASK: &str = "offer to hand this to your agent";
 
 /// The most moves one talk's package names.
 pub const MOVES_MOST: usize = 3;

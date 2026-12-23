@@ -283,6 +283,8 @@ impl MindTalk {
     /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
     /// as [`Self::task`], and never in `args`.
     pub const TASK: &str = "task";
+    /// `what` of a talk that is the offer alone: its step had work and nothing else to say.
+    pub const OFFER_TASK: &str = "offer to hand this to your agent";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("talk", &self.id)?;
