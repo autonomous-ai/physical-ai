@@ -78,6 +78,12 @@ class StopRun(unittest.TestCase):
         self.assertEqual(out["own_stories"], {"asks": 1, "heard": 1, "own": 1, "near": 0})
         self.assertEqual(out["outside_any_line"]["heard"], 1)
 
+    def test_how_far_off_each_own_word_was(self):
+        rows = [said(1, "its own word: score=0.950 heard_s=11.0 due_s=10.0 pace_learnt=true"),
+                said(2, "its own word: score=0.950"), said(3, "heard a stop word: score=0.910"), "cut off"]
+        self.assertEqual(stop_run.own_offsets(rows), [(True, 0.1, 1.0)])
+        self.assertEqual([kind for _, kind, _ in stop_run.read_journal(rows)], ["own", "own", "heard"])
+
     def test_the_journals_words_are_the_programs(self):
         source = SOURCE.read_text("utf-8")
         for kind in stop_run.KINDS:

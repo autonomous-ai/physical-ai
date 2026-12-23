@@ -51,7 +51,7 @@ OWN_STORY_S = 75.0
 # A hearing belongs to a line from its start to this long after its end.
 LATE_MS = 1000
 BARS = (0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
-SAID = re.compile(r"^pai-stop: (heard a stop word|its own word|near a stop word): score=([0-9.]+)$")
+SAID = re.compile(r"^pai-stop: (heard a stop word|its own word|near a stop word): score=([0-9.]+)(?: .*)?$")
 KINDS = {"heard a stop word": "heard", "its own word": "own", "near a stop word": "near"}
 
 
@@ -106,6 +106,24 @@ def read_journal(rows):
         except (ValueError, KeyError, TypeError):
             continue
     return sorted(out)
+
+
+OWN_WAS = re.compile(r"^pai-stop: its own word: .* heard_s=([0-9.]+) due_s=([0-9.]+) pace_learnt=(true|false)$")
+
+
+def own_offsets(rows):
+    """How far from its due time each of the lamp's own words was heard, as a share of how far into the
+    reply it was due, and the seconds: what the window has to allow. [(learnt, share, seconds)]."""
+    out = []
+    for raw in rows:
+        try:
+            was = OWN_WAS.match(json.loads(raw)["MESSAGE"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        if was:
+            heard, due = float(was[1]), float(was[2])
+            out.append((was[3] == "true", round((heard - due) / max(due, 1.0), 3), round(heard - due, 1)))
+    return out
 
 
 def own_words(recording):
@@ -184,7 +202,8 @@ def main(argv=None):
             play(rows[:args.lines], log, args.offset_ms, room_sound.Player())
     else:
         with open(args.journal, encoding="utf-8") as f:
-            journal = read_journal(f)
+            rows = f.readlines()
+        journal = read_journal(rows)
         played = []
         if args.log:
             with open(args.log, encoding="utf-8") as f:
@@ -194,6 +213,7 @@ def main(argv=None):
                 out = count(journal, played, f)
         else:
             out = count(journal, played)
+        out["own_words_off"] = own_offsets(rows)
         print(json.dumps(out, indent=1))
     return 0
 
