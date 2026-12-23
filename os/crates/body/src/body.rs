@@ -103,7 +103,8 @@ const REACH_STOP_STEPS: u64 = 15_000;
 /// there for five minutes, ten `perk_up`s in a row going nowhere, though the
 /// head was over it (1,694) for much of that evening. So the first move that
 /// would go past a kept stop tries it once ([`ReachStop::tries`]), the
-/// lamp's own or an app's. Met there again, it is kept at once and no other
+/// lamp's own or an app's, and so does each new look or pose an app that
+/// holds the body asks. Met there again, it is kept at once and no other
 /// move tries it: a stop that is real costs one push more.
 #[derive(Clone, Copy, Debug)]
 struct ReachStop {
@@ -7774,6 +7775,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // The lease holder's look as last taken, to wake the head only when it
     // changes (the Reviewer-lead's P2 on #4023).
     let mut aim_was: Option<[f32; 2]> = None;
+    // The holder's pose of the step before, to tell a new one.
+    let mut pose_was: Option<[f32; 3]> = None;
     let mut still_steps = 0u32;
     // The gesture being made and one waiting to be, each with when; the
     // offsets it has the five joints at; and steps left of the allowance a
@@ -10770,6 +10773,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // A new look, or its end, is the head's to make, as a gesture is:
         // nothing of it rests, relaxed or asleep. Once there it may arrive
         // and stop being pushed at, as any pose does, until the look changes.
+        // A look or a pose the holder has just asked may try once past a kept
+        // stop, as a move may ([`ReachStop`]); one it goes on asking may not.
+        let holders_pose = asked_now.pose.filter(|_| asked_now.held);
+        let newly_asked = (aim.is_some() && aim != aim_was)
+            || (holders_pose.is_some() && holders_pose != pose_was);
+        pose_was = holders_pose;
         if aim != aim_was {
             aim_was = aim;
             resting_steps = 0;
@@ -11062,6 +11071,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 high_bound.max(commanded[index]),
             );
             commanded[index] = (commanded[index] + velocity[index] * step).clamp(floor, ceiling);
+            if newly_asked
+                && let Some(stop) = reach_stops[index]
+                && stop.tries(wanted + over_of[index], std::iter::once(0))
+            {
+                eprintln!(
+                    "pai-body: step {} its holder's look or pose tries {} once past the stop kept at {}",
+                    report.steps,
+                    COMMANDED[index].name(),
+                    stop.at
+                );
+                short_of_goal[index] = Some((stop.at, stop.under, report.steps, true));
+                reach_stops[index] = None;
+            }
             // A stop it met short of its own goal: forgotten once it is seen
             // past it, the arm has moved or its time is out, and otherwise
             // its way stops there, as the joint does.

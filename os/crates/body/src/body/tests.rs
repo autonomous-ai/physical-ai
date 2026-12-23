@@ -28468,11 +28468,12 @@ fn mood_at_a_stop(
     stop: Option<f32>,
     load: u16,
 ) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
-    moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new())
+    moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new(), |_| None)
 }
 
 /// [`mood_at_a_stop`], the stop gone from `until`, the curious move named
-/// asked at each of `asks`, and, `held`, an app holding the body (its lease) throughout.
+/// asked at each of `asks`,
+#[expect(clippy::too_many_arguments, reason = "one fixture, each a knob")]
 fn moves_at_a_stop(
     mood: Mood,
     seconds: u64,
@@ -28481,6 +28482,7 @@ fn moves_at_a_stop(
     until: Option<Duration>,
     held: bool,
     asks: Vec<(Duration, &'static str)>,
+    look: fn(Duration) -> Option<[f32; 2]>,
 ) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.floor_until = until;
@@ -28527,6 +28529,7 @@ fn moves_at_a_stop(
             Asked {
                 held,
                 gesture: due,
+                aim: look(asked_at.get()),
                 ..Asked::default()
             }
         },
@@ -28611,6 +28614,7 @@ fn a_move_gets_past_a_kept_stop_that_is_no_longer_there() {
             Some(secs(29)),
             held,
             vec![(secs(30), "perk_up")],
+            |_| None,
         );
         assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
         assert_eq!(report.eased, [2, 0, 0], "held {held}: {report:?}");
@@ -28664,6 +28668,7 @@ fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
                 (secs(105), "bob"),
             ]
             .to_vec(),
+            |_| None,
         );
         assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
         assert_eq!(report.gestures, 6, "held {held}: {report:?}");
@@ -28694,6 +28699,47 @@ fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
             "held {held}: the head did not bob down from {stop}: {lowest}"
         );
     }
+}
+
+/// An app's own look (the SDK team's ask on #12464, 23 Dec): one it goes on
+/// asking stays on this side of a kept stop, and a new one tries it once. It
+/// gets past a stop that is gone, and meets one that is real once only.
+#[test]
+fn a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not() {
+    let secs = Duration::from_secs;
+    // Up from 10 s, and a little further up from 40 s.
+    let look: fn(Duration) -> Option<[f32; 2]> = |at| match at.as_secs() {
+        0..10 => None,
+        10..40 => Some([0.0, -60.0]),
+        _ => Some([0.0, -64.0]),
+    };
+    let run =
+        |stop, until| moves_at_a_stop(Mood::Resting, 90, stop, 170, until, true, Vec::new(), look);
+    let (_, free) = run(None, None);
+    let highest = |seen: &[(Duration, u16, u16, u16, u16)], from: u64, to: u64| {
+        seen.iter()
+            .filter(|step| step.0 >= secs(from) && step.0 < secs(to))
+            .map(|step| step.2)
+            .min()
+            .unwrap()
+    };
+    let stop = highest(&free, 20, 40) + 30;
+    // Gone at 30 s: the look it holds stays under it, the new one goes past.
+    let (report, seen) = run(Some(f32::from(stop)), Some(secs(30)));
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(
+        highest(&seen, 31, 40) + STALL_SLACK >= stop,
+        "the look it held went past {stop}"
+    );
+    assert!(
+        highest(&seen, 41, 50) + STALL_SLACK < stop,
+        "the new look stayed under {stop}: {}",
+        highest(&seen, 41, 50)
+    );
+    // Really there: met twice to learn it and once for the new look.
+    let (report, _) = run(Some(f32::from(stop)), None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.eased[0] + report.stalls[0], 3, "{report:?}");
 }
 
 /// What a kept stop keeps, and when it is forgotten.

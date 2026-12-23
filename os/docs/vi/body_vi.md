@@ -245,7 +245,9 @@ hoặc năm phút trôi qua (#11876). Điểm dừng đó có thể không có t
 Vì vậy, chuyển động đầu tiên muốn vượt qua điểm dừng được thử một lần, dù
 là của đèn hay của ứng dụng. Nếu vượt qua được, điểm dừng bị quên. Nếu gặp
 lại, nó được ghi nhớ ngay thêm năm phút và không chuyển động nào khác thử
-nữa. Các tư thế (tâm trạng, hướng nhìn, tư thế ứng dụng giữ) không thử.
+nữa. Các tư thế của chính đèn (tâm trạng, hướng nhìn) không thử. Ứng dụng
+đang giữ thân đèn được thử một lần với mỗi hướng nhìn hoặc tư thế mới, chứ
+không phải với tư thế đang giữ.
 
 ## Hướng nhìn bằng cả cánh tay (`src/aim.rs`)
 
