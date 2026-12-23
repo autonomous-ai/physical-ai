@@ -69,6 +69,8 @@ pub struct Line {
     pub line: String,
     /// The person's words: only on this ask, never on a topic or in a log.
     pub words: String,
+    /// Why the line was taken as said to the lamp; none at the chat door.
+    pub why: Option<pai_msgs::CalledWhy>,
     /// The person's slot in the world view, when the voice knows it.
     pub who: Option<pai_msgs::PersonSlot>,
     pub start_us: u64,
@@ -81,10 +83,19 @@ impl From<pai_msgs::MindHearRequest> for Line {
         Self {
             line: asked.line,
             words: asked.words,
+            why: asked.called.why,
             who: asked.who,
             start_us: asked.start_us,
             cut: asked.cut,
         }
+    }
+}
+
+impl Line {
+    /// Whether nobody said it: a note the lamp or one of its programs wrote (an app's `voice/say`
+    /// to be worded, a hello, a task's news), which the voice hands over as any line.
+    pub fn is_note(&self) -> bool {
+        self.why == Some(pai_msgs::CalledWhy::Computer)
     }
 }
 
@@ -640,6 +651,7 @@ impl Mind {
             stopped: None,
             over: line.cut.is_some(),
             before: None,
+            text: String::new(),
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
@@ -679,6 +691,7 @@ impl Mind {
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
         };
+        self.journal(&line, &answer.text);
         let decision = Decision {
             id,
             cause: "line".to_owned(),
@@ -970,9 +983,37 @@ impl Mind {
         answer.spaced = text.ends_with(char::is_whitespace);
         // Kept before it goes, so a pause that comes as it is said finds it.
         self.held.telling(&answer.cause_id, &answer.id, &text);
+        let kept = text.clone();
         let sent = answer.out.send(text).await.is_ok();
+        if sent {
+            answer.text.push_str(&kept);
+        }
         answer.heard |= sent && visible;
         sent
+    }
+
+    /// The line and what was said to it, journalled in memory (`memory/remember`'s `append`,
+    /// the room's: no person is named yet), so it can be recalled later by its words (the PM's
+    /// 21:18 item 3 on #12464: the talk has no other writer in Brain v3). A line with no words
+    /// is not kept, nor a program's note ([`Line::is_note`]): nobody said it, so it is never
+    /// recalled or learned as the person's words. Off the answer's path, and a refusal changes
+    /// nothing but the journal's line.
+    fn journal(&self, line: &Line, said: &str) {
+        let heard = line.words.trim();
+        if heard.is_empty() || line.is_note() {
+            return;
+        }
+        let at_unix_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis() as u64);
+        let body = serde_json::json!({"op": "append", "at_unix_ms": at_unix_ms,
+                                      "heard": heard, "said": said.trim()});
+        let actors = self.actors.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(why) = actors.journal(&new_id("journal"), &body) {
+                eprintln!("pai-mind: a line not journalled: {why}");
+            }
+        });
     }
 
     /// Waits while the voice has a line newer than `line` that may yet have words for the lamp
@@ -1448,6 +1489,8 @@ struct Answer {
     fresh: Option<Offer>,
     /// Visible words went out after `fresh` was prepared: its read-back.
     read_back: bool,
+    /// The words that reached the door, as sent: what the line is journalled as answered with.
+    text: String,
     /// Visible words reached the door: the person heard what the answer was doing.
     heard: bool,
     /// Superseded once its words were heard: it reads the model's round to its end and asks the
