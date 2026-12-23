@@ -2269,6 +2269,73 @@ impl Senses for AskedWhatKind {
     }
 }
 
+/// The voice tells a line of the lamp's only once it is over, so while a story is still being told
+/// the lamp's own remark is worded knowing the story; once the voice told it, it is told once.
+#[tokio::test]
+async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
+    struct Told(std::sync::atomic::AtomicBool, AtomicU64);
+    impl Senses for Told {
+        fn forgot_us(&self) -> u64 {
+            self.1.load(Ordering::SeqCst)
+        }
+        fn world(&self) -> Option<Value> {
+            None
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            let over = self.0.load(Ordering::SeqCst);
+            over.then(|| Own {
+                ago: Duration::ZERO,
+                theirs: false,
+                text: "Once a fox found a lamp.".to_owned(),
+                cut: false,
+            })
+            .into_iter()
+            .collect()
+        }
+    }
+    let model = Scripted::new(vec![
+        Turn::says(&["Once a fox found a lamp."]),
+        Turn::says(&["I like foxes."]),
+        Turn::says(&["Shall I go on?"]),
+        Turn::says(&["Once a fox found a lamp."]),
+    ]);
+    let senses = Arc::new(Told(false.into(), 0.into()));
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    hear(&mind, line("l-1", "tell me a story")).await;
+    for id in ["s-1-1", "s-2-1"] {
+        let talk = moment::Talk {
+            id: id.into(),
+            what: "tell him a story".into(),
+            answers: None,
+            with: String::new(),
+            task: None,
+        };
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        mind.talk_by(talk, by, |_| {}).await;
+        senses.0.store(true, Ordering::SeqCst);
+    }
+    let asked = model.asked();
+    let still = "- now, you are still saying: \"Once a fox found a lamp.\"";
+    assert!(!asked[0].system.contains("still saying"));
+    assert!(asked[1].system.contains(still), "{}", asked[1].system);
+    assert!(!asked[2].system.contains("still saying"));
+    assert_eq!(asked[2].system.matches("Once a fox found").count(), 1);
+    // Forgotten while it is still being said: no longer told either.
+    senses.0.store(false, Ordering::SeqCst);
+    hear(&mind, line("l-2", "tell me another")).await;
+    senses.1.store(u64::MAX, Ordering::SeqCst);
+    let own = mind.last_lines(None).await;
+    assert_eq!(mind.saying_note(&own), "");
+}
+
 /// "A big one" is an answer only beside what it answers: the lines said to the lamp before this
 /// one are told with the lamp's own, in order, this one only as the person's words, and a forget
 /// lets them go.
