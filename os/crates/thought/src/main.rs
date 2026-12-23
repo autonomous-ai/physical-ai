@@ -786,7 +786,7 @@ mod tests {
         assert_eq!(line.model, "qwen/qwen4-35b-a3b");
         assert_eq!(
             line.base.as_deref(),
-            Some("https://campaign-api.autonomous.ai/ai/v1/qwen/v1")
+            Some("https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1")
         );
         assert_eq!(from, "the robot's door");
         let args = given(&[

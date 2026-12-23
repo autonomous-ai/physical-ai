@@ -12,11 +12,12 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What | From | When | Into the prompt? |
 |---|---|---|---|
 | The person's line | the voice, by `mind/hear` | each line | yes: the user message |
-| The world view (`world/state`, kept) | `pai-world` | each line and each moment; a stale one reads as absent | yes, as JSON, at most 3,000 bytes (counts and states only: no words, no names) |
+| The world view (`world/state`, kept) | `pai-world` | each line and each moment; a stale one reads as absent | yes, as JSON, at most 3,000 bytes (counts and states only: no words, no names), then in plain words how long someone has been here (`here.since_us`) and how tall the lamp stands (`self.posture`), also when the JSON is cut |
 | The lamp's local time and date | the system's zone (`pai_local_time`) and the wall clock the mind runs on: the host's, or the scene's on the virtual lamp's scene clock (`--clock-file`); the kernel says if the host's clock is set | each line and each moment, as it is asked | yes: the time exactly, the date and how it is said, as today's voice tells its second route (`time.rs`); a clock not set is told so, never a time. So "what time is it?" is answered with no round for a tool. A line's call that offers `list_reminders` is also told to call it first for the person's own timers and reminders; a moment's call has no tools, so it isn't |
 | What memory recalls for the line's words, or a moment's | `memory/recall` (private) | each line, by its words, and each moment, by its taken impulses' skills and state facts (`recall_words`); at most 400 ms, then answered without it | yes, at most 6 entries, 1,500 bytes; each exchange with the day it was said and the day before it, in the lamp's zone (`time::said_day`), so "yesterday" in it reads from that day |
 | What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | asked by the line's own id, `memory/recall {ahead: LINE}`, never the newest line's | **not yet**: left out of the call (`AHEAD_IN_THE_CALL`) until memory confirms at hand-over that the line is its person's; the words recall goes in as before |
 | What the stream is aware of (`thought/step`, event) | `pai-thought` (contract 0.33), its one writer, checked by the kernel on a lamp | each line and each `talk`: the newest step's, while it is under 60 s old by its own `at_us` | yes: its `awareness` answer, at most 600 characters, as the lamp's own stream of thought |
+| What the lamp itself said (`voice/line`, event) | the voice | each line, each moment and each `talk`: the last 10 minutes' lines, the newest 12, each with how long ago and whether it was cut. A forget in memory (`memory/forgot`) lets them all go | yes: at most 300 characters of each, as the stream is told them, so it goes on from what it said and asked |
 | The impulses standing (`skills/impulses`, `mood/impulses`, kept) | `pai-skills`, `pai-mood` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
 | The voice's newest line (`hearing/turn`, kept) and its verdict on it (`voice/turn`) | `pai-world` today, for `pai-voice`; `pai-voice` | before a round's acts, every 50 ms while a newer line is under way (contract 0.20) | no: the acts wait on them (rules below) |
@@ -96,7 +97,9 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    file is built in: without it the build fails. How it speaks is a character, not rules (the PM's 11:54 and 12:21
    on #12464): a curious kid, in short, warm, everyday words, asking about what is in front of it
    or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
-   "How was the dentist?") rather than a list of what not to say. A moment's and a `talk`'s asks
+   "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
+   functions does, it calls it and a few words go with it; two of the example moments are a move
+   someone asks for ("a happy wiggle"). A moment's and a `talk`'s asks
    say plain everyday words too, and keep one boundary: advice, and a person's health, body and
    looks, are left out.
 4. Its text goes out as it comes. Before the first words, the decision is published (`said: true`),
@@ -201,7 +204,7 @@ ask is done, so a slow answer says whether the time went before the first ask, i
 acts between one ask's end and the next. An ask's time includes opening a connection when none is warm.
 
 A second journal line, `reads for <the line's id>`, says how long each read before the first ask took:
-the world view, the time, memory's recall, the settings and the stream's awareness. They run at once,
+the world view, the time, memory's recall, the settings, the stream's awareness and the lamp's own lines. They run at once,
 so the slowest one is the wait. It holds times only, never what was read.
 
 ## The model
