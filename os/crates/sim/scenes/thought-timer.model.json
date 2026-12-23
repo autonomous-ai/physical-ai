@@ -1,0 +1,7 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "eggs", "first_ms": 300, "every_ms": 10, "say": "Okay, six minutes for the eggs."},
+    {"again": true, "say": "Okay."}
+  ]
+}

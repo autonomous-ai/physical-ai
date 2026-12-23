@@ -88,6 +88,8 @@ YESTERDAY_LINE = "- 18:30 the window was left open all evening"
 FIRST_STOP = os.path.join(SCENE_FILES, "first-stop.model.json")
 SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 
+THOUGHT_TIMER = os.path.join(SCENE_FILES, "thought-timer.thought.json")
+TIMER_MODEL = os.path.join(SCENE_FILES, "thought-timer.model.json")
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 
@@ -117,6 +119,9 @@ SCENES = {
     "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=5, run=("--brain", "--thought-script", THOUGHT_SUMMARY)),
     "thought-talk": dict(file="thought-talk.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_TALK)),
+    # One timer for one ask, by the stream or by the talker (Quiet 2's stream timers).
+    "thought-timer": dict(file="thought-timer.scene", at="10:00", speed=1, run=(*LOOP, "--thought-script", THOUGHT_TIMER,
+                                                                               "--mind-script", TIMER_MODEL)),
     # A sudden sound reaches the stream (contract 0.106).
     "thought-knock": dict(file="thought-knock.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_KNOCK)),
     # A laugh in the room reaches the stream (the Dec 22 build, piece 16).

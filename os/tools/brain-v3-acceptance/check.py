@@ -36,7 +36,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
 # The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
 HELLO_SKILL = "welcome-back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
-SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
+SCENES += ("thought-said", "thought-knock", "thought-timer", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -1177,6 +1177,26 @@ def scene_thought_hey(messages, report, args, requests):
 
 def request_us(request):
     return request.get("scene_us") or request.get("at_us") or 0
+
+
+def scene_thought_timer(messages, report, args, requests):
+    """One timer for one ask: the stream's timer for a line with no name is set once; its timer for a line called by the
+    name is passed over, for the talker has that line. The talker's words here are scripted and set none."""
+    turns = {m.payload.get("id"): (m.payload.get("turn"), m.payload.get("why")) for m in on(messages, "act/turns")}
+    asked = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "timer"]
+    label = lambda m: str((m.payload.get("action") or {}).get("what") or "").split(" ")[0]
+    tea, eggs = ([m for m in asked if label(m) == name] for name in ("tea", "eggs"))
+    did = {m.payload.get("ask") for m in on(messages, "robot/outcome")
+           if m.payload.get("what") == "set_timer" and m.payload.get("outcome") == "did"}
+    if need(report, tea, "tea-asked", "the stream's timer for the line with no name, on `act/request`"):
+        n = sum(m.payload.get("id") in did for m in tea)
+        report.check(n == 1, "tea-set-once", f"`set_timer` did {n} time(s) for {len(tea)} ask(s): "
+                     f"{[turns.get(m.payload.get('id')) for m in tea]}")
+    if need(report, eggs, "eggs-asked", "the stream's timer for the line by name, on `act/request`"):
+        left = [turns.get(m.payload.get("id")) for m in eggs]
+        report.check(all(t == ("passed", "not_ours") for t in left) and not any(m.payload.get("id") in did for m in eggs),
+                     "eggs-left-to-the-talker", f"the stream's timer for the talker's line: {left}")
+    report.check(len(did) == 1, "one-timer", f"{len(did)} timer(s) set in the scene")
 
 
 def scene_thought_knock(messages, report, args, requests):

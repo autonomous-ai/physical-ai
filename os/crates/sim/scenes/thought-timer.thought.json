@@ -1,0 +1,8 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {"when": "about the tea", "first_ms": 300, "every_ms": 10, "say": "seeing: him, at the desk\nlistening: for me: a timer for the tea\nthe people: him, alone\nthe mood: calm\nawareness: he asked me something\nthought: I'll keep the time\nhabits: nothing\naction selection: set the timer\nlearning: nothing\nactions:\n- timer: tea {\"seconds\": 600}"},
+    {"when": "for the eggs", "first_ms": 300, "every_ms": 10, "say": "seeing: him, at the desk\nlistening: for me: a timer for the eggs\nthe people: him, alone\nthe mood: calm\nawareness: he asked me something\nthought: I'll keep the time\nhabits: nothing\naction selection: set the timer\nlearning: nothing\nactions:\n- timer: eggs {\"seconds\": 360}"},
+    {"again": true, "first_ms": 200, "every_ms": 10, "say": "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"}
+  ]
+}

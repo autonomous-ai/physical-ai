@@ -1,0 +1,10 @@
+# One timer for one ask (Quiet 2's stream timers, #12464 c8008401894, and Reviewer 4's second case, c8008478805).
+# At 0:15 he asks for a timer without the lamp's name: only the stream took the line as for the lamp, so `pai-act` has
+# `pai-actions` set it, once. At 1:00 he asks by name: the talker has that line and sets its own, so the stream's timer
+# for it is passed over (`not_ours`) and never set. The timers are long: none rings in the scene. Run it with
+# `pai-sim run DIR --kit --full --brain --thought-script thought-timer.thought.json --mind-script thought-timer.model.json`.
+0:05 arrive
+0:08 sit
+0:15 say remind me about the tea in ten minutes
+1:00 say Hey Lamp, give me six minutes for the eggs.
+1:20 end

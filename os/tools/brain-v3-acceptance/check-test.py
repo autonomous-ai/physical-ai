@@ -1370,6 +1370,29 @@ def thought_knock_test():
     expect("thought-knock: a move dropped fails", run(thought_knock_scene(outcome="dropped")), 1, "FAIL moved-on-knock")
 
 
+def thought_timer_scene(tea=1, eggs=("passed", "not_ours"), set_eggs=False, asked=True):
+    r = Recording().world(4.0)
+    def ask_timer(at, ident, name, turn, why, done):
+        r.add(at, "act/request", {"id": ident, "cause": "s1", "from": "thought", "at_us": int(at * S),
+                                  "action": {"kind": "timer", "what": name, "args": {"seconds": 600}}})
+        r.add(at, "act/turns", {"id": ident, "from": "thought", "kind": "timer", "turn": turn, "why": why, "at_us": int(at * S)})
+        if done:
+            r.outcome(at + 0.2, ident, "s1", who="actions", what="set_timer", took_ms=20)
+    for k in range(tea if asked else 0):
+        ask_timer(16.0 + 2 * k, f"s{k}-0", "tea", "given", None, True)
+    ask_timer(61.0, "s9-0", "eggs", *eggs, set_eggs)
+    return r.world(80.0).run("thought-timer")
+
+
+def thought_timer_test():
+    expect("thought-timer: one set, one left to the talker, passes", thought_timer_scene(), 0, "PASS one-timer")
+    expect("thought-timer: the tea set twice fails", thought_timer_scene(tea=2), 1, "FAIL tea-set-once")
+    expect("thought-timer: never asked fails", thought_timer_scene(asked=False), 1, "FAIL tea-asked")
+    expect("thought-timer: the talker's line set by the stream too fails", thought_timer_scene(eggs=("given", None), set_eggs=True), 1,
+           "FAIL eggs-left-to-the-talker")
+    expect("thought-timer: not carried yet, no timer at all, fails", thought_timer_scene(tea=0), 1, "FAIL one-timer")
+
+
 def thought_laugh_test():
     run = lambda r: r.run("thought-laugh", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-laugh: passes", run(thought_laugh_scene()), 0, "PASS picture-heard")
@@ -1390,6 +1413,7 @@ def main():
     thought_test()
     thought_laugh_test()
     thought_knock_test()
+    thought_timer_test()
     note_test()
     first_minute_test()
     speed_test()
