@@ -975,6 +975,13 @@ const OPENED_AFTER: Duration = Duration::from_secs(20);
 /// (`Asked::heard`) this soon before: the voice that transcribes a line
 /// only once it is called goes to thinking after the line has ended.
 const HEARD_WITHIN: Duration = Duration::from_secs(3);
+/// With eyes that look and nobody in view, a line opened from rest
+/// (`OPENED_AFTER`) is a call at most this often: in an empty office the
+/// voice opens a line at sounds without words, and a glance at each would
+/// read as a lamp turning at every noise (CLAUDE.md rule 8). The main test
+/// lamp, 23 Dec 05:35 to 05:58: 58 lines heard with nobody in view, most of
+/// 0 or 1 words. A glance for its name still plays, and doesn't count.
+const OPENED_ALONE_EVERY: Duration = Duration::from_secs(120);
 /// After a move it was asked for begins (a look, a gesture asked for: not
 /// the voice's small fills, a nod among them), no rest glance for this long: the lamp holds where it was
 /// asked to look, and doesn't wander off from it at once. The main test
@@ -7737,6 +7744,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut spoke_at: Option<Duration> = None;
     let mut heard_at: Option<Duration> = None;
     let mut read_at_rest = false;
+    // When a line opened from rest last glanced with nobody in view
+    // (`OPENED_ALONE_EVERY`).
+    let mut alone_glanced_at: Option<Duration> = None;
     // When a move it was asked for last began (`ASKED_MOVE_REST`).
     let mut asked_moved_at: Option<Duration> = None;
     // The last step's mood was a conversation's (listening, thinking or
@@ -8177,6 +8187,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             _ => {}
         }
         let company = faces_running >= COMPANY_SIGHTS;
+        // Nobody in view, by eyes that look (`OPENED_ALONE_EVERY`).
+        let alone = looking.is_some() && !company;
         let (mood, level) = match (leaving, heard) {
             (None, Some((mood, level, at))) if now.saturating_sub(at) < MOOD_STALE => (mood, level),
             _ => (Mood::Resting, 0),
@@ -8231,7 +8243,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && mood_before == Mood::Resting
             && read_at_rest
             && heard_at.is_some_and(|at| now.saturating_sub(at) <= HEARD_WITHIN)
-            && spoke_at.is_none_or(|at| now.saturating_sub(at) >= OPENED_AFTER);
+            && spoke_at.is_none_or(|at| now.saturating_sub(at) >= OPENED_AFTER)
+            // With nobody in view, not within the cap of the last glance:
+            // a line opened at every sound of an empty office is no call,
+            // and moves nothing, not even the listening pose.
+            && (!alone
+                || alone_glanced_at.is_none_or(|at| now.saturating_sub(at) >= OPENED_ALONE_EVERY));
         if mood == Mood::Speaking {
             spoke_at = Some(now);
         }
@@ -8254,6 +8271,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 let rising = standing.map_or(0.0, |up| up.seconds);
                 // A little different each time (`vary::CALLS`).
                 pending = Some((varier.called().0, now + Duration::from_secs_f32(rising)));
+                // A line's glance counts; its name's doesn't.
+                if alone && !asked_now.called {
+                    alone_glanced_at = Some(now);
+                }
             } else {
                 answered_name = true;
             }
