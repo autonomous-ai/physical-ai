@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The lamp, live: visual debugger</title>
+<style>
+:root{
+  --bg:#000; --card:#1c1c1e; --card2:#232325; --sep:#2c2c2e; --sep2:#3a3a3c;
+  --text:#f5f5f7; --muted:#e5e5ea; --faint:#48484a; --grey:#8e8e93;
+  --green:#34c759; --orange:#ff9f0a; --red:#ff3b30; --blue:#0a84ff;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.4 var(--sans)}
+.q{color:var(--grey)}
+.mono{font-family:var(--mono)}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 16px;
+  background:rgba(0,0,0,.92);border-bottom:1px solid var(--sep)}
+header h1{font-size:15px;margin:0;font-weight:600}
+#conn{font-size:12px}
+#conn i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--grey);margin-right:5px}
+#conn.live i{background:var(--green)}
+button{background:var(--card2);color:var(--text);border:1px solid var(--sep2);border-radius:7px;padding:4px 11px;
+  font:inherit;cursor:pointer}
+button.on{background:var(--blue);border-color:var(--blue)}
+#scrub{flex:1;min-width:260px;accent-color:var(--blue)}
+#when{font:12px var(--mono);min-width:150px}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;padding:14px 16px}
+section.pane{background:var(--card);border-radius:12px;padding:10px 12px;margin-bottom:14px}
+section.pane>h2{margin:0 0 8px;font:600 11px var(--sans);letter-spacing:.05em;text-transform:uppercase;color:var(--grey)}
+/* picture 09, live */
+.layer{border:1px solid var(--sep2);border-radius:10px;padding:7px 10px;margin:0 0 8px;transition:border-color .25s,box-shadow .25s}
+.layer.lit{border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}
+.layer b{font-size:12.5px}
+.layer .what{color:var(--grey);font-size:11.5px;margin-left:6px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.row3 .layer{margin:0}
+.pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.pill{font:11px var(--mono);padding:1px 7px;border-radius:9px;border:1px solid var(--sep2);color:var(--muted);cursor:pointer;
+  transition:background .3s,color .3s}
+.pill.flash{background:var(--green);color:#000;border-color:var(--green)}
+.pill.none{color:var(--faint)}
+.pill.sel{outline:1px solid var(--blue)}
+.arrow{text-align:center;color:var(--faint);font-size:11px;margin:-3px 0 5px}
+#msg{white-space:pre-wrap;word-break:break-word;font:11.5px/1.45 var(--mono);max-height:340px;overflow:auto;margin:0;
+  color:var(--muted)}
+#others .pill{margin-bottom:2px}
+/* media (Bench M2's page) */
+.media{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.media iframe{width:100%;height:330px;border:0;border-radius:8px;background:var(--card2)}
+/* world */
+table{border-collapse:collapse;width:100%}
+td,th{text-align:left;padding:3px 6px;border-bottom:.5px solid var(--sep);vertical-align:top;font-size:12px}
+th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}
+/* curious */
+.ccols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ccols h4{margin:0 0 4px;font:600 10.5px var(--sans);text-transform:uppercase;color:var(--grey)}
+.citem{font-size:12px;padding:2px 0;border-bottom:.5px solid var(--sep)}
+/* step cards */
+.card{border:1px solid var(--sep2);border-radius:10px;padding:8px 10px;margin-bottom:8px}
+.card.cur{border-color:var(--blue)}
+.card .top{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.card .top b{font-size:12.5px}
+.card .io{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:6px}
+.card h5{margin:0 0 3px;font:600 10.5px var(--sans);text-transform:uppercase;color:var(--grey)}
+.card .kv{font-size:12px;margin:1px 0}
+.card .kv span{color:var(--grey)}
+.act{font-size:12px;margin:2px 0}
+.ok{color:var(--green)} .bad{color:var(--red)} .warn{color:var(--orange)}
+</style>
+</head>
+<body>
+<header>
+  <h1>The lamp, live</h1>
+  <span id="conn"><i></i><span>connecting</span></span>
+  <button id="play" class="on" title="Follow live (space)">Live</button>
+  <button id="pause" title="Stop here (space)">Pause</button>
+  <button id="back" title="One step back (←)">◀ step</button>
+  <button id="fwd" title="One step on (→)">step ▶</button>
+  <input id="scrub" type="range" min="0" max="1000" value="1000" title="The last 10 minutes">
+  <span id="when" class="q">—</span>
+</header>
+<main>
+  <div>
+    <section class="pane"><h2>The flow (picture 09), live: a box lights as data passes; click a topic for its newest message</h2>
+      <div id="flow"></div>
+    </section>
+    <section class="pane"><h2>Steps of the stream, newest first</h2><div id="steps" class="q">No step yet.</div></section>
+  </div>
+  <div>
+    <section class="pane"><h2 id="msghead">A topic's newest message</h2><pre id="msg" class="q">Click a topic above.</pre></section>
+    <section class="pane"><h2>Camera and audio</h2>
+      <div class="media" id="media"><div class="q">Loading the camera and audio panes…</div></div>
+    </section>
+    <section class="pane"><h2>The shared world: people, faces, events</h2><div id="world" class="q">Nothing from pai-world yet.</div></section>
+    <section class="pane"><h2>Curious: what it noticed, asked and learned</h2><div id="curious" class="q">Nothing yet.</div></section>
+    <section class="pane"><h2>Every other topic seen</h2><div id="others" class="pills"></div></section>
+  </div>
+</main>
+<script>
+"use strict";
+// What this page shows comes from serve.py --debug only: the lamp's messages whole, held 10 minutes in the
+// server's memory and in this page's, never saved. Each item: [n, [kind "m"|"j", topic, at_ms, body, pid]].
+const WINDOW_MS = 10 * 60 * 1000, FLASH_MS = 1500;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clock = ms => new Date(ms).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"});
+
+// Picture 09: each layer, what it is, and its topics (a pill each). A layer lights when one of its topics
+// carries a message; `fam` adds topic families that light it too without a pill of their own.
+const FLOW = [
+  {id:"lamp", name:"1. The lamp", what:"camera, microphones, touch, air; motors, ring light, speaker",
+   topics:[], fam:["body/servos", "light/state", "controls/"]},
+  {arrow:"raw data: frames, audio, touch"},
+  {id:"senses", name:"2. Senses", what:"pai-eyes, pai-ears, pai-voice, pai-name, pai-stop, pai-controls, pai-air, pai-posture",
+   topics:["humans/faces/tracked", "ears/classes", "hearing/line", "name/heard", "stop/heard", "controls/touch",
+           "controls/state", "air/state", "body/posture"], fam:["humans/", "ears/", "hearing/", "name/", "stop/"]},
+  {arrow:"to the shared world"},
+  {id:"world", name:"3. The shared world", what:"pai-world: all of it in one picture of now", topics:["world/state", "world/events"],
+   fam:["world/", "room/"]},
+  {arrow:"world/state, world/events to all three"},
+  {row:[
+    {id:"reflex", name:"4a. Reflexes", what:"pai-gate, pai-attention, pai-expression, pai-health",
+     topics:["gate/hold", "mood/state", "act/request"], fam:["gate/", "attention/", "expression/", "health/"]},
+    {id:"talk", name:"4b. Conversation", what:"pai-call decides; pai-talk answers",
+     topics:["call/verdict", "thought/listening", "mind/moment", "act/request"], fam:["call/", "talk/", "mind/"]},
+    {id:"thought", name:"4c. The stream", what:"pai-thought, thinking nonstop while awake",
+     topics:["thought/step", "mood/state", "act/request"], fam:["thought/"]},
+  ]},
+  {arrow:"act/request"},
+  {id:"act", name:"5. The shared action", what:"pai-act: one turn at a time per device, by rank",
+   topics:["act/request", "act/turns"], fam:["act/"]},
+  {arrow:"body/move, light/request, mind/words, skills/run, tasks/run, memory/page, schedule/call"},
+  {row:[
+    {id:"basic", name:"6a. Basic actions", what:"pai-body, pai-light, pai-voice, pai-memory, pai-schedule",
+     topics:["body/move", "light/request", "mind/words", "memory/page", "schedule/call"], fam:["body/", "light/", "memory/", "schedule/"]},
+    {id:"skills", name:"6b. Skills", what:"pai-skills", topics:["skills/run"], fam:["skills/"]},
+    {id:"tasks", name:"6c. Tasks", what:"pai-tasks", topics:["tasks/run", "tasks/status"], fam:["tasks/"]},
+  ]},
+  {arrow:"robot/outcome: every part says what it did, back to pai-act and the stream"},
+  {id:"outcome", name:"Outcomes", what:"what each part did", topics:["robot/outcome"], fam:["robot/"]},
+];
+const LAYERS = [];
+FLOW.forEach(x => x.row ? LAYERS.push(...x.row) : x.id && LAYERS.push(x));
+const PILLED = new Set(LAYERS.flatMap(l => l.topics));
+
+// -- what the page holds -------------------------------------------------------------------------------------
+const byTopic = new Map();     // topic -> [[at, body, pid], ...] in time order
+const journal = [];            // [at, ev] in time order
+let newest = 0, lastN = 0, cursor = null;   // cursor: null = live, else the time shown
+function insertSorted(arr, item){
+  let i = arr.length;
+  while (i > 0 && arr[i - 1][0] > item[0]) i--;
+  arr.splice(i, 0, item);
+}
+function take(items){
+  for (const [n, [kind, topic, at, body, pid]] of items){
+    if (n <= lastN) continue;
+    lastN = n;
+    if (kind === "m"){
+      if (!byTopic.has(topic)) byTopic.set(topic, []);
+      insertSorted(byTopic.get(topic), [at, body, pid]);
+    } else if (kind === "j") insertSorted(journal, [at, body]);
+    if (at > newest) newest = at;
+  }
+  const floor = newest - WINDOW_MS;
+  for (const arr of byTopic.values()) while (arr.length && arr[0][0] < floor) arr.shift();
+  while (journal.length && journal[0][0] < floor) journal.shift();
+}
+const now = () => cursor == null ? newest : cursor;
+function lastBefore(arr, t){         // the newest item at or before t
+  let lo = 0, hi = arr.length - 1, ans = -1;
+  while (lo <= hi){ const m = (lo + hi) >> 1; if (arr[m][0] <= t){ ans = m; lo = m + 1; } else hi = m - 1; }
+  return ans < 0 ? null : arr[ans];
+}
+const latest = (topic, t = now()) => byTopic.has(topic) ? lastBefore(byTopic.get(topic), t) : null;
+const between = (topic, a, b) => (byTopic.get(topic) || []).filter(x => x[0] > a && x[0] <= b);
+function flashing(topic, t){ const x = latest(topic, t); return x && t - x[0] <= FLASH_MS; }
+function famFlashing(fams, t){
+  for (const [topic, arr] of byTopic){
+    if (!fams.some(f => topic === f || (f.endsWith("/") && topic.startsWith(f)))) continue;
+    const x = lastBefore(arr, t);
+    if (x && t - x[0] <= FLASH_MS) return true;
+  }
+  return false;
+}
+
+// -- the flow ----------------------------------------------------------------------------------------------------
+let selected = null;
+function drawFlowOnce(){
+  const layer = l => `<div class="layer" data-l="${l.id}"><b>${esc(l.name)}</b><span class="what">${esc(l.what)}</span>` +
+    `<div class="pills">${l.topics.map(t => `<span class="pill" data-t="${esc(t)}">${esc(t)}</span>`).join("")}</div></div>`;
+  $("flow").innerHTML = FLOW.map(x => x.arrow ? `<div class="arrow">▼ ${esc(x.arrow)}</div>` :
+    x.row ? `<div class="row3">${x.row.map(layer).join("")}</div>` : layer(x)).join("");
+}
+document.addEventListener("click", e => {
+  const p = e.target.closest(".pill");
+  if (!p) return;
+  selected = p.dataset.t;
+  render();
+});
+function renderFlow(t){
+  for (const l of LAYERS){
+    const el = document.querySelector(`.layer[data-l="${l.id}"]`);
+    el.classList.toggle("lit", l.topics.some(x => flashing(x, t)) || famFlashing(l.fam || [], t));
+  }
+  document.querySelectorAll(".pill").forEach(p => {
+    const t2 = p.dataset.t;
+    p.classList.toggle("flash", !!flashing(t2, t));
+    p.classList.toggle("none", !byTopic.has(t2));
+    p.classList.toggle("sel", t2 === selected);
+  });
+  const others = [...byTopic.keys()].filter(x => !PILLED.has(x)).sort();
+  const html = others.map(x => `<span class="pill" data-t="${esc(x)}">${esc(x)} <span class="q">${byTopic.get(x).length}</span></span>`).join("");
+  if ($("others").dataset.h !== html){ $("others").dataset.h = html; $("others").innerHTML = html || `<span class="q">none yet</span>`; }
+  $("others").querySelectorAll(".pill").forEach(p => {
+    p.classList.toggle("flash", !!flashing(p.dataset.t, t));
+    p.classList.toggle("sel", p.dataset.t === selected);
+  });
+  if (selected){
+    const x = latest(selected, t);
+    $("msghead").textContent = selected + (x ? " · " + clock(x[0]) + " · " + (byTopic.get(selected) || []).length + " in 10 min" : "");
+    const text = x ? JSON.stringify(x[1], null, 2) : "No message on this topic in the last 10 minutes.";
+    if ($("msg").textContent !== text){ $("msg").textContent = text; $("msg").classList.toggle("q", !x); }
+  }
+}
+
+// -- the shared world --------------------------------------------------------------------------------------------
+function renderWorld(t){
+  const ws = latest("world/state", t), evs = between("world/events", t - 60000, t).slice(-12).reverse();
+  if (!ws && !evs.length){ return; }
+  const s = ws ? ws[1] : {};
+  const people = Array.isArray(s.people) ? s.people : [];
+  // world/state is pai-world's view: {state, people: [{track, known, familiar, near, facing, speaking, here_s}],
+  // here, turn, lamp, touch, air, hold, focus, heard}
+  const rows = people.map(p => `<tr><td class="mono">${esc(p.track || "?")}</td><td>${p.known ? "known" : "not known"}${p.familiar ? ` <span class="q">${esc(p.familiar)}</span>` : ""}</td>` +
+    `<td>${esc([p.near ? "near" : "", p.facing ? "facing" : "", p.speaking ? "speaking" : ""].filter(Boolean).join(", ") || "—")}</td>` +
+    `<td class="mono q">${p.here_s != null ? esc(p.here_s) + " s" : ""}</td></tr>`).join("");
+  const rest = Object.entries(s).filter(([k, v]) => k !== "people" && v != null && !(Array.isArray(v) && !v.length)).map(([k, v]) =>
+    `<div class="kv"><span>${esc(k)}:</span> <span class="mono">${esc(typeof v === "object" ? JSON.stringify(v) : v).slice(0, 240)}</span></div>`).join("");
+  const ev = evs.map(([at, b]) => `<tr><td class="mono q">${esc(clock(at))}</td><td>${esc(b.kind || b.what || "?")}</td>` +
+    `<td class="mono q">${esc(JSON.stringify(Object.fromEntries(Object.entries(b).filter(([k]) => !["kind", "at_us"].includes(k))))).slice(0, 160)}</td></tr>`).join("");
+  const html = `<div class="q" style="margin-bottom:4px">${ws ? "world/state at " + esc(clock(ws[0])) : "no world/state yet"}</div>` +
+    `<table><thead><tr><th>Track</th><th>Known</th><th>Now</th><th>Here for</th></tr></thead><tbody>${rows || `<tr><td colspan="4" class="q">nobody in view</td></tr>`}</tbody></table>` +
+    `<div style="margin:8px 0">${rest}</div>` +
+    `<table><thead><tr><th>When</th><th>Event (last minute)</th><th></th></tr></thead><tbody>${ev || `<tr><td colspan="3" class="q">no event</td></tr>`}</tbody></table>`;
+  if ($("world").dataset.h !== html){ $("world").dataset.h = html; $("world").innerHTML = html; $("world").classList.remove("q"); }
+}
+
+// -- curious (the same reading as the Stream view's panel) -------------------------------------------------------
+const ASKING = /\?|^(ask|find out|wonder)\b/i;
+function renderCurious(t){
+  const steps = (byTopic.get("thought/step") || []).filter(x => x[0] <= t);
+  const noticed = [], asked = [], learned = [];
+  let lastSeeing = null;
+  for (const [at, b] of steps){
+    const seeing = b.answers && b.answers.seeing;
+    if (seeing && seeing !== lastSeeing){ lastSeeing = seeing; noticed.push([at, seeing]); }
+    for (const a of b.actions || []){
+      if (a.kind === "note") learned.push([at, a.what]);
+      else if (a.kind === "talk" && !a.answers) asked.push([at, (ASKING.test(a.what) ? "" : "said: ") + a.what]);
+    }
+  }
+  const col = (title, xs) => `<div><h4>${title} <span class="q">${xs.length}</span></h4>` +
+    (xs.slice(-8).reverse().map(([at, w]) => `<div class="citem"><span class="mono q">${esc(clock(at))}</span> ${esc(w)}</div>`).join("") || `<div class="q">none</div>`) + `</div>`;
+  if (!steps.length) return;
+  const html = `<div class="ccols">${col("Noticed", noticed)}${col("Asked", asked)}${col("Learned", learned)}</div>`;
+  if ($("curious").dataset.h !== html){ $("curious").dataset.h = html; $("curious").innerHTML = html; $("curious").classList.remove("q"); }
+}
+
+// -- each step as a card ----------------------------------------------------------------------------------------
+function stepJournal(id){
+  const out = {};
+  for (const [, ev] of journal){
+    if (ev.id === id && (ev.k === "tstep" || ev.k === "tend")) out[ev.k] = ev;
+    else if (ev.k === "cact" && typeof ev.id === "string" && ev.id.startsWith(id + "-")) (out.cact = out.cact || {})[ev.id] = ev;
+  }
+  return out;
+}
+const TURN = {given: "ok", cut: "warn", busy: "warn"}, OUT = {did: "ok", dropped: "warn", failed: "bad", cut: "warn"};
+function renderSteps(t){
+  const steps = (byTopic.get("thought/step") || []).filter(x => x[0] <= t).slice(-25).reverse();
+  if (!steps.length) return;
+  const cards = steps.map(([at, b], i) => {
+    const prevAt = i + 1 < steps.length ? steps[i + 1][0] : at - 5000;
+    const j = stepJournal(b.id);
+    const ws = latest("world/state", at);
+    const evs = between("world/events", prevAt, at), lines = between("hearing/line", prevAt, at);
+    const ans = b.answers || {};
+    const answers = Object.entries(ans).filter(([, v]) => v).map(([k, v]) => `<div class="kv"><span>${esc(k)}:</span> ${esc(v)}</div>`).join("");
+    const acts = (b.actions || []).map((a, n) => {
+      const aid = b.id + "-" + n;
+      const turn = (byTopic.get("act/turns") || []).filter(x => x[1].id === aid).pop();
+      const outc = (byTopic.get("robot/outcome") || []).filter(x => x[1].ask === aid).pop();
+      const choice = j.cact && j.cact[aid];
+      return `<div class="act"><b>${esc(a.kind)}</b> ${esc(a.what)}${a.answers ? ` <span class="q">(answers ${esc(a.answers)})</span>` : ""}` +
+        (a.args && Object.keys(a.args).length ? ` <span class="mono q">${esc(JSON.stringify(a.args)).slice(0, 120)}</span>` : "") +
+        (turn ? ` · pai-act: <span class="${TURN[turn[1].turn] || ""}">${esc(turn[1].turn)}</span>${turn[1].why ? " " + esc(turn[1].why) : ""}` : "") +
+        (choice ? ` · <span class="warn">${esc(choice.how)} ${esc(choice.code || "")}</span>` : "") +
+        (outc ? ` · <span class="${OUT[outc[1].outcome] || ""}">${esc(outc[1].outcome)}</span>${outc[1].why ? " " + esc(outc[1].why) : ""}${outc[1].took_ms != null ? ` <span class="q">${esc(outc[1].took_ms)} ms</span>` : ""}` : "") +
+        `</div>`;
+    }).join("");
+    const ended = j.tend ? `<span class="warn">${esc(j.tend.how)} ${esc(j.tend.why || "")}</span>` : j.tstep ? `<span class="ok">done</span>` : `<span class="q">running</span>`;
+    const inp = `<div class="kv"><span>cause:</span> ${esc(b.cause)}${b.cause_id ? ` <span class="mono q">${esc(b.cause_id)}</span>` : ""}</div>` +
+      `<div class="kv"><span>people in view:</span> ${ws && Array.isArray(ws[1].people) ? ws[1].people.length : "?"}</div>` +
+      (evs.length ? `<div class="kv"><span>events since the step before:</span> ${esc(evs.map(e => e[1].kind || "?").join(", "))}</div>` : "") +
+      lines.map(l => `<div class="kv"><span>line ${esc(clock(l[0]))}:</span> <span class="mono">${esc(l[1].line || "")}</span> ` +
+        `${l[1].called ? (l[1].called.open ? `<span class="ok">called</span> ${esc(l[1].called.why || "")}` : `<span class="q">not called</span>`) : ""}` +
+        `${l[1].who ? ` <span class="q">who: ${esc(l[1].who)}</span>` : ""}</div>`).join("");
+    return `<div class="card${cursor != null && i === 0 ? " cur" : ""}"><div class="top"><b class="mono">${esc(clock(at))}</b><span class="mono q">${esc(b.id)}</span>` +
+      `${ended}${j.tstep && j.tstep.ms != null ? `<span class="q">took ${esc(j.tstep.ms)} ms</span>` : ""}<span class="q">${(b.actions || []).length} actions</span></div>` +
+      `<div class="io"><div><h5>In</h5>${inp}</div><div><h5>Out: answers</h5>${answers || `<span class="q">none</span>`}</div></div>` +
+      `<div style="margin-top:6px"><h5>Out: actions, pai-act's turn, what happened</h5>${acts || `<span class="q">a rest: no action</span>`}</div></div>`;
+  }).join("");
+  if ($("steps").dataset.h !== cards){ $("steps").dataset.h = cards; $("steps").innerHTML = cards; $("steps").classList.remove("q"); }
+}
+
+// -- time: live, pause, step back -------------------------------------------------------------------------------
+function setCursor(t){
+  cursor = t;
+  $("play").classList.toggle("on", t == null);
+  $("pause").classList.toggle("on", t != null);
+  render();
+}
+$("play").onclick = () => setCursor(null);
+$("pause").onclick = () => setCursor(newest);
+function stepTimes(){ return (byTopic.get("thought/step") || []).map(x => x[0]); }
+$("back").onclick = () => { const ts = stepTimes().filter(x => x < now()); if (ts.length) setCursor(ts[ts.length - 1]); };
+$("fwd").onclick = () => { const ts = stepTimes().filter(x => x > now()); ts.length ? setCursor(ts[0]) : setCursor(null); };
+$("scrub").oninput = e => { const v = +e.target.value; setCursor(v >= 1000 ? null : newest - WINDOW_MS + v / 1000 * WINDOW_MS); };
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === " "){ e.preventDefault(); cursor == null ? $("pause").onclick() : $("play").onclick(); }
+  else if (e.key === "ArrowLeft") $("back").onclick();
+  else if (e.key === "ArrowRight") $("fwd").onclick();
+});
+
+function render(){
+  const t = now();
+  if (!newest) return;
+  $("when").textContent = (cursor == null ? "live · " : "paused · ") + clock(t);
+  if (cursor == null) $("scrub").value = 1000;
+  else $("scrub").value = Math.max(0, Math.round((t - (newest - WINDOW_MS)) / WINDOW_MS * 1000));
+  renderFlow(t);
+  renderWorld(t);
+  renderCurious(t);
+  renderSteps(t);
+}
+
+// -- the camera and audio panes: Bench M2's /media page, when this server has it ---------------------------------
+fetch("/media?pane=camera").then(r => {
+  $("media").innerHTML = r.ok ? `<iframe src="/media?pane=camera" title="camera"></iframe><iframe src="/media?pane=audio" title="audio"></iframe>`
+    : `<div class="q">The camera and audio panes come with Bench M2's /media page; this server doesn't serve it yet.</div>`;
+}).catch(() => {});
+
+// -- the stream from serve.py ------------------------------------------------------------------------------------
+function connect(){
+  const es = new EventSource("/debug/events");
+  es.onopen = () => { $("conn").className = "live"; $("conn").lastChild.textContent = "live"; };
+  es.onmessage = e => { try { take(JSON.parse(e.data)); } catch (err) { console.log("debug: bad item", err); } };
+  es.onerror = () => { $("conn").className = ""; $("conn").lastChild.textContent = "reconnecting"; };
+}
+drawFlowOnce();
+if (/[?&]once=1/.test(location.search)){        // one picture of what is kept, no stream (a screenshot)
+  fetch("/debug/kept.json").then(r => r.json()).then(items => { take(items); $("conn").className = "live"; $("conn").lastChild.textContent = "once"; render(); });
+} else {
+  connect();
+  setInterval(() => { if (cursor == null) render(); }, 250);
+}
+</script>
+</body>
+</html>

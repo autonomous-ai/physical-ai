@@ -61,6 +61,7 @@ STATE = None            # this lamp's folder of kept files (--state)
 REPLAY = None           # --replay FILE: lines recorded from lamp_loop.py, played again (a test, no lamp)
 LAMP = None
 SSH = None              # the ssh command, as a list, the host last
+DEBUG = None            # --debug: the visual debugger's memory (debug.Debug), and the listener sends messages whole
 BESIDE_LOCK = False     # --beside-the-lock: watch even while another holds the lamp
 PORT = 8770
 _redact = []            # strings never written to a log or a page (the lamp's host as ssh is given it)
@@ -165,7 +166,7 @@ def remote_command():
     if not STAYS:
         raise ValueError("no stays-on-the-lamp list: the loop is not sent without it")
     loop = ("exec sudo -n -u pai /usr/bin/python3 -u -" + "".join(" --exclude " + shlex.quote(x) for x in EXCLUDE)
-            + "".join(" --stay " + shlex.quote(x) for x in STAYS))
+            + "".join(" --stay " + shlex.quote(x) for x in STAYS) + (" --debug" if DEBUG else ""))
     return "python3 -u -c %s 1>&2 & %s" % (shlex.quote(filt), loop)
 
 
@@ -357,6 +358,8 @@ class Hub:
     # -- lines from the lamp -------------------------------------------------------------------------------
     def line(self, raw):
         if raw.get("k") == "m":
+            if DEBUG and raw.get("w"):
+                DEBUG.wire(raw["w"], now_ms())
             self.model.process_msgs(raw)
         else:
             self.model.process(raw)
@@ -364,7 +367,10 @@ class Hub:
     def journal_line(self, text):
         if text.startswith("J {") and text != "J {}":
             try:
-                self.model.journal(json.loads(text[2:]))
+                ev = json.loads(text[2:])
+                if DEBUG:
+                    DEBUG.journal(ev, now_ms())
+                self.model.journal(ev)
             except Exception as e:
                 log("journal line error: %s" % type(e).__name__)
 
@@ -392,6 +398,8 @@ class Hub:
                 if raw.get("k") == "m" and isinstance(raw.get("b"), int):
                     raw["b"] += shift                  # a recorded batch, played as if it came now
                     raw["f"] = [[f[0], f[1] + shift] + f[2:] for f in raw.get("f") or []]
+                    if raw.get("w"):
+                        raw["w"] = [[w[0], w[1] + shift] + w[2:] for w in raw["w"]]
                 if n == 1:
                     self.model.reset_session()
                     raw["static"] = {"topics": True, "units": True, "procs": True}
@@ -399,6 +407,8 @@ class Hub:
                     ev = dict(raw["e"])
                     if isinstance(ev.get("at"), int):
                         ev["at"] += shift              # a recorded journal event, as if it came now
+                    if DEBUG:
+                        DEBUG.journal(ev, now_ms())
                     self.model.journal(ev)
                     continue
                 try:
@@ -567,6 +577,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_body(200, "application/json; charset=utf-8", json.dumps(snap, separators=(",", ":")).encode())
         elif path == "/events":
             self.stream()
+        elif path == "/debug" and DEBUG:
+            with open(os.path.join(HERE, "debug.html"), "rb") as f:
+                self.send_body(200, "text/html; charset=utf-8", f.read())
+        elif path == "/debug/events" and DEBUG:
+            self.debug_stream()
+        elif path == "/debug/kept.json" and DEBUG:       # everything kept at once (a screenshot, a test)
+            items, _ = DEBUG.since(0)
+            self.send_body(200, "application/json; charset=utf-8",
+                           ("[" + ",".join("[%d,%s]" % (k, t) for k, t in items) + "]").encode())
         elif path == "/brain-v3-design.json":
             try:
                 with open(os.path.join(collect.STATE, "brain-v3-design.json"), "rb") as f:
@@ -575,6 +594,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_body(404, "text/plain", b"no design")
         else:
             self.send_body(404, "text/plain", b"not found")
+
+    def debug_stream(self):
+        """The debugger's stream: everything kept (the last 10 minutes) at once, then each newer item; each event
+        is a list of [number, [kind, topic, at_ms, body, pid]]."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.close_connection = True
+        seen = 0
+        HUB.watch(+1)
+        try:
+            self.wfile.write(b"retry: 1000\n\n")
+            while not HUB.stopping:
+                items, newest = DEBUG.since(seen, wait=2)
+                for i in range(0, len(items), 400):
+                    part = items[i:i + 400]
+                    self.wfile.write(("data: [" + ",".join("[%d,%s]" % (k, t) for k, t in part) + "]\n\n").encode())
+                if not items:
+                    self.wfile.write(b"event: ping\ndata: {}\n\n")
+                seen = max(seen, newest if not items else items[-1][0])
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            HUB.watch(-1)
 
     def stream(self):
         self.send_response(200)
@@ -620,7 +665,7 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def main(argv=None):
-    global STATE, REPLAY, LAMP, SSH, HUB, collect, BESIDE_LOCK, PORT, STAYS
+    global STATE, REPLAY, LAMP, SSH, HUB, collect, BESIDE_LOCK, PORT, STAYS, DEBUG
     ap = argparse.ArgumentParser(description="Brain v3's live dashboard for one lamp (see the top of this file).")
     ap.add_argument("--lamp", help="the lamp, e.g. lamp-XXXX")
     ap.add_argument("--port", type=int, default=8770)
@@ -630,7 +675,13 @@ def main(argv=None):
     ap.add_argument("--beside-the-lock", action="store_true",
                     help="watch even while another holds the lamp under lamp-lock.sh (only where the PM said so)")
     ap.add_argument("--replay", help="play recorded lamp lines again (a test of the pages; no lamp, no files)")
+    ap.add_argument("--debug", action="store_true",
+                    help="the visual debugger at /debug: every message whole, the lamp-only topics too, kept "
+                         "10 minutes in memory only (the owner's ask)")
     args = ap.parse_args(argv)
+    if args.debug:
+        import debug
+        DEBUG = debug.Debug()
     if args.replay:
         REPLAY = os.path.abspath(args.replay)
         LAMP = args.lamp or "replay"

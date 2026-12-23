@@ -22,6 +22,7 @@ import journal_filter  # noqa: E402
 import lamp_loop  # noqa: E402
 import serve  # noqa: E402
 import stream  # noqa: E402
+import debug  # noqa: E402
 import turns  # noqa: E402
 
 T0 = 1_766_300_000_000        # a lamp time, in ms
@@ -421,6 +422,51 @@ class Reaching(unittest.TestCase):
                     self.assertEqual(serve.lock_state("lamp-XXXX"), state)
             finally:
                 serve.LOCK_SCRIPT = old
+
+
+class Debugger(unittest.TestCase):
+    def test_it_keeps_ten_minutes_in_memory_and_hands_out_only_what_is_newer(self):
+        d = debug.Debug()
+        t = 1766460000000
+        d.wire([["thought/step", t, {"id": "s-1"}, 7], ["bad"], ["x/y", "late", {}]], t)
+        d.journal({"k": "tstep", "at": t + 5, "id": "s-1", "ms": 700}, t + 5)
+        d.journal({"k": "no time"}, t + 5)
+        items, newest = d.since(0)
+        self.assertEqual([json.loads(x)[0] for _, x in items], ["m", "j"])
+        self.assertEqual(json.loads(items[0][1]), ["m", "thought/step", t, {"id": "s-1"}, 7])
+        self.assertEqual(d.since(newest)[0], [])
+        d.wire([["world/state", t + debug.WINDOW_MS + 10, {"people": []}, 8]], t + debug.WINDOW_MS + 10)
+        self.assertEqual([json.loads(x)[1] for _, x in d.since(0)[0]], ["world/state"])
+
+    def test_without_debug_the_lamp_only_topics_are_still_skipped_and_nothing_is_sent_whole(self):
+        self.assertFalse(lamp_loop.DEBUG)
+        self.assertEqual(lamp_loop.Listener.skip_reason(None, "mind/thread", "", None), "stays_on_the_lamp")
+        old = serve.STAYS, serve.DEBUG
+        try:
+            serve.STAYS, serve.DEBUG = ["a/b"], None
+            self.assertNotIn("--debug", serve.remote_command())
+            serve.DEBUG = debug.Debug()
+            self.assertTrue(serve.remote_command().endswith(" --stay a/b --debug"))
+        finally:
+            serve.STAYS, serve.DEBUG = old
+
+    def test_the_debug_page_is_served_only_with_debug(self):
+        server = serve.Server(("127.0.0.1", 0), serve.Handler)
+        serve.PORT = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        old = serve.DEBUG
+        try:
+            for mode, code in ((None, 404), (debug.Debug(), 200)):
+                serve.DEBUG = mode
+                for path in ("/debug", "/debug/kept.json"):
+                    c = http.client.HTTPConnection("127.0.0.1", serve.PORT, timeout=5)
+                    c.request("GET", path, headers={"Host": "127.0.0.1:%d" % serve.PORT})
+                    self.assertEqual(c.getresponse().status, code, (path, code))
+                    c.close()
+        finally:
+            serve.DEBUG = old
+            server.shutdown()
+            server.server_close()
 
 
 class Serving(unittest.TestCase):

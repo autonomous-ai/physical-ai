@@ -196,6 +196,29 @@ the table of programs in [the design](../../docs/brain-v3.md), with every link f
 The page shows the contract version and the commit (top of "Design vs lamp"). After the docs change, pull and
 start the server again.
 
+## The visual debugger (`--debug`)
+
+The owner's ask (the PM's 11:52 on #12464): every piece of data and the flow, live. Run `serve.py` with `--debug`
+and open `http://127.0.0.1:<port>/debug`; without the flag, `/debug` doesn't exist and nothing below changes.
+
+- **What it reads:** the lamp's listener sends every message of every topic whole (up to 16 KB, the batch's `w`),
+  **the topics that stay on the lamp too, in this mode only**. It still skips the sound streams and private
+  services' asks. The journal's step events come as always.
+- **Where it is kept:** `debug.py` holds the last 10 minutes (at most 96 MB) in the server's memory. The page holds
+  the same in its own. Nothing is written down, and a restart starts empty. Loopback only, as every page.
+- **The page:**
+  - **The flow:** picture 09's layers (the lamp, senses, the shared world, reflexes, conversation, the stream,
+    the shared action, actions, outcomes). A layer lights for 1.5 s when one of its topics carries a message, and
+    each topic pill flashes. Click a pill for that topic's newest message, whole. Topics outside the picture are
+    listed under "Every other topic seen", with their counts.
+  - **Each step as a card:** what went in (its cause, the people in view, the events and heard lines since the step
+    before), what came out (its answers), and each action with `pai-act`'s turn (`act/turns`: given, cut, busy),
+    `pai-choice`'s fate while it runs, and what happened (`robot/outcome`), plus the step's time from the journal.
+  - **The shared world** (`world/state`'s people and the rest, the last minute's `world/events`) and **Curious**.
+  - **Camera and audio:** Bench M2's `/media` page (`?pane=camera`, `?pane=audio`), when the server has it.
+  - **Time:** Live, Pause, one step back or on (← →, space), and a scrub bar over the 10 minutes.
+- `/debug?once=1` draws what is kept once, with no stream (a screenshot); `/debug/kept.json` is the same as JSON.
+
 ## What leaves the lamp
 
 One SSH session; nothing is installed on the lamp, and nothing is written but the listener's sockets. It is a
