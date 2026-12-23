@@ -72,8 +72,8 @@ person's own app keep their own straight ways, so they never come on
 `act/request`: a stop reaches the motors through `gate/hold`, and the app's
 light and a paired computer's moves go as before.
 
-- **One turn per device:** the head, the voice, the skills, the tasks, the
-  notes and the timers. A request that ranks before the turn holding its
+- **One turn per device:** the head, the voice, the skills, the tasks
+  and the notes. A request that ranks before the turn holding its
   device is sent at once, under its higher claim, and the part cuts the one
   before, as it does today. One that doesn't is passed over as `busy`.
 - **A step's later moves** (the same `cause`, the same rank) follow in order:
@@ -152,8 +152,18 @@ light and a paired computer's moves go as before.
   already lapsed), so none stays up for its 10 s; a person's own light, the
   app's, a computer's and the mood's are other askers' claims, and a stop
   leaves them.
-- **Not carried yet:** `note` and `timer` are let go until their parts' asks
-  are agreed. A step's `task` comes in its talk; one sent alone is let go. An `intention` stays in the stream (`not_ours`).
+- **A `timer`** is `pai-actions`' `set_timer` on `actions/call`: its label and
+  its seconds. It takes no turn, so two in one step are both set. The stream
+  hears the talker's lines too, and the talker sets what they ask by itself:
+  a timer within 15 s of a line called by the name, the window, a touch or
+  typing is passed over as `not_ours`, so it's never set twice. A line the
+  stream alone called (`for_me`) has only this way. Its verdict comes just
+  after the step, so a timer waits a second before it is judged. The stream's
+  next steps may ask the timer again: one with the label of a timer of its own
+  that is still running is passed over as `seen`.
+- **Not carried yet:** `note` is let go until its part's ask is agreed. A
+  step's `task` comes in its talk; one sent alone is let go. `pai-memory` reads the stream's notes off `thought/step`
+  meanwhile. An `intention` stays in the stream (`not_ours`).
 
 ## What holds
 
