@@ -531,9 +531,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> (bool, String) {
             id,
             cause,
             name,
+            level,
             priority,
         } => {
-            let asked = json!({"id": id, "cause": cause, "claim": claim(priority), "move": name});
+            let mut asked =
+                json!({"id": id, "cause": cause, "claim": claim(priority), "move": name});
+            if let Some(level) = level {
+                asked["level"] = Value::from(level);
+            }
             let reply = held(clients.body, || {
                 Client::new(bus, "body/move", "pai_msgs/BodyMove", BUS_NAME)
             })
