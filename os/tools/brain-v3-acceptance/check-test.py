@@ -765,7 +765,7 @@ def learn_test():
         return {"step": step, "at_us": int(9 * S), "after": after, "act": act, "went": went, "note": None,
                 "learned": "a nod as he sat got no look back"}
 
-    def scene(lessons=(lesson(),), nodded=True, looked_away=True, learned=True):
+    def scene(lessons=(lesson(),), nodded=True, looked_away=True, learned=True, later=None):
         r = Recording().world(4.0)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "answers": answers(),
@@ -778,6 +778,8 @@ def learn_test():
                                     "answers": answers("my nod got no look; wait until he looks up" if learned else "nothing"),
                                     "actions": []})
         r.add(8.6, "learn/lessons", {"seq": 1, "at_us": int(8.6 * S), "lessons": list(lessons)})
+        if later is not None:
+            r.add(18.6, "learn/lessons", {"seq": 2, "at_us": int(18.6 * S), "lessons": list(later)})
         return r
     expect("learn-lesson: one lesson after the nod passes", scene().run("learn-lesson"), 0, "PASS lesson-kept")
     expect("learn-lesson: no lesson kept fails", scene(lessons=()).run("learn-lesson"), 1, "FAIL lesson-kept")
@@ -785,6 +787,13 @@ def learn_test():
         "learn-lesson"), 1, "FAIL lesson-after-the-act")
     expect("learn-lesson: the same lesson twice fails", scene(lessons=(lesson(), lesson())).run("learn-lesson"), 1,
            "FAIL lesson-once")
+    expect("learn-lesson: the same lesson said again 10 s later passes", scene(later=(lesson(),)).run("learn-lesson"), 0,
+           "PASS lesson-once")
+    again = {**lesson(), "at_us": int(15 * S)}
+    expect("learn-lesson: the step's lesson kept anew in a later message fails",
+           scene(later=(lesson(), again)).run("learn-lesson"), 1, "FAIL lesson-once")
+    expect("learn-lesson: the step's lesson replaced by another copy later fails",
+           scene(later=(again,)).run("learn-lesson"), 1, "FAIL lesson-once")
     expect("learn-lesson: a lesson for the step that learned nothing fails",
            scene(lessons=(lesson(), lesson(step="s1", after=None, act=None, went=None))).run("learn-lesson"), 1,
            "FAIL nothing-learned-nothing-kept")

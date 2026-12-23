@@ -1520,7 +1520,7 @@ def learned_something(step):
 
 def scene_learn_lesson(messages, report, args, requests):
     """The Dec 22 design's learning (the PM, 23 Dec 08:23 item 5, #12464): the stream nods, unasked, as he sits; he
-    looks away; the next step's learning answer is kept on `learn/lessons` (`pai-learn`, contract 0.37) once, naming that
+    looks away and says a short line; the next step's learning answer is kept on `learn/lessons` (`pai-learn`, contract 0.37) once, naming that
     step and the nod it came after. A step that learned nothing keeps none. `learn/lessons` is ordered by when the
     recorder took it, as `light/show` is. Ids, codes and counts only: never a lesson's words."""
     steps_well_made(messages, report)
@@ -1553,9 +1553,14 @@ def scene_learn_lesson(messages, report, args, requests):
     want = (nod.payload.get("ask"), nod.payload.get("what"), "did")
     report.check(got == want, "lesson-after-the-act", f"after {got[0]}, act {got[1]}, went {got[2]}" if got == want
                  else f"after/act/went {got}, want the nod's {want}")
+    # Kept once: `learn/lessons` says its list again every 10 s, so the same lesson in later messages is the one kept;
+    # a second copy (in one message, or a new one with another time in a later message) is the lesson kept twice.
+    copies = {(one.get("at_us"), one.get("after")) for _, one in mine}
     twice = [m.n for m in kept if sum(one.get("step") == ident for one in m.payload.get("lessons") or []) > 1]
-    report.check(not twice, "lesson-once", f"step {ident}'s lesson is kept once" if not twice
-                 else f"step {ident}'s lesson twice in one `{LESSON_TOPIC}` at n={twice[:3]}")
+    once = not twice and len(copies) == 1
+    report.check(once, "lesson-once", f"step {ident}'s lesson is kept once, in {len(mine)} message(s)" if once
+                 else f"step {ident}'s lesson twice in one `{LESSON_TOPIC}` at n={twice[:3]}" if twice
+                 else f"step {ident}'s lesson kept {len(copies)} times across `{LESSON_TOPIC}`")
     empty = [step_id(m) for m in steps(messages) if not learned_something(m)]
     idle = [m.n for m in on(messages, LESSON_TOPIC) for one in m.payload.get("lessons") or [] if one.get("step") in empty]
     report.check(not idle, "nothing-learned-nothing-kept", f"none of the {len(empty)} steps that learned nothing is kept"
