@@ -772,6 +772,170 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    fn root(name: &str) -> std::path::PathBuf {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    /// `pai-act` as root in a test, the one name a Mac can take: its user is
+    /// checked on a lamp.
+    const AS_ACT: pai_bus::Writer = pai_bus::Writer::new("pai-act.service", "root");
+
+    fn voice_door(bus: &Bus) -> pai_bus::action::Server {
+        pai_bus::action::Server::bind_private_for_test(
+            bus,
+            VOICE_SAY_ACTION,
+            VOICE_SAY_TYPE,
+            "voice",
+            &[AS_ACT],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap()
+    }
+
+    fn next_goal(door: &mut pai_bus::action::Server) -> pai_bus::action::Goal {
+        for _ in 0..100 {
+            if let Some(goal) = door.recv_goal(Duration::from_millis(100)).unwrap() {
+                return goal;
+            }
+        }
+        panic!("the voice was never asked");
+    }
+
+    /// The talker's words are asked of the voice as the talker asked them
+    /// itself, and what the voice said to it comes back.
+    #[test]
+    fn the_words_are_asked_of_the_voice_with_their_cause_and_claim() {
+        let root = root("say");
+        let bus = Bus::new(&root).unwrap();
+        let mut door = voice_door(&bus);
+        let (answers_in, answers) = mpsc::channel();
+        let asks = voice(bus, answers_in);
+        let ask = |id: &str| turns::Ask::Say {
+            id: id.into(),
+            cause: Some("d-1".into()),
+            words: "It's ten.".into(),
+            answers: true,
+            within_ms: 5_000,
+            priority: Priority::Conversation,
+        };
+        asks.send(ask("d-1-s1")).unwrap();
+        let goal = next_goal(&mut door);
+        assert_eq!(goal.call_id, "d-1-s1");
+        let body = &goal.body;
+        assert_eq!(
+            (&body["skill"], &body["text"]),
+            (&json!("mind"), &json!("It's ten."))
+        );
+        assert_eq!(
+            (&body["cause"], &body["answers"]),
+            (&json!("d-1"), &json!(true))
+        );
+        assert_eq!(body["claim"]["source"], SOURCE);
+        assert_eq!(body["claim"]["priority"], "conversation");
+        door.accept(goal).unwrap();
+        let answer = answers.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(answer.accepted && answer.id == "d-1-s1");
+        asks.send(ask("d-1-s2")).unwrap();
+        let goal = next_goal(&mut door);
+        door.refuse(goal, "held").unwrap();
+        let answer = answers.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!((answer.accepted, answer.why.as_str()), (false, "held"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The stream's talk goes to the talker, which answers only once its own
+    /// words are taken, and those come back in here: neither waits on the
+    /// other. Off Linux, where a test can be the bus's named writers.
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn a_talk_and_the_words_it_becomes_never_wait_on_each_other() {
+        let root = root("round");
+        let bus = Bus::new(&root)
+            .unwrap()
+            .rescan_every(Duration::from_millis(5));
+        let mut act = Act::open(&bus, Box::new(|line| eprintln!("{line}"))).unwrap();
+        let mut door = voice_door(&bus);
+        let mut talker = pai_bus::service::Server::bind_private_for_test(
+            &bus,
+            MIND_MOMENT_SERVICE,
+            MIND_MOMENT_TYPE,
+            "mind",
+            &[AS_ACT],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let mut told = bus
+            .subscribe_typed(ActTurn::TOPIC, "mind", ActTurn::TYPE)
+            .unwrap();
+        let declared = |topic: &str, declaration: &pai_bus::Declaration, source: &str| {
+            bus.publisher_declared(topic, declaration, source).unwrap()
+        };
+        let mut senses = declared(
+            pai_msgs::GateSenses::TOPIC,
+            &pai_msgs::GateSenses::declaration(),
+            "gate",
+        );
+        let mut hold = declared(GateHold::TOPIC, &GateHold::declaration(), "gate");
+        let mut asks = declared(ActRequest::TOPIC, &ActRequest::declaration(), "thought");
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopping = Arc::clone(&stop);
+        let running = thread::spawn(move || {
+            while !stopping.load(Ordering::Acquire) {
+                let now = pai_ipc::monotonic_us();
+                let _ = senses.publish_json(now, &json!({"open": true}));
+                let _ = hold.publish_json(now, &json!({"scopes": []}));
+                act.poll(now);
+                thread::sleep(Duration::from_millis(10));
+            }
+        });
+        thread::sleep(Duration::from_millis(200));
+        let mut ask = |id: &str, cause: &str, from: &str, what: &str| {
+            let request: ActRequest = serde_json::from_value(json!({"id": id, "at_us": 1,
+                "cause": cause, "from": from, "action": {"kind": "talk", "what": what}}))
+            .unwrap();
+            asks.publish_json(pai_ipc::monotonic_us(), &request)
+                .unwrap();
+        };
+        ask("s1-0", "s1", "thought", "greet him");
+        let moment = talker
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the talker is asked");
+        // Before it answers, its words go in and are taken.
+        ask("d1-s1", "d1", "talk", "Oh, hi.");
+        let goal = next_goal(&mut door);
+        assert_eq!(goal.body["text"], "Oh, hi.");
+        door.accept(goal).unwrap();
+        let given = loop {
+            let turn = told
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("the talker is told");
+            let turn = turn.parse::<ActTurn>().unwrap();
+            if turn.id == "d1-s1" {
+                break turn;
+            }
+        };
+        assert_eq!(given.turn, "given");
+        talker
+            .reply(moment, Ok(json!({"taken": ["s1-0"], "said": true})))
+            .unwrap();
+        stop.store(true, Ordering::Release);
+        running.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     fn warm() -> serde_json::Map<String, Value> {
         json!({"on": true, "colour": "warm", "level": 3})
             .as_object()
