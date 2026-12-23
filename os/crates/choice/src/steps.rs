@@ -160,8 +160,11 @@ pub struct Steps {
     last_step: Option<String>,
     /// The colour and level last asked: `dim` and `lift` go from it.
     shown: Option<(String, u8)>,
-    /// When the stream last asked the ring for a light ([`LIGHT_REST_US`]).
+    /// When the stream last changed the ring's light ([`LIGHT_REST_US`]).
     lit_at: Option<u64>,
+    /// The stream's light on the ring now: its colour, its level and its
+    /// claim's end ([`HOLDS_US`]). The same light asked again renews it.
+    lit: Option<(String, u8, u64)>,
     /// The side the last glance went to: the next goes the other way.
     glanced_left: bool,
     /// The moving step's later moves, in its order ([`Steps::due`]).
@@ -373,19 +376,13 @@ impl Steps {
                     cause,
                     name: self.move_of(what),
                 }),
-                "light" if self.light_rests(what, now_us) => {
-                    taken.push(passed("resting"));
-                    continue;
-                }
-                "light" => self.light_of(action).map(|(light, back)| {
-                    self.lit_at = Some(now_us);
-                    Ask::Light {
-                        id,
-                        cause,
-                        light,
-                        back,
+                "light" => match self.light_of(action) {
+                    Some(light) if self.light_rests(&light, now_us) => {
+                        taken.push(passed("resting"));
+                        continue;
                     }
-                }),
+                    light => light.map(|light| self.light_asked(light, id, cause, now_us)),
+                },
                 "skill" if !what.is_empty() => Some(Ask::Skill {
                     id,
                     cause,
@@ -440,6 +437,32 @@ pub const LEVEL: u8 = 3;
 /// is a choice, not a measure.
 pub const LIGHT_REST_US: u64 = 20_000_000;
 
+/// A step's light: what the ring is asked to show.
+#[derive(Clone, Debug, PartialEq)]
+struct StepLight {
+    on: bool,
+    colour: String,
+    level: u8,
+    /// The step's `settle`: the ring given back to its own light.
+    back: bool,
+}
+
+impl StepLight {
+    /// Whether it gives the ring back (`settle`) or puts it out (`off`).
+    fn gives_back(&self) -> bool {
+        self.back || !self.on
+    }
+}
+
+/// A step's light word, evened out: trimmed, lower case, with no end
+/// punctuation, so "Settle." is `settle`.
+fn light_word(what: &str) -> String {
+    what.trim()
+        .trim_end_matches(['.', '!', ',', ';', ':'])
+        .trim_end()
+        .to_ascii_lowercase()
+}
+
 impl Steps {
     /// A step's body word as a move `body/move` plays by name (the stream's
     /// words, `robots/lamp/thought/record.md`): `look` turns to the face in
@@ -462,25 +485,65 @@ impl Steps {
         }
     }
 
-    /// Whether a step's light `what` rests at `now_us`: the stream set one
-    /// within [`LIGHT_REST_US`], and this one doesn't give the ring back
-    /// (`settle`, `off`).
-    fn light_rests(&self, what: &str, now_us: u64) -> bool {
-        !matches!(what.to_ascii_lowercase().as_str(), "settle" | "off")
+    /// Whether a step's `light` rests at `now_us`: it changes the ring
+    /// within [`LIGHT_REST_US`] of the stream's last change. The same light as
+    /// the stream's on the ring renews it and never rests, so a mood the
+    /// stream keeps asking for stays lit; `settle` and `off` give the ring
+    /// back and never rest either.
+    fn light_rests(&self, light: &StepLight, now_us: u64) -> bool {
+        !light.gives_back()
+            && !self.renews(light, now_us)
             && self
                 .lit_at
                 .is_some_and(|at| now_us < at.saturating_add(LIGHT_REST_US))
     }
 
-    /// A step's light, as `light/request`'s `light`, and whether it is given
-    /// back. The stream's words: `warm` (the lamp's resting amber at
+    /// Whether `light` is the stream's light on the ring now, its claim not
+    /// yet lapsed: asked again, it renews that claim and changes nothing.
+    fn renews(&self, light: &StepLight, now_us: u64) -> bool {
+        !light.gives_back()
+            && self.lit.as_ref().is_some_and(|(colour, level, until)| {
+                *colour == light.colour && *level == light.level && now_us < *until
+            })
+    }
+
+    /// A step's light asked at `now_us`, as `light/request`'s `light`: a
+    /// change starts the ring's rest, a renewal doesn't.
+    fn light_asked(&mut self, light: StepLight, id: String, cause: String, now_us: u64) -> Ask {
+        if !self.renews(&light, now_us) {
+            self.lit_at = Some(now_us);
+        }
+        if light.gives_back() {
+            self.lit = None;
+        } else {
+            self.shown = Some((light.colour.clone(), light.level));
+            self.lit = Some((
+                light.colour.clone(),
+                light.level,
+                now_us.saturating_add(HOLDS_US),
+            ));
+        }
+        let mut asked = Map::new();
+        asked.insert("on".into(), Value::Bool(light.on));
+        asked.insert("colour".into(), Value::String(light.colour));
+        asked.insert("level".into(), Value::from(light.level));
+        Ask::Light {
+            id,
+            cause,
+            light: asked,
+            back: light.back,
+        }
+    }
+
+    /// A step's light, and whether it is given back. The stream's words,
+    /// evened out ([`light_word`]): `warm` (the lamp's resting amber at
     /// [`LEVEL`]), `dim` and `lift` (the light last asked, a step lower or
     /// higher), `settle` (given back) and `off`; or one of
     /// [`pai_msgs::Light::COLOURS`], at `args.level` (1 to
     /// [`pai_msgs::Light::BRIGHTEST`]) or [`LEVEL`]. None for anything else:
     /// the ring would refuse it.
-    fn light_of(&mut self, action: &StepAction) -> Option<(Map<String, Value>, bool)> {
-        let what = action.what.trim().to_ascii_lowercase();
+    fn light_of(&self, action: &StepAction) -> Option<StepLight> {
+        let what = light_word(&action.what);
         let (colour, level) = self.shown.clone().unwrap_or(("warm".into(), LEVEL));
         let brightest = pai_msgs::Light::BRIGHTEST;
         let (on, colour, level, back) = match what.as_str() {
@@ -500,14 +563,12 @@ impl Steps {
             }
             _ => return None,
         };
-        if on && !back {
-            self.shown = Some((colour.clone(), level));
-        }
-        let mut light = Map::new();
-        light.insert("on".into(), Value::Bool(on));
-        light.insert("colour".into(), Value::String(colour));
-        light.insert("level".into(), Value::from(level));
-        Some((light, back))
+        Some(StepLight {
+            on,
+            colour,
+            level,
+            back,
+        })
     }
 }
 
@@ -1047,6 +1108,18 @@ mod tests {
         );
     }
 
+    /// A step taken at `now_us` under an open gate, each light freed once
+    /// it's sent, as `run` does.
+    fn sent(steps: &mut Steps, step: &ThoughtStep, now_us: u64) -> Vec<Taken> {
+        let taken = steps.step(step, &open(), &no, now_us);
+        for ask in asked(&taken) {
+            if let Ask::Light { id, .. } = ask {
+                steps.outcome(id, &Went::Did);
+            }
+        }
+        taken
+    }
+
     /// The ring rests after a light the stream set: another of its lights
     /// within `LIGHT_REST_US` is passed over as `resting`, and the step's other
     /// acts go. `settle` and `off` always go, and start the rest themselves. A
@@ -1054,16 +1127,6 @@ mod tests {
     /// from the one shown.
     #[test]
     fn the_ring_rests_after_the_streams_light() {
-        // As `run` does: a light is free once it's sent.
-        fn sent(steps: &mut Steps, step: &ThoughtStep, now_us: u64) -> Vec<Taken> {
-            let taken = steps.step(step, &open(), &no, now_us);
-            for ask in asked(&taken) {
-                if let Ask::Light { id, .. } = ask {
-                    steps.outcome(id, &Went::Did);
-                }
-            }
-            taken
-        }
         let light = |id: &str, word: &str| step(id, json!([{"kind": "light", "what": word}]));
         let level = |taken: &[Taken]| match asked(taken)[..] {
             [Ask::Light { light, .. }] => light["level"].clone(),
@@ -1100,6 +1163,46 @@ mod tests {
             asked(&sent(&mut steps, &light("s6", "warm"), rested)).len(),
             1
         );
+    }
+
+    /// The stream's light asked again while it shows renews it: it goes and
+    /// starts no rest, so a mood the stream keeps stays lit and never pulses
+    /// between its colour and the ring's own (Quiet 2's HOLD on #12517). Only a
+    /// change rests: after the claim lapsed, or after `settle`, the same light
+    /// is a change again.
+    #[test]
+    fn the_same_light_renews_and_only_a_change_rests() {
+        let light = |id: &str, word: &str| step(id, json!([{"kind": "light", "what": word}]));
+        let goes = |taken: &[Taken]| matches!(asked(taken)[..], [Ask::Light { .. }]);
+        let mut steps = Steps::new();
+        for (n, at) in [0, 8, 16, 24, 32].into_iter().enumerate() {
+            let taken = sent(&mut steps, &light(&format!("w{n}"), "warm"), at * 1_000_000);
+            assert!(goes(&taken), "warm kept at {at} s: {taken:?}");
+        }
+        // A change within 20 s of the first warm rests: renewals restart nothing.
+        let blue = sent(&mut steps, &light("b1", "blue"), 12_000_000);
+        assert_eq!(passed(&blue), vec![("light", "resting")]);
+        assert!(goes(&sent(&mut steps, &light("b2", "blue"), LIGHT_REST_US)));
+        // The same colour at another level is a change.
+        let brighter = json!([{"kind": "light", "what": "blue", "args": {"level": 5}}]);
+        let taken = sent(&mut steps, &step("b3", brighter), LIGHT_REST_US + 1_000_000);
+        assert_eq!(passed(&taken), vec![("light", "resting")]);
+        // Lapsed: the ring shows its own again, so the same light is a change.
+        let mut steps = Steps::new();
+        assert!(goes(&sent(&mut steps, &light("l1", "warm"), 0)));
+        let again = sent(&mut steps, &light("l2", "warm"), HOLDS_US + 1);
+        assert_eq!(passed(&again), vec![("light", "resting")]);
+        // Given back: the same light is a change, and a word evened out still
+        // gives the ring back.
+        let mut steps = Steps::new();
+        assert!(goes(&sent(&mut steps, &light("g1", "warm"), 0)));
+        assert!(goes(&sent(
+            &mut steps,
+            &light("g2", " Settle. "),
+            1_000_000
+        )));
+        let again = sent(&mut steps, &light("g3", "warm"), 2_000_000);
+        assert_eq!(passed(&again), vec![("light", "resting")]);
     }
 
     /// The stream's own words: the body's map to moves the body plays by

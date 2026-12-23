@@ -56,14 +56,28 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   passes the next one over: the stream steps again soon and asks again if it
   still wants it. A light is free once it's sent, since the ring keeps the
   newest. A talk the mind didn't say frees the voice at once.
-- **The ring rests 20 s after a light the stream set** (`steps::LIGHT_REST_US`).
-  Another of its lights within it is passed over (`resting`), while the
-  step's move, talk and skill go. `settle` and `off` always go, since they
-  give the ring back, and start the rest too, so the ring never flickers
-  between a colour and its own light. A light passed over isn't the light
-  last asked: `dim` and `lift` go from the one shown. With one thought a
-  second, a light at every step would read as a switch, not as a mood
-  (CLAUDE.md rule 8). Test: `the_ring_rests_after_the_streams_light`.
+- **The ring rests 20 s after the stream changed its light**
+  (`steps::LIGHT_REST_US`). Another change within it is passed over
+  (`resting`), while the step's move, talk and skill go.
+  - **The same light renews and never rests.** A step's light holds its
+    claim only 10 s (`HOLDS_US`). So while the stream's light still shows,
+    the same colour and level asked again goes, and starts no rest. A mood
+    the stream keeps asking for stays lit, and never pulses between its
+    colour and the ring's own.
+  - **After the claim lapsed or a give-back,** the ring shows its own light
+    again, so the same light is a change.
+  - **`settle` and `off` always go,** since they give the ring back. They
+    start the rest too, so the ring never flickers between a colour and its
+    own light.
+  - **The word is evened out** (trimmed, lower case, no end punctuation):
+    "Settle." is `settle`.
+  - **`dim` and `lift` go from the light shown:** a light passed over isn't
+    the light last asked.
+
+  With one thought a second, a change at every step would read as a switch,
+  not as a mood (CLAUDE.md rule 8). Tests:
+  `the_ring_rests_after_the_streams_light`,
+  `the_same_light_renews_and_only_a_change_rests`.
 - **A step's own moves follow one another** ("lean, then look"). A later
   move of the step that is moving waits in the step's order (`follows` in the
   journal). It goes once the move before it ended, after a beat that differs
