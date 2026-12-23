@@ -1781,7 +1781,8 @@ sau:
     người). Mỗi câu được
     giữ theo request riêng của nó cho tới khi biết chữ của nó, nên một câu
     mới đã nghe xong không bao giờ đứng thay cho một câu cũ hơn còn chưa
-    nghe. Một câu viết, câu đầu tiên sau một lần dừng, câu mà âm thanh không
+    nghe. Quá 64 câu đang mở (`MOST_OPEN`) thì câu cũ nhất tính là có chữ.
+    Một câu viết, câu đầu tiên sau một lần dừng, câu mà âm thanh không
     gửi được hay chuyển giọng nói thành chữ thất bại, một lời gọi tên được
     gộp vào câu sau, và chữ của một câu trước được đặt trước câu sau đều
     tính là có chữ; âm thanh của một câu trước được gửi lại vào câu sau thì

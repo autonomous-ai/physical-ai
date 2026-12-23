@@ -5556,7 +5556,8 @@ gone ([switches.md](switches.md)). What happens:
     the way count as its words, and so do words on the way thrown away
     (the Lead, 23 Dec: never speak over a person). Each line is kept by its own request until
     its words are known, so a newer line heard never stands in for an older
-    one still unheard. A written line, the first line after a stop, a line
+    one still unheard. Past 64 open lines (`MOST_OPEN`) the oldest counts
+    as worded. A written line, the first line after a stop, a line
     whose sound could not be sent or whose speech to text failed, a call
     said by name and folded into the next line, and words of an earlier
     line put before the next count as worded; an earlier line's sound sent

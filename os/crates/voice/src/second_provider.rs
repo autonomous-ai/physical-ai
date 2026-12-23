@@ -11535,11 +11535,15 @@ async fn spoken(
                 (Err(_), _) => "its speech to text failed".to_owned(),
             }
         );
-        // Its own words, however many, for a make whose turn was cut; its
-        // speech to text failed, unknown, a person's (#10680).
+        // Its own words, however many, for a make whose turn was cut, words
+        // on the way thrown away among them, as at the settled point below;
+        // its speech to text failed, unknown, a person's (#10680).
+        let thrown_away = line_words.is_some() || interim.is_some();
         match &finished {
-            Ok(words) => crate::make_skill_local::lines_since()
-                .heard(request, words.split_whitespace().count()),
+            Ok(words) => crate::make_skill_local::lines_since().heard(
+                request,
+                words.split_whitespace().count() + usize::from(thrown_away),
+            ),
             Err(_) => crate::make_skill_local::lines_since().worded(request),
         }
         // The call's verdict by its words (`PAI_CALL_WORDS_OVER_WAIT`,
