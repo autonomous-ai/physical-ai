@@ -10056,6 +10056,7 @@ fn conversation_with_gate_inner(
                         lamp_words_ended_us,
                         accepted.candidate.trigger_read_at_us,
                     );
+                    keep_rest_of_line(&phrases, reply.as_ref());
                     let heard_of_cut = heard_of_cut(
                         said_as_heard,
                         reply.as_ref(),
@@ -16532,7 +16533,29 @@ fn hear_the_call(
 fn heard_of(current: &Reply) -> crate::said_as_heard::HeardOfCut {
     crate::said_as_heard::HeardOfCut {
         request: current.owner.turn(),
-        samples: current.handed,
+        samples: match current.notice.origin() {
+            SpeechOrigin::ExactLine => current.notice.handed(),
+            _ => current.handed,
+        },
+    }
+}
+
+/// What was not said whole of the mind's own line `reply`, as a newer line
+/// cuts it, kept for that line: with no words, it says the rest (#11514).
+fn keep_rest_of_line(phrases: &crate::phrases::Phrases, reply: Option<&Reply>) {
+    let Some(current) = reply.filter(|reply| reply.notice.origin() == SpeechOrigin::ExactLine)
+    else {
+        return;
+    };
+    let words = current
+        .say
+        .as_ref()
+        .and_then(crate::say::Ticket::minds_words);
+    if let Some(words) = words {
+        let (ends, put) = current.notice.laid();
+        let handed = current.notice.handed();
+        let rest = crate::phrases::rest_of_line(&words, &ends, put, handed);
+        phrases.line_cut(current.owner.turn(), rest);
     }
 }
 
