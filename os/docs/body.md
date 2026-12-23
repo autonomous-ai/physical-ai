@@ -3573,6 +3573,64 @@ taken at all; it is not clamped to the seam, which is how an elbow goal of
 37,639 was written as 4,095 on lamp-4ace (above, "Every arm goal inside its
 window").
 
+## The whole-arm aim (`src/aim.rs`)
+
+`pai_body::aim::aim` says which five joint counts point the camera a given
+way: `across_deg` round from the lamp's front (its left positive, the way
+`look_left` turns) and `up_deg` above level. It moves every joint, not only
+the base's turn and the head's pitch, which is all a look moves today (the
+PM's 12:55 on #12464). It's a pure function: nothing in the body calls it
+yet, and a later change joins it where the body takes a look.
+
+- **The kinematics** are the anti-tip rule's own model
+  (`deploy/lamp-4ace/lean-first-software.json`, above): a count is an angle
+  about the servo's midpoint.
+- **The camera's axis** lies across the head's roll axis and its pitch axis.
+  A device test pinned every joint but the roll and saw the view pan with
+  the horizon level ([vision-tracking.md](../../robots/lamp/docs/vision-tracking.md),
+  "Vertical centring"), so the roll axis is the picture's up, and the pitch
+  tilts it. At the stand pose the camera then looks 27° down, at a sitting
+  person's chest, and V1's `desk` preset points it 83° down. The head
+  frame's +x (Brain Loop's fit, c7981371412, made with V1's shares read as
+  degrees) gives V1's `up` preset only 4° up.
+- **The stops** are V1's, as counts by servo ID 1..5 (`aim::STOPS`): base
+  yaw its calibrated span, 847 to 3,275, and the rest V1's `SAFETY.md`
+  limits on its calibration: shoulder 2,007 to 3,419, elbow 1,823 to 3,624,
+  roll 1,148 to 2,727, head pitch 1,553 to 2,725. V1's numbers are shares of
+  each joint's calibrated span, not degrees (Mood's table, c7981443745, and
+  #12611's stops, which these match).
+- **The tipping:** a look is the lamp's own, so it leans back no farther
+  than 16 mm and sits no farther than 22 mm off the base's axis, with
+  0.25 mm to spare so the rounded counts stay inside.
+- **The shape:** of the postures within 2° of the best, the one nearest
+  V1's aim presets (`center`, `desk`, `wall`, `up`, `down`, `user`; its
+  `left` and `right` are left out, which V1 calls wrong) or the stand pose,
+  with the base turned toward the look and the head square to it. A look
+  ahead keeps the base and the roll at their middles. `close: true` takes
+  the lowest camera instead, to read a page.
+- **The search:** a grid of the four arm joints with the base at its middle
+  (5,904 postures inside the stops and the tipping limits, made once), the
+  base turned toward the look, then damped least-squares steps that reach
+  it while the joints the look leaves free move toward the shape. A look
+  is about 6,000 turns of a vector and at most 3 × 60 steps of about 15
+  passes over the body model each; not yet timed on a lamp.
+
+What it reaches, by its tests:
+
+| Look | Reached | How |
+| --- | --- | --- |
+| Straight down at the desk (88° down) | within 0.1° | from the stand's height, the camera 31 cm up |
+| The same, `close` | within 0.1° | the camera 17 cm over the desk: a picture about 28 × 21 cm, enough for handwriting |
+| Level ahead, 90° left or right | within 0.1° | the base turned, the head square |
+| 150° left, 143° right, level | within 0.1° | the base at its stop and the head's roll |
+| Behind, 28° up | within 0.1° | leaning over its base and looking back |
+| 60° up | within 0.1° | standing tall, at 16 mm of lean |
+| Straight up at the ceiling | no: 66° up at most | past V1's 16 mm. The top of the 62.5° picture still reaches straight up |
+
+The millimetres are V1's anti-tip rule on V1's estimated masses: the safety
+study (Brain Loop, 16:00) replaces them, and then the ceiling may come into
+reach.
+
 ## Running it
 
 ```text
