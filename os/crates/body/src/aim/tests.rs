@@ -18,7 +18,11 @@ fn counts(aim: &Aim) -> [f32; JOINT_COUNT] {
 /// farther off the base's axis than any move may.
 fn fit_for_the_lamp(aim: &Aim, what: &str) {
     let at = counts(aim);
-    assert!(within_stops(at), "{what}: past a stop {:?}", aim.counts);
+    assert!(
+        within_stops(at, full_span()),
+        "{what}: past a stop {:?}",
+        aim.counts
+    );
     assert!(
         cog::lean_back_mm(at) <= cog::LOOK_MM,
         "{what}: leans back {:.1} mm {:?}",
@@ -72,7 +76,7 @@ fn the_base_turns_the_whole_view_as_the_chain_says() {
             up_deg: 0.0,
             close: false,
         });
-        let (yaw, said) = turned(ahead, target);
+        let (yaw, said) = turned(ahead, target, full_span());
         let mut at = STAND;
         at[0] = yaw as f32;
         let (chain, _) = camera(at);
@@ -171,6 +175,51 @@ fn the_same_look_gives_the_same_joints() {
 fn the_grid_is_inside_the_stops_and_the_lean() {
     assert!(GRID.len() > 1_000, "{}", GRID.len());
     for (counts, _) in GRID.iter() {
-        assert!(allowed(*counts), "{counts:?}");
+        assert!(allowed(*counts, full_span()), "{counts:?}");
     }
+}
+
+/// The base held to the body's own reach either side of home (#12607's 480
+/// counts, 42°): a look inside it is the same as with the whole stops; one
+/// past it turns the base to the reach's end and the arm and the head do
+/// the rest, within half a degree out to 90° to the left; straight up and
+/// down at the desk need no turn. The base never goes past the span.
+#[test]
+fn held_to_the_bodys_reach_the_base_stays_in_it_and_the_arm_does_the_rest() {
+    let base = [2_048 - 480, 2_048 + 480];
+    for (across, up) in [(0.0, 0.0), (0.0, -88.0), (30.0, 0.0), (0.0, 60.0)] {
+        let held = aim_within(looking(across, up), base);
+        assert_eq!(
+            held.counts,
+            aim(looking(across, up)).counts,
+            "{across} {up}"
+        );
+    }
+    for (across, up, most) in [
+        (60.0, 0.0, 0.5),
+        (90.0, 0.0, 1.0),
+        (45.0, -45.0, 0.5),
+        (0.0, 88.0, 0.5),
+        (150.0, 0.0, 0.5),
+    ] {
+        let held = aim_within(looking(across, up), base);
+        assert!(held.off_deg <= most, "{across} {up}: {held:?}");
+        assert!(
+            (base[0]..=base[1]).contains(&held.counts[0]),
+            "{across} {up}: the base past its span {held:?}"
+        );
+        fit_for_the_lamp(&held, "held");
+    }
+    let left = aim_within(looking(90.0, 0.0), base);
+    assert_eq!(left.counts[0], base[0], "{left:?}");
+}
+
+/// A span wider than the stops is cut to them, and one wholly past a stop
+/// keeps the base at that stop.
+#[test]
+fn a_span_past_the_stops_is_cut_to_them() {
+    let look = looking(150.0, 0.0);
+    assert_eq!(aim_within(look, [0, 4_095]).counts, aim(look).counts);
+    let past = aim_within(look, [3_500, 3_900]);
+    assert_eq!(past.counts[0], STOPS[0][1], "{past:?}");
 }
