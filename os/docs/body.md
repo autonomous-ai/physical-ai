@@ -4956,8 +4956,8 @@ validation is claimed yet.
 
 When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
 alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
-The eight contract names are `nod`, `headshake`, `look_left`, `look_right`,
-`look_up`, `look_down`, `look_at_face` and `lean` (contract 0.39). `lean` is a
+The contract names are `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face`, `lean` (contract 0.39) and the curious moves below. `lean` is a
 small lean toward the person: the shoulder and the elbow take the posture the
 lamp leans into while it speaks (`body::LEAN`, -45 and -60 counts), eased in
 over 0.8 s, held a second and eased back over one, with the head and the base
@@ -4967,7 +4967,23 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **It hands over 60 % in** (`clips::LEAN_HANDS_OVER`, 4 of its 29 frames), the one built-in clip with a hand-over point (`blend::hand_over_at`), at the same share at any pace it's played. A newer move from there is laid over its way back, so the arm eases back while the head turns, the way a person leaning in turns their head as they lean.
 - **The same asker's next claim takes it over there.** A claimed move of the same rank and the same claim source (`pai-choice`'s look after its own lean) takes over a claimed move past its hand-over point. Another asker's stays `busy`, as before, and so does one asked before that point.
 - **A call ends a lean rather than pausing it**, as it does every gesture with a hand-over point.
-- Tests: `a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back`, `a_lean_is_said_done_once_in_and_its_end_is_not_said_again`. A claimed look takes precedence over a
+- Tests: `a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back`, `a_lean_is_said_done_once_in_and_its_end_is_not_said_again`.
+
+**The curious moves** (contract 0.64, piece Q, the PM's 10:10 on #12464): `peek`, `tilt`, `perk_up` and `bob` are contract names too, a curious kid's body language the stream asks for, each at the `level` it chooses (`crate::curious`). There's no timer: only an ask plays one.
+
+| move | at level 1 | |
+|---|---|---|
+| `peek` | the base 70 counts (about 6°) toward a side and the head 25 up, out over 0.3 s, held 0.2 s, back over 0.35 s | one side, then the other |
+| `tilt` | the head's roll 60 counts and 15 up, in over 0.4 s, held a second, back over 0.5 s | sides in turn; on a unit whose roll reach is 1 count (the product's) only the lift shows |
+| `perk_up` | the head 90 counts up, out over 0.4 s, held 0.6 s, back over 0.5 s | |
+| `bob` | two dips of the head, 35 counts, 0.3 s each | |
+
+- **The head and the base only.** The arm isn't asked to move, so a curious move never leans the lamp. Each is eased (smoothstep) at both ends.
+- **`level`, 1 to 5, sizes and paces it** the way the energy level does a built-in clip (`energy::TABLE`'s `clip_size` and `clip_pace`, #8153): level 5 is 1.6 times its size and 1.5 times as quick. No `level` means level 1. A `level` outside 1 to 5 is refused by the request's check.
+- **Bounds.** Every level stays inside the generator's bounds for the fastest a joint may be asked and the farthest from the pose. The body still holds each to its reach, speeds and V1's anti-tip rule as it plays.
+- Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (now 12 names).
+
+A claimed look takes precedence over a
 recording of the same name. A directional look turns the base up to 60 counts or pitches
 the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
 at nominal pace. The claimed `look_up` is separate from the idle shift.
@@ -4977,7 +4993,7 @@ A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
 send one. It is held to what the mood socket holds one to: this lamp's reach,
 the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
-name the body plays itself, the eight above included, is refused. A drawn move
+name the body plays itself, the twelve contract names included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
 other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.

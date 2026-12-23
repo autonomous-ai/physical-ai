@@ -50,6 +50,7 @@ pub mod clips;
 pub mod cog;
 pub mod command;
 pub mod control;
+pub mod curious;
 pub mod energy;
 pub mod first_stand;
 pub mod gate_hold_in;
