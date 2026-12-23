@@ -542,6 +542,7 @@ class Hub:
 
 
 HUB = None
+MEDIA = None            # media.Media: the camera and audio panes (/media, media.py)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -567,6 +568,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_body(403, "text/plain", b"only http://127.0.0.1:%d/ or http://localhost:%d/" % (PORT, PORT))
             return
         path = self.path.split("?", 1)[0]
+        if path.startswith("/media") and MEDIA is not None and MEDIA.handle(self, path):
+            return
         if path in ("/", "", "/live.html"):
             with open(os.path.join(HERE, "live.html"), "rb") as f:
                 self.send_body(200, "text/html; charset=utf-8", f.read())
@@ -672,6 +675,7 @@ def main(argv=None):
     ap.add_argument("--state", help="this lamp's kept files (default ~/.cache/brain-dash/<lamp>)")
     ap.add_argument("--ssh", help="the whole ssh command to the lamp, its last word the host "
                                   "(default: PAI_SSH, PAI_SSH_OPTS, PAI_USER and <lamp>.local, as lamp-lock.sh)")
+    ap.add_argument("--media-replay", help="play recorded media_loop.py lines again in the camera and audio panes")
     ap.add_argument("--beside-the-lock", action="store_true",
                     help="watch even while another holds the lamp under lamp-lock.sh (only where the PM said so)")
     ap.add_argument("--replay", help="play recorded lamp lines again (a test of the pages; no lamp, no files)")
@@ -705,6 +709,13 @@ def main(argv=None):
     hand_over()
     design_error = make_design(STATE)
     HUB = Hub()
+    global MEDIA
+    # The camera and audio panes are the visual debugger's: only with --debug (#12590's flag) or a media replay.
+    # Without either, /media answers 404 and no session reaches the lamp.
+    if vars(args).get("debug") or args.media_replay:
+        MEDIA = importlib.import_module("media").Media(
+            ssh=SSH, lamp=LAMP, lock_state=lock_state, beside_lock=BESIDE_LOCK, log=log,
+            replay=os.path.abspath(args.media_replay) if args.media_replay else None)
     if design_error:
         HUB.event("bad", "dashboard", "no design for the Brain v3 view: " + design_error)
     server = None
@@ -722,6 +733,8 @@ def main(argv=None):
     def stop(signum, frame):
         log("stopping (signal %d)" % signum)
         HUB.stop()
+        if MEDIA is not None:
+            MEDIA.stop()
         threading.Thread(target=server.shutdown, daemon=True).start()
 
     signal.signal(signal.SIGTERM, stop)
