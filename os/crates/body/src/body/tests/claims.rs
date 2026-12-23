@@ -29,10 +29,13 @@ impl Fixture {
         ))
         .unwrap();
         // Mind runs as root. Exercise the actual allowlist for its requests.
-        // The development host lacks the product's pai account for Skills
-        // and Choice.
+        // The development host lacks the product's pai account for Skills,
+        // Choice and Act.
         let pai_fixture = [Writer::new(unit, "root")];
-        let allowed = if matches!(unit, "pai-skills.service" | "pai-choice.service") {
+        let allowed = if matches!(
+            unit,
+            "pai-skills.service" | "pai-choice.service" | "pai-act.service"
+        ) {
             assert!(crate::claims::CALLERS.contains(&Writer::new(unit, "pai")));
             &pai_fixture[..]
         } else {
@@ -503,13 +506,14 @@ fn skills_cannot_claim_person_and_expired_or_unknown_moves_never_reach_a_servo()
 }
 
 /// The stream's step actions come by pai-choice (contract 0.33), and by
-/// pai-thought itself once pai-choice goes (the PM's 09:16 on #12464): a
+/// pai-act, which ranks the lamp's own minds' moves, once pai-choice goes
+/// (the PM's 09:39 and 10:05 on #12464): a
 /// move by name up to conversation, never person (a step's cause is no
 /// person's ask), never a drawn move, and each ends once as the body's
 /// outcome.
 #[test]
 fn the_stream_s_steps_ask_by_name_up_to_conversation() {
-    for unit in ["pai-choice.service", "pai-thought.service"] {
+    for unit in ["pai-choice.service", "pai-act.service"] {
         let mut f = Fixture::new(unit);
         let clock = pai_bus::kernel_boot_id().unwrap();
         let until = pai_bus::monotonic_us() + 20_000_000;
