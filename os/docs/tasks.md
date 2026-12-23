@@ -8555,18 +8555,18 @@ corrected ask, read back again, and started only on a yes:
   yes or no is never held as a short sound, and one whose final words came
   back empty with a whole plain yes or no on the way is taken as said, as
   for a waiting write (#6840). Words cut short and answered in a held
-  line's place (a line of no words, a line the rule held) go through the
-  same step (`second_provider::task_notes`, shared with a line's own words)
-  before they are answered, judged by the began-clear mark of the line
-  that said them (`Carried::began_clear`): their plain yes starts the
-  task, their plain no drops it, and the waiting notes are told, where
-  before they went to the model as words alone (the #10738 legs on
-  lamp-74ff, 23 Dec: "Hey Lamp, yes, please." cut by a line of no words,
-  the model got a bare yes and called nothing, and the task never
-  started). The mark is `false`, so no yes is taken in code, for words
-  begun over the lamp's voice, a line cut before it was asked, the name's
-  words kept waiting, and words joined with the held line's own. The Live
-  route has no such hook yet. Tests:
+  line's place (a line of no words, a line the rule held) are never taken
+  in code: the plain-yes and plain-no tests keep their one call site, the
+  line's own words. Their answer is told what waits, read from what
+  waits and never from words: a task waiting for its yes
+  (`agent_tasks::yes_waiting_note`, the same note a line's own words get
+  without a new ask), a write waiting for its send and work still open
+  (`second_provider::waiting_notes`, shared with the line's own words);
+  the model judges their yes or no and calls `confirm_agent_task` itself.
+  On the #10738 legs (lamp-74ff, 23 Dec) "Hey Lamp, yes, please." cut by
+  a line of no words reached the model as a bare yes told nothing waited,
+  it called nothing, and the task never started. The Live route has no
+  such hook yet. Tests:
   `a_whole_plain_yes_to_the_read_back_is_taken_in_code_and_nothing_else`,
   `a_plain_yes_taken_in_code_starts_it_once_and_the_models_confirm_is_a_no_op`,
   `a_yes_with_more_words_or_in_the_prepares_request_is_not_taken_in_code`,
@@ -8577,12 +8577,10 @@ corrected ask, read back again, and started only on a yes:
   `a_plain_no_drops_the_task_in_code`, `a_yes_with_more_in_it_goes_to_the_model`,
   `a_yes_over_the_lamps_voice_is_not_taken_in_code`,
   `a_typed_yes_is_not_taken_in_code`,
-  `a_yes_cut_by_a_line_of_no_words_still_starts_its_task_once`,
-  `a_no_cut_by_a_line_of_no_words_still_drops_its_task`,
-  `other_words_cut_by_a_line_of_no_words_start_nothing`,
-  `a_yes_over_the_lamps_voice_cut_by_a_line_of_no_words_is_not_taken`,
-  `a_yes_joined_with_a_held_lines_words_is_not_taken`. Not yet played on a
-  lamp.
+  `a_yes_cut_by_a_line_of_no_words_reaches_the_model_told_the_task_waits`,
+  `a_yes_cut_by_a_line_of_no_words_starts_its_task_by_the_models_confirm`,
+  `a_no_cut_by_a_line_of_no_words_is_not_taken_in_code`. Not yet played on
+  a lamp.
 - **A spoken yes starts a task only after the lamp's line before it was
   heard whole (#11309).** On Nova (lamp-74ff, 17 Dec, kit-10766) task 6's
   read-back was cut after 1 of its 30 words by a 1-word sound that began
