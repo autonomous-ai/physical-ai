@@ -261,7 +261,9 @@ struct End {
 }
 
 fn reason(why: &str) -> &'static str {
-    if why == "dropped: no face in view" {
+    if why == crate::body::STOPPED || why == crate::body::STOP_DROPPED {
+        "stop"
+    } else if why == "dropped: no face in view" {
         "no_face"
     } else if why == "dropped: waiting for a hand" {
         "waiting"
@@ -378,7 +380,16 @@ impl Ledger {
             let (outcome, why) = if cut {
                 (Went::Cut, Some("interrupted"))
             } else if glimpse.gesture_short {
-                (Went::Failed, Some("servo"))
+                // Held by the body's own bounds, it's the reach; a goal
+                // written and not followed is the servo's.
+                (
+                    Went::Failed,
+                    Some(if glimpse.gesture_held {
+                        "reach"
+                    } else {
+                        "servo"
+                    }),
+                )
             } else {
                 (Went::Did, None)
             };
