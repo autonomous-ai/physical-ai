@@ -5,7 +5,7 @@
       "when": "arrived",
       "first_ms": 300,
       "every_ms": 10,
-      "say": "seeing: someone came in\nlistening: nothing\nthe people: one, alone\nthe mood: lively\nawareness: someone new\nthought: who is that\nhabits: nothing\naction selection: perk up and have a look\nlearning: nothing\nactions:\n- body: perk up\n- body: peek\n- body: tilt\n- body: bob"
+      "say": "seeing: someone came in\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: someone new\nthought: who is that\nhabits: nothing\naction selection: perk up and have a look\nlearning: nothing\nactions:\n- body: perk up\n- body: peek\n- body: tilt\n- body: bob"
     },
     {
       "again": true,

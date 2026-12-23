@@ -2196,10 +2196,14 @@ def answer_of(step, label):
     return str((step.payload.get("answers") or {}).get(label, "")).strip().lower()
 
 
+# The feelings the stream names beside `calm` (contract 0.87, #12770).
+FEELINGS = ("curious", "excited", "happy", "amused", "playful", "surprised", "scared", "shy", "sad", "sleepy", "confused")
+
+
 class Felt:
     """One change of the lamp's feeling: when, and the feeling's name or None."""
-    def __init__(self, at_us, felt, n):
-        self.at_us, self.n, self.payload = at_us, n, {"felt": felt}
+    def __init__(self, at_us, felt, n, recv_us):
+        self.at_us, self.n, self.payload, self.recv_us = at_us, n, {"felt": felt}, recv_us
 
 
 def felt_changes(messages):
@@ -2212,15 +2216,15 @@ def felt_changes(messages):
     for m in on(messages, "mood/state"):
         felt = (m.payload.get("felt") or {}).get("kind") if isinstance(m.payload.get("felt"), dict) else None
         if felt != last:
-            out.append(Felt(m.at_us, felt, m.n))
+            out.append(Felt(m.at_us, felt, m.n, m.recv_us))
             last = felt
     return out
 
 
 def scene_thought_mood(messages, report, args, requests):
-    """The feeling held (#12537): a step naming `glad` puts it on `mood/state` within 1 s; it holds while named and
+    """The feeling held (#12537): a step naming `happy` puts it on `mood/state` within 1 s; it holds while named and
     drops by itself about 90 s after it was last named. `mood/state` says it each second."""
-    named = [m for m in steps(messages) if answer_of(m, "mood") in ("glad", "lively", "low")]
+    named = [m for m in steps(messages) if answer_of(m, "mood") in FEELINGS]
     if not need(report, named, "named", "a step whose `mood` answer names a feeling"):
         return
     held = lambda m: (m.payload.get("felt") or {}).get("kind")
@@ -2555,47 +2559,39 @@ def scene_thought_saw(messages, report, args, requests):
 
 
 FEEL_SETTLES_US = 8_000_000   # a feeling comes in over a few seconds (#12630's IN_US); judge after it settles
-FEEL_DIFFER = 8.0             # head-pitch counts two feelings' middles or swings must differ by
+FEEL_DIFFER_DEG = 3.0         # the head's servos follow a change this large (Builder 4, 19:35: smaller ones often not)
 
 
 def scene_thought_feelings(messages, report, args, requests):
-    """Each feeling looks different (#12630): with the lamp resting, the head pitch on `expression/body` while calm (no
-    feeling named), lively and low: its middle and its swing, after each feeling settles. Lively holds the head higher
-    (lower pitch counts) and swings more; low holds it lower and swings less."""
+    """A feeling shows in how tall the lamp holds itself (#12770, the PM's 23:07): `expression/body`'s head pitch, in radians
+    with up negative, while calm (no feeling named), happy and sad, after each settles. Sad holds the head at least
+    `FEEL_DIFFER_DEG` lower than calm and than happy; happy never holds it lower than calm (at its full height the head has no
+    room to rise). `expression/body` is on the host's clock in a scene, so both are placed by `recv_us`."""
     changes = felt_changes(messages)
     body = on(messages, "expression/body")
     if not need(report, body, "expression-body", "`expression/body`"):
         return
-    spans, last_at, last = [], None, None
-    for c in changes + [None]:
-        at = c.at_us if c else messages[-1].at_us
-        if last_at is not None:
-            spans.append((last, last_at, at))
-        if c:
-            last_at, last = c.at_us, c.payload.get("felt")
-    if not changes:
-        spans = [(None, messages[0].at_us, messages[-1].at_us)]
+    ends = [c.recv_us for c in changes[1:]] + [max(m.recv_us for m in body) + 1]
+    spans = [(c.payload.get("felt"), c.recv_us, end) for c, end in zip(changes, ends)]
+    if not spans or spans[0][0] is not None:
+        spans.insert(0, (None, body[0].recv_us - FEEL_SETTLES_US, spans[0][1] if spans else ends[-1]))
     seen = {}
     for felt, start, end in spans:
-        pitch = [float((m.payload.get("offsets") or {}).get("head_pitch", 0)) for m in body
-                 if start + FEEL_SETTLES_US <= m.at_us < end and not m.payload.get("hold")]
-        if len(pitch) >= 5:
-            seen.setdefault(felt or "calm", []).extend(pitch)
-    for name in ("calm", "lively", "low"):
-        p = seen.get(name)
-        report.check(bool(p), f"{name}-shown", f"{name}: head pitch {min(p):.0f} to {max(p):.0f} over {len(p)} offsets" if p
+        seen.setdefault(felt or "calm", []).extend(
+            math.degrees(float((m.payload.get("offsets") or {}).get("head_pitch", 0))) for m in body
+            if start + FEEL_SETTLES_US <= m.recv_us < end and not m.payload.get("hold"))
+    names = ("calm", "happy", "sad")
+    for name in names:
+        p = seen.get(name) or []
+        report.check(len(p) >= 5, f"{name}-shown", f"{name}: head pitch {min(p):.1f} to {max(p):.1f} degrees over {len(p)} asks" if len(p) >= 5
                      else f"no settled span of {name} with `expression/body` offsets")
-    if not all(seen.get(n) for n in ("calm", "lively", "low")):
+    if not all(len(seen.get(n) or []) >= 5 for n in names):
         return
-    mid = {n: (min(p) + max(p)) / 2 for n, p in seen.items()}
-    swing = {n: max(p) - min(p) for n, p in seen.items()}
-    for a_, b_ in (("lively", "calm"), ("calm", "low"), ("lively", "low")):
-        differ = abs(mid[a_] - mid[b_]) >= FEEL_DIFFER or abs(swing[a_] - swing[b_]) >= FEEL_DIFFER
-        report.check(differ, f"{a_}-not-{b_}", f"{a_} middle {mid[a_]:.0f}, swing {swing[a_]:.0f}; {b_} middle {mid[b_]:.0f}, "
-                     f"swing {swing[b_]:.0f}" + ("" if differ else " (alike)"))
-    report.check(mid["lively"] < mid["low"], "lively-higher", f"lively's middle {mid['lively']:.0f} against low's "
-                 f"{mid['low']:.0f} (lower counts hold the head higher)")
-    report.check(swing["lively"] > swing["low"], "lively-deeper", f"lively swings {swing['lively']:.0f}, low {swing['low']:.0f}")
+    mid = {n: (min(seen[n]) + max(seen[n])) / 2 for n in names}
+    for other in ("calm", "happy"):
+        report.check(mid["sad"] - mid[other] >= FEEL_DIFFER_DEG, f"sad-lower-than-{other}",
+                     f"sad's middle {mid['sad']:.1f} degrees, {other}'s {mid[other]:.1f} (at least {FEEL_DIFFER_DEG:.0f} lower)")
+    report.check(mid["happy"] <= mid["calm"] + 0.5, "happy-not-lower", f"happy's middle {mid['happy']:.1f} degrees, calm's {mid['calm']:.1f}")
 
 
 def main(argv):
