@@ -20,11 +20,18 @@
 //!   grow; from the middle of the turn where the body gives no home.
 //! - **moving** is any joint turning faster than [`MOVING_RAD_S`], and stays
 //!   true until every joint has been slower for [`SETTLE_US`].
+//! - **since_us** is when the stand became what it is, on the reading's
+//!   clock: folded since then, standing since then. A shift while standing
+//!   keeps it. From the first reading it is that reading's time, as nothing
+//!   earlier is known.
+//! - **asked** is the stand a person asked (`body/stand_asked`, kept by the
+//!   bus), which `pai-body` holds in place of its own `--stand-share`: its
+//!   share and when it was said. A lamp standing at 30% says why.
 //!
 //! Without both poses for the shoulder or the elbow (a lamp that cannot
 //! stand) or without a fresh reading of the joints, nothing is said: a
 //! posture is never guessed.
-use pai_msgs::{BodyLimits, JointState};
+use pai_msgs::{AskedStand, BodyLimits, JointState, StandAsked};
 use std::f64::consts::TAU;
 
 /// The bus name pai-posture publishes under.
@@ -283,6 +290,10 @@ pub struct Posture {
     state: Option<State>,
     /// When the share last moved, and when a joint last moved.
     share_moved_us: Option<u64>,
+    /// When the stand became what it is.
+    since_us: Option<u64>,
+    /// The stand a person asked, as the bus keeps it.
+    asked: Option<AskedStand>,
     joint_moved_us: Option<u64>,
     /// The posture as of the newest reading.
     now: Option<BodyPosture>,
@@ -375,6 +386,9 @@ impl Posture {
             None => State::first(share, way),
             Some(state) => state.next(share, way, settled),
         };
+        if self.state.map(State::stand) != Some(state.stand()) || self.since_us.is_none() {
+            self.since_us = Some(at);
+        }
         self.state = Some(state);
         let turning = reading.velocity.iter().any(|v| v.abs() > MOVING_RAD_S);
         if turning {
@@ -394,7 +408,28 @@ impl Posture {
             },
             moving,
             at_us: at,
+            since_us: self.since_us.unwrap_or(at),
+            asked: self.asked,
         });
+    }
+
+    /// The stand a person asked, as the bus now keeps it on
+    /// `body/stand_asked`, with the Unix milliseconds it was said; `None`
+    /// when none is kept. A share `pai-body` would not take (0, over 100) is
+    /// no ask, as the body reads it. Said with the next posture.
+    pub fn asked(&mut self, asked: Option<(StandAsked, u64)>) {
+        let asked = asked
+            .filter(|(asked, _)| asked.check().is_ok())
+            .map(|(asked, at_unix_ms)| AskedStand {
+                share: asked.share,
+                at_unix_ms,
+            });
+        if asked != self.asked {
+            self.asked = asked;
+            if let Some(now) = self.now.as_mut() {
+                now.asked = asked;
+            }
+        }
     }
 
     /// Why nothing would be said at `now_us`, if so.
@@ -441,6 +476,7 @@ fn changed(last: &BodyPosture, now: &BodyPosture) -> bool {
     last.stand != now.stand
         || last.share != now.share
         || last.moving != now.moving
+        || last.asked != now.asked
         || (last.aim.yaw_rad - now.aim.yaw_rad).abs() > AIM_STEP
         || (last.aim.pitch_rad - now.aim.pitch_rad).abs() > AIM_STEP
 }

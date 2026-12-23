@@ -654,8 +654,9 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
         Input::Posture,
         "posture",
         T0,
-        json!({ "stand": "standing", "share": 100, "aim": { "yaw_rad": 0.1, "pitch_rad": -0.2 },
-                "moving": false, "at_us": T0 }),
+        json!({ "stand": "standing", "share": 30, "aim": { "yaw_rad": 0.1, "pitch_rad": -0.2 },
+                "moving": false, "at_us": T0, "since_us": T0 - 5 * S,
+                "asked": { "share": 30, "at_unix_ms": 1_797_763_919_208u64 } }),
     );
     run.feed(
         Input::Touch,
@@ -672,7 +673,16 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
     );
     let view = run.world.view(T0 + 2 * S, false);
     let posture = view.lamp.clone().unwrap().posture.unwrap();
-    assert_eq!((posture.stand, posture.share), (Stand::Standing, 100));
+    assert_eq!((posture.stand, posture.share), (Stand::Standing, 30));
+    // Since when it stands, and the stand a person asked (contract 0.72).
+    assert_eq!(posture.since_us, T0 - 5 * S);
+    assert_eq!(
+        posture.asked,
+        Some(pai_msgs::AskedStand {
+            share: 30,
+            at_unix_ms: 1_797_763_919_208
+        })
+    );
     let touch = view.touch.unwrap();
     assert_eq!((touch.kind, touch.ms_ago), (TouchGesture::Stroke, 2_000));
     let air = view.air.unwrap();

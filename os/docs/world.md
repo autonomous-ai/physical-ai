@@ -80,7 +80,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `turn` | `{state, since_us}`: where the line a person is saying is (`speaking`, `pausing`, `resumed`), said within 0.5 s. Left out with no line open | `hearing/turn` |
 | `self.doing[]` | `{who, what, since_us}`: the voice `listening`, `thinking` or `speaking`, and the gesture the body is playing for an ask | `voice/state`, `body/gesture` |
 | `self.last[]` | The newest 8 outcomes, oldest first: `{ask, cause, act, outcome, why}`. A skill can check that something it owed was said from the stored state as well as from the event (contract 0.1) | `robot/outcome` |
-| `self.posture` | `{stand, share}`, when said within 3 s | `body/posture` |
+| `self.posture` | `{stand, share, since_us, asked}`, when said within 3 s: `since_us` is when the stand became what it is (host monotonic), `asked` the stand a person asked (`{share, at_unix_ms}`) or null (contract 0.72) | `body/posture` |
 | `self.hand` | `{pushed, since_us}`: whether a hand pushes the body, and since when it has been so on this clock (contract 0.10). Taken from the body alone; null once the body has said nothing for 1 s | `body/hand` |
 | `self.mood` | `{awake, energy, warmth}`, each from 0 to 1, while `mood/state` is fresh (2.5 s). `felt` stays out: a face read starts some of it, so `mood/state` gives it to a skill only with the face-expressions yes, and `world/state` reaches every skill. A part that needs it reads `mood/state` | `mood/state` |
 | `self.needs` | `{company, rest, curiosity}`, each from 0 (met) to 1, once `pai-mood` says them in `mood/state`; a value outside 0 to 1 is not taken | `mood/state` |

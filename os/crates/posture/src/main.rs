@@ -1,9 +1,10 @@
-//! pai-posture: reads `body/joint_states` and `body/limits` and says where
-//! the lamp's own body is on `body/posture`, on change and once a second
+//! pai-posture: reads `body/joint_states`, `body/limits` and the kept
+//! `body/stand_asked`, and says where the lamp's own body is on
+//! `body/posture`, on change and once a second
 //! (`docs/brain-v3.md`, `docs/brain-v3-contract.md`). It runs until SIGTERM
 //! or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_msgs::{BodyLimits, Diagnostic, JointState, Level};
+use pai_msgs::{BodyLimits, Diagnostic, JointState, Level, StandAsked};
 use pai_posture::{BodyPosture, PUBLISHER, Posture, SUBSCRIBER, Silent};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -28,6 +29,9 @@ const REST: Duration = Duration::from_millis(20);
 const MOST_AT_ONCE: usize = 64;
 /// How often pai-posture says how it is on `diagnostics`.
 const DIAGNOSTIC_US: u64 = 1_000_000;
+/// How often it reads the stand a person asked, which the bus keeps: as
+/// often as the posture is said when nothing changes.
+const ASKED_US: u64 = 1_000_000;
 
 /// What was read since it started.
 #[derive(Debug, Default)]
@@ -78,6 +82,18 @@ fn take(
         }
     }
     any
+}
+
+/// The stand a person asked, as the bus keeps it, and the Unix milliseconds
+/// it was said: `Some(None)` when none is kept or it can't be read as one,
+/// `None` when the bus could not be read just now (the last one is kept).
+/// Any sender's, as `pai-body` takes it (`stand_in.rs`).
+fn asked_of(bus: &Bus) -> Option<Option<(StandAsked, u64)>> {
+    let kept = bus.latest(StandAsked::TOPIC).ok()?;
+    Some(kept.and_then(|message| {
+        let asked = message.parse::<StandAsked>().ok()?;
+        Some((asked, message.header.at_unix_ms))
+    }))
 }
 
 fn limits_of(message: &Message) -> Option<BodyLimits> {
@@ -174,6 +190,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         posture.limits(&kept);
     }
     let mut said_at: Option<u64> = None;
+    let mut asked_at: Option<u64> = None;
     let mut trouble_said = 0;
     let mut silent_said: Option<Silent> = None;
     eprintln!("pai-posture: started, body/posture said on change and once a second");
@@ -205,6 +222,12 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             posture.joints(&state, now());
         }
         let now = now();
+        if asked_at.is_none_or(|at| now.saturating_sub(at) >= ASKED_US) {
+            if let Some(asked) = asked_of(&bus) {
+                posture.asked(asked);
+            }
+            asked_at = Some(now);
+        }
         if let Some(said) = posture.take(now)
             && said.check().is_ok()
         {

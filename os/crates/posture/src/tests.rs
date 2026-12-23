@@ -168,12 +168,18 @@ fn the_posture_is_written_as_the_contract_has_it() {
         },
         moving: true,
         at_us: 7,
+        since_us: 3,
+        asked: Some(AskedStand {
+            share: 30,
+            at_unix_ms: 1_797_763_919_208,
+        }),
     };
     let json = serde_json::to_value(posture).unwrap();
     assert_eq!(
         json,
         serde_json::json!({"stand": "rising", "share": 42,
-            "aim": {"yaw_rad": 0.25, "pitch_rad": -0.5}, "moving": true, "at_us": 7})
+            "aim": {"yaw_rad": 0.25, "pitch_rad": -0.5}, "moving": true, "at_us": 7,
+            "since_us": 3, "asked": {"share": 30, "at_unix_ms": 1_797_763_919_208u64}})
     );
     assert_eq!(posture.check(), Ok(()));
     assert!(
@@ -184,4 +190,92 @@ fn the_posture_is_written_as_the_contract_has_it() {
         .check()
         .is_err()
     );
+}
+
+/// A rise and a settle: settled at `share` from `from_us`, by readings 40 ms
+/// apart, until `to_us`.
+fn hold(posture: &mut Posture, share: f64, from_us: u64, to_us: u64) {
+    let mut at = from_us;
+    while at <= to_us {
+        posture.joints(&joints(share, 0.0, 0.0), at);
+        at += 40_000;
+    }
+}
+
+#[test]
+fn the_posture_says_since_when_its_stand_is_what_it_is() {
+    let mut posture = Posture::new();
+    posture.limits(&limits(true));
+    // Folded from the first reading: nothing earlier is known.
+    hold(&mut posture, 0.0, 1_000_000, 2_000_000);
+    let folded = posture.take(2_000_000).unwrap();
+    assert_eq!((folded.stand, folded.since_us), (Stand::Folded, 1_000_000));
+    // It rises over a second and settles at 30%.
+    let mut at = 2_040_000;
+    for step in 1..=25 {
+        let share = 0.3 * f64::from(step) / 25.0;
+        posture.joints(&joints(share, 0.0, 30.0), at);
+        at += 40_000;
+    }
+    let rising = posture.take(at).unwrap();
+    assert_eq!(rising.stand, Stand::Rising);
+    let rose_at = rising.since_us;
+    assert!((2_040_000..at).contains(&rose_at), "{rising:?}");
+    hold(&mut posture, 0.3, at, at + 2_000_000);
+    let standing = posture.take(at + 2_000_000).unwrap();
+    assert_eq!((standing.stand, standing.share), (Stand::Standing, 30));
+    let stood_at = standing.since_us;
+    assert!(
+        stood_at > rose_at && stood_at <= at + SETTLE_US + 40_000,
+        "{standing:?}"
+    );
+    // A small shift while standing keeps when it began to stand.
+    hold(&mut posture, 0.33, at + 2_040_000, at + 4_000_000);
+    let shifted = posture.take(at + 4_000_000).unwrap();
+    assert_eq!(
+        (shifted.stand, shifted.since_us),
+        (Stand::Standing, stood_at)
+    );
+    assert_eq!(shifted.check(), Ok(()));
+}
+
+/// The main lamp on 23 Dec: `body/stand_asked {"share":30}` kept since 20 Dec
+/// 17:51:59, and every pai-body since stood it at 30%. The posture says it.
+#[test]
+fn the_posture_says_the_stand_a_person_asked_and_when() {
+    let mut posture = Posture::new();
+    posture.limits(&limits(true));
+    let asked_at = 1_797_763_919_208;
+    posture.asked(Some((StandAsked { share: 30 }, asked_at)));
+    hold(&mut posture, 0.3, 1_000_000, 2_000_000);
+    let said = posture.take(2_000_000).unwrap();
+    assert_eq!(
+        (said.stand, said.share, said.asked),
+        (
+            Stand::Standing,
+            30,
+            Some(AskedStand {
+                share: 30,
+                at_unix_ms: asked_at
+            })
+        )
+    );
+    // A new ask is said within the least gap, not a second later.
+    posture.asked(Some((StandAsked { share: 100 }, asked_at + 60_000)));
+    posture.joints(&joints(0.3, 0.0, 0.0), 2_040_000);
+    assert_eq!(posture.take(2_040_000), None);
+    let again = posture.take(2_000_000 + LEAST_GAP_US).unwrap();
+    assert_eq!(again.asked.map(|asked| asked.share), Some(100));
+    // None kept, or one the body would not take: no ask.
+    let mut at = 3_000_000;
+    for kept in [
+        None,
+        Some((StandAsked { share: 0 }, asked_at)),
+        Some((StandAsked { share: 101 }, asked_at)),
+    ] {
+        posture.asked(kept);
+        posture.joints(&joints(0.3, 0.0, 0.0), at);
+        assert_eq!(posture.take(at).unwrap().asked, None, "{kept:?}");
+        at += HEARTBEAT_US;
+    }
 }
