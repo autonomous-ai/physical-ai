@@ -693,16 +693,20 @@ def first_minute_test():
            "PASS light-on-a-look")
     expect("first-look: a light 10 ms past the second fails", look_at(31.010).run("first-look"), 1, "FAIL light-on-a-look")
 
-    def stop(stopped_s=20.6, again_s=None):
+    def stop(stopped_s=20.6, again_s=None, verdict=True):
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
         r.add(16.0, "voice/state", {"state": "speaking"})
         r.add(20.0, "voice/heard", {"text": "Hey Lamp, stop.", "finished": True})
+        if verdict:
+            r.add(20.2, "call/verdict", {"line": None, "called": {"open": True, "why": "name"}, "kind": "stop", "waited_ms": 0,
+                                         "at_us": int(20.2 * S)})
         r.add(stopped_s, "voice/state", {"state": "resting"})
         if again_s:
             r.add(again_s, "voice/state", {"state": "speaking"})
         return r
     expect("first-stop: stopped in 0.6 s passes", stop().run("first-stop"), 0, "PASS stopped-within-1s")
+    expect("first-stop: stopped, but with no stop verdict, fails", stop(verdict=False).run("first-stop"), 1, "FAIL verdict-stop")
     expect("first-stop: stopped in 2 s fails", stop(stopped_s=22.0).run("first-stop"), 1, "FAIL stopped-within-1s")
     expect("first-stop: speaking again fails", stop(again_s=24.0).run("first-stop"), 1, "FAIL stays-stopped")
 
