@@ -1134,6 +1134,34 @@ the shoulder (servo 2) and the elbow (servo 3):
   none (0 to 4,095) or the stand is not inside them. Before, the floor stayed
   above such a stand, the head's bounds crossed partway up and the body
   panicked.
+- **Room for a move up, stood** (`MOVE_HEADROOM`, the PM's 21:18 and Builder
+  4's c7995803831 on #12464). The mood's head lift is a share of the
+  `--reach` pitch up: listening 0.4, thinking up to 0.7, speaking 0.2. At the
+  product's 220 that took a stood lamp's whole room. On lamp-06c1 (stand
+  pitch 1,772, floor 1,670) listening sat at 1,684 and thinking on the floor,
+  so every `perk_up` and `look_up` was cut to nothing and told failed. Stood,
+  the head's own posture (the mood, the look, Expression) now leaves 90
+  counts under its upward bound, a level-1 `perk_up`, never pushing the head
+  below its home. A move laid over it may use that room down to the floor,
+  as before. A holder's look keeps its whole reach. Folded, the pitch window
+  bounds the head, and nothing changes. Test:
+  `a_stood_head_keeps_room_for_a_move_up_whatever_its_mood`.
+- **The stood floor is the lamp's own** (Reviewer 4 on #12747). The body
+  reads the head pitch servo's own stored limit at start. Stood, the head's
+  pitch is held no nearer it than 20 counts (`OWN_RANGE_MARGIN`), in place of
+  lamp-4ace's 1,670, and never above 1,670. Brain Loop's CAD check
+  (c7994716963) found nothing meeting the lamp as a stood head lifts from
+  1,772 to 1,200, so the floor is never under 1,200 (`STOOD_FLOOR_LEAST`),
+  whatever the servo stores: a factory default or a mis-set servo storing 0
+  is held there (Reviewer 4's HOLD on #12751). As the arm rises, the floor
+  goes from the folded one to the stood one in proportion to how clear of
+  the base the head is, as its dip below does. Folded, the floor and the
+  pitch window bound the head as before. A limit not read, or 0 to 4,095, keeps 1,670, and the journal says
+  the stood floor when it differs. On lamp-52e6's 1,451 the floor is 1,471:
+  listening lifts the head its full 88 counts again and a `perk_up` plays its
+  90 over that, where the 1,670 floor left 12 counts of listening lift.
+  Tests: `a_stood_head_on_a_servo_with_a_lower_limit_lifts_to_listen_and_still_perks_up`
+  and `the_stood_floor_is_the_servos_own_limit_inside_what_the_cad_check_cleared`.
 - On such a low stand nothing the arm makes (a gesture, a lean) asks the
   shoulder or the elbow under its fold, where it lies on its stops, since it
   leaves the elbow on its fold: on lamp-f76a (14 Dec 2026) the greeting asked
@@ -1562,9 +1590,15 @@ while it speaks (`energy.rs` `TABLE`):
 |---|---|---|---|
 | 1 | the unit's (`--stand-roll`, none in the product) | none | 1.0 |
 | 2 | the unit's | none | 1.1 |
-| 3 | 106 | -10/-15 | 1.2 |
-| 4 | 153 | -20/-25 | 1.3 |
-| 5 | 200 | -25/-30 | 1.4 |
+| 3 | 106 | -35/-45 | 1.2 |
+| 4 | 153 | -40/-55 | 1.3 |
+| 5 | 200 | -45/-60 (`LEAN`, the speaking lean) | 1.4 |
+
+The listening leans were 10 to 30 counts until 23 Dec, under the 28 to 36 counts the arm holds a goal
+to (the shoulder 2.5 and the elbow 3.2 degrees at p99 on a lamp that night), so the lean never showed.
+They are now at least 35 counts and never past `LEAN`, the lean every product lamp already takes as it
+speaks. The level said when the owner kept none is 3 (`docs/chosen-voice.md`, "Energy"). The new
+leans are not yet measured on a lamp.
 
 - **Roll.** `Limits::at` raises `stand_roll` to the level's, never under the unit's. It is the head's
   roll reach once stood, so it widens the moods' bounds (listening tilts 0.85 of it, about 170 counts
@@ -1592,7 +1626,7 @@ while it speaks (`energy.rs` `TABLE`):
   its line (on the host, a stand at the line keeps the arm where level 1 has it).
 
 How often clips start of themselves per level is `energy.rs` `GESTURE`, read under the same switch by
-the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader):
+Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; the voice no longer, since ruling 1 of 23 Dec):
 
 | level | fill (answers with no cue) | fill gap, s | pause nod gap, s | `lively` cooldown | rearm |
 |---|---|---|---|---|---|
@@ -1602,14 +1636,8 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
 | 4 | 75% | 15 | 3.25 | 10 min | none |
 | 5 | every one | 8 | 3 | 6 min | none |
 
-- **Fill.** The voice (`body_link::Cue::heard_lively`): an answer whose opening `cue_for` gives no
-  gesture gets a nod, an acknowledge or a curious at the level's share, never within the gap of the
-  last fill and never the last fill again. A matched cue is sent as before at every level. At level
-  5 (#8153) every answer gets a clip, its own cue's or a fill, at least 8 s after the last fill:
-  with an answer every 25 to 45 s about 1.3 to 2.4 a minute, plus matched cues, against V1's 2.7 to
-  5.8 starts a minute by its code (an emotion clip per answer and `idle.csv` after each). At rest
-  nothing is added at any level: the shifts at rest as in the first table, no clip of its own, and
-  no V1-style return clip after a gesture (a lamp that fidgets alone reads as a machine).
+- **Fill.** None from the voice since ruling 1 of 23 Dec: its answers' fills (`body_link::Cue`) left
+  with the old brain's answer side, so the "fill" column is the brain's to use, through `pai-act`.
 - **Held while it answers (the PM's finding on #11876, 20 Dec).** While the voice thinks or speaks,
   the body holds the lamp's own fills: an acknowledge, a curious, a lively nod and the turn to a call
   that the voice asks on the mood socket as its own (`conversation`, naming no asker; a skill's, a
@@ -1893,6 +1921,22 @@ calls nothing:
   `--stand`, so the tipping guard (`cog`, 16 mm held and 22 mm moving)
   bounds it as it bounds rising. No new pose needs its own proof, and none
   goes past the stand as made: "taller" than 100 % is never asked.
+- **While an app holds the body, a change of height waits** (the PM's 20:58
+  on #12464, c7995310410, item 1: the SDK ranks above the brain's moves, and
+  only a stop cuts it). The height in force when the hold began stays, and
+  one asked since, by the stream or a person's "sit down", is taken once the
+  hold ends. An app holds the body:
+  - **By `pai-control`'s lease** (`Asked::held`).
+  - **With its own move playing through `pai-bridge`**, which takes no lease
+    (`Asked::app`, from the sender the kernel names, not the payload). The
+    move plays to its end, then the height changes. Another's move is cut by
+    a new height, as before.
+  - **An app's own height is no hold:** the bridge never takes it back when
+    the app closes, so the newest ask wins whoever sent it (blue's HOLD on
+    #12740).
+  - Tests: `a_stand_asked_while_an_app_holds_the_body_waits_for_the_hold_to_end`,
+    `a_stand_asked_while_an_apps_move_plays_waits_for_the_move_to_end` and
+    `stand_in`'s `an_apps_height_is_replaced_by_the_next_ask_like_any_other`.
 - A share is 1 to 100. Never 0: a lamp that folds is resting, and a lamp
   asked low is still awake and still looks at people. Anything else kept on
   the topic, or nothing, is the stand as made.
@@ -1983,6 +2027,22 @@ The SDK ranks above turning to someone, and only a stop goes through (the PM's
 pai-body: step N a face is not looked at: folded or folding
 pai-body: step N a face is looked at
 ```
+
+**Turning to someone over the brain's moves** (the PM's 14:50 on #12464): `pai-attention`
+asks its turn on `act/request` when someone calls, arrives or begins to speak, and `pai-act`
+grants it at its rank 3. The gaze stream stays as it is: the body takes attention's aim as
+above, whether or not a turn holds. What the turn changes is the moves. `pai-act` answers the
+stream's and the reflexes' moves `busy` while it holds, and cuts one under way by asking
+`look_at_face` at `conversation` over the `skill` it sends the stream's moves at. The body's
+own rule does the cut (a stronger claim wins): the move under way ends `cut`, `by` its asker,
+and the head turns to the face. Two limits, both the body's rule as it stands:
+- **A tie keeps the holder.** Another move at `conversation`, such as one of `pai-act`'s own,
+  isn't cut: the turn is the ask dropped, `by` the holder. A move a person asked for by voice
+  is above the turn, not tied with it: the mind asks those at `person`, and it plays on.
+- **No face, no cut.** A `look_at_face` with no face in the body's sight is dropped `no_face`
+  as it comes, so it cuts nothing, and the move under way plays out.
+
+Test: `pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face`.
 
 The camera is in the head, so turning toward a face moves the picture too.
 The gaze (`src/gaze.rs`) therefore works in small corrections with stillness
@@ -2766,48 +2826,15 @@ asked after a second look. `excited`'s shoulder emphasis is 0.75 so that, throug
 1.0). `surprised` keeps its full head recoil with the shoulder at 0.6, 18.0 mm (25.7 before), and `dance_groove`
 is 8.8: every clip is under V1's 22 mm line (#1072) with a margin. The other clips are as before, byte for byte.
 
-The voice service asks for one on the mood socket, `{"gesture":"nod"}`, and
-so does a skill (`pai-skills`); a name that is not a clip is dropped and
-said. It asks at most once an answer, from the
-first words of what the lamp itself says (`crates/voice/src/body_link.rs`,
-`cue_for`): a nod with "yes", "sure", "of course", "okay"; a shake with "no",
-"nope", "I don't think"; a greeting with "hello", "hi", "good morning"; a
-laugh with "haha"; the shy dip with "thank you". Most answers begin with
-none of these and get no gesture (above energy level 1, a small fill:
-"How lively it moves" above). "No problem" and "no worries" get none.
-The same in Vietnamese: a nod with "ừ", "dạ", "vâng", "đúng rồi", "có chứ";
-a shake with "không", "chưa"; a greeting with "chào", "xin chào"; a laugh
-with "hihi"; the shy dip with "cảm ơn"; none for "không sao" and "không có
-gì", nor for a bare "có", which begins too many sentences that are not a
-yes.
-
-On a lamp with a body the voice writes one journal line when an answer's
-gesture is decided, with no word of the answer: `pai-voice: reply gesture:
-turn 12 nod (opening)`, `turn 13 none (no cue)`, `turn 14 curious (fill)`,
-or `turn 15 none (care hold, was greeting)`. Counting them gives how many
-answers ask for a move; whether the move fits is for people to judge.
-
-An answer whose opening gives no gesture, and whose last sentence is
-a question the lamp asks (it ends in `?`: "Would you like a biscuit?", "Bạn có
-khỏe không?"), gets the `curious` tilt once, with its own line,
-`turn 13 curious (question)`, after the `none` line. A question in quotation
-marks, one inside a link, one in the middle of an answer, an opening question
-that only echoes the person ("Nine plus two? Eleven."), and a plain "Không."
-or an answer ending in "không" with no `?` get none.
-
-Since 16 October (#985) the kept V1 emotions (above) are asked for the same
-way, checked before the nod and the shake: `surprised` with "wow", "whoa",
-"no way", "trời ơi"; `caring` with "oh no", "I'm sorry", "sorry to hear",
-"oh dear", "that sounds hard", "tiếc quá", and with the lamp's own "Sorry,
-...", "Sorry about", "Sorry for", "Sorry I", "xin lỗi" (until the body has a
-move of its own for sorry); not with "sorry" in somebody else's words
-(`"Sorry," said the fox`) or as a noun; `confused` with a bare "Sorry?",
-"Pardon?" or "Huh?" (the lamp asking again, #930); `curious` with "hmm", "ooh", "interesting", "tell me more";
-`acknowledge` with "got it", "on it", "will do", "done", "được rồi", "xong
-rồi"; `happy` with "yay", "congratulations", "awesome", "that's great",
-"that's fantastic", "wonderful", "that's amazing", "that is incredible",
-"tuyệt", "hay quá" (a bare "amazing" or "incredible" is not one); `sleepy` with "good night", "sleep well", "chúc ngủ ngon". "No way!",
-a shake before, is now a surprise.
+A gesture is asked for by name on the mood socket, `{"gesture":"nod"}`: by
+`pai-act` for the brain (a move the stream or the talker chose), by a skill
+(`pai-skills`) and by the setup walk; a name that is not a clip is dropped and
+said. **The voice asks none of its own** (ruling 1 of 23 Dec: the old brain's
+answer side left `pai-voice`). Until then it asked one an answer from the first
+words the lamp said (`body_link.rs`'s `cue_for`: a nod with "yes", a shake with
+"no", the kept V1 emotions with "wow" or "oh no", and a small fill above energy
+level 1), journaled as `pai-voice: reply gesture: …`. Moves that fit what the
+lamp says are now the brain's to choose.
 
 What the body does with the request:
 

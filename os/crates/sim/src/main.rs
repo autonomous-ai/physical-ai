@@ -1154,7 +1154,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // On a scene's clock the scene is the eyes (`scene.rs`): it says the faces, `room/presence`, `eyes/near`,
     // `room/activity` and `room/stood_up` as the person arrives, sits, leaves and comes back. The stand-in's one face
     // from `DIR/people` would be said beside it, as fresh at `--speed 1`, and every reader would see someone there
-    // throughout (scene 5, `hello`).
+    // throughout.
     let scene_says_people = scene_clock.is_some();
     if scene_says_people {
         senses = senses.scene_says_people();
@@ -1676,7 +1676,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             scene_clock.as_deref(),
         )?;
         eprintln!("pai-sim: Brain v3: pai-mind's model is {}", model.told);
-        let (parts, missing) = pai_sim::brain::parts(&bin, &bus_root, mind, &model.second_config);
+        let (parts, missing) =
+            pai_sim::brain::parts(&bin, &bus_root, mind, &model.second_config, dir);
         _mind_model = Some(model);
         for line in missing {
             eprintln!("pai-sim: {line}");

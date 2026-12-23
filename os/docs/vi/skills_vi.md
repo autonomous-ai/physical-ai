@@ -7596,6 +7596,9 @@ thư mục khác;
 khi chưa có gì được báo (một `pai-skills` cũ hơn topic này, trong một bản
 phát hành), đọc `tools.json` của chính thư mục đó. Danh sách công cụ của
 executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
+Mục `skills` của tệp cho biết, theo từng công cụ, tên kỹ năng mà nó chạy (khi có):
+`pai-mind` đưa các hàm này cho mô hình của nó và nhờ chạy kỹ năng theo tên đó qua
+`skills/run` ([mind_vi.md](mind_vi.md)).
 
 ### Thư mục kỹ năng trên bus (`skills/folder`, #10709)
 

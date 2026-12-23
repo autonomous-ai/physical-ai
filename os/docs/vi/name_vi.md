@@ -22,6 +22,10 @@ khởi động. Nếu tệp đã chọn bị thiếu hoặc không hợp lệ, c
 với mã 1 và không dùng lại mô hình mặc định. Đường dẫn tương đối hoặc tùy
 chọn lặp lại khiến chương trình thoát với mã 2.
 
+Khi chương trình bị chậm, `ago_ms` tính cả thời gian âm thanh nằm chờ, nên
+tên gọi được gắn đúng câu đã nói. Dòng nhật ký mỗi phút kết thúc bằng
+`behind_ms`, lần chờ lâu nhất trong phút.
+
 [Xem tài liệu tiếng Anh](../name.md)
 
 Với `--step-ms 10`, tám lưới bước dùng chung phần việc của
