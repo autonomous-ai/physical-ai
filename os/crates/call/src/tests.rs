@@ -271,6 +271,13 @@ fn a_line_with_no_name_is_called_once_the_stream_says_it_is_for_the_lamp() {
     let mut call = begun_and_ended();
     call.thought(&heard(true, "l-1"));
     assert_eq!(why(&mut call, 104 * S), Some(CalledWhy::ForMe));
+    // The step under way when its words came was a slow one, and so was its own:
+    // words 3 s after its end, then twice 4.9 s.
+    let mut call = begun_and_ended();
+    let yes_us = 102 * S + 3 * S + 2 * 4_900 * MS;
+    assert!(take(&mut call, yes_us).is_empty());
+    call.thought(&heard(true, "l-1"));
+    assert_eq!(why(&mut call, yes_us), Some(CalledWhy::ForMe));
     // Not for it, or another line: not called.
     for said in [heard(false, "l-1"), heard(true, "l-9")] {
         let mut call = begun_and_ended();
@@ -287,7 +294,7 @@ fn a_line_with_no_name_is_called_once_the_stream_says_it_is_for_the_lamp() {
 }
 
 #[test]
-fn a_line_nothing_calls_waits_for_the_stream_until_8_s_after_its_end() {
+fn a_line_nothing_calls_waits_for_the_stream_until_two_slow_steps_after_its_end() {
     let mut call = Call::new();
     begun(&mut call, "l-1", 100 * S);
     // Still being said: it waits, however long.
@@ -297,7 +304,7 @@ fn a_line_nothing_calls_waits_for_the_stream_until_8_s_after_its_end() {
     assert_eq!(why(&mut call, 121 * S + STREAM_WITHIN_US), None);
     // A step later than that changes nothing.
     call.thought(&heard(true, "l-1"));
-    assert!(take(&mut call, 131 * S).is_empty());
+    assert!(take(&mut call, 121 * S + STREAM_WITHIN_US + S).is_empty());
     // A line whose end is never said is given up.
     begun(&mut call, "l-2", 200 * S);
     assert_eq!(why(&mut call, 200 * S + LINE_LONGEST_US), None);
@@ -708,6 +715,24 @@ fn a_call_by_the_name_alone_taken_for_a_stop_is_answered() {
     assert!(call.take(102 * S).is_empty());
 }
 
+/// What the journal tells of a paused line, as its words come.
+#[test]
+fn a_pause_stands_until_the_lines_words_or_its_name_take_it_back() {
+    for (text, stands) in [("", true), ("Hey Lamp, what time is it?", false)] {
+        let mut call = over_a_move();
+        assert_eq!(call.stop_stands("l-1"), None);
+        call.stop_heard(None, 101 * S);
+        assert_eq!(call.stop_stands("l-1"), Some(true));
+        words(&mut call, "l-1", text, 103 * S);
+        assert_eq!(call.stop_stands("l-1"), Some(stands), "{text:?}");
+    }
+    let mut call = over_a_move();
+    call.stop_heard(None, 100 * S + 250 * MS);
+    call.heard(0.97, 100 * S + 450 * MS);
+    assert_eq!(call.stop_stands("l-1"), Some(false));
+    assert_eq!(call.stop_stands("l-9"), None);
+}
+
 /// hear-m2's line 4 on the test lamp, 24 Dec: "Hey Lamp" heard as a stop word
 /// beside a moving lamp, the name at 0.970 2.3 s later, and no answer.
 #[test]
@@ -767,23 +792,14 @@ fn a_stop_word_after_the_name_still_stops_at_once() {
         if name_first {
             call.heard(0.97, 100 * S);
         }
-        call.stop_heard(None, 100 * S + 750 * MS);
+        call.stop_heard(None, 100 * S + 40 * MS);
         if !name_first {
             call.heard(0.97, 100 * S);
         }
-        let verdicts = said(&mut call, 100 * S + 750 * MS);
+        let verdicts = said(&mut call, 100 * S + 40 * MS);
         assert_eq!(verdicts, [("l-1".into(), false, Some(CallKind::Pause))]);
         assert_eq!(said(&mut call, 102 * S), []);
     }
-    // Heard in the name, the name read first: no pause at all.
-    let mut call = over_its_words();
-    call.heard(0.97, 100 * S);
-    call.stop_heard(None, 100 * S + 500 * MS);
-    assert_eq!(said(&mut call, 100 * S + 500 * MS), []);
-    // The word "stop" named by its model is one, name or not.
-    call.stop_heard(Some(CallKind::Stop), 100 * S + 500 * MS);
-    let verdicts = said(&mut call, 100 * S + 600 * MS);
-    assert_eq!(verdicts, [("l-1".into(), false, Some(CallKind::Stop))]);
 }
 
 /// A line begun beside a lamp that is silent and moving.

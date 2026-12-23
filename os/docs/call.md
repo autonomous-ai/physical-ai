@@ -78,8 +78,10 @@ A line is called, in this order:
    weighs it: the brain has read the words and sees who faces it. **So a
    line it takes wrongly as its own is answered.**
 
-A line none of the first three calls waits for the stream, up to 8 s after
-its end, and is then not called. What the lamp says, and a tap, that come
+A line none of the first three calls waits for the stream, up to 14 s after
+its end, and is then not called: its words come up to 3 s after its end, and the
+step under way ends before the one that answers it begins, each up to 4.9 s on
+24 Dec. (It was 8 s: a yes after that came too late, and the lamp said nothing.) What the lamp says, and a tap, that come
 while it waits are for the next line, never this one. `score` is the
 best hearing of the name in the line's window, at the bar or not, so a near
 miss shows: real calls scored 0.56 to 0.93 on the base microphone on
@@ -130,9 +132,12 @@ by a model, with the words as backup, and `pai-call` decides.
   a "wait" gets one with no `kind`, never a second pause. With no words, or one
   written wrong, the pause stands and the motors' hold ends after 3 s, unless
   that word is the lamp's name. "Hey Lamp" itself sets the stop model off (4 of
-  8 calls on a test lamp on 24 December), so a stop word heard from
-  0.5 s before the name's start to 0.6 s after it is the name itself: the pause
-  is taken back as soon as the name is heard, before the words.
+  8 calls on a test lamp on 24 December), so a stop word heard up
+  to 0.5 s before the name's start is the name itself: the pause is taken back
+  as soon as the name is heard, before the words. One heard after that start is
+  a stop, as in a quick "Hey Lamp, stop". As a line with a stop word heard
+  in it ends, the journal says how many words it came with and whether the
+  pause stands, never the words.
 - **By the words** (`src/asked.rs`): only when the whole line asks nothing
   else. "Lamp, stop." and "that is enough" stop; "wait" and "hold on a
   second" pause; "stop the timer" and "wait, is that it" are requests.
@@ -167,7 +172,7 @@ From the line's start to its verdict:
 - **A stop or a pause**: as soon as `stop/heard` is read, plus at most 10 ms: 11
   to 24 ms from the hearing to the verdict on a Mac. By the words, as
   soon as the final `hearing/line` is.
-- **Not called**: 8 s after its end. Nothing waits on it but a step's talk
+- **Not called**: 14 s after its end. Nothing waits on it but a step's talk
   that answers the line, which goes only on a yes. **If the voice is ever to
   hold a line until its verdict, it can wait only on the first three:** the
   brain needs the words.

@@ -311,7 +311,11 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     let mut reported = Instant::now();
     let mut told = Instant::now();
     let mut behind = Duration::ZERO;
-    let at_us = |now: Instant| now.saturating_duration_since(started).as_micros() as u64;
+    // The host's clock, as the voice compares it with its own.
+    let at_us = |now: Instant| {
+        let ago_us = u64::try_from(now.elapsed().as_micros()).unwrap_or(u64::MAX);
+        pai_bus::monotonic_us().saturating_sub(ago_us)
+    };
     loop {
         let message = sound.recv(Duration::from_millis(100))?;
         let now = Instant::now();
