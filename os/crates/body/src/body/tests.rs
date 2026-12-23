@@ -28471,16 +28471,8 @@ fn mood_at_a_stop(
     seconds: u64,
     stop: Option<f32>,
     load: u16,
-<<<<<<< HEAD
-) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
-    moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new(), |_| None)
-||||||| 10be86080d
-) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
-    moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new())
-=======
 ) -> (BodyReport, Vec<AtStop>) {
-    moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new())
->>>>>>> 8063b59f2538fbb80d3a382e0d280cc09be41ac0
+    moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new(), |_| None)
 }
 
 /// [`mood_at_a_stop`], the stop gone from `until`, the curious move named
@@ -28494,14 +28486,8 @@ fn moves_at_a_stop(
     until: Option<Duration>,
     held: bool,
     asks: Vec<(Duration, &'static str)>,
-<<<<<<< HEAD
     look: fn(Duration) -> Option<[f32; 2]>,
-) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
-||||||| 10be86080d
-) -> (BodyReport, Vec<(Duration, u16, u16, u16, u16)>) {
-=======
 ) -> (BodyReport, Vec<AtStop>) {
->>>>>>> 8063b59f2538fbb80d3a382e0d280cc09be41ac0
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.floor_until = until;
     lamp.arm_moves = true;
