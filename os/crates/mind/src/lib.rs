@@ -446,7 +446,13 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
         text.push_str(time);
     }
     if !recalled.is_empty() {
-        text.push_str("\n\nWhat memory holds that may bear on this line, oldest first:");
+        // Memory names no speaker: without that said, a name from anyone's chat was taken for the
+        // one here ("Good night, Lynn": the main test lamp, 23 Dec).
+        text.push_str(
+            "\n\nWhat memory holds that may bear on this line, oldest first. These are from \
+             everyone who has talked with you, and don't say who was talking, so a name in them \
+             may be somebody else's:",
+        );
         for line in recalled {
             text.push_str("\n- ");
             text.push_str(line);
@@ -455,10 +461,19 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
     text
 }
 
-/// A step's awareness answer, if it says anything.
+/// A step's awareness answer, if it says anything, and what the step saw: the camera's pictures
+/// go to the stream alone, so its words for them are the talker's eyes ("what's on my desk?" was
+/// answered "Let me look", and nothing came: the main test lamp, 23 Dec).
 pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
     let aware = step.answers.awareness.trim();
-    (!aware.is_empty()).then(|| aware.to_owned())
+    let seeing = step.answers.seeing.trim();
+    let sees = (!seeing.is_empty()).then(|| format!("What you see now: {seeing}"));
+    let parts: Vec<String> = (!aware.is_empty())
+        .then(|| aware.to_owned())
+        .into_iter()
+        .chain(sees)
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
 /// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
