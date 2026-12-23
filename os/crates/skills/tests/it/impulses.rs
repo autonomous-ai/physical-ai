@@ -626,6 +626,12 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
             .any(|(_, outcome)| outcome["ask"] == "choice-s-1"),
         "no outcome for the ask: {told:?}"
     );
+    // A refused ask's outcome too: the wait's own asks, for a skill that isn't there.
+    assert!(
+        told.iter()
+            .any(|(_, outcome)| outcome["ask"] == "warm" && outcome["outcome"] == "dropped"),
+        "no outcome for the refused ask: {told:?}"
+    );
     let host_now = pai_bus::monotonic_us();
     for (header, outcome) in &told {
         assert_eq!(header.clock.as_deref(), Some("scene-test"), "{outcome}");
