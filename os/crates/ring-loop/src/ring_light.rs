@@ -52,6 +52,8 @@ use std::{io, path::Path, time::Duration};
 
 /// The name the ring's owner publishes under.
 pub const SOURCE: &str = "ring";
+/// Who asks for the lights the lamp's own mind wants (`pai-act`).
+const MIND: &str = "pai-act";
 /// The one program `light/show` is drawn from, as it runs on a lamp.
 const SHOWN_BY: &[Writer] = &[Writer::new("pai-light.service", "pai")];
 /// `light/show` settles the light this long after the last one was read; then
@@ -747,6 +749,17 @@ impl RingLight {
             .as_ref()
             .filter(|_| self.testing.is_none())
             .and_then(lit)
+    }
+
+    /// Whether the lamp's own mind ([`MIND`]) turned the light down: its request holds, and is off, at the lowest level
+    /// or under the person's. The speaking face covers the light, so its words are drawn dimmer
+    /// ([`crate::ring_face::Face::dims_words`]). A skill's light changes no words.
+    pub fn dims_words(&self) -> bool {
+        self.requested.as_ref().is_some_and(|light| {
+            let mind = (self.asking.as_ref()).is_some_and(|(ask, _)| ask.claim.source == MIND);
+            let down = !light.on || light.level == 1 || light.level < self.now.level;
+            mind && down && self.testing.is_none()
+        })
     }
 
     /// The light given to the face now: a test's, a request's that holds,
@@ -2362,5 +2375,42 @@ mod tests {
         assert_eq!(ring.tick(STEP_US), None);
         assert!(!ring.shown_by_light(STEP_US));
         assert_eq!(ring.now(), &first());
+    }
+
+    /// Only a light the lamp's own mind turned down dims its words: not a brighter one, a skill's, or a lapsed one.
+    #[test]
+    fn a_light_the_mind_turned_down_dims_its_words() {
+        for (source, level, dims) in [
+            (MIND, 1, true),
+            (MIND, 2, true),
+            (MIND, 3, false),
+            (MIND, 5, false),
+            ("skill:welcome", 1, false),
+        ] {
+            let root = Root::new(&format!("light-dims-{level}-{dims}"));
+            let (mut ring, _) = Rig::on(&root.0).unwrap();
+            ring.take_requests(&root.0, "boot-test").unwrap();
+            let bus = Bus::new(&root.0).unwrap();
+            let mut asks = bus
+                .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
+                .unwrap();
+            let mut glows = bus
+                .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+                .unwrap();
+            let mut at = 0u64;
+            ring.tick(at);
+            asks.publish_json(1, &light(true, "warm", 3)).unwrap();
+            assert_eq!(taken(&mut ring, &mut at), Lit::of(true, "warm", 3));
+            assert!(!ring.dims_words());
+            std::thread::sleep(Duration::from_millis(2));
+            let until = at + 10_000_000;
+            let mut asked = request(source, pai_msgs::Priority::Skill, until, "blue");
+            asked.light.level = level;
+            glows.publish_json(1, &asked).unwrap();
+            assert_eq!(taken(&mut ring, &mut at), Lit::of(true, "blue", level));
+            assert_eq!(ring.dims_words(), dims, "{source} at {level}");
+            ring.tick(until);
+            assert!(!ring.dims_words());
+        }
     }
 }
