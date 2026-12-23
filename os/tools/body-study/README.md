@@ -23,7 +23,12 @@ Run each with `python3 -I SCRIPT`, from this folder or any other.
 read the STEP files. They are Git LFS files, so fetch them first (the `.stp` pointers in
 `robots/lamp/hardware/cad/step/` give each file's sha256). Then, in a venv of their own:
 
-(COMMANDS: the exact runs come from the study's CAD pass)
+```sh
+uv venv --python 3.12 && uv pip install cadquery-ocp numpy scipy
+.venv/bin/python -I stepmass.py OUT.json FILE.stp...
+```
+Each script's first lines give its arguments. The sweep (`cloud.py` builds the point cloud, then `stops2.py`,
+`grid2.py`, `gridsum.py` and `posecheck.py`) reads that cloud and `lamp_mass_properties.json`.
 
 `lamp_mass_properties.json` here is that output, with cadquery-ocp 8.0.1.1 and numpy 2.5.5. It
 holds every part's volume, centroid and inertia, each link's mass, centre of mass and inertia in
