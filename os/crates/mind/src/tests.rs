@@ -25,6 +25,54 @@ impl Senses for Given {
     }
 }
 
+/// Senses with a learned list.
+struct Learned;
+
+impl Senses for Learned {
+    fn world(&self) -> Option<Value> {
+        None
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn learned(&self) -> Vec<String> {
+        bus_door::learned_lines(&json!({"page": "learned", "day": null, "text":
+            "# What the lamp has learned\n\n- The person is called Sam.\n- Has a sister called Ana.\n"}))
+    }
+}
+
+/// The PM's 23:28 point 4 on #12464, 23 Dec: the talker has the list at every line, and when it
+/// words the stream's remark.
+#[tokio::test]
+async fn what_was_learned_is_in_front_of_the_talker_at_every_line() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Hi Sam!"]),
+        Turn::says(&["Is that tea?"]),
+    ]);
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Learned),
+        kept,
+        Arc::new(Stage::default()),
+    );
+    let (tx, mut rx) = mpsc::channel(16);
+    mind.hear(line("l-1", "hi"), tx).await;
+    while rx.recv().await.is_some() {}
+    let asked: pai_msgs::MindTalk =
+        serde_json::from_value(json!({"id": "s-7-1", "what": "ask about the mug"})).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(3);
+    mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    for ask in asked {
+        let told = "is a guest:\n- The person is called Sam.\n- Has a sister called Ana.";
+        assert!(ask.system.contains(told), "{}", ask.system);
+    }
+    assert_eq!(learned_note(&[]), "");
+    assert!(bus_door::learned_lines(&json!({"text": ""})).is_empty());
+}
+
 /// Senses whose world view changes as it is read: each read takes the next, and the last stays.
 struct Changing(Mutex<Vec<Value>>);
 

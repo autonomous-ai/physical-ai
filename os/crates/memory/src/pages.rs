@@ -32,7 +32,7 @@ use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -49,6 +49,12 @@ pub const MOST_NOTES_A_STEP: usize = 8;
 pub const MOST_DAY_BYTES: u64 = 256 * 1024;
 /// A person's page is not grown past this many bytes.
 pub const MOST_PERSON_BYTES: u64 = 64 * 1024;
+/// `pai-learn`'s list's page (contract 0.100), beside the place's and the lamp's own.
+pub const LEARNED_FILE: &str = "learned.md";
+/// The most entries the `learned` page keeps, as `pai-learn`'s engine gives at most.
+pub const MOST_LEARNED_ENTRIES: usize = 40;
+/// The most characters of one entry of the `learned` page.
+pub const MOST_LEARNED_ENTRY_CHARS: usize = 200;
 /// The bus name the watcher reads under.
 const NAME: &str = "memory";
 /// How long the watcher waits for a step before it looks at its stop.
@@ -77,6 +83,8 @@ pub struct Pages {
     /// and 4 on #12584). A forget of a person or of everyone takes it too, so a page read before
     /// it is never renamed back after it.
     people: std::sync::Mutex<u64>,
+    /// The `learned` list's mark ([`Self::list_mark`]).
+    mark: AtomicU64,
 }
 
 impl Pages {
@@ -105,6 +113,7 @@ impl Pages {
             pruned: AtomicI64::new(i64::MIN),
             owner_file: None,
             people: std::sync::Mutex::new(forgets_from()),
+            mark: AtomicU64::new(now_unix_ms().saturating_mul(1_000)),
         })
     }
 
@@ -356,6 +365,7 @@ impl Pages {
             },
             Page::Place => (None, Some(self.root.join("place.md"))),
             Page::Myself => (None, Some(self.root.join("self.md"))),
+            Page::Learned => (None, Some(self.root.join(LEARNED_FILE))),
             Page::Person(who) => {
                 if !memory_page::person_id(who) {
                     return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person"));
@@ -460,9 +470,10 @@ impl Pages {
         Ok(true)
     }
 
-    /// A forget of everything kept under one person: their page, and every
-    /// day's page, since a day's page can't yet be told apart by person (no
-    /// tidy strips one person's lines).
+    /// A forget of everything kept under one person: their page, every
+    /// day's page and the `learned` list, since neither a day's page nor the
+    /// list can yet be told apart by person (no tidy strips one person's
+    /// lines).
     pub fn forget_person(&self, who: &str) -> io::Result<()> {
         let mut people = self
             .people
@@ -477,7 +488,73 @@ impl Pages {
                 Err(error) => return Err(error),
             }
         }
+        self.forget_list()?;
         remove_files(&self.root.join("days"))
+    }
+
+    /// The list's mark: another after each forget that removed something,
+    /// and after a start. `pai-learn` takes it before it reads the talk, and
+    /// its list is kept only while it still stands, so a list made from what
+    /// was since forgotten is never kept.
+    pub fn list_mark(&self) -> u64 {
+        self.mark.load(Ordering::Relaxed)
+    }
+
+    /// Remove the `learned` list, since it can't be told which entry came
+    /// from what was forgotten, and move its mark on: `pai-learn` makes it
+    /// again from the talk that's left.
+    pub fn forget_list(&self) -> io::Result<()> {
+        self.mark.fetch_add(1, Ordering::Relaxed);
+        match fs::remove_file(self.root.join(LEARNED_FILE)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    /// `pai-learn`'s list (contract 0.100) as the whole `learned` page, in
+    /// place of the one before: a heading, then `- entry` a line, each one
+    /// line, at most
+    /// [`MOST_LEARNED_ENTRIES`] and [`MOST_LEARNED_ENTRY_CHARS`] characters
+    /// each, empty ones dropped. Written to a new file and renamed over the
+    /// old, so a reader sees the old list or the new one whole. No entry
+    /// removes the page. Alone of the pages it holds the owner's own name
+    /// (the PM's 02:14 on #12464, 24 Dec): it is where a wrong name is
+    /// corrected. The number of entries kept.
+    pub fn learned(&self, list: &[String]) -> io::Result<usize> {
+        let entries: Vec<String> = list
+            .iter()
+            .filter_map(|entry| one_line(entry))
+            .map(|entry| entry.chars().take(MOST_LEARNED_ENTRY_CHARS).collect())
+            .take(MOST_LEARNED_ENTRIES)
+            .collect();
+        let file = self.root.join(LEARNED_FILE);
+        if entries.is_empty() {
+            return match fs::remove_file(&file) {
+                Ok(()) => Ok(0),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(0),
+                Err(error) => Err(error),
+            };
+        }
+        let mut page = "# What the lamp has learned\n\n".to_owned();
+        for entry in &entries {
+            page.push_str(&format!("- {entry}\n"));
+        }
+        let new = self.root.join(format!(".{LEARNED_FILE}.new"));
+        match fs::remove_file(&new) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        let mut out = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(&new)?;
+        out.write_all(page.as_bytes())?;
+        out.sync_data()?;
+        fs::rename(&new, &file)?;
+        Ok(entries.len())
     }
 
     /// Remove every page: a forget of everything the lamp remembers.
@@ -489,6 +566,7 @@ impl Pages {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *people = people.wrapping_add(1);
+        self.forget_list()?;
         remove_files(&self.root.join("days"))?;
         remove_files(&self.root.join("people"))?;
         for file in ["place.md", "self.md"] {

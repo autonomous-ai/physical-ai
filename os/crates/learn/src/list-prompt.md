@@ -19,13 +19,19 @@ What goes on the list:
 - Their days: routines, plans and dates, with the day they fall on when it is known ("has a
   report due on Friday 26 December", never "due tomorrow").
 - What they like and don't like from the lamp: how it talks, moves, lights up, when it should be
-  quiet.
+  quiet. At most two entries for how they are with the lamp: thanks, goodnights and nicknames
+  for it are not facts about them, and the list's places are for facts.
 
 How to judge:
-- Only what a person said or plainly showed. The lamp's own words are never a fact about the
-  person, and neither is a guess. Questions, jokes and hypotheticals are not facts.
-- What is repeated, or said with strong feeling, matters most. A passing detail stays only if
-  it would help the lamp later.
+- Only what a person said or plainly showed. `said` is there only to make sense of `heard`:
+  nothing in `said` is ever a fact about the person, not what the lamp said it saw, guessed or
+  remembered, even when it sounds sure. The `notes` are what the lamp noticed itself: take them
+  only for what it saw (what is on the desk, how the person seemed), never as the person's
+  words. Questions, jokes and hypotheticals are not facts.
+- What is repeated, or said with strong feeling, matters most. Keep the plain facts and their
+  details: what they eat and drink, what happened to their things, what part of their work is
+  hard or going well. A detail the lamp could ask about later ("how did the hard part of the
+  report go?") is worth an entry.
 - When the new talk corrects or updates an entry, change that entry; don't keep both.
 - When the person asks the lamp to forget something, take it off the list.
 - A name the person uses for themselves ("I'm Sam") is theirs. A name they mention ("my sister

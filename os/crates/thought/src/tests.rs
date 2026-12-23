@@ -53,6 +53,23 @@ fn small_slips_are_taken() {
     assert!(record::parse("thought: x\nactions: voice: hi").is_err());
 }
 
+/// Two hours into an evening the model began to write its labels in bold, the colon inside
+/// (tests-9674 on #12464): the values read the same.
+#[test]
+fn a_record_with_bold_labels_reads_the_same() {
+    let rest =
+        record::parse("**seeing:** him typing\n**listening:** nothing\n**actions:** none").unwrap();
+    assert_eq!(rest.answers.seeing, "him typing");
+    assert!(rest.actions.is_empty());
+    let spoken = "**listening:** for me: he learns to swim\n**the mood:** curious\n**actions:**\n\
+                  - **body:** nod\n- **talk:** ask where he swims";
+    let record = record::parse(spoken).unwrap();
+    assert_eq!(record.answers.listening, "for me: he learns to swim");
+    assert_eq!(record.answers.mood, "curious");
+    assert_eq!(record.actions[0].what, "nod");
+    assert_eq!(record.actions[1].what, "ask where he swims");
+}
+
 /// The record's own examples in the robot's opening (`record.md`), each from its line
 /// "Example of a whole record" to the next such line or the end: a happy step with
 /// actions, a sad one, then a step where nothing is new.

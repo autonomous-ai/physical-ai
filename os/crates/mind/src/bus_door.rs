@@ -74,6 +74,9 @@ pub struct BusSenses {
     /// time on their own.
     asks: Bus,
     recall: Mutex<Option<Client>>,
+    /// `memory/page`'s client, for the learned list, apart from the recall's: they are asked at
+    /// once.
+    page: Mutex<Option<Client>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
     calls: AtomicU64,
@@ -258,6 +261,7 @@ impl BusSenses {
             bus,
             asks,
             recall: Mutex::new(None),
+            page: Mutex::new(None),
             search: Mutex::new(None),
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, std::collections::HashMap::new())),
@@ -299,17 +303,15 @@ impl BusSenses {
     }
 
     fn client(&self) -> io::Result<Client> {
+        self.memory("memory/recall", "pai_msgs/Recall")
+    }
+
+    fn memory(&self, service: &str, kind: &str) -> io::Result<Client> {
         #[cfg(target_os = "linux")]
-        let client = Client::new_private_from(
-            &self.asks,
-            "memory/recall",
-            "pai_msgs/Recall",
-            SOURCE,
-            &[MEMORY],
-        );
+        let client = Client::new_private_from(&self.asks, service, kind, SOURCE, &[MEMORY]);
         // Off Linux no reply's sender is named, and a named server's reply is never taken.
         #[cfg(not(target_os = "linux"))]
-        let client = Client::new_private(&self.asks, "memory/recall", "pai_msgs/Recall", SOURCE);
+        let client = Client::new_private(&self.asks, service, kind, SOURCE);
         client
     }
 }
@@ -367,6 +369,18 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
             }
             _ => None,
         })
+        .collect()
+}
+
+/// The `learned` page's sentences, one a line.
+pub fn learned_lines(reply: &Value) -> Vec<String> {
+    reply["text"]
+        .as_str()
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.strip_prefix("- "))
+        .map(|line| line.trim().to_owned())
+        .filter(|line| !line.is_empty())
         .collect()
 }
 
@@ -460,6 +474,25 @@ impl Senses for BusSenses {
             return None;
         }
         message.json().ok()
+    }
+
+    /// Asked anew at every line, so a forget is gone from the very next one.
+    fn learned(&self) -> Vec<String> {
+        use pai_msgs::memory_page::{Page, SERVICE, TYPE};
+        let Ok(mut held) = self.page.lock() else {
+            return Vec::new();
+        };
+        if held.is_none() {
+            *held = self.memory(SERVICE, TYPE).ok();
+        }
+        let Some(client) = held.as_mut() else {
+            return Vec::new();
+        };
+        let id = crate::new_id("learned");
+        client
+            .call(&id, &json!({"page": Page::Learned.name()}), RECALL_LIMIT)
+            .map(|reply| learned_lines(&reply))
+            .unwrap_or_default()
     }
 
     fn own_lines(&self) -> Vec<crate::Own> {

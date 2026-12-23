@@ -511,6 +511,69 @@ fn no_note_is_written_before_the_clock_is_set() {
     );
 }
 
+/// `pai-learn`'s list (contract 0.100) is the whole `learned` page, replaced each time, read
+/// back as written, and gone with a forget of everything or of one person.
+#[test]
+fn the_learned_list_replaces_its_page_and_goes_with_a_forget() {
+    let scratch = Scratch::new("learned");
+    let pages = scratch.pages();
+    assert_eq!(pages.answer(&Page::Learned, MORNING).unwrap().text, "");
+    let list = vec![
+        "The person is called Sam.".to_owned(),
+        "  ".to_owned(),
+        "Has a dog called\nBiscuit.".to_owned(),
+    ];
+    assert_eq!(pages.learned(&list).unwrap(), 2);
+    let file = scratch.0.join(DIR).join(LEARNED_FILE);
+    assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let answer = pages.answer(&Page::Learned, MORNING).unwrap();
+    assert_eq!(answer.page, "learned");
+    assert_eq!(answer.day, None);
+    assert_eq!(
+        answer.text,
+        "# What the lamp has learned\n\n- The person is called Sam.\n- Has a dog called Biscuit.\n"
+    );
+    // A new list replaces the old one whole, at most its bounds.
+    let long: Vec<String> = (0..MOST_LEARNED_ENTRIES + 2)
+        .map(|n| format!("{n} {}", "z".repeat(300)))
+        .collect();
+    assert_eq!(pages.learned(&long).unwrap(), MOST_LEARNED_ENTRIES);
+    let text = pages.answer(&Page::Learned, MORNING).unwrap().text;
+    assert!(!text.contains("Sam"));
+    assert!(
+        text.lines()
+            .skip(2)
+            .all(|line| line.chars().count() == 2 + MOST_LEARNED_ENTRY_CHARS)
+    );
+    // An empty list removes the page; so does either forget.
+    assert_eq!(pages.learned(&[]).unwrap(), 0);
+    assert!(!file.exists());
+    pages.learned(&list).unwrap();
+    pages.forget_person("p-0123456789abcdef").unwrap();
+    assert!(!file.exists());
+    pages.learned(&list).unwrap();
+    pages.forget_all().unwrap();
+    assert!(!file.exists());
+}
+
+/// The list alone holds the owner's own name (the PM's 02:14, 24 Dec): it is where a wrong name
+/// is corrected. A day's page still says "the person".
+#[test]
+fn the_learned_list_keeps_the_owners_name() {
+    let scratch = Scratch::new("named");
+    let name = scratch.0.join("name");
+    fs::write(&name, "Sam\n").unwrap();
+    let pages = scratch.pages().owner_file(Some(name));
+    assert_eq!(pages.without_name("Sam is in"), "the person is in");
+    let said = "The person is called Sam, not Dan.";
+    pages.learned(&[said.to_owned()]).unwrap();
+    let text = pages.answer(&Page::Learned, MORNING).unwrap().text;
+    assert!(text.ends_with(&format!("- {said}\n")), "{text}");
+}
+
 /// A person's routines are their page's one section, written whole, under the title, in the one
 /// form: the notes before and after stay, a name in a routine is taken out, and none removes it.
 #[test]

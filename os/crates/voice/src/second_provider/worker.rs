@@ -25558,6 +25558,14 @@ mod tests {
                 "reading_the_policy",
                 "reads the policy's verdicts from the bus",
             ),
+            (
+                "following_pai_call",
+                "reads pai-call's verdicts from the bus",
+            ),
+            (
+                "hearing_near",
+                "reads pai-name's near hearings from the bus",
+            ),
             ("words_back", "told of each line"),
             ("line_heard", "told of each line"),
             ("line_voiced", "told of each line"),
