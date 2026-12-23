@@ -18,7 +18,7 @@ LoadCredential=search-token:/var/lib/pai-cloud/search-token
 # folder, if it is there and is the folder itself by its real path (no link followed), is given to pai, the
 # same inode, so a caller's open client keeps sending to it. Nothing else changes, and a missing folder is left
 # for pai-search to make.
-ExecStartPre=-+/bin/sh -c 'r=/run/lampos-bus/search/ask/request; test -d "$$r" || exit 0; test "$$(/usr/bin/realpath -e "$$r")" = "$$r" || exit 0; exec /bin/chown pai:pai "$$r"'
+ExecStartPre=-+/bin/sh -c 'r=/run/lampos-bus/search/ask/request; test -d "$$r" || exit 0; test "$$(/usr/bin/realpath -e "$$r")" = "$$r" || exit 0; exec /bin/chown -h pai:pai "$$r"'
 ExecStart=/opt/pai/search/current/pai-search --bus-root /run/pai-bus
 Restart=on-failure
 RestartSec=5s
