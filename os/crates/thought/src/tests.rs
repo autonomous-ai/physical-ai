@@ -2471,11 +2471,11 @@ fn every_move_the_opening_names_is_a_move() {
         .lines()
         .find(|line| line.starts_with("- body: one move by its name"))
         .unwrap();
-    let named = line.split("small ones: ").nth(1).unwrap();
-    let named = named.split("; or glance").next().unwrap();
+    let named = line.split("Small ones: ").nth(1).unwrap();
     let moves: Vec<&str> = named
-        .split([',', ';'])
-        .map(|name| name.trim().trim_start_matches("bigger ones: "))
+        .split([',', '.'])
+        .map(|name| name.trim().trim_start_matches("For big moments only: "))
+        .filter(|name| !name.is_empty())
         .collect();
     assert_eq!(moves.len(), 22, "{moves:?}");
     for name in moves {

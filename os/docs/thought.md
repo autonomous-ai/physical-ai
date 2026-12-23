@@ -311,12 +311,13 @@ answer isn't kept in the history.
 product owner's point 1, the PM's 22:30 on #12464). If so it does it, several actions together
 when they fit; if not it takes no action, which is what the prompt says in place of "rest". The
 model decides, with no timer and no rule in code. `the mood` is one of twelve feelings: curious,
-excited, happy, playful, calm, bored, surprised, caring, shy, sad, tired, confused. `the people`
+excited, happy, amused, playful, calm, surprised, scared, shy, sad, sleepy, confused (the PM's 22:57).
+Looking is most of what it does, and the big moves are for big moments (his 23:07). `the people`
 also says whether they seem busy or open. `record.md` names the body's moves, small and big, by
 the names `record::parse` takes.
 
 **`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): what it is
-curious about, how bored it is, how the person seems, something to bring up. The next moment gives
+curious about, how the person seems, something to bring up. The next moment gives
 them back (`Your own notes, from your last step: "…"`). A step that writes no such line leaves them
 as they were, `nothing` clears them, and a forget drops them. They are not `note` actions, which
 `pai-memory` keeps.
