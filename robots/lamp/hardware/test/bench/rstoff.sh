@@ -2,7 +2,7 @@
 L=${TMPDIR:-/tmp}/.opidev1.lock
 until mkdir "$L" 2>/dev/null; do sleep 3; done; trap 'rmdir "$L"' EXIT
 ID=$1; KIT=$HOME/.factory-lamp/kit; D=$(cd "$(dirname "$0")" && pwd)
-O="-n -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"; K="-o UserKnownHostsFile=$HOME/.factory-lamp/kh-force-update -o StrictHostKeyChecking=accept-new -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"; J=orangepi@192.168.111.176
+O="-n -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"; K="-o UserKnownHostsFile=$HOME/.factory-lamp/kh-force-update -o HostKeyAlias=192.168.111.176 -o StrictHostKeyChecking=accept-new -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"; J=orangepi@100.89.21.93  # opidev1 over Tailscale (office Wi-Fi address gone)
 # opidev1 is on Wi-Fi and drops out for a minute or so at a time.
 # lamp-check.sh from chk/ (the kit's copy with lamp-body held off by a hold file while the servos are read)
 for f in lamp-check.sh lamp-okoff.sh lamp-okoff-run.sh; do
