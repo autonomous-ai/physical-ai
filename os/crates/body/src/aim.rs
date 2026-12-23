@@ -19,7 +19,15 @@
 //!   joint's calibrated span, not degrees.
 //! - **The tipping**: a look is the lamp's own, so it leans back no farther
 //!   than [`crate::cog::LOOK_MM`] and sits off the base's axis no farther
-//!   than [`crate::cog::CLIP_MM`].
+//!   than 85% of [`crate::cog::CLIP_MM`] ([`crate::cog::WARN_SHARE`]), as
+//!   the body's own clips keep, so the stood-up pose and the counts' rounding
+//!   never take a whole-arm look to the 22 mm at which the body refuses it.
+//! - **The lamp meeting itself or the desk**: every posture the search takes
+//!   is one the CAD sweep calls clear ([`crate::collide::judge`]), at the
+//!   base's own turn and in whole counts (Reviewer 4 and Brain Loop on #12717:
+//!   32 of the old aim's 396 looks had the head in the base or the desk,
+//!   every close look among them). A look whose clear postures all point
+//!   farther off is reached as near as they come.
 //! - **The shape**: of the postures that point the camera within 2° of the
 //!   best, the one nearest V1's aim presets or the stand pose, with the base
 //!   turned toward where it looks and the head square to it. A close look
@@ -37,6 +45,7 @@
 
 use crate::{JOINT_COUNT, cog};
 use pai_lean::Geometry;
+use pai_msgs::DrawnMove;
 use std::f64::consts::TAU;
 use std::sync::LazyLock;
 
@@ -65,6 +74,11 @@ pub struct Aim {
     /// The camera's place, millimetres from the base's axis at the desk:
     /// forward, left, up.
     pub camera_mm: [f64; 3],
+    /// The sweep calls the pose clear ([`crate::collide::judge`]). False only
+    /// if no posture the search tried was: the aim then gives the nearest
+    /// one unchecked, and whoever plays it says so in the journal or refuses
+    /// it. Every look the tests try is clear on today's grid.
+    pub clear: bool,
 }
 
 /// V1's stops as encoder counts by servo ID 1..5, low then high, rounded
@@ -107,6 +121,8 @@ const OUT_OF_REACH_DEG: f64 = 3.0;
 /// Kept this far inside the tipping limits, so the counts once rounded
 /// stay inside them.
 const TIP_SPARE_MM: f64 = 0.25;
+/// A close look's cameras this near in height count as as low.
+const CLOSE_EVEN_MM: f64 = 5.0;
 /// Straighter up or down than this, the look has no heading of its own:
 /// the base stays square.
 const STRAIGHT: f64 = 0.985;
@@ -219,27 +235,69 @@ fn unit(look: Look) -> Vec3 {
     [up.cos() * across.cos(), up.cos() * across.sin(), up.sin()]
 }
 
-fn within_stops(counts: [f32; JOINT_COUNT]) -> bool {
-    counts
-        .iter()
-        .zip(STOPS)
-        .all(|(count, [low, high])| (f32::from(low)..=f32::from(high)).contains(count))
+/// Each joint's span a look may take it in, by servo ID: low and high
+/// counts.
+type Spans = [[f64; 2]; JOINT_COUNT];
+
+/// The whole of every joint's stops.
+fn full_span() -> Spans {
+    STOPS.map(|stop| stop.map(f64::from))
 }
 
-fn to_stops(counts: [f64; JOINT_COUNT]) -> [f64; JOINT_COUNT] {
-    std::array::from_fn(|i| counts[i].clamp(f64::from(STOPS[i][0]), f64::from(STOPS[i][1])))
+fn within_stops(counts: [f32; JOINT_COUNT], spans: Spans) -> bool {
+    counts
+        .iter()
+        .zip(spans)
+        .all(|(count, [low, high])| (low..=high).contains(&f64::from(*count)))
+}
+
+fn to_stops(counts: [f64; JOINT_COUNT], spans: Spans) -> [f64; JOINT_COUNT] {
+    std::array::from_fn(|i| counts[i].clamp(spans[i][0], spans[i][1]))
 }
 
 fn f32s(counts: [f64; JOINT_COUNT]) -> [f32; JOINT_COUNT] {
     counts.map(|count| count as f32)
 }
 
-/// Inside the stops and the tipping limits, with [`TIP_SPARE_MM`] to spare.
-fn allowed(counts: [f64; JOINT_COUNT]) -> bool {
-    let counts = f32s(counts);
-    within_stops(counts)
-        && cog::lean_back_mm(counts) <= cog::LOOK_MM - TIP_SPARE_MM
-        && cog::off_axis_mm(counts) <= cog::CLIP_MM - TIP_SPARE_MM
+/// Inside the stops and the tipping limits, with [`TIP_SPARE_MM`] to spare,
+/// and clear of the lamp and the desk as the sweep judges it ([`clear`]).
+fn allowed(counts: [f64; JOINT_COUNT], spans: Spans) -> bool {
+    let at = f32s(counts);
+    within_stops(at, spans)
+        && cog::lean_back_mm(at) <= cog::LOOK_MM - TIP_SPARE_MM
+        && cog::off_axis_mm(at) <= cog::CLIP_MM * cog::WARN_SHARE - TIP_SPARE_MM
+        && clear(counts)
+}
+
+/// The sweep calls the pose clear ([`crate::collide::judge`]): no corner of
+/// its cell has the head in the lamp or the desk, and it lies inside what was
+/// swept. Judged at the base's own turn, since a few of the sweep's
+/// collisions happen at some turns and not others.
+fn clear(counts: [f64; JOINT_COUNT]) -> bool {
+    crate::collide::judge(f32s(counts)) == crate::collide::Sweep::Clear
+}
+
+/// `counts` rounded to whole counts: the nearest, or, if that one isn't
+/// [`clear`], the first of the poses a count either side on each joint that
+/// is. A clear pose near a cell's edge, or a stop a fraction of a degree past
+/// the sweep (the head's roll at ±69.04°), may round across it.
+fn whole(counts: [f64; JOINT_COUNT]) -> [f64; JOINT_COUNT] {
+    let nearest = counts.map(f64::round);
+    if clear(nearest) || !clear(counts) {
+        return nearest;
+    }
+    (0..1_usize << JOINT_COUNT)
+        .map(|sides| {
+            std::array::from_fn(|joint| {
+                if sides >> joint & 1 == 1 {
+                    counts[joint].ceil()
+                } else {
+                    counts[joint].floor()
+                }
+            })
+        })
+        .find(|pose| clear(*pose))
+        .unwrap_or(nearest)
 }
 
 fn pointing(counts: [f64; JOINT_COUNT]) -> Vec3 {
@@ -265,7 +323,7 @@ static GRID: LazyLock<Vec<([f64; JOINT_COUNT], Vec3)>> = LazyLock::new(|| {
             for roll in steps(3, 7, true) {
                 for pitch in steps(4, 12, false) {
                     let counts = [MIDDLE, shoulder, elbow, roll, pitch];
-                    if allowed(counts) {
+                    if allowed(counts, full_span()) {
                         grid.push((counts, pointing(counts)));
                     }
                 }
@@ -280,10 +338,10 @@ static GRID: LazyLock<Vec<([f64; JOINT_COUNT], Vec3)>> = LazyLock::new(|| {
 /// then points. The base's turn is the chain's first joint, about the
 /// vertical through its own origin: it turns the whole pointing about the
 /// vertical, fewer counts to the left.
-fn turned(direction: Vec3, target: Vec3) -> (f64, Vec3) {
+fn turned(direction: Vec3, target: Vec3, base: [f64; 2]) -> (f64, Vec3) {
     let mut turn = target[1].atan2(target[0]) - direction[1].atan2(direction[0]);
     turn = (turn + std::f64::consts::PI).rem_euclid(TAU) - std::f64::consts::PI;
-    let [low, high] = STOPS[0].map(f64::from);
+    let [low, high] = base;
     let yaw = (MIDDLE - turn * 4096.0 / TAU).clamp(low, high);
     let angle = (MIDDLE - yaw) * TAU / 4096.0;
     let (sin, cos) = angle.sin_cos();
@@ -297,11 +355,11 @@ fn turned(direction: Vec3, target: Vec3) -> (f64, Vec3) {
 
 /// The base's count square to the look: turned to its heading, or at its
 /// middle for one straight up or down.
-fn square_yaw(target: Vec3) -> f64 {
+fn square_yaw(target: Vec3, base: [f64; 2]) -> f64 {
+    let [low, high] = base;
     if target[2].abs() > STRAIGHT {
-        return MIDDLE;
+        return MIDDLE.clamp(low, high);
     }
-    let [low, high] = STOPS[0].map(f64::from);
     (MIDDLE - target[1].atan2(target[0]) * 4096.0 / TAU).clamp(low, high)
 }
 
@@ -322,15 +380,21 @@ fn nearest_shape(counts: [f64; JOINT_COUNT]) -> [f64; JOINT_COUNT] {
 /// preset, and the base from square to the look. A close look ranks by the
 /// camera's height instead, in tenths of a millimetre, with the base's turn
 /// from square: a millimetre lower is worth 10 counts of turn.
-fn unlikeness(counts: [f64; JOINT_COUNT], target: Vec3, close: bool) -> f64 {
+fn unlikeness(counts: [f64; JOINT_COUNT], target: Vec3, close: bool, base: [f64; 2]) -> f64 {
     if close {
-        return camera(f32s(counts)).1[2] * 10_000.0 + (counts[0] - square_yaw(target)).abs();
+        // The lowest camera, by 5 mm steps: of cameras about as low, the base
+        // nearest square, so a few millimetres don't turn the base a quarter
+        // round (as near as the sweep lets a page be read, the lowest clear
+        // postures lie within 4 mm of each other at any turn).
+        let height_mm = camera(f32s(counts)).1[2] * 1000.0;
+        return (height_mm / CLOSE_EVEN_MM).round() * 10_000.0
+            + (counts[0] - square_yaw(target, base)).abs();
     }
     let shape = nearest_shape(counts);
     (1..JOINT_COUNT)
         .map(|i| (counts[i] - shape[i]).abs())
         .sum::<f64>()
-        + (counts[0] - square_yaw(target)).abs()
+        + (counts[0] - square_yaw(target, base)).abs()
 }
 
 fn inverse(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
@@ -358,11 +422,32 @@ fn inverse(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
     ])
 }
 
+/// How hard each step of [`refine`] moves the joints a look doesn't need:
+/// the base toward square, and the arm and the head toward V1's shapes.
+#[derive(Clone, Copy)]
+struct Pull {
+    base: f64,
+    shape: f64,
+}
+
+impl Pull {
+    const NONE: Pull = Pull {
+        base: 0.0,
+        shape: 0.0,
+    };
+}
+
 /// Steps from `start` toward pointing at `target` with every joint, damped
 /// least squares, inside the stops and the tipping limits. With `pull`, the
 /// joints the look leaves free move toward the shape meanwhile (each step
 /// may lose 0.05° of aim for it); without, each step must point nearer.
-fn refine(start: [f64; JOINT_COUNT], target: Vec3, steps: usize, pull: f64) -> [f64; JOINT_COUNT] {
+fn refine(
+    start: [f64; JOINT_COUNT],
+    target: Vec3,
+    steps: usize,
+    pull: Pull,
+    spans: Spans,
+) -> [f64; JOINT_COUNT] {
     const DAMPING: f64 = 1e-7;
     const NUDGE: f64 = 2.0;
     let mut counts = start;
@@ -394,38 +479,55 @@ fn refine(start: [f64; JOINT_COUNT], target: Vec3, steps: usize, pull: f64) -> [
             std::array::from_fn(|b| (0..3).map(|a| jacobian[a][joint] * weights[a][b]).sum())
         });
         let shape = nearest_shape(counts);
-        let toward: [f64; JOINT_COUNT] = std::array::from_fn(|joint| {
-            let goal = if joint == 0 {
-                square_yaw(target)
-            } else {
-                shape[joint]
-            };
-            pull * (goal - counts[joint])
-        });
-        let toward_moves: Vec3 =
-            std::array::from_fn(|i| (0..JOINT_COUNT).map(|j| jacobian[i][j] * toward[j]).sum());
-        let step: [f64; JOINT_COUNT] = std::array::from_fn(|joint| {
-            (0..3)
-                .map(|i| pseudo[joint][i] * (error[i] - toward_moves[i]))
-                .sum::<f64>()
-                + toward[joint]
-        });
+        // The step that reaches the look while the joints it doesn't need
+        // move toward the shape (`arm` true) or only the base toward square.
+        let step = |arm: bool| -> [f64; JOINT_COUNT] {
+            let toward: [f64; JOINT_COUNT] = std::array::from_fn(|joint| {
+                if joint == 0 {
+                    pull.base * (square_yaw(target, spans[0]) - counts[joint])
+                } else if arm {
+                    pull.shape * (shape[joint] - counts[joint])
+                } else {
+                    0.0
+                }
+            });
+            let toward_moves: Vec3 =
+                std::array::from_fn(|i| (0..JOINT_COUNT).map(|j| jacobian[i][j] * toward[j]).sum());
+            std::array::from_fn(|joint| {
+                (0..3)
+                    .map(|i| pseudo[joint][i] * (error[i] - toward_moves[i]))
+                    .sum::<f64>()
+                    + toward[joint]
+            })
+        };
         let before = apart(pointed, target);
-        let slack = if pull > 0.0 { 0.05 } else { -1e-9 };
-        let mut share = 1.0;
-        let mut moved = false;
-        for _ in 0..8 {
-            let next = to_stops(std::array::from_fn(|j| counts[j] + share * step[j]));
-            if allowed(next) && apart(pointing(next), target) <= before + slack {
-                counts = next;
-                moved = true;
-                break;
+        let slack = if pull.base > 0.0 || pull.shape > 0.0 {
+            0.05
+        } else {
+            -1e-9
+        };
+        // A shape that lies where the lamp meets itself refuses every share
+        // of the step; the base's turn toward square is still tried.
+        let tries = if pull.shape > 0.0 {
+            vec![step(true), step(false)]
+        } else {
+            vec![step(false)]
+        };
+        let next = tries.iter().find_map(|step| {
+            let mut share = 1.0;
+            for _ in 0..8 {
+                let next = to_stops(std::array::from_fn(|j| counts[j] + share * step[j]), spans);
+                if allowed(next, spans) && apart(pointing(next), target) <= before + slack {
+                    return Some(next);
+                }
+                share /= 2.0;
             }
-            share /= 2.0;
-        }
-        if !moved {
+            None
+        });
+        let Some(next) = next else {
             break;
-        }
+        };
+        counts = next;
     }
     counts
 }
@@ -434,39 +536,92 @@ fn refine(start: [f64; JOINT_COUNT], target: Vec3, steps: usize, pull: f64) -> [
 /// stops and anti-tip rule let them, shaped like V1's aim presets. Pure: the
 /// same look gives the same counts.
 pub fn aim(look: Look) -> Aim {
+    aim_within(look, STOPS[0])
+}
+
+/// As [`aim`], with the base's turn held to `base` (low and high counts,
+/// inside its stops): the reach the body gives a look now, such as its own
+/// yaw reach either side of home while the lamp's reach map doesn't cover
+/// the turn (#12607). The arm and the head do the rest of the turn. A span
+/// outside the stops is cut to them; one wholly outside keeps the base at
+/// the nearer stop.
+pub fn aim_within(look: Look, base: [u16; 2]) -> Aim {
+    let mut spans = STOPS;
+    spans[0] = base;
+    aim_inside(look, spans)
+}
+
+/// As [`aim`], with every joint held to a span (low and high counts, by
+/// servo ID, each cut to its stops): the reach the body gives a move from
+/// its pose now. The grid's postures outside the arm's spans are left out;
+/// with none inside, V1's shapes held to the spans start the search.
+pub fn aim_inside(look: Look, spans: [[u16; 2]; JOINT_COUNT]) -> Aim {
+    let spans: Spans = std::array::from_fn(|i| {
+        let [stop_low, stop_high] = STOPS[i];
+        let low = spans[i][0].clamp(stop_low, stop_high);
+        [f64::from(low), f64::from(spans[i][1].clamp(low, stop_high))]
+    });
+    let base = spans[0];
     let target = unit(look);
-    let mut candidates: Vec<(f64, [f64; JOINT_COUNT])> = GRID
+    let inside = |counts: &[f64; JOINT_COUNT]| {
+        (1..JOINT_COUNT).all(|i| (spans[i][0]..=spans[i][1]).contains(&counts[i]))
+    };
+    let mut starts: Vec<([f64; JOINT_COUNT], Vec3)> = GRID
+        .iter()
+        .filter(|(counts, _)| inside(counts))
+        .copied()
+        .collect();
+    if starts.is_empty() {
+        let mut middle = to_stops(SHAPES[0].1.map(f64::from), spans);
+        middle[0] = MIDDLE;
+        starts.push((middle, pointing(middle)));
+    }
+    let mut candidates: Vec<(f64, [f64; JOINT_COUNT])> = starts
         .iter()
         .map(|(counts, direction)| {
-            let (yaw, pointed) = turned(*direction, target);
+            let (yaw, pointed) = turned(*direction, target, base);
             let mut counts = *counts;
             counts[0] = yaw;
             (apart(pointed, target), counts)
         })
         .collect();
+    // The grid was judged with the base at its middle: turned, a start may
+    // meet the lamp, so it's left out while any start is clear.
+    if candidates.iter().any(|(_, counts)| clear(*counts)) {
+        candidates.retain(|(_, counts)| clear(*counts));
+    }
     let best = candidates
         .iter()
         .map(|(off, _)| *off)
         .fold(f64::INFINITY, f64::min);
     candidates.retain(|(off, _)| *off <= best + NEAR_DEG);
     candidates.sort_by(|(off_a, a), (off_b, b)| {
-        unlikeness(*a, target, look.close)
-            .total_cmp(&unlikeness(*b, target, look.close))
+        unlikeness(*a, target, look.close, base)
+            .total_cmp(&unlikeness(*b, target, look.close, base))
             .then(off_a.total_cmp(off_b))
     });
     let mut picks: Vec<(f64, f64, [f64; JOINT_COUNT])> = candidates
         .iter()
         .take(3)
         .map(|(_, start)| {
-            let shaped = refine(*start, target, 30, if look.close { 0.0 } else { 0.2 });
-            let counts = refine(shaped, target, 30, 0.0).map(f64::round);
+            // A close look takes the lowest camera, not V1's shapes; its base
+            // still turns toward square.
+            let pull = Pull {
+                base: 0.2,
+                shape: if look.close { 0.0 } else { 0.2 },
+            };
+            let shaped = refine(*start, target, 30, pull, spans);
+            let counts = whole(refine(shaped, target, 30, Pull::NONE, spans));
             (
                 apart(pointing(counts), target),
-                unlikeness(counts, target, look.close),
+                unlikeness(counts, target, look.close, base),
                 counts,
             )
         })
         .collect();
+    if picks.iter().any(|(_, _, counts)| clear(*counts)) {
+        picks.retain(|(_, _, counts)| clear(*counts));
+    }
     let nearest = picks
         .iter()
         .map(|(off, _, _)| *off)
@@ -487,6 +642,115 @@ pub fn aim(look: Look) -> Aim {
         across_deg,
         up_deg,
         camera_mm: at.map(|metres| metres * 1000.0),
+        clear: clear(counts),
+    }
+}
+
+/// The whole-arm looks every body plays by name on `body/move` (contract
+/// 0.69), shaped like V1's aim presets: down at a page on the desk from
+/// close, at the person's face, up at the wall ahead, and to either side.
+pub const MOVES: [(&str, Look); 5] = [
+    (
+        "aim_desk",
+        Look {
+            across_deg: 0.0,
+            up_deg: -88.0,
+            close: true,
+        },
+    ),
+    (
+        "aim_user",
+        Look {
+            across_deg: 0.0,
+            up_deg: 15.0,
+            close: false,
+        },
+    ),
+    (
+        "aim_wall",
+        Look {
+            across_deg: 0.0,
+            up_deg: 25.0,
+            close: false,
+        },
+    ),
+    (
+        "aim_left",
+        Look {
+            across_deg: 45.0,
+            up_deg: 0.0,
+            close: false,
+        },
+    ),
+    (
+        "aim_right",
+        Look {
+            across_deg: -45.0,
+            up_deg: 0.0,
+            close: false,
+        },
+    ),
+];
+
+/// The look a whole-arm move's name asks, if it is one of [`MOVES`].
+pub fn named(name: &str) -> Option<Look> {
+    MOVES
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, look)| *look)
+}
+
+/// Between two frames of a whole-arm move.
+pub const STEP_MS: u16 = 100;
+/// How long a whole-arm look holds once it is there: long enough for the
+/// eyes to take a settled frame, as a person looks and takes it in.
+pub const HOLD_MS: u32 = 3_000;
+/// The quickest a whole-arm look eases in: about a second, as a person
+/// turns to look, never a snap.
+const EASE_LEAST_MS: u32 = 1_000;
+/// The share of each joint's fastest ([`crate::moves::FASTEST`]) an ease
+/// averages, so its middle, half as fast again, stays under it.
+const EASE_SHARE: f32 = 0.5;
+
+/// A whole-arm look as a move the body plays from `pose` (counts by servo
+/// ID): its frames as offsets from the pose (pitch, roll, yaw, shoulder,
+/// elbow, as a drawn move has them), from nothing, eased in, held
+/// [`HOLD_MS`], eased back to nothing, every joint held to `spans` (by
+/// servo ID, the reach the body gives the move now, [`aim_inside`]). The
+/// way back may be taken over from its start (`hand_over_at_ms`). Within
+/// the bounds a drawn move keeps ([`crate::moves::check_reach`]): at most
+/// 10 s, and no joint faster than its fastest.
+pub fn frames(look: Look, pose: [u16; JOINT_COUNT], spans: [[u16; 2]; JOINT_COUNT]) -> DrawnMove {
+    let aim = aim_inside(look, spans);
+    // A drawn move's order: pitch, roll, yaw, shoulder, elbow.
+    const ORDER: [usize; JOINT_COUNT] = [4, 3, 0, 1, 2];
+    let offset: [f32; JOINT_COUNT] =
+        ORDER.map(|joint| f32::from(aim.counts[joint]) - f32::from(pose[joint]));
+    let slowest_ms = offset
+        .iter()
+        .zip(crate::moves::FASTEST)
+        .map(|(counts, fastest)| counts.abs() / (fastest * EASE_SHARE) * 1_000.0)
+        .fold(0.0, f32::max);
+    let step = u32::from(STEP_MS);
+    let ease_ms = (slowest_ms.ceil() as u32).max(EASE_LEAST_MS).div_ceil(step) * step;
+    let hold_ms = HOLD_MS.min(10_000_u32.saturating_sub(2 * ease_ms) / step * step);
+    let ease_steps = ease_ms / step;
+    // Smooth in and out (3t² − 2t³): no jolt at either end.
+    let eased = |k: u32| -> [i16; JOINT_COUNT] {
+        let t = k as f32 / ease_steps as f32;
+        let share = t * t * (3.0 - 2.0 * t);
+        offset.map(|counts| (counts * share).round() as i16)
+    };
+    let mut all: Vec<[i16; JOINT_COUNT]> = (0..=ease_steps).map(eased).collect();
+    all.extend(std::iter::repeat_n(
+        eased(ease_steps),
+        (hold_ms / step) as usize,
+    ));
+    all.extend((0..ease_steps).rev().map(eased));
+    DrawnMove {
+        step_ms: STEP_MS,
+        frames: all,
+        hand_over_at_ms: Some(ease_ms + hold_ms),
     }
 }
 

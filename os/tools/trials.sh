@@ -47,7 +47,6 @@
 #                      for send and sendfile, socat)
 #   TRIALS_ETC         where the lamp's settings are read (/etc)
 #   PAI_BUS_BIN        pai-bus (on PATH, else /usr/local/bin/pai-bus; LAMP_BUS_BIN still read)
-#   TRIALS_MOOD_BIN    pai-mood, for the mood row (/opt/pai/mood/current/pai-mood)
 #   TRIALS_RUN_PARKED  runs a parked row anyway: for trials-test.sh only
 set -euo pipefail
 
@@ -68,7 +67,6 @@ else
 fi
 BUS=${PAI_BUS_BIN:-${LAMP_BUS_BIN:-$(command -v pai-bus || echo /usr/local/bin/pai-bus)}}
 DROPIN=zz-trial.conf
-MOOD_BIN=${TRIALS_MOOD_BIN:-/opt/pai/mood/current/pai-mood}
 
 # ---------------------------------------------------------------------------
 # The rows. Each sets:
@@ -141,13 +139,12 @@ MOOD_BIN=${TRIALS_MOOD_BIN:-/opt/pai/mood/current/pai-mood}
 # (units a trial installs go there too, gone at a reboot), @ETC@ is
 # TRIALS_ETC, @EXPRESSION_ARGV@, @EXPRESSION_USER@, @EXPRESSION_GROUP@ and
 # @BUS_ROOT@ are pai-expression's command line, user, group and --bus-root,
-# @MOOD_BIN@ is TRIALS_MOOD_BIN, and @BUS@ is pai-bus. CAUSE's keepfile
+# @BUS@ is pai-bus. CAUSE's keepfile
 # takes them too.
 # ---------------------------------------------------------------------------
-ROWS="light-out scenes who-was-here activity forget thread reports nudges smoky dusty light-show settings look point sip-of-water stand-up wind-down mood guard"
+ROWS="light-out scenes who-was-here activity forget thread reports nudges smoky dusty light-show settings look point sip-of-water stand-up wind-down guard"
 # Rows not here, and why: printed by `list`.
 NOT_HERE="bedtime    Bedtime and Morning (#1732): a draft, not merged; three switches, --zone and its daily state, and it moves the body
-mood       Mood's minute with the body moving: os/tools/mood-minute.sh --clap (#1956); the mood row here moves nothing
 updates    the update stack (#1680: #1788 to #1945, open): updates.md's rehearsal, a file channel and a test key, not a switch"
 
 define() {
@@ -525,64 +522,6 @@ wait 15'
       EXAMPLE='pai-skills: wind-down Done: …'
       IN="pai-skills.service"
       WAIT=90 ;;
-    mood)
-      # #1670's Mood with its readers: #1728 (the ring's breath, pai-voice
-      # ring_mood.rs), #1749 (Expression's liveliness, runtime.rs) and #1772
-      # (the familiar level, mood input.rs). Mood runs as a transient unit as
-      # mood-minute.sh starts it (lamp-4ace has no pai-mood unit), as
-      # Expression's user. Expression runs in shadow, its own command line
-      # without --enable in a drop-in of its own, as speaking-ab.sh
-      # --levels-only does: it plans and names each move on expression/state
-      # and asks the body for nothing. Mood's pace is exactly 1 from 07:00 to
-      # 22:00 with nothing happening (mood engine.rs), and leaves it at night
-      # or when a sudden sound lifts its energy: a clap from the Mac, since
-      # Mood takes ears/sudden only from the ears.
-      ABOUT="Mood on, nothing moving: Mood says its state and breath, Expression takes it in shadow, nobody known (#1728, #1749, #1772)"
-      NOTE="a build with #1728, #1749 and #1772; pai-mood at TRIALS_MOOD_BIN (/opt/pai/mood/current/pai-mood); pai-voice, pai-ears and pai-expression running; nobody the eyes know at the lamp. Nothing moves: Expression is in shadow until the end. By day, clap once near the lamp when asked, 40 s in: Mood's pace is 1 with nothing happening from 07:00 to 22:00. The light is read before and after, and must be as it was"
-      # The light's value alone: pai-bus latest prints the bus's header,
-      # which changes with every send, before it (bus main.rs line()).
-      # A Mood already running (its unit, or a trial's left behind) is
-      # refused before anything changes, as mood-minute.sh refuses it: two
-      # would both say mood/state (Jarvis on #2042).
-      SETUP='for u in pai-mood.service pai-trial-mood.service; do [ "$(systemctl is-active "$u" 2>/dev/null)" != active ] || { echo "Mood already runs ($u): nothing done"; exit 1; }; done
-@BUS@ latest light/state 2>/dev/null | grep "^{" | cut -d" " -f2- >@ASIDE@/light || true
-mkdir -p @UNIT_DIR@/pai-expression.service.d && printf "[Service]\nExecStart=\nExecStart=%s\n" "$(printf "%s" "@EXPRESSION_ARGV@" | sed -E -e "s/ --enable( |$)/\1/g" -e "s/%/%%/g")" >@UNIT_DIR@/pai-expression.service.d/zz-trial-shadow.conf'
-      # No switch of its own: the marker restarts Expression into its shadow
-      # drop-in, and shows the trial's process is the one running.
-      SWITCHES="pai-expression.service|PAI_TRIAL=mood"
-      # Mood starts after the trial's mark, so the ring's and Expression's
-      # first lines are seen. By day they say 1.00 and 0.00, and a change is
-      # said only a minute after (MoodTaken); one clap lifts the pace about
-      # 25 s and the liveliness about 40 s, and only one counts in 120 s
-      # (mood SUDDEN_COOLDOWN_US), so it's asked for 40 s in, to be still
-      # there at the minute (the reviewer on #2042, P2-1).
-      CAUSE='run systemd-run --unit=pai-trial-mood --uid=@EXPRESSION_USER@ --gid=@EXPRESSION_GROUP@ -p NoNewPrivileges=yes -p ProtectSystem=strict -p ReadWritePaths=@BUS_ROOT@ @MOOD_BIN@ serve --zone system --bus-root @BUS_ROOT@ && sleep 1 && systemctl is-active --quiet pai-trial-mood
-wait 40
-play one clap, close to the lamp, now (by day: Mood breathes at the plain pace until it; at night it need not)'
-      AFTER='run systemctl stop pai-trial-mood 2>/dev/null; systemctl reset-failed pai-trial-mood 2>/dev/null; true
-run rm -f @UNIT_DIR@/pai-expression.service.d/zz-trial-shadow.conf
-run now=$(@BUS@ latest light/state 2>/dev/null | grep "^{" | cut -d" " -f2- || true); was=$(cat @ASIDE@/light 2>/dev/null); if [ "$now" = "$was" ]; then echo "  the light as it was: $was"; else echo "  the light changed: was $was, now $now"; exit 1; fi'
-      # Mood's breath away from the plain one's pace (1): mood.rs MoodBreath.
-      # The ring and Expression each say what they took from it (msgs
-      # MoodTaken: first, then a change of 0.05 at most once a minute):
-      # voice ring_mood.rs taken_line, expression runtime.rs liveliness_line.
-      # Expression in shadow, a drift asked for: alive.rs names "drifting".
-      # Nobody known: mood.rs leaves familiar out with no humans/familiar.
-      # pai-bus latest prints a message's keys sorted ("pace" before
-      # "phase"), so the breath is matched in either order (#1670, 21 Oct).
-      PROOFS='pai-voice.service|the ring breathes with Mood: pace (0\.[0-9]{2}|1\.(0[1-9]|[1-9][0-9]))|pai-voice ring: the ring breathes with Mood: pace 0.81
-pai-expression.service|Mood.s liveliness -?0\.(0[1-9]|[1-9][0-9])|pai-expression: Mood'"'"'s liveliness -0.31
-bus:mood/state|"breath": ?\{("phase": ?[0-9.e-]+, ?"pace": ?(0\.[0-9]+|1\.0*[1-9][0-9]*|1\.[1-9][0-9]*)|"pace": ?(0\.[0-9]+|1\.0*[1-9][0-9]*|1\.[1-9][0-9]*), ?"phase": ?[0-9.e-]+)\}|{"asleep":false,"awake":0.15,"breath":{"pace":0.81,"phase":0.42},"energy":0.3,"familiarity":"unknown","session_id":"s","stamp":{"at_us":1,"clock_id":"c","sequence":1},"warmth":0.5}
-bus:expression/state|"enabled": ?false|{"behaviours":["breathing","drifting"],"body":false,"enabled":false,"light":false,"missing":[],"stamp":{"at_us":1,"clock_id":"c","sequence":1},"warnings":[]}
-bus:expression/state|"behaviours": ?\[[^]]*"drifting"|{"behaviours":["breathing","drifting"],"body":false,"enabled":false,"light":false,"missing":[],"stamp":{"at_us":1,"clock_id":"c","sequence":1},"warnings":[]}'
-      # The drift is a body move: on a lamp with no body (75c9, its poses not
-      # yet measured) Expression plans none and says the joints are missing,
-      # so it is said not checked there, never passed (#1670, 21 Oct).
-      UNCHECKED='5|bus:expression/state|the drift, a body move: Expression has no fresh measured joints|"missing": ?\[[^]]*"fresh measured joints"'
-      ABSENT='bus:mood/state|"familiar": ?"|{"asleep":false,"awake":0.15,"breath":{"pace":0.81,"phase":0.42},"energy":0.3,"familiar":"regular","familiarity":"unknown","session_id":"s","stamp":{"at_us":1,"clock_id":"c","sequence":1},"warmth":0.5}'
-      # By day the first lines say 1.00 and 0.00 at once; a clap's change
-      # is said a minute after them.
-      WAIT=120 ;;
     guard)
       # #1907 (on pai-voice, installable, not in the product): guard mode
       # turned on as the voice turns it on, with nothing moving. keep_watch
@@ -676,7 +615,6 @@ placeholders() { # TEXT: with the @...@ names filled from the running units
     value=$(systemctl show pai-expression.service -p Group --value 2>/dev/null)
     text=${text//@EXPRESSION_GROUP@/${value:-root}}
   fi
-  text=${text//@MOOD_BIN@/$MOOD_BIN}
   text=${text//@BUS@/$BUS}
   printf '%s\n' "${text//@SRC@/$SKILLS_SRC}"
 }

@@ -47,7 +47,6 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
     "pai-posture",
     "pai-attention",
-    "pai-mood",
     "pai-gate",
     "pai-mind",
     "pai-choice",
@@ -62,8 +61,6 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
 pub const SKILLS_PROGRAM: &str = "pai-skills";
-/// Feelings and needs (`mood/state`, its needs, and the lamp's own impulses on `mood/impulses`).
-pub const MOOD_PROGRAM: &str = "pai-mood";
 /// The voice's setting that names its second route's settings file, which the mind reads for its model (`--second-config`).
 pub const VOICE_SECOND_CONFIG: &str = "PAI_VOICE_SECOND_CONFIG";
 /// The scripted model the mind is given with no voice key, unless `--mind-script FILE` names another.
@@ -217,31 +214,6 @@ pub fn parts(
     )
 }
 
-/// `pai-mood` on the lamp's bus, as its product unit starts it (`serve --zone system --bus-root`), with the sim's clock id
-/// (off Linux there is no boot id for it to read, and its stamps must be the ones the stand-ins use), when its binary is in
-/// `bin`; else the line that says the lamp runs without it.
-pub fn mood(bin: &Path, bus_root: &Path, clock_id: &str) -> Result<Part, String> {
-    let program = bin.join(MOOD_PROGRAM);
-    if !program.is_file() {
-        return Err(format!(
-            "no {MOOD_PROGRAM} beside pai-sim: no feelings or needs, and the lamp starts nothing of its own for company"
-        ));
-    }
-    Ok(Part {
-        name: MOOD_PROGRAM,
-        program,
-        args: words(&[
-            "serve",
-            "--zone",
-            "system",
-            "--bus-root",
-            &bus_root.display().to_string(),
-            "--clock-id",
-            clock_id,
-        ]),
-    })
-}
-
 /// The mind's model: the settings file it is given, and the scripted stand-in behind it when there is one (kept running while
 /// this is held).
 pub struct Model {
@@ -365,17 +337,40 @@ pub fn thought_script(args: &[String]) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// The stream's line in the robot's own door, built into `pai-thought` as well: the virtual lamp asks the path it names.
+const ROBOT_DOOR: &str = include_str!("../../../deploy/robots/lamp/models");
+/// Where the company relay answers the stream's chat. The stand-in answers there alone, so a door line that writes another path
+/// gets the 404 a lamp would (23 Dec: the line lacked `/api/v1`). This is our own copy of the path: it catches a line that
+/// differs from it, not a path the relay has moved.
+const RELAY_CHAT: &str = "/api/v1/ai/v1/qwen/v1/chat/completions";
+
+/// The path of [`THOUGHT_PROGRAM`]'s base in the robot's door, its scheme and host left out.
+fn door_path() -> Option<&'static str> {
+    let base = ROBOT_DOOR.lines().find_map(|line| {
+        let mut words = line.split_whitespace();
+        (words.next() == Some(THOUGHT_PROGRAM))
+            .then(|| words.nth(1))
+            .flatten()
+    })?;
+    let (_, rest) = base.split_once("://")?;
+    rest.find('/').map(|at| rest[at..].trim_end_matches('/'))
+}
+
 /// The stream's model on the virtual lamp: always the scripted one (`script`, else [`DEFAULT_THOUGHT_SCRIPT`]), with its token in
 /// `DIR/brain/thought.token` (0600), every request in `DIR/brain/thought.asked.jsonl` and its settings in
 /// `DIR/brain/thought.json`. The virtual lamp holds no key for the stream's real model.
 pub fn thought_model(dir: &Path, script: Option<&Path>, clock: Option<&Path>) -> io::Result<Model> {
-    scripted(
+    let model = scripted(
         dir,
         ScriptedFiles::THOUGHT,
         script,
         DEFAULT_THOUGHT_SCRIPT,
         clock,
-    )
+    )?;
+    if let Some(standin) = &model._standin {
+        standin.only_chat_at(RELAY_CHAT);
+    }
+    Ok(model)
 }
 
 /// The line that says the lamp runs without the stream, when its binary isn't in `bin`.
@@ -385,8 +380,8 @@ pub fn thought_missing(bin: &Path) -> Option<String> {
 }
 
 /// `pai-thought` on the lamp's bus, its key from `model`'s settings (the same shape as the mind's `--second-config`), and its
-/// model and base the scripted one's by `--model` and `--model-base`, over the robot's line in the stream's door, which names
-/// the relay (`thought.md`, "The door"), when its binary is in `bin`; else the line that says the lamp runs without the stream.
+/// door an owner's file (`--models`, `thought.md`, "The door") made from the robot's own line with only the scheme and host the
+/// stand-in's, when its binary is in `bin`; else the line that says the lamp runs without the stream.
 pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, String> {
     if let Some(line) = thought_missing(bin) {
         return Err(line);
@@ -397,6 +392,15 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
             "{THOUGHT_PROGRAM}'s model isn't the scripted one: no stream, and no thought/step"
         ));
     };
+    let (origin, path) = base
+        .strip_suffix("/v1")
+        .zip(door_path())
+        .ok_or_else(|| "the robot's door names no base for the stream".to_owned())?;
+    let models = write_private(
+        &model.second_config.with_file_name("thought.models"),
+        &format!("{THOUGHT_PROGRAM} {name} {origin}{path}\n"),
+    )
+    .map_err(|why| format!("the stream's door: {why}"))?;
     Ok(Part {
         name: THOUGHT_PROGRAM,
         program,
@@ -405,10 +409,8 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
             &bus_root.display().to_string(),
             "--second-config",
             &model.second_config.display().to_string(),
-            "--model",
-            name,
-            "--model-base",
-            base,
+            "--models",
+            &models.display().to_string(),
         ]),
     })
 }
@@ -983,8 +985,9 @@ mod tests {
         assert!(line.contains("no pai-thought beside pai-sim"), "{line}");
         std::fs::write(bin.join(THOUGHT_PROGRAM), "").unwrap();
         let part = thought(&bin, Path::new("/bus"), &model).unwrap();
-        // The stand-in's model and base over the robot's door line, which names the relay: never the relay from here.
+        // The robot's own door line with the stand-in's scheme and host: never the relay from here.
         let base = settings["llm_base_url"].as_str().unwrap();
+        let models = dir.join("brain/thought.models");
         assert_eq!(
             part.args,
             args(&[
@@ -992,12 +995,20 @@ mod tests {
                 "/bus",
                 "--second-config",
                 &model.second_config.display().to_string(),
-                "--model",
-                settings["llm_model"].as_str().unwrap(),
-                "--model-base",
-                base,
+                "--models",
+                &models.display().to_string(),
             ])
         );
+        let path = door_path().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&models).unwrap(),
+            format!(
+                "pai-thought {} {}{path}\n",
+                settings["llm_model"].as_str().unwrap(),
+                base.strip_suffix("/v1").unwrap()
+            )
+        );
+        assert_eq!(format!("{path}/chat/completions"), RELAY_CHAT);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&bin);
     }
@@ -1138,7 +1149,6 @@ mod tests {
             ("pai-world", include_str!("../../world/src/main.rs")),
             ("pai-posture", include_str!("../../posture/src/main.rs")),
             ("pai-attention", include_str!("../../attention/src/main.rs")),
-            ("pai-mood", include_str!("../../mood/src/main.rs")),
             ("pai-gate", include_str!("../../gate/src/main.rs")),
             ("pai-mind", include_str!("../../mind/src/main.rs")),
             ("pai-choice", include_str!("../../choice/src/main.rs")),
@@ -1629,46 +1639,6 @@ mod tests {
                 "--second-config",
                 config.as_str()
             ]
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// The mood starts as its product unit starts it, plus the sim's clock id, and only when its binary is there. A switch
-    /// the unit gains has to be given to the part here too.
-    #[test]
-    fn the_mood_starts_as_its_unit_does_with_the_sims_clock() {
-        let dir = folder("mood");
-        let missing = mood(&dir, &dir.join("bus"), "sim-clock").unwrap_err();
-        assert!(missing.contains("no pai-mood beside pai-sim"), "{missing}");
-        std::fs::write(dir.join(MOOD_PROGRAM), "#!/bin/sh\n").unwrap();
-        let part = mood(&dir, &dir.join("bus"), "sim-clock").unwrap();
-        let bus = dir.join("bus").display().to_string();
-        assert_eq!(
-            part.args,
-            [
-                "serve",
-                "--zone",
-                "system",
-                "--bus-root",
-                bus.as_str(),
-                "--clock-id",
-                "sim-clock"
-            ]
-        );
-        let unit = include_str!("../../../deploy/product/pai-mood.service");
-        let start = unit
-            .lines()
-            .find_map(|line| line.strip_prefix("ExecStart="))
-            .unwrap();
-        assert!(
-            start.ends_with("pai-mood serve --zone system --bus-root /run/pai-bus"),
-            "the unit starts pai-mood otherwise now: {start}"
-        );
-        assert!(
-            !unit
-                .lines()
-                .any(|line| line.starts_with("Environment=PAI_")),
-            "pai-mood's unit has a switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

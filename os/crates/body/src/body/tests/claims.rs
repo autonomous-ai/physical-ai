@@ -29,10 +29,13 @@ impl Fixture {
         ))
         .unwrap();
         // Mind runs as root. Exercise the actual allowlist for its requests.
-        // The development host lacks the product's pai account for Skills
-        // and Choice.
+        // The development host lacks the product's pai account for Skills,
+        // Choice and Act.
         let pai_fixture = [Writer::new(unit, "root")];
-        let allowed = if matches!(unit, "pai-skills.service" | "pai-choice.service") {
+        let allowed = if matches!(
+            unit,
+            "pai-skills.service" | "pai-choice.service" | "pai-act.service"
+        ) {
             assert!(crate::claims::CALLERS.contains(&Writer::new(unit, "pai")));
             &pai_fixture[..]
         } else {
@@ -541,25 +544,46 @@ fn skills_cannot_claim_person_and_expired_or_unknown_moves_never_reach_a_servo()
     assert!(f.door.borrow().take().is_none());
 }
 
-/// The stream's step actions come by pai-choice (contract 0.33): a move
-/// by name up to conversation, never person (a step's cause is no person's
-/// ask), never a drawn move, and each ends once as the body's outcome.
+/// The stream's step actions come by pai-choice (contract 0.33), and by
+/// pai-act, which ranks the lamp's own minds' moves, once pai-choice goes
+/// (the PM's 09:39 and 10:05 on #12464): a
+/// move by name up to conversation, never person (a step's cause is no
+/// person's ask), never a drawn move, and each ends once as the body's
+/// outcome.
 #[test]
-fn the_stream_s_choice_asks_by_name_up_to_conversation() {
-    let mut f = Fixture::new("pai-choice.service");
-    let clock = pai_bus::kernel_boot_id().unwrap();
-    let until = pai_bus::monotonic_us() + 20_000_000;
-    assert!(!f.ask("person", "nod", Priority::Person, clock, until));
-    assert!(!f.ask("safety", "nod", Priority::Safety, clock, until));
-    let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
-    assert_eq!(
-        f.draw("drawn", "wave", &still, json!({})).why.as_deref(),
-        Some("refused")
-    );
-    assert!(f.door.borrow().take().is_none(), "none reached the servos");
-    assert!(f.ask("step-1", "nod", Priority::Conversation, clock, until));
-    assert!(f.door.borrow().take().is_some());
-    assert!(f.ask("step-2", "nod", Priority::Skill, clock, until));
+fn the_stream_s_steps_ask_by_name_up_to_conversation() {
+    for unit in ["pai-choice.service", "pai-act.service"] {
+        let mut f = Fixture::new(unit);
+        let clock = pai_bus::kernel_boot_id().unwrap();
+        let until = pai_bus::monotonic_us() + 20_000_000;
+        assert!(
+            !f.ask("person", "nod", Priority::Person, clock, until),
+            "{unit}"
+        );
+        assert!(
+            !f.ask("safety", "nod", Priority::Safety, clock, until),
+            "{unit}"
+        );
+        let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
+        assert_eq!(
+            f.draw("drawn", "wave", &still, json!({})).why.as_deref(),
+            Some("refused"),
+            "{unit}"
+        );
+        assert!(
+            f.door.borrow().take().is_none(),
+            "{unit}: none reached the servos"
+        );
+        assert!(
+            f.ask("step-1", "nod", Priority::Conversation, clock, until),
+            "{unit}"
+        );
+        assert!(f.door.borrow().take().is_some(), "{unit}");
+        assert!(
+            f.ask("step-2", "nod", Priority::Skill, clock, until),
+            "{unit}"
+        );
+    }
 }
 
 #[test]
@@ -1255,6 +1279,16 @@ fn limp_rest_reports_a_pending_slump_and_an_ask_from_a_missed_read_once() {
 /// `name` played three times on a standing lamp, whose head's pitch cannot
 /// lift (go under) `stop`: each end, and how far that head went in it.
 fn played_against(stop: Option<f32>, name: &str) -> Vec<(Went, Option<String>, u16)> {
+    played_within(stop, name, gesture_limits())
+}
+
+/// As [`played_against`], under `limits` (with the product's give-way and
+/// limp).
+fn played_within(
+    stop: Option<f32>,
+    name: &str,
+    limits: Limits,
+) -> Vec<(Went, Option<String>, u16)> {
     let mut f = Fixture::new("pai-mind.service");
     let mut waiting = Vec::new();
     for id in ["third", "second", "first"] {
@@ -1281,7 +1315,7 @@ fn played_against(stop: Option<f32>, name: &str) -> Vec<(Went, Option<String>, u
         Limits {
             give_way: Some(GiveWay::Return),
             limp: true,
-            ..gesture_limits()
+            ..limits
         },
         Some(HOME),
         Some(standing(100, 600)),
@@ -1342,6 +1376,30 @@ fn a_move_the_head_could_not_make_is_not_told_as_done() {
     for (outcome, why, went) in played_against(None, "look_up") {
         assert_eq!((outcome, why), (Went::Did, None));
         assert!(went >= 35, "{went}");
+    }
+}
+
+/// A `look_up` the body's own bound holds: stood up, the head's upward floor
+/// (`Limits::pitch_floor`) where the head already is, 1,900. The head never
+/// moves, as on a servo that can't lift (above), but the body never asked it
+/// to, so the move ends `failed`, `why` `reach` (Peter-actor on #12464,
+/// c7994411350). A nod there still goes down, and a look to the side is the
+/// base's.
+#[test]
+fn a_move_the_bodys_own_bound_held_is_told_as_the_reach() {
+    let reach = Some("reach".to_owned());
+    let held = Limits {
+        pitch_floor: 1_900,
+        ..gesture_limits()
+    };
+    for (outcome, why, went) in played_within(None, "look_up", held) {
+        assert_eq!((outcome, &why), (Went::Failed, &reach));
+        assert!(went <= 5, "{went}");
+    }
+    for name in ["nod", "look_left"] {
+        for (outcome, why, _) in played_within(None, name, held) {
+            assert_eq!((outcome, why), (Went::Did, None), "{name}");
+        }
     }
 }
 
