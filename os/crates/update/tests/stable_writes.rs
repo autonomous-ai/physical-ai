@@ -305,8 +305,8 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-learn.service" => {
             Some("4fab3d94a13b14f176666d3f81623c2139189a980f4ccf9ae9cecc9d95257d63")
         }
-        "product/pai-choice.service" => {
-            Some("514ef1995e96cd75a89694dfb3bbedae11c0f6f1c86eb3b7150740d5954a7b97")
+        "product/pai-act.service" => {
+            Some("497d623168fb585d41492733ac76df07377d2c272b734a3997d1186db6159e82")
         }
         // Ruling 1 of 23 Dec 2026: the mind, the stream and the call verdict
         // move from their crates' folders into the product, as the B arm ran them.
@@ -558,6 +558,14 @@ const EDITED: &[(&str, &str, &str)] = &[
     (
         "lamp-4ace/pai-eyes.service",
         " --known-file /run/pai-eyes/known",
+        "",
+    ),
+    // The head's aim is `pai-attention`'s alone, on `body/gaze_command`
+    // (#12761): the eyes send the body no aim, so their line names no body
+    // socket. pai-eyes takes an old line's --body-socket once and ignores it.
+    (
+        "product/pai-eyes.service",
+        " --body-socket /run/pai-body/gaze.sock",
         "",
     ),
     (

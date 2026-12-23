@@ -45,6 +45,10 @@ does not start without it: a skill's quiet hours (Stuffy air's night,
 #1021) need the local time. The product's unit passes `--zone system`
 instead, which keeps those hours across summer time (#1384).
 
+There is no `pai-attention.service` here, nor `pai-world`: a lamp built from
+these templates alone does not turn its head to a face, because the eyes send
+the body nothing. The product's units (`deploy/product`) have both.
+
 `pai-body.service` takes its poses as the product's unit does, as
 `$BODY_POSES` from files, not from a placeholder: the confirmed ones in
 `/etc/pai/body/lamp.env` (the factory's, after its watched stand) over the

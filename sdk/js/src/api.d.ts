@@ -747,8 +747,8 @@ export type Fault = "local" | "transport" | "connect_timeout" | "response_timeou
 /** A feeling and until when it holds, on the stamp's monotonic clock. */
 export type Felt = { kind: FeltKind; until_us: number };
 
-/** What the lamp felt (#3691): glad at a smile, a glad line or a kindly touch, lively at a surely lively voice, low beside someone low. */
-export type FeltKind = "glad" | "lively" | "low";
+/** What the lamp feels, as its own mind names it. */
+export type FeltKind = "curious" | "excited" | "happy" | "amused" | "playful" | "surprised" | "scared" | "shy" | "sad" | "sleepy" | "confused";
 
 /** What every actor and the choice must hold (`gate/hold`), written by `pai-gate`. */
 export type GateHold = { scopes: Array<string>; why?: string | null };

@@ -53,16 +53,19 @@ macro_rules! embedded {
 /// the unit, its drop-ins and the folders removed. `pai-addons`, the add-ons'
 /// judge, decided nothing and is gone (Brain v3, 20 Dec 2026); no lamp ever
 /// turned add-ons on. `pai-policy`, the old decision model, is gone with it
-/// (the owner's split, 20 Dec 2026): its choice is `pai-choice`'s now, and
-/// its state folder (the decisions it logged) goes with its program.
-/// `pai-mood` is gone too (the PM's 09:08 and 09:40, 23 Dec 2026): the sleep
-/// rule, the feeling and `mood/state` are `pai-thought`'s. It kept nothing on disk.
+/// (the owner's split, 20 Dec 2026), and its state folder (the decisions it
+/// logged) goes with its program. `pai-choice`, which took its choice, is
+/// gone too (the owner's ruling, 23 Dec 2026: the brain decides, and each
+/// part takes its own action from the stream's step). `pai-mood` is gone
+/// too (the PM's 09:08 and 09:40, 23 Dec 2026): the sleep rule, the feeling
+/// and `mood/state` are `pai-thought`'s. It kept nothing on disk.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
         "pai-policy.service",
         &["/opt/pai/policy", "/var/lib/pai-policy"],
     ),
+    ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
 ];
 
@@ -109,8 +112,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-light.service"),
     // What a person did after each act, for the choice and the mood (Brain v3, docs/learn.md).
     embedded!("pai-learn.service"),
-    // Brain v3's choice: which impulse goes, when, and how (docs/brain-v3.md), split out of pai-policy.
-    embedded!("pai-choice.service"),
+    // Brain v3's shared action layer: one turn for each device, by rank (docs/act.md), in pai-choice's place.
+    embedded!("pai-act.service"),
     // Brain v3's mind: the talker, which answers every line the voice hands it on `mind/hear`
     // (docs/mind.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
     embedded!("pai-mind.service"),
@@ -211,6 +214,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
 /// holds this list equal to `pai_cloud::reports::UNITS`, including the
 /// helpers installed by setup. No prefix drop-in reaches unlisted units.
 pub const EXIT_NOTE_UNITS: &[&str] = &[
+    "pai-act.service",
     "pai-actions.service",
     "pai-air-clock.service",
     "pai-air.service",
@@ -222,7 +226,6 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-body.service",
     "pai-bridge.service",
     "pai-call.service",
-    "pai-choice.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",
