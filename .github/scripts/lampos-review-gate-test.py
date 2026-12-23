@@ -567,6 +567,12 @@ class CommentTrigger(unittest.TestCase):
                     self.assertTrue(schedules(body, "discussion"))
                     self.assertTrue(schedules("discussion", body))
         self.assertFalse(schedules("READ ASK " + HEAD, "discussion\nHOLD " + HEAD))
+        # A post that only opens in bold starts no gate run (23 Dec, the CI jam).
+        for body in ("**Builder 4** → **Reviewer 1** · #12671 at " + HEAD, "*note*", "** see HOLD below"):
+            with self.subTest(body=body):
+                self.assertFalse(G.verdicts(pr(), [note(1, body)]))
+                self.assertFalse(schedules(body))
+                self.assertFalse(schedules(body, "discussion"))
 
 
 if __name__ == "__main__":
