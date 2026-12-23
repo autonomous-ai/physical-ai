@@ -1505,6 +1505,24 @@ fn a_move_may_be_sent_whole() {
         serde_json::from_value(json!({"id": "move-4", "claim": claim(), "move": "nod"})).unwrap();
     assert_eq!(named.drawn, None);
     assert!(!serde_json::to_string(&named).unwrap().contains("drawn"));
+    // A curious move at the asker's level (piece Q): 1 to 5, or none.
+    assert_eq!(named.level, None);
+    assert!(!serde_json::to_string(&named).unwrap().contains("level"));
+    let peek: BodyMoveRequest = serde_json::from_value(
+        json!({"id": "move-5", "claim": claim(), "move": "peek", "level": 4}),
+    )
+    .unwrap();
+    assert_eq!((peek.level, peek.check()), (Some(4), Ok(())));
+    for level in [0, 6] {
+        let ask = BodyMoveRequest {
+            level: Some(level),
+            ..peek.clone()
+        };
+        assert!(ask.check().is_err(), "level {level}");
+    }
+    for name in ["peek", "tilt", "perk_up", "bob", "lean"] {
+        assert!(BodyMoveRequest::NAMED.contains(&name), "{name}");
+    }
 }
 
 /// Contract 0.5: memory says whether it holds a recall for the open line,
