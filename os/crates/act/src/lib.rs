@@ -477,11 +477,7 @@ impl Act {
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
-                self.lines.retain(|(id, _)| *id != verdict.line);
-                self.lines.push_back((verdict.line, verdict.called.open));
-                while self.lines.len() > VERDICTS_KEPT {
-                    self.lines.pop_front();
-                }
+                judged(&mut self.lines, verdict);
             }
         }
         while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
@@ -916,6 +912,20 @@ fn skills_client(bus: &Bus) -> io::Result<Client> {
     pai_ipc::private_call::client(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, BUS_NAME, SKILLS)
 }
 
+/// `pai-call`'s newest verdict on a line. A pause it is still unsure of (`unsure`: "Hey Lamp" itself
+/// can sound like a stop) decides nothing: a talk answering the line waits for the next verdict, up to
+/// [`turns::VERDICT_WITHIN_US`], and isn't passed over for good.
+fn judged(lines: &mut VecDeque<(String, bool)>, verdict: pai_msgs::CallVerdict) {
+    lines.retain(|(id, _)| *id != verdict.line);
+    if verdict.unsure && !verdict.called.open {
+        return;
+    }
+    lines.push_back((verdict.line, verdict.called.open));
+    while lines.len() > VERDICTS_KEPT {
+        lines.pop_front();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -996,6 +1006,33 @@ mod tests {
             );
         }
         assert!(decision(&ask("s3-0", "body", "nod"), "renewed", None, Opening::Away).is_none());
+    }
+
+    /// A talk is not lost to a pause that turns out to be the lamp's name
+    /// (24 Dec, three calls on the test lamp).
+    #[test]
+    fn a_pause_that_may_be_no_stop_leaves_its_line_undecided() {
+        let verdict = |open: bool, unsure: bool| -> pai_msgs::CallVerdict {
+            serde_json::from_value(json!({
+                "line": "l-1",
+                "called": if open { json!({"open": true, "why": "name"}) } else { json!({"open": false}) },
+                "waited_ms": 250, "at_us": 1,
+                "kind": if unsure { json!("pause") } else { json!(null) },
+                "unsure": unsure,
+            }))
+            .unwrap()
+        };
+        let said = |lines: &VecDeque<(String, bool)>| lines.back().map(|(_, open)| *open);
+        let mut lines = VecDeque::new();
+        judged(&mut lines, verdict(false, true));
+        assert_eq!(said(&lines), None, "in doubt");
+        judged(&mut lines, verdict(true, false));
+        assert_eq!(said(&lines), Some(true), "it was the name");
+        // In doubt again after it was called: its answer waits, and isn't lost.
+        judged(&mut lines, verdict(false, true));
+        assert_eq!(said(&lines), None);
+        judged(&mut lines, verdict(false, false));
+        assert_eq!(said(&lines), Some(false), "it was a stop");
     }
 
     /// `voice/phrase` as the voice says it: a phrase as it begins, then the
