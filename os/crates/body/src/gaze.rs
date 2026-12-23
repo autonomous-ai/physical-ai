@@ -231,7 +231,10 @@ pub struct Gaze {
     /// the newest was: what the base turns by as the lamp rises
     /// ([`RISE_TURN_US`]).
     folded: [f32; SIGHTS as usize],
+    /// How many folded sights are kept (at most [`SIGHTS`]), and the slot
+    /// the next one goes in, which wraps: the ring always holds the newest.
     folded_sights: u8,
+    folded_next: u8,
     folded_at: Option<u64>,
     /// The arrival whose base was turned as the lamp rose: until it stands
     /// still that turn is held, not let go.
@@ -256,6 +259,7 @@ impl Gaze {
             was_awake: false,
             folded: [0.0; SIGHTS as usize],
             folded_sights: 0,
+            folded_next: 0,
             folded_at: None,
             rise_turned: None,
         }
@@ -284,9 +288,9 @@ impl Gaze {
                 self.face_at = Some(now_us);
                 self.face_x = sight.x.is_finite().then_some(sight.x);
                 if !awake && still && sight.x.is_finite() {
-                    let slot = usize::from(self.folded_sights) % usize::from(SIGHTS);
-                    self.folded[slot] = sight.x.clamp(-1.0, 1.0);
-                    self.folded_sights = (self.folded_sights + 1).min(2 * SIGHTS);
+                    self.folded[usize::from(self.folded_next)] = sight.x.clamp(-1.0, 1.0);
+                    self.folded_next = (self.folded_next + 1) % SIGHTS;
+                    self.folded_sights = (self.folded_sights + 1).min(SIGHTS);
                     self.folded_at = Some(now_us);
                 }
                 if still && sight.x.is_finite() && sight.y.is_finite() {
@@ -814,6 +818,44 @@ mod tests {
                 None if !turns => {}
                 _ => panic!("{case}: turned at {first:?}"),
             }
+        }
+    }
+
+    /// The base turns toward where the face is as the lamp rises, not where
+    /// it was: a face that moves across the picture over many folded sights
+    /// before the rise is turned to by its last three (Reviewer 4's HOLD on
+    /// #12553: past six sights the ring kept two stale ones).
+    #[test]
+    fn the_turn_as_it_rises_follows_the_newest_folded_sights() {
+        for sights in [3, 7, 10, 20] {
+            let mut gaze = Gaze::new(LOOKING);
+            let mut now = 0;
+            // Folded and still: the face walks from the left edge to 200
+            // counts right of the middle, the last three sights there.
+            for n in 0..sights {
+                now += 250_000;
+                let bearing = if n + 3 >= sights {
+                    200.0
+                } else {
+                    -300.0 + 20.0 * n as f32
+                };
+                gaze.step(
+                    shown([bearing, 0.0], [0.0; 2]),
+                    Mood::Resting,
+                    false,
+                    10_000_000,
+                    now,
+                );
+            }
+            gaze.arrive(now);
+            now += 20_000;
+            // The first awake step still reads the fold's stillness.
+            let turned = gaze.step(None, Mood::Resting, true, 10_000_000, now);
+            let want = LOOKING.turn[0] * (200.0 / LOOKING.turn[0]) * SHARE;
+            assert!(
+                (turned[0] - want).abs() < 1.0,
+                "{sights} sights: {turned:?}, want {want}"
+            );
         }
     }
 
