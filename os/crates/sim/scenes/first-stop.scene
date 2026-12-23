@@ -1,5 +1,5 @@
 # The first minute: stop stops. A question with a long answer, then "Hey Lamp, stop." while it is spoken: the voice stops
-# within 1 s and says nothing more for 10 s but its fixed line, "Okay, I'll stop there." Run it with `pai-sim run DIR --brain --mind-script first-stop.model.json`.
+# within 1 s and says nothing more for 10 s. Run it with `pai-sim run DIR --brain --mind-script first-stop.model.json`.
 0:05 arrive
 0:08 sit
 0:15 say Hey Lamp, tell me about the history of lamps.
