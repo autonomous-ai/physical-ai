@@ -35,4 +35,14 @@ learning: nothing
 actions:
 - body: nod
 - talk: greet them, one word
-- note: they came in at 9:12
+Example of a whole record, for a step where nothing is new:
+seeing: the desk, nobody there
+listening: nothing
+the people: nobody
+the mood: calm
+awareness: the quiet room
+thought: nothing new
+habits: nothing
+action selection: rest
+learning: nothing
+actions: none
