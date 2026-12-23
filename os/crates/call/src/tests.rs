@@ -445,6 +445,23 @@ fn a_stop_or_a_pause_heard_after_the_voice_cut_itself_still_stops() {
     assert_eq!(said(&mut call, 101 * S), []);
 }
 
+/// The owner's first stop, 23 Dec: one word over the lamp's, answered as a
+/// line. Speech to text's one other word, or none, doesn't undo the stop the
+/// model heard; a line with more in it does.
+#[test]
+fn a_stop_written_as_one_other_word_is_still_a_stop() {
+    for text in ["Top.", ""] {
+        let mut call = over_its_words();
+        call.stop_heard(CallKind::Stop, 100 * S + 600 * MS);
+        assert_eq!(
+            said(&mut call, 100 * S + 600 * MS),
+            [("l-1".into(), false, Some(CallKind::Stop))]
+        );
+        words(&mut call, "l-1", text, 102 * S);
+        assert_eq!(said(&mut call, 102 * S), [], "{text:?}");
+    }
+}
+
 #[test]
 fn a_stop_the_model_missed_is_taken_from_the_words() {
     let mut call = over_its_words();

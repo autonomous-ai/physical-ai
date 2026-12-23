@@ -240,6 +240,9 @@ impl Call {
         let kind = asked::stop_or_pause(words);
         let line = &mut self.lines[index];
         match (line.asked, kind) {
+            // One word, or none: the stop itself, written wrong ("Top."). What
+            // the model heard stands, and the line is never answered.
+            (Some(_), None) if words.split_whitespace().nth(1).is_none() => {}
             // It asked more than the stop the model heard, or the model was
             // wrong: a line begun over the lamp's words is answered.
             (Some(_), None) => {
