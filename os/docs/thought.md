@@ -113,6 +113,15 @@ first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`
 stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
 on #12464: 192 looks at one still face in 7 minutes). They start no step.
 
+**What people did just after its acts** in the last ten minutes is told too, each by the act it
+followed: `What people did just after your acts, in the last 10 minutes:`, then
+`  - 1 min ago: cut_in, 1.4 s after move.lean` (`stream::Learned`, `LEARNED_KEEPS`, at most
+`LEARNED_MOST` = 12). They come from `learn/notes` (`pai-learn`: `cut_in`, `corrected`, `left`,
+`thanked`, `repeated`, `went_on`), with no words, matched to the act by its ask id from
+`robot/outcome`. So the brain learns from being cut in on or thanked. Nothing in code holds or
+slows the lamp on them, which `pai-choice` did by rule (the PM's 13:35 on #12464). They start no
+step.
+
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
 
