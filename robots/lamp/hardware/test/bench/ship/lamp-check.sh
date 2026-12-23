@@ -18,7 +18,7 @@ if [ ! -e /dev/ttyACM0 ]; then echo "NO /dev/ttyACM0"
 elif ! { mkdir -p "${BH%/*}" "${BF%/*}" && : >"$BF" && printf '[Unit]\nConditionPathExists=!%s\n' "$BF" >"$BH" &&
          systemctl daemon-reload && systemctl show -p DropInPaths --value lamp-body | grep -q zz-bench-hold; }; then
   free_body; echo "servos NOT read: lamp-body could not be held off"
-else systemctl stop lamp-body 2>/dev/null; python3 - <<'P'
+else body_was=$(systemctl is-active lamp-body); systemctl stop lamp-body 2>/dev/null; python3 - <<'P'
 import os, select, termios, time
 fd=os.open("/dev/ttyACM0",os.O_RDWR|os.O_NOCTTY); t=termios.tcgetattr(fd); t[0]=0;t[1]=0;t[2]=termios.CS8|termios.CREAD|termios.CLOCAL;t[3]=0;t[4]=t[5]=termios.B1000000; termios.tcsetattr(fd,termios.TCSANOW,t)
 def x(i,a,n):
@@ -32,4 +32,5 @@ for i in range(1,6):
     o=x(i,31,2); o=None if o is None else (-(o&0x7ff) if o&0x800 else o)
     print(f"servo {i}: pos {x(i,56,2)} offset {o} limits {x(i,9,2)}-{x(i,11,2)}")
 P
-free_body; systemctl start lamp-body 2>/dev/null; fi
+# lamp-body back only if it ran before: a factory run leaves it stopped with torque off
+free_body; [ "$body_was" = active ] && systemctl start lamp-body 2>/dev/null; fi

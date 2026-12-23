@@ -270,14 +270,14 @@ V2_OWN=(); v2_setup_done=no                 # HAT v2: the lamp's own holders of 
 # person at the pads fought the motors (lamp-fd08, 10 Dec), and a base held
 # after a failed run went from 38 to 53 C in 2 min (lamp-1dd6, 9 Dec).
 release_servos() {
-  local out
-  [[ $(systemctl is-active lamp-body) =~ ^(inactive|failed)$ ]] || return 0
+  local out st
+  st=$(systemctl is-active lamp-body)        # every caller has just stopped it
+  [[ $st =~ ^(inactive|failed)$ ]] || { rec "SERVO_RELEASED=NO: lamp-body still $st"; say "lamp-body still $st: torque not turned off"; return 0; }
   out=$(timeout 15 python3 "$HOME_DIR/servo-calibrate.py" release 2>&1) && rec "SERVO_RELEASED=yes" || rec "SERVO_RELEASED=NO: $(tail -1 <<<"$out")"
   say "$out"
 }
 cleanup() {
   [[ -n $input_pid ]] && { kill -INT "$input_pid" 2>/dev/null; wait "$input_pid" 2>/dev/null; }
-  release_servos
   # the holder sets line 37 high (amp muted) as it ends
   [[ -n $amp_pid ]] && { kill "$amp_pid" 2>/dev/null; wait "$amp_pid" 2>/dev/null; }
   # HAT v2, a run that ended before hatv2-setup.sh let them go: the lamp's own
@@ -291,6 +291,11 @@ cleanup() {
   # presses: a wipe once setup is done, #9865); it comes back with a reboot,
   # or on v2's lines when a passed run ends with hatv2-setup.sh (below).
   [[ $voice_on == yes ]] && systemctl start lamp-voice
+  # Every unset run ends with torque off on all five, a passed one too (the
+  # hardware lead, 23 Dec): lamp-body, started above to check it runs on the
+  # new lamp.env, holds them while it runs. Last, after the daemon-reloads.
+  systemctl stop lamp-body 2>/dev/null; systemctl reset-failed lamp-body 2>/dev/null
+  release_servos
   report                                     # this trap replaces report's own
 }
 trap cleanup EXIT
