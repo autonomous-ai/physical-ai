@@ -161,6 +161,8 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
                 },
                 who: None,
                 start_us: now - 1_000_000,
+                words: Some("what time is it".into()),
+                sound: None,
             },
         )
         .unwrap();
@@ -194,6 +196,13 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
             .unwrap()
             .contains("\"line\":\"line-7\"")
     );
+    // The line's own words are in the moment (contract 0.42).
+    assert!(
+        messages[3]["content"]
+            .as_str()
+            .unwrap()
+            .contains("\"words\":\"what time is it\"")
+    );
 
     // Memory forgets the person, with a line said just before it: the next step is asked with
     // nothing from before the forget. Off Linux only: there the kernel names this test as the
@@ -213,6 +222,8 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
             },
             who: None,
             start_us: now - 1_000_000,
+            words: Some(line.into()),
+            sound: None,
         };
         lines.publish_json(now, &said).unwrap();
     };
@@ -279,7 +290,9 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
     assert!(stderr.contains("stopped on purpose"), "{stderr}");
     // No words of the moment or the answer in the journal.
     assert!(
-        !stderr.contains("line-7") && !stderr.contains("let him work"),
+        !stderr.contains("line-7")
+            && !stderr.contains("what time is it")
+            && !stderr.contains("let him work"),
         "{stderr}"
     );
 }

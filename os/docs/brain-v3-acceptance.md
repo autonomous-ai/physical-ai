@@ -25,7 +25,7 @@ Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it 
 
 | Check | What must hold |
 |---|---|
-| `no-words` | No contract topic carries a person's words: none of the lines heard in the scene appears in `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions`, `world/doing`, `memory/ahead` or the others. |
+| `no-words` | No contract topic carries a person's words, but a final `hearing/line` in its `words` (contract 0.42): none of the lines heard in the scene appears in `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions`, `world/doing`, `memory/ahead` or the others. |
 | `one-clock` | Every timed topic, `voice/heard` and `voice/state` among them, is stamped on one clock (the header's `clock`): the scene's, when every program of the loop is attached to it. Times on two clocks can't be compared, so the scene fails rather than pass by accident. |
 | `one-outcome-per-ask` | Each ask ends with exactly one `robot/outcome` (the contract's "an ask, a claim, an outcome"). |
 | `go-fits-the-opening` | Every `go` on `policy/decisions` came at an opening the contract's table allows for its impulse's kind (contract 0.10, "When the choice gives a go"), read from the `opening` the choice says it saw. A hello or the lamp's own idea goes only at `arrived` or `settled`. Something owed goes at any opening but `to_me`, at `busy` only once it has waited 120 s from its `since_us`, and with no world view (the choice then says `away`). A go with no opening, or for an impulse on neither `skills/impulses` nor `mood/impulses`, fails. Run only when the scene has a go. |

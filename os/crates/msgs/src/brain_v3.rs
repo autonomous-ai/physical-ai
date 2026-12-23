@@ -404,10 +404,24 @@ impl Called {
     }
 }
 
-/// A heard line (`hearing/line`), without its words: the words go only by
-/// `mind/hear`. Written by `pai-voice`; read by `pai-attention`,
-/// `pai-world`, `pai-learn` and `pai-memory`. `who` is null unless the eyes
-/// saw that person saying the line: never just the one face in view.
+/// How a line sounded, as numbers: never the sound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeardSound {
+    /// From the person's first speech in the line to their last, in
+    /// milliseconds.
+    pub for_ms: u32,
+    /// The loudest 100 ms of it over the room's own quiet, in whole dB
+    /// (`ears/level`); absent when the ears said no level through it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over_room_db: Option<u8>,
+}
+
+/// A heard line (`hearing/line`): every one heard while the lamp is awake,
+/// said to it or not. Written by `pai-voice`; read by `pai-thought` (its
+/// words), `pai-attention`, `pai-world`, `pai-learn` and `pai-memory` (never
+/// them). `who` is null unless the eyes saw that person saying the line:
+/// never just the one face in view. It never leaves the lamp
+/// ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingLine {
     /// The line's id.
@@ -419,9 +433,19 @@ pub struct HearingLine {
     pub who: Option<PersonSlot>,
     /// When the person began it.
     pub start_us: u64,
+    /// What was said, only once the line is final; absent when no words were
+    /// heard in it, or a mute or the privacy slide came before it was said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+    /// How it sounded, with
+    /// the final line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<HeardSound>,
 }
 
 impl HearingLine {
+    /// The most bytes of words, as `mind/hear` takes them.
+    pub const WORDS_MOST: usize = crate::MindHearRequest::WORDS_MOST;
     pub const TYPE: &str = "pai_msgs/HearingLine";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "hearing/line";
@@ -433,6 +457,14 @@ impl HearingLine {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
         self.called.check()?;
+        if !self.r#final && (self.words.is_some() || self.sound.is_some()) {
+            return invalid("a line has its words and sound only once it is final".into());
+        }
+        if let Some(words) = &self.words
+            && (words.trim().is_empty() || words.len() > Self::WORDS_MOST)
+        {
+            return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
+        }
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
         }
