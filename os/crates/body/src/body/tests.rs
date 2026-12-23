@@ -6871,6 +6871,54 @@ fn the_mapped_app_reach_keeps_todays_roll_and_yaw() {
     }
 }
 
+/// Piece Q: on a lamp given every lamp's yaw reach (250, the product's) whose base servo stores its
+/// range (75c9: 820..3,268), the body's own moves and looks turn the base up to `YAW_WITHOUT_MAP`
+/// (480, the gaze's 42 degrees) either way: a sway of 450 plays whole and gets there, where 250 held
+/// it before; one of 1,000 is still dropped whole until the map covers the yaw.
+#[test]
+fn with_the_mapped_app_reach_the_base_turns_as_far_as_the_gaze_and_no_further() {
+    let mapped = app_reach_mapped(&PAI_75C9_RANGES, None, None, 250);
+    assert_eq!((mapped.low[2], mapped.high[2]), (480, 480), "{mapped:?}");
+    // A lamp given less keeps its own; a yaw servo storing the whole turn keeps today's.
+    let narrow = app_reach_mapped(&PAI_75C9_RANGES, None, None, 150);
+    assert_eq!((narrow.low[2], narrow.high[2]), (150, 150), "{narrow:?}");
+    let mut whole_turn = PAI_75C9_RANGES;
+    whole_turn[Joint::BaseYaw.index()] = (0, 4_095);
+    let uncalibrated = app_reach_mapped(&whole_turn, None, None, 250);
+    assert_eq!((uncalibrated.low[2], uncalibrated.high[2]), (250, 250));
+    static WIDE: Clip = Clip {
+        name: "wide",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 0, 225, 0, 0],
+            [0, 0, 450, 0, 0],
+            [0, 0, 450, 0, 0],
+            [0, 0, 225, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let (report, _, steps) = gesture_run_app(
+        &WIDE,
+        Duration::from_secs(8),
+        16,
+        |_| {},
+        None,
+        Some(PAI_75C9_RANGES),
+    );
+    assert_eq!(
+        (report.gestures, report.gestures_dropped),
+        (1, 0),
+        "{report:?}"
+    );
+    let farthest = steps
+        .iter()
+        .map(|step| step.2[2].abs_diff(2_015))
+        .max()
+        .unwrap_or(0);
+    assert!(farthest >= 400, "the base turned {farthest}");
+}
+
 /// Reviewer-three's P2 on #8983: on a lamp whose configured yaw reach is below 250 (150 here), the mapped app reach keeps
 /// the yaw at 150, and a smooth move of 200 counts on the base is dropped whole before any frame plays, not taken and then
 /// played cut to 150. One within the 150 still plays whole.

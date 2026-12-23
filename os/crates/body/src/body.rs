@@ -2761,9 +2761,19 @@ pub fn app_reach_of(
     reach
 }
 
+/// The farthest the base turns for the body's own moves and looks either way without the reach map
+/// covering the yaw (piece Q, the PM's 12:32 and 12:33 on #12464: "a curious look really turns"): 480
+/// counts, 42 degrees, what the gaze already turns every product lamp to (`--gaze-reach 480,120`) and
+/// about what v1's recorded moves used (-43 to +42 degrees, the PM's 12:35). Past it waits for the map
+/// to cover the yaw (#7513's PR 2).
+pub const YAW_WITHOUT_MAP: u16 = 480;
+
 /// [`app_reach_of`] for the joints the lamp's reach map covers (#7513): the shoulder, the elbow and
-/// the head's pitch take 90% of the hardware's range; the head's roll and the base's yaw, which the
-/// map does not hold yet, keep today's reach (`yaw_reach` for the base) until it does.
+/// the head's pitch take 90% of the hardware's range; the head's roll, which the map does not hold
+/// yet, keeps today's reach until it does. The base's yaw, which it does not hold either, takes
+/// [`YAW_WITHOUT_MAP`] where its servo's own range has room for it, never past 90% of that, on a lamp
+/// given every lamp's yaw reach (`moves::YAW_REACH_ANY`, the product's 250); a lamp given less keeps
+/// its own, and a yaw servo storing the whole turn keeps today's.
 pub fn app_reach_mapped(
     ranges: &[(u16, u16); 5],
     home: Option<[u16; 3]>,
@@ -2772,10 +2782,20 @@ pub fn app_reach_mapped(
 ) -> crate::moves::Reach {
     let mut reach = app_reach_of(ranges, home, standing, yaw_reach);
     let today = crate::moves::Reach::today(yaw_reach);
-    for index in [1, 2] {
-        reach.low[index] = today.low[index];
-        reach.high[index] = today.high[index];
-    }
+    reach.low[1] = today.low[1];
+    reach.high[1] = today.high[1];
+    let wider = yaw_reach >= crate::moves::YAW_REACH_ANY
+        && ranges[Joint::BaseYaw.index()] != (0, ENCODER_MAX);
+    reach.low[2] = if wider {
+        reach.low[2].min(YAW_WITHOUT_MAP).max(today.low[2])
+    } else {
+        today.low[2]
+    };
+    reach.high[2] = if wider {
+        reach.high[2].min(YAW_WITHOUT_MAP).max(today.high[2])
+    } else {
+        today.high[2]
+    };
     reach
 }
 
