@@ -584,6 +584,9 @@ pub struct Service {
     gate: Option<(Bus, Option<u64>)>,
     /// The feeling in the ring, beside the head's (`glow.rs`).
     glow: Option<(Publisher, crate::glow::Glow)>,
+    /// Falling asleep and waking, asked of `pai-act` (`rouse.rs`), and how
+    /// many it has asked.
+    rouse: Option<(Publisher, crate::rouse::Rouse, u64)>,
     /// The light's first answer to a person, on the glow's publisher
     /// (`notice.rs`).
     notice: crate::notice::Notice,
@@ -670,6 +673,7 @@ impl Service {
             rest_refusal_said: None,
             gate: None,
             glow: None,
+            rouse: None,
             notice: crate::notice::Notice::default(),
             presence: None,
             light_on_host: None,
@@ -741,6 +745,21 @@ impl Service {
                 self.presence = Some((bus.clone(), None, None));
             }
             Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
+        }
+        self
+    }
+
+    /// Fall asleep and wake as body language (`rouse.rs`), asked on
+    /// `act/request`. Where it can't be asked, the head's bow and small
+    /// stretch still show both.
+    pub fn with_rousing(mut self, bus: &Bus) -> Self {
+        match bus.publisher_declared(
+            pai_msgs::ActRequest::TOPIC,
+            &pai_msgs::ActRequest::declaration(),
+            "expression",
+        ) {
+            Ok(asks) => self.rouse = Some((asks, crate::rouse::Rouse::default(), 0)),
+            Err(error) => eprintln!("pai-expression: no moves on sleep and waking: {error}"),
         }
         self
     }
@@ -839,6 +858,7 @@ impl Service {
             }
         }
         let mut felt = None;
+        let mut rule_asleep = None;
         if let Some((bus, looked, state)) = self.mood.as_mut() {
             if looked.is_none_or(|at| began.saturating_sub(at) >= 250_000) {
                 *looked = Some(began);
@@ -851,8 +871,8 @@ impl Service {
             }
             self.engine.set_mood_breath(phase);
             self.engine.set_mood_liveliness(liveliness);
-            self.engine
-                .set_rule_asleep(asleep_in(state.as_ref(), began));
+            rule_asleep = asleep_in(state.as_ref(), began);
+            self.engine.set_rule_asleep(rule_asleep);
             felt = felt_in(state.as_ref(), began);
             self.engine.set_felt(felt);
         }
@@ -1031,6 +1051,18 @@ impl Service {
         // tick that planned the head, and never while nothing is asked of
         // the head: paused, or ready to unplug (`glow.rs`).
         let light_on_host = self.light_on_host;
+        if let Some((asks, rouse, asked)) = &mut self.rouse {
+            let resting = self.engine.voice_resting(at_us);
+            if let Some(what) = rouse.step(at_us, rule_asleep, resting)
+                && !paused
+                && self.engine.asks()
+            {
+                *asked += 1;
+                let ask = crate::rouse::request(self.state.boot(), *asked, at_us, what);
+                eprintln!("pai-expression: asks {what} ({})", ask.id);
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
+        }
         if let Some((asks, glow)) = &mut self.glow {
             let may = if output.body.is_none() || !crate::glow::by_day(self.minute) {
                 crate::glow::May::default()

@@ -293,7 +293,10 @@ impl ActRequest {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/request";
     /// The units a reader takes it from. Each sender adds its own line as it begins sending.
-    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-thought.service", "root")];
+    pub const WRITERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-thought.service", "root"),
+        pai_bus::Writer::new("pai-expression.service", "pai"),
+    ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

@@ -196,6 +196,7 @@ fn admitted(
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
             .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
+            .or_else(|| (ask.r#move == crate::fall_asleep::NAME).then(crate::fall_asleep::clip))
             .or_else(|| clips::named(&ask.r#move))
             .or_else(|| moves.named(&ask.r#move))
             .ok_or(REFUSED)?,

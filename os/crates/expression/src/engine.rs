@@ -879,6 +879,17 @@ impl Engine {
         }
     }
 
+    /// Whether the voice rests at `now_us`; `None` while it says nothing fresh.
+    pub fn voice_resting(&self, now_us: u64) -> Option<bool> {
+        self.voice
+            .as_ref()
+            .filter(|voice| {
+                voice.stamp.at_us <= now_us
+                    && now_us - voice.stamp.at_us < self.catalogue.timing.voice_stale_us
+            })
+            .map(|voice| voice.state == Voice::Resting)
+    }
+
     /// What the stream says the lamp feels (`mood/state`): shown in the head while it holds (`feeling.rs`).
     pub fn set_felt(&mut self, felt: Option<pai_msgs::Felt>) {
         self.feeling.set(felt);

@@ -34,6 +34,10 @@ pub const CONTROLS_GONE_US: u64 = 1_000_000;
 /// `mood/state` comes each second. Silent this long, the lamp is not taken
 /// to be asleep.
 pub const REST_GONE_US: u64 = 3_000_000;
+/// Falling asleep is the lamp's own act too: what it starts itself is held
+/// this long after, so that it can sink into its fold first (`pai-body`'s
+/// `fall_asleep`, 8.6 s, and its ease).
+pub const SETTLES_US: u64 = 12_000_000;
 /// The scope held while the lamp is asleep: what it would start itself.
 pub const OWN: &str = "own";
 
@@ -74,6 +78,9 @@ pub struct Gate {
     /// a slide that can't be read shuts the senses.
     slide_seen: bool,
     asleep: Option<(bool, u64)>,
+    /// Since when the gate has seen it fall asleep; `None` awake, or asleep
+    /// already when the gate started.
+    fell_asleep: Option<u64>,
     /// A person's mute, as read at start and as asked since.
     mute: Option<Mute>,
 }
@@ -100,6 +107,11 @@ impl Gate {
 
     /// A `mood/state` read at `now_us`: the one sleep rule.
     pub fn rest(&mut self, state: &MoodState, now_us: u64) {
+        match (self.asleep, state.asleep) {
+            (Some((false, _)), true) => self.fell_asleep = Some(now_us),
+            (_, false) => self.fell_asleep = None,
+            _ => {}
+        }
         self.asleep = Some((state.asleep, now_us));
     }
 
@@ -152,11 +164,16 @@ impl Gate {
 
     /// `gate/hold` at `now_us`.
     pub fn hold(&self, now_us: u64) -> GateHold {
+        let settled = self
+            .fell_asleep
+            .is_none_or(|since| now_us.saturating_sub(since) >= SETTLES_US);
         match self.asleep {
-            Some((true, at_us)) if now_us.saturating_sub(at_us) < REST_GONE_US => GateHold {
-                scopes: vec![OWN.to_owned()],
-                why: Some("asleep".to_owned()),
-            },
+            Some((true, at_us)) if settled && now_us.saturating_sub(at_us) < REST_GONE_US => {
+                GateHold {
+                    scopes: vec![OWN.to_owned()],
+                    why: Some("asleep".to_owned()),
+                }
+            }
             _ => GateHold {
                 scopes: Vec::new(),
                 why: None,

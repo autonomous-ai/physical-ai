@@ -153,6 +153,14 @@ fn asleep_holds_only_the_lamps_own_acts() {
     assert!(hold.check().is_ok());
     gate.rest(&rest(false), 2 * S);
     assert!(gate.hold(2 * S).scopes.is_empty());
+    // Seen falling asleep, it may settle first; then it is held till it wakes.
+    for second in 3..40 {
+        gate.rest(&rest(true), second * S);
+        let held = !gate.hold(second * S).scopes.is_empty();
+        assert_eq!(held, second * S >= 3 * S + SETTLES_US, "{second}");
+    }
+    gate.rest(&rest(false), 40 * S);
+    assert!(gate.hold(40 * S).scopes.is_empty());
 }
 
 #[test]

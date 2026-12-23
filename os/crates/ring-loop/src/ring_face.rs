@@ -360,6 +360,11 @@ pub struct Face {
     /// goes with it as shown, easing ([`BREATH_DEEP`], [`BREATH_SMALL`]).
     felt: Option<FeltKind>,
     depth: f32,
+    /// Asleep by the one sleep rule ([`Face::sleeps`]), since when it is
+    /// awake again, and how far the light has come up for it.
+    asleep: bool,
+    woke: Option<u64>,
+    risen: f32,
     /// A light's own pixels, drawn as given at rest ([`Face::pixels`]).
     pixels: Option<[Rgb; PIXEL_COUNT]>,
     /// The ring's light last drawn at rest, whatever drew it, and when each
@@ -405,6 +410,9 @@ impl Face {
             breath: None,
             felt: None,
             depth: 1.0,
+            asleep: false,
+            woke: None,
+            risen: 0.0,
             pixels: None,
             rest_shown: None,
             swings: std::collections::VecDeque::new(),
@@ -459,6 +467,16 @@ impl Face {
     /// blinks come as much sooner or later as the pace says.
     pub fn breath(&mut self, breath: Option<(f64, f32)>) {
         self.breath = breath;
+    }
+
+    /// Whether the lamp sleeps, by `mood/state`: a light left on breathes
+    /// deep and slow (the pace is `mood/state`'s), and as the lamp wakes it
+    /// comes up to its full level and stays there a moment ([`WAKES_FOR_US`]).
+    pub fn sleeps(&mut self, asleep: bool) {
+        if self.asleep && !asleep {
+            self.woke = self.last_us;
+        }
+        self.asleep = asleep;
     }
 
     /// What the lamp feels, from `mood/state` ([`crate::ring_mood`]), or
@@ -781,12 +799,18 @@ impl Face {
         // inner state keeps it, else the plain one on the boot clock.
         let breath = resting_breath(self.breath, now_us);
         let deep = match self.felt {
+            _ if self.asleep => BREATH_DEEP,
             Some(FeltKind::Lively) => BREATH_DEEP,
             Some(FeltKind::Low) => BREATH_SMALL,
             Some(FeltKind::Glad) | None => 1.0,
         };
         self.depth += (deep - self.depth) * follow(step_us, FEELS_EASE_US);
         let depth = self.depth;
+        let up = self
+            .woke
+            .is_some_and(|woke| !self.asleep && now_us.saturating_sub(woke) < WAKES_FOR_US);
+        self.risen += (f32::from(up) - self.risen) * follow(step_us, WAKES_EASE_US);
+        let breath = breath + (1.0 - breath) * self.risen;
         // At rest on its own light: slowly into a light asked to fade in
         // (#1677), and back with a tap's settle once it is let go.
         let own = mood == Mood::Resting && !settling && since_let_go.is_none();
@@ -868,6 +892,11 @@ pub fn resting_breath(breath: Option<(f64, f32)>, now_us: u64) -> f32 {
 pub const BREATH_DEEP: f32 = 1.6;
 pub const BREATH_SMALL: f32 = 0.4;
 const FEELS_EASE_US: f32 = 600_000.0;
+
+/// Waking, a light left on comes up to its full level with this ease and
+/// stays there this long, before its breath goes on.
+const WAKES_EASE_US: f32 = 400_000.0;
+const WAKES_FOR_US: u64 = 3_000_000;
 
 /// The glow of a light resting at `level` (1 to 5), `breath` of the way in:
 /// a deep breath goes further down and a small one less far up, so neither is
@@ -2624,5 +2653,45 @@ mod tests {
             }
             assert_eq!(swing(level, Some(FeltKind::Glad)), calm, "{level}");
         }
+    }
+
+    /// Asleep, a light left on breathes deep under the person's level; as
+    /// the lamp wakes it comes up to its full level within a second and a
+    /// half, holds it, and never passes it (the PM's 14:07 on #12464).
+    #[test]
+    fn a_light_left_on_breathes_deep_asleep_and_comes_up_on_waking() {
+        let mut face = Face::new();
+        face.light(Lit::of(true, "warm", 3).unwrap());
+        let shown = |face: &mut Face, frame: u64, phase: f64| {
+            face.breath(Some((phase, 0.7)));
+            let pixels = face.render(Mood::Resting, 0, 1_000_000 + frame * 20_000, 120);
+            pixels.iter().map(|pixel| f32::from(pixel.red)).sum::<f32>() / PIXEL_COUNT as f32
+        };
+        // Held at a breath's top and bottom, so only the depth moves.
+        let settled = |face: &mut Face, from: u64, phase: f64| {
+            (from..from + 300).fold(0.0, |_, frame| shown(face, frame, phase))
+        };
+        let low_phase = (0..100)
+            .map(|step| f64::from(step) / 100.0)
+            .min_by(|a, b| {
+                resting_breath(Some((*a, 0.7)), 0).total_cmp(&resting_breath(Some((*b, 0.7)), 0))
+            })
+            .unwrap();
+        let top = settled(&mut face, 0, low_phase + 0.5);
+        let awake = settled(&mut face, 300, low_phase);
+        face.sleeps(true);
+        let asleep = settled(&mut face, 600, low_phase);
+        assert!(asleep < awake - 3.0, "{top} {awake} {asleep}");
+        face.sleeps(false);
+        let rising: Vec<f32> = (900..1_000)
+            .map(|frame| shown(&mut face, frame, low_phase))
+            .collect();
+        assert!(rising[75] > top - 1.0, "{top} {rising:?}");
+        assert!(
+            rising.iter().all(|&red| red <= top + 0.5),
+            "{top} {rising:?}"
+        );
+        // And its breath goes on after.
+        assert!((settled(&mut face, 1_000, low_phase) - awake).abs() < 1.0);
     }
 }

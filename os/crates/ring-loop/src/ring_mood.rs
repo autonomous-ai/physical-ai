@@ -45,6 +45,7 @@ pub struct RingMood {
     said: pai_msgs::MoodTaken,
     /// What the lamp feels, from the state the last tick took.
     felt: Option<FeltKind>,
+    asleep: bool,
 }
 
 impl RingMood {
@@ -70,6 +71,7 @@ impl RingMood {
             found,
             said: pai_msgs::MoodTaken::default(),
             felt: None,
+            asleep: false,
         })
     }
 
@@ -84,6 +86,7 @@ impl RingMood {
                 .as_ref()
                 .and_then(|message| MoodState::fresh_in(message, now_us))
         };
+        self.asleep = state.as_ref().is_some_and(|state| state.asleep);
         self.felt = state
             .as_ref()
             .filter(|state| !state.asleep)
@@ -102,6 +105,11 @@ impl RingMood {
     /// ring tells no one.
     pub fn felt(&self) -> Option<FeltKind> {
         self.felt
+    }
+
+    /// Whether the one sleep rule says asleep, at the last [`Self::tick`].
+    pub fn asleep(&self) -> bool {
+        self.asleep
     }
 }
 

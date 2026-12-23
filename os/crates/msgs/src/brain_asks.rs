@@ -487,9 +487,10 @@ impl BodyMoveRequest {
     /// body's), and a curious kid's moves (contract 0.64, piece Q): a quick `peek` toward
     /// something new, a listener's `tilt`, a `perk_up` when someone comes and a playful `bob`,
     /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
-    /// played as recorded without a `level`. A body's own recorded moves may add more, but none
+    /// played as recorded without a `level`; and `fall_asleep`, the lamp nodding off into its
+    /// fold (contract 0.68), which a folded lamp passes over. A body's own recorded moves may add more, but none
     /// of these is refused for its name.
-    pub const NAMED: [&str; 27] = [
+    pub const NAMED: [&str; 28] = [
         "nod",
         "headshake",
         "look_left",
@@ -519,6 +520,8 @@ impl BodyMoveRequest {
         "shy",
         "sleepy",
         "stretching",
+        // v1's `sleepy` sinking and staying down, into the fold (contract 0.68): the lamp falls asleep.
+        "fall_asleep",
     ];
 
     pub fn declaration() -> Declaration {
