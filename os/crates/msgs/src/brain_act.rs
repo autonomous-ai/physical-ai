@@ -1,0 +1,110 @@
+//! The shared action layer's own: the one fixed [`rank`] by which `pai-act`
+//! gives each device one turn at a time, and `act/turns`, what became of each
+//! [`crate::ActRequest`] (the design page's row 19, the Curious Lamp,
+//! 23 Dec 2026). `act/request` itself is beside the stream's step, in
+//! `brain_thought.rs`.
+use crate::brain_v3::check_id;
+use crate::{ActFrom, ActionKind, Invalid, invalid};
+use pai_bus::{Declaration, Kind};
+use serde::{Deserialize, Serialize};
+
+/// The one fixed order of who goes first on a device: a lower number goes
+/// before a higher one (the PM's 10:05 on #12464). 1, a stop and safety,
+/// keeps its own straight path to the motors and never comes on
+/// `act/request`; 2 is a person's own app or computer, once it asks here. A
+/// lower number cuts a higher one on the same device; a higher one waits or
+/// is passed over.
+pub fn rank(from: ActFrom) -> u8 {
+    match from {
+        ActFrom::App => 2,
+        ActFrom::Attention => 3,
+        ActFrom::Talk => 4,
+        ActFrom::Thought => 5,
+        ActFrom::Expression => 6,
+    }
+}
+
+/// What became of one asked act (`act/turns`), for the Stream screen and
+/// the live watch: ids and codes, never words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActTurn {
+    /// The request's id.
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    pub from: ActFrom,
+    pub kind: ActionKind,
+    /// One of [`ActTurn::TURNS`]: `given` (sent to its part), `follows`
+    /// (waits for the move before it), `waits` (a talk waiting for its
+    /// line's verdict), or `passed` (not sent; `why` says why).
+    pub turn: String,
+    /// Why it was passed over, one of [`ActTurn::WHYS`]. A line not for the
+    /// lamp is said `held` here, as it may leave the lamp: the journal keeps
+    /// the exact reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    pub at_us: u64,
+}
+
+impl ActTurn {
+    pub const TYPE: &str = "pai_msgs/ActTurn";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "act/turns";
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-act.service", "pai")];
+    /// What became of a request.
+    pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
+    /// Why one was passed over: codes only, never words, since this topic
+    /// may leave the lamp.
+    pub const WHYS: [&str; 14] = [
+        // A move marked in the lamp's words: its speech ended before its
+        // phrase, its phrase had passed, its speech never came, or too many
+        // waited.
+        "speech_over",
+        "phrase_passed",
+        "no_speech",
+        "too_many",
+        "busy",
+        "leased",
+        "held",
+        "shut",
+        "world_holds",
+        "unknown_move",
+        "empty",
+        "seen",
+        "not_ours",
+        "not_carried",
+    ];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    /// Its own sense: ids, one of the turns, and a `why` from the fixed
+    /// codes exactly when it was passed over.
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("id", &self.id)?;
+        if let Some(cause) = &self.cause {
+            check_id("cause", cause)?;
+        }
+        if !Self::TURNS.contains(&self.turn.as_str()) {
+            return invalid(format!(
+                "turn {:?} is not one of {:?}",
+                self.turn,
+                Self::TURNS
+            ));
+        }
+        match (&self.why, self.turn == "passed") {
+            (Some(why), true) if Self::WHYS.contains(&why.as_str()) => Ok(()),
+            (Some(why), true) => invalid(format!("why {why:?} is not one of {:?}", Self::WHYS)),
+            (None, true) => invalid("a request passed over says why".into()),
+            (Some(_), false) => invalid("only a request passed over says why".into()),
+            (None, false) => Ok(()),
+        }
+    }
+}
+
+/// The action layer's own topic: what `declaration_of` finds for it.
+pub fn brain_act_topics() -> Vec<(&'static str, Declaration)> {
+    vec![(ActTurn::TOPIC, ActTurn::declaration())]
+}

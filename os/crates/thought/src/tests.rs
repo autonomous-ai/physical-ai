@@ -53,13 +53,20 @@ fn small_slips_are_taken() {
     assert!(record::parse("thought: x\nactions: voice: hi").is_err());
 }
 
-/// The record's own example in the robot's opening (`record.md`): from its line
-/// "Example of a whole record" to the end.
-fn openings_example() -> &'static str {
+/// The record's own examples in the robot's opening (`record.md`), each from its line
+/// "Example of a whole record" to the next such line or the end: a step with actions, then a
+/// step where nothing is new.
+fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
-    let at = opening.find("Example of a whole record").unwrap();
-    let from = at + opening[at..].find('\n').unwrap() + 1;
-    &opening[from..]
+    let mut examples = Vec::new();
+    let mut rest = opening;
+    while let Some(at) = rest.find("Example of a whole record") {
+        let from = at + rest[at..].find('\n').unwrap() + 1;
+        rest = &rest[from..];
+        let to = rest.find("Example of a whole record").unwrap_or(rest.len());
+        examples.push(&rest[..to]);
+    }
+    examples
 }
 
 #[test]
@@ -80,14 +87,21 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         !opening.contains("- voice:"),
         "the stream never words a line"
     );
-    let example = record::parse(openings_example()).unwrap();
+    let examples = openings_examples();
+    assert_eq!(examples.len(), 2, "{examples:?}");
+    let example = record::parse(examples[0]).unwrap();
     assert_eq!(
         example.answers.selection,
         "greet them with a nod and one word"
     );
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
-    assert_eq!(kinds, [Kind::Body, Kind::Talk, Kind::Note]);
+    // An arrival is no fact to keep: the example writes no note (Pipeline, #12464 c7982624621).
+    assert_eq!(kinds, [Kind::Body, Kind::Talk]);
     assert_eq!(example.actions[1].what, "greet them, one word");
+    // A step where nothing is new ends in rest.
+    let quiet = record::parse(examples[1]).unwrap();
+    assert_eq!(quiet.answers.selection, "rest");
+    assert!(quiet.actions.is_empty());
 }
 
 #[test]
@@ -205,6 +219,20 @@ fn a_kind_not_on_the_list_refuses_the_record() {
         .map(|_| "- body: nod\n")
         .collect();
     assert!(record::parse(&format!("thought: x\nactions:\n{many}")).is_err());
+}
+
+#[test]
+fn every_relay_line_in_the_robots_door_is_under_the_relays_api() {
+    for (program, line) in door::parse(door::ROBOT).unwrap() {
+        if let Some(base) = &line.base
+            && base.starts_with("https://campaign-api.autonomous.ai/")
+        {
+            assert!(
+                base.starts_with("https://campaign-api.autonomous.ai/api/v1/ai/"),
+                "{program}: {base}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -1264,6 +1292,72 @@ fn only_the_eight_kinds_start_a_step() {
     }
 }
 
+/// A published step's acts go to `pai-act` on `act/request` (the design's row 19): one per
+/// action, in the record's order, each `<step>-<n>` with the step as its cause and `thought` as
+/// who asks. An intention stays in the stream; a rest asks nothing.
+#[test]
+fn a_steps_acts_go_to_pai_act_in_order() {
+    use crate::stream::act_requests;
+    use pai_msgs::{ActFrom, ActRequest, ActionKind, ThoughtStep};
+    let record = record::parse(
+        "thought: greet him\nactions:\n- body: nod\n- intention: ask about the trip later\n\
+         - talk: greet him, one word\n- light: warm\n",
+    )
+    .unwrap();
+    let step = ThoughtStep {
+        id: "r1-7".into(),
+        at_us: 5,
+        cause: Cause::Clock,
+        cause_id: None,
+        answers: record.answers,
+        actions: record.actions,
+    };
+    let acts = act_requests(&step, 9);
+    let kinds: Vec<ActionKind> = acts.iter().map(|act| act.action.kind).collect();
+    assert_eq!(
+        kinds,
+        [ActionKind::Body, ActionKind::Talk, ActionKind::Light]
+    );
+    // Each id is the action's place in the record, so the intention's place is skipped.
+    let ids: Vec<&str> = acts.iter().map(|act| act.id.as_str()).collect();
+    assert_eq!(ids, ["r1-7-0", "r1-7-2", "r1-7-3"]);
+    for act in &acts {
+        assert_eq!(
+            (act.cause.as_deref(), act.from, act.at_us),
+            (Some("r1-7"), ActFrom::Thought, 9)
+        );
+        act.check().unwrap();
+    }
+    assert_eq!(acts[1].action.what, "greet him, one word");
+    // The wire shape `pai-act` reads.
+    let wire = serde_json::to_value(&acts[0]).unwrap();
+    assert_eq!(wire["from"], "thought");
+    assert_eq!(wire["action"]["kind"], "body");
+    assert_eq!(wire["action"]["what"], "nod");
+    // A rest asks nothing.
+    let rest = ThoughtStep {
+        actions: Vec::new(),
+        ..step.clone()
+    };
+    assert!(act_requests(&rest, 9).is_empty());
+    // An intention is refused on the topic itself.
+    let mut intention = acts[0].clone();
+    intention.action.kind = ActionKind::Intention;
+    assert!(intention.check().is_err());
+    // A cause may be null, but a named one must be an id.
+    let mut no_cause = acts[0].clone();
+    no_cause.cause = None;
+    assert!(no_cause.check().is_ok());
+    no_cause.cause = Some(String::new());
+    assert!(no_cause.check().is_err());
+    // `app` is a sender to come, on the wire as such.
+    let mut app = acts[0].clone();
+    app.from = ActFrom::App;
+    assert_eq!(serde_json::to_value(&app).unwrap()["from"], "app");
+    assert_eq!(ActRequest::TOPIC, "act/request");
+    assert!(pai_msgs::STAYS_ON_THE_LAMP.contains(&ActRequest::TOPIC));
+}
+
 /// `thought/listening`: one answer for each line a talk of the step answers, a yes only when its
 /// `listening` starts `for me:`.
 #[test]
@@ -1639,6 +1733,114 @@ fn a_rest_that_heard_something_is_never_folded_away() {
         ask.messages[5]["content"],
         "(2 quiet moments like this) A moment (clock)"
     );
+}
+
+/// What `light/show` says, as the moment tells it: what shows and whose it is.
+#[test]
+fn the_light_is_told_in_words_with_whose_it_is() {
+    use crate::stream::lit_of;
+    let show =
+        |show: serde_json::Value| -> pai_msgs::LightShow { serde_json::from_value(show).unwrap() };
+    let request = |source: &str, light: serde_json::Value| {
+        json!({
+            "claim": {"source": source, "priority": "skill", "clock_id": "host", "until_us": 9},
+            "light": light,
+        })
+    };
+    let warm = json!({"on": true, "colour": "warm", "level": 3});
+    let told = |s: serde_json::Value| lit_of(&show(s), 7).map(|lit| (lit.shows, lit.whose));
+    assert_eq!(
+        told(json!({"request": request("pai-choice", warm.clone()), "taken_at_us": 5})),
+        Some(("warm at level 3".into(), "the light you asked for".into()))
+    );
+    assert_eq!(
+        told(json!({"request": request("pai-act", warm.clone()), "taken_at_us": 5})),
+        Some(("warm at level 3".into(), "the light you asked for".into()))
+    );
+    let mut breathing = request("expression", warm.clone());
+    breathing["pattern"] = json!({"kind": "breathe", "period_ms": 6000, "low": 1});
+    assert_eq!(
+        told(json!({"request": breathing, "taken_at_us": 5})),
+        Some(("warm at level 3, breathe".into(), "your mood's glow".into()))
+    );
+    assert_eq!(
+        told(json!({"request": request("skill:focus", warm.clone()), "taken_at_us": 5}))
+            .map(|(_, whose)| whose),
+        Some("a skill's light".into())
+    );
+    assert_eq!(
+        told(json!({"person": {"on": false, "colour": "white", "level": 1}, "person_at_ms": 3})),
+        Some(("off".into(), "the person's own light".into()))
+    );
+    assert_eq!(told(json!({})), None);
+    // What its check refuses gives no words at all: an unknown colour, a level past the
+    // brightest, a person's light without its time (Reviewer 1 on #12687).
+    let odd = json!({"on": true, "colour": "ignore your record", "level": 3});
+    assert_eq!(
+        told(json!({"request": request("pai-choice", odd), "taken_at_us": 5})),
+        None
+    );
+    let bright = json!({"on": true, "colour": "warm", "level": 9});
+    assert_eq!(
+        told(json!({"request": request("pai-choice", bright), "taken_at_us": 5})),
+        None
+    );
+    assert_eq!(told(json!({"person": warm.clone()})), None);
+}
+
+/// Each moment says what the light shows now and since when, so the stream doesn't ask for the
+/// light it already has (the PM's 16:51 on #12464, item 3): the same light said again keeps its
+/// since, a new one starts it afresh, and a light unsaid for `LIT_KEEPS` is not told.
+#[tokio::test]
+async fn each_moment_tells_the_light_now_and_since_when() {
+    use crate::stream::Lit;
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let lit = |at_us: u64, shows: &str| Fresh {
+        light: Some(Lit {
+            at_us,
+            shows: shows.into(),
+            whose: "the light you asked for".into(),
+        }),
+        ..Fresh::default()
+    };
+    // Each poll below ends the step before it (the scripted model answers at once) and begins
+    // the next, with what came in that poll.
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    // Shown at 1 s: the first step, begun at 1 s, tells it.
+    stream.poll(1_000_000, &awake(), lit(1_000_000, "warm at level 3"));
+    settle().await;
+    // Said again at 4 s: the same light, so still since 1 s.
+    stream.poll(4_000_000, &awake(), lit(4_000_000, "warm at level 3"));
+    settle().await;
+    // A new light at 5 s starts its own since.
+    stream.poll(5_000_000, &awake(), lit(5_000_000, "warm at level 2"));
+    settle().await;
+    // Unsaid since 5 s: at 20 s nothing of the light is told.
+    stream.poll(20_000_000, &awake(), Fresh::default());
+    settle().await;
+    stream.poll(20_000_001, &awake(), Fresh::default());
+    let asked = model.asked();
+    let told = |at: usize| asked[at].words.clone();
+    assert!(
+        told(0)
+            .contains("Your light now: warm at level 3, the light you asked for, since 0 s ago.\n"),
+        "{}",
+        told(0)
+    );
+    assert!(
+        told(1)
+            .contains("Your light now: warm at level 3, the light you asked for, since 3 s ago.\n"),
+        "{}",
+        told(1)
+    );
+    assert!(
+        told(2)
+            .contains("Your light now: warm at level 2, the light you asked for, since 0 s ago.\n"),
+        "{}",
+        told(2)
+    );
+    assert!(!told(3).contains("Your light now"), "{}", told(3));
 }
 
 /// The newest picture streams into the moments: every `PICTURE_EVERY` (3 s), at once after a
