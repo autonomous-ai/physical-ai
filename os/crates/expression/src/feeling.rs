@@ -14,13 +14,14 @@
 //! as authored. A sudden sound and every behaviour the catalogue already
 //! has keep the head. No room is searched and nothing is random.
 //!
-//! **While the lamp speaks it holds still** (the PM's finding on #11876,
-//! 20 Dec: the lamp's own movement cut its own answers). It neither comes
-//! in nor goes: the head keeps the share it had when the words began, and
-//! the feeling goes on as before once they end. Going over [`OUT_US`] as
-//! the words began moved the head for the first two seconds of every
-//! answer, which no design names. A behaviour of the catalogue still takes
-//! the head from it, as authored.
+//! **While the lamp speaks it comes in, and never goes.** Joy named as a
+//! happy answer begins shows with the words, in one slow move (the PM's
+//! 20:15 on #12464, 23 Dec: the body stays still while it talks). Once in,
+//! the head keeps it until the words end, even when the feeling ends or
+//! another is named meanwhile: going over [`OUT_US`] as the words began
+//! moved the head for the first two seconds of every answer, and the lamp's
+//! own movement cut its own answers (the PM on #11876, 20 Dec). A behaviour
+//! of the catalogue still takes the head from it, as authored.
 //!
 //! The sizes are authored, to be looked at on a lamp. Each lifts or lowers the
 //! head by [`SEEN`] or more, which the head's servos follow every time: they stop
@@ -107,8 +108,8 @@ impl Feeling {
     /// The head's offsets for the feeling at `now_us`, and its name while it
     /// shows. `may_show`: the lamp rests or listens and nothing holds it;
     /// `behaviour`: a behaviour of the catalogue shows this tick;
-    /// `speaking`: the lamp speaks and nothing else holds it, so the
-    /// feeling keeps its share, neither coming in nor going.
+    /// `speaking`: the lamp speaks and nothing else holds it, so a feeling
+    /// comes in as it does at rest, and none goes.
     pub fn step(
         &mut self,
         now_us: u64,
@@ -121,21 +122,18 @@ impl Feeling {
             .map_or(0, |at| now_us.saturating_sub(at))
             .min(OUT_US);
         self.at_us = Some(now_us);
-        if speaking && !behaviour {
-            return self.shape();
-        }
         let wanted = self
             .felt
             .filter(|felt| now_us < felt.until_us)
             .map(|felt| felt.kind)
-            .filter(|_| may_show && !behaviour);
+            .filter(|_| (may_show || speaking) && !behaviour);
         let since = since as f64;
         if wanted.is_some() && (wanted == self.shown || self.share == 0.0) {
             // Coming in, or held: a new feeling starts only from nothing.
             self.shown = wanted;
             let since = since.min(MOST_STEP_US as f64);
             self.share = (self.share + since / IN_US as f64).min(1.0);
-        } else {
+        } else if !speaking || behaviour {
             let over = if behaviour { YIELD_US } else { OUT_US };
             self.share = (self.share - since / over as f64).max(0.0);
             if self.share == 0.0 {
@@ -328,11 +326,11 @@ mod tests {
         );
     }
 
-    /// While the lamp speaks the feeling holds still: it neither goes nor
-    /// comes in, even when the hold ends meanwhile, and goes on as before
-    /// once the words end. A behaviour still takes the head from it.
+    /// While the lamp speaks a feeling comes in, and none goes, even when the
+    /// hold ends or another is named meanwhile; it goes on as before once the
+    /// words end. A behaviour still takes the head from it.
     #[test]
-    fn while_the_lamp_speaks_the_head_holds_the_feeling_still() {
+    fn while_the_lamp_speaks_a_feeling_comes_in_and_none_goes() {
         let mut feeling = Feeling::default();
         feeling.set(glad_until(10 * S));
         run(&mut feeling, 0, 3 * S, true, false);
@@ -360,11 +358,23 @@ mod tests {
         );
         let (gone, _) = run(&mut feeling, 12 * S + 20_000, 13 * S + 100_000, true, false);
         assert_eq!(gone, BodyOffsets::ZERO);
-        // A feeling that comes while the lamp speaks waits for the words.
+        // A feeling named while the lamp speaks comes in under the words, in
+        // one eased move, no step of it larger than at rest.
         let mut later = Feeling::default();
         later.set(glad_until(60 * S));
-        let quiet = speak(&mut later, 0, 2 * S);
-        assert!(quiet.iter().all(|step| *step == (BodyOffsets::ZERO, None)));
+        let seen = speak(&mut later, 0, 2 * S);
+        assert_eq!(seen.last(), Some(&(GLAD, Some(GLAD_NAME))));
+        assert!(seen.windows(2).all(|two| {
+            let step = two[0].0.head_pitch - two[1].0.head_pitch;
+            (0.0..0.002).contains(&step)
+        }));
+        // Another named meanwhile waits for the words to end.
+        later.set(Some(Felt {
+            kind: FeltKind::Low,
+            until_us: 60 * S,
+        }));
+        let kept = speak(&mut later, 2 * S + 20_000, 4 * S);
+        assert!(kept.iter().all(|step| *step == (GLAD, Some(GLAD_NAME))));
         // A nod while it speaks still takes the head within a quarter second.
         let mut nodded = Feeling::default();
         nodded.set(glad_until(60 * S));
