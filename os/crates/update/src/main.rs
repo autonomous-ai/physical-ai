@@ -1420,7 +1420,11 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 }
             }
         }
-        if let Some(at) = pai_update::first_update::owed_at(&config, pai_update::records::unix_ms())
+        // Only once setup is done: it writes the file just before its marker,
+        // and a try between the two would find the lamp not yet set up.
+        if !pai_update::first_update::before_setup(&config)
+            && let Some(at) =
+                pai_update::first_update::owed_at(&config, pai_update::records::unix_ms())
         {
             first_tried = Some(at);
         }
@@ -1524,6 +1528,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             }
             // Setup's first update, newly owed: its try now, not in 900 s.
             if command == "serve"
+                && !pai_update::first_update::before_setup(&config)
                 && pai_update::first_update::owed_at(&config, pai_update::records::unix_ms())
                     .is_some_and(|at| first_tried != Some(at))
             {
