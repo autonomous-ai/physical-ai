@@ -665,8 +665,11 @@ stop model; the offline replay example below still does.
   body it listens. With the lamp still there is nothing to stop, and
   listening costs about 19 % of a core (worked out from `pai-name`'s 76 % for
   eight grids, not measured on a lamp).
-- **It says** `stop/heard` at the step the score first reaches 0.9, once a
-  word: the next counts after the score has fallen and 1 s has passed.
+- **It says** `stop/heard` at the step the score first reaches the bar, 0.9,
+  or 0.7 over the lamp's own voice and for 1.5 s after it, once a word: the
+  next counts after the score has fallen and 1 s has passed. A score that
+  rose in the quiet keeps the bar of 0.9 until it falls, so talk that ends as
+  the lamp begins to answer is no stop.
   `word` is left out, since the model gives one score for all three.
   `pai-call` decides what a hearing means ([call.md](call.md)).
 - **The lamp's own "wait" is not said.** The voice writes the lamp's words
@@ -681,11 +684,30 @@ stop model; the offline replay example below still does.
   inside the window. **The cost:** a person's stop in that same time is
   left to the line's words, 0.5 to 0.9 s later. The window grows with how
   far into the reply the word is.
+- **Why the bar is lower over the lamp's voice.** A word under a voice scores
+  lower. On 24 Dec a real "stop" over a story reached 0.881 on a lamp, and the
+  story went on for 11 s; the model built in now gives such a sound about
+  0.78. With this model, on a Mac:
+
+  | | At 0.9 | At 0.8 | At 0.7 |
+  |---|---:|---:|---:|
+  | Words under a voice as loud, of 263 | 49 | 65 | 73 |
+  | Words under a voice 10 dB quieter, of 263 | 101 | 118 | 137 |
+  | Words over a quiet office, of 263 | 217 | 229 | 240 |
+  | False in the office hour the rule was picked on | 3 | 6 | 10 |
+  | False an hour in two other office hours | 0 | 1.5 | 5 |
+  | False an hour of read English | 6 | 10 | 18 |
+  | False an hour of read Vietnamese | 8 | 16 | 26 |
+
+  The false ones are for an hour with the lamp speaking all of it: a lamp that
+  speaks 6 minutes in the hour would hear a tenth of them more. A false one
+  holds its voice until the person's words lift it. No canceller was in these,
+  and no lamp has run it.
 - **What it can't tell:** the model's mistakes on the lamp's other words
   (3 an hour of a clean generated voice at 0.9, above), and its own word
   when the voice gives a reply's text only after its sound.
 - **The journal** has each hearing's score, each of its own words', and the
-  best of each run from 0.5 to under the bar, never a word of what was
+  best of each run from 0.5 that never reached the bar, never a word of what was
   said: one played run shows what another bar would have heard. Each of its
   own words also has how far into the reply it was heard and was due, which
   shows how narrow the window can be.
