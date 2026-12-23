@@ -762,7 +762,7 @@ def first_minute_test():
            "PASS light-on-a-look")
     expect("first-look: a light 10 ms past the second fails", look_at(31.010).run("first-look"), 1, "FAIL light-on-a-look")
 
-    def stop(stopped_s=20.6, again_s=None):
+    def stop(stopped_s=20.6, again_s=None, stop_line=False):
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
         r.add(16.0, "voice/state", {"state": "speaking"})
@@ -770,10 +770,19 @@ def first_minute_test():
         r.add(stopped_s, "voice/state", {"state": "resting"})
         if again_s:
             r.add(again_s, "voice/state", {"state": "speaking"})
+        if stop_line:
+            # A line about stopping, its state said again a second on, as the voice does.
+            r.add(20.7, "voice/state", {"state": "speaking"})
+            r.add(20.7, "voice/said", {"text": "Okay, I'll stop there.", "finished": True, "request": 2})
+            r.add(21.7, "voice/state", {"state": "speaking"})
+            r.add(23.0, "voice/state", {"state": "resting"})
         return r
     expect("first-stop: stopped in 0.6 s passes", stop().run("first-stop"), 0, "PASS stopped-within-1s")
     expect("first-stop: stopped in 2 s fails", stop(stopped_s=22.0).run("first-stop"), 1, "FAIL stopped-within-1s")
     expect("first-stop: speaking again fails", stop(again_s=24.0).run("first-stop"), 1, "FAIL stays-stopped")
+    expect("first-stop: a line about stopping fails", stop(stop_line=True).run("first-stop"), 1, "FAIL stays-stopped")
+    expect("first-stop: stopped in the stop's own clock step passes", stop(stopped_s=20.0).run("first-stop"), 0,
+           "0 ms after the stop")
 
     def unnamed(answered=False, facing=False, called=False, said_s=16.5):
         r = Recording()
@@ -877,6 +886,13 @@ def main():
     r = line_scene()
     r.add(1.3, "world/doing", {"track": "Hey Lamp, what time is it?", "kind": "working", "sure": 0.9, "since_s": 3})
     expect("line: words on world/doing fail", r.run("line"), 1, "FAIL no-words")
+    said = {"line": "l1", "called": {"open": True, "why": "name"}, "who": None, "start_us": int(1.0 * S)}
+    r = line_scene()
+    r.add(1.1, "hearing/line", {**said, "final": True, "words": "Hey Lamp, what time is it?"})
+    expect("line: a final hearing/line carries its words", r.run("line"), 0, "PASS no-words")
+    r = line_scene()
+    r.add(1.1, "hearing/line", {**said, "final": False, "words": "Hey Lamp, what time is it?"})
+    expect("line: words on a line not final fail", r.run("line"), 1, "FAIL no-words")
     r = line_scene()
     r.add(1.1, "robot/outcome", {"ask": "a1", "who": "body", "outcome": "did", "at_us": int(1.1 * S), "took_ms": 0})
     expect("an ask ended twice fails", r.run("line"), 1, "FAIL one-outcome-per-ask")
