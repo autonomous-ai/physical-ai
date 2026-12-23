@@ -520,16 +520,20 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
     ) -> MemoryAhead {
         let deadline = std::time::Instant::now() + 4 * WAIT;
         let mut seen: Vec<MemoryAhead> = Vec::new();
+        let mut placed = std::time::Instant::now();
         loop {
             // Memory asks the eyes once per placement: when they answered too late (a busy
-            // machine), the voice takes the placement back and places the line again.
+            // machine), the voice takes the placement back and places the line again. Not
+            // sooner than memory can have answered, or a placement is left over for later.
             if who.is_some()
+                && placed.elapsed() > Duration::from_secs(1)
                 && seen
                     .last()
                     .is_some_and(|last| last.line.as_deref() == Some(id) && !last.known)
             {
                 line(id, None);
                 thread::sleep(Duration::from_millis(50));
+                placed = std::time::Instant::now();
             }
             line(id, who);
             while let Some(message) = said.recv(Duration::from_millis(100)).unwrap() {
