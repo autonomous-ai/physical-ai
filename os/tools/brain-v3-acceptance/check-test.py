@@ -774,6 +774,30 @@ def first_minute_test():
     expect("thought-nonstop: nods 19 s apart, start to start, fail", nonstop_scene(act_every_s=19.0).run("thought-nonstop"), 1,
            "FAIL moves-rare")
 
+    def rank_scene(turn_at=5.3, nod_at=6.6, nod_went="did", breath_went="cut", overlap=False, no_attention=False):
+        """He arrives at 5 s; attention asks the turn, the stream asks a nod, breathing runs from 3 s."""
+        r = Recording().world(1.0)
+        r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
+        def req(at, ident, frm, what):
+            r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": ident.rsplit("-", 1)[0], "kind": "body",
+                                      "what": what, "args": {}, "from": frm})
+        req(3.0, "e1-1", "expression", "breathe")
+        if not no_attention:
+            req(5.1, "a1-1", "attention", "look_at_face")
+        req(5.2, "s1-1", "thought", "nod")
+        r.outcome(5.3 if breath_went == "cut" else 7.0, "e1-1", "e1", who="body", what="move.breathe", outcome=breath_went,
+                  took_ms=2300 if breath_went == "cut" else 4000)
+        if not no_attention:
+            r.outcome(turn_at + 0.8, "a1-1", "a1", who="body", what="move.look_at_face", took_ms=800)
+        start = (turn_at + 0.4) if overlap else nod_at
+        r.outcome(start + 0.6, "s1-1", "s1", who="body", what="move.nod", outcome=nod_went, took_ms=600)
+        r.world(20.0)
+        return r.run("act-rank")
+    expect("act-rank: the turn first, the breath cut, the nod after, passes", rank_scene(), 0, "PASS rank-holds")
+    expect("act-rank: the nod running on through the turn fails", rank_scene(overlap=True), 1, "FAIL one-at-a-time")
+    expect("act-rank: a breath that runs on through the turn fails", rank_scene(breath_went="did"), 1, "FAIL breathing-yields")
+    expect("act-rank: no turn asked doesn't make the case", rank_scene(no_attention=True), 1, "FAIL collide")
+
     def sleep(slept_min=15.5, night=False, asleep_with_someone=False, step_asleep=False, back_s=None, woke_ms=800,
               step_back_ms=500):
         """Someone from 5 s to 70 s; `mood/state` every 30 s, asleep from `slept_min` after they leave; back at `back_s`."""

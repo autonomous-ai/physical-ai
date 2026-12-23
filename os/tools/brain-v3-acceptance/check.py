@@ -29,7 +29,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1638,6 +1638,63 @@ def scene_sleep_muted(messages, report, args, requests):
     least = int((end - start) / RHYTHM_SLOWEST_US) - 1
     report.check(len(thought) >= max(least, 1), "thinks-muted",
                  f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at least {max(least, 1)})")
+
+
+# The shared action layer's fixed rank (PM 09:39): lower number wins a device. `act/request`'s `from` and `kind` give it.
+RANK = {"stop": 1, "attention": 2, "talk": 3, "thought": 4, "expression": 5}
+COLLIDE_US = 3_000_000
+
+
+def rank_of(request):
+    p = request.payload
+    if p.get("kind") == "stop" or p.get("from") == "stop":
+        return 1
+    return RANK.get(p.get("from"), 9)
+
+
+def spans(messages, who):
+    """(start_us, end_us, ask, went) of each `robot/outcome` of `who`, from its start (`at_us` less `took_ms`)."""
+    out = []
+    for m in on(messages, "robot/outcome"):
+        if m.payload.get("who") == who and m.payload.get("outcome") in ("did", "cut"):
+            out.append((m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us, m.payload.get("ask"), m.payload.get("outcome")))
+    return sorted(out)
+
+
+def scene_act_rank(messages, report, args, requests):
+    """A call, a stream move and breathing collide on the head: `pai-act` gives the turn to the call's turn (rank 2),
+    the stream's nod (4) and the breathing (5) wait or are cut, and the head never runs two at once."""
+    came = events(messages, "arrived", "face_came")
+    if not need(report, came, "arrived", "`world/events` arrival"):
+        return
+    t0 = came[0].at_us
+    asks = [m for m in on(messages, "act/request") if t0 - 1_000_000 <= m.at_us <= t0 + COLLIDE_US
+            and (m.payload.get("kind") == "body" or m.payload.get("from") == "attention")]
+    froms = {m.payload.get("from") for m in asks}
+    if not report.check({"attention", "thought"} <= froms, "collide",
+                        f"`act/request` for the head from {sorted(f for f in froms if f)} within 3 s of the arrival "
+                        "(the turn to him and the stream's nod both wanted)"):
+        return
+    by_id = {m.payload.get("id"): m for m in on(messages, "act/request")}
+    body = [s for s in spans(messages, "body") if s[2] in by_id]
+    turn = [s for s in body if by_id[s[2]].payload.get("from") == "attention" and s[1] >= t0]
+    report.check(any(s[3] == "did" for s in turn), "turn-did", f"the turn to him `did` ({len(turn)} turn(s) ended)" if turn
+                 else "no `robot/outcome` for attention's turn")
+    overlap = [(a[2], b[2]) for a, b in zip(body, body[1:]) if b[0] < a[1] - ROUNDING_US]
+    report.check(not overlap, "one-at-a-time", "the head ran one ask at a time" if not overlap
+                 else f"{len(overlap)} pair(s) of asks ran on the head at once: {overlap[:3]}")
+    if turn:
+        first = min(s[0] for s in turn)
+        under = [s for s in body if rank_of(by_id[s[2]]) > 2 and s[0] < first < s[1] and s[3] != "cut"]
+        report.check(not under, "rank-holds", "nothing of lower rank ran on through the turn" if not under
+                     else f"{len(under)} lower ask(s) ran on through the turn: {[(by_id[s[2]].payload.get('from'), s[2]) for s in under[:3]]}")
+        breaths = [s for s in body if by_id[s[2]].payload.get("from") == "expression" and s[0] < first < s[1]]
+        report.check(all(s[3] == "cut" for s in breaths), "breathing-yields",
+                     f"{len(breaths)} breath(s) under way at the turn, each cut" if breaths else "no breath under way at the turn")
+        nod = [s for s in body if by_id[s[2]].payload.get("from") == "thought" and s[1] >= t0]
+        report.check(not nod or all(s[3] == "cut" or s[0] >= first for s in nod), "nod-waits",
+                     "the stream's nod didn't start before the turn" if not nod or all(s[3] == "cut" or s[0] >= first for s in nod)
+                     else f"the stream's nod started {(first - min(s[0] for s in nod)) / 1e3:.0f} ms before the turn")
 
 
 def main(argv):
