@@ -135,9 +135,7 @@ viết, không bao giờ bằng từ ngữ; chữ trong dấu sao ở giữa câ
 thì chỉ mất dấu sao (`I *love* that`). Mỗi dấu thành một
 `act/request` gửi `pai-act` (`from: talk`) trước lời của nó, với `when` chỉ cụm từ, và giọng nói nhận chỗ
 cụm từ bắt đầu (`marks` trên `mind/words`, nhiều nhất 32). Động tác chạy khi giọng nói bắt đầu cụm từ đó
-(`voice/phrase`), và khi lời bị cắt thì những cái còn chờ bị bỏ. Riêng câu trả lời trên `mind/hear` thì chưa: dấu
-chưa đi được từ tiến trình phụ của giọng nói sang tiến trình báo cụm từ, nên từ 24/12 động tác của nó chạy ngay và
-`marks` để trống. Khi chạy ngay, chỉ hai dấu đầu của câu trả lời được chạy (`AT_ONCE_MOST`). Khi không có lời nào, hoặc ở cửa chat,
+(`voice/phrase`), và khi lời bị cắt thì những cái còn chờ bị bỏ. Khi không có lời nào, hoặc ở cửa chat,
 nơi bên gọi không báo cụm từ nào bắt đầu, nó chạy ngay. Trong một khoảnh khắc hay một `talk`, các
 dấu đi cùng lời trên `voice/say`, và động tác được yêu cầu theo cụm từ của nó khi giọng nói đã nhận lời,
 nên lời bị giọng nói từ chối thì không có động tác nào chạy. Các hành động nằm trong quyết định. Động tác do người yêu

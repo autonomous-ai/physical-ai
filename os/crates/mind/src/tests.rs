@@ -6973,31 +6973,9 @@ async fn a_marked_move_with_no_phrase_to_wait_for_goes_at_once() {
     );
 }
 
-/// With no phrase to wait for, only an answer's first two marks go: a story's twenty would play one
-/// after another, long after their words.
-#[tokio::test]
-async fn only_the_first_two_marks_go_with_no_phrase_to_wait_for() {
-    let model = Scripted::new(vec![Turn::says(&[
-        "<nod> Once a fox found a lamp. <curious> It sniffed it. <warm> It glowed. <nod> The end.",
-    ])]);
-    let stage = Arc::new(Stage::default());
-    let mind = bare(&model, &stage);
-    let (said, words) = hear(&mind, line("l-1", "tell me a story")).await;
-    assert_eq!(
-        words.concat(),
-        "Once a fox found a lamp. It sniffed it. It glowed. The end."
-    );
-    assert_eq!(
-        asked_of_act(&stage),
-        [("nod".to_owned(), None), ("curious".to_owned(), None)]
-    );
-    assert_eq!(said.acts.len(), 2);
-}
-
-/// On the bus the words come without their marks, and no mark is told: the voice can't say yet when
-/// an answer's phrase begins, so its marked moves go at once.
+/// On the bus each mark comes with the words its phrase is in, and again when they are asked again.
 #[test]
-fn on_the_bus_no_mark_is_told_and_none_is_in_the_words() {
+fn on_the_bus_each_mark_comes_with_its_words() {
     let mut lamp = OnTheBus::new(vec![Turn::says(&[
         "Oh! <curious> What's in the box? <nod>",
     ])]);
@@ -7009,12 +6987,14 @@ fn on_the_bus_no_mark_is_told_and_none_is_in_the_words() {
             from += reply.words.len();
             words.push_str(&reply.words.concat());
             marks.extend(reply.marks);
+            let most = u32::try_from(words.chars().count()).unwrap();
+            assert!(marks.iter().all(|mark| mark.at <= most));
             if reply.ended.is_some() {
                 break;
             }
         }
         assert_eq!(words, "Oh! What's in the box? ");
-        assert!(marks.is_empty(), "{marks:?}");
+        assert_eq!(marks, [word_mark("m1", 4), word_mark("m2", 23)]);
     }
 }
 
