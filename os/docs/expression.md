@@ -68,6 +68,19 @@ not random: a catalogue without an `alive` part plans exactly as before.
 nod and no rest clip. `--catalogue FILE` replaces it at startup after
 validation. Postures, offset bounds, face levels, freshness, clip weights,
 triggers, states, delays, cooldowns and keyframes are data.
+
+**The product's listening posture is large enough to be seen** (Builder 4,
+23 Dec, the PM's 17:34 plan, C3): a lift of 0.09 rad (5.2°) and a tilt of
+0.06 rad (3.4°), was 0.05 and 0.02. The head's servos hold a small proportional gain (pitch 32,
+roll 16, "How the head follows" in [body.md](body.md)), so they stop well short
+of a small goal. In the product owner's desk session (23 Dec 17:31, build
+`9f3ad8988b`), a head-pitch goal moved under 3° was followed at least halfway
+9 to 33% of the time, 3 to 4.5° about 86% of the time down, and 4.5° or more
+every time. The old 0.05 rad lift reached the servo as a 2 to 2.4° goal, and
+in most of his listening turns the head didn't move at all. It's the same
+lesson as the tap's look up (#8635: 0.035 wasn't noticed, now 0.06). The lift
+stays under thinking's 0.12, so listening and thinking still differ, and
+the tilt stays under the roll limit, 0.065.
 A clip using an existing trigger can be added without changing the engine.
 A new evidence source requires a new typed input and engine rule. There are
 at most 24 behaviors and 64 keyframes per behavior; catalogues are at most
