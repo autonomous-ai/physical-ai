@@ -40,7 +40,7 @@ flowchart LR
     S["SENSES<br/>mic2 → pai-name: Hey Lamp<br/>mic2 → pai-voice: words<br/>mic1 → pai-ears: sound classes<br/>camera → pai-eyes: faces, look<br/>touch → pai-controls<br/>air → pai-air<br/>activity → pai-seen"]
     W["WORLD<br/>pai-world: world/state<br/>counts and states, once a second"]
     D["DECIDING, in three places today<br/>reflexes, instant: wake word,<br/>privacy cut, perk-up, light<br/>each program's own rules,<br/>the voice's call rules among them<br/>pai-policy: the hello by rule<br/>Jev, asked in shadow"]
-    A["ACTING<br/>voice: speech-to-text → chat (DeepSeek)<br/>→ speech, and the ring<br/>actions: volume, light, timers, apps<br/>body + expression: pose, glances, nods<br/>pai-mood: the ring's and head's breath<br/>skills · apps · tasks<br/>agents: OpenClaw, Hermes, Codex, Claude Code"]
+    A["ACTING<br/>voice: speech-to-text → chat (DeepSeek)<br/>→ speech, and the ring<br/>actions: volume, light, timers, apps<br/>body + expression: pose, glances, nods<br/>skills · apps · tasks<br/>agents: OpenClaw, Hermes, Codex, Claude Code"]
     P(("the person"))
     P -- "sound, face, touch" --> S
     S -- "topics" --> D
@@ -213,7 +213,7 @@ Every box is merged on the branch. Solid arrows are topics; dashed arrows are as
 | Hardware | a physical part | two microphones, camera, servos, speaker, ring light, button, head touch pads, air sensor, the NPU |
 | Driver | the one program that owns a piece of hardware | pai-voice (mic2, speaker, ring), pai-ears (mic1), pai-eyes (camera), pai-body (servos), pai-controls (button, pads), pai-air, pai-npu (the NPU) |
 | Topic | a named stream on the bus that any part may read | `voice/state`, `humans/faces/tracked`, `world/state` |
-| Consumer | reads topics, works something out, publishes a new topic | pai-name (hears "Hey Lamp"), pai-world, pai-seen, pai-health, pai-mood (the lamp's mood) |
+| Consumer | reads topics, works something out, publishes a new topic | pai-name (hears "Hey Lamp"), pai-world, pai-seen, pai-health |
 | Behaviour | continuous local code that turns topics into movement or light | pai-expression |
 | Service | something asked on the bus (a private service or an action) or on one of the few sockets left, that answers done or not | pai-actions (`actions/call`), pai-schedule (`schedule/call`), pai-tasks (`tasks/*`), the voice's `voice/say` action, pai-memory (`memory.sock`), pai-services (the person's linked services) |
 | Model | intelligence off the lamp, called over the network | speech-to-text (Deepgram), chat (DeepSeek), speech (ElevenLabs), Jev (the Policy's judge) |
@@ -571,15 +571,15 @@ flowchart LR
 
 | Sense topic (from) | Read directly by | What it does for the person |
 |---|---|---|
-| `name/heard` (pai-name) | pai-body, pai-expression, pai-voice's call rules, pai-mood | the lamp looks up and perks up at "Hey Lamp", and the line is answered |
+| `name/heard` (pai-name) | pai-body, pai-expression, pai-voice's call rules | the lamp looks up and perks up at "Hey Lamp", and the line is answered |
 | `name/rising` (pai-name) | pai-voice | after "Hey Lamp" and a pause, the voice waits up to 2 s for the question |
 | `controls/touch`, `controls/touch_state` (pai-controls, about 10 a second) | pai-expression, pai-voice's hand controls and its first walk, pai-body (standing up after its strain guard), pai-setup (the reset hold) | a touch on the head gets a reaction; a hold puts the lamp to sleep, and a tap wakes it or stops its talk; petting ends the walk's touch step |
 | `controls/state` (pai-controls, about 49 a second) | pai-voice (the privacy slide, the button), pai-skills (head-pat-wiggle) | closing the slide cuts the microphones and the camera at once; the button stops the lamp talking |
-| `humans/faces/tracked` (pai-eyes, about 4 a second) | pai-expression, pai-skills, pai-voice, pai-mood | the lamp looks at the person; a skill speaks only with someone there |
+| `humans/faces/tracked` (pai-eyes, about 4 a second) | pai-expression, pai-skills, pai-voice | the lamp looks at the person; a skill speaks only with someone there |
 | `ears/sudden` (pai-ears) | pai-expression | a startle at a sudden sound |
 | `ears/classes` (pai-ears, 2 a second) | pai-skills (music-sway) | it sways to music |
 | `room/activity` (pai-eyes), `humans/doing` (pai-seen) | pai-skills (sit-back), pai-expression, pai-voice's desk time (`PAI_DESK_TIME`) | a nudge to sit back, and the voice knows how long the person has been at the desk |
-| `air/state` (pai-air) | pai-voice (`PAI_AIR_FACTS`), pai-mood | the voice can say what the air is like when asked; the air-nudge skills are optional, installed by choice (#10573) |
+| `air/state` (pai-air) | pai-voice (`PAI_AIR_FACTS`) | the voice can say what the air is like when asked; the air-nudge skills are optional, installed by choice (#10573) |
 
 pai-skills reads only the topics its installed skills' triggers name, so its rows change with the skills; the rows above name the skills the product installs by default.
 
