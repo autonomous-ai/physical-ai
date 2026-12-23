@@ -14,7 +14,7 @@
 //! runs as its developer, so the door lets in that user, and a claim is held
 //! to what the voice takes from the mind (`person` only with a cause).
 
-use super::{SPEAKING, State, locked, tell, utter};
+use super::{State, locked, tell, utter};
 use crate::phonon_say::Phonon;
 use pai_bus::{
     Bus, Publisher,
@@ -178,8 +178,9 @@ fn speak(
         begun: false,
         stopped: Some(why),
     };
+    let turn = Arc::clone(&locked(&voices.state).turn);
     let _turn = loop {
-        match SPEAKING.try_lock() {
+        match turn.try_lock() {
             Ok(guard) => break guard,
             Err(std::sync::TryLockError::Poisoned(poisoned)) => break poisoned.into_inner(),
             Err(_) if cancelled.load(Ordering::SeqCst) => return not_begun("cancelled"),
