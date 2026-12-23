@@ -76,7 +76,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 
 | Field | What it is | From |
 |---|---|---|
-| `here` | `{someone, since_us}`: whether someone is at the lamp, held 20 s so that a turn away is not a leaving, and since when. Left out when presence was not said within 3 s | `room/presence` |
+| `here` | `{someone, since_us}`: whether someone is at the lamp, and since when. Held 60 s past the 20 s that presence itself holds (`STAY_US`): a face lost while the person looks down or the head turns is not a leaving, and `since_us` stays when they came. A touch, a hand or its name called starts the 60 s again. Left out when presence was not said within 3 s | `room/presence` |
 | `turn` | `{state, since_us}`: where the line a person is saying is (`speaking`, `pausing`, `resumed`), said within 0.5 s. Left out with no line open | `hearing/turn` |
 | `self.doing[]` | `{who, what, since_us}`: the voice `listening`, `thinking` or `speaking`, and the gesture the body is playing for an ask | `voice/state`, `body/gesture` |
 | `self.last[]` | The newest 8 outcomes, oldest first: `{ask, cause, act, outcome, why}`. A skill can check that something it owed was said from the stored state as well as from the event (contract 0.1) | `robot/outcome` |
@@ -86,7 +86,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `self.needs` | `{company, rest, curiosity}`, each from 0 (met) to 1, once `pai-mood` says them in `mood/state`; a value outside 0 to 1 is not taken | `mood/state` |
 | `self.health` | A short code: `ok`, or the level and the worst part (`warn:body`). Never the message's words. Said within 15 s | `robot/health` |
 | `self.waiting[]` | `{kind, since_us}`: each impulse held, as its kind and skill (`owed:reminders`), while `skills/impulses` is renewed (3 s); and `answer` while the voice thinks | `skills/impulses`, `voice/state` |
-| `people[]` | At most 4, nearest (tallest face) first: `{track, known, familiar, near, facing, speaking, here_s}`. `track` is the eyes' passing id for the face, made a code, kept across a new track the eyes say follows it. `known` and `familiar` are the nearest person's only (the eyes recognise the person at the lamp). No field says what a person is doing (contract 0.5): see below. `near` is a face at least 0.14 of the picture's height, the voice's own bar for someone come to sit. `speaking` is the eyes' read of the mouth; when the mouth was not judged, it is true while a person is heard and only one face is in view. `here_s` counts from when the face came into view. Gone with the faces after 5 s | `humans/faces/tracked`, `humans/familiar`, `voice/heard`, `ears/classes` |
+| `people[]` | At most 4, nearest (tallest face) first: `{track, known, familiar, near, facing, speaking, here_s}`. `track` is the eyes' passing id for the face, made a code, kept across a new track the eyes say follows it, and across a lone face lost and found alone within 60 s of the same stay. `known` and `familiar` are the nearest person's only (the eyes recognise the person at the lamp). No field says what a person is doing (contract 0.5): see below. `near` is a face at least 0.14 of the picture's height, the voice's own bar for someone come to sit. `speaking` is the eyes' read of the mouth; when the mouth was not judged, it is true while a person is heard and only one face is in view. `here_s` counts from when the face came into view. Gone with the faces after 5 s | `humans/faces/tracked`, `humans/familiar`, `voice/heard`, `ears/classes` |
 | `hold[]` | `{scope, why}` for each scope `gate/hold` holds, while it is renewed (3 s) | `gate/hold` |
 | `touch` | `{kind, ms_ago}`: the newest touch for 60 s, only with touch controls on | `controls/touch` |
 | `heard` | `{laughed_ms_ago}`: a laugh in the room for 60 s after the last one. A laugh is a laughter score over 0.05 (the laugh-glance skill's bar) in a window the lamp didn't speak into: never one `pai-ears` marks as the lamp's own, and one it marks not known only while the voice's fresh state isn't speaking and its words ended at least 0.5 s before the window. A hint beside the words and the frames, never alone | `ears/classes` |
@@ -103,7 +103,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 
 | About | `kind` | `ref` |
 |---|---|---|
-| Someone | `arrived`, `left` (when the held presence says nobody) | none |
+| Someone | `arrived`, `left` (nobody shown for `here`'s 60 s) | none |
 | A face | `face_came`, `face_gone`, `known` (the eyes recognise them), `facing`, `facing_away`, `near`, `moved_back` | its track |
 | Talk | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused`, `called` (it heard its name: one each time, also in a conversation) | none |
 | A line | `faced_line`: a line is over (`hearing/line`, final), and someone was turned to the lamp as it was said, from 1 s before it began to its end. A face whose mouth the eyes saw still doesn't count, and a mouth not read does. It doesn't say the line was for the lamp: that is `pai-call`'s | the line's id |
@@ -114,6 +114,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | An act's end | `outcome` | the ask's id |
 
 - **pai-world weighs nothing.** It tells every change it knows and never says whether now is a good moment: the stream judges that. Until 23 Dec 2026 `world/state` had a field `open` (`settled`, `busy`, ...) that a hand-written rule here worked out. It is gone; `here` and `turn` are the facts it hid.
+- **A lone face out of view is told gone late.** While `here` says someone, the only face told is `face_gone` after 60 s, not 2, or when they leave: looking down at the desk and up again brings no event.
 - **What is no change:** a number that drifts (the mood, the CO2, a time), what the lamp itself is doing (its own words open the window, but `conversation` waits for a person's part in it: a call, or a line of theirs), how things stood when pai-world began, and a fact becoming known or unknown.
 - **A flicker is no change.** A face's fact is told once it has held 0.5 s (at once with an arrival, which it is part of), a face gone after 2 s, the air and the health after 5 s (`crates/world/src/changes.rs`). The rest are told at once.
 - **The state goes first.** `world/state` is said just before its event, so a reader the event wakes finds the change in the kept state, and a lost event costs nothing.
