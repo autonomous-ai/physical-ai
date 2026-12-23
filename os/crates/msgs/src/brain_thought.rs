@@ -346,6 +346,8 @@ impl ActRequest {
         pai_bus::Writer::new("pai-thought.service", "root"),
         // The talker: the moves and lights it marks in its words.
         pai_bus::Writer::new("pai-mind.service", "root"),
+        // Turning to someone who called, came or speaks.
+        pai_bus::Writer::new("pai-attention.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {
