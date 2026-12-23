@@ -101,6 +101,9 @@ pub struct Act {
     /// The last person's stop read: each is acted on once. None until the
     /// first is read.
     stopped: Option<String>,
+    /// The newest light asked at each claim, and when that claim ends: what a
+    /// stop gives back.
+    lit: Vec<Lit>,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
     lines: VecDeque<(String, bool)>,
 }
@@ -167,6 +170,7 @@ impl Act {
             opening_at: None,
             lease_at: None,
             stopped: None,
+            lit: Vec::new(),
             lines: VecDeque::new(),
         })
     }
@@ -261,6 +265,13 @@ impl Act {
                 back,
                 priority,
             } => {
+                lit(
+                    &mut self.lit,
+                    priority,
+                    &light,
+                    back,
+                    pai_ipc::monotonic_us().saturating_add(lasts_us),
+                );
                 let shown = Shown {
                     light,
                     pattern,
@@ -455,6 +466,27 @@ impl Act {
         for request in &dropped {
             self.tell(request, "passed", Some("held"), now_us);
         }
+        // The lights its turns asked are given back, as `settle` gives one
+        // back: the claim asked again, already lapsed. A person's own light,
+        // the app's, a computer's and the mood's are other askers' claims, and
+        // a stop leaves them (Peter-actor's 18:56 on #12464).
+        for (priority, light) in still_lit(&mut self.lit, pai_ipc::monotonic_us()) {
+            let shown = Shown {
+                light,
+                pattern: None,
+                fade_ms: None,
+                lasts_us: 0,
+                back: true,
+            };
+            if let Err(error) = light_request(&stop.id, None, shown, priority)
+                .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
+            {
+                (self.note)(format!(
+                    "gate/stop {}: light not given back: {error}",
+                    stop.id
+                ));
+            }
+        }
     }
 }
 
@@ -574,6 +606,43 @@ fn claim_for(priority: Priority, holds_us: u64) -> pai_msgs::Claim {
         clock_id: pai_bus::kernel_boot_id().unwrap_or("host").to_owned(),
         until_us: pai_ipc::monotonic_us() + holds_us,
     }
+}
+
+/// A light `pai-act` asked, at its claim, until the claim ends.
+#[derive(Clone, Debug, PartialEq)]
+struct Lit {
+    priority: Priority,
+    light: serde_json::Map<String, Value>,
+    until_us: u64,
+}
+
+/// A light sent at `priority` until `until_us`: the newest at each claim is
+/// kept, as the ring keeps it; one given back leaves nothing to give back.
+fn lit(
+    lit: &mut Vec<Lit>,
+    priority: Priority,
+    light: &serde_json::Map<String, Value>,
+    back: bool,
+    until_us: u64,
+) {
+    lit.retain(|kept| kept.priority != priority);
+    if !back {
+        lit.push(Lit {
+            priority,
+            light: light.clone(),
+            until_us,
+        });
+    }
+}
+
+/// The lights whose claim still holds at `now_us`, each to be given back,
+/// and none kept after.
+fn still_lit(lit: &mut Vec<Lit>, now_us: u64) -> Vec<(Priority, serde_json::Map<String, Value>)> {
+    std::mem::take(lit)
+        .into_iter()
+        .filter(|kept| kept.until_us > now_us)
+        .map(|kept| (kept.priority, kept.light))
+        .collect()
 }
 
 /// A light as the action layer asks it: what the ring shows, how it moves
@@ -841,6 +910,37 @@ mod tests {
             );
         }
         assert!(decision(&ask("s3-0", "body", "nod"), "renewed", None, Opening::Away).is_none());
+    }
+
+    /// A stop gives back the lights `pai-act` asked whose claims still hold,
+    /// the newest at each claim, and nothing it already gave back or that
+    /// lapsed (Peter-actor's 18:56 on #12464).
+    #[test]
+    fn a_stop_gives_back_the_lights_its_turns_asked() {
+        let mut kept = Vec::new();
+        let warm = warm();
+        let mut blue = warm.clone();
+        blue.insert("colour".into(), json!("blue"));
+        lit(&mut kept, Priority::Skill, &warm, false, 100);
+        lit(&mut kept, Priority::Skill, &blue, false, 200);
+        lit(&mut kept, Priority::Idle, &warm, false, 50);
+        lit(&mut kept, Priority::Conversation, &warm, false, 300);
+        lit(&mut kept, Priority::Conversation, &warm, true, 300);
+        let back = still_lit(&mut kept, 60);
+        assert_eq!(back, vec![(Priority::Skill, blue)]);
+        assert!(kept.is_empty());
+        assert!(still_lit(&mut kept, 60).is_empty());
+        // Given back as `settle` is: the claim asked again, already lapsed.
+        let shown = Shown {
+            light: warm,
+            pattern: None,
+            fade_ms: None,
+            lasts_us: 0,
+            back: true,
+        };
+        let request = light_request("stop-1", None, shown, Priority::Skill).unwrap();
+        assert!(request.claim.until_us <= pai_ipc::monotonic_us());
+        assert_eq!(request.claim.priority, Priority::Skill);
     }
 
     /// What holds the lamp for safety and privacy, and the head's lease, are
