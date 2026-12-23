@@ -76,8 +76,6 @@ const USAGE: &str = "usage:
       (JOURNAL is `journalctl -u pai-voice` text of the run alone; FROM and TO are
       HH:MM or HH:MM:SS by the lamp's clock; DIR holds the played test's scene files
       and battery summaries; YYYY-MM-DD is the day the first arm begins)
-  pai-voice-eval mood-minute DIR
-      the numbers of Mood's lamp minute from the taps tools/mood-minute.sh wrote in DIR
   pai-voice-eval motion-voice SESSIONS... [--plays FILE]... [--offset-us N] [--json]
       historical levels for each sound the body-moving rule let go, with or
       without a played line (#PLAY_US scene files or plays.tsv), and the bar that keeps the lines";
@@ -529,12 +527,6 @@ fn run() -> Result<i32> {
             } else {
                 print!("{}", motion_voice::table(&report));
             }
-            return Ok(0);
-        }
-        "mood-minute" => {
-            let dir = PathBuf::from(args.positional()?);
-            args.done()?;
-            pai_voice_eval::mood_minute::run(&dir)?;
             return Ok(0);
         }
         "export" => {

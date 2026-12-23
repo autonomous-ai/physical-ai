@@ -834,15 +834,8 @@ pub fn picture(world: &Value) -> String {
             picture.insert(field.to_owned(), value.clone());
         }
     }
-    if let Some(mood) = world.get("self").and_then(|lamp| lamp.get("mood")) {
-        picture.insert("mood".to_owned(), mood.clone());
-    }
     if let Some(doing) = world.get("self").and_then(|lamp| lamp.get("doing")) {
         picture.insert("doing".to_owned(), doing.clone());
-    }
-    // The needs (company, rest, curiosity), as the mood counts them (Mood's piece 21).
-    if let Some(needs) = world.get("self").and_then(|lamp| lamp.get("needs")) {
-        picture.insert("needs".to_owned(), needs.clone());
     }
     Value::Object(picture).to_string()
 }

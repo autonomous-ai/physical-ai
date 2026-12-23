@@ -270,12 +270,12 @@ fn the_route_is_the_relays_qwen_route_with_thinking_off_and_none_of_the_voices_e
 fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     let world = json!({
         "people_in_view": 1, "facing_lamp": 1, "seq": 9, "at_ms": 5,
-        "self": {"mood": {"awake": 0.8}, "health": "ok"},
+        "self": {"doing": [{"what": "talk"}], "health": "ok"},
         "room": null,
     });
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(told["people_in_view"], 1);
-    assert_eq!(told["mood"]["awake"], 0.8);
+    assert_eq!(told["doing"][0]["what"], "talk");
     assert!(told.get("seq").is_none() && told.get("room").is_none());
 }
 
@@ -1004,13 +1004,6 @@ async fn falling_asleep_forgets_what_was_waiting() {
     let asked = model.asked();
     assert!(!asked.last().unwrap().words.contains("4471"));
     assert!(asked.last().unwrap().words.contains("A new moment (clock)"));
-}
-
-#[test]
-fn the_picture_carries_the_needs() {
-    let world = json!({"self": {"needs": {"company": 0.7, "rest": 0.1, "curiosity": 0.3}}});
-    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
-    assert_eq!(told["needs"]["company"], 0.7);
 }
 
 #[tokio::test]

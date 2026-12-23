@@ -6,10 +6,9 @@
 //! not said here.
 use crate::changes::Changes;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, MoodSeen,
-    RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
-    WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldTurn,
-    WorldView, to_code,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, RobotOutcome,
+    SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind, WorldFocus, WorldHeard,
+    WorldHere, WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldTurn, WorldView, to_code,
 };
 use crate::outcome::Outcomes;
 use crate::{World, same};
@@ -89,7 +88,6 @@ pub(crate) struct Grown {
     /// Each face's passing id, the track it is kept as, and since when it
     /// is in view.
     tracks: VecDeque<(String, String, u64)>,
-    mood: Option<(u64, MoodSeen)>,
     health: Option<(u64, String)>,
     impulses: Option<(u64, Vec<Impulse>)>,
     hold: Option<(u64, GateHold)>,
@@ -323,15 +321,6 @@ impl World {
         self.grown.air = Some((at_us, *air));
     }
 
-    /// `mood/state`: the feeling, and the needs once they are said. A
-    /// value outside 0 to 1 is not taken.
-    pub fn mood(&mut self, mood: &MoodSeen, at_us: u64) {
-        let unit = |value: f32| (0.0..=1.0).contains(&value);
-        if unit(mood.awake) && unit(mood.energy) && unit(mood.warmth) {
-            self.grown.mood = Some((at_us, mood.clone()));
-        }
-    }
-
     /// `robot/health`, as a short code: `ok`, or the level and the worst
     /// part.
     pub fn health(&mut self, health: &Health, at_us: u64) {
@@ -536,23 +525,6 @@ impl World {
         let people = self.people(&state, now_us);
         let waiting = self.waiting(now_us);
         let grown = &self.grown;
-        let mood = grown
-            .mood
-            .as_ref()
-            .filter(|(at, _)| fresh(*at, pai_msgs::MOOD_STATE_TTL_US));
-        let needs = mood
-            .and_then(|(_, mood)| mood.needs)
-            .filter(crate::contract::needs_sound);
-        let mood = mood.map(|(_, mood)| SelfMood {
-            awake: mood.awake,
-            energy: mood.energy,
-            warmth: mood.warmth,
-            // What the lamp felt stays out: a face read starts some of it, so
-            // `mood/state` gives it to a skill only with the face-expressions
-            // yes (`MoodState::for_skills`), and `world/state` reaches every
-            // skill. A part that needs it reads `mood/state`.
-            felt: None,
-        });
         let health = grown
             .health
             .as_ref()
@@ -604,8 +576,6 @@ impl World {
             lamp: Some(WorldSelf {
                 doing: grown.outcomes.doing(),
                 last: grown.last.iter().cloned().collect(),
-                mood,
-                needs,
                 health,
                 posture,
                 waiting,

@@ -5,9 +5,9 @@
 //! names only: no word a person said, and no name.
 pub use pai_msgs::{
     Actor, BodyPosture, FocusWhy, GateHold, HearingTurn, Impulse, Impulses, LastAct, MindDecision,
-    Needs, RobotOutcome, SelfDoing, SelfMood, SelfPosture, Stand, TurnState, Waiting, Went,
-    WorldAir, WorldEvent, WorldEventKind, WorldFocus, WorldHeard, WorldHere, WorldHold,
-    WorldPerson, WorldSelf, WorldTouch, WorldTurn, WorldView,
+    RobotOutcome, SelfDoing, SelfPosture, Stand, TurnState, Waiting, Went, WorldAir, WorldEvent,
+    WorldEventKind, WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldSelf,
+    WorldTouch, WorldTurn, WorldView,
 };
 use serde::{Deserialize, Serialize};
 
@@ -58,25 +58,6 @@ impl FocusSeen {
     pub const TOPIC: &str = "attention/focus";
     /// Said each second: three periods old, it is not known.
     pub const LASTS_US: u64 = 3_000_000;
-}
-
-/// What pai-world reads of `mood/state`: the feeling, and the needs once
-/// `pai-mood` says them (each from 0 to 1, [`Needs`]). The rest is passed
-/// over, `felt` with it: it never reaches the world view.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct MoodSeen {
-    pub awake: f32,
-    pub energy: f32,
-    pub warmth: f32,
-    #[serde(default)]
-    pub needs: Option<Needs>,
-}
-
-/// Each need is from 0 to 1.
-pub fn needs_sound(needs: &Needs) -> bool {
-    [needs.company, needs.rest, needs.curiosity]
-        .iter()
-        .all(|need| (0.0..=1.0).contains(need))
 }
 
 /// `body/posture` is said on change and each second: three periods old, it
