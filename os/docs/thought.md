@@ -117,7 +117,10 @@ on #12464: 192 looks at one still face in 7 minutes). They start no step.
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
 or `Nobody has been here for 12 min.` (`here`, which `pai-world` holds 20 s so a turn away is no
 leaving), `Their line to you: speaking, for 2 s.` (`turn`), and `What you are doing now:
-move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`, at most 12).
+move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`, at most 12). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
+"why is my lamp sitting down? Does it even know it's sitting?"): `Your body: standing, 30% up,
+for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked` once `pai-body`
+says them (#12703), and `A hand is pushing your body, for 4 s.` while `self.hand` says so.
 The picture itself keeps `here` and `turn` without their `since_us` and leaves `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the

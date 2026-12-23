@@ -1769,3 +1769,34 @@ async fn each_moment_carries_how_long_in_words() {
         "{words}"
     );
 }
+
+/// The body's posture in words, so the lamp knows it is sitting low (the PM's 18:08 on #12464,
+/// item 2): its stand, how far up, since when once `pai-body` says it (#12703), the share a person
+/// asked for, and a hand pushing it.
+#[test]
+fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
+    use crate::stream::Now;
+    let now = 20_000_000_000u64;
+    let held = json!({"self": {"posture": {
+        "stand": "standing", "share": 30,
+        "since_us": now - (3 * 3_600 + 5 * 60) * 1_000_000,
+        "asked": {"share": 30, "at_unix_ms": 1},
+    }}});
+    assert_eq!(
+        Now::of(&held).words(now),
+        "Your body: standing, 30% up, for 3 h 5 min (holding the 30% a person asked for).\n"
+    );
+    // As `world/state` says it before #12703: no since, nothing asked.
+    let today = json!({"self": {"posture": {"stand": "folded", "share": 0}}});
+    assert_eq!(Now::of(&today).words(now), "Your body: folded, 0% up.\n");
+    let pushed = json!({"self": {
+        "posture": {"stand": "folding", "share": 60},
+        "hand": {"pushed": true, "since_us": now - 4_000_000},
+    }});
+    assert_eq!(
+        Now::of(&pushed).words(now),
+        "Your body: folding, 60% up.\nA hand is pushing your body, for 4 s.\n"
+    );
+    let let_go = json!({"self": {"hand": {"pushed": false, "since_us": 5}}});
+    assert_eq!(Now::of(&let_go).words(now), "");
+}
