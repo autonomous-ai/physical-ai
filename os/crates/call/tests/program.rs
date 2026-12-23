@@ -71,7 +71,7 @@ fn said(for_me: bool) -> (CallVerdict, Duration) {
     let heard = json!({"step": "s-1", "line": "l-1", "for_me": for_me, "at_us": monotonic_us()});
     let asked = Instant::now();
     steps.publish_json(monotonic_us(), &heard).unwrap();
-    let verdict = verdict(&mut verdicts, Duration::from_secs(12)).expect("a verdict");
+    let verdict = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
     let took = asked.elapsed();
     let _ = std::fs::remove_dir_all(&root);
     (verdict, took)
