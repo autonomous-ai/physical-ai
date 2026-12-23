@@ -12,7 +12,7 @@
 //! head's hand ([`crate::ring_head`]), the bus is read by a thread of its
 //! own, never by the ring's loop.
 use pai_bus::{Bus, Message};
-use pai_msgs::{MOOD_STATE_TTL_US, MoodState};
+use pai_msgs::{FeltKind, MOOD_STATE_TTL_US, MoodState};
 use std::{
     io,
     path::Path,
@@ -43,6 +43,8 @@ pub struct RingMood {
     found: Arc<Found>,
     /// The pace last said in the journal (`pai_msgs::MoodTaken`).
     said: pai_msgs::MoodTaken,
+    /// What the lamp feels, from the state the last tick took.
+    felt: Option<FeltKind>,
 }
 
 impl RingMood {
@@ -67,6 +69,7 @@ impl RingMood {
         Ok(Self {
             found,
             said: pai_msgs::MoodTaken::default(),
+            felt: None,
         })
     }
 
@@ -75,16 +78,30 @@ impl RingMood {
     /// A state before its stamp, past its 2.5 s, from anyone but Mood or not
     /// valid is no mood, whatever the thread last found.
     pub fn tick(&mut self, now_us: u64) -> Option<(f64, f32)> {
-        let breath = {
+        let state = {
             let found = self.found.state.lock().ok()?;
             found
                 .as_ref()
-                .and_then(|message| MoodState::breath_in(message, now_us))
+                .and_then(|message| MoodState::fresh_in(message, now_us))
         };
+        self.felt = state
+            .as_ref()
+            .filter(|state| !state.asleep)
+            .and_then(|state| state.felt)
+            .filter(|felt| now_us < felt.until_us)
+            .map(|felt| felt.kind);
+        let breath = state.and_then(|state| state.breath_at(now_us));
         if let Some(line) = taken_line(&mut self.said, breath, now_us) {
             eprintln!("{line}");
         }
         breath
+    }
+
+    /// What the lamp feels at the last [`Self::tick`], for the depth of the
+    /// resting breath ([`crate::ring_face::Face::feels`]). It stays here: the
+    /// ring tells no one.
+    pub fn felt(&self) -> Option<FeltKind> {
+        self.felt
     }
 }
 
