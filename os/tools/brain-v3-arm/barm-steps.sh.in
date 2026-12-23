@@ -104,6 +104,9 @@ SUMS
   # (models, libraries, helpers: the same-voice and turn-end models, libonnxruntime, pai-body-measure).
   # So everything in its A folder but its own binary is copied first, and B's binaries go on top. The
   # folder is read from A's start line, never B's drop-in. A part with no folder is said; B goes on.
+  # Each goes in under a new name and is then renamed over the old one, because a helper the swapped
+  # part has running can't be written in place ("Text file busy"): the rename leaves the running one
+  # its file, and its next start runs the new one.
   for b in $SWAP; do
     a=$(systemctl cat "$b" | grep "^ExecStart=$A/[a-z0-9-]*/current/$b\( \|$\)" | tail -1 | sed 's#^ExecStart=##; s# .*##')
     dir=${a%/*}
@@ -111,10 +114,14 @@ SUMS
     for f in "$dir"/* "$dir"/.[!.]*; do
       [ -e "$f" ] || [ -L "$f" ] || continue
       [ "${f##*/}" = "$b" ] && continue
-      cp -a "$f" "$BIN/" || echo "$b: ${f##*/} from $dir not copied" >&2
+      n=${f##*/}; t="$BIN/.$n.b-arm-new"; rm -rf "$t"
+      if cp -a "$f" "$t"; then
+        if [ -d "$BIN/$n" ] || [ -L "$BIN/$n" ]; then rm -rf "$BIN/$n"; fi
+        mv -f "$t" "$BIN/$n" || echo "$b: $n from $dir not put in place" >&2
+      else rm -rf "$t"; echo "$b: $n from $dir not copied" >&2; fi
     done
   done
-  for b in $SWAP $NEW $TOOLS; do install -m 0755 "$SRC/$b" "$BIN/$b"; done
+  for b in $SWAP $NEW $TOOLS; do install -m 0755 "$SRC/$b" "$BIN/.$b.b-arm-new"; mv -f "$BIN/.$b.b-arm-new" "$BIN/$b"; done
   # 2. A's programs in SWAP take B's binary, with the same arguments as today's unit. The drop-in's
   # name sorts after the lamp's own (systemd applies them by name across /etc and /run), so a lamp
   # drop-in that sets ExecStart can't win over B's; its own start line is the one read here.
