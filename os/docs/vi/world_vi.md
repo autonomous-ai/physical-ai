@@ -97,13 +97,13 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 - **Không có gì của nó trong `world/state` hay `world/events`.** Kết quả đọc chỉ được nhận khi sự đồng ý seen-activity của chủ đèn còn hiệu lực (được nói là yes trong vòng 3 s), và kéo dài tối đa 15 s. Khi sự đồng ý hết hiệu lực (một lần no, hoặc không có tin trong 3 s), kết quả đọc bị bỏ ngay, và một lần yes sau đó không mang nó trở lại.
 - **Loại hoạt động đi trên `world/doing`** (`pai_msgs::WorldDoing`), được giữ lại, chỉ cho `pai-mind`: `{track, kind, sure, since_s}`. `track` là của khuôn mặt gần nhất, `kind` là loại mắt đọc dưới dạng mã, `sure` từ 0 đến 1, và `since_s` là thời gian loại đó đã kéo dài. Nó được gửi ngay khi có thay đổi và mỗi giây khi còn hiệu lực, và bị xoá ngay (`kind` `none`, không có track) khi kết quả đọc hết hạn hoặc sự đồng ý hết hiệu lực. Nó ở lại trên đèn (`STAYS_ON_THE_LAMP`), và không skill nào đọc nó (`NEVER_READ` của pai-skills).
 
-**Điều gì đã thay đổi: `world/events`.** Một topic sự kiện, `{kind, at_us, ref}`: mỗi khi có gì trong bức tranh thay đổi thì có một sự kiện. Đó là thứ khiến dòng suy nghĩ (`pai-thought`) bước ngay.
+**Điều gì đã thay đổi: `world/events`.** Một topic sự kiện, `{kind, at_us, ref}`: mỗi khi có gì trong bức tranh thay đổi thì có một sự kiện. Bảy loại khiến dòng suy nghĩ (`pai-thought`) bước ngay: `arrived`, `left`, `face_came`, `facing`, `touch`, `called` và `laughed` (`WorldEventKind::starts_a_step`, #12464). Các loại còn lại chờ bước kế tiếp, kể cả `task_ended`, vì talker nói tin của task ngay: một câu nghe được kéo theo `talking`, `paused`, `conversation` và lúc chúng kết thúc, và nếu mỗi loại là một bước thì trong căn phòng đông người nói sẽ không còn nhịp nào.
 
 | Về | `kind` | `ref` |
 |---|---|---|
 | Có người | `arrived`, `left` (khi presence đã giữ báo không có ai) | không có |
 | Một khuôn mặt | `face_came`, `face_gone`, `known` (mắt nhận ra họ), `facing`, `facing_away`, `near`, `moved_back` | track của nó |
-| Lời nói | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused` | không có |
+| Lời nói | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused`, `called` (đèn nghe thấy tên mình: mỗi lần một sự kiện, cả khi đang trò chuyện) | không có |
 | Bàn tay | `touch`; `hand_on`, `hand_off` (một bàn tay bắt đầu đẩy thân đèn, hoặc buông ra, so với lần đọc trong vòng 1 s; sau một quãng im lặng chỉ việc đẩy được báo) | không có |
 | Căn phòng | `room_quiet`, `room_busy`, `air` (`feel` của nó), `laughed` (một tiếng cười bắt đầu, sau ít nhất 3 s không có tiếng cười) | không có |
 | Task | `task_began`, `task_ended` | không có |

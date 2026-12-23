@@ -371,8 +371,12 @@ the clips are recordings and stay on the machine that made them. Only `stt_score
   (`stt_arm_deepgram.py SET_DIR gpu.tsv --url <its route>`). It decodes the open stretch again every 0.48 s
   as an interim result. A 300 ms pause (the query's `endpointing`) says it as final with `speech_final`, and
   `Finalize` answers at once. It keeps and logs no audio and no words, only counts and times. It listens on
-  a private address, and the proxy in front checks the key. Only the model needs NeMo and torch;
-  `stt-server-test.py` runs the rest with a stand-in decoder and no GPU.
+  a private address, and the proxy in front checks the key. Decodes asked for at the same moment go to the model
+  in one pass (`--batch`, 32 at most), so one GPU carries many streams. `GET /metrics` answers counts and times
+  in Prometheus' text format, never words, names or addresses. Only the model needs NeMo and torch;
+  `stt-server-test.py` runs the rest with a stand-in decoder and no GPU. For a try by hand, a whole file
+  (16 kHz mono 16-bit WAV, up to 5 minutes) can be posted: `curl --data-binary @clip.wav
+  http://127.0.0.1:8765/v1/audio/transcriptions` answers `{"text": ..., "duration": ...}`.
 
       python stt_server.py --listen 127.0.0.1:8765 --device cuda    # on the GPU host, behind the proxy
 
