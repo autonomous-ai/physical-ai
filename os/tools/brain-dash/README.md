@@ -52,8 +52,8 @@ lamp sends ten or more times a second (audio, animation, sensors), bright dots e
 
 The stream of thought as it runs (the product owner's ask: "monitor and understand the streaming of thoughts").
 
-- **The boxes**, laid out as the design's layout (`brain-v3.md`, rows 14 to 19): the senses, `pai-world`,
-  `pai-thought` (which thinks, sleeps and feels: its own topics and, while it runs, `pai-mood`'s), and `pai-act`,
+- **The boxes**, laid out as the design's layout (`brain-v3.md`, rows 14 to 19): the senses, `pai-world` (the shared world),
+  `pai-thought` (which thinks, sleeps and feels: its own topics and, while it runs, `pai-mood`'s), and `pai-act` (the shared action),
   the one action layer, which `pai-call` and the reflexes (`pai-attention`, `pai-expression`) ask too; then the
   body, the light, the talker and the voice, skills, tasks, and memory with its timers. `pai-act`'s box lights for
   `act/request`, and for `pai-choice`'s `policy/decisions` while that still runs. A box lights
@@ -196,6 +196,35 @@ the table of programs in [the design](../../docs/brain-v3.md), with every link f
 The page shows the contract version and the commit (top of "Design vs lamp"). After the docs change, pull and
 start the server again.
 
+## The visual debugger (`--debug`)
+
+The owner's ask (the PM's 11:52 on #12464): every piece of data and the flow, live. Run `serve.py` with `--debug`
+and open `http://127.0.0.1:<port>/debug`; without the flag, `/debug` doesn't exist and nothing below changes.
+
+- **What it reads:** the lamp's listener sends every message of every topic whole (up to 16 KB, the batch's `w`),
+  **the topics that stay on the lamp too, in this mode only**. It still skips the sound streams and private
+  services' asks. The journal's step events come as always.
+- **What it reads that the plain views don't:** the topics that stay on the lamp, whole (`thought/step`, the
+  feeling fields, and the rest of `pai_msgs::STAYS_ON_THE_LAMP`), every topic's other fields, and `hearing/line`
+  whole. **Never, in any mode:** `mind/thread` (private to `pai-memory` and `pai-learn` by name), the sound streams,
+  `voice/` and `mic2/`, and private services' asks and answers.
+- **Where it is kept:** `debug.py` holds the last 10 minutes (at most 96 MB) in the server's memory. The page holds
+  the same in its own. Nothing is written down, and a restart starts empty. Loopback only, as every page.
+- **A forget reaches it:** on `memory/forgot` the server lets go of everything it kept before, and an open page
+  clears its copy on the same message. Until a forget or 10 minutes, it holds what the lamp said and heard.
+- **The page:**
+  - **The flow:** picture 09's layers (the lamp, senses, the shared world, reflexes, conversation, the stream,
+    the shared action, actions, outcomes). A layer lights for 1.5 s when one of its topics carries a message, and
+    each topic pill flashes. Click a pill for that topic's newest message, whole. Topics outside the picture are
+    listed under "Every other topic seen", with their counts.
+  - **Each step as a card:** what went in (its cause, the people in view, the events and heard lines since the step
+    before), what came out (its answers), and each action with `pai-act`'s turn (`act/turns`: given, cut, busy),
+    `pai-choice`'s fate while it runs, and what happened (`robot/outcome`), plus the step's time from the journal.
+  - **The shared world** (`world/state`'s people and the rest, the last minute's `world/events`) and **Curious**.
+  - **Camera and audio:** Bench M2's `/media` page (`?pane=camera`, `?pane=audio`), when the server has it.
+  - **Time:** Live, Pause, one step back or on (← →, space), and a scrub bar over the 10 minutes.
+- `/debug?once=1` draws what is kept once, with no stream (a screenshot); `/debug/kept.json` is the same as JSON.
+
 ## What leaves the lamp
 
 One SSH session; nothing is installed on the lamp, and nothing is written but the listener's sockets. It is a
@@ -212,8 +241,8 @@ no unit.
   - **the listener**: one subscriber socket named `dash` on each topic some program already listens to (so no
     program sends a message only for this view), made and removed the way the bus library does it. Every 1 s it
     sends each message's send time (the kernel's stamp), size and sender pid (the kernel's credentials).
-    Messages are taken with a 1-byte buffer, so no payload is copied, except the closed fields below. It never
-    listens to the topics that stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`), `mind/thread`, audio streams, a
+    Messages are taken with a 1-byte buffer, so no payload is copied, except the closed fields below. Without
+    `--debug` (the visual debugger, above) it never listens to the topics that stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`), `mind/thread`, audio streams, a
     private service's asks and replies, or `voice/` and `mic2/` (with it on them, the first answer audio was
     181 ms slower over 30 turns each way; those links are judged by their publisher entries). For a private
     service it listens to `<name>/done`, the bus's content-free receipt of each call (the caller's unit, a status,
@@ -243,7 +272,7 @@ loop about 1.7% of one core, the journal follower 0.02%, about 18 MB.
 
 ## Privacy
 
-- Names, states, counts, rates, ids and times only. Never read: a person's words or names, audio, `mind/thread`,
+- Without `--debug`: names, states, counts, rates, ids and times only. Never read: a person's words or names, audio, `mind/thread`,
   the words of `voice/heard`, `voice/said` or `voice/line`, memory's contents, a private service's asks or answers,
   and the topics and fields `pai_msgs` keeps on the lamp. Journals only through `journal_filter.py`'s fixed rules.
 - Nothing under `/etc`, and no key, token or credential file, is read.
