@@ -363,6 +363,10 @@ pub struct Face {
     /// The speaking face's colour and least glow now, eased toward the
     /// feeling's ([`speaking`]).
     speaking: ([f32; 3], f32),
+    /// Whether the lamp turned its light down in its words ([`Face::dims_words`]), and the share of the speaking face's
+    /// light shown for it, easing.
+    dims: bool,
+    dimmed: f32,
     /// A light's own pixels, drawn as given at rest ([`Face::pixels`]).
     pixels: Option<[Rgb; PIXEL_COUNT]>,
     /// The ring's light last drawn at rest, whatever drew it, and when each
@@ -407,6 +411,8 @@ impl Face {
             felt: None,
             depth: 1.0,
             speaking: (SPEAKING_TINT, SPEAKING_LEAST),
+            dims: false,
+            dimmed: 1.0,
             pixels: None,
             rest_shown: None,
             swings: std::collections::VecDeque::new(),
@@ -468,6 +474,12 @@ impl Face {
     /// Never brighter than the light's own breath.
     pub fn feels(&mut self, felt: Option<FeltKind>) {
         self.felt = felt;
+    }
+
+    /// Whether the lamp turned its light down ([`crate::ring_light::RingLight::dims_words`]): its words are then drawn
+    /// at [`SPEAKING_DIMMED`] of their light. The colour stays the feeling's, and it still follows the voice.
+    pub fn dims_words(&mut self, dims: bool) {
+        self.dims = dims;
     }
 
     /// A light's own pixels, red, green and blue from 0 to 255
@@ -784,6 +796,9 @@ impl Face {
             *shown += (wanted - *shown) * comes;
         }
         self.speaking.1 += (least - self.speaking.1) * comes;
+        let share = if self.dims { SPEAKING_DIMMED } else { 1.0 };
+        self.dimmed += (share - self.dimmed) * comes;
+        let spoken = (self.speaking.0.map(|c| c * self.dimmed), self.speaking.1);
         let depth = self.depth;
         // At rest on its own light: slowly into a light asked to fade in
         // (#1677), and back with a tap's settle once it is let go.
@@ -821,15 +836,7 @@ impl Face {
             let wanted = match motion.filter(moves) {
                 Some(motion) => moving(self.lit, motion, pixel),
                 None => look(
-                    mood,
-                    self.level,
-                    seconds,
-                    breath,
-                    depth,
-                    angle,
-                    self.lit,
-                    self.speaking,
-                    ceiling,
+                    mood, self.level, seconds, breath, depth, angle, self.lit, spoken, ceiling,
                     look_to,
                 ),
             };
@@ -1024,6 +1031,9 @@ const PULSE_RISE: f32 = 1.35;
 /// The Speaking face's own warm, and its least glow, with the voice quiet.
 const SPEAKING_TINT: [f32; 3] = [1.0, 0.72, 0.30];
 const SPEAKING_LEAST: f32 = 0.26;
+/// The share of its light the Speaking face keeps once the lamp said it turns its light down (the PM's 04:46 on #12464,
+/// 24 Dec: it said so and the light stayed full).
+const SPEAKING_DIMMED: f32 = 0.4;
 
 /// The Speaking face with what the lamp feels: its colour and its least
 /// glow. Joy keeps more light between the words and sorrow less; the loudest
@@ -2708,5 +2718,38 @@ mod tests {
             last = now;
         }
         assert!(last > first * 2, "{first} to {last}");
+    }
+
+    /// "I'll turn my light down for you" (the PM's 04:46 on #12464, 24 Dec): the words themselves are drawn dimmer, with
+    /// no jump, still following the voice, and come back once the light is given back. No other face changes.
+    #[test]
+    fn the_speaking_light_goes_down_when_the_lamp_turned_it_down() {
+        let mut face = Face::new();
+        play(&mut face, Mood::Speaking, 255, 1_000, 200);
+        let full = brightness(&face.render(Mood::Speaking, 255, 4_001_000, 48));
+        face.dims_words(true);
+        let mut last = full;
+        for step in 1..=300_u64 {
+            let at_us = 4_001_000 + step * 20_000;
+            let now = brightness(&face.render(Mood::Speaking, 255, at_us, 48));
+            assert!(now.abs_diff(last) <= full / 10, "{step}: {last} to {now}");
+            last = now;
+        }
+        assert!(last * 2 < full && last * 4 > full, "{full} to {last}");
+        play(&mut face, Mood::Speaking, 0, 10_021_000, 60);
+        let quiet = brightness(&face.render(Mood::Speaking, 0, 11_221_000, 48));
+        assert!(quiet > 0 && quiet < last, "{quiet} to {last}");
+        face.dims_words(false);
+        play(&mut face, Mood::Speaking, 255, 11_241_000, 300);
+        let back = brightness(&face.render(Mood::Speaking, 255, 17_241_000, 48));
+        assert!(back * 10 > full * 8, "{full} to {back}");
+        for mood in [Mood::Resting, Mood::Listening, Mood::Thinking] {
+            let (mut plain, mut dims) = (Face::new(), Face::new());
+            dims.dims_words(true);
+            assert_eq!(
+                play(&mut plain, mood, 120, 1_000, 60),
+                play(&mut dims, mood, 120, 1_000, 60)
+            );
+        }
     }
 }
