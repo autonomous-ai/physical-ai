@@ -807,7 +807,7 @@ def first_minute_test():
             moment += "\nWhat you said in the last 10 minutes, oldest first:\n  - " + ("1 min ago: " if ago else "") + '"Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
-    def curious_scene(dropped=None, overlap=False, past=False):
+    def curious_scene(dropped=None, overlap=False, past=False, roll_at=None):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
                                      "answers": {**ANSWERS, "selection": "perk up and have a look"}})
@@ -824,8 +824,9 @@ def first_minute_test():
         r.add(4.5, "body/limits", {"joints": lim, "speed": 2000, "acceleration": 8000, "force": None, "heat_stop": 70, "stands": True})
         for k in range(8):
             pitch = 2600 if (past and k == 4) else 2000 + 40 * k
+            roll = 2250 if roll_at is not None and int(roll_at) == 6 + k else 2048
             r.add(6.0 + k, "body/joint_states", {"name": [j["name"] for j in lim],
-                  "position": [(c - 2048) * 2 * math.pi / 4096 for c in (2048, 2600, 2600, 2048, pitch)],
+                  "position": [(c - 2048) * 2 * math.pi / 4096 for c in (2048, 2600, 2600, roll, pitch)],
                   "velocity": [0.0] * 5, "effort": [0.1] * 5, "commanded": [0.0] * 5})
         r.world(40.0)
         return r.run("thought-curious")
@@ -883,6 +884,9 @@ def first_minute_test():
     expect("thought-v1-moves: sad never played fails", v1_scene(missing="sad"), 1, "FAIL sad-did")
     expect("thought-curious: the head inside its limits passes", curious_scene(), 0, "PASS within-limits")
     expect("thought-curious: the head pitched past its limit fails", curious_scene(past=True), 1, "FAIL within-limits")
+    expect("thought-curious: a playing move's roll past the look's limits, inside its reach, passes", curious_scene(roll_at=7),
+           0, "PASS within-limits")
+    expect("thought-curious: the same roll with no move playing fails", curious_scene(roll_at=13), 1, "FAIL within-limits")
 
     def saw_scene(saw=True, for_ask="s1-1", told=True):
         r = Recording().world(4.0)

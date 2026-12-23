@@ -1968,6 +1968,13 @@ def scene_thought_said(messages, report, args, requests):
 
 CURIOUS_MOVES = ("peek", "tilt", "perk_up", "bob")   # #12592's `body/move` names
 LIMIT_SLACK = 8   # counts past `body/limits` a servo may settle by, about 0.7°
+GESTURE_REACH = 220   # counts either side of the middle a playing move may reach (`pai-body`; `body/limits` is a look's, Mood c7989773614)
+
+
+def move_spans(messages):
+    """(start_us, end_us) of each move the body played, from its `robot/outcome` and `took_ms`."""
+    return [(m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us) for m in on(messages, "robot/outcome")
+            if m.payload.get("who") == "body" and str(m.payload.get("what", "")).startswith("move.")]
 
 
 def within_limits(messages, report, since_us=0):
@@ -1979,15 +1986,21 @@ def within_limits(messages, report, since_us=0):
                         if limits and states else "no `body/joint_states` or `body/limits` in the recording"):
         return
     bounds = {j["name"]: (j["min"], j["max"]) for j in limits[-1].payload.get("joints", [])}
+    spans = move_spans(messages)
     widest, out = {}, []
     for m in states:
+        playing = any(a - ROUNDING_US <= m.at_us <= b + ROUNDING_US for a, b in spans)
         for name, rad in zip(m.payload.get("name", []), m.payload.get("position", [])):
             if name not in bounds:
                 continue
             count = round(rad * 4096 / (2 * math.pi) + 2048)
             lo, hi = widest.get(name, (count, count))
             widest[name] = (min(lo, count), max(hi, count))
-            if not bounds[name][0] - LIMIT_SLACK <= count <= bounds[name][1] + LIMIT_SLACK:
+            low, high = bounds[name]
+            if playing:
+                middle = (low + high) / 2
+                low, high = min(low, middle - GESTURE_REACH), max(high, middle + GESTURE_REACH)
+            if not low - LIMIT_SLACK <= count <= high + LIMIT_SLACK:
                 out.append(f"{name} {count} at n={m.n} (limits {bounds[name][0]}–{bounds[name][1]})")
     report.check(not out, "within-limits", "every joint inside its limits; went " + ", ".join(
         f"{k} {lo}–{hi}" for k, (lo, hi) in widest.items()) if not out else f"{len(out)} past its limits: " + "; ".join(out[:4]))
