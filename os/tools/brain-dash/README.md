@@ -220,6 +220,12 @@ and open `http://127.0.0.1:<port>/debug`; without the flag, `/debug` doesn't exi
   - **Each step as a card:** what went in (its cause, the people in view, the events and heard lines since the step
     before), what came out (its answers), and each action with `pai-act`'s turn (`act/turns`: given, cut, busy),
     `pai-choice`'s fate while it runs, and what happened (`robot/outcome`), plus the step's time from the journal.
+  - **Body and voice**, plain facts over the last minute and the last 10, never a rule:
+    - moves by kind (`robot/outcome` from the body), each kind's count, how many it did and its median time;
+    - the longest run of the same body action asked again in a row (the step's `body` actions, with their settings);
+    - each joint's lowest, highest and range used (`body/joint_states`);
+    - the warmest servo (the newest `diagnostics` with `warmest_joint`);
+    - the lamp's own lines (the step's talks answering no line), the same words again marked with how often.
   - **The shared world** (`world/state`'s people and the rest, the last minute's `world/events`) and **Curious**.
   - **Camera and audio:** Bench M2's `/media` page (`?pane=camera`, `?pane=audio`), when the server has it.
   - **Time:** Live, Pause, one step back or on (← →, space), and a scrub bar over the 10 minutes.
