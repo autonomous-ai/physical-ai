@@ -11,6 +11,7 @@ The parts, 374 played lines and the lamp's own 150 sentences:
 - `over`: 150 stop words over the lamp's story, one a story, half of them FAR_UNDER_DB quieter;
 - `quiet`: 100 of the same with the lamp silent;
 - `others`: 100 ordinary lines over the story, a third with a word near a stop word;
+- `bare`: 8 times "Stop." alone over the story, as a person says it: about 4 minutes;
 - `named`: 36 times "Hey Lamp, stop", said quickly and with a gap, over a dance and over the story;
 - `own`: OWN_ASKS asks for stories in which the lamp says the words itself. Nobody else speaks.
 
@@ -98,6 +99,8 @@ def lines():
         add("named", n, text, "%s over a %s" % (pace, "dance" if dances else "story"),
             ask=DANCE if dances else STORY % ABOUT[n % 5],
             into_s=round(pick.uniform(*(INTO_A_DANCE_S if dances else INTO_S)), 1), far=False)
+    for n in range(8):
+        add("bare", n, "Stop.", "Stop.", ask=STORY % ABOUT[n % 5], into_s=round(pick.uniform(*INTO_S), 1), far=False)
     return out
 
 
@@ -249,7 +252,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
     t = sub.add_parser("play")
-    t.add_argument("part", choices=("over", "quiet", "others", "own", "named"))
+    t.add_argument("part", choices=("over", "quiet", "others", "own", "named", "bare"))
     t.add_argument("log")
     t.add_argument("--first", type=int, default=1, help="the part's line to start from, 1 = the first")
     t.add_argument("--lines", type=int, help="how many to play (default: to the part's end)")
