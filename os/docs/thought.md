@@ -138,7 +138,7 @@ Only falling asleep or a forget lets a running step go. **A stuck step is let go
 starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
 whole steps; older ones are let go and counted in the next moment.
 
-**The acts go to `pai-act`** (`act/request`, contract 0.56; the design's row 19). After each
+**The acts go to `pai-act`** (`act/request`, contract 0.52; the design's row 19). After each
 published step, `pai-thought` sends one `act/request` for each action, in the record's order:
 `id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
 the record gives it (`stream::act_requests`). A rest sends none, and an `intention` stays in the
@@ -183,11 +183,20 @@ actions:
 (`pai_msgs::StepAnswers`, `StepAction`). It allows small slips: any case, a bullet or number before
 a line, `action_selection` or `selection`, a missing answer, and `actions: none` or `actions: nothing`. Each answer is cut
 to the contract's 480 bytes on a character's edge. It refuses the whole record for an action kind
-not on the contract's list (body, light, skill, talk, task, note, intention; a `talk` is what to say,
-and the talker words it), args that are no object, an action with nothing to do, an action the
+not on the contract's list (body, light, skill, talk, task, note, intention, timer; a `talk` is what
+to say, and the talker words it), args that are no object, an action with nothing to do, an action the
 contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
-checked by `ThoughtStep::check` before it goes out; one that fails is said as refused. A refused
+checked by `ThoughtStep::check` before it goes out. A `timer` (contract 0.51) is a short label and
+whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-actions`'
+`set_timer` (the writer that asks it lands with the switch after 10:00); one without seconds the contract takes is left out, and the rest of
+the record stands, as a loose body move is. A step that fails the check is said as refused. A refused
 answer isn't kept in the history.
+
+The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
+else nothing.
+The routines come from the night's tidy (Builder 2b's `## Routines` section of a person's page, read
+into the opening with the page), so the stream notices a routine's moment and decides in the same step
+whether to act on it (the PM's 08:37 on #12464).
 
 A `note` written `- note: about them: <one fact>` (any case) goes out typed: `what` is the fact, and
 `args.about` is `"owner"` unless the model gave its own `about`, so `pai-memory` puts it on the owner's

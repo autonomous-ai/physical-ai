@@ -92,6 +92,11 @@ pub enum ActionKind {
     Note,
     /// Something it means to do later: back to the stream, no actor.
     Intention,
+    /// A timer (0.51): `what` is its short label ("tea"), at most
+    /// [`ThoughtStep::TIMER_LABEL_MOST`] bytes, and `args.seconds` whole
+    /// seconds from now, 1 to [`ThoughtStep::TIMER_SECONDS_MOST`]. `pai-thought`
+    /// asks `pai-actions`' `set_timer` with them, as the talker does.
+    Timer,
 }
 
 /// One action of a step.
@@ -130,6 +135,24 @@ impl StepAction {
         for key in self.args.keys() {
             check_code("an arg's name", key)?;
         }
+        if self.kind == ActionKind::Timer {
+            if self.what.len() > ThoughtStep::TIMER_LABEL_MOST {
+                return invalid(format!(
+                    "a timer's label is {} bytes: at most {}",
+                    self.what.len(),
+                    ThoughtStep::TIMER_LABEL_MOST
+                ));
+            }
+            match self.args.get("seconds").and_then(serde_json::Value::as_u64) {
+                Some(seconds) if (1..=ThoughtStep::TIMER_SECONDS_MOST).contains(&seconds) => {}
+                _ => {
+                    return invalid(format!(
+                        "a timer's seconds: a whole number from 1 to {}",
+                        ThoughtStep::TIMER_SECONDS_MOST
+                    ));
+                }
+            }
+        }
         let bytes = serde_json::to_vec(&self.args).map_or(usize::MAX, |args| args.len());
         if bytes > ThoughtStep::ARGS_BYTES_MOST {
             return invalid(format!(
@@ -165,6 +188,11 @@ impl ThoughtStep {
     pub const TOPIC: &str = "thought/step";
     /// The most bytes in one answer, or in an action's `what`.
     pub const TEXT_MOST: usize = 480;
+    /// A timer's label at most, in bytes: `set_timer`'s `text` (0.51).
+    pub const TIMER_LABEL_MOST: usize = 300;
+    /// A timer's seconds at most: a year, `set_timer`'s own bound (`pai_schedule`'s
+    /// `MAX_AFTER_SECONDS`), kept here so the contract needs no schedule crate.
+    pub const TIMER_SECONDS_MOST: u64 = 31_536_000;
     /// The most actions in one step.
     pub const ACTIONS_MOST: usize = 8;
     /// The most settings in one action.
