@@ -233,6 +233,28 @@ pub fn learn(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
+/// The real pai-act's program name: the shared action layer (`docs/act.md`).
+pub const ACT_PROGRAM: &str = "pai-act";
+
+/// The real pai-act on the lamp's bus, as its unit starts it (`--bus-root`), when its binary is in `bin`; otherwise
+/// the line that says the lamp runs without it. It reads `act/request` from the lamp's minds and writes what they ask
+/// of the parts (`body/move`, `light/request`, the talker's `mind/moment`, `skills/run`), so without it the stream's
+/// acts reach nobody. It asks private services by name, so its unit has a row in the parts' table.
+pub fn act(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+    let program = bin.join(ACT_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {ACT_PROGRAM} beside pai-sim: the stream's acts reach no part"
+        ));
+    }
+    Ok(Part {
+        name: ACT_PROGRAM,
+        program,
+        args: words(&["--bus-root", &bus_root.display().to_string()]),
+        env: &[],
+    })
+}
+
 /// One program to start: what it is called, its arguments and its switches.
 #[derive(Debug)]
 pub struct Part {
@@ -639,6 +661,34 @@ mod tests {
         assert!(
             switches(unit).is_empty(),
             "pai-learn's unit has a switch now: give it to the part"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The action layer starts as its unit starts it, on the lamp's bus, and only when its binary is there.
+    #[test]
+    fn the_action_layer_starts_as_its_unit_does_when_its_binary_is_there() {
+        let dir = folder("act");
+        let missing = act(&dir, &dir.join("bus")).unwrap_err();
+        assert!(missing.contains("no pai-act beside pai-sim"), "{missing}");
+        std::fs::write(dir.join(ACT_PROGRAM), "#!/bin/sh\n").unwrap();
+        let part = act(&dir, &dir.join("bus")).unwrap();
+        assert_eq!(part.program, dir.join("pai-act"));
+        let bus = dir.join("bus").display().to_string();
+        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        assert!(part.env.is_empty());
+        let unit = include_str!("../../act/pai-act.service");
+        let start = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap();
+        assert!(
+            start.ends_with("pai-act --bus-root /run/pai-bus"),
+            "the unit starts pai-act otherwise now: {start}"
+        );
+        assert!(
+            switches(unit).is_empty(),
+            "pai-act's unit has a switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

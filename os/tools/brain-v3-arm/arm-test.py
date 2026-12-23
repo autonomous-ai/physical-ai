@@ -656,6 +656,8 @@ class TheRepo(unittest.TestCase):
         takes its own action from the stream's step (23 Dec 2026), so a decider beside them
         would carry each action out twice."""
         self.assertNotIn("pai-choice", arm.SWAP + arm.NEW)
+        # The shared action layer carries the step's acts out in its place, once.
+        self.assertIn("pai-act", arm.NEW)
         self.assertIn("pai-policy", arm.STOP)
         self.assertNotIn("pai-policy", arm.SWAP + arm.NEW)
 
