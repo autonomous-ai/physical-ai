@@ -19313,6 +19313,55 @@ async fn under_the_split_a_line_in_the_reply_window_is_novas() {
     }
 }
 
+/// Under the split `voice/stt` says each model as it opens and closes, and of a re-read when its
+/// sound began, how long it took and whether its words answer: not when it heard nothing.
+#[tokio::test]
+async fn under_the_split_each_models_use_is_told_as_it_opens_and_closes() {
+    use pai_msgs::{HeardBy, SttWhy};
+    for (request, reread, used) in [(7_301, "Set a timer.", true), (7_302, "", false)] {
+        let script = Arc::new(Script {
+            agent_route: true,
+            splits: true,
+            heard: Mutex::new(
+                ["Set a time.", reread]
+                    .map(|words| Ok(words.to_owned()))
+                    .into(),
+            ),
+            chats: Mutex::new([vec![text("Done."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (mut engine, _, _) = scripted(script.clone());
+        let read_us = 5_000_000;
+        engine.submit(start(request));
+        engine.submit(audio_at(request, 1, read_us));
+        engine.submit(audio_at(request, 2, read_us + 10_000));
+        engine.submit(end(request));
+        until_the_agent_asked(&mut engine, &script, 1).await;
+        let uses = crate::hearing::stt_uses_of(request);
+        assert!(uses.iter().all(|said| said.check().is_ok()), "{uses:?}");
+        let told: Vec<_> = uses
+            .iter()
+            .map(|said| (said.model, said.why, said.open, said.used))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                (HeardBy::Parakeet, SttWhy::Line, true, None),
+                (HeardBy::Parakeet, SttWhy::Line, false, None),
+                (HeardBy::Nova, SttWhy::Reread, true, None),
+                (HeardBy::Nova, SttWhy::Reread, false, Some(used)),
+            ]
+        );
+        let length_us =
+            pai_audio::CAPTURE_SAMPLES as u64 * 1_000_000 / u64::from(pai_audio::CAPTURE_RATE);
+        assert_eq!(
+            uses[3].from_us,
+            Some(read_us - length_us),
+            "the first sound"
+        );
+    }
+}
+
 /// Under the split, one model down (rows 10 and 11 of the table): with Parakeet down, a line
 /// nobody was talking in is Nova's from its start, with no re-read; with Nova down, a line in a
 /// conversation is Parakeet's, and its re-read failing too, Parakeet's words answer. Nothing

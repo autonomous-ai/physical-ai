@@ -42,6 +42,7 @@ EXCLUDED = {
     "setup-reset": "device-specific reset plan",
     "setup-wifi-restore": "saved WLAN configuration",
     "records": "requires a real voice service invocation ID even when inactive",
+    "search": "the search token pai-cloud makes",
     "selftest": "first-boot board diagnostic waits for voice and reads /dev/kmsg",
     "update-apply": "requires a staged update transaction",
     "update-back": "requires a rollback transaction",
