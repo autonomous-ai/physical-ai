@@ -515,6 +515,13 @@ pub struct CallVerdict {
     /// What the line asked (contract 0.56): absent from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<CallKind>,
+    /// With `kind` `pause` (contract 0.67): the stop model heard "stop" or
+    /// "wait" and couldn't say which. `pai-gate` holds the motors until the
+    /// line's words tell; the next verdict on the line without this says
+    /// they have. A line that such a hearing opened has it on its first
+    /// verdict too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsure: bool,
 }
 
 impl CallVerdict {

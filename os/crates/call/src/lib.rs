@@ -114,6 +114,9 @@ struct Line {
     in_a_pause: bool,
     /// The stop or pause heard in it so far.
     asked: Option<CallKind>,
+    /// That pause was a hearing that couldn't say "stop" from "wait", and
+    /// its words haven't told yet.
+    unsure: bool,
 }
 
 /// Was the lamp called? Fed what is read, it gives each line's verdict
@@ -140,7 +143,8 @@ pub struct Call {
     /// When the lamp was last told to pause, until it speaks again or stops.
     paused_us: Option<u64>,
     /// The last stop or pause a model heard before its line had begun.
-    before_a_line: Option<(CallKind, u64)>,
+    /// With whether it was unsure which.
+    before_a_line: Option<(CallKind, bool, u64)>,
     /// Verdicts to say beside each line's first: a stop, a pause, or a line
     /// that asked more than the stop heard in it.
     more: Vec<CallVerdict>,
@@ -168,8 +172,8 @@ impl Call {
         // The line it was the start of asked it.
         let asked = self
             .before_a_line
-            .filter(|&(_, at_us)| since_us <= at_us && at_us - since_us <= HEARD_BEFORE_LINE_US)
-            .map(|(kind, _)| kind);
+            .filter(|&(_, _, at_us)| since_us <= at_us && at_us - since_us <= HEARD_BEFORE_LINE_US)
+            .map(|(kind, unsure, _)| (kind, unsure));
         if asked.is_some() {
             self.before_a_line = None;
         }
@@ -184,7 +188,8 @@ impl Call {
             for_the_lamp: false,
             named: false,
             in_a_pause: self.paused_us.is_some(),
-            asked,
+            asked: asked.map(|(kind, _)| kind),
+            unsure: asked.is_some_and(|(_, unsure)| unsure),
         });
         while self.lines.len() > LINES_KEPT {
             self.lines.pop_front();
@@ -207,7 +212,13 @@ impl Call {
     /// line's start counts, not only the voice's state now: the voice cuts
     /// its words at the person's first sound, before the model hears the
     /// whole word (the owner's first stop, 23 Dec 11:24, cut as he began).
-    pub fn stop_heard(&mut self, kind: CallKind, now_us: u64) {
+    ///
+    /// With no word named (`None`), the model couldn't say which: a pause,
+    /// `unsure` (contract 0.67), so the lamp goes still at once, body and
+    /// voice. The line's words then make it a stop, or say it was none.
+    pub fn stop_heard(&mut self, word: Option<CallKind>, now_us: u64) {
+        let unsure = word.is_none();
+        let kind = word.unwrap_or(CallKind::Pause);
         let open = self.lines.iter().rposition(|line| line.ended_us.is_none());
         let over = self.speaking || open.is_some_and(|index| self.lines[index].over_words);
         let wanted = match kind {
@@ -219,10 +230,14 @@ impl Call {
             return;
         }
         match open {
-            Some(index) => self.ask(index, kind, now_us),
+            Some(index) => {
+                let line = &mut self.lines[index];
+                line.unsure = unsure && line.asked.is_none();
+                self.ask(index, kind, now_us);
+            }
             None => {
-                self.before_a_line = Some((kind, now_us));
-                self.say(String::new(), now_us, kind, now_us);
+                self.before_a_line = Some((kind, unsure, now_us));
+                self.say(String::new(), now_us, kind, unsure, now_us);
             }
         }
     }
@@ -253,6 +268,7 @@ impl Call {
             // wrong: a line begun over the lamp's words is answered.
             (Some(_), None) => {
                 line.asked = None;
+                line.unsure = false;
                 line.judged = true;
                 let verdict = CallVerdict {
                     line: line.id.clone(),
@@ -264,10 +280,32 @@ impl Call {
                     waited_ms: waited_ms(line.start_us, now_us),
                     at_us: now_us,
                     kind: None,
+                    unsure: false,
+                };
+                self.more.push(verdict);
+            }
+            // It was "wait": the pause stands, and the body needn't hold. Not
+            // the pause again, which a reader would act on twice.
+            (Some(CallKind::Pause), Some(CallKind::Pause)) if line.unsure => {
+                line.unsure = false;
+                let verdict = CallVerdict {
+                    line: line.id.clone(),
+                    called: Called {
+                        open: false,
+                        why: None,
+                    },
+                    score: None,
+                    waited_ms: waited_ms(line.start_us, now_us),
+                    at_us: now_us,
+                    kind: None,
+                    unsure: false,
                 };
                 self.more.push(verdict);
             }
             (_, Some(kind)) => {
+                if kind == CallKind::Stop {
+                    line.unsure = false;
+                }
                 // Words come after the line's end. If the lamp has begun to
                 // say something else since, the stop was not for that.
                 let new_speech = self.speaking
@@ -303,12 +341,12 @@ impl Call {
         }
         line.asked = Some(kind);
         line.judged = true;
-        let (id, start_us) = (line.id.clone(), line.start_us);
-        self.say(id, start_us, kind, now_us);
+        let (id, start_us, unsure) = (line.id.clone(), line.start_us, line.unsure);
+        self.say(id, start_us, kind, unsure, now_us);
     }
 
     /// A stop or a pause: acted on, never answered.
-    fn say(&mut self, line: String, start_us: u64, kind: CallKind, now_us: u64) {
+    fn say(&mut self, line: String, start_us: u64, kind: CallKind, unsure: bool, now_us: u64) {
         self.paused_us = (kind == CallKind::Pause).then_some(now_us);
         self.more.push(CallVerdict {
             line,
@@ -320,6 +358,7 @@ impl Call {
             waited_ms: waited_ms(start_us, now_us),
             at_us: now_us,
             kind: Some(kind),
+            unsure,
         });
     }
 
@@ -415,6 +454,7 @@ impl Call {
                 waited_ms: waited_ms(start_us, now_us),
                 at_us: now_us,
                 kind,
+                unsure: line.unsure,
             });
         }
         verdicts

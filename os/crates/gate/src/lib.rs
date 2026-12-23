@@ -21,6 +21,10 @@
 //!   `pai-body` stops the motors on it without waiting for any other part.
 //!   For [`GateStop::HOLDS`] after it, `gate/hold` holds `all` (why `stop`),
 //!   so the lamp's own acts don't start straight back up.
+//! - A hearing that couldn't say "stop" from "wait" (`call/verdict`'s
+//!   `unsure`, contract 0.67) is no stop yet: `gate/hold` holds `move` (why
+//!   `maybe_stop`) until the line's words tell, for [`GateStop::HOLDS`] at
+//!   most, so the body is still already if it was one.
 //!
 //! The senses open only on a reading that says open, so the gate never says
 //! open where today's voice would stay muted (contract 0.2). A lamp built
@@ -98,6 +102,19 @@ pub struct Gate {
     /// The newest stop said's id ([`said_id`]): its verdict read again is
     /// no second stop, whatever came between.
     stopped_line: Option<String>,
+    /// The pause that may be a stop, until its line's words tell.
+    maybe: Option<Maybe>,
+    /// The newest such hearing's id ([`said_id`]): read again, it holds
+    /// nothing anew.
+    maybe_id: Option<String>,
+}
+
+/// A hearing that may be a stop.
+#[derive(Debug)]
+struct Maybe {
+    /// Its line; empty until the line it was heard before has begun.
+    line: String,
+    at_us: u64,
 }
 
 impl Gate {
@@ -137,7 +154,11 @@ impl Gate {
     /// (contract 0.56) for a line not stopped for yet is returned, to be said
     /// on `gate/stop`. The verdict is kept on the bus, so one read at start,
     /// or read again, is never a second stop.
+    ///
+    /// One that is `unsure` (contract 0.67) may be a stop: kept for
+    /// [`Self::hold`] until a verdict on its line says what it was.
     pub fn verdict(&mut self, verdict: &CallVerdict, now_us: u64) -> Option<GateStop> {
+        self.unsure(verdict, now_us);
         if verdict.kind != Some(CallKind::Stop)
             || now_us.saturating_sub(verdict.at_us) >= GateStop::FRESH.as_micros() as u64
             || self.stopped_line.as_deref() == Some(said_id(verdict).as_str())
@@ -146,6 +167,30 @@ impl Gate {
         }
         self.stopped_line = Some(said_id(verdict));
         Some(self.stopped(said_id(verdict), StopBy::Said, now_us))
+    }
+
+    fn unsure(&mut self, verdict: &CallVerdict, now_us: u64) {
+        let fresh = now_us.saturating_sub(verdict.at_us) < GateStop::FRESH.as_micros() as u64;
+        if verdict.unsure && verdict.kind == Some(CallKind::Pause) {
+            let id = said_id(verdict);
+            if fresh && self.maybe_id.as_ref() != Some(&id) {
+                self.maybe = Some(Maybe {
+                    line: verdict.line.clone(),
+                    at_us: now_us,
+                });
+                self.maybe_id = Some(id);
+            }
+        } else if let Some(maybe) = self.maybe.as_mut() {
+            if verdict.unsure {
+                // The line it was heard before the start of.
+                maybe.line.clone_from(&verdict.line);
+            } else if verdict.kind == Some(CallKind::Stop)
+                || maybe.line.is_empty()
+                || maybe.line == verdict.line
+            {
+                self.maybe = None;
+            }
+        }
     }
 
     fn stopped(&mut self, id: String, by: StopBy, now_us: u64) -> GateStop {
@@ -216,8 +261,8 @@ impl Gate {
         }
     }
 
-    /// `gate/hold` at `now_us`: `all` for a while after a stop, else `own`
-    /// while the lamp is asleep.
+    /// `gate/hold` at `now_us`: `all` for a while after a stop, `move` while
+    /// a hearing may be one, else `own` while the lamp is asleep.
     pub fn hold(&self, now_us: u64) -> GateHold {
         if let Some(stop) = &self.stop
             && now_us.saturating_sub(stop.at_us) < GateStop::HOLDS.as_micros() as u64
@@ -225,6 +270,14 @@ impl Gate {
             return GateHold {
                 scopes: vec![GateScope::All.as_str().to_owned()],
                 why: Some(GateStop::WHY.to_owned()),
+            };
+        }
+        if self.maybe.as_ref().is_some_and(|maybe| {
+            now_us.saturating_sub(maybe.at_us) < GateStop::HOLDS.as_micros() as u64
+        }) {
+            return GateHold {
+                scopes: vec![GateScope::Move.as_str().to_owned()],
+                why: Some(GateHold::MAYBE_STOP.to_owned()),
             };
         }
         match self.asleep {
