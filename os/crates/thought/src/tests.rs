@@ -163,6 +163,47 @@ fn a_body_move_is_one_of_the_moves_and_its_aim_goes_in_at() {
     assert_eq!(light.actions[0].what, "warm and low");
 }
 
+/// The model names the side and then the thing, though the opening asks for the side alone. The
+/// head turns to that side, not to the face and not nowhere (tests-9674 on #12464, c8001980042).
+#[test]
+fn a_look_that_names_its_side_keeps_it_with_words_after() {
+    for (said, name, at) in [
+        ("look left at the plant", "look_left", "at the plant"),
+        ("Look Right at the Door.", "look_right", "at the Door."),
+        ("look_up at the lamp", "look_up", "at the lamp"),
+        ("look down at the page", "look_down", "at the page"),
+        ("look down, to the desk", "look_down", "to the desk"),
+    ] {
+        let record = record::parse(&format!("thought: x\nactions:\n- body: {said}")).unwrap();
+        let [look] = &record.actions[..] else {
+            panic!("{said}: {:?}", record.actions);
+        };
+        assert_eq!(look.what, name, "{said}");
+        assert_eq!(look.args.get("at"), Some(&json!(at)), "{said}");
+        assert_eq!(record.dropped, 0, "{said}");
+    }
+    // A side run into a word names none.
+    let loose = record::parse("thought: x\nactions:\n- body: look leftover at it").unwrap();
+    assert_eq!((loose.actions.len(), loose.dropped), (0, 1));
+}
+
+#[test]
+fn the_curious_moves_are_moves_and_take_an_aim_and_a_level() {
+    let record = record::parse(
+        "thought: x\nactions:\n- body: peek at the mug\n- body: Tilt {\"level\": 2}\n- body: perk up\n- body: perk-up\n- body: bob {\"level\": 5}",
+    )
+    .unwrap();
+    let whats: Vec<&str> = record.actions.iter().map(|a| a.what.as_str()).collect();
+    assert_eq!(whats, ["peek", "tilt", "perk_up", "perk_up", "bob"]);
+    assert_eq!(record.actions[0].args.get("at"), Some(&json!("at the mug")));
+    assert_eq!(record.actions[1].args.get("level"), Some(&json!(2)));
+    assert_eq!(record.actions[4].args.get("level"), Some(&json!(5)));
+    assert_eq!(record.dropped, 0);
+    // Run into a word, it is no move.
+    let loose = record::parse("thought: x\nactions:\n- body: peeking\n- talk: hi").unwrap();
+    assert_eq!((loose.actions.len(), loose.dropped), (1, 1));
+}
+
 #[test]
 fn a_body_action_naming_no_move_is_left_out_and_the_step_stands() {
     // `look` turns to the face in view: an aim but "at …" would turn it the other way (#12524).
@@ -2605,7 +2646,7 @@ fn every_move_the_opening_names_is_a_move() {
     // `look` turns to the face in view whatever it aims at, so the opening never teaches "look
     // at" a thing: it names the side instead (Reviewer 4 on #12773).
     assert!(!opening.contains("look at the") && !opening.contains("looked at the"));
-    // A move is its name and nothing after it: with words after, it plays nothing. The one place
+    // A move is its name and nothing after it: with words after, most play nothing. The one place
     // that shows such a line says never to write it (Reviewer 1 on #12773).
     for with_words in [
         "look left at",

@@ -93,7 +93,7 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     if what.is_empty() {
         return Err(Refused("an action with nothing to do"));
     }
-    // A body action is one of the opening's five moves, and where it aims goes in `at`, so the
+    // A body action is one of the opening's moves, and where it aims goes in `at`, so the
     // writer of `thought/step` carries the move's own name (the PM's 08:05 on #12464).
     let what = match kind {
         Kind::Body => {
@@ -119,12 +119,31 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     Ok(Some(action))
 }
 
-/// The body's moves, as the opening names them (`record.md`).
-pub const MOVES: [&str; 5] = ["nod", "glance", "lean", "look", "turn away"];
+/// The body's moves, as the opening names them (`record.md`): the five it had, then the curious
+/// ones (contract 0.64, #12592), which the body plays by these names (`perk up` as `perk_up`).
+pub const MOVES: [&str; 9] = [
+    "nod",
+    "glance",
+    "lean",
+    "look",
+    "turn away",
+    "peek",
+    "tilt",
+    "perk up",
+    "bob",
+];
+
+/// The looks that name their own side, as the model writes them and as the body plays them.
+const SIDES: [(&str, &str); 4] = [
+    ("look left", "look_left"),
+    ("look right", "look_right"),
+    ("look up", "look_up"),
+    ("look down", "look_down"),
+];
 
 /// Why a body action is left out: it names no move of the body's. Only that action goes; the
 /// record stands, so a step's talk or light isn't lost for one loose move.
-const NOT_A_MOVE: &str = "a body move not one of the five";
+const NOT_A_MOVE: &str = "a body move not one of the opening's";
 
 /// Why a timer is left out: it has no whole `seconds` the contract takes. Only that action goes,
 /// as a loose move does; the record stands.
@@ -133,10 +152,12 @@ const NOT_A_TIMER: &str = "a timer without its seconds";
 /// The move `text` names, and where it aims. One of the body's own names exactly
 /// (`pai_msgs::BodyMoveRequest::NAMED`, "look down" written for `look_down`) is taken as it is.
 /// Otherwise one of [`MOVES`] at the start, in any case, and the rest after it: `glance at the
-/// door` gives `("glance", "at the door")`. `look` turns the head to the face in view, so it takes
-/// no aim but "at …": "look away" would turn the head the opposite way, and is no move (#12524).
+/// door` gives `("glance", "at the door")`. A look that names its side keeps it, and the rest after
+/// it: `look left at the plant` gives `("look_left", "at the plant")` ([`SIDES`]). `look` alone
+/// turns the head to the face in view, so it takes no aim but "at …": "look away" would turn the
+/// head the opposite way, and is no move (#12524).
 /// `None` when it names no move, or runs one into a word (`nodding`). `turn_away` and `turn-away`
-/// are taken as `turn away`.
+/// are taken as `turn away`; `perk up`, `perk-up` and `perk_up` are all the body's `perk_up`.
 fn body_move(text: &str) -> Option<(&'static str, &str)> {
     let trimmed = text
         .trim()
@@ -151,7 +172,24 @@ fn body_move(text: &str) -> Option<(&'static str, &str)> {
     let lower = text.to_ascii_lowercase();
     let lower = lower
         .replacen("turn_away", "turn away", 1)
-        .replacen("turn-away", "turn away", 1);
+        .replacen("turn-away", "turn away", 1)
+        .replacen("perk_up", "perk up", 1)
+        .replacen("perk-up", "perk up", 1);
+    let sided = lower.replacen("look_", "look ", 1);
+    if let Some((name, at)) = SIDES.iter().find_map(|(words, name)| {
+        let rest = sided.strip_prefix(words)?;
+        if rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            return None;
+        }
+        // From the original text: the side's words keep every byte where it was.
+        let at = text.get(words.len()..)?;
+        Some((
+            *name,
+            at.trim_start_matches([' ', ',', '.', ':', ';']).trim(),
+        ))
+    }) {
+        return Some((name, at));
+    }
     MOVES.iter().find_map(|&step| {
         let rest = lower.strip_prefix(step)?;
         let next = rest.chars().next();
@@ -175,7 +213,7 @@ fn body_move(text: &str) -> Option<(&'static str, &str)> {
         if step == "look" && !at.is_empty() && !aimed_at {
             return None;
         }
-        Some((step, at))
+        Some((if step == "perk up" { "perk_up" } else { step }, at))
     })
 }
 
