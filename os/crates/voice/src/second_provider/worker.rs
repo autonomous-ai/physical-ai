@@ -13841,9 +13841,13 @@ fn save(file: Option<&Path>) {
 /// opens its own as its sound begins, by the lamp's own voice-activity
 /// detection, and closes it at its end, so a quiet room holds nothing open
 /// (the PM's 13:16 on #12464). The line's sound waits while it opens, and
-/// none is lost. Nova through the relay, and Deepgram's own address, keep
-/// one, as before.
+/// none is lost. Nor under the speech split, where a line's model is chosen as
+/// it begins. Nova through the relay, and Deepgram's own address, keep one, as
+/// before.
 fn keeps_a_listener(config: &crate::second_config::SecondConfig) -> bool {
+    if config.stt_model == crate::second_config::SttModel::Split {
+        return false;
+    }
     let parakeet = config.stt_model == crate::second_config::SttModel::Parakeet
         && matches!(config.stt, crate::second_config::Stt::Autonomous { .. });
     if parakeet {

@@ -761,8 +761,37 @@ fn a_line_not_for_the_lamp_is_one_line_with_its_words_and_sound() {
         Some(HeardSound {
             for_ms: 3_000,
             over_room_db: Some(25),
+            heard_by: None,
         })
     );
+}
+
+/// Under the speech split the voice says which model heard a line from its
+/// start, and its final line carries it in `sound.heard_by`, once: a later
+/// line of another request carries none.
+#[test]
+fn under_the_split_the_final_line_says_which_model_heard_it() {
+    let mut hearing = Hearing::new("t");
+    heard_by(9_141, HeardBy::Parakeet);
+    run(&mut hearing, S, 3 * S, |h, now| {
+        h.activity(&activity(9_141, now <= 2 * S, now), now);
+    });
+    hearing.heard(&speech(9_141, "is that coffee?", true), 3 * S);
+    hearing.verdict(&told(9_141, TurnVerdict::HeldBack), 3 * S);
+    run(&mut hearing, 4 * S, 6 * S, |h, now| {
+        h.activity(&activity(9_142, now <= 5 * S, now), now);
+    });
+    hearing.heard(&speech(9_142, "it is", true), 6 * S);
+    hearing.verdict(&told(9_142, TurnVerdict::HeldBack), 6 * S);
+    let (_, lines) = hearing.take();
+    let finals: Vec<_> = lines.iter().filter(|line| line.r#final).collect();
+    assert_eq!(finals.len(), 2, "{lines:?}");
+    assert!(finals.iter().all(|line| line.check().is_ok()));
+    assert_eq!(
+        finals[0].sound.and_then(|sound| sound.heard_by),
+        Some(HeardBy::Parakeet)
+    );
+    assert_eq!(finals[1].sound.and_then(|sound| sound.heard_by), None);
 }
 
 /// The verdict comes from another process than the words, so it may be
