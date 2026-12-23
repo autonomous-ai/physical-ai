@@ -523,10 +523,15 @@ impl Stream {
         self.let_go = 0;
         self.cause_id = None;
         self.quiet = 0;
-        // What it said may hold what was forgotten: a forget, and a wake, start without it.
-        self.said.clear();
         self.conversation = Conversation::new(opening);
         cut
+    }
+
+    /// Lets go of what the lamp said, after a forget: a reply may hold what was forgotten. A wake
+    /// keeps it, so a fresh conversation still knows what it said a minute ago and doesn't say
+    /// it again (the PM's 12:23 on #12464).
+    pub fn forget_said(&mut self) {
+        self.said.clear();
     }
 
     pub fn stepping(&self) -> bool {

@@ -1232,7 +1232,7 @@ fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
 #[tokio::test]
 async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
     use crate::stream::{SAID_MOST, Said};
-    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..10).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let said = |at_us: u64, text: &str, cut: bool| Said {
         at_us,
@@ -1290,10 +1290,20 @@ async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
         "{words}"
     );
     assert_eq!(words.matches(" ago: \"").count(), SAID_MOST, "{words}");
-    // A forget lets every one go.
+    // A wake's fresh conversation keeps them: it still knows what it said.
     stream.afresh("opening".into());
     stream.poll(643_000_000, &awake(), Fresh::default());
     until_said(&mut stream, 643_000_001, &awake()).await;
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(
+        words.contains("What you said") && words.contains("\"line 14\""),
+        "{words}"
+    );
+    // A forget lets every one go.
+    stream.afresh("opening".into());
+    stream.forget_said();
+    stream.poll(644_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 644_000_001, &awake()).await;
     let words = model.asked().last().unwrap().words.clone();
     assert!(!words.contains("What you said"), "{words}");
 }

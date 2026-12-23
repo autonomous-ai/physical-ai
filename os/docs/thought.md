@@ -91,7 +91,8 @@ then `  - 2 min ago: "Oh, you're back!"` (`stream::Said`, `SAID_KEEPS`, at most 
 300 characters each). They come from `voice/line`, the voice's one message for each line it plays,
 the lamp's own words and never a person's, so the stream knows what it already said and doesn't
 say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A
-forget, or a wake, lets them go, since a reply can hold what was forgotten.
+forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
+conversation still knows what it said a minute ago.
 
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
