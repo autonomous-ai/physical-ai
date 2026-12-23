@@ -283,6 +283,13 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     let read: CallVerdict = contract(verdict(), &["line", "called", "waited_ms", "at_us"]);
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.called.why, Some(CalledWhy::Name));
+    let mut faced = verdict();
+    faced["called"]["why"] = json!("faced");
+    let faced: CallVerdict = serde_json::from_value(faced).unwrap();
+    assert_eq!(
+        (faced.check(), faced.called.why),
+        (Ok(()), Some(CalledWhy::Faced))
+    );
     // Not called: no why, and no score when no hearing counted.
     let not: CallVerdict = contract(
         json!({"line": "l-8", "called": {"open": false}, "waited_ms": 2000, "at_us": 6}),
@@ -697,6 +704,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         "health",
         "laughed",
         "called",
+        "faced_line",
     ] {
         let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
         assert_eq!(
@@ -712,7 +720,8 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
                 "facing",
                 "touch",
                 "called",
-                "laughed"
+                "laughed",
+                "faced_line"
             ]
             .contains(&kind),
             "{kind}"

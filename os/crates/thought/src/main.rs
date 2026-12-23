@@ -451,7 +451,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
-                    // Only seven kinds start a step (contract 0.46): the rest is told in the next
+                    // Only eight kinds start a step (contract 0.47): the rest is told in the next
                     // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
                     // otherwise start the next step at once), and not the `talking`, `paused`
                     // and `conversation` every line in a busy room brings.
@@ -465,7 +465,9 @@ fn run(args: Args) -> Result<(), String> {
                     }
                 }
             }
-            // A line heard is told in the next step and starts none (#12464 c7972389981).
+            // A line heard is told in the next step and starts none itself (#12464
+            // c7972389981). One said by someone turned to the lamp has its own event above,
+            // said after the line, so the step it starts has the line.
             for (id, told) in take(&mut lines).iter().filter_map(line_told) {
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
