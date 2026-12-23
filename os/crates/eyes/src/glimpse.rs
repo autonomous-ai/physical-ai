@@ -212,6 +212,8 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
                 let _ = server.reply_attached(call, Ok(body), Some(picture.as_slice()));
             }
             Err(why) => {
+                // A shut camera takes the frame, and what is kept of its light goes with it.
+                before = None;
                 told.none += 1;
                 let _ = server.reply(call, Err(why));
             }

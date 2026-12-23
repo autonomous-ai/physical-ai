@@ -1238,8 +1238,8 @@ impl Stream {
     }
 
     /// How many of the newest pictures this moment shows: all of them when something moves in
-    /// them or someone spoke, so the model sees the movement; the newest alone when nothing
-    /// changes; none without one of now.
+    /// them, someone spoke, or a change began the step (a touch, someone arriving), so the model
+    /// sees the movement; the newest alone when nothing changes; none without one of now.
     fn to_show(&self, cause: Cause) -> usize {
         let moving = self
             .recent
