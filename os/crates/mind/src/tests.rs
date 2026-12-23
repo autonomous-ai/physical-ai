@@ -537,6 +537,28 @@ async fn a_slow_memory_is_not_waited_for_past_its_time() {
 /// Who the lamp is comes from the robot's own file, whole and first, and only from there. That
 /// file is the stream's too, but nothing in it asks for the stream's form: the voice says every
 /// word the talker writes.
+/// The talker's voice is a character with example moments, not rules (the PM's 11:54 and 12:21 on
+/// #12464): a curious kid in plain everyday words, shown by a few moments, with no list of
+/// "never" or "don't" in its prompt or its asks. The one boundary kept is advice and a person's
+/// health, body and looks, said once in the asks. Every line, moment and talk starts from
+/// `PERSONA`, so the voice holds for all three.
+#[test]
+fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
+    let speaking = PERSONA.strip_prefix(CHARACTER).unwrap();
+    assert!(speaking.contains("You talk like a curious kid: short, warm, everyday words"));
+    assert!(speaking.contains("How you sound, in a few moments:"));
+    assert!(speaking.contains("You: \"Is that coffee?\""));
+    for ask in [speaking, moment::TALK_ASK, moment::ASK] {
+        for rule in ["Never", "never", "Don't", "don't"] {
+            assert!(!ask.contains(rule), "{rule} in {ask}");
+        }
+    }
+    for ask in [moment::TALK_ASK, moment::ASK] {
+        assert!(ask.contains("plain everyday words"));
+        assert!(ask.contains("Leave advice, and the person's health, body and looks, out of it."));
+    }
+}
+
 #[test]
 fn the_talker_is_the_streams_one_character_without_the_streams_form() {
     assert!(CHARACTER.starts_with("You are Lamp: "));
@@ -3068,7 +3090,7 @@ async fn a_moment_words_each_impulse_by_its_skills_brief() {
         "{words}"
     );
     assert!(
-        words.contains("Never give advice") && words.contains("health"),
+        words.contains("Leave advice, and the person's health, body and looks, out of it."),
         "{words}"
     );
 }
