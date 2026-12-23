@@ -3679,6 +3679,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-search"
+version = "0.1.0"
+dependencies = [
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "pai-bus",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "pai-seen"
 version = "0.1.0"
 dependencies = [
