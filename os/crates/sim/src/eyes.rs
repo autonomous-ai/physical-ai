@@ -434,12 +434,86 @@ pub fn start(dir: &Path, bus_root: &Path, card: Option<Vec<u8>>) -> io::Result<E
     })
 }
 
+/// The command pai-sim starts its eyes' words for a look with ([`run_saw`]).
+pub const SAW: &str = "eyes-saw";
+/// What the stand-in says every look saw: the virtual lamp asks no model.
+pub const SAW_WORDS: &str = "A desk with an open notebook and a mug beside it.";
+
+/// What the eyes say for `outcome` (`eyes/saw`, contract 0.66): [`SAW_WORDS`] for each look the body did, as `pai-eyes` says a model's
+/// words for one (`pai_eyes::saw`); nothing for anything else.
+pub fn saw_for(outcome: &pai_msgs::RobotOutcome, now: SystemTime) -> Option<pai_msgs::EyesSaw> {
+    pai_eyes::saw::Waiting::of(outcome, 0)?;
+    Some(pai_msgs::EyesSaw {
+        ask: outcome.ask.clone(),
+        what: outcome.what.clone(),
+        at_unix_ms: unix_ms(now).max(1),
+        text: SAW_WORDS.to_owned(),
+    })
+}
+
+/// The eyes' words for a look, as a process of its own on the lamp's bus at `bus_root`, and on a scene's clock when it is given
+/// one: `pai-thought` takes `eyes/saw` only from pai-eyes, so it goes in the parts' table as that part (units.rs) first. pai-sim's
+/// own process can't: it has one name there, its pai-tasks stand-in's. Runs until pai-sim ends it.
+pub fn run_saw(bus_root: &Path, scene_clock: Option<&Path>) -> io::Result<()> {
+    crate::units::started_outside(bus_root, std::process::id(), "pai-eyes")?;
+    let bus = match scene_clock {
+        Some(clock) => crate::scene::Clock::attach(clock)?.bus(bus_root)?,
+        None => Bus::new(bus_root)?,
+    };
+    let mut outcomes = bus.subscribe_typed(
+        pai_msgs::RobotOutcome::TOPIC,
+        "sim_eyes_saw",
+        pai_msgs::RobotOutcome::TYPE,
+    )?;
+    let mut out = bus.publisher_declared(
+        pai_msgs::EyesSaw::TOPIC,
+        &pai_msgs::EyesSaw::declaration(),
+        pai_eyes::bus_out::SOURCE,
+    )?;
+    loop {
+        match outcomes.recv(EVERY) {
+            Ok(Some(message)) => {
+                if let Ok(outcome) = message.parse::<pai_msgs::RobotOutcome>()
+                    && let Some(saw) = saw_for(&outcome, SystemTime::now())
+                {
+                    out.publish_json(pai_ipc::monotonic_us(), &saw)?;
+                }
+            }
+            Ok(None) => {}
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use pai_msgs::ImageRef;
     use std::cell::Cell;
     use std::os::unix::fs::PermissionsExt as _;
+
+    /// The eyes' words come for a look the body did, for that look's ask, and for nothing else.
+    #[test]
+    fn the_eyes_say_their_words_for_each_look_the_body_did() {
+        let outcome = |who: &str, what: &str, went: &str| -> pai_msgs::RobotOutcome {
+            serde_json::from_value(serde_json::json!({
+                "ask": "s1-1", "cause": "s1", "who": who, "what": what, "outcome": went,
+                "at_us": 1, "took_ms": 1
+            }))
+            .unwrap()
+        };
+        let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let saw = saw_for(&outcome("body", "move.look_down", "did"), now).unwrap();
+        assert_eq!(
+            (saw.ask.as_str(), saw.what.as_str()),
+            ("s1-1", "move.look_down")
+        );
+        assert_eq!(saw.text, SAW_WORDS);
+        assert!(saw.check().is_ok());
+        assert!(saw_for(&outcome("body", "move.look_down", "dropped"), now).is_none());
+        assert!(saw_for(&outcome("body", "move.nod", "did"), now).is_none());
+    }
 
     /// `PERMITTED_AT_MS`, `HOST_AT_MS` and `KIT_AT_MS` are the process's own: the tests that set them, or start the eyes' thread, take turns.
     static PERMIT: std::sync::Mutex<()> = std::sync::Mutex::new(());

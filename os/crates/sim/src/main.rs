@@ -242,6 +242,10 @@ fn main() {
         (Some("kit-who"), Some(bus_root)) => kit_who(&bus_root),
         // A reminder the stand-in voice said, completed in the schedule (voice.rs).
         (Some(voice::REMINDER_SAID), Some(bus_root)) => voice::run_reminder_said(&bus_root),
+        // The eyes' words for a look, started by `run --brain` itself (eyes.rs).
+        (Some(pai_sim::eyes::SAW), Some(bus_root)) => {
+            pai_sim::eyes::run_saw(&bus_root, args.get(3).map(Path::new))
+        }
         // The stand-in voice's hand-over to pai-mind, started by `run --brain` itself (brain.rs).
         (Some(pai_sim::brain::HAND_OVER), Some(bus_root)) if args.len() >= 4 => {
             pai_sim::brain::run_hand_over(
@@ -1707,6 +1711,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             hand_over.args(&scene_clock);
             extras.push(("the hand-over to the mind", hand_over.spawn_part()?));
         }
+        // What a look saw (`eyes/saw`): fixed words for each look the body did, as pai-eyes says a model's, in a process
+        // pai-thought takes as pai-eyes (eyes.rs `run_saw`).
+        let mut saw = watched_group(std::env::current_exe()?);
+        saw.arg(pai_sim::eyes::SAW).arg(&bus_root);
+        saw.args(&scene_clock);
+        extras.push(("the eyes' words for a look", saw.spawn_part()?));
         eprintln!(
             "pai-sim: Brain v3: the voice hands its lines to pai-mind by {}; watch it with `pai-bus tap world/state --root {}`",
             pai_sim::brain::MIND_ON_THE_BUS,
