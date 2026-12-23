@@ -217,6 +217,11 @@ and open `http://127.0.0.1:<port>/debug`; without the flag, `/debug` doesn't exi
     the shared action, actions, outcomes). A layer lights for 1.5 s when one of its topics carries a message, and
     each topic pill flashes. Click a pill for that topic's newest message, whole. Topics outside the picture are
     listed under "Every other topic seen", with their counts.
+  - **The shared action:** `pai-act`'s turns over the last 10 minutes by rank (the SDK, turning to you, speaking,
+    the brain's moves, breathing): asked (`act/request`), given, waiting (`follows`, `waits`) and passed, with the
+    why codes. Each step card's action shows its turn and rank, and what the person did next (`learn/notes`).
+  - **The gate's hold** in the header while `gate/hold` holds a scope, and **what the eyes saw** (`eyes/saw`) in
+    each step card's "In".
   - **The rest share:** over the last 10 minutes, how many steps there were, the share that ended in rest (no
     action; green from 90%), and how many acted with nobody in view (`world/state`'s `people_in_view` 0), by kind.
   - **Each step as a card:** what went in (its cause, the people in view, the events and heard lines since the step
@@ -283,22 +288,28 @@ loop about 1.7% of one core, the journal follower 0.02%, about 18 MB.
 - Without `--debug`: names, states, counts, rates, ids and times only. Never read: a person's words or names, audio, `mind/thread`,
   the words of `voice/heard`, `voice/said` or `voice/line`, memory's contents, a private service's asks or answers,
   and the topics and fields `pai_msgs` keeps on the lamp. Journals only through `journal_filter.py`'s fixed rules.
-- **But for the camera pane:** it shows the lamp's own camera frames and the faces' boxes on them, as the product
-  owner asked for the debugger. They stay in the server's memory on this computer, served on `127.0.0.1` alone; a
-  screenshot of it is posted only with no person in it. The audio pane carries levels, scores and ids, never words
-  or sound (see [Camera and audio](#camera-and-audio)).
+- **But for the camera and audio panes (with `--debug`):** the camera pane shows the lamp's own camera frames and the
+  faces' boxes on them, and the audio pane the words heard (`voice/heard`) and the lamp's own words said
+  (`voice/said`), as the product owner asked ("what it sees and hears exactly", the PM's 14:09 on #12464). They stay
+  in the server's memory on this computer, served on `127.0.0.1` alone, never written to a file or a log, the words
+  for at most 10 minutes and gone at once on a forget; a screenshot is posted only with no person and no words in it. Never sound (see [Camera and audio](#camera-and-audio)).
 - Nothing under `/etc`, and no key, token or credential file, is read.
 - The lamp's host, as ssh is given it, is never written to a page or a log.
 - The page makes no request except to the server it came from, and uses no CDN or external file.
 
 ## Camera and audio
 
-Two panes for the visual debugger (the PM's 11:52 on #12464), at `/media` (`media.html`; `?pane=camera` or
-`?pane=audio` shows one alone, for the debugger to place in a frame of its own). **Only with `--debug`** (the
+Two panes for "Inside the lamp" (the PM's 11:52 and 14:09 on #12464): what the lamp sees and hears, raw, and what
+its senses make of it. `media.js` draws them into a page's own elements (`Media.mount({camera, audio})`,
+`Media.unmount()`); `/media` (`media.html`) is the two alone, `?pane=camera` or `?pane=audio` one, for a page to
+place in a frame of its own. **Only with `--debug`** (the
 debugger's switch) or `--media-replay`: without either, every `/media` path answers 404 and no session reaches the
 lamp, so the plain dashboard never shows the camera. **Local only:** they are served
 on `127.0.0.1` alone, kept in the server's memory (the newest frame and the last 15 s), never written to a file or
-a log, and never posted.
+a log, and never posted. That holds for the words heard and said too, by one rule: **running `serve.py` is the
+choice. While a page is open, people's words show on this computer alone, for at most 10 minutes, and go at once on
+a forget** (`memory/forgot`, whoever it was for). While the lamp's loop can't hear forgets, no words are kept and
+the pane says so.
 
 - **Camera:** the eyes' newest frame, as the camera made it (`camera/image`'s file, `/run/pai-eyes-image/camera.jpg`),
   at most 4 a second, with `humans/faces/tracked` drawn on it: each face's box and id, green when it looks at the
@@ -306,14 +317,17 @@ a log, and never posted.
   privacy, or the eyes off) the eyes keep no file, so nothing is sent and the pane says the camera is shut.
 - **Audio:** `ears/level` (the room's loudness in dBFS, with its floor, and the lamp's own voice in purple) over
   the last 15 s, with the scores of `name/heard`, `name/rising` and `stop/heard` as bars on the same time line, and
-  a table of the last events: each score, and each `hearing/line` with its id, final or not, how it was called and
-  its `who` slot. **Never the words and never sound**: `hearing/line` is read for those fields alone, and no audio
-  stream is touched.
+  a table of the last events: each score; each `hearing/line` with its id, final or not, how it was called and
+  its `who` slot; **the words heard** (`voice/heard`) and **the lamp's own words said** (`voice/said`), each line's
+  pieces joined, at its first piece's time, a heard line with the nearest `hearing/line`'s who and call, so the
+  conversation reads both sides; and each touch (`controls/touch`: where, which gesture, which pads, released or
+  held). Under the meter, the air sensor's newest reading (`air/state`: how it feels, CO₂, PM2.5, humidity and the
+  base's temperature). **Never sound:** no audio stream is touched.
 - **How:** `media_loop.py`, sent on standard input as Brain's loop is, in an SSH session of its own
   (`sudo -n /usr/bin/python3 -u -`: root, since the frame file is the `lampos` user's alone and the bus the `pai`
   group's). It runs only while a pane asks (`/media/state.json` four times a second) and ends 20 s after the last
   ask; while another holds the lamp under `lamp-lock.sh` it doesn't connect. It writes nothing on the lamp but one
-  subscriber socket, `dash-media`, on each of the four event topics some program already listens to, given the
+  subscriber socket, `dash-media`, on each of its event topics that some program already listens to, given the
   topic folder's group, and removed as it ends. `media.py` is the server's side.
 - **Without a lamp:** `serve.py --replay FILE --media-replay MEDIA.jsonl` plays `media_loop.py`'s lines again.
 
