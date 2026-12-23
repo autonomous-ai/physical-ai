@@ -125,6 +125,11 @@ light and a paired computer's moves go as before.
     speech for 60 s it is `no_speech`, and past 64 waiting it is `too_many`.
 - **A talk's `args`** go to the talker as they came, in `mind/moment`'s
   `talk.args`: the package the stream hands over with what to say.
+  When the talk is passed over, the talker never sees them, so `pai-act` asks
+  its `moves` and its `light` (at `level`) itself, as the step's own acts:
+  `<talk>-m1`, `-m2`, … and `<talk>-light`. Each has its own turn and its own
+  holds, so a muted lamp still nods, and after a stop nothing plays. A talk
+  asked again leaves none.
 - **A turn holds** until its act's `robot/outcome`, its refusal, or its
   claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and

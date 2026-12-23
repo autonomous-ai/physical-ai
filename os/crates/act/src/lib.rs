@@ -309,6 +309,11 @@ impl Act {
                 // someone else. The journal keeps the exact reason.
                 let told = if why == "not_for_lamp" { "held" } else { why };
                 self.tell(request, "passed", Some(told), now_us);
+                for act in self.turns.left_of(request, why) {
+                    let gate = self.gate(now_us);
+                    let taken = self.turns.request(&act, &gate, &|_| None, now_us);
+                    self.taken(&act, taken, now_us);
+                }
             }
         }
     }
