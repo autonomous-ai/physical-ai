@@ -254,7 +254,8 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
 
 /// The view from the newest world state, the online word and the mood's sleep (sleep is the
 /// mood's, by the clock: Quiet's piece 21, #11876 c7960174355).
-fn view(bus: &Bus) -> View {
+/// The view, and the mood's fresh `asleep`, if it said one, for the wakes.
+fn view(bus: &Bus) -> (View, Option<bool>) {
     let world = fresh_latest(bus, WorldState::TOPIC);
     let online = bus
         .latest(Online::TOPIC)
@@ -263,7 +264,10 @@ fn view(bus: &Bus) -> View {
         .and_then(|message| message.parse::<Online>().ok())
         .and_then(|online| online.online);
     let mood_asleep = fresh_latest(bus, MoodState::TOPIC).and_then(|mood| mood["asleep"].as_bool());
-    stream::view(world.as_ref(), online, mood_asleep)
+    (
+        stream::view(world.as_ref(), online, mood_asleep),
+        mood_asleep,
+    )
 }
 
 /// This start's mark in every step's id: the boot's id, short, and the wall clock in
@@ -425,8 +429,8 @@ fn run(args: Args) -> Result<(), String> {
         let mut stream = Stream::new(Arc::clone(&model), opening)
             .marked(&run)
             .paced(args.pace);
-        // Awake at the last look; none before the first.
-        let mut was_awake = None;
+        // The mood's wakes: a fresh conversation on each.
+        let mut waking = stream::Waking::default();
         let mut alive_us: Option<u64> = None;
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
@@ -500,11 +504,12 @@ fn run(args: Args) -> Result<(), String> {
                     }
                 }
             }
-            let mut view = view(&bus);
+            let (mut view, mood_asleep) = view(&bus);
             view.awake &= stepping;
             // Each wake starts a fresh conversation with what memory holds (the product owner's
             // one sleep rule, #12464 c7974470185): the pages asked again, as after a forget.
-            if stream::woke(was_awake, view.awake) {
+            // A wake is the mood's own word, never a gap in the signals.
+            if waking.saw(mood_asleep) {
                 eprintln!("pai-thought: awake: the conversation starts afresh");
                 let (opening, day) = opening_with_day(&asks, &base_opening);
                 refresh.forgot(&day, std::time::Instant::now());
@@ -512,9 +517,10 @@ fn run(args: Args) -> Result<(), String> {
                     old.abort();
                 }
                 // Nothing runs while asleep, so there is no step to cut.
-                let _ = stream.afresh(opening);
+                if let Some(Out::Cut(id)) = stream.afresh(opening) {
+                    eprintln!("pai-thought: step {id}: cut by a wake");
+                }
             }
-            was_awake = Some(view.awake);
             for said in stream.poll(now, &view, fresh) {
                 match said {
                     Out::Step(step, took) => {

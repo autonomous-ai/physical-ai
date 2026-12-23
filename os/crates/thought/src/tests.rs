@@ -633,14 +633,58 @@ fn awake_is_the_moods_alone_and_online() {
     }
 }
 
-/// A wake is asleep at the last look and awake now; the first look after the start is none.
+/// A wake is the mood's own word: `asleep` true, then false. A gap (no fresh mood, offline)
+/// changes nothing remembered, so it is no wake, before or after (Mood's HOLD on #12525).
 #[test]
-fn a_wake_is_asleep_then_awake() {
-    use crate::stream::woke;
-    assert!(woke(Some(false), true));
-    assert!(!woke(None, true));
-    assert!(!woke(Some(true), true));
-    assert!(!woke(Some(false), false));
+fn a_wake_is_the_moods_word_and_a_gap_is_none() {
+    use crate::stream::Waking;
+    let mut waking = Waking::default();
+    // The first word after the start is no wake.
+    assert!(!waking.saw(Some(false)));
+    // Awake, a gap, awake: no wake.
+    assert!(!waking.saw(None));
+    assert!(!waking.saw(Some(false)));
+    // Asleep, a gap, awake: a wake, once.
+    assert!(!waking.saw(Some(true)));
+    assert!(!waking.saw(None));
+    assert!(waking.saw(Some(false)));
+    assert!(!waking.saw(Some(false)));
+    // Asleep at the start, then awake: a wake.
+    let mut waking = Waking::default();
+    assert!(!waking.saw(Some(true)));
+    assert!(waking.saw(Some(false)));
+}
+
+/// What the world said just before the wake is told in the first step, and starts it; what it
+/// said longer before, or a line heard asleep, isn't.
+#[tokio::test]
+async fn the_event_that_woke_it_is_told_in_the_first_step() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut asleep = awake();
+    asleep.awake = false;
+    let event = |what: &str| Fresh {
+        events: vec![what.into()],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &asleep, event("left (track-0)"));
+    stream.poll(9_000_000, &asleep, heard("asleep words"));
+    stream.poll(9_500_000, &asleep, event("arrived (track-1)"));
+    assert!(model.asked().is_empty());
+    // Awake 1 s after the arrival: a step at once, on the change, telling it.
+    stream.poll(10_500_000, &awake(), Fresh::default());
+    assert!(stream.stepping());
+    let out = until_said(&mut stream, 10_500_001, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(step.cause, Cause::Change);
+    let words = &model.asked()[0].words;
+    assert!(words.contains("arrived (track-1)"), "{words}");
+    assert!(
+        !words.contains("left (track-0)") && !words.contains("asleep words"),
+        "{words}"
+    );
 }
 
 /// Nonstop: while awake the next step starts as soon as the last ends, with no event and no

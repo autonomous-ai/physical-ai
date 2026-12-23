@@ -109,11 +109,31 @@ pub fn failed_wait(failures: u32) -> Duration {
         .min(FAILED_WAIT_MOST)
 }
 
-/// Whether the lamp just woke: asleep at the last look, awake now. The first look awake after the
-/// start is no wake: the conversation is fresh already.
-pub fn woke(was_awake: Option<bool>, awake: bool) -> bool {
-    was_awake == Some(false) && awake
+/// The lamp's wakes, from the mood's own word: a wake is `mood/state` saying `asleep: false`
+/// after it last said `true`. A gap (offline, a state run out, `pai-mood` or `pai-world`
+/// restarting) changes nothing remembered, so a Wi-Fi drop with someone at the desk is no wake
+/// and keeps the conversation (Mood's HOLD on #12525). The first word after the start is no wake
+/// either: the conversation is fresh already.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Waking {
+    said_asleep: Option<bool>,
 }
+
+impl Waking {
+    /// The mood's newest `asleep`, or none when it said nothing fresh: whether the lamp woke.
+    pub fn saw(&mut self, asleep: Option<bool>) -> bool {
+        let Some(asleep) = asleep else {
+            return false;
+        };
+        let woke = self.said_asleep == Some(true) && !asleep;
+        self.said_asleep = Some(asleep);
+        woke
+    }
+}
+
+/// How long the world's events said while the lamp isn't awake are kept for its wake: what woke
+/// it is told in the first step, even when it came just before the mood said so.
+pub const WAKE_KEEPS: Duration = Duration::from_secs(2);
 
 /// The clock's step for what is in view, at the rhythm's pace.
 pub fn pace(view: &View) -> Duration {
@@ -390,6 +410,9 @@ pub struct Stream {
     failures: u32,
     /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
     quiet: usize,
+    /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
+    /// are told at the wake. A fresh conversation keeps them.
+    before_waking: Vec<(u64, String)>,
     /// The history's length when a summary last failed: tried again only once it grows.
     summary_failed_at: Option<usize>,
     /// Since the last whole step.
@@ -440,6 +463,7 @@ impl Stream {
             pace: Pace::default(),
             failures: 0,
             quiet: 0,
+            before_waking: Vec::new(),
             summary_failed_at: None,
             events: Vec::new(),
             lines: Vec::new(),
@@ -591,7 +615,26 @@ impl Stream {
             // said before it is told once the lamp wakes.
             self.forget();
             self.due_us = None;
+            // The world's events, never a line or a frame, are kept a moment for the wake.
+            let keep_from = now_us.saturating_sub(WAKE_KEEPS.as_micros() as u64);
+            self.before_waking.retain(|(at, _)| *at >= keep_from);
+            self.before_waking
+                .extend(fresh.events.into_iter().map(|event| (now_us, event)));
+            let over = self.before_waking.len().saturating_sub(MOST_PER_MOMENT);
+            self.before_waking.drain(..over);
             return out;
+        }
+        // Awake: what the world said in the moment before is told now, and starts the step.
+        let keep_from = now_us.saturating_sub(WAKE_KEEPS.as_micros() as u64);
+        let mut fresh = fresh;
+        let mut before: Vec<String> = std::mem::take(&mut self.before_waking)
+            .into_iter()
+            .filter(|(at, _)| *at >= keep_from)
+            .map(|(_, event)| event)
+            .collect();
+        if !before.is_empty() {
+            before.append(&mut fresh.events);
+            fresh.events = before;
         }
         let changed = fresh.changed();
         if changed && fresh.cause_id.is_some() {

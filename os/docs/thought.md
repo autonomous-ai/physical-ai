@@ -110,9 +110,13 @@ minutes, asleep). It never runs in any of these cases:
 
 A mute, the privacy slide, quiet hours and the gate's holds don't stop its thinking: they close
 the lamp's ears or eyes, or hold its own speech, as each already does (a muted voice tells no
-`hearing/line`). **Each wake starts a fresh conversation:** asleep at one look and awake at the
-next, `pai-thought` asks memory's pages again and starts afresh on them, as after a forget, and
-the event that woke it is told in the first step.
+`hearing/line`). **Each wake starts a fresh conversation:** when `mood/state` says `asleep: false`
+after it last said `true` (`stream::Waking`), `pai-thought` asks memory's pages again and starts
+afresh on them, as after a forget. A gap is no wake: offline, a state run out, or `pai-mood` or
+`pai-world` restarting pauses the steps but keeps the conversation (Mood's HOLD on #12525). The
+world's events of the last 2 s before the wake (`WAKE_KEEPS`; never a line or a frame) are told in
+the first step and start it, so what woke the lamp is said even when it came just before the
+mood's word.
 
 What arrives while it isn't awake is dropped, never told later. Falling asleep also forgets
 what was waiting for the next moment, so nothing said before the lamp slept is told after it wakes. "Hey Lamp" and a tap stay
