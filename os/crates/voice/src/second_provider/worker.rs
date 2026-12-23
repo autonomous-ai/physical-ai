@@ -11365,9 +11365,9 @@ impl Heeding {
                     }
                 }
             } else if let Some(score) = near.filter(|&score| score >= crate::call_in::NEAR_SCORE)
-                && crate::second_provider::name_rule::opening(&seen.heard).greeting_first
+                && crate::call_in::nearly_opens(&seen.heard)
             {
-                // Nearly heard, and greeted: `pai-call` takes it as a call by
+                // Nearly heard and nearly written: `pai-call` takes it as a call by
                 // its name too, once it is told the words.
                 attention.named_by_the_words_rule(score);
             }

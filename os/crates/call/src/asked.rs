@@ -62,8 +62,9 @@ pub fn stop_or_pause(text: &str) -> Option<CallKind> {
 /// How a line's words open, for its call.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opening {
-    /// With "hey", "hi" or "hello".
-    pub greets: bool,
+    /// With "hey", "hi" or "hello", and then nothing, or a word begun as the
+    /// name is ("Hey, Lap"): not "Hey man" nor "Hello Max".
+    pub nearly: bool,
     /// With "Hey Lamp", "Hi Lamp" or "Hello Lamp".
     pub names: bool,
 }
@@ -75,9 +76,10 @@ pub fn opening(text: &str) -> Opening {
         .map(String::as_str)
         .skip_while(|word| SOUNDS.contains(word));
     let greets = words.next().is_some_and(|word| GREETINGS.contains(&word));
+    let next = words.next();
     Opening {
-        greets,
-        names: greets && words.next().is_some_and(|word| NAMES.contains(&word)),
+        nearly: greets && next.is_none_or(|word| word.starts_with("la")),
+        names: greets && next.is_some_and(|word| NAMES.contains(&word)),
     }
 }
 
@@ -118,20 +120,22 @@ mod tests {
     fn the_name_counts_only_after_a_greeting_at_the_lines_start() {
         for text in ["Hey Lamp, what time is it?", "Hi, lamb.", "Um, hello Lamp"] {
             let both = Opening {
-                greets: true,
+                nearly: true,
                 names: true,
             };
             assert_eq!(opening(text), both, "{text}");
         }
-        for (text, greets) in [
+        for (text, nearly) in [
             ("The lamp is on.", false),
             ("Lamp.", false),
-            ("Hey, turn on the lamp.", true),
-            ("Um, hey, Lynn.", true),
+            ("Hey, turn on the lamp.", false),
+            ("Hey man, what time is it?", false),
+            ("Hello Max.", false),
+            ("Um, hey, Lap.", true),
             ("Hey", true),
         ] {
             let names = false;
-            assert_eq!(opening(text), Opening { greets, names }, "{text}");
+            assert_eq!(opening(text), Opening { nearly, names }, "{text}");
         }
     }
 }

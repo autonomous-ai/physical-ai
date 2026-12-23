@@ -16,7 +16,7 @@
 //! - by its **name**: `pai-name` heard it at [`LEAST_SCORE`] or more, begun
 //!   no earlier than [`NAME_BEFORE_US`] before the line and no later than
 //!   [`NAME_AT_THE_START_US`] into it, or its words open with "Hey Lamp", or
-//!   with a greeting where the name was nearly heard ([`NEAR_SCORE`]);
+//!   with nearly that where the name was nearly heard ([`NEAR_SCORE`]);
 //! - with none of these, by the **brain**: the stream says the line is for the
 //!   lamp (`thought/listening`). No rule of this program's weighs it.
 //!
@@ -52,12 +52,13 @@ pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 /// The least a hearing scores to call the lamp: the voice's bar.
 pub const LEAST_SCORE: f32 = 0.9;
-/// A hearing under the bar, but this high, calls a line whose words open with
-/// "hey", "hi" or "hello": the sound nearly has the name, and the words have
-/// the rest of the call, whatever they made of the name. On lamp-dbda on 24
-/// Dec, 4 of 16 "Hey Lamp"s scored 0.850 to 0.869, and only one was written
-/// as such; of 792 lines of a meeting, none that scored this opened with a
-/// greeting (hear-m2, #12464). It goes with the words' bridge.
+/// A hearing under the bar, but this high, calls a line whose words are a
+/// greeting alone, or a greeting and a word begun as the name is ("Hey,
+/// Lap"): the sound and the words each nearly have the call. On lamp-dbda on
+/// 24 Dec, 4 of 16 "Hey Lamp"s scored 0.850 to 0.869, and only one was
+/// written as such. With any word after the greeting, "Hey man" and "Hello
+/// Max" called too, 4 of 112 such lines (hear-m2, #12464). It goes with the
+/// words' bridge.
 pub const NEAR_SCORE: f32 = 0.8;
 /// The name counts for a line if it began to be heard no more than this
 /// before the line began: the name is the first thing said, and the voice
@@ -513,7 +514,7 @@ impl Call {
             Some(CalledWhy::Window)
         } else if line.opening.names
             || score.is_some_and(|score| {
-                score >= LEAST_SCORE || line.opening.greets && score >= NEAR_SCORE
+                score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
             })
         {
             Some(CalledWhy::Name)

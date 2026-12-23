@@ -397,15 +397,17 @@ fn a_call_by_the_name_is_a_start_by_the_model_or_by_the_words() {
     assert_eq!(said(&mut call, 302 * S), []);
 }
 
-/// A name nearly heard and a greeting in the words are a call together, and
-/// neither is one alone.
+/// A name nearly heard, and nearly written after a greeting, is a call; neither
+/// is one alone, nor a greeting to someone else.
 #[test]
-fn a_near_hearing_calls_a_line_that_opens_with_a_greeting() {
+fn a_near_hearing_calls_a_line_that_nearly_opens_with_the_call() {
     let start = Some(CallKind::Start);
     for (score, text, called) in [
         (0.85, "Hey, Lap, what time is it?", true),
         (0.8, "Hey.", true),
         (0.79, "Hey, Lap, what time is it?", false),
+        (0.85, "Hey man, what time is it?", false),
+        (0.85, "Hello Max, what time is it?", false),
         (0.89, "What time is it?", false),
         (0.89, "I said hey to Lynn.", false),
     ] {
@@ -425,7 +427,7 @@ fn a_near_hearing_calls_a_line_that_opens_with_a_greeting() {
     let mut call = Call::new();
     begun(&mut call, "l-1", 100 * S);
     call.heard(0.85, 100 * S + NAME_AT_THE_START_US + 1);
-    words(&mut call, "l-1", "Hey, what time is it?", 104 * S);
+    words(&mut call, "l-1", "Hey, Lap, what time is it?", 104 * S);
     assert_eq!(said(&mut call, 104 * S), []);
 }
 
