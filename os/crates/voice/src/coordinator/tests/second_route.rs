@@ -570,6 +570,7 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::StepCall { request, .. }
         | ProviderInput::SetupInput { request, .. }
         | ProviderInput::Onboarding { request, .. }
+        | ProviderInput::LampSaid { request, .. }
         | ProviderInput::TurnOpened { request, .. }
         | ProviderInput::LookHeld { request, .. }
         | ProviderInput::LookLetGo { request, .. }
@@ -5468,6 +5469,69 @@ fn a_computers_turn_opens_at_once_after_a_line_that_drew_no_answer() {
         "{answered:?} {}",
         run.summary()
     );
+}
+
+/// The lamp says a line of its own, played by the coordinator, and a person
+/// speaks some seconds later: the route is told with that line's Start when
+/// the lamp was last heard, so its rule can take the line as the reply. A
+/// line with no words (a sound) is not told.
+#[test]
+fn a_line_after_the_lamps_own_line_tells_the_route_when_it_was_last_heard() {
+    let _one = super::pilot_faults::one_session();
+    let _thread = crate::provider_worker::tests::one_thread();
+    for words in [true, false] {
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        let (says, line, answered) = crate::say::Says::exact_line_for_test(
+            crate::say::MIND_SKILL,
+            words.then_some("Is that a new guitar?"),
+            vec![400; 24_000],
+        );
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        let run = run(Script {
+            second: false,
+            only: true,
+            speech_frames: 0,
+            say_at_frame: Some((100, line)),
+            speak_at: &[600],
+            written: Written::Said(12),
+            mute_at_frame: Some(1_100),
+            limit: Duration::from_secs(20),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        let answered: Vec<_> = answered.try_iter().collect();
+        assert!(
+            matches!(
+                answered.as_slice(),
+                [
+                    crate::say::Answer::Begun(_),
+                    crate::say::Answer::Done(crate::say::Outcome::Spoken)
+                ]
+            ),
+            "{words}: {answered:?} {:?}",
+            run.events("exact_line")
+        );
+        // The line in hand, told once, between its Start and its End, when
+        // the rule judges it.
+        let told: Vec<_> = run
+            .seen
+            .second
+            .iter()
+            .filter_map(|input| match input {
+                ProviderInput::Start { request, .. } => Some(("start", *request)),
+                ProviderInput::LampSaid { request, .. } => Some(("lamp said", *request)),
+                ProviderInput::End { request, .. } => Some(("end", *request)),
+                _ => None,
+            })
+            .collect();
+        let expected = if words {
+            vec![("start", 2), ("lamp said", 2), ("end", 2)]
+        } else {
+            vec![("start", 2), ("end", 2)]
+        };
+        assert_eq!(told, expected, "{words}: {}", run.summary());
+    }
+    *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
 }
 
 /// A computer's turn asked while the room talks, with no conversation with
