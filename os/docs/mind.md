@@ -96,7 +96,9 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    file is built in: without it the build fails. How it speaks is a character, not rules (the PM's 11:54 and 12:21
    on #12464): a curious kid, in short, warm, everyday words, asking about what is in front of it
    or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
-   "How was the dentist?") rather than a list of what not to say. A moment's and a `talk`'s asks
+   "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
+   functions does, it calls it and a few words go with it; two of the example moments are a move
+   someone asks for ("a happy wiggle"). A moment's and a `talk`'s asks
    say plain everyday words too, and keep one boundary: advice, and a person's health, body and
    looks, are left out.
 4. Its text goes out as it comes. Before the first words, the decision is published (`said: true`),
