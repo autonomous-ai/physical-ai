@@ -75,8 +75,10 @@ The conversation is the opening, then one exchange per step. Each step's request
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   mood, doing and the needs);
-- the `world/events` since the last whole step. The lamp's own `outcome` events (how its act went)
-  are told too, but they never start or cut a step, so a step's own nod doesn't start the next one;
+- the `world/events` since the last whole step. Only seven kinds start a step (below); the rest are
+  told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
+  step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
+  every line in a busy room brings;
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
   message.
@@ -84,30 +86,57 @@ moment, made of:
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
 
-At most 12 of each are told; older ones are counted. After its step the moment stays in the
-history as one line, without the picture.
+At most 12 of each are told; older ones are counted. After a step that did something (one action
+or more) the moment stays in the history as one line, without the picture, with the model's
+record. **A step that ends in rest leaves only a count** (the PM's 08:01, #12464 c7974271836):
+no exchange, and the next kept line begins "(N quiet steps since)". So the history grows with
+what happens, not with the clock: 300 quiet steps leave nothing but that count, and ask no
+summary.
 
-A step runs:
-- at once on a change: an event of the world or a line heard. The step's `cause_id` is the change's
-  id: the line's id, or the event's ref;
-- otherwise on the clock while awake: every 5 s with someone in view and no conversation open,
-  10 s while a conversation is open, and 15 s with nobody in view.
+**Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
+the next step starts as soon as the last one ends, about one a second, each carrying everything
+new since. There is one way of stepping and no flag for another. A failed step waits 5 s before
+the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
+once a second. A summary waiting is swapped in between two steps.
 
-It runs only while awake (`stream::awake`). It never runs in any of these cases:
-- muted, or in quiet hours;
-- the privacy slide isn't read `open` (closed or unknown);
-- the gate holds the lamp's own acts (a `world/state` hold with scope `own`, as while it sleeps);
+A step is a **change** when one of seven `world/events` kinds came since the last
+(`WorldEventKind::starts_a_step`, contract 0.46: `arrived`, `left`, `face_came`, `facing`,
+`touch`, `called`, its name heard, each time, and `laughed`), and its `cause_id` is the event's
+ref; otherwise it is the **clock**'s. A line heard, and every other event, is part of the moment,
+like a frame, and never makes a step a change.
+
+It runs only while awake (`stream::awake`): **the mood's `asleep` alone, and online** (the
+product owner's one sleep rule, #12464 c7974470185: someone around, awake; nobody for 15
+minutes, asleep). It never runs in any of these cases:
+- `mood/state` says `asleep`;
 - offline (`robot/online` says no);
-- `mood/state` says `asleep` (sleep is the mood's, by the clock);
 - there's no fresh `world/state` and fresh `mood/state`.
 
+**A mute doesn't stop its thinking** (the PM's ruling, 08:50 on #12464, c7975499673, on the
+product owner's one rule and his word that privacy comes last in development). A muted lamp
+with someone at it goes on stepping about once a second, and **each step still sends the
+picture to the model through the relay**: what the eyes see of the person and what they are
+doing. A mute still does what it does: no hearing (a muted voice tells no `hearing/line`, so no
+words go) and no speech of its own; the stream can still nod and light. The privacy slide, quiet
+hours and the gate's holds don't stop it either: each closes the lamp's ears or eyes, or holds
+its own speech, as it already does. **Each wake starts a fresh conversation:** when `mood/state` says `asleep: false`
+after it last said `true` (`stream::Waking`), `pai-thought` asks memory's pages again and starts
+afresh on them, as after a forget. A gap is no wake: offline, a state run out, or `pai-mood` or
+`pai-world` restarting pauses the steps but keeps the conversation (Mood's HOLD on #12525). The
+world's events of the last 2 s before the wake (`WAKE_KEEPS`; never a line or a frame) are told in
+the first step and start it, so what woke the lamp is said even when it came just before the
+mood's word.
+
 What arrives while it isn't awake is dropped, never told later. Falling asleep also forgets
-what was waiting for the next moment, so a line said just before a mute is never told after it. "Hey Lamp" and a tap stay
-`pai-mind`'s, so the lamp still answers them asleep. A change cuts a step that started less than 1.5 s ago. Its request is dropped, its half answer
-goes nowhere, and the next moment holds everything since the last whole step. A step older than
-that finishes, and the change starts the next step at once, so a lively room can't cut every
-step before it lands. A step has 20 s to finish. At most 48 of each (events, lines, frames) wait
-between whole steps; older ones are let go and counted in the next moment.
+what was waiting for the next moment, so nothing said before the lamp slept is told after it wakes. "Hey Lamp" and a tap stay
+`pai-mind`'s, so the lamp still answers them asleep. **A step in flight is never cut by a new
+moment** (the PM's design change, 23 Dec 06:50, #12464: on the main test lamp a line came every
+1 to 3 s, and every step was cut before it ended). What comes meanwhile waits for the next step,
+which carries all of it; an event that came meanwhile starts that step as soon as this one ends.
+Only falling asleep or a forget lets a running step go. **A stuck step is let go after 10 s**
+(`STEP_WITHIN`; Qwen 4's whole record takes about 1 s), journaled as failed, and the next one
+starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
+whole steps; older ones are let go and counted in the next moment.
 
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:
 its model can't be reached: why` at start. Then it gives one line per step:
@@ -115,7 +144,7 @@ its model can't be reached: why` at start. Then it gives one line per step:
 - `refused: why` when the answer was no record;
 - `failed: why` when the call failed, a refusal with the service's reason (`failed: status 400:
   type=... message=...`);
-- `cut by a new moment` when a change cut it.
+- `cut by falling asleep` or `cut by a forget` when one let it go.
 
 A cut, refused or failed step adds nothing to the history, so no request ever carries a half or
 empty turn. A step the service refuses (a 4xx but 408 and 429) lets its moment go, as a whole step
