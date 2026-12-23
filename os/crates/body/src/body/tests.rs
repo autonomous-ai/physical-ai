@@ -23369,7 +23369,7 @@ fn listening_at_level_five_tilts_and_leans_in_and_level_one_is_today() {
             i32::from(leant[0]) - i32::from(STOOD_ARM[0]),
             i32::from(leant[1]) - i32::from(STOOD_ARM[1])
         ],
-        [-25, -30],
+        [-45, -60],
         "{leant:?}"
     );
     // Eased in, never in a leap: three counts a step at most once stood.
@@ -23616,8 +23616,9 @@ fn a_moods_lean_follows_the_energy_level_only_while_listening() {
     for level in [0, 1, 2, 6] {
         assert_eq!(mood_lean(Mood::Listening, level), [0.0; 2]);
     }
-    assert_eq!(mood_lean(Mood::Listening, 3), [-10.0, -15.0]);
-    assert_eq!(mood_lean(Mood::Listening, 5), [-25.0, -30.0]);
+    assert_eq!(mood_lean(Mood::Listening, 3), [-35.0, -45.0]);
+    assert_eq!(mood_lean(Mood::Listening, 4), [-40.0, -55.0]);
+    assert_eq!(mood_lean(Mood::Listening, 5), LEAN);
 }
 
 /// A hand on the head while it listens at level 5 gives way as ever, and
@@ -23631,7 +23632,7 @@ fn a_hand_on_a_listening_lamp_at_level_five_lets_its_lean_go() {
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.eased[2], 1, "{report:?}");
     let at = |when: Duration| seen.iter().rfind(|step| step.0 < when).unwrap().2;
-    assert_eq!(at(ms(8_900)), [2_625, 2_570]);
+    assert_eq!(at(ms(8_900)), [2_605, 2_540]);
     let let_go = seen
         .iter()
         .filter(|step| (ms(9_000)..ms(12_000)).contains(&step.0))
@@ -23785,7 +23786,7 @@ fn its_name_alone_at_level_five_does_not_lean_it_in() {
     assert_eq!(report.calls, 1, "{report:?}");
     let at = |when: Duration| arm.iter().rfind(|step| step.0 < when).unwrap().1;
     // The person heard leant it in; at rest it came back.
-    assert_eq!(at(ms(6_900)), [2_625, 2_570]);
+    assert_eq!(at(ms(6_900)), [2_605, 2_540]);
     for (when, goals) in arm
         .iter()
         .filter(|step| (ms(8_900)..ms(11_500)).contains(&step.0))

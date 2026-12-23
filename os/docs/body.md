@@ -1562,9 +1562,15 @@ while it speaks (`energy.rs` `TABLE`):
 |---|---|---|---|
 | 1 | the unit's (`--stand-roll`, none in the product) | none | 1.0 |
 | 2 | the unit's | none | 1.1 |
-| 3 | 106 | -10/-15 | 1.2 |
-| 4 | 153 | -20/-25 | 1.3 |
-| 5 | 200 | -25/-30 | 1.4 |
+| 3 | 106 | -35/-45 | 1.2 |
+| 4 | 153 | -40/-55 | 1.3 |
+| 5 | 200 | -45/-60 (`LEAN`, the speaking lean) | 1.4 |
+
+The listening leans were 10 to 30 counts until 23 Dec, under the 28 to 36 counts the arm holds a goal
+to (the shoulder 2.5 and the elbow 3.2 degrees at p99 on a lamp that night), so the lean never showed.
+They are now at least 35 counts and never past `LEAN`, the lean every product lamp already takes as it
+speaks. The level said when the owner kept none is 3 (`docs/chosen-voice.md`, "Energy"). The new
+leans are not yet measured on a lamp.
 
 - **Roll.** `Limits::at` raises `stand_roll` to the level's, never under the unit's. It is the head's
   roll reach once stood, so it widens the moods' bounds (listening tilts 0.85 of it, about 170 counts
