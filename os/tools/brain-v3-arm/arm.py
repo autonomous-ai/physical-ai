@@ -35,7 +35,7 @@ BIN = "/opt/pai-brain-trial/bin"
 # reaches the lamp; A's pai-control still asks for the dot.
 # pai-bridge and pai-seen are swapped for the switch after 10:00 on 23 Dec, so the red dot's drawing
 # goes with its last askers: the new bridge and the camera snapshot (the PM's 08:50, #12464 c7975499673).
-SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
+SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
@@ -49,8 +49,9 @@ NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai
        "pai-thought", "pai-call", "pai-stop", "pai-act", "pai-search"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999). The
 # choice that took its place, pai-choice, is gone too (23 Dec 2026): each part takes its own
-# action from the stream's step, so no B carries a decider.
-STOP = ["pai-policy"]
+# action from the stream's step, so no B carries a decider; and pai-mood, whose sleep rule and feeling are
+# pai-thought's (`mood/state`, 23 Dec 2026).
+STOP = ["pai-policy", "pai-mood"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the

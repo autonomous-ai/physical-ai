@@ -1,11 +1,12 @@
 //! The feeling in the head (Brain v3, `docs/brain-v3.md`, the amygdala's
 //! row: "The feeling shows at once in the light and the head"). The
-//! stream names what the lamp feels, and `thought/mood` holds it. Here that shows in how the head is held: glad lifts it a
-//! little and tilts it a touch, as a pet perks up; low lowers it a little.
-//! Lively already shows in how lively the idle moves are (`alive.rs`), so it
-//! adds no pose of its own.
+//! stream names what the lamp feels, and `mood/state` holds it. Here that shows
+//! in how the head is held: glad lifts it and tilts it, as a pet perks up; low
+//! lowers it; lively lifts it straight. And in how deep the lamp's breath goes in it
+//! ([`Feeling::breath`]): deep and quick when lively, small when low (the
+//! PM's 13:35 on #12464: excited looked as calm does).
 //!
-//! It is small, slow and quiet. It comes in over [`IN_US`] and goes over
+//! It is slow and quiet. It comes in over [`IN_US`] and goes over
 //! [`OUT_US`] when the feeling ends. It shows only while the lamp rests or
 //! listens, with its joints fresh, awake, not held, not cut in and not still
 //! for work. It gives way within [`YIELD_US`] to any behaviour of the
@@ -13,38 +14,65 @@
 //! as authored. A sudden sound and every behaviour the catalogue already
 //! has keep the head. No room is searched and nothing is random.
 //!
-//! **While the lamp speaks it holds still** (the PM's finding on #11876,
-//! 20 Dec: the lamp's own movement cut its own answers). It neither comes
-//! in nor goes: the head keeps the share it had when the words began, and
-//! the feeling goes on as before once they end. Going over [`OUT_US`] as
-//! the words began moved the head for the first two seconds of every
-//! answer, which no design names. A behaviour of the catalogue still takes
-//! the head from it, as authored.
+//! **While the lamp speaks it comes in, and never goes.** Joy named as a
+//! happy answer begins shows with the words, in one slow move (the PM's
+//! 20:15 on #12464, 23 Dec: the body stays still while it talks). Once in,
+//! the head keeps it until the words end, even when the feeling ends or
+//! another is named meanwhile: going over [`OUT_US`] as the words began
+//! moved the head for the first two seconds of every answer, and the lamp's
+//! own movement cut its own answers (the PM on #11876, 20 Dec). A behaviour
+//! of the catalogue still takes the head from it, as authored.
 //!
-//! The sizes are authored, to be looked at on a lamp. They sit just over the
-//! body's 20-count deadband (652 counts to a radian): #8635 found a 0.035
-//! radian look up was not noticed.
+//! The sizes are authored, to be looked at on a lamp. Each lifts or lowers the
+//! head by [`SEEN`] or more, which the head's servos follow every time: they stop
+//! short of smaller goals (Builder 4's 19:35 on #12464, 23 Dec: steps under 3
+//! degrees were followed half way 9 to 33 times in a hundred), and #8635 found
+//! a 0.035 radian look up was not noticed.
 use pai_msgs::{BodyOffsets, Felt, FeltKind};
 
-/// Glad: the head a little higher (a negative pitch lifts it, as
+/// The least pitch the head's servos follow every time: 4.5 degrees.
+pub const SEEN: f64 = 0.0785;
+/// Glad: the head higher (a negative pitch lifts it, as
 /// `alive::LOOK_UP` does) and tilted a touch, the shape of the lean into a
-/// hand (`alive::LEAN`), at about 26 and 20 counts.
+/// hand (`alive::LEAN`): 4.9 and 3.4 degrees.
 pub const GLAD: BodyOffsets = BodyOffsets {
     base_yaw: 0.0,
     shoulder: 0.0,
     elbow: 0.0,
-    head_roll: 0.03,
-    head_pitch: -0.04,
+    head_roll: 0.06,
+    head_pitch: -0.085,
 };
-/// Low: the head a little lower, at about 29 counts, less than the nod's
-/// 0.08 and the sleeping bow.
+/// Lively: the head higher, 4.6 degrees, and straight, with the deep breath
+/// over it ([`breath_of`]).
+pub const LIVELY: BodyOffsets = BodyOffsets {
+    base_yaw: 0.0,
+    shoulder: 0.0,
+    elbow: 0.0,
+    head_roll: 0.0,
+    head_pitch: -0.08,
+};
+/// Low: the head lower, 5.4 degrees: a head that hangs.
 pub const LOW: BodyOffsets = BodyOffsets {
     base_yaw: 0.0,
     shoulder: 0.0,
     elbow: 0.0,
     head_roll: 0.0,
-    head_pitch: 0.045,
+    head_pitch: 0.095,
 };
+/// The deepest breath any feeling asks: with the idle layer's own size at
+/// its most, still inside that layer's bounds (`alive::Breath::check`).
+pub const BREATH_DEEPEST: f64 = 1.5;
+/// How deep the lamp's breath goes in the head with each feeling, as a share
+/// of its own. Low's is small and keeps the plain pace: the pace leaves the
+/// lamp (`mood/state`'s `breath`), and nothing that does may say someone is
+/// low; this doesn't leave it.
+pub fn breath_of(kind: FeltKind) -> f64 {
+    match kind {
+        FeltKind::Lively => BREATH_DEEPEST,
+        FeltKind::Glad => 1.0,
+        FeltKind::Low => 0.5,
+    }
+}
 /// A feeling comes into the head over this, eased.
 pub const IN_US: u64 = 1_500_000;
 /// And goes over this when it ends, or when the lamp no longer rests or
@@ -58,6 +86,7 @@ pub const MOST_STEP_US: u64 = 100_000;
 
 /// The names it adds to `expression/state`'s behaviours while it shows.
 pub const GLAD_NAME: &str = "glad in the head";
+pub const LIVELY_NAME: &str = "lively in the head";
 pub const LOW_NAME: &str = "low in the head";
 
 /// What the lamp feels, and how far it shows now.
@@ -70,7 +99,7 @@ pub struct Feeling {
 }
 
 impl Feeling {
-    /// What `thought/mood` says the lamp feels; `None` for none,
+    /// What `mood/state` says the lamp feels; `None` for none,
     /// or no fresh state.
     pub fn set(&mut self, felt: Option<Felt>) {
         self.felt = felt;
@@ -79,8 +108,8 @@ impl Feeling {
     /// The head's offsets for the feeling at `now_us`, and its name while it
     /// shows. `may_show`: the lamp rests or listens and nothing holds it;
     /// `behaviour`: a behaviour of the catalogue shows this tick;
-    /// `speaking`: the lamp speaks and nothing else holds it, so the
-    /// feeling keeps its share, neither coming in nor going.
+    /// `speaking`: the lamp speaks and nothing else holds it, so a feeling
+    /// comes in as it does at rest, and none goes.
     pub fn step(
         &mut self,
         now_us: u64,
@@ -93,22 +122,18 @@ impl Feeling {
             .map_or(0, |at| now_us.saturating_sub(at))
             .min(OUT_US);
         self.at_us = Some(now_us);
-        if speaking && !behaviour {
-            return self.shape();
-        }
         let wanted = self
             .felt
             .filter(|felt| now_us < felt.until_us)
             .map(|felt| felt.kind)
-            .filter(|kind| *kind != FeltKind::Lively)
-            .filter(|_| may_show && !behaviour);
+            .filter(|_| (may_show || speaking) && !behaviour);
         let since = since as f64;
         if wanted.is_some() && (wanted == self.shown || self.share == 0.0) {
             // Coming in, or held: a new feeling starts only from nothing.
             self.shown = wanted;
             let since = since.min(MOST_STEP_US as f64);
             self.share = (self.share + since / IN_US as f64).min(1.0);
-        } else {
+        } else if !speaking || behaviour {
             let over = if behaviour { YIELD_US } else { OUT_US };
             self.share = (self.share - since / over as f64).max(0.0);
             if self.share == 0.0 {
@@ -119,13 +144,18 @@ impl Feeling {
     }
 
     /// Whether the head shows what is felt at `now_us`, so the ring may show
-    /// it too (`glow.rs`). Lively has no pose: its idle moves show it.
+    /// it too (`glow.rs`).
     pub fn shows(&self, now_us: u64) -> bool {
         self.felt
             .filter(|felt| now_us < felt.until_us)
-            .is_some_and(|felt| {
-                felt.kind == FeltKind::Lively || (self.shown == Some(felt.kind) && self.share > 0.0)
-            })
+            .is_some_and(|felt| self.shown == Some(felt.kind) && self.share > 0.0)
+    }
+
+    /// How deep the lamp's breath goes in the head now, as a share of its
+    /// own: it comes and goes with the pose, so it never jumps.
+    pub fn breath(&self) -> f64 {
+        let deep = self.shown.map_or(1.0, breath_of);
+        1.0 + (deep - 1.0) * crate::catalogue::ease(self.share)
     }
 
     /// The offsets and name for what shows now, at its share.
@@ -133,7 +163,8 @@ impl Feeling {
         let shape = match self.shown {
             Some(FeltKind::Glad) => (GLAD, GLAD_NAME),
             Some(FeltKind::Low) => (LOW, LOW_NAME),
-            Some(FeltKind::Lively) | None => return (BodyOffsets::ZERO, None),
+            Some(FeltKind::Lively) => (LIVELY, LIVELY_NAME),
+            None => return (BodyOffsets::ZERO, None),
         };
         let weight = crate::catalogue::ease(self.share);
         (
@@ -192,8 +223,18 @@ mod tests {
         assert_eq!((gone, name), (BodyOffsets::ZERO, None));
     }
 
+    /// Every pose is one the servos follow, and none reaches the head's own
+    /// limits (0.13 up or down, 0.065 to a side, the product's settings).
     #[test]
-    fn low_lowers_the_head_and_lively_adds_no_pose() {
+    fn every_feeling_is_large_enough_to_be_seen() {
+        for pose in [GLAD, LIVELY, LOW] {
+            assert!((SEEN..0.13).contains(&pose.head_pitch.abs()), "{pose:?}");
+            assert!(pose.head_roll.abs() < 0.065, "{pose:?}");
+        }
+    }
+
+    #[test]
+    fn low_lowers_the_head_with_a_small_breath_and_lively_lifts_it_with_a_deep_one() {
         let mut feeling = Feeling::default();
         feeling.set(Some(Felt {
             kind: FeltKind::Low,
@@ -203,6 +244,7 @@ mod tests {
             run(&mut feeling, 0, 3 * S, true, false),
             (LOW, Some(LOW_NAME))
         );
+        assert_eq!(feeling.breath(), breath_of(FeltKind::Low));
         let mut lively = Feeling::default();
         lively.set(Some(Felt {
             kind: FeltKind::Lively,
@@ -210,8 +252,19 @@ mod tests {
         }));
         assert_eq!(
             run(&mut lively, 0, 3 * S, true, false),
-            (BodyOffsets::ZERO, None)
+            (LIVELY, Some(LIVELY_NAME))
         );
+        assert_eq!(lively.breath(), BREATH_DEEPEST);
+        // The depth goes with the pose, a little at a time, back to its own.
+        let mut last = lively.breath();
+        lively.set(None);
+        for step in 1..=110 {
+            lively.step(3 * S + step * 20_000, true, false, false);
+            assert!((0.0..=0.02).contains(&(last - lively.breath())));
+            last = lively.breath();
+        }
+        assert_eq!(last, 1.0);
+        assert_eq!(Feeling::default().breath(), 1.0);
     }
 
     #[test]
@@ -273,11 +326,11 @@ mod tests {
         );
     }
 
-    /// While the lamp speaks the feeling holds still: it neither goes nor
-    /// comes in, even when the hold ends meanwhile, and goes on as before
-    /// once the words end. A behaviour still takes the head from it.
+    /// While the lamp speaks a feeling comes in, and none goes, even when the
+    /// hold ends or another is named meanwhile; it goes on as before once the
+    /// words end. A behaviour still takes the head from it.
     #[test]
-    fn while_the_lamp_speaks_the_head_holds_the_feeling_still() {
+    fn while_the_lamp_speaks_a_feeling_comes_in_and_none_goes() {
         let mut feeling = Feeling::default();
         feeling.set(glad_until(10 * S));
         run(&mut feeling, 0, 3 * S, true, false);
@@ -305,11 +358,23 @@ mod tests {
         );
         let (gone, _) = run(&mut feeling, 12 * S + 20_000, 13 * S + 100_000, true, false);
         assert_eq!(gone, BodyOffsets::ZERO);
-        // A feeling that comes while the lamp speaks waits for the words.
+        // A feeling named while the lamp speaks comes in under the words, in
+        // one eased move, no step of it larger than at rest.
         let mut later = Feeling::default();
         later.set(glad_until(60 * S));
-        let quiet = speak(&mut later, 0, 2 * S);
-        assert!(quiet.iter().all(|step| *step == (BodyOffsets::ZERO, None)));
+        let seen = speak(&mut later, 0, 2 * S);
+        assert_eq!(seen.last(), Some(&(GLAD, Some(GLAD_NAME))));
+        assert!(seen.windows(2).all(|two| {
+            let step = two[0].0.head_pitch - two[1].0.head_pitch;
+            (0.0..0.002).contains(&step)
+        }));
+        // Another named meanwhile waits for the words to end.
+        later.set(Some(Felt {
+            kind: FeltKind::Low,
+            until_us: 60 * S,
+        }));
+        let kept = speak(&mut later, 2 * S + 20_000, 4 * S);
+        assert!(kept.iter().all(|step| *step == (GLAD, Some(GLAD_NAME))));
         // A nod while it speaks still takes the head within a quarter second.
         let mut nodded = Feeling::default();
         nodded.set(glad_until(60 * S));

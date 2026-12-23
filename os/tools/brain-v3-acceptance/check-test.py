@@ -921,26 +921,22 @@ def first_minute_test():
     expect("first-pause: the brain turning to the go on line still passes (PM 10:46)", pause_scene(asked_again=True), 0, "PASS goes-on")
     expect("first-pause: not speaking at the wait doesn't make the case", pause_scene(speaking=False), 1, "FAIL speaking-at-the-wait")
 
-    def mood_scene(felt_after_ms=300, drop_after_s=90.5, repeat=False, named="glad"):
+    def mood_scene(felt_after_ms=300, drop_after_s=90.5, named="glad"):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
                                      "answers": {"mood": named, "seeing": "someone came in"}})
         r.add(7.0, "thought/step", {"id": "s2", "at_us": int(7.0 * S), "cause": "again", "actions": [],
                                      "answers": {"mood": "calm", "seeing": "someone at the desk"}})
-        r.add(5.4 + felt_after_ms / 1000, "thought/mood", {"at_us": int((5.4 + felt_after_ms / 1000) * S), "felt": "glad",
-                                                           "since_us": int(5.4 * S)})
-        if repeat:
-            r.add(30.0, "thought/mood", {"at_us": int(30 * S), "felt": "glad", "since_us": int(5.4 * S)})
-        if drop_after_s:
-            r.add(5.4 + drop_after_s, "thought/mood", {"at_us": int((5.4 + drop_after_s) * S), "felt": None,
-                                                       "since_us": int((5.4 + drop_after_s) * S)})
+        from_s, to_s = 5.4 + felt_after_ms / 1000, 5.4 + drop_after_s if drop_after_s else 1e9
+        for at in [1.0 + n for n in range(139)] + [from_s] + ([to_s] if drop_after_s else []):
+            felt = {"felt": {"kind": "glad", "until_us": int(to_s * S)}} if from_s <= at < to_s else {}
+            r.add(at, "mood/state", {"asleep": False, **felt})
         r.world(140.0)
         return r.run("thought-mood")
     expect("thought-mood: glad in 300 ms, dropped 90 s after, passes", mood_scene(), 0, "PASS drops-after-90s")
     expect("thought-mood: glad 2 s late fails", mood_scene(felt_after_ms=2000), 1, "FAIL felt-within-1s")
     expect("thought-mood: dropped after 30 s fails", mood_scene(drop_after_s=30), 1, "FAIL drops-after-90s")
     expect("thought-mood: never dropped fails", mood_scene(drop_after_s=None), 1, "FAIL drops-after-90s")
-    expect("thought-mood: glad said twice fails", mood_scene(repeat=True), 1, "FAIL said-on-change")
     expect("thought-mood: no feeling named doesn't make the case", mood_scene(named="calm"), 1, "FAIL named")
 
     def sleep(slept_min=15.5, night=False, asleep_with_someone=False, step_asleep=False, back_s=None, woke_ms=800,

@@ -20,6 +20,19 @@ fn catalogue() -> Catalogue {
     Catalogue::from_json(include_str!("../../alive-behaviours.json")).unwrap()
 }
 
+/// [`catalogue`] with the head's limits as the product has them (0.13 up or
+/// down): what the lamp feels is sized for those.
+fn on_the_product() -> Catalogue {
+    let product = Catalogue::from_json(include_str!(
+        "../../../../deploy/product/settings/expression.json"
+    ))
+    .unwrap();
+    let mut value = catalogue();
+    value.limits = product.limits;
+    value.check().unwrap();
+    value
+}
+
 fn speech_gated() -> Catalogue {
     let mut value = catalogue();
     value
@@ -2179,13 +2192,14 @@ fn no_drift_begins_within_thirty_seconds_of_a_shift_of_the_body() {
 
 /// Brain v3, the feeling in the head (`feeling.rs`): beside the same lamp
 /// that feels nothing, Mood's glad lifts and tilts the head by
-/// `feeling::GLAD` once it has come in, and low lowers it by
-/// `feeling::LOW`, each named in the state while it shows.
+/// `feeling::GLAD` once it has come in, lively lifts it by
+/// `feeling::LIVELY` and low lowers it by `feeling::LOW`, each named in the
+/// state while it shows, over the breath as deep as each has it.
 #[test]
 fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
     use pai_expression::feeling;
     let held_in = |felt: Option<pai_msgs::FeltKind>| {
-        let mut lamp = Lamp::new(catalogue());
+        let mut lamp = Lamp::new(on_the_product());
         lamp.run(SECOND, |_, _| {});
         lamp.engine.set_mood_breath(Some(0.5));
         let until_us = lamp.now + MINUTE;
@@ -2196,7 +2210,9 @@ fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
         lamp.run(SECOND, |output, _| {
             last = (
                 asked(output),
-                named(output, feeling::GLAD_NAME) || named(output, feeling::LOW_NAME),
+                [feeling::GLAD_NAME, feeling::LIVELY_NAME, feeling::LOW_NAME]
+                    .iter()
+                    .any(|name| named(output, name)),
             );
         });
         last
@@ -2205,12 +2221,15 @@ fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
     assert!(!named_plain);
     for (kind, shape) in [
         (pai_msgs::FeltKind::Glad, feeling::GLAD),
+        (pai_msgs::FeltKind::Lively, feeling::LIVELY),
         (pai_msgs::FeltKind::Low, feeling::LOW),
     ] {
         let (felt, named_felt) = held_in(Some(kind));
         assert!(named_felt, "{kind:?}");
+        // Held at the top of the breath, all the lamp feeling nothing shows.
+        let breath = plain.head_pitch * feeling::breath_of(kind);
         assert!(
-            (felt.head_pitch - plain.head_pitch - shape.head_pitch).abs() < 1e-9,
+            (felt.head_pitch - breath - shape.head_pitch).abs() < 1e-9,
             "{kind:?}: {felt:?} beside {plain:?}"
         );
         assert!(
@@ -2222,8 +2241,6 @@ fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
             (plain.base_yaw, plain.shoulder, plain.elbow)
         );
     }
-    // Lively adds no pose: the idle layer's liveliness already shows it.
-    assert_eq!(held_in(Some(pai_msgs::FeltKind::Lively)), (plain, false));
 }
 
 /// The feeling never shows while the lamp thinks: the head is exactly the
@@ -2262,7 +2279,7 @@ fn the_feeling_gives_the_head_back_while_the_lamp_thinks() {
 fn the_feeling_holds_the_head_still_while_the_lamp_speaks() {
     use pai_expression::feeling;
     let speaking_with = |glad: bool| {
-        let mut lamp = Lamp::new(catalogue());
+        let mut lamp = Lamp::new(on_the_product());
         lamp.run(SECOND, |_, _| {});
         lamp.engine.set_mood_breath(Some(0.5));
         if glad {
@@ -2293,6 +2310,44 @@ fn the_feeling_holds_the_head_still_while_the_lamp_speaks() {
     }
 }
 
+/// Joy named as the lamp's answer begins shows with its words: within two
+/// seconds the glad lamp's head is `feeling::GLAD` from the plain one's,
+/// having come there without a jump, and it stays there while it speaks.
+#[test]
+fn a_feeling_named_while_the_lamp_speaks_shows_with_its_words() {
+    use pai_expression::feeling;
+    let speaking_with = |glad: bool| {
+        let mut lamp = Lamp::new(on_the_product());
+        lamp.run(SECOND, |_, _| {});
+        lamp.engine.set_mood_breath(Some(0.5));
+        lamp.run(3 * SECOND, |_, _| {});
+        lamp.voice(Voice::Speaking);
+        lamp.run(SECOND / 2, |_, _| {});
+        if glad {
+            let until_us = lamp.now + MINUTE;
+            lamp.engine.set_felt(Some(pai_msgs::Felt {
+                kind: pai_msgs::FeltKind::Glad,
+                until_us,
+            }));
+        }
+        let mut heads = Vec::new();
+        lamp.run(4 * SECOND, |output, _| heads.push(asked(output).head_pitch));
+        heads
+    };
+    let (plain, glad) = (speaking_with(false), speaking_with(true));
+    let by: Vec<f64> = glad.iter().zip(&plain).map(|(g, p)| g - p).collect();
+    assert!(by[0].abs() < 0.002, "{}", by[0]);
+    assert!(by.windows(2).all(|two| (two[1] - two[0]).abs() < 0.002));
+    let in_by = by.len() / 2;
+    assert!(
+        by[in_by..]
+            .iter()
+            .all(|by| (by - feeling::GLAD.head_pitch).abs() < 1e-9),
+        "{:?}",
+        &by[in_by..in_by + 3]
+    );
+}
+
 /// A hold on the lamp's own moves (`gate/hold` `move`, asked of
 /// `GateHold::holds`) gives the head back: the feeling is an own move, so
 /// the glad lamp's head is the plain lamp's; a hold on its own light alone
@@ -2301,7 +2356,7 @@ fn the_feeling_holds_the_head_still_while_the_lamp_speaks() {
 fn a_hold_on_the_lamps_own_moves_gives_the_feeling_back() {
     use pai_expression::feeling;
     let resting_with = |glad: bool, moves: bool, light: bool| {
-        let mut lamp = Lamp::new(catalogue());
+        let mut lamp = Lamp::new(on_the_product());
         lamp.run(SECOND, |_, _| {});
         lamp.engine.set_mood_breath(Some(0.5));
         lamp.engine.set_own_held_by(moves, light);
@@ -2328,4 +2383,66 @@ fn a_hold_on_the_lamps_own_moves_gives_the_feeling_back() {
     let (plain, _) = resting_with(false, false, true);
     assert!(named_lit);
     assert!((lit.head_pitch - plain.head_pitch - feeling::GLAD.head_pitch).abs() < 1e-9);
+}
+
+/// Calm, excited, glad, sad and sleeping each look like themselves in the
+/// head (the PM's 13:35 on #12464): the range the breath takes the head
+/// through, or its tilt, is apart from every other's by over 15 counts, and
+/// excited breathes deepest. Before it, excited and calm were two apart.
+#[test]
+fn every_feeling_looks_like_itself_in_the_head() {
+    use pai_msgs::{FeltKind, mood_liveliness, mood_pace};
+    const COUNTS: f64 = 652.0;
+    // Each with the energy `pai-thought` says for it (`rest.rs`).
+    let shown: Vec<(&str, f64, f64, f64)> = [
+        ("calm", None, 0.30, false),
+        ("glad", Some(FeltKind::Glad), 0.40, false),
+        ("excited", Some(FeltKind::Lively), 0.70, false),
+        ("sad", Some(FeltKind::Low), 0.30, false),
+        ("asleep", None, 0.30, true),
+    ]
+    .into_iter()
+    .map(|(name, kind, energy, asleep)| {
+        let awake = if asleep { 0.0 } else { 1.0 };
+        let mut lamp = Lamp::new(on_the_product());
+        lamp.engine.set_rule_asleep(Some(asleep));
+        lamp.engine
+            .set_mood_liveliness(Some(mood_liveliness(awake, energy, asleep)));
+        let until_us = lamp.now + MINUTE;
+        lamp.engine
+            .set_felt(kind.map(|kind| pai_msgs::Felt { kind, until_us }));
+        let pace = f64::from(mood_pace(awake, energy, asleep));
+        let start = lamp.now;
+        let (mut low, mut high, mut tilt) = (f64::MAX, f64::MIN, 0.0);
+        // Come in by 10 s; the first drift is 30 s on at the soonest.
+        while lamp.now < start + 28 * SECOND {
+            let breaths = (lamp.now - start) as f64 / 5.2e6 * pace;
+            lamp.engine.set_mood_breath(Some(breaths.fract()));
+            let output = lamp.step();
+            if lamp.now > start + 10 * SECOND {
+                let pitch = asked(&output).head_pitch * COUNTS;
+                (low, high) = (low.min(pitch), high.max(pitch));
+                tilt = asked(&output).head_roll * COUNTS;
+            }
+        }
+        (name, low, high, tilt)
+    })
+    .collect();
+    println!("{shown:.0?}");
+    for (index, (name, low, high, tilt)) in shown.iter().enumerate() {
+        for (other, its_low, its_high, its_tilt) in &shown[index + 1..] {
+            let apart = (low - its_low)
+                .abs()
+                .max((high - its_high).abs())
+                .max((tilt - its_tilt).abs());
+            assert!(apart > 15.0, "{name} looks as {other}: {shown:?}");
+        }
+    }
+    let depth = |wanted: &str| {
+        let (_, low, high, _) = shown.iter().find(|(name, ..)| *name == wanted).unwrap();
+        high - low
+    };
+    // Its top just touches the head's limit, 0.13 up.
+    assert!(depth("excited") > 1.6 * depth("calm"), "{shown:?}");
+    assert!(depth("sad") < 0.7 * depth("calm"), "{shown:?}");
 }

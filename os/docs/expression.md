@@ -230,38 +230,55 @@ A remark on `voice/remarked` no longer triggers motion. The normal sudden sound 
 
 What the lamp feels shows in how it holds its head (`crates/expression/src/feeling.rs`,
 [brain-v3.md](brain-v3.md), the amygdala's row). The stream names the feeling, and
-`thought/mood` holds it ([thought.md](thought.md#awake-asleep-and-the-feeling-held)): `glad`, `lively` or
-`low`, for 90 s after a step last named it. Expression reads it every 250 ms, and shows it only beside a
-fresh `thought/state` that is awake (`runtime::felt_in`), whatever the catalogue.
+`mood/state` holds it ([thought.md](thought.md#awake-asleep-and-the-feeling-held)): `glad`, `lively` or
+`low`, for 90 s after a step last named it. Expression reads it every 250 ms, and shows it only from a
+fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
 
 | Felt | The head | Requested offset |
 |---|---|---|
-| `glad` | a little higher, tilted a touch, as a pet perks up (the shape of the lean into a hand) | `head_pitch` −0.04, `head_roll` +0.03 (about 26 and 20 counts) |
-| `low` | a little lower, less than the nod and the sleeping bow | `head_pitch` +0.045 (about 29 counts) |
-| `lively` | nothing of its own: the idle layer's liveliness already shows it | none |
+| `glad` | higher and tilted, as a pet perks up (the shape of the lean into a hand) | `head_pitch` −0.085, `head_roll` +0.06 (4.9° and 3.4°) |
+| `low` | lower, with a small breath: half its own depth, at the plain pace | `head_pitch` +0.095 (5.4°) |
+| `lively` | higher and straight, with a deep, quick breath: 1.5 times its depth (`feeling::breath_of`), on top of the idle layer's liveliness | `head_pitch` −0.08 (4.6°) |
 
 - It comes in over 1.5 s, eased, and goes over 2 s when the hold ends. A new feeling starts only
   once the old one has gone, so the head is never glad and low at once.
 - It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for
   work and not cut in. Thinking, a held turn or sleep give the head back over 2 s.
-- **While the lamp speaks it holds still** (the PM's finding on #11876, 20 Dec: on the main test lamp
-  the lamp's own movement cut two of its own answers). The feeling neither goes nor comes in under the
-  lamp's words: the head keeps the share it had when they began, and the feeling goes on as before once
-  they end. Giving the head back over 2 s as the words began moved it for the first two seconds of every
-  answer, which no design names. A behaviour of the catalogue still takes the head, as below.
+- **While the lamp speaks a feeling comes in, and none goes.** Joy named as a happy answer begins shows
+  with the words, in the same slow move as at rest (the PM's 20:15 on #12464, 23 Dec: the body stays
+  still while it talks). Once in, the head keeps it until the words end, even when the feeling ends or
+  another is named meanwhile: on the main test lamp its own movement cut two of its own answers (the
+  PM's finding on #11876, 20 Dec), and a feeling going at the first word moved the head for the first
+  two seconds of every answer. A behaviour of the catalogue still takes the head, as below.
 - Any behaviour of the catalogue shown that tick (the nod, the thinking glance, a sudden-sound glance)
   takes the head: the feeling gives way within 250 ms and never adds to it, so a nod is the nod as
   authored. It comes back slowly, from nothing, after.
 - A stalled loop never makes it jump: one step counts at most 100 ms of coming in.
-- While it shows, `expression/state`'s behaviours name it: `glad in the head` or `low in the head`.
+- While it shows, `expression/state`'s behaviours name it: `glad in the head`,
+  `lively in the head` or `low in the head`.
 - The sizes sit just over the body's 20-count deadband (a 0.035 radian look up was not noticed, #8635)
   and inside the catalogue's limits, which clamp the sum as for every layer. Authored, not yet looked at
   on a lamp: that is the lamp check for this piece.
 
-Tests: `feeling::tests` (coming in, holding, going, giving way, a stall, one feeling at a time, still
-while it speaks) and `alive_engine::what_the_lamp_feels_shows_in_the_head_while_it_rests`,
+What each looks like in the head at rest, from the planner (`alive_engine::every_feeling_looks_like_itself_in_the_head`):
+
+| | One breath | The head, in counts (minus is up) |
+|---|---:|---|
+| Calm | 5.2 s | −20 to 0 |
+| Glad | 4.9 s | −76 to −55, tilted 39 |
+| Lively | 4.2 s | −85 to −52, its top at the head's own limit |
+| Low | 5.2 s | 52 to 62 |
+| Asleep | 9 s | 5 to 15 |
+
+The feelings are this large because the head's servos stop short of small goals: on the main test lamp
+(23 Dec 2026) steps under 3° were followed at least half way 9 to 33% of the time, and 4.5° (51 counts)
+or more every time. So each lifts or lowers the head by 4.5° or more (`feeling::SEEN`).
+
+Tests: `feeling::tests` (coming in, holding, going, giving way, a stall, one feeling at a time,
+coming in and never going while it speaks) and `alive_engine::what_the_lamp_feels_shows_in_the_head_while_it_rests`,
 `the_feeling_gives_the_head_back_while_the_lamp_thinks` and
-`the_feeling_holds_the_head_still_while_the_lamp_speaks`, through the planner beside the same lamp
+`the_feeling_holds_the_head_still_while_the_lamp_speaks` and
+`a_feeling_named_while_the_lamp_speaks_shows_with_its_words`, through the planner beside the same lamp
 feeling nothing.
 
 ## Optional idle layer, sleep and waking
@@ -299,10 +316,8 @@ drift that waits after a tap is meant. It is seen on `body/joint_states`, which 
 service already reads: a joint's goal going 0.04 rad/s or faster for 0.3 s
 (the breath and the drift go under 0.02, a shift 0.06 to 0.09; a goal that
 leaps once is not a move). The body keeps the same 30 s after a drift.
-The breath is the ring's: the boot clock over 5.2 s, and where Mood runs, the
-phase of the lamp's one breath in `mood/state`, which the service reads
-four times a second from the bus it already has; no switch of its own, and
-with no fresh mood nothing changes (#1670,
+The breath is the ring's: the boot clock over 5.2 s, and with a fresh
+`mood/state` the phase it keeps, which the service reads four times a second (#1670,
 [ring-choreography.md](ring-choreography.md#the-lamps-one-breath-1670)).
 
 ## Optional speaking: the lamp's own speech in its head (#933)
@@ -555,8 +570,7 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `voice/mute` / `VoiceMute` | With `serve --head-touch` or rest requests (so a sleep by hand is followed with the head animation off): asleep while the voice's mute says `sleep`, awake when it opens; muted (not `sleep`), a tap gets no look up, until it says open, however late; kept 3 s for sleep ([alive.md](alive.md), "The head"; #711) |
 | `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
-| `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md), [alive.md](alive.md#one-sleep-rule)) |
-| `thought/state` / `ThoughtState`, `thought/mood` / `ThoughtMood` | `pai-thought`, read as often: `asleep`, by which the head sleeps and wakes ([alive.md](alive.md#one-sleep-rule)), and the feeling the head shows |
+| `mood/state` / `MoodState` | `pai-thought`, read (never subscribed) at most four times a second: `asleep`, by which the head sleeps and wakes ([alive.md](alive.md#one-sleep-rule)), the feeling the head shows, and the breath and liveliness it gives the rest ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
 | `gate/hold` / `GateHold` | Brain v3: `pai-gate`, read (never subscribed) at most ten times a second, asked of `GateHold::holds` for the lamp's own acts by output: `own` and `all` hold its own moves and light, `move` its moves, `light` its light. What a person does is never held, and the requests go on (below) |
 | `expression/rest_request` | A skill's rest asked for |
@@ -1242,7 +1256,7 @@ checks, not physical latency or microphone-readiness measurements.
 ## Leased skill rest requests
 
 The live service takes generic skill-owned rest requests. When the lamp
-sleeps is the sleep rule's (`thought/state`'s `asleep`,
+sleeps is the sleep rule's (`mood/state`'s `asleep`,
 [alive.md](alive.md#one-sleep-rule)), so the `night-sleep` skill's rest is
 refused; every other skill's rest keeps the gate below. The existing
 renderer, name/touch/reminder/conversation reflexes, manual sleep and

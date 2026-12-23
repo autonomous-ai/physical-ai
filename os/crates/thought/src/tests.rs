@@ -1104,13 +1104,6 @@ async fn falling_asleep_forgets_what_was_waiting() {
     assert!(asked.last().unwrap().words.contains("A new moment (clock)"));
 }
 
-#[test]
-fn the_picture_carries_the_needs() {
-    let world = json!({"self": {"needs": {"company": 0.7, "rest": 0.1, "curiosity": 0.3}}});
-    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
-    assert_eq!(told["needs"]["company"], 0.7);
-}
-
 #[tokio::test]
 async fn a_talk_in_a_clock_step_that_told_a_line_answers_it() {
     // The line's own step fails; the next, on the clock, tells the line again and talks.

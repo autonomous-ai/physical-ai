@@ -348,12 +348,15 @@ no line says nothing here.
 
 ## Awake, asleep, and the feeling held
 
-`pai-thought` alone says whether the lamp is awake (`thought/state`) and what it feels
-(`thought/mood`), from a thread of its own (`rest.rs`), so both hold with no model, with no network
+`pai-thought` alone says whether the lamp is awake and what it feels, both on `mood/state`
+([mood.md](mood.md)), from a thread of its own (`rest.rs`), so both hold with no model, with no network
 and while a step waits on its answer. If the thread ends, the program ends and systemd starts it
-again. It starts awake.
+again.
 
-**The one sleep rule** (the product owner's, #12464 c7974470185), with no clock:
+**The lamp stays awake and thinking.** Sleep is parked while the brain is built (the product owner's,
+#12464 c7991606740): however long nobody is there, `asleep` is false and the stream steps.
+
+**The parked rule** (`Rest`, tested, with no clock; `Keeper` starts it with no time to sleep after):
 - **Someone seen or heard: awake.** Seen is `world/state`'s `people_in_view`; heard is a final
   `hearing/line`.
 - **Nobody for 15 minutes (`SLEEP_AFTER_US`): asleep,** at any hour. The lamp's own thinking of an
@@ -362,13 +365,13 @@ again. It starts awake.
   (`world/events`' `touch`), or a reminder that comes due (`schedule/due`, once each). A voice
   alone doesn't.
 
-`thought/state` is said at each change and every second, good for 2.5 s. A reader with no fresh
-one stays as it was. The journal says `pai-thought: asleep` and `pai-thought: awake` at each change.
+`mood/state` is said at each change and every second, good for 2.5 s. A reader with no fresh
+one stays as it was. The journal says `pai-thought: asleep` and `pai-thought: awake` at each change, once sleep is back.
 
 **The feeling** is the one a step's `mood` answer names: `glad`, `lively` or `low`, the whole
 answer. It is held for 90 s after a step last named it (`FELT_HOLD_US`), and another takes its place
 only once it has stayed 30 s (`FELT_STAYS_US`). `calm`, an empty answer and anything else change
-nothing. Sleep ends it, and it keeps nothing awake. `thought/mood` is said only when it changes.
+nothing. Sleep ends it, and it keeps nothing awake.
 
 ## `thought/step`
 

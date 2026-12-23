@@ -137,7 +137,7 @@ class Table(unittest.TestCase):
         build, skills = runner.build_commands("/x/target/release")
         self.assertEqual(build[build.index("--features") + 1], "pai-bus/sim-paths,pai-sim/sim-paths")
         self.assertIn("--locked", build)
-        for program in ("pai-sim", "pai-mood", "pai-schedule", "pai-update"):
+        for program in ("pai-sim", "pai-schedule", "pai-update"):
             self.assertIn(program, build)
         self.assertEqual(skills[1], "product-skills")
         self.assertTrue(skills[-1].endswith("builtin-skills"))

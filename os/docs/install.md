@@ -102,7 +102,6 @@ differs. Folders are what the unit makes or names.
 | air | `pai-air` | orangepi, `/dev/i2c-0` | none | none | the bus |
 | air's bus clock | `pai-air limit-clock --bus-number 0` (a oneshot, before air and controls) | root | none | none | I2C bus 0's `device/freq` |
 | tasks | `pai-tasks serve` | orangepi | `/var/lib/pai-tasks/` (0700); `/run/pai-tasks/` (0700) | `targets.json` in its state folder (none at first: the product unit's `--set-up-later --targets-from-machines claude` writes it from the person's machines once Harness is signed in); the Harness program in the user's home | `request.sock`, `voice.sock` |
-| mood | `pai-mood serve --zone system` (see `mood.md`) | pai | none | the lamp's zone, `/etc/localtime` | the bus (`mood/state`) |
 | world | `pai-world --zone system --bus-root /run/pai-bus` (`world.md`) | pai | none | the lamp's zone, `/etc/localtime` | the bus (`world/state`) |
 | posture | `pai-posture --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`body/posture`) |
 | gate | `pai-gate --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`gate/senses`, `gate/hold`) |
