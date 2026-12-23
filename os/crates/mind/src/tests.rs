@@ -533,6 +533,26 @@ async fn a_slow_memory_is_not_waited_for_past_its_time() {
 /// Who the lamp is comes from the robot's own file, whole and first, and only from there. That
 /// file is the stream's too, but nothing in it asks for the stream's form: the voice says every
 /// word the talker writes.
+/// The talker speaks like a curious kid (the PM's 11:54 on #12464): plain everyday words, one
+/// concrete question at most, and never poetic, therapist or abstract talk. Every line, moment
+/// and talk starts from `PERSONA`, so it holds for all three; the asks say plain words too.
+#[test]
+fn the_talker_speaks_in_plain_everyday_words_and_asks_one_concrete_question() {
+    assert!(PERSONA.contains("Talk like a curious kid: short, warm, everyday words."));
+    assert!(PERSONA.contains("\"Is that coffee?\""));
+    for never in [
+        "never therapist talk",
+        "never abstract questions",
+        "never more than one question",
+    ] {
+        assert!(PERSONA.contains(never), "{never}");
+    }
+    for ask in [moment::TALK_ASK, moment::ASK] {
+        assert!(ask.contains("plain everyday words") && ask.contains("more than one question"));
+        assert!(!ask.contains("natural"), "{ask}");
+    }
+}
+
 #[test]
 fn the_talker_is_the_streams_one_character_without_the_streams_form() {
     assert!(CHARACTER.starts_with("You are Lamp: "));

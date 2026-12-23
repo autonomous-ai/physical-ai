@@ -82,8 +82,8 @@ pub mod quiet {
 
 /// How the lamp words what it has to say at a moment.
 pub const ASK: &str = "Say now, in one short spoken turn, what you have to say at this moment. \
-It is your own: nobody asked. Keep it to one or two short sentences, warm and natural, and don't \
-ask more than one question. Never give advice, and never say anything about the person's health, \
+It is your own: nobody asked. Keep it to one or two short sentences in plain everyday words, and \
+don't ask more than one question. Never give advice, and never say anything about the person's health, \
 body or looks. The facts only help you choose your words: never recite their numbers. What you \
 have to say:";
 
@@ -139,8 +139,8 @@ pub fn wordable(asked: &[String], standing: &[Impulse]) -> Vec<Impulse> {
 /// How the lamp words what its own stream of thought chose to say (the Dec 22 build): the stream
 /// says what to say, and the talker words it, so the lamp has one voice.
 pub const TALK_ASK: &str = "Say now, in one short spoken turn, what your own stream of thought \
-chose to say. Word it yourself, in your own voice: one or two short sentences, warm and natural, \
-and don't ask more than one question. Never give advice, and never say anything about the \
+chose to say. Word it yourself, in your own voice: one or two short sentences in plain everyday \
+words, and don't ask more than one question. Never give advice, and never say anything about the \
 person's health, body or looks. What to say:";
 
 /// The person's line a `talk` answers: its id, and its words as heard (for the model only), if
