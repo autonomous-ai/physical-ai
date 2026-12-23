@@ -2030,6 +2030,24 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
         let read: ThoughtStep = serde_json::from_value(value).unwrap();
         assert_eq!(read.check(), Ok(()), "{kind}");
     }
+    // A timer (0.51): a label and whole seconds from now, 1 to a year.
+    let timer = |args: Value| {
+        let mut value = step();
+        value["actions"] = json!([{"kind": "timer", "what": "tea", "args": args}]);
+        serde_json::from_value::<ThoughtStep>(value)
+            .unwrap()
+            .check()
+    };
+    assert_eq!(timer(json!({"seconds": 600})), Ok(()));
+    for bad in [
+        json!({}),
+        json!({"seconds": 0}),
+        json!({"seconds": 1.5}),
+        json!({"seconds": "600"}),
+        json!({"seconds": ThoughtStep::TIMER_SECONDS_MOST + 1}),
+    ] {
+        assert!(timer(bad.clone()).is_err(), "{bad}");
+    }
     // The stream never words a line: there is no `voice` kind.
     for kind in ["dance", "voice"] {
         let mut unknown = step();
