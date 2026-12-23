@@ -20,7 +20,6 @@ lamp-air.service pai-air.service
 lamp-air-clock.service pai-air-clock.service
 lamp-tasks.service pai-tasks.service
 lamp-services.service pai-services.service
-lamp-mood.service pai-mood.service
 lamp-world.service pai-world.service
 lamp-phonon.service pai-phonon.service
 lamp-seen.service pai-seen.service

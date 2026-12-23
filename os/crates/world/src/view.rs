@@ -6,7 +6,7 @@
 //! not said here.
 use crate::changes::Changes;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, MoodSeen,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen, MoodSeen,
     RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
     WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldTurn,
     WorldView, to_code,
@@ -57,6 +57,12 @@ const TRACKS_KEPT: usize = 16;
 /// laugh: the laugh-glance skill's `above` (`skills/laugh-glance/skill.toml`,
 /// `crates/ears/examples/score_wav.rs`).
 pub const LAUGHTER_ABOVE: f32 = 0.05;
+/// The faces of a line are looked for from this long before it began: the
+/// eyes look every 250 to 600 ms, so a short line still has a look or two.
+pub const FACED_BEFORE_US: u64 = 1_000_000;
+/// At most this many looks with someone turned to the lamp are remembered:
+/// a minute or more of them, longer than a line.
+const FACED_KEPT: usize = 256;
 /// A laugh after none for this long is a new one, told on `world/events`.
 pub const LAUGH_APART_US: u64 = 3_000_000;
 
@@ -97,6 +103,9 @@ pub(crate) struct Grown {
     changes: Changes,
     /// The faces in view, and when the eyes said them.
     faces: Option<(u64, Vec<FaceSeen>)>,
+    /// When the eyes last saw a face turned to the lamp whose mouth they
+    /// did not see still: times only.
+    faced: VecDeque<u64>,
     /// Each face's passing id, the track it is kept as, and since when it
     /// is in view.
     tracks: VecDeque<(String, String, u64)>,
@@ -282,6 +291,15 @@ impl Grown {
             .filter_map(|face| to_code(&face.id))
             .collect();
         self.tracks.retain(|(id, _, _)| ids.contains(id));
+        if seen
+            .iter()
+            .any(|face| face.facing && face.speaking != Some(SpeakingState::No))
+        {
+            self.faced.push_back(at_us);
+            if self.faced.len() > FACED_KEPT {
+                self.faced.pop_front();
+            }
+        }
         seen.sort_by(|a, b| b.height.total_cmp(&a.height));
         self.faces = Some((at_us, seen));
     }
@@ -371,8 +389,8 @@ impl World {
         self.grown.air = Some((at_us, *air));
     }
 
-    /// `mood/state`: the feeling, and the needs once they are said. A
-    /// value outside 0 to 1 is not taken.
+    /// `mood/state`: the feeling's numbers. A value outside 0 to 1 is not
+    /// taken.
     pub fn mood(&mut self, mood: &MoodSeen, at_us: u64) {
         let unit = |value: f32| (0.0..=1.0).contains(&value);
         if unit(mood.awake) && unit(mood.energy) && unit(mood.warmth) {
@@ -502,6 +520,21 @@ impl World {
         }
     }
 
+    /// `hearing/line`, once it is over: news when someone was turned to the
+    /// lamp as it was said. A face whose mouth the eyes saw still did not say
+    /// it: someone at the desk while others talk. A mouth not read counts.
+    pub fn hearing_line(&mut self, line: &LineSeen, at_us: u64) {
+        let from = line.start_us.saturating_sub(FACED_BEFORE_US);
+        let looks = &self.grown.faced;
+        if line.r#final
+            && pai_msgs::is_id(&line.line)
+            && looks.iter().any(|look| (from..=at_us).contains(look))
+        {
+            self.grown
+                .event(WorldEventKind::FacedLine, at_us, Some(line.line.clone()));
+        }
+    }
+
     /// `body/gesture`, through the bridge.
     pub fn gesture(&mut self, gesture: &BodyGesture, at_us: u64) {
         self.grown.outcomes.gesture(gesture, at_us);
@@ -588,9 +621,6 @@ impl World {
             .mood
             .as_ref()
             .filter(|(at, _)| fresh(*at, pai_msgs::MOOD_STATE_TTL_US));
-        let needs = mood
-            .and_then(|(_, mood)| mood.needs)
-            .filter(crate::contract::needs_sound);
         let mood = mood.map(|(_, mood)| SelfMood {
             awake: mood.awake,
             energy: mood.energy,
@@ -653,7 +683,6 @@ impl World {
                 doing: grown.outcomes.doing(),
                 last: grown.last.iter().cloned().collect(),
                 mood,
-                needs,
                 health,
                 posture,
                 waiting,
