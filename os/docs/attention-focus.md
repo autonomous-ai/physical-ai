@@ -121,7 +121,10 @@ Turning to someone is asked of the shared action layer, as row 19 of the
 design has it (the PM's 14:50 on #12464, 23 Dec): `pai-attention` sends
 `act/request` (`from: "attention"`, which `pai-act` ranks 3, before the
 talker, the stream and the reflexes) with the action `{"kind": "body",
-"what": "look_at_face"}` and the focus's reason as its `cause`:
+"what": "look", "args": {"why", "lasts_ms"}}`, the shape `pai-act` takes
+(#12651): `why` is the focus's reason (`called`, `arrived` or `speaking`, also
+the request's `cause`), and `lasts_ms` how long the turn holds, 2,000 (the
+gaze's own turn):
 
 - **When:** once, each time the focus moves to another person who called,
   came or speaks, or the person it holds calls the lamp.

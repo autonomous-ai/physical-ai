@@ -33,8 +33,9 @@
 //!
 //! Turning to someone is asked of the shared action layer (`act/request`,
 //! `pai-act` its reader, rank 3): once each time the focus moves to a person
-//! who called, came, or speaks ([`Attention::ask`]), a `look_at_face` with that
-//! reason as its cause. `pai-act` then holds the head for the turn against the
+//! who called, came, or speaks ([`Attention::ask`]): a `look` with that reason
+//! (`args.why`) and the turn's length (`args.lasts_ms`, [`TURN_MS`]), the shape
+//! `pai-act` takes (#12651). `pai-act` then holds the head for the turn against the
 //! stream's and the reflexes' moves, and cuts one under way.
 use pai_bus::{Declaration, Kind};
 use pai_msgs::{ActFrom, ActRequest, ActionKind, Face, Faces, SpeakingState, StepAction};
@@ -76,6 +77,9 @@ const FORGET_US: u64 = 10 * GONE_US;
 /// the room: the head is not turned to them. The eyes' own aim drew the line
 /// here (`pai_eyes::sight::LEAST_SIZE`).
 pub const NEAR: f32 = 0.15;
+/// How long a turn to someone holds the head, as `pai-act` takes it
+/// (`args.lasts_ms`): the gaze's own turn, 2 s (Quiet 2's 14:48 on #12464).
+pub const TURN_MS: u64 = 2_000;
 /// Said again this often when nothing changes.
 pub const HEARTBEAT_US: u64 = 1_000_000;
 /// A change is said at most this often.
@@ -568,9 +572,14 @@ impl Attention {
             from: ActFrom::Attention,
             action: StepAction {
                 kind: ActionKind::Body,
-                what: "look_at_face".to_owned(),
+                what: "look".to_owned(),
                 answers: None,
-                args: Default::default(),
+                args: [
+                    ("why".to_owned(), held.why.code().into()),
+                    ("lasts_ms".to_owned(), TURN_MS.into()),
+                ]
+                .into_iter()
+                .collect(),
             },
         })
     }

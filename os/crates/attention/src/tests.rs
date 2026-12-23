@@ -680,7 +680,12 @@ fn asked(attention: &mut Attention, at: u64) -> Option<(String, String)> {
         request.check().unwrap();
         assert_eq!(request.from, ActFrom::Attention);
         assert_eq!(request.action.kind, ActionKind::Body);
-        (request.cause.unwrap(), request.action.what)
+        // The shape `pai-act` takes (#12651): the why in `args`, as the
+        // cause, and the turn's length.
+        let why = request.action.args["why"].as_str().unwrap().to_owned();
+        assert_eq!(request.cause.as_deref(), Some(why.as_str()));
+        assert_eq!(request.action.args["lasts_ms"], json!(TURN_MS));
+        (why, request.action.what)
     })
 }
 
@@ -693,7 +698,7 @@ fn a_turn_is_asked_once_when_the_focus_moves_to_someone_who_came_speaks_or_calls
     assert_eq!(asked(&mut attention, T0), None);
     // f1 comes: one turn, for arriving.
     look(&mut attention, T0, vec![face("f1", 0.5, 0.2)]);
-    let turn = || ("arrived".to_owned(), "look_at_face".to_owned());
+    let turn = || ("arrived".to_owned(), "look".to_owned());
     assert_eq!(asked(&mut attention, T0), Some(turn()));
     // Still there: nothing more.
     look(&mut attention, T0 + 250 * MS, vec![face("f1", 0.5, 0.2)]);
