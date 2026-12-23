@@ -188,9 +188,19 @@ các tệp riêng của nó (không phải liên kết, thuộc user này hoặc
 tệp không phân tích được thì được gọi tên theo dòng và cột, không bao giờ kèm nội dung. `http` thường
 chỉ đến địa chỉ loopback, cho mô hình theo kịch bản.
 
+**Mô hình riêng của người dùng trước** (`--own-keys`, unit đưa `/etc/pai/voice/own`;
+[own-keys.md](../own-keys.md)): khi thư mục đó có khóa mô hình từ ứng dụng, mọi câu trả lời được hỏi
+mô hình của người đó, với đúng các trường mà giọng nói đã dùng. Thư mục được xem lại khi mỗi lần hỏi
+bắt đầu, nên khóa vừa đưa hay vừa gỡ có hiệu lực từ câu kế tiếp, không cần khởi động lại. Mô hình
+của đèn trả lời khi không có khóa, khi tệp không đọc được, và khi mô hình của người đó không cho từ
+đầu tiên nào: bị từ chối, không hoạt động, câu trả lời rỗng, hoặc không bắt đầu trả lời trong 4 s
+(`OWN_HEAD_WITHIN`). Câu trả lời đã bắt đầu thì không bao giờ hỏi lại. Nhật ký chỉ nêu tên dịch vụ
+và lý do, không bao giờ có khóa, địa chỉ hay lời nói. Dòng suy nghĩ (`pai-thought`) vẫn dùng mô hình
+của đèn.
+
 ## Chạy nó
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--own-keys DIR]
 
 Unit của nó, `deploy/product/pai-mind.service`, chạy với root (nó đọc `/etc/pai/voice`, như giọng nói),
 và nằm cạnh crate cho đến khi bộ óc vào bản dựng sản phẩm. `pai-sim run DIR --brain` khởi động nó
