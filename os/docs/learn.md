@@ -63,3 +63,47 @@ each message (`recv_us`), with no bus and no clock. The test
 `crates/learn/tests/replay.rs` runs a desk through it in `record-all`'s own
 lines: one act left, one asked again, one cut in on and one let be, plus a
 reflex, a line not said to the lamp, and a message that is not its type.
+
+## The list
+
+The second half of learning (the PM's 23:28 point 4 on #12464): what the lamp has learned
+about the people it talks with, as a short list of plain sentences. Who the person is, their
+things, their days, and what they like and don't like from the lamp. Its whole contract is
+"read what's new, write the list", so another engine (Mem0, for one) can take its place.
+
+**Today it is the engine alone**, run once off the bus. Nothing on a lamp starts it yet, and
+nothing reads its list. Reading what's new from `pai-memory` while nobody talks, and keeping
+the list there, come next.
+
+```sh
+pai-learn list --second-config second.json [--model NAME] < new.json > list.json
+```
+
+**In (stdin, JSON, at most 4 MiB):**
+
+```json
+{"now": "Wed 23 Dec 2026 23:40",
+ "list": ["The person is called Sam."],
+ "talk": [{"at": "Wed 23 Dec 21:10", "heard": "My dog is called Biscuit", "said": "What a lovely name!", "feeling": "happy"}],
+ "notes": [{"at": "Wed 23 Dec 21:30", "text": "Sam leaned back and sighed", "feeling": "caring"}]}
+```
+
+Every field may be left out. `list` holds strings. `talk` lines carry `heard` and `said`, and
+`notes` carry `text`. `at` and `feeling` are passed on as text when given, and any other field
+is dropped. A line or note with no words is dropped. Each side is cut at 1,000 characters,
+each kept entry at 200, and only the newest 200 lines and 200 notes are sent.
+
+**Out (stdout, JSON):** `{"list": ["...", ...]}`. It holds at most 40 entries of at most 200
+characters each, with empty and repeated entries dropped. When the model's answer holds no
+such list, the status is 1, nothing is written, and the old list stands. Status 2 is the usage
+line. One line on stderr gives how many entries came back, from which model, and how long it
+took, never the words.
+
+**The model** is asked as `pai-mind` asks its own, from the second route's settings file
+(`docs/second-voice.md`, "The configuration"). On a lamp that's DeepSeek through the relay,
+`deepseek-flash` unless the file's `deepseek_model` names another, with thinking off; a
+`deepseek_base_url` in the file takes DeepSeek there instead. With neither, it's the file's
+`llm_*` chat. `--model` overrides the name. It's asked at
+temperature 0.2 with no tools, and its whole answer is waited for up to 120 s. The
+instructions are `crates/learn/src/list-prompt.md`, sent as they are; the input goes as the
+user's message, in the shape above.
