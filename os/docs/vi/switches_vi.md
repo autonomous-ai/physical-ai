@@ -1880,7 +1880,7 @@ mở lượt nói dù bị ngắt quãng. Ngưỡng là 0,35 như trong lượt 
 Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị xóa.
 
 Trong phòng ồn (trên -45 dBFS), sáu khối đó còn phải to hơn mức nền của phòng
-6 dB. Mức nền là phần mười yên nhất của 5 giây gần nhất khi đèn im lặng
+12 dB. Mức nền là phần mười yên nhất của 5 giây gần nhất khi đèn im lặng
 (`room_level.rs`, #12192). Tiếng nói rõ vẫn mở lượt nói ở mọi mức.
 
 ## Nhịp thở chung (#10529)

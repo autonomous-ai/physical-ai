@@ -1619,7 +1619,7 @@ mod tests {
         };
         // -25 dBFS is 1,843. A soft voice well over the room, and a clear
         // one no louder than it, each open the one line.
-        assert_eq!(opens(1_843, 5_800, 0.5), [605]);
+        assert_eq!(opens(1_843, 7_800, 0.5), [605]);
         assert_eq!(opens(1_843, 1_843, 0.9), [605]);
         // A quiet room is as before: weak speech opens a line at any level.
         assert!(opens(30, 30, 0.5)[0] < 600);

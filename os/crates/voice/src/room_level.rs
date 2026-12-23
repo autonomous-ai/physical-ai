@@ -12,8 +12,10 @@ const KEPT_BLOCKS: usize = 500;
 const KNOWN_BLOCKS: usize = 100;
 /// A room quieter than this, in dBFS, opens no lines by itself.
 const LOUD_ROOM_DBFS: i32 = -45;
-/// How far over a loud room a weak sound must be to count.
-const STANDS_OUT_DB: i32 = 6;
+/// How far over a loud room a weak sound must be to count. On the Lite's
+/// recording of 23 Dec (300 s, 21 asks), 12 dB left 15 of 58 lines with
+/// nothing surely said, 6 dB left 43, and neither missed an ask (#12192).
+const STANDS_OUT_DB: i32 = 12;
 /// Levels are kept as whole dB, from full scale down to this far under it.
 const LOWEST_DB: usize = 100;
 
@@ -92,8 +94,8 @@ mod tests {
         assert!(room.stands_out(&at(-25.0)), "not known yet");
         room.heard(&at(-25.0));
         assert!(!room.stands_out(&at(-25.0)));
-        assert!(!room.stands_out(&at(-20.0)));
-        assert!(room.stands_out(&at(-18.0)));
+        assert!(!room.stands_out(&at(-14.0)));
+        assert!(room.stands_out(&at(-12.0)));
         // Someone speaking for half of it doesn't raise the room's level.
         for n in 0..KEPT_BLOCKS {
             room.heard(&at(if n % 2 == 0 { -12.0 } else { -25.0 }));
