@@ -83,6 +83,8 @@ pub mod quiet {
     pub const ALREADY_SAID: &str = "already_said";
     /// The person is on a call (`world/doing`): the lamp's own words wait.
     pub const ON_A_CALL: &str = "on_a_call";
+    /// The work a talk offers could not be prepared, or other work waits for its yes already.
+    pub const NOT_OFFERED: &str = "not_offered";
     /// The talker thought better of it, and says nothing.
     pub const UNSAID: &str = "unsaid";
 }
@@ -166,6 +168,15 @@ pub struct Talk {
     pub answers: Option<Answers>,
     /// What the stream thought would go with it, as the talker is told it ([`with_it`]).
     pub with: String,
+    /// Work for the lamp's agent it offers (contract 0.109): asked about, never started here.
+    pub task: Option<String>,
+}
+
+impl Talk {
+    /// Whether it is nothing but the offer of its work, and answers nobody.
+    fn only_offers(&self) -> bool {
+        self.answers.is_none() && self.what.trim() == pai_msgs::MindTalk::OFFER_TASK
+    }
 }
 
 /// The package the stream hands over with a `talk` (contract 0.97): how it feels, and the moves and
@@ -202,9 +213,25 @@ none.",
 }
 
 /// The model's ask for a `talk`: what to say, and the person's words when it answers them.
-pub fn talk_ask(talk: &Talk) -> String {
-    let mut text = format!("{TALK_ASK} {}", talk.what.trim());
+/// `offered`: the work it offers, if any, is prepared and can start on a yes.
+pub fn talk_ask(talk: &Talk, offered: bool) -> String {
+    let what = match talk.what.trim() {
+        pai_msgs::MindTalk::OFFER_TASK if !offered => "that you can't get to this right now",
+        what => what,
+    };
+    let mut text = format!("{TALK_ASK} {what}");
     text.push_str(&talk.with);
+    if let Some(task) = &talk.task {
+        let task = task.trim().trim_end_matches('.');
+        text.push_str(&if offered {
+            format!(
+                "\nIt offers work your agent could do, not started yet: {task}. Say what it is in \
+a few words and ask if you should."
+            )
+        } else {
+            format!("\nYour agent can't take this work right now: {task}.")
+        });
+    }
     match &talk.answers {
         Some(answers) if !answers.words.trim().is_empty() => {
             text.push_str("\nIt answers what the person just said to you: \"");
@@ -226,6 +253,7 @@ impl Mind {
             id: talk.id.clone(),
             what: talk.what.clone(),
             with: with_it(&talk.args),
+            task: talk.task.clone(),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -261,6 +289,18 @@ impl Mind {
             }
         }
         self.line_ended.notify_waiters();
+    }
+
+    /// The stream's talk answered `line`. One the talker was left silent on has its answer now, so
+    /// another talk naming it isn't a second one.
+    fn line_answered(&self, line: &str) {
+        let silent = self.line_ends.lock().is_ok_and(|ends| {
+            let mut ends = ends.iter();
+            ends.any(|(id, end)| id == line && *end == LineEnd::Silent)
+        });
+        if silent {
+            self.line_is(line, LineEnd::Answered);
+        }
     }
 
     /// Whether the talker has `line`: heard it and answered it, or is still at it when a talk due
@@ -420,7 +460,8 @@ impl Mind {
             by,
             answers: false,
         };
-        self.say_moment(wording, current, decide, &mut reply).await
+        let said = self.say_moment(wording, current, decide, &mut reply);
+        said.await.0
     }
 
     /// The stream's `talk` (the Dec 22 build: the talker words every line, so the lamp has one
@@ -428,7 +469,11 @@ impl Mind {
     /// character, knowing what the stream is aware of, and said as a moment's words are: begun
     /// inside the deadline or never, a `talk` said at most once by its id, and answered taken by
     /// that id. With `answers` it is the answer to that person's line, and its decision names the
-    /// line; without, the lamp's own line, a moment's decision named by the step's action.
+    /// line; without, the lamp's own line, a moment's decision named by the step's action. One that
+    /// offers work (contract 0.109) has it prepared first, and once the whole question is said the
+    /// work waits for the person's yes as any the mind offered does ([`crate::tasks`]). When it
+    /// can't be offered (refused, slow, or other work waits already), the talk is said without it;
+    /// one that is nothing but the offer, and answers nobody, isn't said.
     pub async fn talk_by(
         &self,
         talk: Talk,
@@ -448,11 +493,12 @@ impl Mind {
             Some(answers) => ("line", answers.line.clone()),
             None => ("moment", talk.id.clone()),
         };
+        let offered = std::sync::OnceLock::new();
         let decide = |said: bool, quiet: Option<&str>| Decision {
             id: id.clone(),
             cause: cause.to_owned(),
             cause_id: cause_id.clone(),
-            acts: Vec::new(),
+            acts: offered.get().cloned().into_iter().collect(),
             said,
             quiet: quiet.map(str::to_owned),
         };
@@ -488,14 +534,31 @@ impl Mind {
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
-        let (world, time, own, aware, recalled, learned) = tokio::join!(
+        let (world, time, own, aware, recalled, learned, offer) = tokio::join!(
             self.world(),
             self.time(),
             self.last_lines(talk.answers.as_ref().map(|answers| answers.line.as_str())),
             self.aware(),
             self.recall(&id, &talk.what),
-            self.learned()
+            self.learned(),
+            self.offer_of(
+                &id,
+                &cause_id,
+                talk.task.as_deref(),
+                by.checked_sub(TO_WORD_IT)
+            )
         );
+        let offer = match offer {
+            None => None,
+            Some((act, prepared)) => {
+                let _ = offered.set(act);
+                if prepared.is_none() && talk.only_offers() {
+                    let why = Some(quiet::NOT_OFFERED);
+                    return self.quiet(&mut reply, nothing, decide(false, why)).await;
+                }
+                prepared
+            }
+        };
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own));
@@ -505,26 +568,44 @@ impl Mind {
         let wording = Wording {
             id: &id,
             system,
-            ask: talk_ask(&talk),
+            ask: talk_ask(&talk, offer.is_some()),
             ids: vec![talk.id.clone()],
             before: Vec::new(),
             by,
             answers: talk.answers.is_some(),
         };
-        self.say_moment(wording, current, decide, &mut reply).await
+        // Marked as its first words are taken, not after the rest: another talk may come between.
+        let mut reply = |taken: Taken| {
+            if taken.said
+                && let Some(answers) = &talk.answers
+            {
+                self.line_answered(&answers.line);
+            }
+            reply(taken);
+        };
+        let said = self.say_moment(wording, current, decide, &mut reply);
+        let (decision, whole) = said.await;
+        // Asked whole: it waits for a yes. A question cut or never said asked nothing, and its
+        // work lapses in pai-tasks.
+        if let Some(offer) = offer
+            && whole
+        {
+            self.keep(offer);
+        }
+        decision
     }
 
     /// What a moment or a talk has to say, worded in one call and said: the first words by the
     /// deadline or nothing, its ids reserved as said just before, the rest once written, unless a
     /// person's line or a newer moment came meanwhile. Answers taken (`ids` and `before`) once the
-    /// voice took the first words.
+    /// voice took the first words. With the decision, whether the voice took every word.
     async fn say_moment(
         &self,
         wording: Wording<'_>,
         current: impl Fn() -> bool + Send,
         decide: impl Fn(bool, Option<&str>) -> Decision + Send,
         reply: &mut (impl FnMut(Taken) + Send),
-    ) -> Decision {
+    ) -> (Decision, bool) {
         let Wording {
             id,
             system,
@@ -583,19 +664,18 @@ impl Mind {
         let (first, mut rest) = match first {
             Ok(Ok(first)) => first,
             Ok(Err(why)) => {
-                return self.quiet(reply, nothing, decide(false, Some(why))).await;
+                let decision = decide(false, Some(why));
+                return (self.quiet(reply, nothing, decision).await, false);
             }
             Err(_) => {
-                return self
-                    .quiet(reply, nothing, decide(false, Some(quiet::LATE)))
-                    .await;
+                let decision = decide(false, Some(quiet::LATE));
+                return (self.quiet(reply, nothing, decision).await, false);
             }
         };
         // A person's line, or a newer moment, came while the words were written: nothing said.
         if !current() {
-            return self
-                .quiet(reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
-                .await;
+            let decision = decide(false, Some(quiet::SUPERSEDED));
+            return (self.quiet(reply, nothing, decision).await, false);
         }
         // Said through the voice, and taken once the voice has taken it inside the deadline. The
         // ask's own deadline is the choice's, so the voice never starts words it was asked too
@@ -611,9 +691,8 @@ impl Mind {
                 taken: before.iter().cloned().chain(said).collect(),
                 said: false,
             };
-            return self
-                .quiet(reply, again, decide(false, Some(quiet::ALREADY_SAID)))
-                .await;
+            let decision = decide(false, Some(quiet::ALREADY_SAID));
+            return (self.quiet(reply, again, decision).await, false);
         }
         let mut acts = Vec::new();
         let (words, marked) = marks::split(&first);
@@ -627,8 +706,8 @@ impl Mind {
                 said: false,
             };
             let mut decision = decide(false, Some(quiet::UNSAID));
-            decision.acts = acts;
-            return self.quiet(reply, kept, decision).await;
+            decision.acts.extend(acts);
+            return (self.quiet(reply, kept, decision).await, false);
         }
         let within = by.saturating_duration_since(Instant::now());
         let said = self.say(id, 1, words, &marked, answers, within).await;
@@ -648,7 +727,8 @@ impl Mind {
             if !unknown {
                 self.let_go(&ids);
             }
-            return self.quiet(reply, nothing, decide(false, Some(why))).await;
+            let decision = decide(false, Some(why));
+            return (self.quiet(reply, nothing, decision).await, false);
         }
         reply(Taken {
             taken: ids.iter().cloned().chain(before).collect(),
@@ -657,12 +737,14 @@ impl Mind {
         self.spoken.said(id);
         self.ask_marked_say(id, 1, &marked, true, &mut acts);
         // The rest, said once the model has written it, unless a person has begun a line.
+        let mut whole = false;
         loop {
             match pieces.recv().await {
                 Some(Piece::Text(text)) => rest.extend(clauses.push(&directions.cleaned(&text))),
                 Some(Piece::Done) => {
                     rest.extend(clauses.push(&directions.cleaned_end()));
                     rest.extend(clauses.finish());
+                    whole = true;
                     break;
                 }
                 Some(Piece::Calls(_)) => {}
@@ -676,12 +758,16 @@ impl Mind {
             let said = self.say(id, 2, words, &marked, answers, within);
             if !worded || said.await.is_ok() {
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);
+            } else {
+                whole = false;
             }
+        } else {
+            whole = false;
         }
         let mut decision = decide(true, None);
-        decision.acts = acts;
+        decision.acts.extend(acts);
         self.publish(decision.clone()).await;
-        decision
+        (decision, whole)
     }
 
     async fn quiet(
