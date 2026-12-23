@@ -1,4 +1,4 @@
-//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE] [--login-callers]`: Brain v3's mind
+//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
 //! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`). Without settings it runs, and
@@ -16,7 +16,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
                 (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
 
@@ -25,6 +25,8 @@ struct Args {
     bus_root: PathBuf,
     listen: SocketAddr,
     second_config: Option<PathBuf>,
+    /// `pai-skills`' folder, whose `tools.json` lists the installed skills.
+    skills: PathBuf,
     /// Another clock to run on: its file and its boot id.
     clock: Option<(PathBuf, String)>,
     login_callers: bool,
@@ -34,6 +36,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut bus_root = None;
     let mut listen = http::DEFAULT_LISTEN.to_owned();
     let mut second_config = None;
+    let mut skills = PathBuf::from(pai_mind::acts::SKILLS_FOLDER);
     let (mut clock_file, mut boot_id) = (None, None);
     let mut login_callers = false;
     while let Some(arg) = given.next() {
@@ -42,6 +45,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--listen" => listen = value()?,
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
+            "--skills-dir" => skills = PathBuf::from(value()?),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
             "--boot-id" => boot_id = Some(value()?),
             "--login-callers" => login_callers = true,
@@ -51,6 +55,9 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let bus_root = bus_root.ok_or("--bus-root is required")?;
     if !bus_root.is_absolute() {
         return Err("--bus-root must be absolute".into());
+    }
+    if !skills.is_absolute() {
+        return Err("--skills-dir must be absolute".into());
     }
     let listen = listen
         .parse::<SocketAddr>()
@@ -65,6 +72,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         bus_root,
         listen,
         second_config,
+        skills,
         clock,
         login_callers,
     })
@@ -138,7 +146,7 @@ fn run(args: Args) -> Result<(), String> {
         model,
         Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
         decisions,
-        Arc::new(BusActors::new(asks.clone())),
+        Arc::new(BusActors::new(asks.clone()).with_skills(args.skills.clone())),
         Arc::new(pai_mind::tasks::BusTasks::new(asks.clone())),
     );
     if let Some(chat) = warmed {
@@ -339,6 +347,10 @@ mod tests {
                 .login_callers
         );
         assert!(given(&[]).unwrap_err().contains("--bus-root"));
+        assert_eq!(args.skills, PathBuf::from("/run/pai-skills"));
+        let skills = given(&["--bus-root", "/b", "--skills-dir", "/d/skills-tools"]).unwrap();
+        assert_eq!(skills.skills, PathBuf::from("/d/skills-tools"));
+        assert!(given(&["--bus-root", "/b", "--skills-dir", "rel"]).is_err());
         assert!(
             given(&["--bus-root", "rel"])
                 .unwrap_err()

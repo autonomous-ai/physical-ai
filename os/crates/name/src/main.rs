@@ -193,6 +193,8 @@ struct Counted {
     /// The longest one block took, read beside `sound_lost`.
     longest: Duration,
     lost: u64,
+    /// The longest any sound waited to be heard.
+    behind: Duration,
 }
 
 /// How the part is, for the lamp's health.
@@ -308,10 +310,18 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     let mut failed: Option<String> = None;
     let mut reported = Instant::now();
     let mut told = Instant::now();
+    let mut behind = Duration::ZERO;
     let at_us = |now: Instant| now.saturating_duration_since(started).as_micros() as u64;
     loop {
         let message = sound.recv(Duration::from_millis(100))?;
         let now = Instant::now();
+        // Behind, it hears sound that waited in its queue. What it hears is
+        // dated by when the sound was made, not by when its turn came.
+        if let Some(message) = &message {
+            behind = behind_by(pai_bus::monotonic_us(), message.header.at_us);
+            counted.behind = counted.behind.max(behind);
+        }
+        let made = now.checked_sub(behind).unwrap_or(now);
         for notice in sound.notices() {
             match notice {
                 Notice::SourceGone => {
@@ -358,10 +368,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                         counted.lost += u64::from(lost);
                         hearer.forget();
                         record(
-                            hearings.cut(now),
-                            nears.as_mut().and_then(|nears| nears.cut(now)),
+                            hearings.cut(made),
+                            nears.as_mut().and_then(|nears| nears.cut(made)),
                         );
-                        if let Some(line) = under_bars.cut(now) {
+                        if let Some(line) = under_bars.cut(made) {
                             log(&line);
                         }
                     }
@@ -388,22 +398,22 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                 // newest step having just come: a woken
                                 // grid's score given `late` steps on is of
                                 // sound that much older.
-                                let of = sound_at(now, newest - step + u64::from(score.late));
+                                let of = sound_at(made, newest - step + u64::from(score.late));
                                 let judged = score.name;
                                 if arguments.steps.is_some_and(|least| judged >= least) {
                                     steps_said.push((of, judged));
                                 }
                                 record(
-                                    hearings.score_of(judged, of, now),
+                                    hearings.score_of(judged, of, made),
                                     nears
                                         .as_mut()
-                                        .and_then(|near| near.score_of(judged, of, now)),
+                                        .and_then(|near| near.score_of(judged, of, made)),
                                 );
-                                if let Some(line) = under_bars.score(judged, now) {
+                                if let Some(line) = under_bars.score(judged, made) {
                                     log(&line);
                                 }
-                                if let Some(first) = hearings.rising(now) {
-                                    let _ = rising.publish_json(at_us(now), &first);
+                                if let Some(first) = hearings.rising(made) {
+                                    let _ = rising.publish_json(at_us(now), &older(first, behind));
                                 }
                             }
                         }
@@ -418,14 +428,15 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             }
         }
         record(
-            hearings.tick(now),
-            nears.as_mut().and_then(|near| near.tick(now)),
+            hearings.tick(made),
+            nears.as_mut().and_then(|near| near.tick(made)),
         );
-        if let Some(line) = under_bars.tick(now) {
+        if let Some(line) = under_bars.tick(made) {
             log(&line);
         }
         for (name_said, near_said) in finished {
             if let (Some(near), Some(publisher)) = (near_said, near_heard.as_mut()) {
+                let near = older(near, behind);
                 let _ = publisher.publish_json(at_us(now), &near);
                 log(&format!(
                     "near its name: score={:.3} began_ms_ago={}",
@@ -433,6 +444,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 ));
             }
             if let Some(name) = name_said {
+                let name = older(name, behind);
                 total_heard += 1;
                 counted.heard += 1;
                 let _ = heard.publish_json(at_us(now), &name);
@@ -482,7 +494,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             let (shared_in_all, whole_in_all) = hearer.models().shared_counts();
             if counted.steps > 0 {
                 log(&format!(
-                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops=0 rescued_steps=0 sound_lost={} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all=0 shared_in_all={shared_in_all} whole_in_all={whole_in_all}{}",
+                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops=0 rescued_steps=0 sound_lost={} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all=0 shared_in_all={shared_in_all} whole_in_all={whole_in_all}{} behind_ms={}",
                     counted.steps,
                     counted.busy.as_secs_f64() * 1e3 / counted.steps.max(1) as f64,
                     counted.longest.as_secs_f64() * 1e3,
@@ -491,10 +503,31 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     loudest.map_or(String::new(), |(median, top)| format!(
                         " loudest_db_p50={median:.1} loudest_db_p99={top:.1}"
                     )),
+                    counted.behind.as_millis(),
                 ));
             }
             counted = Counted::default();
         }
+    }
+}
+
+/// How long sound made at `made_us` waited to be heard at `now_us`, both on
+/// the host's monotonic clock. Past any queue's length it is another clock's.
+fn behind_by(now_us: u64, made_us: u64) -> Duration {
+    let waited = Duration::from_micros(now_us.saturating_sub(made_us));
+    if waited > Duration::from_secs(15) {
+        Duration::ZERO
+    } else {
+        waited
+    }
+}
+
+/// `heard`, which waited `behind` before its turn came: that much longer ago.
+fn older(heard: NameHeard, behind: Duration) -> NameHeard {
+    let waited = u32::try_from(behind.as_millis()).unwrap_or(u32::MAX);
+    NameHeard {
+        ago_ms: heard.ago_ms.saturating_add(waited),
+        ..heard
     }
 }
 
@@ -1197,6 +1230,20 @@ mod tests {
     }
 
     #[test]
+    fn a_name_heard_late_is_dated_by_its_sound() {
+        let waited = behind_by(10_000_000, 7_600_000);
+        assert_eq!(waited, Duration::from_millis(2_400));
+        let heard = NameHeard {
+            score: 0.92,
+            ago_ms: 80,
+        };
+        assert_eq!(older(heard, waited).ago_ms, 2_480);
+        // Sent after it was read, or on a clock that isn't the host's.
+        assert_eq!(behind_by(5, 9), Duration::ZERO);
+        assert_eq!(behind_by(900_000_000, 7), Duration::ZERO);
+    }
+
+    #[test]
     fn the_part_is_well_while_it_listens_and_says_when_no_sound_reaches_it() {
         let counted = Counted {
             steps: 100,
@@ -1204,6 +1251,7 @@ mod tests {
             busy: Duration::from_millis(210),
             longest: Duration::from_millis(4),
             lost: 1,
+            behind: Duration::ZERO,
         };
         let well = report(true, false, None, &counted, 7);
         assert_eq!(
