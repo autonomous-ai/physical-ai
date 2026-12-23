@@ -321,7 +321,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // The mind's web look-ups, from its crate's folder (#12578).
         "product/pai-search.service" => {
-            Some("668fbc27b3281c96e9230eacca6f51059acb4393e0cae56b11878c450c5406b1")
+            Some("e0980581648b016ba3eed896ca1f8d4e4095ba1ece6ba2b2ea0321d479f271bf")
         }
         // #10709's A41: setup's one-shot that publishes the owner's
         // language on the bus at each start of the lamp, added as Brain
