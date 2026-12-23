@@ -13,6 +13,10 @@ publish.workspace = true
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 pai-mind = { path = "../mind" }
+# The step's acts' claims and private asks (`acts`, from the retired pai-choice).
+pai-ipc = { path = "../ipc" }
+# The hour of the day across daylight saving, for the people's kept rules (`acts::rules`).
+pai-local-time = { path = "../local-time" }
 serde.workspace = true
 serde_json.workspace = true
 signal-hook = "0.4"
