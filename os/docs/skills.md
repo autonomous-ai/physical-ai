@@ -5560,9 +5560,10 @@ gone ([switches.md](switches.md)). What happens:
     (`app_make::LINE_PRIORITY`, `app_make::say_line_at`), as an app's make
     line is, so it begins as soon as the lamp is free and never waits out a
     talk (lamp-74ff, Thu 24 Dec 01:56 (GMT+7): asked at the normal priority,
-    it waited out the talk and a minute more, and was still held 49 s after
-    the make). A queued make's, a remake's and a restart's line keep the
-    normal priority. It is keyed on each later line's word
+    it was held to wait out the talk and the minute after it, 54 s more,
+    and was still unsaid 49 s after the make). Every other voice make line
+    (a queued make's, a remake's, the queue's dropped makes', a restart's)
+    keeps the normal priority. It is keyed on each later line's word
     count alone, as the line's words are settled (`make_skill_local::LinesSince`):
     a final with no words but a stop or a read-back's yes on the way, a
     stop's words told while its commit waited, or a called line's words on

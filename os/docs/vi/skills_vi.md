@@ -1778,9 +1778,10 @@ sau:
     mức khẩn (`app_make::LINE_PRIORITY`, `app_make::say_line_at`), như câu
     của một lần tạo trong app, nên được nói ngay khi đèn rảnh và không chờ
     hết cuộc nói chuyện (lamp-74ff, thứ Năm 24/12 01:56 (GMT+7): hỏi ở mức
-    thường, câu chờ hết cuộc nói chuyện thêm một phút, và 49 giây sau lần
-    tạo vẫn còn bị giữ). Câu của lần tạo đã xếp hàng, lần tạo lại và câu sau
-    khi khởi động lại vẫn ở mức thường. Chỉ dựa vào số chữ
+    thường, câu bị giữ để chờ hết cuộc nói chuyện và thêm một phút, tức 54
+    giây nữa, và 49 giây sau lần tạo vẫn chưa được nói). Mọi câu khác của
+    lần tạo bằng giọng nói (lần tạo đã xếp hàng, lần tạo lại, các lần tạo bị
+    bỏ trong hàng, câu sau khi khởi động lại) vẫn ở mức thường. Chỉ dựa vào số chữ
     của mỗi câu sau đó, khi chữ của câu đã chốt (`make_skill_local::LinesSince`):
     câu có bản cuối không chữ nhưng có lời dừng hay lời "có" cho câu đọc lại
     trên đường, lời dừng được báo trong lúc lệnh chốt chờ, hay chữ trên
