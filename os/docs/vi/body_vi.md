@@ -244,6 +244,24 @@ nhỏ theo giọng của chính đèn), cái lắc đầu cho câu "không" và 
 chạy như cũ (`body::held_while_answering`, kiểm thử `the_lamp_holds_its_own_fills_while_it_answers` và
 `only_the_voices_own_fill_is_held_while_it_answers`).
 Cử chỉ lấp chỗ đã chạy trước khi câu trả lời bắt đầu thì chạy hết.
+Từ quy định 1 ngày 23/12, `pai-voice` không còn tự yêu cầu cử chỉ cho mỗi câu trả lời (gật đầu
+với "yes", lắc đầu với "no", cử chỉ lấp chỗ trên mức năng lượng 1, `body_link.rs` `cue_for`): phần trả
+lời của bộ não cũ đã rời khỏi giọng nói, và động tác hợp với lời đèn nói giờ do bộ não chọn qua
+`pai-act`. Body vẫn giữ các luật trên cho cử chỉ đến từ socket.
+
+## Điểm dừng được ghi nhớ và một lần thử (`ReachStop`)
+
+Khi một khớp đầu hoặc đế dừng trước đích của chính nó hai lần trong một
+phút tại cùng một chỗ, thân đèn ghi nhớ điểm dừng đó. Đích của khớp ở lại
+phía bên này cho đến khi khớp được thấy đã vượt qua, cánh tay di chuyển,
+hoặc năm phút trôi qua (#11876). Điểm dừng đó có thể không có thật: ngày
+23/12, đầu của đèn thử nghiệm bị giữ ở 1.736 suốt năm phút và mười lần
+`perk_up` liên tiếp không nhúc nhích, dù tối đó đầu đã lên tới 1.694.
+
+Vì vậy, chuyển động đầu tiên muốn vượt qua điểm dừng được thử một lần, dù
+là của đèn hay của ứng dụng. Nếu vượt qua được, điểm dừng bị quên. Nếu gặp
+lại, nó được ghi nhớ ngay thêm năm phút và không chuyển động nào khác thử
+nữa. Các tư thế (tâm trạng, hướng nhìn, tư thế ứng dụng giữ) không thử.
 
 ## Hướng nhìn bằng cả cánh tay (`src/aim.rs`)
 

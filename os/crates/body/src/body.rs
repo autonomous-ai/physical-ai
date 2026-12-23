@@ -98,6 +98,13 @@ const REACH_STOP_STEPS: u64 = 15_000;
 /// listening and speaking poses ask about 1,870, met resistance every 2.5 s
 /// of each answer (33 times in 18 minutes, 21 Dec), and the voice took the
 /// strain for a person speaking and cut the answer (#11876).
+///
+/// It may be no stop at all: on 23 Dec one kept at 1,736 held the same head
+/// there for five minutes, ten `perk_up`s in a row going nowhere, though the
+/// head was over it (1,694) for much of that evening. So the first move that
+/// would go past a kept stop tries it once ([`ReachStop::tries`]), the
+/// lamp's own or an app's. Met there again, it is kept at once and no other
+/// move tries it: a stop that is real costs one push more.
 #[derive(Clone, Copy, Debug)]
 struct ReachStop {
     /// Where it stopped.
@@ -107,9 +114,21 @@ struct ReachStop {
     /// The step it stopped on, and how far the arm was up then.
     since: u64,
     stand: f32,
+    /// A move has tried past it and met it again.
+    tried: bool,
 }
 
 impl ReachStop {
+    /// Whether a move that asks `offsets` of this joint, laid on `way`, is
+    /// the one to try past it: none has, and it would go past.
+    fn tries(&self, way: f32, mut offsets: impl Iterator<Item = i16>) -> bool {
+        !self.tried
+            && offsets.any(|offset| {
+                let asked = way + f32::from(offset);
+                (self.keep(asked) - asked).abs() > f32::from(STALL_SLACK)
+            })
+    }
+
     /// `value` kept on its reachable side.
     fn keep(&self, value: f32) -> f32 {
         let at = f32::from(self.at);
@@ -860,6 +879,33 @@ fn outside_own_ranges(
         })
     })
 }
+
+/// Counts of head pitch the head's own posture leaves free under its upward
+/// bound, for a move laid over it: a `perk_up`'s 90 at level 1
+/// (`crate::curious`), the largest lift of the moves every body plays by name
+/// at that level.
+pub(crate) const MOVE_HEADROOM: f32 = 90.0;
+
+/// The head pitch's floor once stood, from its servo's own stored limit
+/// `read`: that limit less `OWN_RANGE_MARGIN`, never under
+/// [`STOOD_FLOOR_LEAST`] and never above `floor`, the one the lamp started
+/// with. A limit not read, or 0 to 4,095, keeps `floor`.
+pub(crate) fn stood_floor_of(read: Result<(u16, u16), String>, floor: u16) -> u16 {
+    match read {
+        Ok((min, max)) if (min, max) != (0, ENCODER_MAX) && min < max && max <= ENCODER_MAX => min
+            .saturating_add(OWN_RANGE_MARGIN)
+            .max(STOOD_FLOOR_LEAST)
+            .min(floor),
+        _ => floor,
+    }
+}
+
+/// The lowest stood floor a servo's own stored limit may give the head's
+/// pitch: what Brain Loop's CAD check cleared, a stood head lifting from
+/// 1,772 to 1,200 (c7994716963). A servo storing less (a factory default, a
+/// mis-set EEPROM, a swapped servo) is held here (Reviewer 4's HOLD on
+/// #12751).
+pub(crate) const STOOD_FLOOR_LEAST: u16 = 1_200;
 
 /// The head's floor for a lamp that stands with its pitch at `pitch`, under
 /// `Limits::pitch_floor`, which was tuned for lamp-4ace's head (lamp body
@@ -7647,9 +7693,37 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // (`Bus::window`), so a pose is held inside it, never asked past it
     // (piece Q: a stood-up head may look down as far as its wider reach).
     let own_pitch = bus.windows[Joint::WristPitch.index()];
+    // Stood, the head's pitch is held no nearer its up stop than its own servo's stored limit less
+    // the margin, where the servo stores one, in place of the floor tuned for lamp-4ace's head
+    // (1,670): on lamp-06c1's stand that floor left 102 counts of room up, and the mood's lift and
+    // a move up could not both fit (Reviewer 4 on #12747; Brain Loop's CAD check, c7994716963:
+    // nothing meets the lamp lifting a stood head from 1,772 to 1,200). Never above the floor;
+    // folded, the floor and the pitch window bound the head as before. A range not read, or 0 to
+    // 4,095, keeps the floor.
+    let stood_floor = stood_floor_of(
+        match (report.own_ranges, pitch_limits) {
+            (Some(ranges), _) => Ok(ranges[Joint::WristPitch.index()]),
+            (None, Some(range)) => Ok(range),
+            (None, None) => bus.position_limits(Joint::WristPitch),
+        },
+        limits.pitch_floor,
+    );
+    // The floor as the arm rises: lamp-4ace's at the fold, the lamp's own once stood, in
+    // proportion to how clear of the base the head is, as its dip below grows (Reviewer 4 on
+    // #12751: the CAD check was of a stood head).
+    let floor_at = |stand: f32| -> f32 {
+        let (folded, stood) = (f32::from(limits.pitch_floor), f32::from(stood_floor));
+        folded - (folded - stood) * head_share(stand).powi(2)
+    };
+    if stood_floor != limits.pitch_floor {
+        eprintln!(
+            "pai-body: stood, the head's pitch floor is {stood_floor}, its servo's own limit less {OWN_RANGE_MARGIN} (folded, {})",
+            limits.pitch_floor
+        );
+    }
     let bounds = |home: [f32; 3], stand: f32, stand_roll: f32| -> ([f32; 3], [f32; 3]) {
         let (floor, ceiling) = if head_share(stand) > 0.0 {
-            (f32::from(limits.pitch_floor), 4_095.0)
+            (floor_at(stand), 4_095.0)
         } else {
             (
                 f32::from(limits.pitch_window.0),
@@ -7942,8 +8016,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // A stop each head or base joint met short of its own goal ([`ReachStop`]).
     let mut reach_stops: [Option<ReachStop>; 3] = [None; 3];
     // Where each met resistance short of its own goal last, the side, and
-    // when: met again there within a minute, it is kept as a stop.
-    let mut short_of_goal: [Option<(u16, bool, u64)>; 3] = [None; 3];
+    // when: met again there within a minute, it is kept as a stop. Last,
+    // whether a move was trying past a kept one.
+    let mut short_of_goal: [Option<(u16, bool, u64, bool)>; 3] = [None; 3];
     // Under `--give-way`: where each joint last gave way, steps in a row a
     // hand has pushed it since, where it last stood on its track and where
     // its hold began (or a hand last left it), the offset from home a hand
@@ -10000,6 +10075,26 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // The old way: it waits until the ease out is over.
             } else if ready && !yielding {
                 playing = Some((clip, now));
+                // The first move past a kept stop tries it once, whoever
+                // sent it: it may have been a hand, or friction ([`ReachStop`]).
+                for index in 0..3 {
+                    if let Some(stop) = reach_stops[index].filter(|stop| {
+                        stop.tries(
+                            commanded[index],
+                            clip.frames.iter().map(|frame| frame[index]),
+                        )
+                    }) {
+                        eprintln!(
+                            "pai-body: step {} gesture {} tries {} once past the stop kept at {}",
+                            report.steps,
+                            clip.name,
+                            COMMANDED[index].name(),
+                            stop.at
+                        );
+                        short_of_goal[index] = Some((stop.at, stop.under, report.steps, true));
+                        reach_stops[index] = None;
+                    }
+                }
                 // A blend carries the old gesture's pose itself (the carry
                 // fades it), so only an unblended take eases leftovers out.
                 taken_over =
@@ -10966,9 +11061,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // map still holding the goal below. Otherwise the pose's own bounds.
             let (low_bound, high_bound) = match (index, app, aimed.is_some()) {
                 (0, Some(reach), true) if stand >= 1.0 && !fold_waits_for_head => (
-                    low[0].min(
-                        (home_now[0] - f32::from(reach.low[0])).max(f32::from(limits.pitch_floor)),
-                    ),
+                    low[0].min((home_now[0] - f32::from(reach.low[0])).max(floor_at(stand))),
                     high[0].max((home_now[0] + f32::from(reach.high[0])).min(4_095.0)),
                 ),
                 _ => (low[index], high[index]),
@@ -10990,6 +11083,21 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 None => {
                     commanded[index] += carried[index];
                     let unbounded = home_now[index] + kept[index] + offset;
+                    // The head's own posture (the mood's lift, the look, Expression) keeps
+                    // `MOVE_HEADROOM` under its upward bound for a move laid over it, never
+                    // pushing the head below its home: at the product's reach a listening lift
+                    // took all the room a stood lamp has up to its floor, and every `perk_up` and
+                    // `look_up` was cut to nothing (Builder 4 on #12464, c7995803831; the PM's 21:18).
+                    // Only stood, where the floor bounds it (folded, the pitch window does). A
+                    // holder's look keeps its whole reach.
+                    let low_bound = if index == 0 && aimed.is_none() && head_share(stand) > 0.0 {
+                        (low_bound + MOVE_HEADROOM)
+                            .min(home_now[0])
+                            .max(low_bound)
+                            .min(high_bound)
+                    } else {
+                        low_bound
+                    };
                     let wanted = unbounded.clamp(low_bound, high_bound);
                     // At its bound the wander moves nothing: the joint
                     // rests as before (a head roll of one count's reach).
@@ -11061,7 +11169,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // Out of time alone, it is tried again once: met there
                     // again, it is kept again at once.
                     if stop.holds(stop.since, at, stand) {
-                        short_of_goal[index] = Some((stop.at, stop.under, report.steps));
+                        short_of_goal[index] = Some((stop.at, stop.under, report.steps, false));
                     }
                     reach_stops[index] = None;
                 } else if stop.keep(commanded[index]) != commanded[index] {
@@ -11069,7 +11177,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     velocity[index] = 0.0;
                 }
             }
-            let least = if index == 0 {
+            let least = if index == 0 && head_share(stand) > 0.0 {
+                floor_at(stand)
+            } else if index == 0 {
                 f32::from(limits.pitch_floor)
             } else {
                 0.0
@@ -11934,6 +12044,28 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         report.stalls[index] = report.stalls[index].saturating_add(1);
                     }
                     stopped_pushing[COMMANDED[index].index()] = true;
+                    // A move tried past a kept stop and pushed at it until
+                    // this rule stopped it: the stop is real, and kept again
+                    // at once. It keeps the joint from it in place of the
+                    // stall's hold, which would keep it from moves the other
+                    // way too (a nod) for as long as the pose stays.
+                    let under = written[index] < is.position;
+                    let met = short_of_goal[index].is_some_and(|(at, side, when, tried)| {
+                        tried
+                            && side == under
+                            && at.abs_diff(is.position) <= STALL_SLACK
+                            && report.steps - when < EASE_MEMORY_STEPS
+                    });
+                    if met && !stalls[index].carried {
+                        reach_stops[index] = Some(ReachStop {
+                            at: is.position,
+                            under,
+                            since: report.steps,
+                            stand,
+                            tried: true,
+                        });
+                        stalls[index].hold = None;
+                    }
                 }
             }
             if standing.is_some() {
@@ -12526,13 +12658,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // Stopped short of its own goal where the goal left it,
                     // no hand having moved it: kept as a stop it cannot pass.
                     let under = written[index] < is.position;
-                    let again = short_of_goal[index].is_some_and(|(at, side, when)| {
+                    let before = short_of_goal[index].filter(|(at, side, when, _)| {
                         at.abs_diff(is.position) <= STALL_SLACK
-                            && side == under
+                            && *side == under
                             && report.steps - when < EASE_MEMORY_STEPS
                     });
+                    let again = before.is_some();
+                    let tried = before.is_some_and(|(_, _, _, tried)| tried);
                     let short = left_by_goal && written[index].abs_diff(is.position) > STALL_SLACK;
-                    short_of_goal[index] = short.then_some((is.position, under, report.steps));
+                    short_of_goal[index] =
+                        short.then_some((is.position, under, report.steps, tried));
                     if short && again {
                         if reach_stops[index].is_none_or(|stop| stop.at != is.position) {
                             eprintln!(
@@ -12548,6 +12683,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             under,
                             since: report.steps,
                             stand,
+                            tried,
                         });
                     }
                     held_from[index] = if pushed && !left_by_goal {
