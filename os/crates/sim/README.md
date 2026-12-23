@@ -121,7 +121,7 @@ page with `--page-audio`. `PAI_SIM_SPEAKER=silent` (an unattended run) leaves it
 ## Run it
 
 ```sh
-cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-call -p pai-choice -p pai-learn
+cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-call -p pai-learn -p pai-act
 target/debug/pai-sim run ~/.lampsim/b            # the whole lamp, on 127.0.0.1:7731
 target/debug/pai-sim code ~/.lampsim/b           # a pairing code and pin, then pair as for any lamp
 ```
