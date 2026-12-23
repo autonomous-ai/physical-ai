@@ -3894,7 +3894,7 @@ pub fn serve(
                 scoped_tool_runner(scoped_settings, search.clone(), early.clone()),
                 weather,
             ),
-            app_start,
+            app_start.clone(),
         ),
         app_help.clone(),
     );
@@ -4623,6 +4623,10 @@ pub fn serve(
                 .remove(function)
                 .unwrap_or_default()
         }));
+    }
+    // A running app's trigger, said word for word, starts it in code.
+    if let Some(start) = app_start {
+        engine = engine.starting_apps_by_words(start);
     }
     if let Some(settings) = skills_named {
         let named = Arc::new(crate::skill_named::Heard::new(settings));

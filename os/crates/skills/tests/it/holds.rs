@@ -558,7 +558,8 @@ fn a_kept_folders_tools_list_is_written_again_at_the_start() {
     };
     assert_eq!(
         file,
-        serde_json::json!({"tools":[{"name":"wave","description":"A test."}]})
+        serde_json::json!({"tools":[{"name":"wave","description":"A test."}],
+            "skills":{"wave":"wave"}})
     );
 }
 
