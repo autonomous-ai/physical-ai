@@ -9701,8 +9701,8 @@ fn a_head_resting_still_at_its_own_load_over_100_is_let_go_after_its_ease() {
 /// lamp-06c1, 22 Oct: the head pitch never moved (1,765 in every sample)
 /// while its goal wandered away from it, and its load rose with the gap (96
 /// to 112, once 192, all under its bound of 240). It gave way as a joint
-/// held off its goal does, where its goal was, not where it stood. Still
-/// where it stood, it is let go after its ease and asked its moods again.
+/// held off its goal does. Nothing moved it, so no hand is said, and after
+/// its ease it is asked its moods again.
 #[test]
 fn a_head_that_never_moves_while_its_goal_wanders_off_is_let_go_after_its_ease() {
     let ms = Duration::from_millis;
@@ -9725,24 +9725,50 @@ fn a_head_that_never_moves_while_its_goal_wanders_off_is_let_go_after_its_ease()
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert!(report.eased[0] >= 1, "{report:?}");
-    let first = seen.iter().find(|g| g.hand).map(clock_of).unwrap();
-    // Let go within its ease and a second of giving way, and asked toward
-    // listening's 1,960 again, not left at where it stands.
-    let let_go = seen
+    assert!(seen.iter().all(|g| !g.hand), "a hand is said");
+    let first = seen.iter().find(|g| g.eased[0] == 1).map(clock_of).unwrap();
+    // Asked toward listening's 1,960 again within its ease and a second of
+    // giving way, not left at where it stands.
+    let again = seen
         .iter()
-        .filter(|g| clock_of(g) > first)
-        .find(|g| !g.hand)
+        .filter(|g| clock_of(g) > first + ms(100))
+        .find(|g| g.goals[0] + 15 < 1_995)
         .map(clock_of);
     assert!(
-        let_go.is_some_and(|at| at <= first + ms(3_000)),
-        "gave way at {first:?}, let go at {let_go:?}"
+        again.is_some_and(|at| at > first + ms(1_000) && at <= first + ms(3_000)),
+        "gave way at {first:?}, asked again at {again:?}"
     );
-    assert!(
-        seen.iter()
-            .filter(|g| clock_of(g) > let_go.unwrap())
-            .any(|g| g.goals[0] + 15 < 1_995),
-        "never asked its moods again"
-    );
+}
+
+/// A hand that takes the head only just past what makes it give way (33
+/// counts from its goal, at a load under its bound) is still a hand: it
+/// moved the head away from its goal, which no head short of it does.
+#[test]
+fn a_small_lift_by_a_hand_is_still_said_as_a_hand() {
+    let ms = Duration::from_millis;
+    let run_with = |hand: Option<f32>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(9));
+        if let Some(to) = hand {
+            lamp.hand = Some((ms(4_000), ms(7_000), PITCH, to));
+            lamp.strains = vec![(ms(4_000), ms(7_000), PITCH, 170)];
+        }
+        let mut seen = Vec::new();
+        let news = || Some((Mood::Listening, 100));
+        let limits = giving_way(GiveWay::Return);
+        let report = run(&mut lamp, &mut clock, limits, None, news, |glimpse| {
+            seen.push(*glimpse)
+        });
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        seen
+    };
+    let free = run_with(None);
+    assert!(free.iter().all(|g| !g.hand));
+    let at = |g: &&Glimpse| clock_of(g) >= ms(3_900);
+    let goal = f32::from(free.iter().find(at).unwrap().goals[0]);
+    for lift in [33.0, 36.0] {
+        let seen = run_with(Some(goal + lift));
+        assert!(seen.iter().any(|g| g.hand), "{lift}: no hand is said");
+    }
 }
 
 /// The same head, pressed past its bound of 240 for a tenth of a second

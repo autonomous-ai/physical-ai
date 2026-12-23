@@ -8036,6 +8036,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // in a row over it.
     let mut gave_at = [0u16; 3];
     let mut on_track_at = [0u16; 3];
+    // Where it last stood within `HAND_MOVED` of its goal. From there a hand
+    // takes it away from its goal; one that lags or stops short does not go
+    // that way.
+    let mut near_goal_at = [0u16; 3];
     // Each joint's last positions off its track ([`note_turn`]).
     let mut recent = [[0u16; FOLLOW_STEPS]; 3];
     let mut seen = [0usize; 3];
@@ -12475,6 +12479,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     || (limping && is.load > contact_floor[index])
                     // Once a hand, still one while `pressing`.
                     || (felt[index] && pressing));
+            if written[index].abs_diff(is.position) <= HAND_MOVED {
+                near_goal_at[index] = is.position;
+            }
             off_track[index] = if written[index].abs_diff(is.position) > astray {
                 off_track[index].saturating_add(1)
             } else {
@@ -12701,7 +12708,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // A joint that gave way because a hand had already moved
                     // it off its goal was moved from there, not from where it
                     // gave: a light head lifted 40 counts gives at 30.
-                    gave_at[index] = if pushed && !left_by_goal {
+                    let away = if written[index] < is.position {
+                        is.position.saturating_sub(near_goal_at[index])
+                    } else {
+                        near_goal_at[index].saturating_sub(is.position)
+                    };
+                    let unmoved = left_by_goal && !touched && away <= STALL_SLACK;
+                    gave_at[index] = if pushed && !unmoved {
                         written[index]
                     } else {
                         is.position
@@ -12719,7 +12732,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     let short = left_by_goal && written[index].abs_diff(is.position) > STALL_SLACK;
                     short_of_goal[index] =
                         short.then_some((is.position, under, report.steps, tried));
-                    stopped_short[index] = short && !touched && is.load <= strained;
+                    // Judged by its own bound, not the higher one a gesture
+                    // allows: a hand at 400 on a gesture is one.
+                    stopped_short[index] = short && unmoved && is.load <= limits.load[index];
                     if short && again {
                         if reach_stops[index].is_none_or(|stop| stop.at != is.position) {
                             eprintln!(
