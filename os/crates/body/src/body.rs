@@ -748,6 +748,12 @@ impl Climb {
 /// refuse and leave the joint short of.
 const OWN_RANGE_MARGIN: u16 = 20;
 
+/// A face the head is this close to, yaw and pitch in counts (about 3.5 and 2.6
+/// degrees), is one it already looks at: a `look_at_face` then turns nothing
+/// (piece Q, the PM's 12:25: "a look at what the head already looks at is no
+/// new move"). Two of the face turn's 20-count bins.
+pub(crate) const ALREADY_LOOKING: [f32; 2] = [40.0, 30.0];
+
 /// The window over which a joint off its goal must have turned toward it to
 /// be following: five steps, a tenth of a second.
 const FOLLOW_STEPS: usize = 5;
@@ -1653,6 +1659,13 @@ pub struct Limits {
     pub start_reach: u16,
 }
 
+/// The head's pitch reach up and down, counts, that people's apps meet (`Limits::for_apps`): the
+/// product unit's `--reach 150,15,…` before piece Q, what rc12's SDK was built against.
+pub const APP_PITCH: [f32; 2] = [150.0, 15.0];
+/// The pose's speed, counts a second, that a held head moves at and `body/limits` says
+/// (`Limits::for_apps`): the product unit's `--speed 300` before piece Q.
+pub const APP_SPEED: f32 = 300.0;
+
 /// What may be chosen at start, each inside a cap fixed here.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Tuning {
@@ -1665,12 +1678,26 @@ pub struct Tuning {
 }
 
 impl Tuning {
-    /// The largest reach that may be chosen: about 16 degrees up, 2 down,
-    /// 9 of roll and 22 of yaw.
-    pub const REACH_CAP: [u16; 4] = [180, 25, 100, 250];
-    pub const SPEED_CAP: u16 = 300;
+    /// The largest reach that may be chosen: about 19 degrees up, 7 down,
+    /// 9 of roll and 22 of yaw. The pitch's was 180 and 25 (16 and 2
+    /// degrees) until piece Q (23 Dec 2026): every pitch goal is held to the
+    /// lamp's absolute pitch window folded (`pitch_window`, the guard that
+    /// keeps the head off its base) and to its servo's own range less
+    /// `OWN_RANGE_MARGIN` stood up, so the reach only says how far a pose,
+    /// a mood or a look-away asks; 220 is what a gesture already plays the
+    /// pitch to (`GESTURE_REACH`). The yaw's 250 stays: it is also every
+    /// lamp's (`moves::YAW_REACH_ANY`), which a skill's load and the SDKs
+    /// check a move against.
+    pub const REACH_CAP: [u16; 4] = [220, 80, 100, 250];
+    /// The fastest `--speed` (piece Q, 23 Dec 2026): level 5's pace of
+    /// `crate::energy`, the fastest this follower has been measured at on a
+    /// lamp (lamp-52e6, row-6893h, #6893: PASS), about 70 degrees a second.
+    /// It was 300 (12 Oct, `b62a7dd769`), a bound on the start flags with no
+    /// measurement behind it; V1 ran poses at up to 120 degrees a second. The
+    /// head's roll keeps [`ROLL_SPEED`] whatever this is ([`Limits::for_roll`]).
+    pub const SPEED_CAP: u16 = 800;
     /// The pose's top speed at any level of `crate::energy` (#6893): level
-    /// 5's. Only the energy table goes past `SPEED_CAP`; `--speed` does not.
+    /// 5's, which `--speed` may now be given too (`SPEED_CAP`).
     pub const ENERGY_SPEED_CAP: u16 = 800;
     pub const SERVO_SPEED_CAP: u16 = 1_000;
     pub const SERVO_ACCELERATION_CAP: u8 = 150;
@@ -1707,15 +1734,34 @@ impl Limits {
         }
     }
 
+    /// These limits as people's apps meet them (eighth and blue on #12600, the PM's 13:07: rc12's
+    /// PhysicalAI SDK is frozen until 10 Jan): what `body/limits` says, how far a paired computer's
+    /// look or hold aims the head (the lease door's reach) and how fast a held head moves stay the
+    /// product unit's before piece Q, [`APP_PITCH`] and [`APP_SPEED`]; a unit given less keeps its
+    /// own. The brain's poses, moods and clips keep the wider reach and the lively pace.
+    pub fn for_apps(self) -> Self {
+        let speed = self.speed.min(APP_SPEED);
+        Self {
+            pitch_up: self.pitch_up.min(APP_PITCH[0]),
+            pitch_down: self.pitch_down.min(APP_PITCH[1]),
+            speed,
+            acceleration: self.acceleration.min(speed * 6.0),
+            ..self
+        }
+    }
+
     /// What the head's roll follows at under these limits (`at`'s) for a
     /// body given `base`: never faster than [`ROLL_SPEED`], nor accelerating
-    /// more than six times it, unless `base` itself is faster. Level 1 (these
-    /// are `base`) is `base` exactly.
+    /// more than six times it, whatever the level or the unit's `--speed`
+    /// (at 800 the roll outran its servo on lamp-52e6, `ROLL_SPEED`). A
+    /// `base` at or under `ROLL_SPEED` is its own roll at level 1 exactly.
     pub fn for_roll(self, base: Self) -> Self {
-        let speed = self.speed.min(base.speed.max(ROLL_SPEED));
+        let speed = self.speed.min(ROLL_SPEED);
         Self {
             speed,
-            acceleration: self.acceleration.min(base.acceleration.max(speed * 6.0)),
+            acceleration: self
+                .acceleration
+                .min(base.acceleration.min(ROLL_SPEED * 6.0).max(speed * 6.0)),
             ..self
         }
     }
@@ -7494,6 +7540,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         .max(looking.map_or(0.0, |looking| looking.reach[0]));
     // `stand_roll` is the limits' own, taken from the energy level the body
     // is at (`Limits::at`).
+    // The head pitch servo's own stored range less the margin, when it was
+    // read (`Limits::own_ranges`): a goal outside it ends the run
+    // (`Bus::window`), so a pose is held inside it, never asked past it
+    // (piece Q: a stood-up head may look down as far as its wider reach).
+    let own_pitch = bus.windows[Joint::WristPitch.index()];
     let bounds = |home: [f32; 3], stand: f32, stand_roll: f32| -> ([f32; 3], [f32; 3]) {
         let (floor, ceiling) = if head_share(stand) > 0.0 {
             (f32::from(limits.pitch_floor), 4_095.0)
@@ -7503,6 +7554,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 f32::from(limits.pitch_window.1),
             )
         };
+        let (floor, ceiling) = (
+            floor.max(f32::from(own_pitch.0)),
+            ceiling.min(f32::from(own_pitch.1)),
+        );
         // Folded, the head can dip only a little before it meets the base.
         // Stood up there is nothing under it, so it may look down as far as
         // it may look up; in between, in proportion to how clear it is.
@@ -7972,13 +8027,36 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         face_target.observe(now, asked_now.seen, looking, look);
+        // A look asked elsewhere (a direction, a peek) ends the gaze's
+        // following of the stream's look.
+        if asked_now.gesture.is_some_and(|clip| {
+            clips::LOOKS.iter().any(|look| look.name == clip.name) || clip.name == "peek"
+        }) && let Some(gaze) = gaze.as_mut()
+        {
+            gaze.look_away();
+        }
         if asked_now
             .gesture
             .is_some_and(|clip| std::ptr::eq(clip, clips::face_look([0.; 2])))
         {
-            asked_now.gesture = looking
-                .and_then(|lens| face_target.turn(now, lens, look))
-                .map(clips::face_look);
+            let turn = looking.and_then(|lens| face_target.turn(now, lens, look));
+            // The stream's look at the face in view (piece Q, the PM's 12:25):
+            // the gaze follows it from now on in its small corrections, and a
+            // look at a face the head is already on is no new move: the clip
+            // plays still (`clips::face_look`'s middle, every frame nothing),
+            // said done as a look is, so the head doesn't turn out and back.
+            if turn.is_some()
+                && let Some(gaze) = gaze.as_mut()
+            {
+                gaze.look_asked();
+            }
+            asked_now.gesture = turn.map(|turn| {
+                if turn[0].abs() <= ALREADY_LOOKING[0] && turn[1].abs() <= ALREADY_LOOKING[1] {
+                    clips::face_look([0.; 2])
+                } else {
+                    clips::face_look(turn)
+                }
+            });
             if asked_now.gesture.is_none() {
                 gesture_fates.push_told(
                     ("look_at_face", "dropped: no face in view"),
@@ -10720,6 +10798,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 asleep[index] = false;
             }
+            // Held by a paired computer: the pace of before piece Q at the level the
+            // body is at, as its SDK knows it (`Limits::for_apps`).
+            let pace = if asked_now.held {
+                let apps = base.for_apps().at(energy);
+                Limits {
+                    speed: limits.speed.min(apps.speed),
+                    acceleration: limits.acceleration.min(apps.acceleration),
+                    ..limits
+                }
+            } else {
+                limits
+            };
             velocity[index] = follow_step(
                 wanted - commanded[index],
                 velocity[index],
@@ -10727,9 +10817,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // The head's roll at level 1's pace whatever the level
                 // (`ROLL_SPEED`).
                 &if index == 1 {
-                    limits.for_roll(base)
+                    pace.for_roll(base)
                 } else {
-                    limits
+                    pace
                 },
                 step,
             );
