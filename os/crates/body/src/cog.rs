@@ -452,6 +452,7 @@ mod tests {
             assert!(off_axis_mm(by_id(folded)) < CLIP_MM, "{lamp}");
             for clip in clips::ALL
                 .iter()
+                .chain(clips::V1_ONLY.iter())
                 .chain([&&clips::CALLED])
                 .chain(crate::idle::MOVES.iter())
             {
@@ -526,7 +527,7 @@ mod tests {
     fn every_built_in_clip_at_every_level_passes_v1s_rule() {
         let mut failed = Vec::new();
         for (lamp, stand, _) in LAMPS {
-            for clip in clips::ALL {
+            for clip in clips::ALL.into_iter().chain(clips::V1_ONLY) {
                 for level in 2..=5 {
                     let played = crate::energy::livelier(clip, level);
                     let (frame, mm) = worst_frame(stand, played.frames);
@@ -565,6 +566,8 @@ mod tests {
         // Every variant a repeat may play (`crate::vary`), the largest too,
         // and the named lean's, as `body/move` varies it as it does these.
         for (lamp, stand, _) in LAMPS {
+            // `clips::V1_ONLY`'s never vary (`vary::asked` varies `clips::ALL`'s alone:
+            // `v1_only_moves_are_never_varied`), so they have no variants to hold.
             for clip in clips::ALL.into_iter().chain([&clips::LEAN]) {
                 for level in 1..=5 {
                     for variant in 0..4 {
@@ -598,7 +601,7 @@ mod tests {
         assert!(failed.is_empty(), "{failed:?}");
         // Each cap is the largest such gain, to 0.01: a hundredth more fails.
         for (name, cap) in crate::energy::CLIP_SIZE_CAP {
-            let clip = clips::named(name).unwrap();
+            let clip = clips::named(name).or_else(|| clips::v1_only(name)).unwrap();
             let more = crate::energy::sized(clip, cap + 0.01, 1.5);
             let fails = LAMPS.iter().any(|(_, stand, _)| {
                 let back = more

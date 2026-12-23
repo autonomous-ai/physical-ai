@@ -76,6 +76,9 @@ mod tests {
             },
             moving,
             at_us: 1,
+            since_us: 1,
+            asked: None,
+            by_hand: false,
         }
     }
 

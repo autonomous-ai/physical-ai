@@ -573,3 +573,231 @@ fn the_learned_list_keeps_the_owners_name() {
     let text = pages.answer(&Page::Learned, MORNING).unwrap().text;
     assert!(text.ends_with(&format!("- {said}\n")), "{text}");
 }
+
+/// A person's routines are their page's one section, written whole, under the title, in the one
+/// form: the notes before and after stay, a name in a routine is taken out, and none removes it.
+#[test]
+fn a_persons_routines_are_one_section_under_the_title_written_whole() {
+    let scratch = Scratch::new("routines");
+    let pages = scratch.pages();
+    let at = CLOCK_SET_UNIX_MS + 86_400_000;
+    assert!(pages.note_about("owner", at, "likes tea black").unwrap());
+    let coffee = routines::Routine::parse("- 09:30 mon-fri: coffee").unwrap();
+    let walk = routines::Routine::parse("- 18:00 sat-sun: a walk outside").unwrap();
+    assert!(
+        pages
+            .set_routines("owner", &[coffee.clone(), walk])
+            .unwrap()
+    );
+    assert!(pages.note_about("owner", at, "back from a trip").unwrap());
+    let file = scratch.0.join(DIR).join("people").join("owner.md");
+    let page = fs::read_to_string(&file).unwrap();
+    assert!(
+        page.starts_with(
+            "# owner\n\n## Routines\n- 09:30 mon-fri: coffee\n- 18:00 sat-sun: a walk outside\n\n"
+        ),
+        "{page}"
+    );
+    assert!(
+        page.contains("likes tea black") && page.ends_with("back from a trip\n"),
+        "{page}"
+    );
+    let read: Vec<String> = routines::of_page(&page)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        read,
+        ["- 09:30 mon-fri: coffee", "- 18:00 sat-sun: a walk outside"]
+    );
+    // Written whole again: the old section goes, the notes stay, in their order.
+    assert!(pages.set_routines("owner", &[coffee]).unwrap());
+    let page = fs::read_to_string(&file).unwrap();
+    assert_eq!(routines::of_page(&page).len(), 1);
+    assert_eq!(page.matches(routines::HEADING).count(), 1);
+    assert!(page.find("likes tea black") < page.find("back from a trip"));
+    // None removes it.
+    assert!(pages.set_routines("owner", &[]).unwrap());
+    let page = fs::read_to_string(&file).unwrap();
+    assert!(
+        !page.contains(routines::HEADING) && page.contains("likes tea black"),
+        "{page}"
+    );
+    assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    // A page of no fit person isn't written.
+    assert!(!pages.set_routines("The Owner", &[]).unwrap());
+}
+
+#[test]
+fn the_routines_section_moves_under_the_title_and_keeps_every_other_line() {
+    let page = "# owner\n\n- Tue likes tea\n## Routines\n- 07:00 daily: stretch\n\n- Wed a note\n";
+    let new = with_routines(page, &["- 09:30 mon-fri: coffee".to_owned()]);
+    assert_eq!(
+        new,
+        "# owner\n\n## Routines\n- 09:30 mon-fri: coffee\n\n- Tue likes tea\n\n- Wed a note\n"
+    );
+}
+
+/// Notes written while the routines are rewritten are all kept: the page's lock keeps a note's
+/// append and the routines' rename apart (Reviewers 1 and 4 on #12584).
+#[test]
+fn no_note_is_lost_while_the_routines_are_rewritten() {
+    let scratch = Scratch::new("routines-race");
+    let pages = std::sync::Arc::new(scratch.pages());
+    let at = CLOCK_SET_UNIX_MS + 86_400_000;
+    let coffee = routines::Routine::parse("- 09:30 mon-fri: coffee").unwrap();
+    let notes = {
+        let pages = pages.clone();
+        std::thread::spawn(move || {
+            for n in 0..60 {
+                assert!(
+                    pages
+                        .note_about("owner", at, &format!("note number {n}"))
+                        .unwrap()
+                );
+            }
+        })
+    };
+    for n in 0..60 {
+        let list = if n % 2 == 0 {
+            vec![coffee.clone()]
+        } else {
+            Vec::new()
+        };
+        assert!(pages.set_routines("owner", &list).unwrap());
+    }
+    notes.join().unwrap();
+    let page = fs::read_to_string(scratch.0.join(DIR).join("people").join("owner.md")).unwrap();
+    for n in 0..60 {
+        assert!(
+            page.contains(&format!("note number {n}\n")),
+            "note {n} lost:\n{page}"
+        );
+    }
+}
+
+/// A forget of everyone while the routines are rewritten brings back no note: the rewrite takes
+/// the same lock as the forget, so a page read before the forget is never renamed back after it
+/// (Reviewer 1 on #12584).
+#[test]
+fn a_forget_of_everyone_is_not_undone_by_a_routines_rewrite() {
+    let scratch = Scratch::new("routines-forget");
+    let pages = std::sync::Arc::new(scratch.pages());
+    let at = CLOCK_SET_UNIX_MS + 86_400_000;
+    let coffee = routines::Routine::parse("- 09:30 mon-fri: coffee").unwrap();
+    for _ in 0..20 {
+        for n in 0..20 {
+            assert!(
+                pages
+                    .note_about("owner", at, &format!("old note {n}"))
+                    .unwrap()
+            );
+        }
+        let rewriting = {
+            let pages = pages.clone();
+            let coffee = coffee.clone();
+            std::thread::spawn(move || {
+                for _ in 0..30 {
+                    pages
+                        .set_routines("owner", std::slice::from_ref(&coffee))
+                        .unwrap();
+                }
+            })
+        };
+        pages.forget_all().unwrap();
+        rewriting.join().unwrap();
+        let file = scratch.0.join(DIR).join("people").join("owner.md");
+        if let Ok(page) = fs::read_to_string(&file) {
+            // A rewrite after the forget may write the routines again, never the notes.
+            assert!(
+                !page.contains("old note"),
+                "a forgotten note came back:\n{page}"
+            );
+        }
+        pages.forget_all().unwrap();
+    }
+}
+
+/// The night's tidy reads the person's page and their last days' pages, oldest first, each cut
+/// to its newest whole lines, and only days with a page; no person id is no read.
+#[test]
+fn the_tidy_reads_the_persons_page_and_their_last_days() {
+    let scratch = Scratch::new("tidy-read");
+    let pages = scratch.pages();
+    let day = 86_400_000;
+    let now = CLOCK_SET_UNIX_MS + 20 * day;
+    assert!(pages.note_about("owner", now, "likes coffee").unwrap());
+    assert!(pages.note(now - 2 * day, "coffee at 9:30").unwrap());
+    assert!(pages.note(now - day, "coffee at 9:35").unwrap());
+    assert!(pages.note(now - 20 * day, "long ago").unwrap());
+    for n in 0..20 {
+        assert!(
+            pages
+                .note(now, &format!("today's note {n} {}", "x".repeat(180)))
+                .unwrap()
+        );
+    }
+    let read = pages.tidy_read("owner", 14, now).unwrap();
+    assert!(read.person.contains("likes coffee"), "{}", read.person);
+    let days: Vec<&str> = read.days.iter().map(|day| day.day.as_str()).collect();
+    assert_eq!(
+        days,
+        [
+            pages.day_name(now - 2 * day),
+            pages.day_name(now - day),
+            pages.day_name(now)
+        ]
+    );
+    assert!(read.days[0].text.contains("coffee at 9:30"));
+    assert!(
+        read.days
+            .iter()
+            .all(|day| day.text.len() <= routines::READ_DAY_BYTES)
+    );
+    assert!(
+        read.days[2].text.contains("today's note 19"),
+        "the newest lines are kept"
+    );
+    assert!(
+        !read.days[2].text.contains("today's note 0 "),
+        "the oldest are cut"
+    );
+    assert!(pages.tidy_read("../x", 14, now).is_err());
+}
+
+/// A forget of the person or of everyone between the tidy's read and its write refuses the
+/// write, and the forgotten page is not made again; with no forget the write goes (Reviewer 1
+/// on #12638).
+#[test]
+fn a_forget_between_the_tidys_read_and_write_refuses_the_write() {
+    let scratch = Scratch::new("tidy-forget");
+    let pages = scratch.pages();
+    let now = CLOCK_SET_UNIX_MS + 86_400_000;
+    let coffee = routines::Routine::parse("- 09:30 mon-fri: coffee").unwrap();
+    let page = scratch.0.join(DIR).join("people").join("owner.md");
+    for forget in [
+        Pages::forget_person as fn(&Pages, &str) -> io::Result<()>,
+        |pages: &Pages, _: &str| pages.forget_all(),
+    ] {
+        assert!(pages.note_about("owner", now, "likes coffee").unwrap());
+        let read = pages.tidy_read("owner", 14, now).unwrap();
+        forget(&pages, "owner").unwrap();
+        assert_eq!(
+            pages
+                .set_routines_unless_forgotten("owner", std::slice::from_ref(&coffee), read.forgets)
+                .unwrap(),
+            None
+        );
+        assert!(!page.exists(), "the forgotten page came back");
+    }
+    let read = pages.tidy_read("owner", 14, now).unwrap();
+    assert_eq!(
+        pages
+            .set_routines_unless_forgotten("owner", std::slice::from_ref(&coffee), read.forgets)
+            .unwrap(),
+        Some(true)
+    );
+}

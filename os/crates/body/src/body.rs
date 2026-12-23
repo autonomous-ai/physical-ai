@@ -9940,7 +9940,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // A built-in one also varies from its last play, but not
                     // a long dance's two: their hand-over was tip-checked on
                     // the dances as recorded.
-                    let clip = if stretch.is_some() && from_outside(clip) {
+                    // v1's asked `idle` is already sized by its own level, and
+                    // stays the clip it is: that is how it is told from the
+                    // body's own shift (`v1_moves::is_asked_idle`).
+                    let clip = if stretch.is_some()
+                        && from_outside(clip)
+                        && !crate::v1_moves::is_asked_idle(clip)
+                    {
                         let played = crate::energy::livelier(clip, energy);
                         if crate::vary::as_recorded(clip.name, asked_source.is_some()) {
                             played

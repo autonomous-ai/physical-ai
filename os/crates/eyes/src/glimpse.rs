@@ -31,6 +31,39 @@ use std::{
 /// scene.
 pub const QUALITY: u8 = 75;
 
+/// A picture in coarse cells, the mean brightness of each: enough to say how much of it changed,
+/// and no picture.
+pub const CELLS_WIDE: usize = 16;
+pub const CELLS_HIGH: usize = 12;
+type Cells = [u8; CELLS_WIDE * CELLS_HIGH];
+/// How far a cell's mean brightness (0 to 255) moves to count as changed: above the camera's
+/// noise, which a cell's mean takes out. A first number, not measured on a lamp yet.
+pub const CELL_STEP: u8 = 8;
+
+/// The mean brightness of each cell of `rgb`.
+fn cells(rgb: &[u8], width: usize, height: usize) -> Cells {
+    let mut sums = [(0u64, 0u64); CELLS_WIDE * CELLS_HIGH];
+    for (at, pixel) in rgb.chunks_exact(3).enumerate().take(width * height) {
+        let (x, y) = (at % width, at / width);
+        let cell = &mut sums[y * CELLS_HIGH / height * CELLS_WIDE + x * CELLS_WIDE / width];
+        cell.0 +=
+            (u64::from(pixel[0]) * 77 + u64::from(pixel[1]) * 150 + u64::from(pixel[2]) * 29) >> 8;
+        cell.1 += 1;
+    }
+    sums.map(|(sum, n)| (sum / n.max(1)) as u8)
+}
+
+/// How much changed between two pictures, in percent of the cells: any change at all is at
+/// least 1.
+fn changed_pct(before: &Cells, now: &Cells) -> u8 {
+    let changed = before
+        .iter()
+        .zip(now)
+        .filter(|(before, now)| before.abs_diff(**now) >= CELL_STEP)
+        .count();
+    (changed * 100).div_ceil(before.len()) as u8
+}
+
 /// The camera's newest frame, as it made it.
 #[derive(Default)]
 struct Newest {
@@ -123,6 +156,8 @@ struct Told {
 pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>) {
     let mut told = Told::default();
     let mut told_at = Instant::now();
+    // The picture given last, in cells, and when it was captured: never the picture itself.
+    let mut before: Option<(u64, Cells)> = None;
     loop {
         let call = match server.recv(Duration::from_secs(1)) {
             Ok(call) => call,
@@ -159,7 +194,14 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
                     .duration_since(SystemTime::UNIX_EPOCH)
                     .map_or(0, |since| since.as_micros() as u64);
                 let at_unix_ms = (camera_image::stamp(at_us, now_us, now_unix_us) * 1_000.0) as u64;
-                glimpse(&jpeg, longest, at_us, at_unix_ms)
+                let (mut said, picture, now) = glimpse(&jpeg, longest, at_us, at_unix_ms)?;
+                let fresh = camera_glimpse::FRESH.as_micros() as u64;
+                said.changed_pct = before
+                    .as_ref()
+                    .filter(|(was_us, _)| at_us.saturating_sub(*was_us) <= fresh)
+                    .map(|(_, was)| changed_pct(was, &now));
+                before = Some((at_us, now));
+                Ok((said, picture))
             });
         match answer {
             Ok((said, picture)) => {
@@ -170,6 +212,8 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
                 let _ = server.reply_attached(call, Ok(body), Some(picture.as_slice()));
             }
             Err(why) => {
+                // A shut camera takes the frame, and what is kept of its light goes with it.
+                before = None;
                 told.none += 1;
                 let _ = server.reply(call, Err(why));
             }
@@ -186,7 +230,7 @@ pub fn glimpse(
     longest: u32,
     at_us: u64,
     at_unix_ms: u64,
-) -> Result<(Glimpse, Vec<u8>), String> {
+) -> Result<(Glimpse, Vec<u8>, Cells), String> {
     let (rgb, width, height) = look_decode::rgb_at_least(jpeg, longest as usize)?;
     let (rgb, width, height) = shrink(&rgb, width, height, longest as usize);
     let (Ok(w16), Ok(h16)) = (u16::try_from(width), u16::try_from(height)) else {
@@ -204,8 +248,9 @@ pub fn glimpse(
         height: height as u32,
         at_us,
         at_unix_ms,
+        changed_pct: None,
     };
-    Ok((said, out))
+    Ok((said, out, cells(&rgb, width, height)))
 }
 
 /// `rgb`, `width` by `height`, shrunk to `longest` on its longest side by
@@ -272,7 +317,7 @@ mod tests {
 
     #[test]
     fn a_frame_is_shrunk_to_the_side_asked_keeping_its_shape() {
-        let (said, picture) = glimpse(&jpeg(1280, 720), 640, 5, 6).unwrap();
+        let (said, picture, _) = glimpse(&jpeg(1280, 720), 640, 5, 6).unwrap();
         assert_eq!(
             (said.width, said.height, said.at_us, said.at_unix_ms),
             (640, 360, 5, 6)
@@ -292,13 +337,33 @@ mod tests {
             "{:?}",
             at(540, 180)
         );
-        let (small, _) = glimpse(&jpeg(1280, 960), 320, 0, 0).unwrap();
+        let (small, _, _) = glimpse(&jpeg(1280, 960), 320, 0, 0).unwrap();
         assert_eq!((small.width, small.height), (320, 240));
     }
 
     #[test]
+    fn what_changed_is_said_in_percent_of_the_picture() {
+        let grey = vec![100u8; 160 * 120 * 3];
+        let still = cells(&grey, 160, 120);
+        assert_eq!(changed_pct(&still, &still), 0);
+        // Noise under the step in every pixel changes nothing.
+        let noisy = vec![100 + CELL_STEP - 1; grey.len()];
+        assert_eq!(changed_pct(&still, &cells(&noisy, 160, 120)), 0);
+        // A hand over one cell of 192 (10 by 10 pixels), then the whole picture.
+        let mut hand = grey.clone();
+        for y in 0..10 {
+            hand[y * 160 * 3..][..30].fill(200);
+        }
+        assert_eq!(changed_pct(&still, &cells(&hand, 160, 120)), 1);
+        assert_eq!(
+            changed_pct(&still, &cells(&vec![200; grey.len()], 160, 120)),
+            100
+        );
+    }
+
+    #[test]
     fn a_frame_is_never_enlarged() {
-        let (said, _) = glimpse(&jpeg(320, 240), 640, 0, 0).unwrap();
+        let (said, _, _) = glimpse(&jpeg(320, 240), 640, 0, 0).unwrap();
         assert_eq!((said.width, said.height), (320, 240));
     }
 

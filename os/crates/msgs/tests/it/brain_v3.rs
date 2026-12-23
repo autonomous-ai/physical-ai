@@ -37,7 +37,8 @@ fn declared(topic: &str, declaration: Declaration) {
 
 fn posture() -> Value {
     json!({"stand": "standing", "share": 100, "aim": {"yaw_rad": 0.4, "pitch_rad": -0.1},
-           "moving": false, "at_us": 5})
+           "moving": false, "at_us": 5, "since_us": 3,
+           "asked": {"share": 30, "at_unix_ms": 1_797_763_919_208u64}, "by_hand": false})
 }
 
 #[test]
@@ -100,6 +101,23 @@ fn a_posture_is_the_contracts_and_kept_each_second() {
     let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
     assert_eq!(read.stand, Stand::Standing);
     assert_eq!(read.check(), Ok(()));
+    // From a writer before 0.82: no since, no ask, still read.
+    let mut older = posture();
+    older.as_object_mut().unwrap().remove("since_us");
+    older.as_object_mut().unwrap().remove("asked");
+    older.as_object_mut().unwrap().remove("by_hand");
+    let older: BodyPosture = serde_json::from_value(older).unwrap();
+    assert_eq!(
+        (older.since_us, older.asked, older.by_hand),
+        (0, None, false)
+    );
+    assert_eq!(older.check(), Ok(()));
+    // None asked is written as null.
+    let none = BodyPosture {
+        asked: None,
+        ..read
+    };
+    assert_eq!(serde_json::to_value(none).unwrap()["asked"], Value::Null);
     for stand in ["folded", "rising", "standing", "folding"] {
         let mut value = posture();
         value["stand"] = json!(stand);
@@ -125,6 +143,24 @@ fn a_posture_is_the_contracts_and_kept_each_second() {
             ..read
         },
         BodyPosture { at_us: 0, ..read },
+        BodyPosture {
+            since_us: 6,
+            ..read
+        },
+        BodyPosture {
+            asked: Some(AskedStand {
+                share: 0,
+                at_unix_ms: 1,
+            }),
+            ..read
+        },
+        BodyPosture {
+            asked: Some(AskedStand {
+                share: 101,
+                at_unix_ms: 1,
+            }),
+            ..read
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
@@ -711,7 +747,8 @@ fn view() -> Value {
         "here": {"someone": true, "since_us": 2},
         "turn": {"state": "pausing", "since_us": 4},
         "self": {"doing": [{"who": "body", "what": "breath", "since_us": 3}], "last": [{"ask": "say-3", "cause": "imp-1", "act": "say", "outcome": "did"}],
-                 "health": "ok", "posture": {"stand": "standing", "share": 100},
+                 "health": "ok", "posture": {"stand": "standing", "share": 100, "since_us": 0, "asked": null,
+                             "by_hand": false},
                  "waiting": [{"kind": "mind", "since_us": 4}],
                  "hand": {"pushed": true, "since_us": 5}},
         "touch": {"kind": "stroke", "ms_ago": 2000},

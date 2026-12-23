@@ -119,10 +119,15 @@ impl Answer {
 /// The newest whole lines of `text` that fit in [`MOST_BYTES`]. A single line
 /// longer than that is cut at a character boundary from its end.
 pub fn newest(text: &str) -> String {
-    if text.len() <= MOST_BYTES {
+    newest_within(text, MOST_BYTES)
+}
+
+/// As [`newest`], within `most` bytes.
+pub fn newest_within(text: &str, most: usize) -> String {
+    if text.len() <= most {
         return text.to_owned();
     }
-    let mut start = text.len() - MOST_BYTES;
+    let mut start = text.len() - most;
     while !text.is_char_boundary(start) {
         start += 1;
     }
