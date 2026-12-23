@@ -3,14 +3,15 @@
 //! only it says.
 use crate::World;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, MindDecision, MoodSeen, RobotOutcome,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision, MoodSeen,
+    RobotOutcome,
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HumanDoingNow,
-    HumanFamiliar, MicrophonePrivacy, MoodState, NameHeard, RoomPresence, RoomState, SaidLine,
-    ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceMute, VoicePlayout, VoiceState,
-    VoiceTurn,
+    ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HearingLine,
+    HumanDoingNow, HumanFamiliar, MicrophonePrivacy, MoodState, NameHeard, RoomPresence, RoomState,
+    SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceMute, VoicePlayout,
+    VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -51,6 +52,8 @@ pub enum Input {
     Air,
     /// Brain v3: `hearing/turn`.
     HearingTurn,
+    /// Brain v3: `hearing/line`, a line over: never what was said.
+    HearingLine,
     /// Brain v3: an actor's own `robot/outcome`.
     Outcome,
     /// Brain v3: `mind/decision`, the cause of the voice's next line.
@@ -77,7 +80,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 32] = [
+    pub const ALL: [Input; 33] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -100,6 +103,7 @@ impl Input {
         Input::Touch,
         Input::Air,
         Input::HearingTurn,
+        Input::HearingLine,
         Input::Outcome,
         Input::Decision,
         Input::Mood,
@@ -126,6 +130,7 @@ impl Input {
         let (topic, type_name) = match self {
             Input::Posture => return (BodyPosture::TOPIC, None),
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
+            Input::HearingLine => return (HearingLine::TOPIC, None),
             Input::Outcome => return (RobotOutcome::TOPIC, None),
             Input::Decision => return (MindDecision::TOPIC, None),
             Input::Focus => return (FocusSeen::TOPIC, None),
@@ -280,6 +285,9 @@ pub fn feed(
         Input::HearingTurn => message
             .parse::<HearingTurn>()
             .map(|v| world.hearing_turn(&v, at)),
+        Input::HearingLine => message
+            .parse::<LineSeen>()
+            .map(|v| world.hearing_line(&v, at)),
         Input::Mood => message.parse::<MoodSeen>().map(|v| world.mood(&v, at)),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),

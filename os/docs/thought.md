@@ -66,7 +66,7 @@ The conversation is the opening, then one exchange per step. Each step's request
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   mood, doing and the needs);
-- the `world/events` since the last whole step. Only seven kinds start a step (below); the rest are
+- the `world/events` since the last whole step. Only eight kinds start a step (below); the rest are
   told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
   every line in a busy room brings;
@@ -81,10 +81,11 @@ At most 12 of each are told; older ones are counted. After its step the moment s
 history as one line, without the picture.
 
 A step runs:
-- at once on one of seven `world/events` kinds (`WorldEventKind::starts_a_step`, contract 0.46):
-  `arrived`, `left`, `face_came`, `facing`, `touch`, `called` (its name heard, each time) and `laughed`. The
-  step's `cause_id` is the event's ref. A line heard never starts a step: it is part of the
-  moment, like a frame, and waits for the next one;
+- at once on one of eight `world/events` kinds (`WorldEventKind::starts_a_step`, contract 0.47):
+  `arrived`, `left`, `face_came`, `facing`, `touch`, `called` (its name heard, each time), `laughed`
+  and `faced_line` (a line said by someone turned to the lamp, once it is over). The step's
+  `cause_id` is the event's ref, a faced line's own id. Any other line heard starts no step: it
+  is part of the moment, like a frame, and waits for the next one;
 - otherwise on the clock while awake: every 5 s with someone in view and no conversation open,
   10 s while a conversation is open, and 15 s with nobody in view.
 

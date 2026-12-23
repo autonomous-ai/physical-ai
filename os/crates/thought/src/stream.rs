@@ -6,11 +6,11 @@
 //! After its step, the moment is kept in the history as one short line, so the history grows by
 //! a line and a record a step, never by a whole picture.
 //!
-//! When to step: at once on one of seven events of the world (`world/events`, the kinds that
+//! When to step: at once on one of eight events of the world (`world/events`, the kinds that
 //! [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives, leaves or looks, a face comes
-//! into view, a touch, its name, a laugh), otherwise on the clock while awake ([`pace`]).
-//! A line heard is part of the moment, like a frame, and waits for the next step: it never
-//! starts one. Never while asleep (muted, or in quiet hours) or offline. A step in flight is
+//! into view, a touch, its name, a laugh, a line said by someone turned to the lamp),
+//! otherwise on the clock while awake ([`pace`]). Any other line heard is part of the moment,
+//! like a frame, and waits for the next step. Never while asleep (muted, or in quiet hours) or offline. A step in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
 //! it, and an event that came meanwhile starts that step as soon as this one ends. Only falling
 //! asleep or a forget lets a running step go, and [`STEP_WITHIN`] lets a stuck one go (the PM's
@@ -142,7 +142,7 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
-    /// Events told in the next moment that are never a change (all but the seven kinds that
+    /// Events told in the next moment that are never a change (all but the eight kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
