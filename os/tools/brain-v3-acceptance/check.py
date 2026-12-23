@@ -1202,6 +1202,7 @@ RHYTHM_FASTEST_US = 5_000_000
 RHYTHM_SLOWEST_US = 15_000_000
 NONSTOP_GAP_US = 3_000_000     # nonstop (#12525): the next step starts as the last ends; the scripted model takes ~1 s
 ACT_REST_US = 20_000_000       # a stream act rests the head (#12515) and the ring (#12517) 20 s
+ACT_SLACK_US = 500_000         # a tick and the bus between two asks
 
 
 def scene_thought_busy(messages, report, args, requests):
@@ -1238,10 +1239,13 @@ def scene_thought_nonstop(messages, report, args, requests):
     nonstop(report, sorted(m.at_us for m in steps(messages) if start <= m.at_us <= end), start, end, "sitting")
     ids = {m.payload.get("id") for m in steps(messages)}
     for who, name in (("body", "moves-rare"), ("light", "light-rare")):
-        did = sorted(m.at_us for m in on(messages, "robot/outcome") if m.payload.get("who") == who
+        # From each move's start, as the rest runs from the ask (Builder 4, c7975392037); the stream's own only, not the
+        # body's idle shifts (`cause` null).
+        did = sorted(m.at_us - int(m.payload.get("took_ms") or 0) * 1000 for m in on(messages, "robot/outcome")
+                     if m.payload.get("who") == who
                      and m.payload.get("outcome") == "did" and start <= m.at_us <= end
                      and (m.payload.get("cause") in ids or str(m.payload.get("cause", "")).rsplit("-", 1)[0] in ids))
-        close = [b - a for a, b in zip(did, did[1:]) if b - a < ACT_REST_US * 0.9]
+        close = [b - a for a, b in zip(did, did[1:]) if b - a < ACT_REST_US - ACT_SLACK_US]
         report.check(bool(did) and not close, name,
                      f"{len(did)} {who} act(s) `did` in {(end - start) / 1e6:.0f} s, none within 20 s of the last" if did and not close
                      else f"no {who} act `did`" if not did
@@ -1285,11 +1289,14 @@ def began(m):
 # A `did`'s start is its stamp less `took_ms`, a whole number of milliseconds, so it can be up to 1 ms off either way: a
 # bound is met within this (World's run, 05:44: `first-look`'s light missed its second by 1 ms).
 ROUNDING_US = 2_000
+# An act may begin up to one look before the event that asked it is stamped: `world/events` is stamped on the look
+# after the one that showed the change (World, #12464 c7975404752: a light 100 ms before the arrival).
+EARLY_US = 200_000
 
 
 def first_did(messages, who, after_us, until_us=float("inf")):
     found = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who and m.payload.get("outcome") == "did"
-             and after_us - ROUNDING_US <= began(m) < until_us + ROUNDING_US]
+             and after_us - EARLY_US <= began(m) < until_us + ROUNDING_US]
     return min(found, key=began) if found else None
 
 

@@ -768,6 +768,11 @@ def first_minute_test():
     expect("thought-nonstop: a 6 s gap between steps fails", nonstop_scene(gap_at=60.0).run("thought-nonstop"), 1, "FAIL nonstop")
     expect("thought-nonstop: a nod every 8 s fails", nonstop_scene(act_every_s=8.0).run("thought-nonstop"), 1, "FAIL moves-rare")
     expect("thought-nonstop: no light at all fails", nonstop_scene(light=False).run("thought-nonstop"), 1, "FAIL light-rare")
+    r = nonstop_scene()
+    r.outcome(30.0, "idle1", None, who="body", what="move.settle", took_ms=900)
+    expect("thought-nonstop: the body's own idle shift between two nods isn't counted", r.run("thought-nonstop"), 0, "PASS moves-rare")
+    expect("thought-nonstop: nods 19 s apart, start to start, fail", nonstop_scene(act_every_s=19.0).run("thought-nonstop"), 1,
+           "FAIL moves-rare")
 
     def sleep(slept_min=15.5, night=False, asleep_with_someone=False, step_asleep=False, back_s=None, woke_ms=800,
               step_back_ms=500):
