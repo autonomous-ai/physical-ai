@@ -708,6 +708,24 @@ fn a_call_by_the_name_alone_taken_for_a_stop_is_answered() {
     assert!(call.take(102 * S).is_empty());
 }
 
+/// What the journal tells of a paused line, as its words come.
+#[test]
+fn a_pause_stands_until_the_lines_words_or_its_name_take_it_back() {
+    for (text, stands) in [("", true), ("Hey Lamp, what time is it?", false)] {
+        let mut call = over_a_move();
+        assert_eq!(call.stop_stands("l-1"), None);
+        call.stop_heard(None, 101 * S);
+        assert_eq!(call.stop_stands("l-1"), Some(true));
+        words(&mut call, "l-1", text, 103 * S);
+        assert_eq!(call.stop_stands("l-1"), Some(stands), "{text:?}");
+    }
+    let mut call = over_a_move();
+    call.stop_heard(None, 100 * S + 250 * MS);
+    call.heard(0.97, 100 * S + 450 * MS);
+    assert_eq!(call.stop_stands("l-1"), Some(false));
+    assert_eq!(call.stop_stands("l-9"), None);
+}
+
 /// hear-m2's line 4 on the test lamp, 24 Dec: "Hey Lamp" heard as a stop word
 /// beside a moving lamp, the name at 0.970 2.3 s later, and no answer.
 #[test]
