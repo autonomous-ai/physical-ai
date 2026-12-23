@@ -91,7 +91,8 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   (`busy`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
   `not_ours`, `unknown_move`, `empty`, `too_long`, `too_many`). No words are logged.
 - Its claims are `skill`, the lamp's own, from `pai-choice`, on the host's
-  clock.
+  clock, for 10 s; a named move's for 20 s, so a folded lamp can stand up and
+  play the longest one whole. The act's outcome frees its output sooner.
 
 ## What it decides
 
