@@ -3040,9 +3040,12 @@ fn made_for(
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
-        // The choice, its own program (pai-choice, split out of pai-policy).
-        pai_bus::Writer::new("pai-choice.service", "pai"),
-        // The mind runs as root, as the voice does (its unit, #11810).
+        // The stream asks for its own skills itself: `pai-thought` writes each
+        // `skill` action of a step here, as root like the mind
+        // (`ThoughtStep::WRITERS`), with no choice program between.
+        pai_bus::Writer::new("pai-thought.service", "root"),
+        // The mind runs as root, as the voice does (its unit, #11810), for a
+        // skill a person asked for.
         pai_bus::Writer::new("pai-mind.service", "root"),
     ])
 }
