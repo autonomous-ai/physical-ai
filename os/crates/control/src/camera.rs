@@ -202,7 +202,7 @@ pub const MARK_EVERY: Duration = Duration::from_secs(1);
 /// The setting that names the file a virtual lamp's on-demand camera watches
 /// (`pai-sim` sets it): each use touches it, as the kit's bridge touches its
 /// own (`PAI_BRIDGE_CAMERA_WANTED`). Unset on a lamp, whose eyes are always on.
-pub const WANTED_ENVIRONMENT: &str = "PAI_CONTROL_CAMERA_WANTED";
+pub const WANTED_ENVIRONMENT: &str = "PAI_CONTROL_CAMERA_WANTED_FILE";
 
 /// The camera's use, said by touching `file` (none: said nowhere). A file
 /// that can't be written is passed over: the camera only opens later.

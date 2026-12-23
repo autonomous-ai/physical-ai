@@ -208,7 +208,7 @@ công tắc `PAI_EYES_FAST_STREAM` cũng đã bị bỏ.
   lúc gửi).
 - Camera mở khi được hỏi (`--camera-opens-on-demand`, đèn bàn ảo của
   pai-sim): khi chưa có khung nào, pai-control vẫn báo là cần camera (ghi
-  tệp mà `PAI_CONTROL_CAMERA_WANTED` chỉ tới, do pai-sim đặt) để camera mở, ở
+  tệp mà `PAI_CONTROL_CAMERA_WANTED_FILE` chỉ tới, do pai-sim đặt) để camera mở, ở
   cả hai kiểu luồng; snapshot chờ tối đa 3 s cho khung đầu tiên. pai-control
   không còn xin dấu trên vòng đèn (bỏ chấm đỏ, #12464).
 - **Cái giá về riêng tư.** Để đọc tệp này, unit `pai-control.service` của

@@ -1360,7 +1360,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         .map(std::path::PathBuf::from)
         .or_else(|| kit_wanted_here.clone());
     // A computer looking through pai-control: the ring draws no mark for it (the red dot removed, #12464), so pai-control says its camera
-    // is wanted by writing this file while it looks (`PAI_CONTROL_CAMERA_WANTED`), as the kit's bridge writes `camera.wanted`.
+    // is wanted by writing this file while it looks (`PAI_CONTROL_CAMERA_WANTED_FILE`), as the kit's bridge writes `camera.wanted`.
     let control_camera = dir.join("control-camera.wanted");
     let _ = std::fs::remove_file(&control_camera);
     let control_camera_seen = control_camera.clone();
@@ -1506,13 +1506,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
     children.push(
         watched_group(bin.join("pai-control"))
+            // Its camera's use, for the on-demand cameras above (`control_camera`).
+            .env("PAI_CONTROL_CAMERA_WANTED_FILE", &control_camera)
             // The door's pre-check of a pushed move finds the virtual lamp's own map as its body does (reach.rs): the same
             // switches, the file the body was given, and the body's unit with this user's file (`PAI_BODY_REACH_MAP_VIRTUAL`,
             // pai-sim's only), so a far move the body takes is not held to today's reach at the door.
             .env("PAI_BODY_REACH_MAP_FILE", dir.join(pai_sim::reach::FILE))
             .env("PAI_BODY_REACH_MAP_VIRTUAL", pai_sim::reach::UNIT)
-            // Its camera's use, for the on-demand cameras above (`control_camera`).
-            .env("PAI_CONTROL_CAMERA_WANTED", &control_camera)
             .args([
                 "serve",
                 "--state-dir",
