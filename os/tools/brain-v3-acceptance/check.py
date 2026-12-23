@@ -31,7 +31,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-wait", "first-hold-stop")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-silent", "first-hold-wait", "first-hold-stop")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1538,17 +1538,18 @@ def scene_first_stop(messages, report, args, requests):
         return
     at = stops[0].at_us
     states = on(messages, "voice/state")
-    speaking_then = [m for m in states if m.at_us <= at]
+    at_n = stops[0].n
+    speaking_then = [m for m in states if m.n < at_n]   # by the bus's order (World c7982069339)
     was = bool(speaking_then) and speaking_then[-1].payload.get("state") == "speaking"
     report.check(was, "speaking-at-the-stop", "the voice was speaking when stop was heard" if was
                  else "the voice wasn't speaking at the stop, so the scene shows nothing")
     verdicts = [m for m in on(messages, "call/verdict") if m.payload.get("kind") == "stop" and abs(m.at_us - at) <= 2_000_000]
     report.check(bool(verdicts), "verdict-stop", f"`call/verdict` kind stop at {ns(verdicts)}" if verdicts
                  else "no `call/verdict` kind stop within 2 s of the stop (Hearing's shape, c7976639221)")
-    after = [m for m in states if m.at_us > at]
+    after = [m for m in states if m.n > at_n]
     quiet = next((m for m in after if m.payload.get("state") != "speaking"), None)
     report.check(quiet is not None and quiet.at_us - at <= STOP_WITHIN_US * args.speed, "stopped-within-1s",
-                 f"the voice was {quiet.payload.get('state')} {(quiet.at_us - at) / 1000:.0f} ms after the stop" if quiet
+                 f"the voice was {quiet.payload.get('state')} {max(0, quiet.at_us - at) / 1000:.0f} ms after the stop" if quiet
                  else "the voice never stopped after the stop")
     again = [m for m in after if quiet and m.at_us > quiet.at_us and m.payload.get("state") == "speaking"
              and m.at_us - at <= UNANSWERED_FOR_US]
@@ -1840,21 +1841,23 @@ def scene_first_pause(messages, report, args, requests):
     waits = [m for m in lines if re.fullmatch(r"\W*wait\W*", m.payload["text"].lower())]
     if not need(report, waits, "the-wait", "a heard \"wait\""):
         return
-    at = waits[0].at_us
+    at, at_n = waits[0].at_us, waits[0].n
     states = on(messages, "voice/state")
-    before = [m for m in states if m.at_us <= at]
+    # By the bus's order, not the stamp (World c7982069339): a cut stamped at the wait's own instant came after it.
+    before = [m for m in states if m.n < at_n]
     then = before[-1] if before else None
-    report.check(state_before(states, at) == "speaking", "speaking-at-the-wait", "the voice was speaking at the wait"
-                 if state_before(states, at) == "speaking" else f"the voice was {then.payload.get('state') if then else 'never said'}"
+    was = then.payload.get("state") if then else None
+    report.check(was == "speaking", "speaking-at-the-wait", "the voice was speaking at the wait"
+                 if was == "speaking" else f"the voice was {then.payload.get('state') if then else 'never said'}"
                  + (f" since n={then.n}, {(at - then.at_us) / 1000:.0f} ms before the wait" if then else "")
                  + "; the last speaking began " + next((f"{(at - m.at_us) / 1000:.0f} ms before" for m in reversed(before)
                                                          if m.payload.get("state") == "speaking"), "never") + ", so the scene shows nothing")
     pauses = [m for m in on(messages, "call/verdict") if m.payload.get("kind") == "pause" and abs(m.at_us - at) <= 2_000_000]
     report.check(bool(pauses), "verdict-pause", f"`call/verdict` kind pause at {ns(pauses)}" if pauses
                  else "no `call/verdict` kind pause within 2 s of the wait")
-    quiet = next((m for m in states if m.at_us > at and m.payload.get("state") != "speaking"), None)
+    quiet = next((m for m in states if m.n > at_n and m.payload.get("state") != "speaking"), None)
     report.check(quiet is not None and quiet.at_us - at <= STOP_WITHIN_US * args.speed, "paused-within-1s",
-                 f"the voice was {quiet.payload.get('state')} {(quiet.at_us - at) / 1000:.0f} ms after the wait" if quiet
+                 f"the voice was {quiet.payload.get('state')} {max(0, quiet.at_us - at) / 1000:.0f} ms after the wait" if quiet
                  else "the voice never stopped after the wait")
     go = [m for m in lines if m.at_us > at and re.search(r"\bgo on\b", m.payload["text"].lower())]
     if not need(report, go, "the-go-on", "a heard \"go on\" after it"):
@@ -2079,52 +2082,98 @@ def scene_thought_reply_over(messages, report, args, requests):
     scene_thought_reply(messages, report, args, requests, over=True)
 
 
-HOLD_AT_TURN_US = 500_000    # the hold comes with the hearing (PM 13:16: "at once")
-HOLD_LIFTS_US = 1_000_000    # "wait" lifts it at once
+HOLD_AT_US = 500_000        # the hold comes with the hearing (PM 13:16: "at once")
+HOLD_LIFTS_US = 1_000_000   # its words lift it at once
+HOLD_ALONE_US = 3_000_000   # with no words, it lifts by itself after 3 s (World c7981894158)
+HOLD_SLACK_US = 1_000_000   # gate/hold is said on change and once a second
 
 
 def holding_move(m):
     return bool({"move", "all"} & set(m.payload.get("scopes") or []))
 
 
-def hold_at_turn(messages, report, line):
-    """`gate/hold` holds `move` with the hearing (the turn that opens before the line's words), within 500 ms."""
-    turns = [m for m in on(messages, "hearing/turn") if m.payload.get("state") == "speaking"
-             and line.at_us - 5_000_000 <= m.at_us <= line.at_us]
-    begun = turns[0].at_us if turns else line.at_us
-    held = [m for m in on(messages, "gate/hold") if holding_move(m) and begun - 100_000 <= m.at_us <= begun + HOLD_AT_TURN_US]
-    report.check(bool(held), "hold-at-turn", f"`gate/hold` holds move {(held[0].at_us - begun) / 1000:.0f} ms after the hearing "
-                 f"began" if held else f"no `gate/hold` of move within {HOLD_AT_TURN_US // 1000} ms of the hearing"
-                 + ("" if turns else " (no `hearing/turn` before the line: timed from the line)"))
-    return held
+def unnamed_hearing(messages, report):
+    """The stop or wait heard in the sound with no word named (`stop/heard` without `word`, #12618's `stop sound`), and
+    `gate/hold` holding `move` within 500 ms of it. Returns (the hearing, the first hold) or None."""
+    heard = [m for m in on(messages, "stop/heard") if not m.payload.get("word")]
+    if not need(report, heard, "the-sound", "a `stop/heard` with no word"):
+        return None
+    at = heard[0].at_us
+    held = [m for m in on(messages, "gate/hold") if holding_move(m) and at - 100_000 <= m.at_us <= at + HOLD_AT_US]
+    report.check(bool(held), "hold-at-sound", f"`gate/hold` holds move {max(0, held[0].at_us - at) / 1000:.0f} ms after it"
+                 if held else f"no `gate/hold` of move within {HOLD_AT_US // 1000} ms of it")
+    return heard[0], (held[0] if held else None)
+
+
+def lifted_after(messages, held, after_us):
+    return next((m for m in on(messages, "gate/hold") if m.at_us >= max(after_us, held.at_us) and not holding_move(m)), None)
+
+
+def scene_first_hold_silent(messages, report, args, requests):
+    """The hold, alone (PM 13:16): a stop or wait heard with no word over the lamp's words holds the body at once, the call
+    is a pause it isn't sure of (Hearing's #12617: `call/verdict` kind pause, `unsure: true`), and with no words after
+    it the hold lifts by itself about 3 s later."""
+    found = unnamed_hearing(messages, report)
+    if not found:
+        return
+    heard, held = found
+    unsure = [m for m in on(messages, "call/verdict") if m.payload.get("kind") == "pause" and m.payload.get("unsure")
+              and abs(m.at_us - heard.at_us) <= 1_000_000]
+    report.check(bool(unsure), "verdict-unsure", "`call/verdict` pause, unsure" if unsure
+                 else "no `call/verdict` kind pause with `unsure: true` within 1 s")
+    if not held:
+        return
+    lifted = lifted_after(messages, held, heard.at_us)
+    took = (lifted.at_us - heard.at_us) if lifted else None
+    report.check(took is not None and HOLD_ALONE_US - HOLD_SLACK_US <= took <= HOLD_ALONE_US + HOLD_SLACK_US, "lifts-alone",
+                 f"lifted by itself {took / 1e6:.1f} s after it (about {HOLD_ALONE_US // 1_000_000} s)" if took is not None
+                 else "the hold never lifted")
 
 
 def scene_first_hold_wait(messages, report, args, requests):
-    """The hold (PM 13:16, World c7981894158): a hearing over the lamp's words holds `move` at once; its words say "wait",
-    so the hold lifts at once (the talker's pause holds the rest); then the pause scene's own checks."""
-    scene_first_pause(messages, report, args, requests)
-    waits = [m for m in heard_lines(messages) if re.fullmatch(r"\W*wait\W*", m.payload["text"].lower())]
-    if not waits:
+    """The hold, then "wait": held at once on the wordless hearing, lifted at the wait (the talker's pause holds the rest),
+    quiet until "go on", then on again."""
+    found = unnamed_hearing(messages, report)
+    lines = heard_lines(messages)
+    waits = [m for m in lines if re.fullmatch(r"\W*wait\W*", m.payload["text"].lower())]
+    if not found or not need(report, waits, "the-wait", "a heard \"wait\""):
         return
-    held = hold_at_turn(messages, report, waits[0])
-    holds = [m for m in on(messages, "gate/hold") if m.at_us >= waits[0].at_us]
-    lifted = next((m for m in holds if not holding_move(m)), None)
-    report.check(bool(held) and lifted is not None and lifted.at_us - waits[0].at_us <= HOLD_LIFTS_US, "wait-lifts",
-                 f"move no longer held {(lifted.at_us - waits[0].at_us) / 1000:.0f} ms after the wait" if lifted
-                 else "move still held after the wait" if holds else "no `gate/hold` after the wait")
+    heard, held = found
+    if held:
+        lifted = lifted_after(messages, held, waits[0].at_us)
+        report.check(lifted is not None and lifted.at_us - waits[0].at_us <= HOLD_LIFTS_US, "wait-lifts",
+                     f"move no longer held {max(0, lifted.at_us - waits[0].at_us) / 1000:.0f} ms after the wait" if lifted
+                     else "move still held after the wait")
+    states = on(messages, "voice/state")
+    go = [m for m in lines if m.at_us > waits[0].at_us and re.search(r"\bgo on\b", m.payload["text"].lower())]
+    if not need(report, go, "the-go-on", "a heard \"go on\" after it"):
+        return
+    spoke = [m for m in states if heard.at_us + STOP_WITHIN_US < m.at_us < go[0].at_us and m.payload.get("state") == "speaking"]
+    report.check(not spoke, "holds", "quiet from the sound to the go on" if not spoke else f"speaking at {ns(spoke)}")
+    again = [m for m in states if m.n > go[0].n and m.at_us <= go[0].at_us + GO_ON_WITHIN_US * args.speed
+             and m.payload.get("state") == "speaking"]
+    report.check(bool(again), "goes-on", f"speaking again {max(0, again[0].at_us - go[0].at_us) / 1000:.0f} ms after the go on"
+                 if again else "not speaking within 3 s of the go on")
 
 
 def scene_first_hold_stop(messages, report, args, requests):
-    """The hold, then a stop: a hearing over the lamp's words holds `move` at once; its words say "stop", so `gate/stop`
-    follows within 1 s; then the stop scene's own checks (quiet in 1 s, nothing said for 10 s)."""
-    scene_first_stop(messages, report, args, requests)
-    stops = [m for m in heard_lines(messages) if re.search(r"\bstop\b", m.payload["text"].lower())]
-    if not stops:
+    """The hold, then "stop": held at once on the wordless hearing, then `gate/stop` within 1 s of the stop, the voice
+    quiet and nothing said for 10 s."""
+    found = unnamed_hearing(messages, report)
+    lines = heard_lines(messages)
+    stops = [m for m in lines if re.search(r"\bstop\b", m.payload["text"].lower())]
+    if not found or not need(report, stops, "the-stop", "a heard \"stop\""):
         return
-    hold_at_turn(messages, report, stops[0])
-    gated = [m for m in on(messages, "gate/stop") if stops[0].at_us - HOLD_AT_TURN_US <= m.at_us <= stops[0].at_us + 1_000_000]
-    report.check(bool(gated), "gate-stop", f"`gate/stop` {(gated[0].at_us - stops[0].at_us) / 1000:.0f} ms after the stop"
+    heard, _ = found
+    at = stops[0].at_us
+    gated = [m for m in on(messages, "gate/stop") if at - HOLD_AT_US <= m.at_us <= at + 1_000_000]
+    report.check(bool(gated), "gate-stop", f"`gate/stop` {(gated[0].at_us - at) / 1000:.0f} ms after the stop"
                  if gated else "no `gate/stop` within 1 s of the stop")
+    states = on(messages, "voice/state")
+    spoke = [m for m in states if heard.at_us + STOP_WITHIN_US < m.at_us <= at + UNANSWERED_FOR_US
+             and m.payload.get("state") == "speaking"]
+    report.check(not spoke, "stays-stopped", "nothing spoken from the sound to 10 s after the stop" if not spoke
+                 else f"speaking at {ns(spoke)}")
 
 
 def main(argv):
