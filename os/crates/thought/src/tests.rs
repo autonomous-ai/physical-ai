@@ -210,7 +210,7 @@ fn a_kind_not_on_the_list_refuses_the_record() {
 #[test]
 fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras() {
     let settings: Settings = serde_json::from_value(json!({
-        "llm_base_url": "https://campaign-api.autonomous.ai/ai/v1",
+        "llm_base_url": "https://campaign-api.autonomous.ai/api/v1/ai",
         "llm_model": "the-voices-own",
         "llm_credential_file": "/etc/pai/voice/key",
         "llm_extra": {"thinking": {"type": "disabled"}, "top_p": 0.9, "stream": false},
@@ -220,10 +220,16 @@ fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras()
     // (#11876 c7968944048): the base is the door's line, never a rule about the model's name.
     let robot = door::parse(door::ROBOT).unwrap();
     let line = &robot[door::PROGRAM];
+    // On the relay a lamp's own settings name, `/api/v1` and all: without it every step was a 404
+    // on the main test lamp (23 Dec 15:55, #12464 c7986379441).
+    assert_eq!(
+        line.base,
+        Some(format!("{}/v1/qwen/v1", settings.llm_base_url))
+    );
     let route = route::route(&settings, line).unwrap();
     assert_eq!(
         route.url,
-        "https://campaign-api.autonomous.ai/ai/v1/qwen/v1/chat/completions"
+        "https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1/chat/completions"
     );
     assert_eq!(route.model, "qwen/qwen4-35b-a3b");
     assert_eq!(route.extra["reasoning_effort"], "none");
@@ -237,7 +243,7 @@ fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras()
     };
     assert_eq!(
         route::route(&settings, &plain).unwrap().url,
-        "https://campaign-api.autonomous.ai/ai/v1/chat/completions"
+        "https://campaign-api.autonomous.ai/api/v1/ai/chat/completions"
     );
     // A stand-in on loopback is taken; plain http elsewhere is not.
     let local = door::Line {
