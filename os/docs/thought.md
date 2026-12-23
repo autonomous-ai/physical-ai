@@ -163,19 +163,18 @@ JPEG (`Fresh::frames`); the newest good one waits for its moment (an empty one, 
 awake, and at once on a change or after a look the body reports done**, at the step's start. The
 moment's words say `Your camera's newest picture is attached (0 s ago).`, and the picture follows
 them in the same user message as an `image_url` part (`data:image/jpeg;base64,…`,
-`Conversation::ask_seeing`). **Each picture takes the place of the one before:** once its step is
-kept, it stays on that exchange (`Conversation::see`) and the older one leaves the history, so the
-conversation holds one picture at most and the words before it stay as they were sent. A moment
-with a new picture leaves the history's one out, so no ask carries two. Each line still says
-`a picture`. Past `PICTURE_KEEPS` = 10 s with none newer (a mute closed the eyes, the camera
-stopped) the picture goes, and the stream sees nothing; asleep, nothing is taken, and each wake or
-forget starts with none. **A new picture comes with what the stream saw before:** beside it, the moment gives the last
+`Conversation::ask_seeing`). **The last three go with each
+moment** (`PICTURES_SHOWN`; the PM's 22:30 on #12464, "the last 2 to 3 small pictures"), oldest
+first and the newest last, so the model sees what changed: `Before it, oldest first, the ones you
+were just shown (6 s ago, 3 s ago).` With no new one, the moment says so and shows them again. The
+history holds no picture, only `a picture` on the line. One older than `PICTURE_KEEPS` = 10 s is
+not shown (a mute closed the eyes, the camera stopped), and a forget starts with none. **A new picture comes with what the stream saw before:** beside it, the moment gives the last
 whole step's own `seeing` answer (`What you saw before: "…"`), so what is new in front of it is
 what differs. A moment with a new picture never says "Nothing new". If nothing was heard or
 happened, it says `Nothing heard or happened since your last step (3 s ago); only the picture is
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the
 camera went unremarked). **A long quiet with someone there** is told too: `Nothing has been said
-for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 60 s and someone is
+for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
 in view. **A picture alone is no news to the history:** it never makes a rest keep its own
 exchange or stops a moment saying "Nothing new". A picture is never journaled or printed
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
@@ -185,7 +184,7 @@ attachment, on no topic). `glimpse.rs` asks it for a small picture, 384 pixels o
 most once a second, so the step loop never waits on the camera: while awake the loop asks when
 `Stream::wants_picture` says so (a second before a picture is due, or at once after a change or
 a finished look) and takes the answer at its next tick. A `no picture` answer (the camera shut,
-the lamp muted, its frame stale) lets the conversation's picture go at once
+the lamp muted, its frame stale) lets every picture go at once
 (`Stream::no_picture`). **The camera's own permission gates every picture:** the stream reads
 `voice/camera_permit` from the voice's service alone, as the eyes do (`glimpse::permits`,
 `CameraPermit::WRITERS`; a yes holds for its 1.5 s `LIFESPAN`, a no shuts it at once, and it
@@ -277,7 +276,7 @@ It never logs the moment or the answer's words.
 
 ## The record
 
-The model answers each moment with nine short lines and the actions:
+The model answers each moment with ten short lines and the actions:
 
 ```
 seeing: …
@@ -289,6 +288,7 @@ thought: …
 habits: …
 action selection: …
 learning: …
+my notes: …
 actions:
 - body: glance {"at": "face"}
 - light: warm
@@ -306,6 +306,20 @@ whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-ac
 `set_timer` (the writer that asks it lands with the switch after 10:00); one without seconds the contract takes is left out, and the rest of
 the record stands, as a loose body move is. A step that fails the check is said as refused. A refused
 answer isn't kept in the history.
+
+**The opening asks one question at each step: "would a curious kid do something now?"** (the
+product owner's point 1, the PM's 22:30 on #12464). If so it does it, several actions together
+when they fit; if not it takes no action, which is what the prompt says in place of "rest". The
+model decides, with no timer and no rule in code. `the mood` is one of twelve feelings: curious,
+excited, happy, playful, calm, bored, surprised, caring, shy, sad, tired, confused. `the people`
+also says whether they seem busy or open. `record.md` names the body's moves, small and big, by
+the names `record::parse` takes.
+
+**`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): what it is
+curious about, how bored it is, how the person seems, something to bring up. The next moment gives
+them back (`Your own notes, from your last step: "…"`). A step that writes no such line leaves them
+as they were, `nothing` clears them, and a forget drops them. They are not `note` actions, which
+`pai-memory` keeps.
 
 The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
 else nothing.

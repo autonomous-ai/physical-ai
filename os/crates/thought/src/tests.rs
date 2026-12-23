@@ -90,17 +90,18 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     let examples = openings_examples();
     assert_eq!(examples.len(), 2, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
+    assert_eq!(example.answers.mood, "excited");
     assert_eq!(
-        example.answers.selection,
-        "greet them with a nod and one word"
+        example.answers.notes,
+        "new puppy photo, ask its name; he seems happy"
     );
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
-    // An arrival is no fact to keep: the example writes no note (Pipeline, #12464 c7982624621).
-    assert_eq!(kinds, [Kind::Body, Kind::Talk]);
-    assert_eq!(example.actions[1].what, "greet them, one word");
-    // A step where nothing is new ends in rest.
+    // Several at once, and no `note` action: what it means to bring up is in its running notes.
+    assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk]);
+    assert_eq!(example.actions[0].what, "happy_wiggle");
+    // A step where a curious kid would do nothing takes no action.
     let quiet = record::parse(examples[1]).unwrap();
-    assert_eq!(quiet.answers.selection, "rest");
+    assert_eq!(quiet.answers.selection, "no action");
     assert!(quiet.actions.is_empty());
 }
 
@@ -1777,7 +1778,7 @@ async fn each_moment_tells_the_light_now_and_since_when() {
 /// `PICTURE_KEEPS` with none newer it goes (the product owner: pictures stream to Qwen 4 every
 /// few seconds; the PM's 15:17 on #12464).
 #[tokio::test]
-async fn the_newest_picture_streams_in_and_each_takes_the_place_of_the_last() {
+async fn the_last_three_pictures_go_with_each_moment_and_none_stays_in_the_history() {
     let model = Scripted::new((0..7).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let frame = |at_us: u64, jpeg: &[u8]| Frame {
@@ -1830,10 +1831,9 @@ async fn the_newest_picture_streams_in_and_each_takes_the_place_of_the_last() {
             .messages
             .iter()
             .enumerate()
-            .filter_map(|(n, message)| {
-                let parts = message["content"].as_array()?;
-                Some((n, parts.get(1)?["image_url"]["url"].as_str()?.to_owned()))
-            })
+            .filter_map(|(n, message)| Some((n, message["content"].as_array()?)))
+            .flat_map(|(n, parts)| parts.iter().skip(1).map(move |part| (n, part)))
+            .map(|(n, part)| (n, part["image_url"]["url"].as_str().unwrap().to_owned()))
             .collect()
     };
     // Step 1: "bar" with its moment, its words saying so.
@@ -1846,16 +1846,28 @@ async fn the_newest_picture_streams_in_and_each_takes_the_place_of_the_last() {
         "{}",
         asked[0].words
     );
-    // Step 2: none new, "bar" stays on step 1's exchange.
-    assert_eq!(pictured(1), [(1, url(b"bar"))]);
+    // Step 2: none new; "bar" is shown again, said to be no new one.
+    assert_eq!(pictured(1), [(last(1), url(b"bar"))]);
     assert!(!asked[1].words.contains("newest picture"));
-    // Step 3: "fob" with its moment, and "bar" is left out: no ask carries two.
-    assert_eq!(pictured(2), [(last(2), url(b"fob"))]);
-    // Step 4: "baz" at once after the look, "fob" gone.
-    assert_eq!(pictured(3), [(last(3), url(b"baz"))]);
+    assert!(asked[1].words.contains(
+        "No new picture; the ones you were just shown are attached, oldest first (1 s ago).\n"
+    ));
+    // Step 3: "fob" is new, "bar" before it.
+    assert_eq!(
+        pictured(2),
+        [(last(2), url(b"bar")), (last(2), url(b"fob"))]
+    );
+    // Step 4: "baz" at once after the look, with the two before it, oldest first.
+    let three = [b"bar", b"fob", b"baz"].map(|jpeg| (last(3), url(jpeg)));
+    assert_eq!(pictured(3), three);
+    assert!(
+        asked[3].words.contains(
+            "Before it, oldest first, the ones you were just shown (5 s ago, 4 s ago).\n"
+        )
+    );
     // Step 5, 16 s on with nothing newer: no picture anywhere.
     assert_eq!(pictured(4), []);
-    assert!(!stream.conversation().sees());
+    assert!(!stream.sees());
     // The journal's counts: six steps begun, the first four with a picture (shown or kept).
     assert_eq!(stream.take_seen_counts(), (6, 4));
     assert_eq!(stream.take_seen_counts(), (0, 0));
@@ -1933,7 +1945,7 @@ async fn a_refused_picture_steps_on_without_it() {
     assert!(second.contains("look at this"), "{second}");
     // Pictures rest: none is asked for a while, and none given is shown.
     assert!(!stream.wants_picture(5_000_000));
-    assert!(!stream.conversation().sees());
+    assert!(!stream.sees());
 }
 
 /// The camera saying it has no picture (shut, muted, stale) lets the conversation's picture go
@@ -1951,9 +1963,9 @@ async fn no_picture_from_the_camera_lets_the_last_one_go_at_once() {
     };
     stream.poll(1_000_000, &awake(), seen);
     until_said(&mut stream, 1_000_001, &awake()).await;
-    assert!(stream.conversation().sees());
+    assert!(stream.sees());
     stream.no_picture();
-    assert!(!stream.conversation().sees());
+    assert!(!stream.sees());
     // The step under way was asked before; the one after it carries no picture.
     until_said(&mut stream, 1_000_002, &awake()).await;
     until_said(&mut stream, 1_000_003, &awake()).await;
@@ -1978,7 +1990,7 @@ async fn no_picture_while_a_step_runs_never_brings_its_picture_back() {
     assert!(stream.stepping());
     stream.no_picture();
     until_said(&mut stream, 1_000_001, &awake()).await;
-    assert!(!stream.conversation().sees());
+    assert!(!stream.sees());
     until_said(&mut stream, 1_000_002, &awake()).await;
     let asked = model.asked();
     let first = serde_json::to_string(&asked[0].messages).unwrap();
@@ -2119,10 +2131,10 @@ async fn the_camera_closing_lets_every_picture_go_and_the_step_holding_one() {
     stream.poll(4_000_100, &awake(), called("hello"));
     stream.poll(4_000_200, &awake(), frame(4_000_200, b"baz"));
     assert!(stream.stepping());
-    assert!(stream.conversation().sees());
+    assert!(stream.sees());
     let let_go = stream.eyes_closed();
     assert!(matches!(let_go, Some(Out::Cut(_))), "{let_go:?}");
-    assert!(!stream.conversation().sees());
+    assert!(!stream.sees());
     // The next steps carry no picture, and the line heard waits for them.
     until_said(&mut stream, 4_000_300, &awake()).await;
     until_said(&mut stream, 4_000_301, &awake()).await;
@@ -2411,4 +2423,63 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     );
     let let_go = json!({"self": {"hand": {"pushed": false, "since_us": 5}}});
     assert_eq!(Now::of(&let_go).words(now), "");
+}
+
+/// Each moment gives the stream's own running notes back to it: as the last step that wrote any
+/// left them, cleared by "nothing", and dropped by a forget (contract 0.91; the PM's 22:30 on
+/// #12464).
+#[tokio::test]
+async fn its_running_notes_come_back_in_the_next_moment() {
+    let noting = |notes: &str| Turn::says(&[&format!("the mood: curious\n{notes}actions: none\n")]);
+    let model = Scripted::new(vec![
+        noting("my notes: what is in the \"red box\"?\n"),
+        noting(""),
+        noting("my notes: nothing\n"),
+        noting("my notes: he hums\n"),
+        noting(""),
+        noting(""),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    for at in 1..=5 {
+        stream.poll(at * 1_000_000, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let _cut = stream.afresh("opening".into());
+    stream.poll(6_000_000, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let asked = model.asked();
+    let told = |at: usize| {
+        let words = &asked[at].words;
+        words
+            .lines()
+            .find_map(|line| line.strip_prefix("Your own notes, from your last step: "))
+            .map(str::to_owned)
+    };
+    assert_eq!(told(0), None);
+    assert_eq!(told(1).as_deref(), Some("\"what is in the 'red box'?\""));
+    assert_eq!(told(2), told(1), "a step that wrote none leaves them");
+    assert_eq!(told(3), None, "nothing clears them");
+    assert_eq!(told(4).as_deref(), Some("\"he hums\""));
+    assert_eq!(told(5), None, "a forget drops them");
+}
+
+/// Every move the opening offers by name is one the parser takes, so none is dropped.
+#[test]
+fn every_move_the_opening_names_is_a_move() {
+    let opening = crate::stream::DEFAULT_OPENING;
+    let line = opening
+        .lines()
+        .find(|line| line.starts_with("- body: one move by its name"))
+        .unwrap();
+    let named = line.split("small ones: ").nth(1).unwrap();
+    let named = named.split("; or glance").next().unwrap();
+    let moves: Vec<&str> = named
+        .split([',', ';'])
+        .map(|name| name.trim().trim_start_matches("bigger ones: "))
+        .collect();
+    assert_eq!(moves.len(), 22, "{moves:?}");
+    for name in moves {
+        let record = record::parse(&format!("actions:\n- body: {name}\n")).unwrap();
+        assert_eq!((record.actions.len(), record.dropped), (1, 0), "{name}");
+    }
 }

@@ -61,18 +61,11 @@ pub const PICTURE_EVERY: Duration = Duration::from_secs(3);
 /// nothing.
 pub const PICTURE_KEEPS: Duration = Duration::from_secs(10);
 /// With someone there and no words heard or said for this long, the moment says so.
-pub const QUIET_TOLD_AFTER: Duration = Duration::from_secs(60);
+pub const QUIET_TOLD_AFTER: Duration = Duration::from_secs(10);
 
-/// A span in words: `1 min`, `12 min`, `2 h 5 min`.
-fn for_how_long_since(us: u64) -> String {
-    let s = us / 1_000_000;
-    match s {
-        0..60 => format!("{s} s"),
-        60..3_600 => format!("{} min", s / 60),
-        _ if (s % 3_600) / 60 == 0 => format!("{} h", s / 3_600),
-        _ => format!("{} h {} min", s / 3_600, (s % 3_600) / 60),
-    }
-}
+/// The most pictures one moment shows: the newest, and the ones just before it, so the model
+/// sees what changed (the PM's 22:30 on #12464: "the last 2 to 3 small pictures").
+pub const PICTURES_SHOWN: usize = 3;
 
 /// The most bytes of one picture: a larger one is never shown (`camera/glimpse`'s own most).
 pub const FRAME_MOST_BYTES: usize = pai_msgs::camera_glimpse::MOST_BYTES;
@@ -597,24 +590,6 @@ pub struct Conversation {
     history: Vec<(String, String)>,
     /// How many plain quiet moments the newest exchange folds (0: it isn't a run of them).
     rests: usize,
-    /// The newest picture, on the exchange it came with: the conversation holds one picture at
-    /// most, each newer one taking its place, so the words before it stay as they were sent.
-    picture: Option<Picture>,
-}
-
-/// The conversation's one picture: which exchange carries it, its `data:` URL and its time.
-#[derive(Clone)]
-struct Picture {
-    at: usize,
-    url: String,
-    at_us: u64,
-}
-
-/// Where it is and when, never the picture.
-impl std::fmt::Debug for Picture {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Picture(exchange {}, at {})", self.at, self.at_us)
-    }
 }
 
 /// A user message's content with pictures: its words, then each as an `image_url` part
@@ -635,7 +610,6 @@ impl Conversation {
             summary: None,
             history: Vec::new(),
             rests: 0,
-            picture: None,
         }
     }
 
@@ -648,18 +622,9 @@ impl Conversation {
 
     /// The request for a step: the conversation so far, then the whole new moment.
     pub fn ask(&self, moment: &str) -> Ask {
-        self.ask_keeping(moment, true)
-    }
-
-    /// The request for a step; the history's picture only with `picture`.
-    fn ask_keeping(&self, moment: &str, picture: bool) -> Ask {
         let mut messages = vec![json!({"role": "system", "content": self.system()})];
-        for (at, (line, answer)) in self.history.iter().enumerate() {
-            let content = match &self.picture {
-                Some(kept) if picture && kept.at == at => with_pictures(line, &[&kept.url]),
-                _ => json!(line),
-            };
-            messages.push(json!({"role": "user", "content": content}));
+        for (line, answer) in &self.history {
+            messages.push(json!({"role": "user", "content": line}));
             messages.push(json!({"role": "assistant", "content": answer}));
         }
         messages.push(json!({"role": "user", "content": moment}));
@@ -670,47 +635,15 @@ impl Conversation {
     }
 
     /// The ask for `moment` with pictures: the moment's user message holds its words and then
-    /// each picture as an `image_url` part. A moment with a picture of its own leaves the
-    /// history's out, so no ask carries two.
-    pub fn ask_seeing(&self, moment: &str, images: &[String]) -> Ask {
-        let mut ask = self.ask_keeping(moment, images.is_empty());
-        if images.is_empty() {
-            return ask;
-        }
-        let urls: Vec<&str> = images.iter().map(String::as_str).collect();
-        if let Some(last) = ask.messages.last_mut() {
-            last["content"] = with_pictures(moment, &urls);
+    /// each picture as an `image_url` part. The history never holds one.
+    pub fn ask_seeing(&self, moment: &str, images: &[&str]) -> Ask {
+        let mut ask = self.ask(moment);
+        if !images.is_empty()
+            && let Some(last) = ask.messages.last_mut()
+        {
+            last["content"] = with_pictures(moment, images);
         }
         ask
-    }
-
-    /// The newest exchange came with this picture: it is the conversation's one picture now,
-    /// and the one before leaves the history, its line still saying there was a picture.
-    pub fn see(&mut self, url: String, at_us: u64) {
-        if let Some(at) = self.history.len().checked_sub(1) {
-            self.picture = Some(Picture { at, url, at_us });
-        }
-    }
-
-    /// Lets the picture go once it is older than `keeps` at `now_us`: the camera has stopped.
-    pub fn let_old_picture_go(&mut self, now_us: u64, keeps: Duration) {
-        if self
-            .picture
-            .as_ref()
-            .is_some_and(|picture| now_us.saturating_sub(picture.at_us) > keeps.as_micros() as u64)
-        {
-            self.picture = None;
-        }
-    }
-
-    /// Lets the picture go now.
-    pub fn let_picture_go(&mut self) {
-        self.picture = None;
-    }
-
-    /// Whether the conversation holds a picture now.
-    pub fn sees(&self) -> bool {
-        self.picture.is_some()
     }
 
     pub fn keep(&mut self, line: String, answer: String) {
@@ -787,11 +720,6 @@ impl Conversation {
         if self.history.is_empty() {
             self.rests = 0;
         }
-        // The picture moves with its exchange, or goes with it into the day so far.
-        self.picture = self.picture.take().and_then(|mut picture| {
-            picture.at = picture.at.checked_sub(older)?;
-            Some(picture)
-        });
         self.summary = Some(summary);
     }
 }
@@ -905,6 +833,9 @@ pub struct Stream {
     /// What the last whole step said it saw (its `seeing` answer): told beside a new picture,
     /// so the stream can tell what in it is new (the PM's 21:18 on #12464, item 1).
     last_seeing: Option<String>,
+    /// Its own running notes, as the last step that wrote any left them (contract 0.91): told
+    /// in the next moment, so a curiosity, a boredom or something to bring up carries over.
+    running_notes: Option<String>,
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
@@ -922,6 +853,9 @@ pub struct Stream {
     lines: Vec<String>,
     line_ids: Vec<String>,
     frames: Vec<Frame>,
+    /// The pictures already shown, oldest first, each its `data:` URL and time: the ones just
+    /// before the newest, shown again beside it for [`PICTURE_KEEPS`].
+    seen: std::collections::VecDeque<(String, u64)>,
     /// The newest picture given, waiting for its moment (`PICTURE_EVERY`).
     waiting_frame: Option<Frame>,
     /// When a picture last went into a moment.
@@ -983,6 +917,8 @@ impl Stream {
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
+            running_notes: None,
+            seen: std::collections::VecDeque::new(),
             words_us: None,
             acts: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
@@ -1053,6 +989,9 @@ impl Stream {
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
         // on #12745).
         self.last_seeing = None;
+        // So do its running notes, and the pictures it was shown.
+        self.running_notes = None;
+        self.seen.clear();
         self.conversation = Conversation::new(opening);
         cut
     }
@@ -1092,7 +1031,7 @@ impl Stream {
         if let Some(running) = self.running.as_mut() {
             running.picture = None;
         }
-        self.conversation.let_picture_go();
+        self.seen.clear();
     }
 
     /// The camera's permission was taken back (a no on `voice/camera_permit`, or no yes for its
@@ -1147,6 +1086,12 @@ impl Stream {
                 "Your camera's newest picture is attached ({}).\n",
                 ago(now_us.saturating_sub(frame.at_us))
             ));
+            if !self.seen.is_empty() {
+                text.push_str(&format!(
+                    "Before it, oldest first, the ones you were just shown ({}).\n",
+                    self.seen_ages(now_us)
+                ));
+            }
             if let Some(seeing) = &self.last_seeing {
                 let words: String = seeing.chars().take(SAID_CHARS).collect();
                 text.push_str(&format!(
@@ -1154,6 +1099,11 @@ impl Stream {
                     words.replace('"', "'").replace(['\n', '\r'], " ")
                 ));
             }
+        } else if !self.seen.is_empty() {
+            text.push_str(&format!(
+                "No new picture; the ones you were just shown are attached, oldest first ({}).\n",
+                self.seen_ages(now_us)
+            ));
         }
         if self.let_go > 0 {
             text.push_str(&format!(
@@ -1188,7 +1138,7 @@ impl Stream {
         {
             text.push_str(&format!(
                 "Nothing has been said for {}.\n",
-                for_how_long_since(now_us.saturating_sub(words))
+                for_how_long(now_us.saturating_sub(words))
             ));
         }
         if let Some((lit, since_us)) = &self.lit {
@@ -1228,6 +1178,12 @@ impl Stream {
                 ));
             }
         }
+        if let Some(notes) = &self.running_notes {
+            text.push_str(&format!(
+                "Your own notes, from your last step: \"{}\"\n",
+                notes.replace('"', "'").replace(['\n', '\r'], " ")
+            ));
+        }
         if !self.notes.is_empty() {
             text.push_str("Notes you wrote in the last 10 minutes:\n");
             for (at_us, what) in &self.notes {
@@ -1252,6 +1208,21 @@ impl Stream {
             }
         }
         text
+    }
+
+    /// How long ago each picture shown before was taken, oldest first.
+    fn seen_ages(&self, now_us: u64) -> String {
+        let ages: Vec<String> = self
+            .seen
+            .iter()
+            .map(|(_, at_us)| ago(now_us.saturating_sub(*at_us)))
+            .collect();
+        ages.join(", ")
+    }
+
+    /// Whether any picture shown before would go with the next moment.
+    pub fn sees(&self) -> bool {
+        !self.seen.is_empty()
     }
 
     /// The moment as it stays in the history: one line, the picture left out.
@@ -1296,16 +1267,27 @@ impl Stream {
             self.shown_us = Some(now_us);
             self.picture_wanted = false;
         }
-        self.conversation.let_old_picture_go(now_us, PICTURE_KEEPS);
+        self.seen
+            .retain(|(_, at_us)| now_us.saturating_sub(*at_us) <= keeps);
+        // With a new one, the newest two before it: `PICTURES_SHOWN` in all.
+        let before = PICTURES_SHOWN - usize::from(!self.frames.is_empty());
+        while self.seen.len() > before {
+            self.seen.pop_front();
+        }
         let picture = self
             .frames
             .last()
             .map(|frame| (frame.data_url(), frame.at_us));
-        let images: Vec<String> = picture.iter().map(|(url, _)| url.clone()).collect();
+        let images: Vec<&str> = self
+            .seen
+            .iter()
+            .chain(picture.iter())
+            .map(|(url, _)| url.as_str())
+            .collect();
         let ask = self
             .conversation
             .ask_seeing(&self.moment(cause, view, now_us), &images);
-        let seeing = !images.is_empty() || self.conversation.sees();
+        let seeing = !images.is_empty();
         self.seen_counts.0 += 1;
         self.seen_counts.1 += u64::from(seeing);
         let id = self.next_id;
@@ -1508,6 +1490,13 @@ impl Stream {
                             if !step.answers.seeing.trim().is_empty() {
                                 self.last_seeing = Some(step.answers.seeing.trim().to_owned());
                             }
+                            // Its running notes are what this step left; "nothing" clears them,
+                            // and a step that wrote no such line leaves them as they were.
+                            match step.answers.notes.trim() {
+                                "" => {}
+                                notes if record::empty(notes) => self.running_notes = None,
+                                notes => self.running_notes = Some(notes.to_owned()),
+                            }
                             if step.check().is_ok() {
                                 for action in &step.actions {
                                     if action.kind == record::Kind::Note {
@@ -1535,7 +1524,7 @@ impl Stream {
                                 self.conversation.keep(running.line, text);
                             }
                             if let Some((url, at_us)) = running.picture {
-                                self.conversation.see(url, at_us);
+                                self.seen.push_back((url, at_us));
                             }
                         }
                         // A refused answer is not kept: the model isn't shown it as its own turn.
@@ -1549,7 +1538,7 @@ impl Stream {
                     self.images_refused += 1;
                     self.frames.clear();
                     self.waiting_frame = None;
-                    self.conversation.let_picture_go();
+                    self.seen.clear();
                     self.pictures_off_until_us = Some(now_us + PICTURES_PAUSE.as_micros() as u64);
                     self.pending = true;
                     out.push(Out::ImagesRefused(running.id, self.images_refused));
