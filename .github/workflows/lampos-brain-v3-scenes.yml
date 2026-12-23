@@ -47,7 +47,8 @@ jobs:
   scenes:
     name: brain v3 — the stream's flows on the virtual lamp
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # 90: the build takes about 15 minutes and forty scenes about 70 (run 51265935903 was cut at 60 in the awake scenes).
+    timeout-minutes: 90
     # Not blocking until the PM calls the virtual lamp green (Reviewer 1, #12358): the flows need pieces 2, 3, 10, 11 and 14
     # together, and a red here would hold each of them back from the merge loop. The steps still show red. Remove this line
     # to make it blocking.
@@ -170,6 +171,34 @@ jobs:
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-stop-word --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "the lamp remembers what it said: the talker's answer is in the stream's next asks, with how long ago"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-said --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "the curious moves: a step's peek, tilt, perk up and bob each play on the head"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-curious --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "what a look sees: the step's look, the eyes' words for it, and the next moment tells them"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-saw --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "each feeling looks different: calm, lively and low hold and swing the head differently while it rests"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-feelings --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "v1's recorded moves: each of the fifteen, asked by name, plays on the head inside its limits"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-v1-moves --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "the lamp speaks first: his answer 5 s later, with no name, is called by the window and answered"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-reply --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "the lamp speaks first: his answer over its line is called by the window and answered"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-reply-over --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "first minute: a line with no name, from someone looking away, is heard, not answered"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-unnamed --root "$HOME/.lampsim" --no-build
@@ -182,18 +211,13 @@ jobs:
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-rest --root "$HOME/.lampsim" --no-build
         continue-on-error: true
-      - name: "awake and asleep: asleep 15 minutes after the last person goes, at 14:00"
+      - name: "the hello on a return: the stream picks welcome-back, and it is said once"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-afternoon --root "$HOME/.lampsim" --no-build
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-welcome --root "$HOME/.lampsim" --no-build
         continue-on-error: true
-      - name: "awake and asleep: the same at 23:00: awake with someone there, asleep 15 minutes after"
-        if: steps.stream.outputs.here == 'yes' && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-night --root "$HOME/.lampsim" --no-build
-        continue-on-error: true
-      - name: "awake and asleep: an arrival wakes it, with a step, within 3 s"
-        if: steps.stream.outputs.here == 'yes' && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-wakes --root "$HOME/.lampsim" --no-build
-        continue-on-error: true
+      # Sleep is parked while Brain v3 is in development (the PM's ruling 4 on #12464, 23 Dec): the lamp stays
+      # awake, so sleep-afternoon, sleep-night and sleep-wakes have nothing to show. The scenes and their checks
+      # stay in run-scene.py and check.py; their steps come back here with sleep.
       - name: "awake and asleep: muted is not asleep: it thinks on with someone in view"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-muted --root "$HOME/.lampsim" --no-build
@@ -206,7 +230,7 @@ jobs:
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-pause --root "$HOME/.lampsim" --no-build
         continue-on-error: true
-      - name: "the feeling held: a step's glad shows on thought/mood within 1 s and drops 90 s after"
+      - name: "the feeling held: a step's glad shows on mood/state within 1 s and drops 90 s after"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-mood --root "$HOME/.lampsim" --no-build
         continue-on-error: true

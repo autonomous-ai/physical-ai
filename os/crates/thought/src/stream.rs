@@ -12,11 +12,12 @@
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
-//! waits [`failed_wait`]. A step is a change when one of seven events of the world started it
+//! waits [`failed_wait`]. A step is a change when one of eight events of the world started it
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
-//! leaves or looks, a face comes into view, a touch, its name, a laugh), else the clock's. A line
-//! heard is part of the moment, like a frame, and never starts a step. Never while asleep (the
-//! mood's) or offline ([`awake`]). A step in flight is
+//! leaves or looks, a face comes into view, a touch, its name, a laugh, a line said by someone
+//! turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
+//! frame, and never starts a step. Never while asleep (the mood's) or offline ([`awake`]). A step
+//! in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
 //! it, and an event that came meanwhile starts that step as soon as this one ends. Only falling
 //! asleep or a forget lets a running step go, and [`STEP_WITHIN`] lets a stuck one go (the PM's
@@ -28,7 +29,7 @@
 use crate::record::{self, Refused};
 use pai_mind::model::{Ask, Model, Piece};
 pub use pai_msgs::StepCause as Cause;
-use pai_msgs::ThoughtStep;
+use pai_msgs::{ActionKind, ThoughtListening, ThoughtStep};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -137,6 +138,50 @@ pub struct View {
     pub conversation_open: bool,
     /// The picture of now, as text (the world view, compact).
     pub picture: String,
+    /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
+    pub time: String,
+    /// The routines on the person's page due now (`day::due`), told after the time.
+    pub due: Vec<String>,
+}
+
+/// The first moment the lamp's clock can be trusted: 2025-01-01 UTC. Before it, the clock was
+/// never set (a lamp up before the network), and a time told would be wrong.
+const CLOCK_SET_MS: u64 = 1_735_689_600_000;
+
+const WEEKDAYS: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
+
+/// The lamp's local time at `unix_ms` in `zone`, as each moment tells it: "09:32 on Tuesday".
+/// Empty before the clock was set ([`CLOCK_SET_MS`]). The stream is never told the time
+/// otherwise, and a routine "around 9:30 on weekdays" needs both.
+pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
+    let Some((minute, weekday)) = clock(unix_ms, zone) else {
+        return String::new();
+    };
+    format!(
+        "{:02}:{:02} on {}",
+        minute / 60,
+        minute % 60,
+        WEEKDAYS[weekday]
+    )
+}
+
+/// The local minute of the day and the weekday (0 is Monday) at `unix_ms`; none before the clock
+/// was set ([`CLOCK_SET_MS`]).
+pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usize)> {
+    if unix_ms < CLOCK_SET_MS {
+        return None;
+    }
+    // 1970-01-01 was a Thursday.
+    let weekday = (zone.day(unix_ms) + 3).rem_euclid(7) as usize;
+    Some((zone.minute_of_day(unix_ms), weekday))
 }
 
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
@@ -156,6 +201,8 @@ pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
+        time: String::new(),
+        due: Vec::new(),
     }
 }
 
@@ -165,7 +212,7 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
-    /// Events told in the next moment that are never a change (all but the seven kinds that
+    /// Events told in the next moment that are never a change (all but the eight kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
@@ -186,6 +233,9 @@ pub struct Fresh {
     /// What people did just after the lamp's acts (`learn/notes`): told in every moment for
     /// [`LEARNED_KEEPS`], never a change.
     pub learned: Vec<Learned>,
+    /// What the ring of light shows now (`light/show`), in words, the newest: told in every
+    /// moment with since when, never a change.
+    pub light: Option<Lit>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
 }
@@ -239,6 +289,89 @@ pub const NOTES_MOST: usize = 12;
 /// stream knows it is already looking at him and doesn't ask the same look again (the product
 /// owner at the desk, the PM's 12:25 on #12464, c7980705740).
 pub const DID_KEEPS: Duration = Duration::from_secs(60);
+
+/// What the ring of light shows, as `pai-light` says it on `light/show`: the light in words
+/// (`warm at level 3`, `off`) and whose it is (`the one you asked for`, `the person's own`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lit {
+    pub at_us: u64,
+    pub shows: String,
+    pub whose: String,
+}
+
+/// `light/show`'s one writer the stream takes it from (Reviewer 1 on #12687), as the mind and
+/// the ring name it.
+pub const LIGHT_SHOWN_BY: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light.service", "pai")];
+
+/// `light/show`'s reader: on Linux it takes the light only from `pai-light`.
+#[cfg(target_os = "linux")]
+pub fn lights(bus: &pai_bus::Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_from(
+        pai_msgs::LightShow::TOPIC,
+        name,
+        pai_msgs::LightShow::TYPE,
+        LIGHT_SHOWN_BY,
+    )
+}
+
+/// Off Linux no sender is named, so a writer list would take nothing.
+#[cfg(not(target_os = "linux"))]
+pub fn lights(bus: &pai_bus::Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(pai_msgs::LightShow::TOPIC, name, pai_msgs::LightShow::TYPE)
+}
+
+/// The parts that ask the light for the stream: its steps' lights come through `pai-choice`, and
+/// through `pai-act` once it lands.
+const OWN_LIGHT_ASKERS: [&str; 2] = ["pai-choice", "pai-act"];
+
+/// What `light/show` says, in words for the moment: the request shown over the person's light
+/// if there is one, else the person's own; none when it says neither.
+pub fn lit_of(show: &pai_msgs::LightShow, at_us: u64) -> Option<Lit> {
+    // Only what its check takes reaches the moment's words: a colour among the ten, a level in
+    // range, a whole claim (Reviewer 1 on #12687).
+    show.check().ok()?;
+    let words = |light: &pai_msgs::Light| {
+        if light.on {
+            format!("{} at level {}", light.colour, light.level)
+        } else {
+            "off".to_owned()
+        }
+    };
+    let (shows, whose) = match (&show.request, &show.person) {
+        (Some(request), _) => {
+            let mut shows = words(&request.light);
+            if let Some(pattern) = &request.pattern
+                && let Some(kind) = serde_json::to_value(pattern.kind)
+                    .ok()
+                    .and_then(|kind| kind.as_str().map(str::to_owned))
+            {
+                shows.push_str(&format!(", {kind}"));
+            }
+            let source = request.claim.source.as_str();
+            let whose = if OWN_LIGHT_ASKERS.contains(&source) {
+                "the light you asked for"
+            } else if source.starts_with("expression") {
+                "your mood's glow"
+            } else if source.starts_with("skill:") {
+                "a skill's light"
+            } else {
+                "a light another part of you asked for"
+            };
+            (shows, whose)
+        }
+        (None, Some(person)) => (words(person), "the person's own light"),
+        (None, None) => return None,
+    };
+    Some(Lit {
+        at_us,
+        shows,
+        whose: whose.to_owned(),
+    })
+}
+
+/// How long the light's last word holds: `light/show` comes each second and lasts 3 s, so
+/// past this `pai-light` has stopped saying, and the moment says nothing of the light.
+pub const LIT_KEEPS: Duration = Duration::from_secs(5);
 /// The most of them told in one moment: the newest.
 pub const DID_MOST: usize = 12;
 
@@ -633,6 +766,9 @@ pub struct Stream {
     said: std::collections::VecDeque<Said>,
     /// What the body and the light did in the last [`DID_KEEPS`], oldest first.
     did: std::collections::VecDeque<Did>,
+    /// What the light shows now, and since when it has shown it (the PM's 16:51 on #12464: the
+    /// stream asked 686 lights in 30 minutes, most of them for the light it already had).
+    lit: Option<(Lit, u64)>,
     /// What people did after its acts, in the last [`LEARNED_KEEPS`], oldest first.
     learned: std::collections::VecDeque<Learned>,
     /// The `note`s its own published steps wrote, with when, oldest first.
@@ -702,6 +838,7 @@ impl Stream {
             failures: 0,
             said: std::collections::VecDeque::new(),
             did: std::collections::VecDeque::new(),
+            lit: None,
             learned: std::collections::VecDeque::new(),
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
@@ -787,11 +924,14 @@ impl Stream {
 
     /// The whole moment the model is told.
     fn moment(&self, cause: Cause, view: &View, now_us: u64) -> String {
-        let mut text = format!(
-            "A new moment ({}).\nThe picture: {}\n",
-            cause_name(cause),
-            view.picture
-        );
+        let mut text = format!("A new moment ({}).\n", cause_name(cause));
+        if !view.time.is_empty() {
+            text.push_str(&format!("It is {}.\n", view.time));
+        }
+        for routine in &view.due {
+            text.push_str(&format!("A routine due now, from their page: {routine}\n"));
+        }
+        text.push_str(&format!("The picture: {}\n", view.picture));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
             text.push_str(&told(&self.events));
@@ -824,6 +964,14 @@ impl Stream {
             text.push_str(&format!(
                 "Nothing new since your last step ({}).\n",
                 ago(now_us.saturating_sub(last))
+            ));
+        }
+        if let Some((lit, since_us)) = &self.lit {
+            text.push_str(&format!(
+                "Your light now: {}, {}, since {}.\n",
+                lit.shows,
+                lit.whose,
+                ago(now_us.saturating_sub(*since_us))
             ));
         }
         if !self.did.is_empty() {
@@ -976,6 +1124,22 @@ impl Stream {
             self.look_done = true;
         }
         self.did.extend(std::mem::take(&mut fresh.did));
+        // The light as it shows now; since when only changes when what it shows or whose it is
+        // does, and a light unsaid for `LIT_KEEPS` is no longer told.
+        if let Some(lit) = fresh.light.take() {
+            let since = match &self.lit {
+                Some((was, since)) if was.shows == lit.shows && was.whose == lit.whose => *since,
+                _ => lit.at_us,
+            };
+            self.lit = Some((lit, since));
+        }
+        if self
+            .lit
+            .as_ref()
+            .is_some_and(|(lit, _)| now_us.saturating_sub(lit.at_us) > LIT_KEEPS.as_micros() as u64)
+        {
+            self.lit = None;
+        }
         self.learned.extend(std::mem::take(&mut fresh.learned));
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
         while self.notes.front().is_some_and(|(at, _)| *at < notes_from) {
@@ -1216,6 +1380,25 @@ impl Stream {
     }
 }
 
+/// The acts a published step asks of `pai-act` (`act/request`): one per action, in the
+/// record's order, each `<step>-<n>` (`n` its place) with the step as its cause. A rest asks
+/// nothing, and an `intention` stays in the stream: the stream holds, rests and follows
+/// nothing itself, which is `pai-act`'s (the design's row 19).
+pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest> {
+    step.actions
+        .iter()
+        .enumerate()
+        .filter(|(_, action)| action.kind != pai_msgs::ActionKind::Intention)
+        .map(|(n, action)| pai_msgs::ActRequest {
+            id: format!("{}-{n}", step.id),
+            at_us,
+            cause: Some(step.id.clone()),
+            from: pai_msgs::ActFrom::Thought,
+            action: action.clone(),
+        })
+        .collect()
+}
+
 /// Whether a step's failure is the service refusing the request itself (`status 4xx`), not a
 /// failure on the way: a timeout (408) or too many requests (429) is the way, not the request.
 pub fn refused(why: &str) -> bool {
@@ -1257,6 +1440,34 @@ fn answered(
     Ok(record)
 }
 
+/// How the model says, at the start of its `listening` answer, that what it heard was said to the
+/// lamp (`deploy/robots/lamp/thought/record.md`).
+pub const FOR_ME: &str = "for me:";
+
+/// What `step` says of each line a `talk` of its answers (`thought/listening`): whether it was for
+/// the lamp. Of an answered line alone, once each: nothing waits on the others.
+pub fn listening(step: &ThoughtStep, at_us: u64) -> Vec<ThoughtListening> {
+    let heard = step.answers.listening.trim_start();
+    let for_me = heard
+        .get(..FOR_ME.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(FOR_ME));
+    let mut said = Vec::<ThoughtListening>::new();
+    for action in &step.actions {
+        if action.kind == ActionKind::Talk
+            && let Some(line) = &action.answers
+            && !said.iter().any(|told| told.line == *line)
+        {
+            said.push(ThoughtListening {
+                step: step.id.clone(),
+                line: line.clone(),
+                for_me,
+                at_us,
+            });
+        }
+    }
+    said
+}
+
 /// The picture of now, compact, from `world/state`'s JSON: the fields that say who is here and
 /// what is going on, the rest left out.
 pub fn picture(world: &Value) -> String {
@@ -1290,10 +1501,6 @@ pub fn picture(world: &Value) -> String {
     }
     if let Some(doing) = world.get("self").and_then(|lamp| lamp.get("doing")) {
         picture.insert("doing".to_owned(), doing.clone());
-    }
-    // The needs (company, rest, curiosity), as the mood counts them (Mood's piece 21).
-    if let Some(needs) = world.get("self").and_then(|lamp| lamp.get("needs")) {
-        picture.insert("needs".to_owned(), needs.clone());
     }
     Value::Object(picture).to_string()
 }

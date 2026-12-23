@@ -4385,10 +4385,8 @@ lamp-9e5f, may be ahead of it)
   its last seconds of reads (`crate::friend`, "Over seconds: the friend at
   the desk" below), `none` until three reads.
 - **`kind` stays one read's:** happy is `positive`, sad and stressed
-  `negative`, tired, focused and none `unsure`, so pai-mood reads on
-  unchanged: two positives in a row
-  are a smile, three negatives someone low (mood.md). Those runs are the
-  hold before the lamp acts on a mood; nothing else reads `humans/seems`
+  `negative`, tired, focused and none `unsure`. Nothing reads
+  `humans/seems` since `pai-mood` went (23 Dec 2026)
   (it stays on the lamp, `pai_msgs::STAYS_ON_THE_LAMP`, and no skill reads
   it).
 - **Without `,expression`:** the read is Blendshape V2's exactly as before:
@@ -4463,8 +4461,7 @@ and its kept refusal said once.
 
 With `,expression`, `humans/seems`' `mood` is no longer one read's. It is the mood the sitting's last seconds of
 reads name together, judged against the face this person has had calm in this sitting (`crate::friend`, on the
-`eyes-seems` thread). Each read still says its own `kind` and `confidence`, so pai-mood's quick reactions (two smiling
-reads in a row) are as before.
+`eyes-seems` thread). Each read still says its own `kind` and `confidence`.
 
 - **What a read leaves (`friend::Glance`):**
   - the model's four groups (happy; sad; stressed: anger, disgust and fear; calm: neutral, surprise and contempt);

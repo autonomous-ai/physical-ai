@@ -1,8 +1,0 @@
-{"scene":"Looked back at, the person speaks first: the want is met as if the line was said.","start":{"company":0.8,"rest":0.2,"curiosity":0.1}}
-{"at_s":0,"world":{"at_ms":60000,"here":{"someone":true,"since_us":1},"people":[{"facing":false,"near":true}],"privacy":"open"}}
-{"at_s":31,"did":"company-lean"}
-{"at_s":32,"did":"company-look"}
-{"at_s":33,"world":{"at_ms":60000,"here":{"someone":true,"since_us":1},"people":[{"facing":true,"near":true}],"privacy":"open"}}
-{"at_s":33,"expect":{"raised":"company-line","words":true}}
-{"at_s":35,"world":{"here":{"someone":true,"since_us":1},"conversation_open":true,"people":[{"facing":true,"near":true}],"privacy":"open"}}
-{"at_s":35,"expect":{"raised":null,"ended":"said","company_max":0.0}}

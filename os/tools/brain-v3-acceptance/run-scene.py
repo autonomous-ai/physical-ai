@@ -45,7 +45,7 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # one build is simpler and no less correct).
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
-            "pai-mind", "pai-mood", "pai-choice", "pai-learn", "pai-memory", "pai-bus", "pai-update")
+            "pai-mind", "pai-choice", "pai-call", "pai-learn", "pai-memory", "pai-bus", "pai-update")
 # The stream (the Dec 22 design): built once its crate is on the branch, so the scenes before it still build.
 if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
     PACKAGES += ("pai-thought",)
@@ -61,6 +61,13 @@ ACT_RANK = os.path.join(SCENE_FILES, "act-rank.thought.json")
 FIRST_PAUSE = os.path.join(SCENE_FILES, "first-pause.model.json")
 THOUGHT_MOOD = os.path.join(SCENE_FILES, "thought-mood.thought.json")
 FIRST_UNNAMED = os.path.join(SCENE_FILES, "first-unnamed.thought.json")
+THOUGHT_SAID = os.path.join(SCENE_FILES, "thought-said.model.json")
+THOUGHT_CURIOUS = os.path.join(SCENE_FILES, "thought-curious.thought.json")
+THOUGHT_V1_MOVES = os.path.join(SCENE_FILES, "thought-v1-moves.thought.json")
+THOUGHT_SAW = os.path.join(SCENE_FILES, "thought-saw.thought.json")
+THOUGHT_FEELINGS = os.path.join(SCENE_FILES, "thought-feelings.thought.json")
+THOUGHT_REPLY = os.path.join(SCENE_FILES, "thought-reply.model.json")
+THOUGHT_REPLY_OVER = os.path.join(SCENE_FILES, "thought-reply-over.model.json")
 # The same scripted stream for both: its listening says the line is for the lamp, so only the facing differs.
 FIRST_FACED = os.path.join(SCENE_FILES, "first-faced.thought.json")
 THOUGHT_TALK = os.path.join(SCENE_FILES, "thought-talk.thought.json")
@@ -71,8 +78,9 @@ YESTERDAY_LINE = "- 18:30 the window was left open all evening"
 FIRST_STOP = os.path.join(SCENE_FILES, "first-stop.model.json")
 SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 
-# Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour, the lamp asleep for
-# the one scene that needs it), the speed it plays at (1 where the answer is timed or the host's own
+THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
+
+# Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour), the speed it plays at (1 where the answer is timed or the host's own
 # time counts), and what `pai-sim run` starts with.
 SCENES = {
     "line": dict(file="line.scene", at="10:00", speed=1, run=("--brain",)),
@@ -80,13 +88,8 @@ SCENES = {
     "reminder": dict(file="reminder.scene", at="10:00", speed=1, run=LOOP),
     "reminder-stalled": dict(file="reminder-stalled.scene", at="10:00", speed=1,
                              run=LOOP + ("--mind-script", STALLED)),
-    "hello": dict(file="hello.scene", at="10:00", speed=10, run=LOOP),
     "company-unanswered": dict(file="company-unanswered.scene", at="10:00", speed=10, run=LOOP),
     "company-answered": dict(file="company-answered.scene", at="10:00", speed=10, run=LOOP),
-    "hello-asleep": dict(file="hello.scene", at="23:30", speed=10, run=LOOP),
-    "hello-stalled": dict(file="hello-stalled.scene", at="10:00", speed=1,
-                          run=LOOP + ("--mind-script", STALLED)),
-    "hello-slide-closed": dict(file="hello-slide-closed.scene", at="10:00", speed=10, run=LOOP),
     "task": dict(file="task.scene", at="10:00", speed=1,
                  run=("--brain", "--tasks", "--mind-script", TASK_MODEL)),
     # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
@@ -108,6 +111,9 @@ SCENES = {
     # A note's whole path (piece 13): memory beside the lamp (`--full`), yesterday's page put in its folder first.
     "thought-note": dict(file="thought-note.scene", at="10:00", speed=1,
                          run=LOOP + ("--thought-script", THOUGHT_NOTE), pages=True),
+    # The hello on a return, picked by the stream; `--kit` for the skills.
+    "thought-welcome": dict(file="thought-welcome.scene", at="10:00", speed=1,
+                            run=LOOP + ("--thought-script", THOUGHT_WELCOME)),
     # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.
     "first-arrival": dict(file="first-arrival.scene", at="10:00", speed=1, run=("--brain",)),
     "first-arrival-awake": dict(file="first-arrival-awake.scene", at="10:00", speed=1, run=("--brain",)),
@@ -123,8 +129,19 @@ SCENES = {
     "sleep-muted": dict(file="sleep-muted.scene", at="14:00", speed=10, run=("--brain",)),
     "act-rank": dict(file="act-rank.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_RANK)),
     "first-pause": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
+    # The hold scenes (first-hold-silent, -wait, -stop) come back with #12618's `stop sound`: their files and these
+    # entries go in together, and their checks stay in check.py meanwhile.
     "thought-mood": dict(file="thought-mood.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_MOOD)),
     "first-stop-word": dict(file="first-stop-word.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
+    "thought-said": dict(file="thought-said.scene", at="10:00", speed=1, run=("--brain", "--mind-script", THOUGHT_SAID)),
+    "thought-curious": dict(file="thought-curious.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_CURIOUS)),
+    "thought-v1-moves": dict(file="thought-v1-moves.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_V1_MOVES)),
+    "thought-saw": dict(file="thought-saw.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_SAW)),
+    "thought-feelings": dict(file="thought-feelings.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_FEELINGS)),
+    "thought-reply": dict(file="thought-reply.scene", at="10:00", speed=1,
+                          run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY)),
+    "thought-reply-over": dict(file="thought-reply-over.scene", at="10:00", speed=1,
+                               run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
 STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-")))
@@ -255,14 +272,14 @@ def count(report):
 
 
 def load_note(loads, cpus):
-    """Words for a run on a loaded computer, or None: its timing checks (`asleep`, `aim-each-look`) fail for a stall
+    """Words for a run on a loaded computer, or None: its timing checks (`aim-each-look`, a lapsed hold) fail for a stall
     of a few hundred milliseconds, and at ten times a scene's second is a tenth of one (8x5090 at load 29: the gate's
     hold lapsed and the hello went, 21 Dec)."""
     worst = max(loads)
     if worst * 4 <= cpus:
         return None
     return (f"the computer was loaded (load average {worst:.1f} on {cpus} cores): a timing check that fails here "
-            "(asleep, aim-each-look, a go for a held hello) may be the load's, so run it again when it is quiet")
+            "(aim-each-look, a lapsed hold) may be the load's, so run it again when it is quiet")
 
 
 def make_folder(root, scene):
@@ -392,9 +409,6 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     for line in report.splitlines():
         if line.startswith(("FAIL", "WARN")):
             print(line)
-    mood = [line for line in read(folder, "sim.log").splitlines() if "rejected" in line and "received" in line]
-    if mood:
-        say("pai-mood: " + mood[-1].strip() + " (when most were rejected the run was too fast: it doesn't count)")
     passed, failed, warned = count(report)
     say(f"{scene}: {passed} PASS, {failed} FAIL, {warned} WARN")
     say(f"recording: {recording}")

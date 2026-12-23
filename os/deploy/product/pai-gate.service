@@ -1,5 +1,5 @@
 # lampOS gate: the hard stops. From the privacy slide on controls/state and the lamp's sleep on
-# thought/state, it says gate/senses (whether the senses may take anything in) and gate/hold (what every
+# mood/state, it says gate/senses (whether the senses may take anything in) and gate/hold (what every
 # actor and the choice must hold), kept and said each second (docs/brain-v3.md,
 # docs/brain-v3-contract.md). It only closes: it reads two topics and publishes two, with no servo,
 # camera, microphone or speaker of its own.
@@ -8,7 +8,7 @@ Description=lampOS gate (pai-gate)
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=local-fs.target pai-controls.service pai-mood.service
+After=local-fs.target pai-controls.service
 StartLimitIntervalSec=600
 StartLimitBurst=5
 

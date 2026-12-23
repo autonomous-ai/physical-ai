@@ -49,7 +49,7 @@ status the service gives is journaled with the service's reason, its error's `ty
 `param` and `message` (printable, 300 bytes at most), never the request's words. (Until 23 Dec the
 start asked only `GET .../models`, and every step went to the voice's DeepSeek route with the
 voice's `llm_extra`: every step on the main test lamp failed 400, #11876.)
-The unit is `crates/thought/pai-thought.service`. It runs as root, because the settings and the key
+The unit is `deploy/product/pai-thought.service`. It runs as root, because the settings and the key
 in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
 ## A step
@@ -87,9 +87,21 @@ skills", never a skill's words.
 
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
+- the lamp's local time and weekday, `It is 09:32 on Tuesday.` (`stream::time_told`, the system's
+  zone through `pai-local-time`, followed as setup changes it; the scene's clock on the virtual
+  lamp). It is left out before the clock was ever set (before 2025), so a lamp up before the network
+  is never told a wrong hour;
+- each routine on the person's page due now: `A routine due now, from their page: - 09:30 mon-fri:
+  coffee`. The routines are the page's `## Routines` lines in the one fixed form, `- HH:MM DAYS:
+  what` (`pai_msgs::routines`, which the night's tidy writes through memory, at most 8), read again
+  whenever memory gives the page again (`day::routines`). A line in any other form is not a
+  routine, and no code reads a routine's words. One is due within 5 minutes either way of its time,
+  on its days, and never across midnight (`day::due`). Qwen with thinking off doesn't match a page's
+  times to the hour itself (tests-9674 on #12464), so the code does the sum and the model decides
+  what, if anything, to do;
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   mood, doing and the needs);
-- the `world/events` since the last whole step. Only seven kinds start a step (below); the rest are
+- the `world/events` since the last whole step. Only eight kinds start a step (below); the rest are
   told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
   every line in a busy room brings;
@@ -112,6 +124,19 @@ first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`
 = 12). They come from `robot/outcome`, the body's and the light's alone, with no words, so the
 stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
 on #12464: 192 looks at one still face in 7 minutes). They start no step.
+
+**What the light shows now** is told too, with whose it is and since when: `Your light now: warm at
+level 3, the light you asked for, since 40 s ago.` (`stream::Lit`, `lit_of`). It comes from
+`light/show`, which `pai-light` says each second: the request shown over the person's light if
+there is one, whose by its claim's source (`pai-choice` or `pai-act`: the light you asked for;
+`expression`: your mood's glow; `skill:…`: a skill's light; else another part's), with its
+pattern if it moves, else the person's own light. It is taken from `pai-light.service` alone, as
+the kernel names the sender (`stream::lights`, `LIGHT_SHOWN_BY`), and only what
+`LightShow::check` takes gives words, so a colour outside the ten never reaches the moment
+(Reviewer 1 on #12687). The since changes only when what shows or
+whose it is does, so the stream knows it already has the light it would ask for (the PM's 16:51
+on #12464: 686 light asks in 30 minutes, most of them for the light already showing). A light
+unsaid for `LIT_KEEPS` = 5 s is not told. It starts no step.
 
 **What people did just after its acts** in the last ten minutes is told too, each by the act it
 followed: `What people did just after your acts, in the last 10 minutes:`, then
@@ -168,11 +193,12 @@ new since. There is one way of stepping and no flag for another. A failed step w
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
-A step is a **change** when one of seven `world/events` kinds came since the last
-(`WorldEventKind::starts_a_step`, contract 0.46: `arrived`, `left`, `face_came`, `facing`,
-`touch`, `called`, its name heard, each time, and `laughed`), and its `cause_id` is the event's
-ref; otherwise it is the **clock**'s. A line heard, and every other event, is part of the moment,
-like a frame, and never makes a step a change.
+A step is a **change** when one of eight `world/events` kinds came since the last
+(`WorldEventKind::starts_a_step`, contract 0.47: `arrived`, `left`, `face_came`, `facing`,
+`touch`, `called`, its name heard, each time, `laughed`, and `faced_line`, a line said by someone
+turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
+id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
+moment, like a frame, and never makes a step a change.
 
 It runs only while awake (`stream::awake`): **the one sleep rule, and online**
 ([below](#awake-asleep-and-the-feeling-held)). It never runs in any of these cases:
@@ -204,6 +230,13 @@ Only falling asleep or a forget lets a running step go. **A stuck step is let go
 (`STEP_WITHIN`; Qwen 4's whole record takes about 1 s), journaled as failed, and the next one
 starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
 whole steps; older ones are let go and counted in the next moment.
+
+**The acts go to `pai-act`** (`act/request`, contract 0.52; the design's row 19). After each
+published step, `pai-thought` sends one `act/request` for each action, in the record's order:
+`id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
+the record gives it (`stream::act_requests`). A rest sends none, and an `intention` stays in the
+stream. The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
+by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
 
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:
 its model can't be reached: why` at start. Then it gives one line per step:
@@ -295,14 +328,25 @@ step running and no change waiting. A failed summary is asked again only once th
 grown by another exchange. After that, the opening is followed by "The day so far" and
 the 4 newest exchanges.
 
+## `thought/listening`
+
+For each line a `talk` of the step answers, `pai-thought` says on `thought/listening`
+(`pai_msgs::ThoughtListening`, contract 0.53) whether the line was said to the lamp: `{step, line,
+for_me, at_us}`, `for_me` true when the step's `listening` answer starts with `for me:`. It goes out
+just before the step's record, and `pai-call` calls the line on a yes. No words. A step that answers
+no line says nothing here.
+
 ## Awake, asleep, and the feeling held
 
-`pai-thought` alone says whether the lamp is awake (`thought/state`) and what it feels
-(`thought/mood`), from a thread of its own (`rest.rs`), so both hold with no model, with no network
+`pai-thought` alone says whether the lamp is awake and what it feels, both on `mood/state`
+([mood.md](mood.md)), from a thread of its own (`rest.rs`), so both hold with no model, with no network
 and while a step waits on its answer. If the thread ends, the program ends and systemd starts it
-again. It starts awake.
+again.
 
-**The one sleep rule** (the product owner's, #12464 c7974470185), with no clock:
+**The lamp stays awake and thinking.** Sleep is parked while the brain is built (the product owner's,
+#12464 c7991606740): however long nobody is there, `asleep` is false and the stream steps.
+
+**The parked rule** (`Rest`, tested, with no clock; `Keeper` starts it with no time to sleep after):
 - **Someone seen or heard: awake.** Seen is `world/state`'s `people_in_view`; heard is a final
   `hearing/line`.
 - **Nobody for 15 minutes (`SLEEP_AFTER_US`): asleep,** at any hour. The lamp's own thinking of an
@@ -311,13 +355,13 @@ again. It starts awake.
   (`world/events`' `touch`), or a reminder that comes due (`schedule/due`, once each). A voice
   alone doesn't.
 
-`thought/state` is said at each change and every second, good for 2.5 s. A reader with no fresh
-one stays as it was. The journal says `pai-thought: asleep` and `pai-thought: awake` at each change.
+`mood/state` is said at each change and every second, good for 2.5 s. A reader with no fresh
+one stays as it was. The journal says `pai-thought: asleep` and `pai-thought: awake` at each change, once sleep is back.
 
 **The feeling** is the one a step's `mood` answer names: `glad`, `lively` or `low`, the whole
 answer. It is held for 90 s after a step last named it (`FELT_HOLD_US`), and another takes its place
 only once it has stayed 30 s (`FELT_STAYS_US`). `calm`, an empty answer and anything else change
-nothing. Sleep ends it, and it keeps nothing awake. `thought/mood` is said only when it changes.
+nothing. Sleep ends it, and it keeps nothing awake.
 
 ## `thought/step`
 

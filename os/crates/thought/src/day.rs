@@ -76,6 +76,28 @@ impl Day {
     }
 }
 
+/// How near now a routine's time must be to be told as due: within this many minutes either way,
+/// as the opening's `habits` line asks.
+pub const DUE_WITHIN_MINUTES: u16 = 5;
+
+/// The routines on a person's page: its `## Routines` lines in the one fixed form
+/// (`pai_msgs::routines`, which the night's tidy writes through memory), at most 8. A line in any
+/// other form is not a routine; nothing here reads its words.
+pub fn routines(page: &str) -> Vec<pai_msgs::routines::Routine> {
+    pai_msgs::routines::of_page(page)
+}
+
+/// The routines due within [`DUE_WITHIN_MINUTES`] of `minute` (the local minute of the day) on
+/// `weekday` (0 is Monday), each as its line in the form. This is the sum the model can't do, so
+/// the moment says it; what to do about it stays the model's.
+pub fn due(routines: &[pai_msgs::routines::Routine], minute: u16, weekday: usize) -> Vec<String> {
+    routines
+        .iter()
+        .filter(|routine| routine.due(weekday, minute, DUE_WITHIN_MINUTES))
+        .map(ToString::to_string)
+        .collect()
+}
+
 /// `opening` with the day's parts just before the record, or at its end when the opening has no
 /// record line. No parts: the opening as it is.
 pub fn with_day(opening: &str, day: Option<&str>) -> String {
