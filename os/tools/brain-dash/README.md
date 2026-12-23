@@ -204,8 +204,14 @@ and open `http://127.0.0.1:<port>/debug`; without the flag, `/debug` doesn't exi
 - **What it reads:** the lamp's listener sends every message of every topic whole (up to 16 KB, the batch's `w`),
   **the topics that stay on the lamp too, in this mode only**. It still skips the sound streams and private
   services' asks. The journal's step events come as always.
+- **What it reads that the plain views don't:** the topics that stay on the lamp, whole (`thought/step`, the
+  feeling fields, and the rest of `pai_msgs::STAYS_ON_THE_LAMP`), every topic's other fields, and `hearing/line`
+  whole. **Never, in any mode:** `mind/thread` (private to `pai-memory` and `pai-learn` by name), the sound streams,
+  `voice/` and `mic2/`, and private services' asks and answers.
 - **Where it is kept:** `debug.py` holds the last 10 minutes (at most 96 MB) in the server's memory. The page holds
   the same in its own. Nothing is written down, and a restart starts empty. Loopback only, as every page.
+- **A forget reaches it:** on `memory/forgot` the server lets go of everything it kept before, and an open page
+  clears its copy on the same message. Until a forget or 10 minutes, it holds what the lamp said and heard.
 - **The page:**
   - **The flow:** picture 09's layers (the lamp, senses, the shared world, reflexes, conversation, the stream,
     the shared action, actions, outcomes). A layer lights for 1.5 s when one of its topics carries a message, and
@@ -235,8 +241,8 @@ no unit.
   - **the listener**: one subscriber socket named `dash` on each topic some program already listens to (so no
     program sends a message only for this view), made and removed the way the bus library does it. Every 1 s it
     sends each message's send time (the kernel's stamp), size and sender pid (the kernel's credentials).
-    Messages are taken with a 1-byte buffer, so no payload is copied, except the closed fields below. It never
-    listens to the topics that stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`), `mind/thread`, audio streams, a
+    Messages are taken with a 1-byte buffer, so no payload is copied, except the closed fields below. Without
+    `--debug` (the visual debugger, above) it never listens to the topics that stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`), `mind/thread`, audio streams, a
     private service's asks and replies, or `voice/` and `mic2/` (with it on them, the first answer audio was
     181 ms slower over 30 turns each way; those links are judged by their publisher entries). For a private
     service it listens to `<name>/done`, the bus's content-free receipt of each call (the caller's unit, a status,
@@ -266,7 +272,7 @@ loop about 1.7% of one core, the journal follower 0.02%, about 18 MB.
 
 ## Privacy
 
-- Names, states, counts, rates, ids and times only. Never read: a person's words or names, audio, `mind/thread`,
+- Without `--debug`: names, states, counts, rates, ids and times only. Never read: a person's words or names, audio, `mind/thread`,
   the words of `voice/heard`, `voice/said` or `voice/line`, memory's contents, a private service's asks or answers,
   and the topics and fields `pai_msgs` keeps on the lamp. Journals only through `journal_filter.py`'s fixed rules.
 - Nothing under `/etc`, and no key, token or credential file, is read.

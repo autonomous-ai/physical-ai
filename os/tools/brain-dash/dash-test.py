@@ -295,7 +295,7 @@ class StreamView(unittest.TestCase):
         lamp_loop.STAYS.add("thought/stepped")
         self.assertEqual(lamp_loop.Listener.skip_reason(None, "thought/stepped", "", None), "stays_on_the_lamp")
         lamp_loop.STAYS.discard("thought/stepped")
-        self.assertEqual(lamp_loop.Listener.skip_reason(None, "mind/thread", "", None), "stays_on_the_lamp")
+        self.assertEqual(lamp_loop.Listener.skip_reason(None, "mind/thread", "", None), "private")
         self.assertIsNone(lamp_loop._text("a" * 481))
         self.assertEqual(lamp_loop._text("two\nlines"), "two lines")
 
@@ -437,10 +437,26 @@ class Debugger(unittest.TestCase):
         self.assertEqual(d.since(newest)[0], [])
         d.wire([["world/state", t + debug.WINDOW_MS + 10, {"people": []}, 8]], t + debug.WINDOW_MS + 10)
         self.assertEqual([json.loads(x)[1] for _, x in d.since(0)[0]], ["world/state"])
+        d.wire([["memory/forgot", t + debug.WINDOW_MS + 20, {}, 9]], t + debug.WINDOW_MS + 20)
+        self.assertEqual([json.loads(x)[1] for _, x in d.since(0)[0]], ["memory/forgot"])
+
+    def test_the_thread_of_the_talk_is_never_read_even_in_debug(self):
+        old = lamp_loop.DEBUG
+        try:
+            lamp_loop.DEBUG = True
+            self.assertEqual(lamp_loop.Listener.skip_reason(None, "mind/thread", "", None), "private")
+            lamp_loop.STAYS.add("thought/stepped")
+            self.assertIsNone(lamp_loop.Listener.skip_reason(None, "thought/stepped", "", None))
+        finally:
+            lamp_loop.STAYS.discard("thought/stepped")
+            lamp_loop.DEBUG = old
 
     def test_without_debug_the_lamp_only_topics_are_still_skipped_and_nothing_is_sent_whole(self):
         self.assertFalse(lamp_loop.DEBUG)
-        self.assertEqual(lamp_loop.Listener.skip_reason(None, "mind/thread", "", None), "stays_on_the_lamp")
+        self.assertEqual(lamp_loop.Listener.skip_reason(None, "mind/thread", "", None), "private")
+        lamp_loop.STAYS.add("thought/stepped")
+        self.assertEqual(lamp_loop.Listener.skip_reason(None, "thought/stepped", "", None), "stays_on_the_lamp")
+        lamp_loop.STAYS.discard("thought/stepped")
         old = serve.STAYS, serve.DEBUG
         try:
             serve.STAYS, serve.DEBUG = ["a/b"], None

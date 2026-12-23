@@ -11,6 +11,7 @@ import threading
 
 WINDOW_MS = 10 * 60 * 1000       # what the page can step back through
 MOST_BYTES = 96 * 1024 * 1024    # and never more than this in memory, the oldest going first
+FORGOT = "memory/forgot"          # a forget: everything kept before it goes
 
 
 class Debug:
@@ -31,11 +32,16 @@ class Debug:
             self.bytes -= self.items.popleft()[2]
 
     def wire(self, wholes, now):
-        """One batch of whole messages: [[topic, at_ms, message, pid], ...]."""
+        """One batch of whole messages: [[topic, at_ms, message, pid], ...]. A forget (`memory/forgot`) lets go of
+        everything kept before it, as every other part lets its own go: the page clears its copy on the same
+        message."""
         with self.cond:
             for w in wholes or []:
                 if isinstance(w, list) and len(w) >= 3 and isinstance(w[0], str) and isinstance(w[1], int) \
                         and isinstance(w[2], dict):
+                    if w[0] == FORGOT:
+                        self.items.clear()
+                        self.bytes = 0
                     self._add("m", w[0], w[1], w[2], w[3] if len(w) > 3 else None)
             self._trim(now)
             self.cond.notify_all()

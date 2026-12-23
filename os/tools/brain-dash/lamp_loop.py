@@ -82,6 +82,8 @@ STAYS = {sys.argv[i + 1] for i, a in enumerate(sys.argv[:-1]) if a == "--stay"} 
 # the topics that stay on the lamp too, in this mode only. serve.py holds them in memory for 10 minutes, on
 # loopback, and never writes them down. Without --debug nothing here changes.
 DEBUG = "--debug" in sys.argv
+# The thread of the talk is private to pai-memory and pai-learn by name (the contract): never read, --debug too.
+PRIVATE_THREAD = "mind/thread"
 WHOLE_MOST = 16384
 SILENT_TYPES = ("/Audio",)   # sound streams: never listened to (the voice's real-time path)
 # a service's or an action's own topics: <name>/request, /reply, /done, and an action's goal, cancel, feedback,
@@ -730,6 +732,8 @@ class Listener:
         self.stopped = False
 
     def skip_reason(self, name, tpath, decl):
+        if name == PRIVATE_THREAD:
+            return "private"                    # private to its two readers by name, in every mode
         if name in STAYS and name != CURIOUS_TOPIC and not DEBUG:
             return "stays_on_the_lamp"
         if EXCLUDE and name.startswith(EXCLUDE):

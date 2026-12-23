@@ -159,6 +159,10 @@ function take(items){
   for (const [n, [kind, topic, at, body, pid]] of items){
     if (n <= lastN) continue;
     lastN = n;
+    if (kind === "m" && topic === "memory/forgot"){   // a forget: what this page holds goes too
+      byTopic.clear();
+      journal.length = 0;
+    }
     if (kind === "m"){
       if (!byTopic.has(topic)) byTopic.set(topic, []);
       insertSorted(byTopic.get(topic), [at, body, pid]);
