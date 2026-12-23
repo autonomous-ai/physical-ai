@@ -4,9 +4,7 @@
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
-use pai_msgs::{
-    HearingLine, MoodState, Online, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
-};
+use pai_msgs::{HearingLine, MoodState, Online, ThoughtStep, WorldEvent, WorldState};
 use pai_thought::route::{self, DEFAULT_MODEL};
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use serde_json::Value;
@@ -269,7 +267,8 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
 
 /// The view from the newest world state, the online word and the mood's sleep (sleep is the
 /// mood's, by the clock: Quiet's piece 21, #11876 c7960174355).
-fn view(bus: &Bus) -> View {
+/// The view, and the mood's fresh `asleep`, if it said one, for the wakes.
+fn view(bus: &Bus) -> (View, Option<bool>) {
     let world = fresh_latest(bus, WorldState::TOPIC);
     let online = bus
         .latest(Online::TOPIC)
@@ -278,7 +277,10 @@ fn view(bus: &Bus) -> View {
         .and_then(|message| message.parse::<Online>().ok())
         .and_then(|online| online.online);
     let mood_asleep = fresh_latest(bus, MoodState::TOPIC).and_then(|mood| mood["asleep"].as_bool());
-    stream::view(world.as_ref(), online, mood_asleep)
+    (
+        stream::view(world.as_ref(), online, mood_asleep),
+        mood_asleep,
+    )
 }
 
 /// This start's mark in every step's id: the boot's id, short, and the wall clock in
@@ -420,11 +422,7 @@ fn run(args: Args) -> Result<(), String> {
         signal_hook::flag::register(signal, Arc::clone(&stop))
             .map_err(|error| format!("signal: {error}"))?;
     }
-    eprintln!(
-        "pai-thought: started, a step on thought/step at once on a change, and every {} to {} s while awake",
-        stream::PACE_ALONE.as_secs(),
-        stream::PACE_EMPTY.as_secs()
-    );
+    eprintln!("pai-thought: started, a step on thought/step as soon as the last ends while awake");
     runtime.block_on(async {
         if let Some(chat) = &chat {
             // A real chat on the stream's own route, not the service's model list: a route or
@@ -444,6 +442,8 @@ fn run(args: Args) -> Result<(), String> {
             pai_mind::clock::wall_ms().unwrap_or_default(),
         );
         let mut stream = Stream::new(Arc::clone(&model), opening).marked(&run);
+        // The mood's wakes: a fresh conversation on each.
+        let mut waking = stream::Waking::default();
         let mut alive_us: Option<u64> = None;
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
@@ -453,9 +453,11 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
-                    // How the lamp's own act went is told, but starts no step: a step's nod
-                    // ends in an outcome, which would otherwise start the next step at once.
-                    if event.kind == WorldEventKind::Outcome {
+                    // Only seven kinds start a step (contract 0.46): the rest is told in the next
+                    // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
+                    // otherwise start the next step at once), and not the `talking`, `paused`
+                    // and `conversation` every line in a busy room brings.
+                    if !event.kind.starts_a_step() {
                         fresh.own.push(event_told(&event));
                     } else {
                         if let Some(reference) = &event.r#ref {
@@ -465,8 +467,8 @@ fn run(args: Args) -> Result<(), String> {
                     }
                 }
             }
+            // A line heard is told in the next step and starts none (#12464 c7972389981).
             for (id, told) in take(&mut lines).iter().filter_map(line_told) {
-                fresh.cause_id = Some(id.clone());
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
             }
@@ -539,8 +541,24 @@ fn run(args: Args) -> Result<(), String> {
                     );
                 }
             }
-            let mut view = view(&bus);
+            let (mut view, mood_asleep) = view(&bus);
             view.awake &= stepping;
+            // Each wake starts a fresh conversation with what memory holds (the product owner's
+            // one sleep rule, #12464 c7974470185): the pages asked again, as after a forget.
+            // A wake is the mood's own word, never a gap in the signals.
+            if waking.saw(mood_asleep) {
+                eprintln!("pai-thought: awake: the conversation starts afresh");
+                let (opening, day) = opening_with_day(&asks, &base_opening);
+                refresh.forgot(&day, std::time::Instant::now());
+                day_told = day.told();
+                if let Some(old) = asking.take() {
+                    old.abort();
+                }
+                // Nothing runs while asleep, so there is no step to cut.
+                if let Some(Out::Cut(id)) = stream.afresh(opening) {
+                    eprintln!("pai-thought: step {id}: cut by a wake");
+                }
+            }
             for said in stream.poll(now, &view, fresh) {
                 match said {
                     Out::Step(step, took) => {
@@ -558,7 +576,7 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
-                    Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by a new moment"),
+                    Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by falling asleep"),
                     Out::Dropped(id, n) => eprintln!(
                         "pai-thought: step {id}: {n} body action(s) left out: not one of the moves"
                     ),

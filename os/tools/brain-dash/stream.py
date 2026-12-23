@@ -4,14 +4,16 @@ A step of `pai-thought` comes from its journal, cut on the lamp to codes (journa
 id, its cause (an event or the clock), its actions' count and its time, or how it ended when it never finished
 (cut by a new moment, failed, refused) with a fixed code. pai-choice's journal says, per step and per action,
 what it passed over or had refused (`cact`). Each action's outcome is `robot/outcome` whose `ask` is the
-action's id (the step's id, "-", its place in the step). When the listener reads `thought/step` (only with the
-PM's yes: the topic stays on the lamp, pai_msgs::STAYS_ON_THE_LAMP), its actions' kinds and codes and the step's
-own feeling fill in. The state is `mood/state`: asleep or awake, and its needs; the feeling is the newest step's
+action's id (the step's id, "-", its place in the step). `thought/step` itself stays on the lamp
+(pai_msgs::STAYS_ON_THE_LAMP) but for the lamp's own words the listener lets through (lamp_loop.CURIOUS), which
+feed the curious panel only; a forget (`memory/forgot`) clears that panel.
+The state is `mood/state`: asleep or awake, and its needs; the feeling, when a step's is ever read, is the step's
 `answers.mood` when it is one of the four.
 
 Nothing here is saved: like the Turns rows, the steps stay in the server's memory, and a restart starts empty.
 """
 import collections
+import re
 
 KEEP_MS = 30 * 60 * 1000     # steps are kept for the last 30 minutes, which the counts cover
 KEEP_STEPS = 2500            # and never more than this (a step a second for 40 minutes)
@@ -19,6 +21,9 @@ ROWS = 80                    # the newest steps the page draws
 STATE_STALE_MS = 10 * 1000   # pai-mood says its state at least once a second: older than this is not known
 FEELING_MS = 90 * 1000       # how long pai-mood holds a feeling a step named
 FEELINGS = ("glad", "lively", "low", "calm")
+CURIOUS_MOST = 60            # the curious panel's newest items kept, in memory only (serve.py never saves them)
+# A talk of the lamp's own reads as a question when it asks one: a question mark, or an ask said as a wish to ask.
+ASKING = re.compile(r"\?|^(ask|find out|wonder)\b", re.I)
 # robot/outcome's word -> the page's
 OUTCOME_WORD = {"did": "did", "dropped": "dropped", "failed": "failed", "cut": "cut"}
 
@@ -35,10 +40,13 @@ class Stream:
     def __init__(self):
         self.steps = collections.OrderedDict()          # step id -> its facts
         self.loose = collections.OrderedDict()          # an action or outcome whose step is not known yet
-        self.state = {"asleep": None, "needs": None, "at": None}   # from mood/state
+        self.state = {"asleep": None, "needs": None, "at": None}   # from mood/state, while pai-mood runs
+        self.thought_state = (None, None, None)                     # (asleep, since_us, at) from thought/state
         self.world_needs = (None, None)                             # (needs, at) from world/state
         self.feeling = None                             # (mood, at) from the newest step that named one
         self.last_step_at = None
+        self.curious = collections.deque(maxlen=CURIOUS_MOST)   # {at, step, kind: noticed|asked|said|learned, text}
+        self.last_seeing = None
 
     # -- joining ------------------------------------------------------------------------------------------
     def _step(self, sid, at):
@@ -122,6 +130,10 @@ class Stream:
                           "needs": {k: v for k, v in (needs or {}).items()
                                     if k in ("company", "rest", "curiosity") and isinstance(v, (int, float))} or None,
                           "at": at}
+        elif topic == "thought/state" and isinstance(f.get("asleep"), bool):
+            # pai-thought's own sleep (the one rule: 15 minutes with nobody), which replaces mood/state's.
+            since = f.get("since_us") if isinstance(f.get("since_us"), int) else None
+            self.thought_state = (f["asleep"], since, at)
         elif topic == "world/state":
             # While mood/state isn't read, the needs the stream itself is shown (world/state's self.needs).
             needs = (f.get("self") or {}).get("needs") if isinstance(f.get("self"), dict) else None
@@ -129,20 +141,24 @@ class Stream:
                 self.world_needs = ({k: v for k, v in needs.items()
                                      if k in ("company", "rest", "curiosity") and isinstance(v, (int, float))}
                                     or None, at)
+        elif topic == "memory/forgot":
+            self.curious.clear()                    # "forget" reaches the panel: the lamp's notes are often about
+            self.last_seeing = None                 # a person, and none is tied to one here, so all go
         elif topic == "thought/step" and isinstance(f.get("id"), str):
-            step = self._step(f["id"], at)
-            mood = f.get("mood")
-            if mood in FEELINGS:
-                step["mood"] = mood
-                if not self.feeling or at >= self.feeling[1]:
-                    self.feeling = (mood, at)
-            for place, action in enumerate(f.get("actions") or []):
-                if not isinstance(action, dict):
+            # The curious panel: only what the listener lets leave (lamp_loop.CURIOUS), the lamp's own words.
+            sid = f["id"]
+            seeing = (f.get("answers") or {}).get("seeing") if isinstance(f.get("answers"), dict) else None
+            if isinstance(seeing, str) and seeing and seeing != self.last_seeing:
+                self.last_seeing = seeing           # what it sees, told again only when it changes
+                self.curious.append({"at": at, "step": sid, "kind": "noticed", "text": seeing})
+            for action in f.get("actions") or []:
+                if not isinstance(action, dict) or not isinstance(action.get("what"), str):
                     continue
-                act = step["acts"].setdefault(str(place), {"place": str(place), "kind": None, "what": None,
-                                                           "choice": None, "outcome": None})
-                act["kind"] = action.get("kind") or act["kind"]
-                act["what"] = action.get("what") or act["what"]
+                if action.get("kind") == "note":
+                    self.curious.append({"at": at, "step": sid, "kind": "learned", "text": action["what"]})
+                elif action.get("kind") == "talk":
+                    kind = "asked" if ASKING.search(action["what"]) else "said"
+                    self.curious.append({"at": at, "step": sid, "kind": kind, "text": action["what"]})
 
     # -- what the page shows ---------------------------------------------------------------------------------
     def state_at(self, t):
@@ -154,6 +170,8 @@ class Stream:
             asleep, needs = self.state["asleep"], self.state["needs"]
         elif fresh(self.world_needs[1], STATE_STALE_MS):
             needs = self.world_needs[0]
+        if fresh(self.thought_state[2], STATE_STALE_MS):
+            asleep = self.thought_state[0]          # the stream's own, once pai-thought says it
         feeling = self.feeling if self.feeling and fresh(self.feeling[1], FEELING_MS) and asleep is not True else None
         return {"asleep": asleep, "needs": needs, "at": self.state["at"],
                 "feeling": feeling[0] if feeling else None, "feeling_at": feeling[1] if feeling else None}
@@ -173,4 +191,7 @@ class Stream:
                             "median_ms": median([s["ms"] for s in recent if isinstance(s["ms"], int)])},
             "state": self.state_at(t),
             "last_step_at": self.last_step_at,
+            "curious": list(reversed(self.curious)),
+            "curious_30_min": dict(collections.Counter(c["kind"] for c in self.curious
+                                                       if isinstance(t, int) and t - c["at"] <= KEEP_MS)),
         }

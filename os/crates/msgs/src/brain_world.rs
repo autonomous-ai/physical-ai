@@ -420,6 +420,9 @@ pub enum WorldEventKind {
     /// A laugh began in the room (`ears/classes`), after none for
     /// a few seconds (the Dec 22 build, piece 16).
     Laughed,
+    /// It heard its name (`name/heard`): one each time, also in the middle
+    /// of a conversation.
+    Called,
 }
 
 impl WorldEventKind {
@@ -430,12 +433,31 @@ impl WorldEventKind {
     pub fn is_the_lamps_own(self) -> bool {
         matches!(self, Self::Outcome | Self::TaskBegan)
     }
+
+    /// Whether the stream starts a step at once on it (the PM's list,
+    /// #12464 c7972389981 and c7972805912): someone comes, goes or looks, a
+    /// face comes into view, a touch, its name, a laugh. All else waits for
+    /// the next step, a task's end too: the talker says its news at once. A line heard brings several
+    /// events (`talking`, `paused`, `conversation` and their ends), and in a
+    /// room full of talk a step on each would leave no rhythm.
+    pub fn starts_a_step(self) -> bool {
+        matches!(
+            self,
+            Self::Arrived
+                | Self::Left
+                | Self::FaceCame
+                | Self::Facing
+                | Self::Touch
+                | Self::Called
+                | Self::Laughed
+        )
+    }
 }
 
 /// Something that happened, or a change in the picture (`world/events`).
 /// Each also shows in the kept state, so a lost event costs nothing. Written
-/// by `pai-world`; `pai-thought` steps at once on one, and `pai-learn` reads
-/// them.
+/// by `pai-world`; `pai-thought` steps at once on some
+/// ([`WorldEventKind::starts_a_step`]), and `pai-learn` reads them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldEvent {
     pub kind: WorldEventKind,

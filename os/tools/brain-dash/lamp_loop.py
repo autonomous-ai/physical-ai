@@ -617,6 +617,10 @@ FIELDS = {
     # the lamp (pai_msgs::FIELDS_STAY_ON_THE_LAMP): only the fields named here leave it.
     "mood/state": {"asleep": _boolean,
                    "needs": _obj({"company": _number(0, 1), "rest": _number(0, 1), "curiosity": _number(0, 1)})},
+    # pai-thought's own sleep, which replaces mood/state's (the one rule: asleep after 15 minutes with nobody):
+    # asleep or awake, and since when. thought/mood's `felt` is not listed: a feeling stays on the lamp, as
+    # mood/state's does, until the contract says otherwise.
+    "thought/state": {"asleep": _boolean, "since_us": _us},
     "world/events": {"kind": _enum(*WORLD_EVENTS), "at_us": _us},
     "learn/notes": {"after": _id, "what": _enum("repeated", "corrected", "cut_in", "left", "thanked", "went_on"),
                     "within_ms": _number(0, 10 ** 8, True)},
@@ -633,7 +637,49 @@ def is_receipt(name, decl):
     return name.endswith("/done") and bool(decl) and same_type(decl.get("ty"), "pai_msgs/ServiceDone")
 
 
+# The Stream screen's curious panel (the PM's 10:35 on #12464): what the lamp noticed, asked and learned, in its
+# own words. `thought/step` stays on the lamp otherwise (STAYS_ON_THE_LAMP); this listener alone reads it, on the
+# lamp, and only these leave: the `seeing` answer, each `note` action's text, and each of the lamp's own talks (a
+# `talk` answering nobody). Never `listening`, `people` or `habits` (what it heard and whom it saw), never a talk
+# answering a person's line, a task (a person's ask), or anything else of the step. serve.py keeps none of it.
+CURIOUS_TOPIC = "thought/step"
+TEXT_MOST = 480
+
+
+def _text(v):
+    """The lamp's own short text: one line, at most TEXT_MOST bytes, control characters taken out."""
+    if not isinstance(v, str):
+        return None
+    v = re.sub(r"[\x00-\x1f\x7f]+", " ", v).strip()
+    if not v or len(v.encode()) > TEXT_MOST:
+        return None
+    return v
+
+
+def _own_action(v):
+    if not isinstance(v, dict):
+        return None
+    if v.get("kind") == "note":
+        what = _text(v.get("what"))
+        return {"kind": "note", "what": what} if what else None
+    if v.get("kind") == "talk" and not v.get("answers"):
+        what = _text(v.get("what"))
+        return {"kind": "talk", "what": what} if what else None
+    return None
+
+
+CURIOUS = {"id": _id, "answers": _obj({"seeing": _text}), "actions": _list(8, _own_action)}
+# A forget (`memory/forgot`, the contract's "every other part lets its own go too") clears the panel: only that it
+# came leaves, never whose (a forget of everyone has no field at all, so the fact itself is the message).
+FORGOT_TOPIC = "memory/forgot"
+FORGOT = {}
+
+
 def rules_for(topic, receipt):
+    if topic == CURIOUS_TOPIC:
+        return CURIOUS
+    if topic == FORGOT_TOPIC:
+        return FORGOT
     if topic in FIELDS:
         return FIELDS[topic]
     return RECEIPT if receipt else None
@@ -647,6 +693,8 @@ def allowed(rules, payload):
         return None
     if not isinstance(body, dict):
         return None
+    if rules is FORGOT:
+        return {"forgot": True}
     return pick(rules, body)
 
 
@@ -674,7 +722,7 @@ class Listener:
         self.stopped = False
 
     def skip_reason(self, name, tpath, decl):
-        if name in STAYS:
+        if name in STAYS and name != CURIOUS_TOPIC:
             return "stays_on_the_lamp"
         if EXCLUDE and name.startswith(EXCLUDE):
             return "excluded"

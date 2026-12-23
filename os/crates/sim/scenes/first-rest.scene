@@ -1,0 +1,5 @@
+# The first minute: two minutes of silence and it rests. After the arrival settles, nothing is said for two minutes, and
+# in their last 30 s neither the head nor the light moves. Run it with `pai-sim run DIR --brain`, at ten times.
+0:05 arrive
+0:08 sit
+2:30 end
