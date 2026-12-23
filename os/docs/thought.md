@@ -60,7 +60,9 @@ answer changes nothing, so a memory down for a moment never takes the pages out 
 **A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
 asks the pages again, which now finds none of what was forgotten, and starts the conversation
 afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
-and the history, the day so far and what waited for the next moment all go.
+and the history, the day so far, the lamp's own lines and what waited for the next moment all
+go. What is queued when the forget comes is let go first, before memory is asked again (up to a
+second); what arrives during that ask came after the forget, and is told.
 
 **The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
 `all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
@@ -82,6 +84,15 @@ moment, made of:
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
   message.
+
+**What the lamp itself said** is told in every moment for ten minutes, oldest first, each with
+how long ago and whether it was cut short: `What you said in the last 10 minutes, oldest first:`,
+then `  - 2 min ago: "Oh, you're back!"` (`stream::Said`, `SAID_KEEPS`, at most `SAID_MOST` = 12,
+300 characters each). They come from `voice/line`, the voice's one message for each line it plays,
+the lamp's own words and never a person's, so the stream knows what it already said and doesn't
+say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A
+forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
+conversation still knows what it said a minute ago.
 
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).

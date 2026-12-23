@@ -4,7 +4,9 @@
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
-use pai_msgs::{HearingLine, Online, ThoughtListening, ThoughtStep, WorldEvent, WorldState};
+use pai_msgs::{
+    HearingLine, Online, SaidLine, ThoughtListening, ThoughtStep, WorldEvent, WorldState,
+};
 use pai_thought::rest::Keeper;
 use pai_thought::route::{self, DEFAULT_MODEL};
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
@@ -415,6 +417,9 @@ fn run(args: Args) -> Result<(), String> {
     };
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
+    // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
+    // the stream doesn't say it again (the PM's 11:53 on #12464).
+    let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -489,8 +494,27 @@ fn run(args: Args) -> Result<(), String> {
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
             }
+            for message in take(&mut said) {
+                if let Ok(line) = message.parse::<SaidLine>()
+                    && !line.text.trim().is_empty()
+                {
+                    fresh.said.push(stream::Said {
+                        at_us: now,
+                        text: line.text.trim().to_owned(),
+                        cut: line.cut,
+                    });
+                }
+            }
             if !take(&mut forgets).is_empty() {
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
+                // What was said before the forget goes: this look's, and what is queued now,
+                // before memory is asked again (up to a second). What comes during that ask
+                // came after the forget, and is told (it was let go too, 4 in 25 runs on Mac 2:
+                // Hearing c7980080532, Reviewer 4's P3 on #12525).
+                fresh = Fresh::default();
+                while !take(&mut events).is_empty() {}
+                while !take(&mut lines).is_empty() {}
+                while !take(&mut said).is_empty() {}
                 let (opening, day) = opening_with_day(&asks, &base_opening);
                 refresh.forgot(&day, std::time::Instant::now());
                 day_told = day.told();
@@ -501,10 +525,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Some(Out::Cut(id)) = stream.afresh(opening) {
                     eprintln!("pai-thought: step {id}: cut by a forget");
                 }
-                // What was said before the forget goes too: this look's, and what is still queued.
-                fresh = Fresh::default();
-                while !take(&mut events).is_empty() {}
-                while !take(&mut lines).is_empty() {}
+                stream.forget_said();
             }
             let at = std::time::Instant::now();
             if asking.is_none() && refresh.due(at) {
