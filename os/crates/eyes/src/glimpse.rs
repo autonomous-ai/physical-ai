@@ -1,0 +1,367 @@
+//! `camera/glimpse` (`pai_msgs::camera_glimpse`; the PM's 15:15 and 15:17 on
+//! #12464): the camera's newest picture, small, for the stream to show its
+//! model every few seconds while it is awake.
+//!
+//! - **The camera loop keeps the newest frame** ([`Shelf::frame`]) as the
+//!   camera made it, under the permission's hold it was read under, the same
+//!   way `camera/image` keeps its file: a frame read under a hold that has
+//!   ended goes at the loop's next turn ([`Shelf::alive`]), and everything
+//!   goes when the camera closes ([`Shelf::closed`]). It is in this process's
+//!   memory only, never written anywhere.
+//! - **A thread of its own answers the call** ([`serve`]): it decodes that
+//!   frame at a DCT scale, shrinks it to the longest side asked and encodes
+//!   it as a JPEG, so a look never waits on it. The camera's permission is
+//!   asked again as it answers: a frame read under a hold that is no longer
+//!   the permission's is never given, whether or not the loop has turned. Nothing is decoded or encoded
+//!   unless the stream asks, and a frame older than
+//!   [`camera_glimpse::FRESH`] is no picture.
+//! - **Only `pai-thought` may ask** ([`camera_glimpse::CALLERS`], the kernel
+//!   naming each caller), and the picture goes to it alone, attached to the
+//!   reply: never on a topic, never in the journal, which says counts only.
+use crate::{camera_image, look_decode, permit::Permit};
+use pai_bus::{Bus, service::Server};
+use pai_msgs::camera_glimpse::{self, Glimpse};
+use std::{
+    io,
+    sync::{Arc, Mutex, PoisonError},
+    time::{Duration, Instant, SystemTime},
+};
+
+/// The JPEG quality of a glimpse: small, and enough for a model to read a
+/// scene.
+pub const QUALITY: u8 = 75;
+
+/// The camera's newest frame, as it made it.
+#[derive(Default)]
+struct Newest {
+    jpeg: Vec<u8>,
+    /// When it was captured, on the monotonic clock (0: no frame).
+    at_us: u64,
+    /// The permission's hold it was read under.
+    hold: u64,
+}
+
+/// The newest frame, shared by the camera loop that keeps it and the thread
+/// that answers the call.
+#[derive(Clone, Default)]
+pub struct Shelf(Arc<Mutex<Newest>>);
+
+impl Shelf {
+    /// Keep `jpeg`, captured at `captured_us` (0 when the driver gave no
+    /// time: now) and read under `hold`, in place of the frame before.
+    pub fn frame(&self, jpeg: &[u8], captured_us: u64, hold: u64) {
+        let at_us = if captured_us > 0 {
+            captured_us
+        } else {
+            pai_ipc::monotonic_us()
+        };
+        let mut newest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        newest.jpeg.clear();
+        newest.jpeg.extend_from_slice(jpeg);
+        newest.at_us = at_us;
+        newest.hold = hold;
+    }
+
+    /// The permission's hold now: a frame kept under another goes at once.
+    pub fn alive(&self, held: Option<u64>) {
+        let mut newest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if newest.at_us > 0 && held != Some(newest.hold) {
+            *newest = Newest::default();
+        }
+    }
+
+    /// The camera closed: the frame goes, its memory with it.
+    pub fn closed(&self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Newest::default();
+    }
+
+    /// The newest frame's bytes and capture time, if it is fresh at `now_us`
+    /// and the permission's hold now, `held`, is still the one it was read
+    /// under: asked as the call is answered, not only at the camera loop's
+    /// next turn, so a camera taken back is never shown a moment later
+    /// (Reviewer 1 on #12667). A frame whose hold has ended goes at once.
+    fn fresh(&self, now_us: u64, held: Option<u64>) -> Option<(Vec<u8>, u64)> {
+        let mut newest = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if newest.at_us > 0 && held != Some(newest.hold) {
+            *newest = Newest::default();
+        }
+        let fresh = camera_glimpse::FRESH.as_micros() as u64;
+        (newest.at_us > 0 && now_us.saturating_sub(newest.at_us) <= fresh)
+            .then(|| (newest.jpeg.clone(), newest.at_us))
+    }
+}
+
+/// Bind `camera/glimpse` on `bus` and answer it on a thread of its own from
+/// `shelf`, until the bus goes.
+/// Each answer is given under the camera's permission as `permit` holds it
+/// then.
+pub fn start(bus: &Bus, shelf: Shelf, permit: Permit) -> io::Result<()> {
+    let mut server = Server::bind_private(
+        bus,
+        camera_glimpse::SERVICE,
+        camera_glimpse::TYPE,
+        crate::bus_out::SOURCE,
+        camera_glimpse::CALLERS,
+    )?;
+    std::thread::Builder::new()
+        .name("bus-glimpse".into())
+        .spawn(move || serve(&mut server, &shelf, &|| permit.held()))?;
+    Ok(())
+}
+
+/// The calls' counts and the time their pictures took, said once a minute.
+#[derive(Default)]
+struct Told {
+    given: u32,
+    none: u32,
+    spent: Duration,
+    bytes: usize,
+}
+
+/// Answer `camera/glimpse` from `shelf` until the bus goes, each frame only
+/// while `held()`, the camera's permission's hold now, is still its own.
+pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>) {
+    let mut told = Told::default();
+    let mut told_at = Instant::now();
+    loop {
+        let call = match server.recv(Duration::from_secs(1)) {
+            Ok(call) => call,
+            Err(error) => {
+                eprintln!(
+                    "pai-eyes: camera/glimpse: the bus gave an error ({error}); no picture is given until the eyes start again"
+                );
+                return;
+            }
+        };
+        if told_at.elapsed() >= Duration::from_secs(60) {
+            if told.given + told.none > 0 {
+                eprintln!(
+                    "pai-eyes: camera/glimpse: {} pictures given in the last minute, {} ms each, {} bytes each; {} asked with none to give",
+                    told.given,
+                    told.spent.as_millis() / u128::from(told.given.max(1)),
+                    told.bytes / told.given.max(1) as usize,
+                    told.none
+                );
+            }
+            told = Told::default();
+            told_at = Instant::now();
+        }
+        let Some(call) = call else { continue };
+        let began = Instant::now();
+        let answer = camera_glimpse::longest_asked(&call.body)
+            .ok_or_else(|| "a size from 160 to 1280, or none".to_owned())
+            .and_then(|longest| {
+                let now_us = pai_ipc::monotonic_us();
+                let (jpeg, at_us) = shelf
+                    .fresh(now_us, held())
+                    .ok_or_else(|| camera_glimpse::NONE.to_owned())?;
+                let now_unix_us = SystemTime::now()
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_micros() as u64);
+                let at_unix_ms = (camera_image::stamp(at_us, now_us, now_unix_us) * 1_000.0) as u64;
+                glimpse(&jpeg, longest, at_us, at_unix_ms)
+            });
+        match answer {
+            Ok((said, picture)) => {
+                told.given += 1;
+                told.spent += began.elapsed();
+                told.bytes += picture.len();
+                let body = serde_json::to_value(&said).unwrap_or_default();
+                let _ = server.reply_attached(call, Ok(body), Some(picture.as_slice()));
+            }
+            Err(why) => {
+                told.none += 1;
+                let _ = server.reply(call, Err(why));
+            }
+        }
+        server.forget_kept();
+    }
+}
+
+/// The glimpse of `jpeg`, the camera's frame captured at `at_us`
+/// (`at_unix_ms`): decoded at a DCT scale, shrunk to `longest` on its longest
+/// side (never enlarged) and encoded at [`QUALITY`].
+pub fn glimpse(
+    jpeg: &[u8],
+    longest: u32,
+    at_us: u64,
+    at_unix_ms: u64,
+) -> Result<(Glimpse, Vec<u8>), String> {
+    let (rgb, width, height) = look_decode::rgb_at_least(jpeg, longest as usize)?;
+    let (rgb, width, height) = shrink(&rgb, width, height, longest as usize);
+    let (Ok(w16), Ok(h16)) = (u16::try_from(width), u16::try_from(height)) else {
+        return Err("a picture too large".to_owned());
+    };
+    let mut out = Vec::new();
+    jpeg_encoder::Encoder::new(&mut out, QUALITY)
+        .encode(&rgb, w16, h16, jpeg_encoder::ColorType::Rgb)
+        .map_err(|error| format!("jpeg: {error:?}"))?;
+    if out.len() > camera_glimpse::MOST_BYTES {
+        return Err("a picture too large".to_owned());
+    }
+    let said = Glimpse {
+        width: width as u32,
+        height: height as u32,
+        at_us,
+        at_unix_ms,
+    };
+    Ok((said, out))
+}
+
+/// `rgb`, `width` by `height`, shrunk to `longest` on its longest side by
+/// the mean of the pixels each new one covers, keeping its shape; as it is
+/// when it is no longer.
+pub fn shrink(rgb: &[u8], width: usize, height: usize, longest: usize) -> (Vec<u8>, usize, usize) {
+    let side = width.max(height);
+    if side <= longest || longest == 0 {
+        return (rgb.to_vec(), width, height);
+    }
+    let to_w = (width * longest / side).max(1);
+    let to_h = (height * longest / side).max(1);
+    let mut out = Vec::with_capacity(to_w * to_h * 3);
+    for y in 0..to_h {
+        let (y0, y1) = (
+            y * height / to_h,
+            ((y + 1) * height / to_h).max(y * height / to_h + 1),
+        );
+        for x in 0..to_w {
+            let (x0, x1) = (
+                x * width / to_w,
+                ((x + 1) * width / to_w).max(x * width / to_w + 1),
+            );
+            let mut sum = [0u32; 3];
+            for row in y0..y1 {
+                for column in x0..x1 {
+                    let at = (row * width + column) * 3;
+                    for (channel, total) in sum.iter_mut().enumerate() {
+                        *total += u32::from(rgb[at + channel]);
+                    }
+                }
+            }
+            let count = ((y1 - y0) * (x1 - x0)) as u32;
+            out.extend(sum.map(|total| ((total + count / 2) / count) as u8));
+        }
+    }
+    (out, to_w, to_h)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A JPEG of `width` by `height`, its left half red and its right half
+    /// blue, as an encoder makes it.
+    fn jpeg(width: u16, height: u16) -> Vec<u8> {
+        let rgb: Vec<u8> = (0..usize::from(height))
+            .flat_map(|_| {
+                (0..usize::from(width)).flat_map(move |x| {
+                    if x < usize::from(width) / 2 {
+                        [220u8, 30, 30]
+                    } else {
+                        [30, 60, 220]
+                    }
+                })
+            })
+            .collect();
+        let mut out = Vec::new();
+        jpeg_encoder::Encoder::new(&mut out, 90)
+            .encode(&rgb, width, height, jpeg_encoder::ColorType::Rgb)
+            .unwrap();
+        out
+    }
+
+    #[test]
+    fn a_frame_is_shrunk_to_the_side_asked_keeping_its_shape() {
+        let (said, picture) = glimpse(&jpeg(1280, 720), 640, 5, 6).unwrap();
+        assert_eq!(
+            (said.width, said.height, said.at_us, said.at_unix_ms),
+            (640, 360, 5, 6)
+        );
+        assert!(said.check());
+        let decoded = crate::picture::Picture::from_jpeg_full(&picture).unwrap().1;
+        assert_eq!((decoded.width, decoded.height), (640, 360));
+        // Its halves are still red and blue.
+        let at = |x: usize, y: usize| &decoded.rgb[(y * 640 + x) * 3..][..3];
+        assert!(
+            at(100, 180)[0] > 180 && at(100, 180)[2] < 80,
+            "{:?}",
+            at(100, 180)
+        );
+        assert!(
+            at(540, 180)[2] > 180 && at(540, 180)[0] < 80,
+            "{:?}",
+            at(540, 180)
+        );
+        let (small, _) = glimpse(&jpeg(1280, 960), 320, 0, 0).unwrap();
+        assert_eq!((small.width, small.height), (320, 240));
+    }
+
+    #[test]
+    fn a_frame_is_never_enlarged() {
+        let (said, _) = glimpse(&jpeg(320, 240), 640, 0, 0).unwrap();
+        assert_eq!((said.width, said.height), (320, 240));
+    }
+
+    #[test]
+    fn the_shrink_takes_the_mean_of_what_each_pixel_covers() {
+        // Two by two, black and white in a check, shrunk to one: grey.
+        let rgb = [0, 0, 0, 255, 255, 255, 255, 255, 255, 0, 0, 0];
+        assert_eq!(shrink(&rgb, 2, 2, 1), (vec![128, 128, 128], 1, 1));
+        assert_eq!(shrink(&rgb, 2, 2, 2), (rgb.to_vec(), 2, 2));
+    }
+
+    #[test]
+    fn a_frame_is_given_only_while_fresh_and_held() {
+        let shelf = Shelf::default();
+        let held = Some(7);
+        assert!(
+            shelf.fresh(pai_ipc::monotonic_us(), held).is_none(),
+            "none kept yet"
+        );
+        let now = pai_ipc::monotonic_us();
+        shelf.frame(b"frame", now, 7);
+        assert_eq!(shelf.fresh(now, held), Some((b"frame".to_vec(), now)));
+        let stale = now + camera_glimpse::FRESH.as_micros() as u64 + 1;
+        assert!(
+            shelf.fresh(stale, held).is_none(),
+            "older than FRESH is no picture"
+        );
+        // The same hold keeps it; another, or none, takes it at the loop's turn.
+        shelf.alive(Some(7));
+        assert!(shelf.fresh(now, held).is_some());
+        shelf.alive(Some(8));
+        assert!(shelf.fresh(now, held).is_none());
+        shelf.frame(b"frame", now, 7);
+        shelf.alive(None);
+        assert!(shelf.fresh(now, held).is_none());
+        // The camera taken back with no turn of the loop since (Reviewer 1 on
+        // #12667): the ask is answered no picture, and the frame is gone for
+        // the next ask too.
+        shelf.frame(b"frame", now, 7);
+        assert!(shelf.fresh(now, None).is_none(), "taken back: no picture");
+        assert!(shelf.fresh(now, held).is_none(), "and it is gone");
+        shelf.frame(b"frame", now, 7);
+        assert!(
+            shelf.fresh(now, Some(8)).is_none(),
+            "another hold: no picture"
+        );
+        assert!(shelf.0.lock().unwrap().jpeg.capacity() == 0);
+        // A close takes it, and its bytes with it.
+        shelf.frame(b"frame", now, 7);
+        shelf.closed();
+        assert!(shelf.fresh(now, held).is_none());
+        assert!(shelf.0.lock().unwrap().jpeg.capacity() == 0);
+    }
+
+    #[test]
+    fn only_the_stream_may_ask_and_only_the_eyes_answer() {
+        assert_eq!(
+            camera_glimpse::CALLERS,
+            &[pai_bus::Writer::new("pai-thought.service", "root")]
+        );
+        assert_eq!(
+            camera_glimpse::SERVER,
+            &[pai_bus::Writer::new("pai-eyes.service", "pai")]
+        );
+    }
+}

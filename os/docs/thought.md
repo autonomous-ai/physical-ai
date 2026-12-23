@@ -145,8 +145,29 @@ with a new picture leaves the history's one out, so no ask carries two. Each lin
 stopped) the picture goes, and the stream sees nothing; asleep, nothing is taken, and each wake or
 forget starts with none. **A picture alone is no news:** it never makes a rest keep its own
 exchange or stops a moment saying "Nothing new". A picture is never journaled or printed
-(`Frame`'s and the picture's `Debug` give its size or place alone). Nothing on the bus gives frames
-to the stream yet: `pai-eyes`' small JPEG on a lamp-only topic is core-loop-m2's (#12464).
+(`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
+from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may
+ask (`pai_msgs::camera_glimpse`, #12667; the JPEG goes to the stream alone as a sealed
+attachment, on no topic). `glimpse.rs` asks it on a thread of its own, one call at a time and at
+most once a second, so the step loop never waits on the camera: while awake the loop asks when
+`Stream::wants_picture` says so (a second before a picture is due, or at once after a change or
+a finished look) and takes the answer at its next tick. A `no picture` answer (the camera shut,
+the lamp muted, its frame stale) lets the conversation's picture go at once
+(`Stream::no_picture`). **The camera's own permission gates every picture:** the stream reads
+`voice/camera_permit` from the voice's service alone, as the eyes do (`glimpse::permits`,
+`CameraPermit::WRITERS`; a yes holds for its 1.5 s `LIFESPAN`, a no shuts it at once, and it
+is shut until the first yes). While it is shut no glimpse is asked and none given is taken, and
+the moment it shuts every picture goes and a step whose ask carries one is let go at once
+(`Stream::eyes_closed`), its words and events kept for the next step: a mute stops pictures
+leaving the lamp at once, not one ask later (blue's privacy read on #12668). A step with a
+picture that fails is journaled by its status, `type` and `code` alone (`without_words`). Once a
+minute the journal says how many steps began and how many carried a picture
+(`Stream::take_seen_counts`), counts only, so a lamp's read can tell that pictures go. The
+journal says once a minute how many were asked and given, never a picture. **If the route
+refuses a step that carried a picture** (a 4xx), the step goes again at once without it, its
+moment kept, the journal says `images refused (N so far)`, and pictures rest for
+`PICTURES_PAUSE` = 10 min before they are tried again (the PM's 15:35 on #12464). A refusal of
+the step without its picture is the usual one: its moment goes.
 
 At most 12 of each are told; older ones are counted. After a step that did something (one action
 or more) the moment stays in the history as one line, without the picture, with the model's
