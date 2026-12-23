@@ -1255,21 +1255,6 @@ impl Shared {
                     // The kind alone: never what was said.
                     self.journal_events(&sent, &event["ev"], now);
                 }
-                Out::Suspend(part, why) => {
-                    let mut door = self.door.lock().expect("door");
-                    let changes = match why {
-                        crate::protocol::LeaseWhy::Conversation => {
-                            door.leases().suspend_for_talk(now)
-                        }
-                        _ => door.leases().suspend(part, why, now),
-                    };
-                    drop(door);
-                    self.tell(changes);
-                }
-                Out::Resume => {
-                    let changes = self.door.lock().expect("door").leases().resume(now);
-                    self.tell(changes);
-                }
                 Out::Lose(part, why) => {
                     let changes = self
                         .door

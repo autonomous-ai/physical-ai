@@ -6,11 +6,11 @@
 //! limits for developers", 30 Oct). One client holds a part at a time, and
 //! every loss below still ends it.
 //!
-//! The lamp takes its body back without asking: someone talking to it
-//! *suspends* every lease (held again when the talk ends, if not lapsed by
-//! then); a hand, "stop", the privacy switch, a pause, sleep, the owner's
-//! app or a revoke *loses* it. Each change is an event for its holder. The
-//! clock is the caller's (monotonic microseconds), so tests step it.
+//! The lamp takes its body back without asking: a hand, "stop", the privacy
+//! switch, a pause, sleep, the owner's app or a revoke *loses* the lease.
+//! Someone talking to the lamp doesn't: the SDK ranks above speaking. Each
+//! change is an event for its holder. The clock is the caller's (monotonic
+//! microseconds), so tests step it.
 
 use crate::protocol::{LEASE_MAX_MS, LeaseState, LeaseWhy, Part};
 
@@ -32,8 +32,6 @@ pub enum Refusal {
     NoLease,
     /// It held one, but it was lost: the why.
     Lost(LeaseWhy),
-    /// Held, but suspended while someone talks to the lamp.
-    Suspended,
     /// Not a hold the protocol allows ([`LEASE_MAX_MS`]).
     BadHold,
 }
@@ -44,7 +42,6 @@ struct Lease {
     client: String,
     parts: Vec<Part>,
     until_us: u64,
-    suspended: bool,
 }
 
 /// What a take or renew gives: the lease's id and when it lapses.
@@ -108,7 +105,6 @@ impl Leases {
             client: client.to_owned(),
             parts,
             until_us,
-            suspended: false,
         });
         Ok(Held {
             lease: id,
@@ -148,7 +144,7 @@ impl Leases {
     }
 
     /// Whether `client` may act on `part` under `lease` now: held, its, on
-    /// that part, and not suspended.
+    /// that part.
     pub fn may_act(
         &mut self,
         client: &str,
@@ -162,19 +158,13 @@ impl Leases {
         if !held.parts.contains(&part) {
             return Err(Refusal::NoLease);
         }
-        if held.suspended {
-            return Err(Refusal::Suspended);
-        }
         Ok(())
     }
 
-    /// Whether `client` holds `part` now, by any lease, not suspended.
+    /// Whether `client` holds `part` now, by any lease.
     pub fn holds(&self, client: &str, part: Part, now_us: u64) -> bool {
         self.held.iter().any(|lease| {
-            lease.client == client
-                && lease.parts.contains(&part)
-                && !lease.suspended
-                && lease.until_us > now_us
+            lease.client == client && lease.parts.contains(&part) && lease.until_us > now_us
         })
     }
 
@@ -192,17 +182,6 @@ impl Leases {
             .iter()
             .find(|lease| lease.parts.contains(&part) && lease.until_us > now_us)
             .map(|lease| lease.client.as_str())
-    }
-
-    /// Whether `client` holds `part` by a lease that is suspended now (a
-    /// conversation took it for a while).
-    pub fn has_suspended(&self, client: &str, part: Part, now_us: u64) -> bool {
-        self.held.iter().any(|lease| {
-            lease.client == client
-                && lease.suspended
-                && lease.parts.contains(&part)
-                && lease.until_us > now_us
-        })
     }
 
     /// The leases that lapsed by `now_us`, ended, with any an earlier call
@@ -224,59 +203,6 @@ impl Leases {
             let change = self.ended_with(lease, LeaseWhy::Expired);
             self.pending.push(change);
         }
-    }
-
-    /// Someone began talking to the lamp: every lease holding `part`
-    /// (any, for `None`) is suspended. Its clock goes on.
-    pub fn suspend(&mut self, part: Option<Part>, why: LeaseWhy, now_us: u64) -> Vec<Change> {
-        let asked = |parts: &[Part]| part.is_none_or(|part| parts.contains(&part));
-        self.suspend_where(asked, why, now_us)
-    }
-
-    /// A talk's [`Self::suspend`]: every lease that doesn't hold the body. A
-    /// computer keeps the body while someone talks to the lamp, as the SDK
-    /// ranks above speaking (the PM, 23 Dec, #12464).
-    pub fn suspend_for_talk(&mut self, now_us: u64) -> Vec<Change> {
-        let without_body = |parts: &[Part]| !parts.contains(&Part::Body);
-        self.suspend_where(without_body, LeaseWhy::Conversation, now_us)
-    }
-
-    fn suspend_where(
-        &mut self,
-        suspends: impl Fn(&[Part]) -> bool,
-        why: LeaseWhy,
-        now_us: u64,
-    ) -> Vec<Change> {
-        let mut changes = self.lapse(now_us);
-        for lease in self
-            .held
-            .iter_mut()
-            .filter(|lease| !lease.suspended && suspends(&lease.parts))
-        {
-            lease.suspended = true;
-            changes.push(Change {
-                client: lease.client.clone(),
-                lease: lease.id.clone(),
-                state: LeaseState::Suspended,
-                why: Some(why),
-            });
-        }
-        changes
-    }
-
-    /// The talk ended: every suspended lease not lapsed is held again.
-    pub fn resume(&mut self, now_us: u64) -> Vec<Change> {
-        let mut changes = self.lapse(now_us);
-        for lease in self.held.iter_mut().filter(|lease| lease.suspended) {
-            lease.suspended = false;
-            changes.push(Change {
-                client: lease.client.clone(),
-                lease: lease.id.clone(),
-                state: LeaseState::Held,
-                why: None,
-            });
-        }
-        changes
     }
 
     /// A hand, "stop", privacy, pause, sleep or the owner's app: every
@@ -473,55 +399,10 @@ mod tests {
     }
 
     #[test]
-    fn a_talk_keeps_every_lease_that_holds_the_body() {
-        let mut leases = Leases::new();
-        leases
-            .take("c_1", &[Part::Body, Part::Voice], 30_000, 0)
-            .unwrap();
-        leases.take("c_2", &[Part::Light], 30_000, 0).unwrap();
-        let suspended = leases.suspend_for_talk(S);
-        assert_eq!(suspended.len(), 1);
-        assert_eq!(suspended[0].client, "c_2");
-        assert!(leases.may_act("c_1", "l_1", Part::Body, S).is_ok());
-    }
-
-    #[test]
-    fn a_conversation_suspends_and_its_end_holds_again_while_a_hand_loses_it() {
+    fn a_hand_loses_only_the_holder_of_its_part() {
         let mut leases = Leases::new();
         leases.take("c_1", &[Part::Body], 30_000, 0).unwrap();
         leases.take("c_2", &[Part::Light], 30_000, 0).unwrap();
-        let suspended = leases.suspend(Some(Part::Body), LeaseWhy::Conversation, S);
-        assert_eq!(suspended.len(), 1);
-        assert_eq!(suspended[0].state, LeaseState::Suspended);
-        assert_eq!(suspended[0].client, "c_1");
-        assert_eq!(
-            leases.may_act("c_1", "l_1", Part::Body, S),
-            Err(Refusal::Suspended)
-        );
-        assert!(!leases.holds("c_1", Part::Body, S));
-        // Still its: nobody else may take the body meanwhile.
-        assert!(matches!(
-            leases.take("c_3", &[Part::Body], 1_000, S),
-            Err(Refusal::Busy { .. })
-        ));
-        // The holder's own take is told apart from another computer's.
-        assert!(leases.has_suspended("c_1", Part::Body, S));
-        assert!(!leases.has_suspended("c_3", Part::Body, S));
-        assert!(!leases.has_suspended("c_1", Part::Light, S));
-        // Suspending again tells nothing new.
-        assert!(
-            leases
-                .suspend(None, LeaseWhy::Conversation, S)
-                .iter()
-                .all(|c| c.client != "c_1")
-        );
-        let resumed = leases.resume(2 * S);
-        assert!(
-            resumed
-                .iter()
-                .any(|c| c.client == "c_1" && c.state == LeaseState::Held)
-        );
-        assert!(leases.may_act("c_1", "l_1", Part::Body, 2 * S).is_ok());
         let lost = leases.lose(Some(Part::Body), LeaseWhy::Hand, 3 * S);
         assert_eq!(
             lost,
@@ -587,17 +468,6 @@ mod tests {
         assert_eq!(told.len(), 1);
         assert_eq!(told[0].client, "c_1");
         assert!(leases.lapse(2 * S).is_empty());
-    }
-
-    #[test]
-    fn a_suspended_lease_that_lapses_is_lost_not_held_again() {
-        let mut leases = Leases::new();
-        leases.take("c_1", &[Part::Body], 5_000, 0).unwrap();
-        leases.suspend(None, LeaseWhy::Conversation, S);
-        let resumed = leases.resume(10 * S);
-        assert_eq!(resumed.len(), 1);
-        assert_eq!(resumed[0].state, LeaseState::Lost);
-        assert_eq!(resumed[0].why, Some(LeaseWhy::Expired));
     }
 
     #[test]
