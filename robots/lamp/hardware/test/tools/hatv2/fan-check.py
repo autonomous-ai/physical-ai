@@ -157,6 +157,7 @@ def main():
         if lfd is not None:
             os.close(lfd)
     full, half, off = got[100], got[50], got[0]
+    print(f"RPM|{full}|{half}|{off}", flush=True)      # factory-run.sh: FAN_RPM_100/50/0 for the record and the API
     if None in (full, half, off):
         out("FAIL", "no tacho reading: the tacho line is held by lamp-fan and lamp-fan has no reading", 1)
     t = soc_c()

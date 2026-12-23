@@ -152,6 +152,10 @@ rec "LAMP_ID=$ID" "HOSTNAME=$(hostname)" \
     "BUILD=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)" \
     "BUILD_COMMIT=$(jq -r .installed.commit /var/lib/lampos-update/state.json)" \
     "STEPS_SHA=$(sha256sum "$HOME_DIR/steps.sh" | cut -c1-64)"
+# The lamp's colour, given by the lead each run (kyle-aus, 23 Dec; default charcoal): kept in the
+# record, so the Device Tests API has it with every run (the payload is the whole record).
+LAMP_COLOR=$(printf %s "${LAMP_COLOR:-charcoal}" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-')
+rec "LAMP_COLOR=${LAMP_COLOR:-charcoal}"
 say "start $MODE on $(hostname), lamp $ID"
 # Each network interface's MAC address, kept with the record (kyle-aus 30 Nov:
 # the team traces a lamp by its MAC as well as its name).
@@ -738,7 +742,8 @@ if [[ $HAT == v2 ]]; then
   [[ -f $HOME_DIR/hatv2/fan-check.py ]] || fail "no $HOME_DIR/hatv2/fan-check.py: copy the kit again (4g)"
   out=$(python3 "$HOME_DIR/hatv2/fan-check.py" 2>&1); rc=$?; echo "$out"
   r=$(sed -n 's/^FAN|//p' <<<"$out" | tail -1)
-  rec "FAN_TEST=${r/|/: }"
+  IFS='|' read -r _ f100 f50 f0 < <(grep '^RPM|' <<<"$out" | tail -1)
+  rec "FAN_TEST=${r/|/: }" "FAN_RPM_100=${f100:-none}" "FAN_RPM_50=${f50:-none}" "FAN_RPM_0=${f0:-none}"
   [[ $rc == 0 ]] || fail "fan (4g): ${r#*|}"
   if systemctl is-active -q lamp-fan; then rec "FAN_DURING_STRESS=lamp-fan's curve"
   else

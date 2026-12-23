@@ -9,7 +9,7 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
 
 ## The round
 
-- `fenv.sh ID IP` / `frun.sh ID IP` — factory env, watched to PASS/FAIL (LAMP_VOLUME 70). `frun.sh` clears the old
+- `fenv.sh ID IP` / `frun.sh ID IP` — factory env, watched to PASS/FAIL (LAMP_VOLUME 70). `LAMP_COLOR=dune frun.sh ID IP` records the lamp's colour (default charcoal). `frun.sh` clears the old
   `factory-run.status` before the launch and fails when the run did not start, so a PASS read after it is this run's;
   `BODY_V2=yes`, `SERVO_STRESS_MIN`, `CALIBRATE` and `STEPS` as its header says
 - `full.sh ID IP` — `fenv.sh`, and on PASS `finish.sh`

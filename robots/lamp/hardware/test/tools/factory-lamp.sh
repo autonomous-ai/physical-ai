@@ -32,7 +32,8 @@
 # so each gets its own known_hosts and its hostname is read before anything
 # runs. Environment: LAMP_PASS (required), STEPS (steps.sh from lamp-voice),
 # STEPS_SHA (its sha256, insisted on), PROMPTS (from make-prompts.sh),
-# STATE (default ~/.factory-lamp), RESET=yes (selftest), GAZE, NUDGE_TARGET.
+# STATE (default ~/.factory-lamp), RESET=yes (selftest), GAZE, NUDGE_TARGET, LAMP_COLOR (the lamp's
+# colour, typed by the lead each run; default charcoal).
 # $STATE/device-tests.key (0600, from the team, never committed): each run
 # sends its record to the Device Tests API (device-tests.sh).
 #
@@ -169,6 +170,7 @@ name() { lamp hostname | tail -1; }
 saved() { LAMP_PASS=$PASS STATE=$STATE KH=$KH PC=$PC python3 "$HERE/results.py" save "$1" "$HOST"; }
 unit() { echo "systemctl reset-failed factory-run >/dev/null 2>&1; systemctl is-active -q factory-run && { echo ALREADY RUNNING; exit 3; }; $*"; }
 
+LC=$(printf %s "${LAMP_COLOR:-charcoal}" | tr "[:upper:] " "[:lower:]-" | tr -cd "a-z0-9-"); LC=${LC:-charcoal}  # the lamp colour (the lead, each run)
 case $MODE in
 jump-home)
   [[ -n $JUMP ]] || die "set JUMP to the jump's IP"
@@ -179,7 +181,7 @@ start)
     hotspot "$id" || { say "lamp-$id: its hotspot can't be joined (set up already, or off?)"; continue; }
     n=$(name); [[ $n == "lamp-$id" ]] || { say "lamp-$id: the lamp at $HOST says it is '$n': skipped"; continue; }
     kit || { say "lamp-$id: the kit could not be copied: skipped"; continue; }
-    lamp "$(unit "systemd-run --unit=factory-run --collect --setenv=GAZE=${GAZE:-755,555} --setenv=NUDGE_TARGET=${NUDGE_TARGET:-2010} --setenv=BODY_V2=${BODY_V2:-no} /home/orangepi/factory-run.sh unset $id && echo STARTED")" | grep -q STARTED \
+    lamp "$(unit "systemd-run --unit=factory-run --collect --setenv=GAZE=${GAZE:-755,555} --setenv=NUDGE_TARGET=${NUDGE_TARGET:-2010} --setenv=BODY_V2=${BODY_V2:-no} --setenv=LAMP_COLOR=$LC /home/orangepi/factory-run.sh unset $id && echo STARTED")" | grep -q STARTED \
       && say "lamp-$id: started; it says each step itself (follow: factory-lamp.sh follow $id)" \
       || say "lamp-$id: not started (a run is already going, or systemd-run failed)"
   done ;;
