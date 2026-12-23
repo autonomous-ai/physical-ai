@@ -1354,3 +1354,30 @@ voice ring worker separately acknowledges an actual permitted asleep-frame
 write. The skill requires both, plus Body's live proof. This opt-in path does
 not make Expression's planned light a ring input or change privacy.
 See [preparing to unplug](unplug.md).
+
+## Falling asleep and waking (`rouse.rs`)
+
+A reflex on `mood/state`'s `asleep` changing (the PM's 14:07 on
+[#12464](https://github.com/autonomous-ai/physical-ai/issues/12464), 23 Dec
+2026). `pai-expression` asks `pai-act` for a move on `act/request`, at the
+breathing rank, so anything else goes before it.
+
+| | The body | The head, at once | The ring |
+|---|---|---|---|
+| Falls asleep | `fall_asleep`: a lamp that is up sinks for 8.5 s as v1's `sleepy` does, then folds; a folded one stays down | bows over 4 s, then a slow breath | a light left on breathes 1.6 times as deep, at 7.4 s; with it off, the asleep face |
+| Wakes | `stretching`, 1.5 s after waking | a small stretch of 2.7 s | the light comes up to its full level and stays 3 s; with it off, the asleep face brightens as it goes |
+
+- **Waking delays no answer.** The stretch waits for the turn to the person.
+  It isn't asked while the voice listens, thinks or speaks, nor later than 5 s
+  after waking, and the body ends one under way as the lamp answers.
+- **Usually the lamp is folded by then:** it folds 90 s after the last person
+  leaves, unless something it does keeps it up, and it sleeps after 15 minutes.
+- **The gate waits 12 s:** `gate/hold` holds the lamp's own acts once it
+  sleeps, and the sink is one of them.
+- A restart asks nothing, whichever way it finds the lamp. Without `pai-act`
+  the ask goes nowhere, and the head and the ring still show both.
+
+Tests: `rouse::tests`; `pai-body`'s
+`a_lamp_that_nods_off_sinks_into_its_fold_and_a_folded_one_stays_down`;
+`pai-gate`'s `asleep_holds_only_the_lamps_own_acts`; the ring's
+`a_light_left_on_breathes_deep_asleep_and_comes_up_on_waking`.

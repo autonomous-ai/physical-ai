@@ -1581,6 +1581,7 @@ mod feeling_light {
     use super::*;
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow};
+    use pai_msgs::{ActFrom, ActRequest};
     use pai_msgs::{
         Familiarity, Felt, FeltKind, GateHold, LightRequest, MoodState, PatternKind, Priority,
     };
@@ -1607,6 +1608,8 @@ mod feeling_light {
         holds: Vec<String>,
         /// Whether the voice still says where it is.
         voice_says: bool,
+        asleep: bool,
+        acts: Subscriber,
         _root: Root,
     }
 
@@ -1628,7 +1631,8 @@ mod feeling_light {
                 .with_local_time(offset)
                 .with_gate(&bus)
                 .with_mood_breath(&bus)
-                .with_feeling_light(&bus);
+                .with_feeling_light(&bus)
+                .with_rousing(&bus);
             let publisher = |topic: &str, declared, source: &str| {
                 bus.publisher_declared(topic, &declared, source).unwrap()
             };
@@ -1651,6 +1655,10 @@ mod feeling_light {
                 asks: bus
                     .subscribe_typed(LightRequest::TOPIC, "ring", LightRequest::TYPE)
                     .unwrap(),
+                acts: bus
+                    .subscribe_typed(ActRequest::TOPIC, "act", ActRequest::TYPE)
+                    .unwrap(),
+                asleep: false,
                 now_us: bus.now().monotonic_us,
                 service,
                 bus,
@@ -1661,6 +1669,21 @@ mod feeling_light {
                 voice_says: true,
                 _root: root,
             }
+        }
+
+        /// The acts asked of `pai-act` over `seconds`, and how long in.
+        fn acts_over(&mut self, seconds: u64) -> Vec<(u64, ActRequest)> {
+            let start = self.now_us;
+            let mut acts = Vec::new();
+            while self.now_us < start + seconds * 1_000_000 {
+                let step = self.step();
+                while let Some(message) = self.acts.recv(Duration::ZERO).unwrap() {
+                    let act: ActRequest = message.parse().unwrap();
+                    act.check().unwrap();
+                    acts.push((step.at_us - start, act));
+                }
+            }
+            acts
         }
 
         fn step(&mut self) -> Step {
@@ -1674,10 +1697,10 @@ mod feeling_light {
             let mood = MoodState {
                 stamp: stamp.clone(),
                 session_id: "mood".into(),
-                awake: 1.0,
+                awake: if self.asleep { 0.0 } else { 1.0 },
                 energy: 0.3,
                 warmth: 0.6,
-                asleep: false,
+                asleep: self.asleep,
                 attention: None,
                 familiarity: Familiarity::Unknown,
                 familiar: None,
@@ -1877,5 +1900,42 @@ mod feeling_light {
         assert!(after.last().unwrap().head.is_none());
         lamp.holds.clear();
         assert!(asked(&lamp.run(4)).is_empty(), "it doesn't come back");
+    }
+
+    /// The one sleep rule turning asleep and awake asks `pai-act` for
+    /// `fall_asleep` and `stretching` on the bus, once each, at the breathing
+    /// rank; a lamp called awake answers and never stretches.
+    #[test]
+    fn falling_asleep_and_waking_are_asked_of_the_shared_action() {
+        let mut lamp = Lamp::new(12 * 60);
+        assert_eq!(lamp.acts_over(3), []);
+        lamp.asleep = true;
+        let asleep = lamp.acts_over(5);
+        lamp.asleep = false;
+        let awake = lamp.acts_over(8);
+        let said = |acts: &[(u64, ActRequest)]| -> Vec<String> {
+            acts.iter()
+                .map(|(_, act)| act.action.what.clone())
+                .collect()
+        };
+        assert_eq!(said(&asleep), ["fall_asleep"]);
+        assert_eq!(said(&awake), ["stretching"]);
+        assert!(asleep[0].0 < 400_000, "{asleep:?}");
+        assert!((1_400_000..2_000_000).contains(&awake[0].0), "{awake:?}");
+        assert_ne!(asleep[0].1.id, awake[0].1.id);
+        assert!(
+            asleep
+                .iter()
+                .chain(&awake)
+                .all(|(_, act)| act.from == ActFrom::Expression)
+        );
+        lamp.asleep = true;
+        lamp.acts_over(5);
+        lamp.asleep = false;
+        lamp.acts_over(1);
+        lamp.state = Voice::Listening;
+        lamp.acts_over(1);
+        lamp.state = Voice::Resting;
+        assert_eq!(lamp.acts_over(8), []);
     }
 }

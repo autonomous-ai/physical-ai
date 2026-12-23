@@ -28299,7 +28299,7 @@ fn a_lamp_that_nods_off_sinks_into_its_fold_and_a_folded_one_stays_down() {
     let rests = elbow(seen.len() - 1);
     assert!(sunk - rests > 200, "{sunk} {rests}");
     let mut lowest = sunk;
-    for at in ended..seen.len() {
+    (ended..seen.len()).for_each(|at| {
         lowest = lowest.min(elbow(at));
         assert!(
             elbow(at) <= lowest + 8,
@@ -28313,7 +28313,7 @@ fn a_lamp_that_nods_off_sinks_into_its_fold_and_a_folded_one_stays_down() {
             seen[at].0,
             elbow(at)
         );
-    }
+    });
     let down = (ended..seen.len())
         .find(|&at| elbow(at) <= rests + 8)
         .unwrap();

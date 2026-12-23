@@ -4931,6 +4931,7 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 
 **v1's recorded moves by v1's names** (contract 0.65, piece Q, the PM's 12:28 and 12:32 on #12464; `crate::v1_moves`):
 - **The names:** `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy` and `stretching`, as v1 named its recordings (`hal/recordings/NAME.csv`).
+- **`fall_asleep` too** (contract 0.71): `sleepy`'s sink alone, 8.5 s, and from its lowest on down into the fold in about 4 s, with no spring back up (`fall_asleep.rs`). A folded lamp passes it over (`dropped: folded, as when asleep`). `pai-expression` asks it as the lamp falls asleep ([expression.md](expression.md)).
 - **What plays:** each is the body's own clip cut from that recording (`fear` is `scared`, `happy_wiggle` `happy`, `sad` `caring`, `shock` `surprised`), at the asker's `level`. Without a level it plays as recorded: level 5, the whole recording at about v1's swing and pace (`energy::livelier`). So an excited move is quick and big, and a sleepy one slow.
 - **Its outcome** is reported under the name asked (`move.fear`).
 - **The guards:** the body holds each to the servo's speed, its reach and V1's anti-tip rule as it plays. From the tests' stood-up pose, `greeting` and `scanning` as recorded are refused whole by the anti-tip rule; a lower `level` plays them.
