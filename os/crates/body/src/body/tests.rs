@@ -6670,6 +6670,12 @@ fn moods_sums_are_counted_for_a_gesture_and_refuse_nothing() {
         (0, 0),
         "{tipping:?}"
     );
+    // And the sweep's collision grid (`collide`) finds it clear and inside what it covers.
+    assert_eq!(
+        (tipping.collides, tipping.outside_sweep),
+        (0, 0),
+        "{tipping:?}"
+    );
 }
 
 /// Reviewer 4 on #12663: a frame past a stop is counted with the joint's servo ID. From the stand's

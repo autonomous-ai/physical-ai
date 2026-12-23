@@ -2138,6 +2138,13 @@ pub struct Tipping {
     /// the frame, the joint's servo ID and how far past, degrees.
     pub past_stops: u32,
     pub last_past_stop: Option<(&'static str, u16, u8, f32)>,
+    /// The sweep's collision grid (`crate::collide`, #12648), counted and refusing nothing:
+    /// gestures with a frame whose pose may meet the lamp or the desk, and the last (its name and
+    /// the frame); gestures with a frame past what the sweep covers, and the last.
+    pub collides: u32,
+    pub last_collide: Option<(&'static str, u16)>,
+    pub outside_sweep: u32,
+    pub last_outside_sweep: Option<(&'static str, u16)>,
 }
 
 /// Why the run ended. Only `Cancelled` is an ordinary end. Every other end
@@ -10082,6 +10089,35 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     joint.index() as u8 + 1,
                     past as f32,
                 ));
+            }
+            // The sweep's collision grid on the same pose: counted, refusing nothing.
+            let judged = clip.frames.iter().enumerate().map(|(index, offsets)| {
+                let at = |slot: usize| f32::from(pose[slot]) + f32::from(offsets[slot]);
+                (
+                    index,
+                    crate::collide::judge([at(2), at(3), at(4), at(1), at(0)]),
+                )
+            });
+            let (mut collides, mut outside) = (None, None);
+            for (index, sweep) in judged {
+                match sweep {
+                    crate::collide::Sweep::Collides => {
+                        collides.get_or_insert(index);
+                    }
+                    crate::collide::Sweep::Outside => {
+                        outside.get_or_insert(index);
+                    }
+                    crate::collide::Sweep::Clear => {}
+                }
+            }
+            let named = |frame: usize| (clip.name, frame.try_into().unwrap_or(u16::MAX));
+            if let Some(frame) = collides {
+                report.tipping.collides += 1;
+                report.tipping.last_collide = Some(named(frame));
+            }
+            if let Some(frame) = outside {
+                report.tipping.outside_sweep += 1;
+                report.tipping.last_outside_sweep = Some(named(frame));
             }
         }
         // A blended one dropped in the step it would have begun (its reach,
