@@ -671,6 +671,13 @@ mod tests {
         .unwrap()
     }
 
+    /// A request with attention's reason to turn to someone, `called`: a
+    /// move of anyone else's never reads it.
+    fn called(mut request: ActRequest) -> ActRequest {
+        request.action.args.insert("why".into(), json!("called"));
+        request
+    }
+
     /// Attention's ask to turn to someone, and why.
     fn turn_to(id: &str, why: Option<&str>) -> ActRequest {
         let mut request = req(id, "t1", "attention", "body", "look");
@@ -822,7 +829,7 @@ mod tests {
             }
         ));
         let taken = turns.request(
-            &req("a1", "f1", "attention", "body", "look"),
+            &called(req("a1", "f1", "attention", "body", "look")),
             &open(),
             no,
             0,
@@ -852,7 +859,7 @@ mod tests {
             turns.request(&brain, &open(), no, 0),
             Taken::Given(_)
         ));
-        let turn_to = req("a1", "f1", "attention", "body", "look");
+        let turn_to = called(req("a1", "f1", "attention", "body", "look"));
         assert!(matches!(
             turns.request(&turn_to, &open(), no, 10),
             Taken::Given(_)
@@ -896,7 +903,7 @@ mod tests {
             ("e1", "expression", "nod"),
         ] {
             assert_eq!(
-                Turns::new().request(&req(id, id, from, "body", what), &leased, no, 0),
+                Turns::new().request(&called(req(id, id, from, "body", what)), &leased, no, 0),
                 Taken::Passed("leased"),
                 "{from}"
             );
@@ -1009,7 +1016,7 @@ mod tests {
         let mut turns = Turns::new();
         turns.request(&lean, &open(), no, 0);
         turns.request(&look, &open(), no, 0);
-        let turn_to = req("a1", "f1", "attention", "body", "look");
+        let turn_to = called(req("a1", "f1", "attention", "body", "look"));
         assert!(matches!(
             turns.request(&turn_to, &open(), no, 1),
             Taken::Given(_)
@@ -1040,7 +1047,7 @@ mod tests {
             turns.request(&glow, &open(), no, 500_000),
             Taken::Renewed(Some(Ask::Light { ref id, .. })) if id == "e1"
         ));
-        let look = req("a1", "f1", "attention", "body", "look");
+        let look = called(req("a1", "f1", "attention", "body", "look"));
         assert!(matches!(
             turns.request(&look, &open(), no, 0),
             Taken::Given(_)

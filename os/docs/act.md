@@ -87,7 +87,9 @@ light and a paired computer's moves go as before.
 - **Turning to someone takes the head** (rank 3, the PM's 14:50 on #12464).
   `pai-attention` asks for its turn on `act/request` (`from: attention`,
   `kind: body`, `what: look`, `args.why`: `called`, `arrived` or `speaking`,
-  `args.lasts_ms`: how long the turn holds). One with any other `why`, or none,
+  `args.lasts_ms`: how long the turn holds), every turn under the one cause
+  `attention`, so a turn to a second person follows the first's as a step's
+  later move does. One with any other `why`, or none,
   is passed over as `not_a_turn`: someone simply sitting there (`facing`) is
   no turn, so a nod while a person talks still goes.
   - It is granted as any higher rank is. A move of the brain's (5) or a
