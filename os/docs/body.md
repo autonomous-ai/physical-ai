@@ -3471,6 +3471,15 @@ folded lamp up by itself: a gesture asked does that, as any gesture does.
 Gestures and moves still come on the mood socket, at the caps above. The
 product unit passes it (`/run/pai-body/lease.sock`, #4568).
 
+**Who holds it, said on the bus (`body/lease`, contract 0.58).** With the bus, the body says
+the lease's state on change and once a second (`lease::Report`), so the action layer can give the
+brain's moves no turn while a paired computer or an SDK program holds the head:
+`{"state":"held"}` while held; `{"state":"suspended"}` while the hold waits for someone talking to
+the lamp; `{"state":"free","why":...}` otherwise, `why` the reason the last hold ended (a lost why,
+`lapsed`, or `gone` when its holder went), until the next hold is taken or given back
+(`{"state":"free"}`). `since_us` is when that state began. A hold past its time is said `free`,
+`lapsed`, in the very step it runs out. Only with `--lease-socket`; without the bus, nothing is said.
+
 The holder read-budget fixture queues more than 4 KiB with one nonblocking
 write before reading its peer. It checks the line cutoff, the 4 KiB read
 budget, and that every remaining queued byte is drained before EOF, without

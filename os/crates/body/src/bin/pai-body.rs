@@ -1348,7 +1348,7 @@ impl LeaseDoor {
         if gone {
             self.holder = None;
             eprintln!("pai-body: the lease's holder went: the lamp's own life is back");
-            self.lease.end();
+            self.lease.gone();
             self.limping = Default::default();
             if let Some(said) = self.looking.end("its holder went") {
                 look_answered(&said);
@@ -1872,6 +1872,22 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             "pai-body: no bus: the person's privacy mute won't end a lease (a hand, a pause, a sleep and a lapse still do)"
         );
     }
+    // Who holds the body, said on `body/lease` (contract 0.58) on change and
+    // each second, so the action layer gives the brain's moves no turn while
+    // pai-control holds it.
+    let mut lease_out = lease_door
+        .as_ref()
+        .and_then(|_| pai_bus::Bus::from_environment().ok())
+        .and_then(|bus| {
+            bus.publisher_declared(
+                pai_msgs::BodyLease::TOPIC,
+                &pai_msgs::BodyLease::declaration(),
+                pai_body::bus_out::SOURCE,
+            )
+            .inspect_err(|error| eprintln!("pai-body: body/lease can't be said: {error}"))
+            .ok()
+        })
+        .map(|publisher| (publisher, pai_body::lease::Report::default()));
     let lease_mood = std::cell::Cell::new(pai_body::gesture::Mood::Resting);
     let lease_hand = std::cell::Cell::new(false);
     let lease_slumped = std::cell::Cell::new(false);
@@ -3012,7 +3028,16 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     let now = std::time::Instant::now();
                     door.sight(asked.seen, lease_looked.get(), now);
                     door.looking.applied(lease_aimed.get());
-                    if door.turn(around, now, lease_seen.get(), lease_posed.get()) {
+                    let holds = door.turn(around, now, lease_seen.get(), lease_posed.get());
+                    if let Some((publisher, report)) = lease_out.as_mut() {
+                        let now_us = pai_ipc::monotonic_us();
+                        if let Some(said) = report.due(door.lease.state(now), now_us)
+                            && said.check().is_ok()
+                        {
+                            let _ = publisher.publish_json(now_us, &said);
+                        }
+                    }
+                    if holds {
                         pai_body::body::Asked {
                             still: true,
                             expression: None,
