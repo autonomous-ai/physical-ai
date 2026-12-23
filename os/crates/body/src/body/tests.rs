@@ -6642,6 +6642,77 @@ fn with_the_app_reach_a_roll_of_nine_hundred_counts_is_dropped_until_the_map_cov
     );
 }
 
+/// Mood's sums (#12611) are counted for each gesture that plays, on the pose the anti-tip rule
+/// judges it on, and refuse nothing: a greeting from the stand plays as before, and the report
+/// carries its least margin to tipping by speed and each joint's most load.
+#[test]
+fn moods_sums_are_counted_for_a_gesture_and_refuse_nothing() {
+    let (report, _, _) = gesture_run_app(
+        &crate::clips::NOD,
+        Duration::from_secs(8),
+        16,
+        |_| {},
+        None,
+        Some(PAI_75C9_RANGES),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(
+        (report.gestures, report.gestures_dropped),
+        (1, 0),
+        "{report:?}"
+    );
+    let tipping = report.tipping;
+    let (name, _, margin) = tipping.least_margin.expect("the sums ran");
+    assert_eq!(name, "nod");
+    assert!(margin.is_finite(), "{margin}");
+    assert!(
+        tipping.most_load_nm.iter().any(|load| *load > 0.0),
+        "{tipping:?}"
+    );
+    // Counted only: a nod from the stand is inside every stop and doesn't tip.
+    assert_eq!(
+        (tipping.moving_tips, tipping.past_stops),
+        (0, 0),
+        "{tipping:?}"
+    );
+}
+
+/// Reviewer 4 on #12663: a frame past a stop is counted with the joint's servo ID. From the stand's
+/// 1,900, a lift of the head 380 counts (inside 75c9's app reach of 398) goes past v1's head-pitch
+/// stop (1,553): counted against servo 5, the head's pitch, never the bus index 4 (the roll's).
+#[test]
+fn a_frame_past_a_stop_is_counted_with_its_servo_id() {
+    static PAST: Clip = Clip {
+        name: "past",
+        step_ms: 200,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [-190, 0, 0, 0, 0],
+            [-380, 0, 0, 0, 0],
+            [-380, 0, 0, 0, 0],
+            [-190, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let (report, _, _) = gesture_run_app(
+        &PAST,
+        Duration::from_secs(8),
+        16,
+        |_| {},
+        None,
+        Some(PAI_75C9_RANGES),
+    );
+    let tipping = report.tipping;
+    assert_eq!(tipping.past_stops, 1, "{tipping:?}");
+    let (name, _, joint, past) = tipping.last_past_stop.unwrap();
+    assert_eq!(
+        (name, joint),
+        ("past", Joint::WristPitch as u8),
+        "{tipping:?}"
+    );
+    assert!(past > 0.0, "{past}");
+}
+
 /// The head's pitch up: the floor (1,670, a lamp-4ace servo's own limit) held it to 230 counts from
 /// the standing pose's 1,900; with the app reach it is the servo's own stored limit (75c9: 1,457)
 /// less the margin: a lean of 380 up is played whole.
@@ -7273,7 +7344,15 @@ fn a_gesture_past_v1s_tip_over_line_is_refused_whole_and_one_inside_it_plays() {
     // One inside the line plays as before, and nothing is said of it.
     let (report, _, _) = gesture_run(&crate::clips::NOD, Duration::from_secs(8), 12, |_| {});
     assert_eq!(report.gestures, 1);
-    assert_eq!(report.tipping, Tipping::default());
+    // Nothing refused or close; Mood's sums (#12611) are counted, so they're left out here.
+    assert_eq!(
+        Tipping {
+            least_margin: None,
+            most_load_nm: [0.0; 5],
+            ..report.tipping
+        },
+        Tipping::default()
+    );
 }
 
 /// A skill's move, sent whole on the mood socket (`{"move":{...}}`),
@@ -7296,7 +7375,15 @@ fn a_skills_move_plays_as_a_kept_move_does_and_one_past_v1s_line_is_refused() {
     let (kept, _, kept_steps) = gesture_run(&crate::clips::NOD, Duration::from_secs(8), 12, |_| {});
     let (skills, _, skills_steps) = gesture_run(nod_again, Duration::from_secs(8), 12, |_| {});
     assert_eq!(skills.gestures, 1, "{skills:?}");
-    assert_eq!(skills.tipping, Tipping::default());
+    // Nothing refused or close; Mood's sums (#12611) are counted, so they're left out here.
+    assert_eq!(
+        Tipping {
+            least_margin: None,
+            most_load_nm: [0.0; 5],
+            ..skills.tipping
+        },
+        Tipping::default()
+    );
     let goals = |steps: &[Step]| -> Vec<_> { steps.iter().map(|s| (s.0, s.2, s.3)).collect() };
     // A move kept from a file (`--moves`) is a move as well, so it is led the same: its steps are the skill's, goal for goal.
     let kept_move: &'static Clip = Box::leak(Box::new(Clip {
