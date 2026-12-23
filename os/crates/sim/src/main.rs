@@ -1641,6 +1641,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
+    // The real pai-call: whether each heard line was for the lamp, and to start, stop or pause (kit_parts.rs `call`).
+    match pai_sim::kit_parts::call(&bin, &bus_root) {
+        Ok(part) => {
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn_part()?;
+            extras.push((part.name, child));
+        }
+        Err(line) => eprintln!("pai-sim: {line}"),
+    }
     // The real pai-learn, as every lamp runs it: it reads each act's outcome, the heard lines and the world's events and
     // says on `learn/notes` what the person did next (kit_parts.rs `learn`).
     match pai_sim::kit_parts::learn(&bin, &bus_root) {
@@ -1712,16 +1722,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             pai_sim::brain::MIND_ON_THE_BUS,
             bus_root.display()
         );
-        // Feelings and needs: the lamp's own lean, look and line for company come from pai-mood's impulses (brain.rs `mood`).
-        match pai_sim::brain::mood(&bin, &bus_root, &boot_id) {
-            Ok(part) => {
-                let mut args = part.args;
-                pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-                let child = watched_group(part.program).args(args).spawn_part()?;
-                extras.push((part.name, child));
-            }
-            Err(line) => eprintln!("pai-sim: {line}"),
-        }
         // The listening signs and the feeling in the head are pai-expression's: with no kit, `--brain` starts it as the kit does
         // (kit.rs `expression`); the container runs its own.
         if kit_port.is_none() && !pai_sim::real_voice::services_outside(args) {

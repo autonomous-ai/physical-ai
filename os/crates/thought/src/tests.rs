@@ -1073,13 +1073,6 @@ async fn falling_asleep_forgets_what_was_waiting() {
     assert!(asked.last().unwrap().words.contains("A new moment (clock)"));
 }
 
-#[test]
-fn the_picture_carries_the_needs() {
-    let world = json!({"self": {"needs": {"company": 0.7, "rest": 0.1, "curiosity": 0.3}}});
-    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
-    assert_eq!(told["needs"]["company"], 0.7);
-}
-
 #[tokio::test]
 async fn a_talk_in_a_clock_step_that_told_a_line_answers_it() {
     // The line's own step fails; the next, on the clock, tells the line again and talks.
@@ -1239,10 +1232,10 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b""), "");
 }
 
-/// Only the seven kinds the contract names start a step at once (0.46): not the lamp's
+/// Only the eight kinds the contract names start a step at once (0.47): not the lamp's
 /// own doing, not what each line in a busy room brings.
 #[test]
-fn only_the_seven_kinds_start_a_step() {
+fn only_the_eight_kinds_start_a_step() {
     use pai_msgs::WorldEventKind as K;
     for kind in [
         K::Arrived,
@@ -1252,6 +1245,7 @@ fn only_the_seven_kinds_start_a_step() {
         K::Touch,
         K::Called,
         K::Laughed,
+        K::FacedLine,
     ] {
         assert!(kind.starts_a_step(), "{kind:?}");
     }
@@ -1268,6 +1262,48 @@ fn only_the_seven_kinds_start_a_step() {
     ] {
         assert!(!kind.starts_a_step(), "{kind:?}");
     }
+}
+
+/// `thought/listening`: one answer for each line a talk of the step answers, a yes only when its
+/// `listening` starts `for me:`.
+#[test]
+fn a_step_says_of_each_line_it_answers_whether_it_was_for_the_lamp() {
+    let step = |listening: &str, actions: serde_json::Value| -> pai_msgs::ThoughtStep {
+        serde_json::from_value(json!({
+            "id": "s-1", "at_us": 1, "cause": "clock",
+            "answers": {"seeing": "", "listening": listening, "people": "", "mood": "",
+                        "awareness": "", "thought": "", "habits": "", "selection": "",
+                        "learning": ""},
+            "actions": actions,
+        }))
+        .unwrap()
+    };
+    let talk = json!([{"kind": "talk", "what": "tell him", "answers": "l-1"}]);
+    for (heard, for_me) in [
+        ("for me: he asks the time", true),
+        (" For me: he asks the time", true),
+        ("he asks the time", false),
+        ("not for me: he is on a call", false),
+        ("", false),
+    ] {
+        let said = crate::stream::listening(&step(heard, talk.clone()), 7);
+        assert_eq!(said.len(), 1, "{heard}");
+        assert_eq!(said[0].check(), Ok(()));
+        assert_eq!(
+            (said[0].line.as_str(), said[0].step.as_str()),
+            ("l-1", "s-1")
+        );
+        assert_eq!((said[0].for_me, said[0].at_us), (for_me, 7), "{heard}");
+    }
+    // Two talks on one line say it once; the lamp's own talk and a move answer nobody.
+    let twice = json!([talk[0], talk[0], {"kind": "talk", "what": "greet him"},
+        {"kind": "body", "what": "nod"}]);
+    assert_eq!(
+        crate::stream::listening(&step("for me: x", twice), 7).len(),
+        1
+    );
+    let own = json!([{"kind": "talk", "what": "greet him"}]);
+    assert!(crate::stream::listening(&step("for me: x", own), 7).is_empty());
 }
 
 #[test]

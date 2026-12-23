@@ -79,6 +79,8 @@ use std::sync::atomic::AtomicUsize;
 /// back; a sentence containing "FAIL" cannot be spoken.
 #[derive(Default)]
 struct Script {
+    /// What each line handed to the mind said was cut before it.
+    cuts: Mutex<Vec<Option<(u64, u32)>>>,
     recording: Option<Arc<Mutex<Vec<i16>>>>,
     agent_route: bool,
     listen_error: Option<net::Error>,
@@ -276,6 +278,7 @@ impl Listener for ScriptListener {
 impl Services for Script {
     fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
         assert!(self.agent_route);
+        self.cuts.lock().unwrap().push(line.cut);
         let words = vec![Message::user(line.words)];
         self.asked.lock().unwrap().push(words);
         let events = self.chats.lock().unwrap().pop_front().unwrap();
@@ -17683,7 +17686,12 @@ async fn simple_call_stops_active_work_with_or_without_a_hold() {
     let _thread = thread_held();
     // A sound or ring can start with no preceding conversation. In that
     // case the simple rule can hold the line even without a voice print.
-    for hold in [None, Some(super::SIMPLE_HELD)] {
+    for (hold, paused) in [
+        (None, false),
+        (Some(super::SIMPLE_HELD), false),
+        // Judged a pause by `pai-call`, "Hold on." is no stop.
+        (Some(super::SIMPLE_HELD), true),
+    ] {
         for (over, ago, running, words, stop) in [
             (false, 1, true, "Stop.", true),
             (false, 8, true, "Stop.", true),
@@ -17704,6 +17712,13 @@ async fn simple_call_stops_active_work_with_or_without_a_hold() {
             if hold.is_none() && (!stop || words != "Stop.") {
                 continue;
             }
+            if paused {
+                if words != "Hold on." || !over {
+                    continue;
+                }
+                crate::pause_in::judged_at(pai_bus::monotonic_us());
+            }
+            let stop = stop && !paused;
             let script = Arc::new(Script {
                 heard: Mutex::new([Ok(words.to_owned())].into()),
                 ..Script::default()
@@ -18553,6 +18568,56 @@ async fn a_wordless_cut_of_the_minds_answer_says_the_rest_of_it() {
     assert!(out.iter().any(|label| label.contains("keeper")), "{out:?}");
     assert_eq!(out.last().map(String::as_str), Some("complete"), "{out:?}");
     assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
+/// "Wait" over the mind's answer goes to the mind with how much of the answer
+/// was heard, as the line after it does, and the voice says nothing of its
+/// own.
+#[tokio::test]
+async fn a_pause_goes_to_the_mind_with_how_much_was_heard() {
+    let _thread = thread_held();
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            ["Tell me a story.", "Wait.", "Go on."]
+                .map(|words| Ok(words.to_owned()))
+                .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    text("Once upon a time. The keeper lit the lamp."),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![Ok(ChatEvent::Done)],
+                vec![text("The keeper lit the lamp."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (built, _, _) = scripted(script.clone());
+    let mut engine = built.ending_spoken_stops(true);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    turn(&mut engine).await;
+    let first = engine.shared.said.lock().unwrap().1[0].samples;
+    crate::pause_in::judged_at(pai_bus::monotonic_us());
+    let out = wordless_cut_of(&mut engine, 2, 1, first + 1).await;
+    assert!(
+        !out.iter().any(|label| label.starts_with("said:")),
+        "{out:?}"
+    );
+    engine.submit(start(3));
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    turn(&mut engine).await;
+    // "Once upon a time." has 14 characters, spaces left out.
+    assert_eq!(
+        *script.cuts.lock().unwrap(),
+        [None, Some((1, 14)), Some((1, 14))]
+    );
 }
 
 /// #11514 (Kai, 18 Dec 09:26: a 70 ms sound in a pause of the answer cut
