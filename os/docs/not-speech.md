@@ -541,7 +541,8 @@ one is chosen) and kept in the thread as the lamp's:
   over the lamp's answer, or begun within `spoken_stop::JUST_AFTER` (3 s) of
   its last sound, is answered "Okay, I'll stop there." When a caller hold would
   suppress a stop over playback, a bare stop word or pair (`wait_words::only_a_stop`, including "Quiet."
-  and "Hold on.") also ends the reply. The coordinator cuts playback
+  and "Hold on.") also ends the reply. A line `pai-call` judged a pause is no stop: it goes to the mind
+  with nothing said back ([mind.md](mind.md), "A pause holds the answer"). The coordinator cuts playback
   before the caller check. `StopAnswered` lets it retire a reminder
   ring cut by this request and cancel a voice-started run. The window is
   lamp-29e7's case (Sixth's item 6 on #4710): a stop said as the story's

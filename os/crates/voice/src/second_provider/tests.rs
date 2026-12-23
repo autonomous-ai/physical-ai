@@ -78,6 +78,8 @@ use std::sync::atomic::AtomicUsize;
 /// back; a sentence containing "FAIL" cannot be spoken.
 #[derive(Default)]
 struct Script {
+    /// What each line handed to the mind said was cut before it.
+    cuts: Mutex<Vec<Option<(u64, u32)>>>,
     recording: Option<Arc<Mutex<Vec<i16>>>>,
     agent_route: bool,
     listen_error: Option<net::Error>,
@@ -269,6 +271,7 @@ impl Listener for ScriptListener {
 impl Services for Script {
     fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
         assert!(self.agent_route);
+        self.cuts.lock().unwrap().push(line.cut);
         let words = vec![Message::user(line.words)];
         self.asked.lock().unwrap().push(words);
         let events = self.chats.lock().unwrap().pop_front().unwrap();
@@ -18452,6 +18455,63 @@ async fn a_wordless_cut_of_the_minds_answer_says_the_rest_of_it() {
     assert!(out.iter().any(|label| label.contains("keeper")), "{out:?}");
     assert_eq!(out.last().map(String::as_str), Some("complete"), "{out:?}");
     assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
+/// "Wait" over the mind's answer, judged a pause by `pai-call`, is no stop:
+/// the voice says nothing of its own and hands it to the mind, with how much
+/// of the answer was heard, as it does the line after it. The same words with
+/// no pause judged are a stop, as ever.
+#[tokio::test]
+async fn a_pause_goes_to_the_mind_with_how_much_was_heard() {
+    let _thread = thread_held();
+    for paused in [false, true] {
+        let script = Arc::new(Script {
+            agent_route: true,
+            heard: Mutex::new(
+                ["Tell me a story.", "Wait.", "Go on."]
+                    .map(|words| Ok(words.to_owned()))
+                    .into(),
+            ),
+            chats: Mutex::new(
+                [
+                    vec![
+                        text("Once upon a time. The keeper lit the lamp."),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![Ok(ChatEvent::Done)],
+                    vec![text("The keeper lit the lamp."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let (built, _, _) = scripted(script.clone());
+        let mut engine = built.ending_spoken_stops(true);
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        turn(&mut engine).await;
+        let first = engine.shared.said.lock().unwrap().1[0].samples;
+        if paused {
+            crate::pause_in::cut_at(pai_bus::monotonic_us());
+        }
+        let out = wordless_cut_of(&mut engine, 2, 1, first + 1).await;
+        let said = out.iter().any(|label| label.starts_with("said:"));
+        assert_eq!(said, !paused, "{out:?}");
+        if !paused {
+            assert_eq!(script.asked.lock().unwrap().len(), 1, "a stop");
+            continue;
+        }
+        engine.submit(start(3));
+        engine.submit(audio(3, 1));
+        engine.submit(end(3));
+        turn(&mut engine).await;
+        // "Once upon a time." has 14 characters, spaces left out.
+        assert_eq!(
+            *script.cuts.lock().unwrap(),
+            [None, Some((1, 14)), Some((1, 14))]
+        );
+    }
 }
 
 /// #11514 (Kai, 18 Dec 09:26: a 70 ms sound in a pause of the answer cut

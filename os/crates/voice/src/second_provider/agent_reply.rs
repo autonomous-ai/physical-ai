@@ -242,6 +242,7 @@ async fn stream_reply(
         request,
         words: said,
         why,
+        cut: shared.cut_heard.lock().ok().and_then(|cut| *cut),
     });
     // Read in a task of its own and kept, so a newer line's start doesn't
     // hang up on the agent before it is known to have words. The playback's

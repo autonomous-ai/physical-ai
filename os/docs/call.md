@@ -39,6 +39,9 @@ the detector missed: the bridge.
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
 | `thought/listening` | whether the brain took a line as said to the lamp (`for_me`). From `pai-thought` alone, no words |
 
+On a verdict of kind `pause`, `pai-voice` cuts the lamp's speech at once and
+`pai-mind` holds the answer ([mind.md](mind.md), "A pause holds the answer").
+
 It says `call/verdict` once for each line: `{line, called: {open, why},
 score, waited_ms, at_us, kind}`, and one more for a stop or a pause in it.
 

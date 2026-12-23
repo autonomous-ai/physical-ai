@@ -328,6 +328,7 @@ fn line(id: &str, words: &str) -> Line {
         words: words.to_owned(),
         who: None,
         start_us: 1,
+        cut: None,
     }
 }
 
@@ -4553,6 +4554,120 @@ async fn the_line_after_a_cut_in_is_told_of_it_once() {
         "the line after the cut"
     );
     assert!(!asked[2].system.contains(repair::CUT_NOTE), "told once");
+}
+
+/// [`Given`]'s world with what `pai-call` judged last.
+#[derive(Default)]
+struct Called(crate::held::Calls);
+
+impl Senses for Called {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn judged(&self) -> Option<crate::held::Judged> {
+        self.0.last()
+    }
+}
+
+/// Piece F of #12464's plan: a "wait" over the answer is answered with nothing, the model not
+/// asked, and the next line is given what was heard and what was not, so the model can go on.
+/// What the line after that is given has nothing of it. The same words judged a stop hold nothing.
+#[tokio::test]
+async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
+    for (kind, holds) in [
+        (pai_msgs::CallKind::Pause, true),
+        (pai_msgs::CallKind::Stop, false),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["Then a ship came."]),
+            Turn::says(&["It's ten."]),
+            Turn::says(&["Yes."]),
+        ]);
+        let senses = Arc::new(Called::default());
+        let mind = Mind::new(
+            model.clone(),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        hear(&mind, line("l-1", "tell me a story")).await;
+        senses.0.keep(pai_msgs::CallVerdict {
+            line: "l-2".into(),
+            called: pai_msgs::Called {
+                open: false,
+                why: None,
+            },
+            score: None,
+            waited_ms: 200,
+            at_us: 1,
+            kind: Some(kind),
+        });
+        let cut = Some(pai_msgs::CutHeard {
+            line: "l-1".into(),
+            heard: 14,
+        });
+        let after = |id: &str, words: &str| Line {
+            cut: cut.clone(),
+            ..line(id, words)
+        };
+        if holds {
+            let (heard, out) = hear_how(&mind, after("l-2", "wait")).await;
+            assert_eq!(heard.ended, quiet::PAUSED);
+            assert_eq!(heard.decision.quiet.as_deref(), Some(quiet::PAUSED));
+            assert!(out.is_empty(), "{out:?}");
+            assert_eq!(model.asked().len(), 1, "the model isn't asked");
+        }
+        hear(&mind, after("l-3", "go on")).await;
+        hear(&mind, after("l-4", "what time is it")).await;
+        let asked = model.asked();
+        let note = "They heard: \"Once upon a time.\" They did not yet hear: \"Then a ship came.\"";
+        assert_eq!(asked[1].system.contains(note), holds, "{kind:?}");
+        assert!(!asked[2].system.contains("asked you to wait"), "once");
+    }
+}
+
+/// `call/verdict` reaches the mind off the bus.
+#[test]
+fn a_pause_on_the_bus_reaches_the_mind() {
+    let root = std::path::Path::new("/tmp").join(format!("mind-pause-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let senses = crate::bus_door::BusSenses::new(bus.clone());
+    let mut call = bus
+        .publisher_declared(
+            pai_msgs::CallVerdict::TOPIC,
+            &pai_msgs::CallVerdict::declaration(),
+            "call",
+        )
+        .unwrap();
+    assert!(senses.judged().is_none());
+    let verdict = pai_msgs::CallVerdict {
+        line: String::new(),
+        called: pai_msgs::Called {
+            open: false,
+            why: None,
+        },
+        score: None,
+        waited_ms: 0,
+        at_us: 1,
+        kind: Some(pai_msgs::CallKind::Pause),
+    };
+    call.publish_json(pai_bus::monotonic_us(), &verdict)
+        .unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while senses.judged().is_none() && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        senses.judged().map(|j| j.kind),
+        Some(pai_msgs::CallKind::Pause)
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// A cut that is no person's cut-in on the mind's words tells the next line nothing: a higher
