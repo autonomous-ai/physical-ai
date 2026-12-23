@@ -192,9 +192,10 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
     the answer in that line's place;
   - **judged answered**: they wait until that line reaches the mind and supersedes them, or the
     voice lets the answer go (a cut), so none is asked, however long the voice waited for a name;
+  - **ended with no words** (room sound; `hearing/turn`'s `words`, contract 0.78): they are asked at
+    once;
   - **no verdict yet**: they wait while the line is open, and 4 s past its end, the voice's final
-    and its wait for a name after the words (2.5 s, up to 3 s), as a line with no words (room
-    sound) gets no verdict: then they are asked.
+    and its wait for a name after the words (2.5 s, up to 3 s): then they are asked.
 
   **A round of only moves and heights (`move`, `set_pose`) never waits**: asked twice, the body
   plays one again and nothing is set twice (on 23 Dec a look asked for by voice came 14 s late,
@@ -287,3 +288,18 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
   voice doesn't say it on `robot/outcome`.
 - Settings need `pai-actions` to take the mind.
 - The line's person in its journal and its recall: both are the room's until the mind names who said it.
+
+## Quick web searches
+
+For current facts, only `pai-mind.service` and `pai-voice.service` (both root) may ask `pai-search.service` (pai) over the private
+`search/ask` service. The unit uses a search-only credential from `pai-cloud`. Requests go to
+`127.0.0.1:7741/v1/search/search` with a bearer header. The proxy owns the relay key, DeepSeek
+request, rate limits and fallback. The service logs neither questions nor results.
+
+One lookup runs at a time. A second gets `busy`. The lookup has 1.4 s inside the 1.5 s reply
+budget, shortened by the caller's deadline. The answer contains at most three short results
+or a reason. See the [service contract](brain-v3-contract.md).
+
+To replace the search backend, implement `Provider` in `pai-search` and select it at
+startup in the binary. The implementation returns SearXNG-shaped JSON and must cancel
+when dropped. The service enforces the deadline and filters results for both callers.
