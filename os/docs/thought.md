@@ -231,6 +231,13 @@ Only falling asleep or a forget lets a running step go. **A stuck step is let go
 starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
 whole steps; older ones are let go and counted in the next moment.
 
+**The acts go to `pai-act`** (`act/request`, contract 0.52; the design's row 19). After each
+published step, `pai-thought` sends one `act/request` for each action, in the record's order:
+`id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
+the record gives it (`stream::act_requests`). A rest sends none, and an `intention` stays in the
+stream. The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
+by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
+
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:
 its model can't be reached: why` at start. Then it gives one line per step:
 - `pai-thought: step <id>: <cause>, <n> actions, <ms> ms` when the step is published;
