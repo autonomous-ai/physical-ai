@@ -150,6 +150,78 @@ fn the_named_lean_is_the_speaking_lean_on_the_arm_alone() {
         assert!(fastest <= 120, "{fastest} counts a second");
     }
     assert!((2_500_000..=3_000_000).contains(&lean.duration_us()));
+    // It hands over 60 % in, and is said done all the way in: past the
+    // hand-over point at a pace half as slow again, and before 0.8 s.
+    let over = crate::blend::hand_over_at(lean).unwrap();
+    assert_eq!(over, Duration::from_micros(lean.duration_us() * 4 / 29));
+    let done = crate::body::TICK * clips::LEAN_IN_STEPS as u32;
+    assert!(
+        done >= over.mul_f32(1.5) && done <= Duration::from_millis(800),
+        "{done:?}"
+    );
+    assert!(crate::blend::hand_over_at(&clips::LOOKS[0]).is_none());
+}
+
+/// A lean asked through `body/move` is said done once it is in
+/// (`clips::LEAN_IN_STEPS`), so `pai-choice`'s next move follows over its
+/// way back. Its own end, when the look takes over, is not said again.
+#[test]
+fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 10_000_000;
+    let at = |step, gesture, source| crate::body::Glimpse {
+        step,
+        gesture,
+        gesture_source: source,
+        ..Default::default()
+    };
+    assert!(f.ask("lean-1", "lean", Priority::Conversation, boot, until));
+    let (_, _, lean) = f.door.borrow().take().unwrap();
+    let began = 100;
+    for step in began..began + clips::LEAN_IN_STEPS {
+        f.door
+            .borrow_mut()
+            .step(&at(step, Some("lean"), Some(lean)), &[]);
+    }
+    assert!(
+        f.outcomes
+            .recv(Duration::from_millis(40))
+            .unwrap()
+            .is_none()
+    );
+    f.door.borrow_mut().step(
+        &at(began + clips::LEAN_IN_STEPS, Some("lean"), Some(lean)),
+        &[],
+    );
+    let done = f.next();
+    assert_eq!(
+        (done.ask.as_str(), done.what.as_str(), done.outcome),
+        ("lean-1", "move.lean", Went::Did)
+    );
+    // The look takes over the lean's way back, and plays to its end.
+    assert!(f.ask("look-1", "look_right", Priority::Conversation, boot, until));
+    let (_, _, look) = f.door.borrow().take().unwrap();
+    for step in 140..150 {
+        f.door
+            .borrow_mut()
+            .step(&at(step, Some("look_right"), Some(look)), &[]);
+    }
+    let mut over = at(150, None, None);
+    over.gesture_finished = true;
+    f.door.borrow_mut().step(&over, &[]);
+    let end = f.next();
+    assert_eq!(
+        (end.ask.as_str(), end.outcome),
+        ("look-1", Went::Did),
+        "{end:?}"
+    );
+    assert!(
+        f.outcomes
+            .recv(Duration::from_millis(40))
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]

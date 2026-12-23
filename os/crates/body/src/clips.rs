@@ -313,6 +313,17 @@ pub(crate) static LEAN: Clip = Clip {
     frames: &lean(),
 };
 
+/// The lean's frame from which a newer move may take over
+/// (`blend::hand_over_at`): 60 % in. Counted against its 29 frames, so a
+/// lean played at another pace hands over at the same share of it.
+pub(crate) const LEAN_HANDS_OVER: (u64, u64) = (4, 29);
+/// How many body steps after it begins a lean asked through `body/move` is
+/// said done (`claims`), as it is all the way in (its seventh frame, 0.7 s):
+/// the step's next move then follows it over the lean's way back, not after
+/// it (the head and the arm are other joints). Past the hand-over point at
+/// any pace a lean is played at, so the move that follows is taken.
+pub(crate) const LEAN_IN_STEPS: u64 = 35;
+
 const fn lean() -> [[i16; 5]; 29] {
     const EASE: [i16; 29] = [
         0, 6, 20, 40, 60, 78, 92, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 97, 90,

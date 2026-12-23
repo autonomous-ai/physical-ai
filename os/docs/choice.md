@@ -70,6 +70,9 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   rules hold no move (they hold only what speaks on its own).
   A newer step with moves of its own replaces what still waits; a move from
   another step while the head moves is still passed over (`busy`).
+  A lean is said `did` once it is in (0.7 s, `pai-body`), so the look after it
+  goes a beat later, over the lean's way back, and not after its whole 2.9 s
+  (`body.md`, "A lean and the look after it overlap").
 - **Every hold kept, as the impulse path keeps them** (`decide`). Each act is
   the lamp's own (`ActFor::Own`):
   - a `gate/hold` of its output holds it, and a skill is held as a move
