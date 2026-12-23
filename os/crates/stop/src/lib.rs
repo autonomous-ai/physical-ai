@@ -2,12 +2,14 @@
 //! (`docs/stop-word.md`), and said on `stop/heard` at once.
 //!
 //! - [`Once`]: when a run of scores is one word.
+//! - [`speech`]: whether someone speaks as it is heard.
 //! - [`own`]: whether the word is one the lamp is saying itself.
 //!
 //! It keeps no sound, and never prints or passes on a word of the lamp's.
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]
 
 pub mod own;
+pub mod speech;
 
 use pai_name::said::HOLD_OFF;
 use std::time::Instant;
@@ -22,6 +24,11 @@ pub const NEAR: f32 = 0.5;
 /// Two grids of 80 ms steps, 40 ms apart: over 20 of the Mac's voices a
 /// bare "Wait." reached the bar for 12, and for 4 with one grid.
 pub const STEP_MS: usize = 40;
+
+/// The models run while the lamp speaks, moves or runs a skill, and this long
+/// after: with the lamp still there is nothing to stop, and they would only
+/// warm it.
+pub const LISTENS_ON_US: u64 = 5_000_000;
 
 /// The best score of each run that stays from [`NEAR`] to under the bar, for
 /// the journal alone.

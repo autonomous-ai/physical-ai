@@ -594,6 +594,14 @@ stop model; the offline replay example below still does.
 
   Finer steps bring "stopped" in with "stop", and cost as many times more
   of a core.
+- **It rests while the lamp is still.** The models run while the lamp
+  speaks (`voice/state`, `voice/playout`), while a joint turns
+  (`body/posture`'s `moving`), while a skill runs (`skills/events`, from its
+  yes to its done, 10 minutes at most) and for 5 s after each; its
+  diagnostics say `resting` the rest of the time. While nothing tells of the
+  body it listens. With the lamp still there is nothing to stop, and
+  listening costs about 19 % of a core (worked out from `pai-name`'s 76 % for
+  eight grids, not measured on a lamp).
 - **It says** `stop/heard` at the step the score first reaches 0.9, once a
   word: the next counts after the score has fallen and 1 s has passed.
   `word` is left out, since the model gives one score for all three.
@@ -615,7 +623,49 @@ stop model; the offline replay example below still does.
   when the voice gives a reply's text only after its sound.
 - **The journal** has each hearing's score, each of its own words', and the
   best of each run from 0.5 to under the bar, never a word of what was
-  said: one played run shows what another bar would have heard.
+  said: one played run shows what another bar would have heard. Each of its
+  own words also has how far into the reply it was heard and was due, which
+  shows how narrow the window can be.
+- **A word counts only with speech beside it** (`speech.rs`): the voice's own
+  detector must score 0.5 or more for 30 ms on end within the last 0.8 s. The
+  model alone takes knocks and hum for a word in an office. Heard at the bar
+  of 0.9 (23 Dec 2026, on a Mac, `--example room`, which prints counts only):
+
+  | Sound | Model alone | With speech |
+  |---|---:|---:|
+  | An hour of kept office sound from a lamp's microphone | 20 | 7 |
+  | 263 recorded "stop"s and "wait"s over a quiet office | 203 | 199 |
+  | The same at a fifth of the level | 191 | 178 |
+
+  The aim for the office hour is at most 8. The rule was picked on that same
+  hour, so another hour has to confirm it. By a small transcriber none of the
+  20 was a real "stop" or "wait": 13 had little or no speech, 7 were other
+  talk. No word came later for it. The status line counts what it turns away
+  as `no_speech`.
+- **Talk still sets it off, and a voice over the word still hides it.** 16
+  minutes of read speech gave 5 hearings, with the rule and without. The 263
+  words mixed plainly under a voice gave 102 hearings with the voice 10 dB
+  below them, and 60 with it as loud. Through a suppressor like a
+  canceller's, as the lamp's own voice comes, 563 words gave 331 hearings at
+  0 dB, 225 at -10 dB and 166 at -15 dB, and the rule took away one of them.
+- **Naming the word was tried on 23 Dec 2026 and left out.** A small model
+  on the same sixteen embeddings, run on what `stop.onnx` had taken for a
+  word (6,157 test windows, speakers it never trained on), almost never
+  took "stop" for "wait" or the other way (1 % or less). It couldn't tell
+  "stop" from "stopped" or "don't stop" soon enough. The share of real
+  people's words it named, at the bar where 5 % of those near misses were
+  named as that word too:
+
+  | Named after the hearing | "stop" alone | "stop" under a voice | "wait" alone | "wait" under a voice |
+  |---|---:|---:|---:|---:|
+  | at once | 33 % | 16 % | 2 % | 27 % |
+  | 160 ms | 37 % | 19 % | 75 % | 45 % |
+  | 320 ms | 52 % | 24 % | 86 % | 53 % |
+
+  The voice it was under was a reader's at 10 dB under the word to 5 dB
+  over it, with no canceller, and "hold on" is almost all generated. A near
+  miss named "stop" would end the lamp's talk, where one left unnamed only
+  holds it still until the words lift it.
 - **Not yet trusted.** It has not run on a lamp. First come 500 played
   lines, the lamp saying both words itself among them, and an hour in the
   office. Without it `pai-call` takes a stop from the line's words.
