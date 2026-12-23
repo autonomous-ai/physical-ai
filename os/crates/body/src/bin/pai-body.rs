@@ -2869,9 +2869,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // A person's stop, straight from pai-gate (`gate/stop`, contract 0.57):
     // the motors stop on it without waiting on any other part. Looked at
     // each step and never waited for.
-    let mut stop_in = match gate_bus()
-        .and_then(|bus| pai_body::stop_in::StopIn::on(&bus))
-    {
+    let mut stop_in = match gate_bus().and_then(|bus| pai_body::stop_in::StopIn::on(&bus)) {
         Ok(stop_in) => {
             eprintln!("pai-body: it stops on a person's stop, from gate/stop");
             Some(stop_in)
@@ -2883,9 +2881,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     };
     // What the gate holds of the motors (`gate/hold`): the lamp is still
     // while it is settled whether it heard a stop.
-    let mut hold_in = match gate_bus()
-        .and_then(|bus| pai_body::gate_hold_in::HoldIn::on(&bus))
-    {
+    let mut hold_in = match gate_bus().and_then(|bus| pai_body::gate_hold_in::HoldIn::on(&bus)) {
         Ok(hold_in) => Some(hold_in),
         Err(error) => {
             eprintln!("pai-body: no hold is taken from gate/hold: {error}");
