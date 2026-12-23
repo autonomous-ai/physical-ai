@@ -1693,7 +1693,7 @@ fn step_aware(aware: &str) -> Value {
 /// [`step_aware`], begun at `at_us` on the host's monotonic clock.
 fn step_at(aware: &str, at_us: u64) -> Value {
     json!({"id": "t-7f3a.12", "at_us": at_us, "cause": "clock",
-        "answers": {"seeing": "A cup on the desk.", "listening": "", "people": "One person, near.",
+        "answers": {"seeing": "", "listening": "", "people": "One person, near.",
             "mood": "Calm.", "awareness": aware, "thought": "", "habits": "", "selection": "",
             "learning": ""},
         "actions": []})
@@ -1709,6 +1709,18 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
         Some("Sam is back.")
     );
     assert_eq!(awareness(&step("  ")), None);
+    // What it saw goes with it, or alone: the talker's only eyes.
+    let mut saw = step("Sam is back.");
+    saw.answers.seeing = " A vase of flowers on the desk. ".into();
+    assert_eq!(
+        awareness(&saw).as_deref(),
+        Some("Sam is back.\nWhat you see now: A vase of flowers on the desk.")
+    );
+    saw.answers.awareness.clear();
+    assert_eq!(
+        awareness(&saw).as_deref(),
+        Some("What you see now: A vase of flowers on the desk.")
+    );
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
     let note = aware_note(&long);
     assert!(note.ends_with(&format!("{} (cut)", "é".repeat(MOST_AWARE_CHARS))));

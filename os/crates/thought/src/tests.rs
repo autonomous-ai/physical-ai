@@ -53,13 +53,20 @@ fn small_slips_are_taken() {
     assert!(record::parse("thought: x\nactions: voice: hi").is_err());
 }
 
-/// The record's own example in the robot's opening (`record.md`): from its line
-/// "Example of a whole record" to the end.
-fn openings_example() -> &'static str {
+/// The record's own examples in the robot's opening (`record.md`), each from its line
+/// "Example of a whole record" to the next such line or the end: a step with actions, then a
+/// step where nothing is new.
+fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
-    let at = opening.find("Example of a whole record").unwrap();
-    let from = at + opening[at..].find('\n').unwrap() + 1;
-    &opening[from..]
+    let mut examples = Vec::new();
+    let mut rest = opening;
+    while let Some(at) = rest.find("Example of a whole record") {
+        let from = at + rest[at..].find('\n').unwrap() + 1;
+        rest = &rest[from..];
+        let to = rest.find("Example of a whole record").unwrap_or(rest.len());
+        examples.push(&rest[..to]);
+    }
+    examples
 }
 
 #[test]
@@ -80,14 +87,21 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         !opening.contains("- voice:"),
         "the stream never words a line"
     );
-    let example = record::parse(openings_example()).unwrap();
+    let examples = openings_examples();
+    assert_eq!(examples.len(), 2, "{examples:?}");
+    let example = record::parse(examples[0]).unwrap();
     assert_eq!(
         example.answers.selection,
         "greet them with a nod and one word"
     );
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
-    assert_eq!(kinds, [Kind::Body, Kind::Talk, Kind::Note]);
+    // An arrival is no fact to keep: the example writes no note (Pipeline, #12464 c7982624621).
+    assert_eq!(kinds, [Kind::Body, Kind::Talk]);
     assert_eq!(example.actions[1].what, "greet them, one word");
+    // A step where nothing is new ends in rest.
+    let quiet = record::parse(examples[1]).unwrap();
+    assert_eq!(quiet.answers.selection, "rest");
+    assert!(quiet.actions.is_empty());
 }
 
 #[test]
@@ -205,6 +219,20 @@ fn a_kind_not_on_the_list_refuses_the_record() {
         .map(|_| "- body: nod\n")
         .collect();
     assert!(record::parse(&format!("thought: x\nactions:\n{many}")).is_err());
+}
+
+#[test]
+fn every_relay_line_in_the_robots_door_is_under_the_relays_api() {
+    for (program, line) in door::parse(door::ROBOT).unwrap() {
+        if let Some(base) = &line.base
+            && base.starts_with("https://campaign-api.autonomous.ai/")
+        {
+            assert!(
+                base.starts_with("https://campaign-api.autonomous.ai/api/v1/ai/"),
+                "{program}: {base}"
+            );
+        }
+    }
 }
 
 #[test]
