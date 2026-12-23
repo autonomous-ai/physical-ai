@@ -14,8 +14,8 @@ use pai_name::{
     said::GAP,
 };
 use pai_stop::{
-    Bar, LEAST, LEAST_OVER_ITS_VOICE, LISTENS_ON_US, MODEL, Nears, Once, STEP_MS, own::Own,
-    speech::Speech as Speaks,
+    Bar, LEAST, LEAST_OVER_A_MOVE, LEAST_OVER_ITS_VOICE, LISTENS_ON_US, MODEL, Nears, Once,
+    STEP_MS, own::Own, speech::Speech as Speaks,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -99,6 +99,11 @@ impl Voice {
         self.speaking || self.own.sounds_until_us().is_some_and(|us| now_us <= us)
     }
 
+    /// Whether the lamp moves or runs a skill.
+    fn acts(&self, now_us: u64) -> bool {
+        self.acting.moves(now_us) == Some(true) || self.acting.runs(now_us)
+    }
+
     /// What the lamp was doing as it heard a word, for the log.
     fn doing(&self, now_us: u64) -> &'static str {
         match self.acting.moves(now_us) {
@@ -160,8 +165,7 @@ impl Voice {
         if self.speaks(now_us) {
             self.spoke_us = Some(now_us);
         }
-        let moves = self.acting.moves(now_us) == Some(true);
-        if self.speaking || moves || self.acting.runs(now_us) {
+        if self.speaking || self.acts(now_us) {
             self.listens_until_us = self.listens_until_us.max(now_us + LISTENS_ON_US);
         }
         if let Some(sounds_us) = self.own.sounds_until_us() {
@@ -225,7 +229,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
     let mut voice = Voice::on(&bus)?;
     let mut sound = bus.subscribe_typed(SOUND, NAME, Audio::TYPE)?;
     log(&format!(
-        "started loaded_ms={} listening_to={SOUND} least={LEAST} over_its_voice={LEAST_OVER_ITS_VOICE} step_ms={STEP_MS}",
+        "started loaded_ms={} listening_to={SOUND} least={LEAST} over_its_voice={LEAST_OVER_ITS_VOICE} over_a_move={LEAST_OVER_A_MOVE} step_ms={STEP_MS}",
         started.elapsed().as_millis()
     ));
     let mut bar = Bar::default();
@@ -313,7 +317,9 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                             counts.steps += given.scores.len() as u64;
                             let steps = given.scores.len();
                             for (at, score) in given.scores.iter().enumerate() {
-                                let least = bar.at(score.name, voice.spoke_us, monotonic_us());
+                                let now_us = monotonic_us();
+                                let least =
+                                    bar.at(score.name, voice.spoke_us, voice.acts(now_us), now_us);
                                 if let Some(best) = nears.score(score.name, least) {
                                     log(&format!("near a stop word: score={best:.3}"));
                                 }
