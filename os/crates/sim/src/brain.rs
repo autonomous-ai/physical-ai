@@ -8,7 +8,8 @@
 //!
 //! With the real voice (`--real-voice=second` and the team's relay key) the voice hands each final line to `pai-mind`. With no
 //! key, the stand-in voice does the same ([`hand_over`]), in a process of its own that the parts' table names as `pai-voice`, the
-//! one caller the mind takes; so `pai-sim hear TEXT DIR` reaches the mind and the answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
+//! one caller the mind takes; so `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and a called one (its name, a touch, the
+//! 20 s after the lamp's words) reaches the mind and its answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
     AnswerEnd, Called, CalledWhy, HearingLine, LineBy, LineSource, MicrophonePrivacy,
@@ -486,8 +487,12 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             // the mind's to answer.
             let called = calls.of(&line.text, now_us);
             let line = heard_line(own_id(), &line.text, called, now_us);
-            line.check()
-                .map_err(|why| io::Error::other(why.to_string()))?;
+            if let Err(why) = line.check() {
+                // Longer than `hearing/line` takes, say: that line alone is let go, never the ones after it.
+                let bytes = line.words.as_deref().unwrap_or_default().len();
+                eprintln!("pai-sim: a heard line of {bytes} bytes is passed over ({why})");
+                continue;
+            }
             hearing.publish_json(line.start_us, &line)?;
             if line.called.open && hand.send(line).is_err() {
                 return Err(io::Error::other("the hand-over's answers stopped"));
@@ -1075,6 +1080,12 @@ mod tests {
         assert_eq!(told.line, asked.line);
         assert_eq!(told.words.as_deref(), Some("Hey Lamp, are you standing?"));
         assert!(told.r#final && told.called.open && told.check().is_ok());
+        // A line longer than `hearing/line` takes is passed over, and the next one is heard as ever.
+        let long = Speech {
+            text: "word ".repeat(1_000),
+            ..line.clone()
+        };
+        heard.publish_json(bus.now().monotonic_us, &long).unwrap();
         let aside = Speech {
             text: "pass me the salt".into(),
             ..line
