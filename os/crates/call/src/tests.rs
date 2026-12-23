@@ -741,3 +741,20 @@ fn a_moving_lamp_whose_words_were_paused_still_takes_a_stop() {
     let pause = Some(CallKind::Pause);
     assert_eq!(said(&mut call, 300 * S), [(String::new(), false, pause)]);
 }
+
+/// Someone speaks, the lamp turns to them, and they say stop: the move began
+/// inside the line. One that begins after it is not what they stopped.
+#[test]
+fn a_stop_is_for_a_move_begun_while_the_line_was_said() {
+    for (moved_ms, taken) in [(200, 1), (1_500, 0)] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        if moved_ms > 1_000 {
+            call.turn("l-1", TurnState::Ended, 101 * S);
+        }
+        call.acting(100 * S + moved_ms * MS);
+        call.turn("l-1", TurnState::Ended, 101 * S);
+        words(&mut call, "l-1", "Stop.", 102 * S);
+        assert_eq!(said(&mut call, 102 * S).len(), taken, "{moved_ms} ms");
+    }
+}

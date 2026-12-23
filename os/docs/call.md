@@ -108,8 +108,8 @@ by a model, with the words as backup, and `pai-call` decides.
   A line that is only "stop", begun within 20 s of its last words, counts
   too: it asks nothing (the owner's third).
 - **And while it moves or runs a skill without a word** (the PM's 15:46 on
-  #12464, 23 Dec): a line begun while a joint turns (`body/posture`) or a
-  skill runs (`skills/events`), or up to 1 s after, takes a stop or a pause
+  #12464, 23 Dec): a line during which a joint turns (`body/posture`) or a
+  skill runs (`skills/events`), or begun up to 1 s after, takes a stop or a pause
   the same way. It asks nothing of the voice: it opens no window, and a line
   that only sounded like a stop is judged as any other, so talk beside a
   moving lamp is not answered for it.

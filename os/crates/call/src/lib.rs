@@ -105,7 +105,8 @@ struct Line {
     judged: bool,
     /// Begun while the lamp spoke.
     over_words: bool,
-    /// Begun while its body moved or a skill ran.
+    /// Its body moved or a skill ran as it began, or before it ended: the
+    /// lamp turns to who speaks, and they say stop.
     over_a_move: bool,
     /// Called by its name or a tap: its end starts the call's carry.
     a_call: bool,
@@ -463,6 +464,9 @@ impl Call {
     /// `now_us`.
     pub fn acting(&mut self, now_us: u64) {
         self.acted_us = Some(now_us);
+        for line in &mut self.lines {
+            line.over_a_move |= line.ended_us.is_none();
+        }
     }
 
     /// Whether it acts at `at_us`, or did a moment before.
