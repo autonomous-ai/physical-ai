@@ -1978,7 +1978,7 @@ sau:
     tạo; đè lên câu trả lời khác thì "never mind" là nói về câu đó), theo đường của câu
     "không" (`make_skill_local::declined_over_speech`, có dòng journal) và
     đèn nói "Okay, I won't make it." (`WONT_MAKE_LINE`, render trước theo
-    ngôn ngữ của chủ) thay cho "Okay, I'll stop there."; một lệnh dừng trơn
+    ngôn ngữ của chủ) (lệnh dừng trơn thì không nói gì); một lệnh dừng trơn
     chỉ dừng lời nói, lần tạo vẫn chạy tiếp. Luật người-nhờ-hoặc-chủ ở trên
     giữ cho cả hai. Test:
     `a_line_taking_a_make_back_must_call_make_skill`,
@@ -3321,7 +3321,7 @@ a skill on the lamp uses, saying nothing first."). Sau đó, trong code
   dừng gì. Khi có một lần đang diễn ra, nút Stop, một lời dừng coordinator
   nghe được khi đèn đang nói (`PAI_STOP_WORDS`), và câu trả lời dừng của
   tuyến thứ hai (`StopAnswered`, cả cho một lời dừng nói với đèn khi nó
-  đang im lặng: not-speech.md, "A stop always gets one line") coi nó là đã
+  đang im lặng: not-speech.md, "A stop is met with quiet") coi nó là đã
   dừng, một lần, và hỏi pai-skills trên dịch vụ riêng tư `skills/call` của
   các kỹ năng (`call.sock` vẫn giữ cho thao tác âm thanh, pai-tasks và
   Hermes), trên một luồng riêng sau khi cắt câu trả lời, không bao giờ chờ

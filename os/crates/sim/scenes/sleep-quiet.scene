@@ -1,0 +1,9 @@
+# Awake and asleep, one rule (PM 08:09, #12464): someone around, awake and thinking; nobody around for 15 minutes, asleep
+# and not thinking. Someone sits for a minute and leaves; the lamp must stay awake while they're there and fall asleep
+# 15 minutes after they've gone, and not before. Played at 14:00 (`sleep-afternoon`) and at 23:00 (`sleep-night`): the
+# same rule at both hours, no clock. Run it with `pai-sim run DIR --brain`, at ten times.
+0:05 arrive
+0:08 sit
+1:05 stand
+1:10 leave
+17:40 end

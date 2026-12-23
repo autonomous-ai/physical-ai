@@ -637,20 +637,22 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | Topic | Kind | Declared | Written by | Read by |
 |---|---|---|---|---|
 | `body/posture` | latest | 1 s, each good for 3 s | `pai-posture` (merged on the branch) | `pai-world` |
-| `robot/outcome` | event | none | every actor: `pai-body` (merged on the branch); `pai-voice` for each `voice/say` goal that carries a cause or a claim (draft #11909, [speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); `pai-actions`, `pai-tasks` and `pai-skills` (draft #11829); `pai-tasks` for each `tasks/run` goal on the bus (#11875); `pai-light` for each `light/request` with an `id` ([light.md](light.md)); until each does, `pai-world` builds it from today's topics, as `world_outcomes` (merged), the voice's other lines included | `pai-world`, `pai-choice`, `pai-mind`, `pai-learn` |
+| `robot/outcome` | event | none | every actor: `pai-body` (merged on the branch); `pai-voice` for each `voice/say` goal that carries a cause or a claim (draft #11909, [speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); `pai-actions`, `pai-tasks` and `pai-skills` (draft #11829); `pai-tasks` for each `tasks/run` goal on the bus (#11875); `pai-light` for each `light/request` with an `id` ([light.md](light.md)); until each does, `pai-world` builds it from today's topics, as `world_outcomes` (merged), the voice's other lines included | `pai-world`, `pai-choice`, `pai-mind`, `pai-learn`; pai-thought, which tells the body's and the light's in each moment for a minute |
 | `hearing/turn` | latest | no period (every 100 ms while a line is open), good for 500 ms | `pai-voice`; until it does, `pai-world` says it from today's voice topics (merged on the branch) | `pai-expression`, `pai-world` |
 | `hearing/line` | event | none | `pai-voice`; until it does, `pai-world` says it from today's voice topics (merged on the branch) | `pai-attention`, `pai-world`, `pai-learn` |
 | `skills/impulses` | latest | no period (each second while any stands), good for 3 s | `pai-skills` (merged, #11808 in Brain train 1). `pai-mood`'s needs say theirs, in the same type, on `mood/impulses` (merged on the branch), until the needs join this topic; `pai-choice` reads both | `pai-choice`, `pai-world` |
 | `policy/decisions` (grown) | event | as today | `pai-choice` (the choice's verdicts; the old decision model in `pai-policy` wrote there too until it was removed on 20 Dec 2026) | `pai-learn`, the why tool |
 | `mind/decision` | event | none | `pai-mind` (merged on the branch) | `pai-learn`, `pai-world` |
 | `thought/step` | event | none | `pai-thought` alone (contract 0.33; checked by the kernel, `ThoughtStep::WRITERS`) | `pai-choice` (its actions), `pai-call` (its listening answer), `pai-mind` (its awareness), `pai-learn` (its learning), `pai-memory` (its note actions), `pai-mood` (the feeling its mood answer names). Carries words: it stays on the lamp and no skill reads it |
+| `thought/state` | latest | 1 s, and at each change; good for 2.5 s | `pai-thought` alone | `pai-expression` (the head sleeps and wakes by it), `pai-gate` (asleep holds the lamp's own acts). `asleep` and `since_us`, by the one sleep rule ([thought.md](thought.md#awake-asleep-and-the-feeling-held)) |
+| `thought/mood` | latest | only when it changes | `pai-thought` alone | `pai-expression` (the feeling the head shows). In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ` |
 | `world/state` (grown) | latest | as today | `pai-world` (merged on the branch) | every program |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-learn`, `pai-thought` |
 | `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |
 | `world/doing` | latest | 1 s, good for 3 s; cleared at once on a lapse | `pai-world` (merged on the branch) | `pai-mind` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `voice/level` | latest | 20 ms while a face shows, good for 250 ms | `pai-voice` (not yet: with `pai-light`, contract 0.23) | `pai-light` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `memory/ahead` | latest | 1 s | `pai-memory` (draft #11841) | `pai-mind` |
-| `learn/notes` | event | none | `pai-learn` (merged on the branch) | `pai-choice`, `pai-mood` |
+| `learn/notes` | event | none | `pai-learn` (merged on the branch) | `pai-choice`, `pai-mood`, pai-thought (told in each moment for ten minutes, by the act it followed) |
 | `gate/senses`, `gate/hold` | latest | 1 s, each good for 3 s | `pai-gate` (merged on the branch, with its unit). The gate starts shut and opens only on a reading that says open | every sense; every actor and the choice |
 
 **Its asks**, each a service as `pai_bus::service` makes one: `<name>/request` carries `<stem>Request` and `<name>/reply` carries `<stem>Reply`, both version 1 events.
@@ -659,7 +661,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 |---|---|---|---|
 | `mind/hear` | `pai_msgs/MindHear` | `pai-mind` (merged on the branch) | `pai-voice`. Private (`Server::bind_private`): the only ask with a person's words. Accepted or busy within 100 ms. The voice asks it with `PAI_SECOND_AGENT_URL=bus:mind/hear`; until that is proven on a lamp its set hand-over is the local endpoint, which `pai-mind` serves with the same handler and takes from `pai-voice.service` alone |
 | `mind/words` | `pai_msgs/MindWords` | `pai-mind` | `pai-voice`. Private: the answer's words, asked for again after each reply until it ends, so they come as they are written and no topic carries them. `stop` ends the answer |
-| `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` (merged on the branch: the hello and the lamp's own line, said through `voice/say`) | `pai-choice` |
+| `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` (merged on the branch: the hello and the lamp's own line, said through `voice/say`) | `pai-choice`, `pai-act` |
 | `skills/run` | `pai_msgs/SkillsRun` | `pai-skills` (merged, #11808 in Brain train 1) | `pai-choice`, `pai-mind` |
 | `body/move` | `pai_msgs/BodyMove` | `pai-body` (merged on the branch, renewals too) | `pai-mind`, `pai-skills` |
 
@@ -1131,7 +1133,6 @@ that owns it:
 | `voice/timing`, `voice/activity`, `voice/playout` | the voice, with `PAI_EXPRESSION_OUT=on` ([expression.md](expression.md), "What the voice says, as built") | Expression |
 | `expression/rest_request` | `pai-skills`, with an enabled routine | Expression |
 | `expression/rest_state` | `pai-expression` | Skills' routine manager |
-| `expression/sleep_claim` | `pai-skills`, with the `night-sleep` folder, every 60 s | Expression: fresh under 180 s, the night is the skill's (#940) |
 | `output/caps` | `pai-actions`, with `PAI_OUTPUT_CAPS=on` | Voice's ring worker, with `PAI_OUTPUT_CAPS=on` |
 | `policy/decisions` | the policy ([policy.md](policy.md)) | the voice (the second route's policy and its holds, task news), `pai-skills`, the add-ons |
 | `body/joint_states` | the body ([body.md](body.md), "On the bus") | Expression, the eyes, `pai-peek`; recorded to measure how the lamp moves |
@@ -1142,7 +1143,7 @@ that owns it:
 | `name/quiet` | the voice's coordinator, only with `PAI_NAME_WORDS=on` and `PAI_NAME_QUIET=on`: a hearing of the name in no line that the quiet path rules a call ([second-voice.md](second-voice.md), "The quiet path"), a `NameHeard` with its top score. Never declared with the switch unset | the voice's second route, with the same two switches: the next line with words is that call's question |
 | `stop/heard` | Reserved. The name listener no longer publishes this topic. | No product input |
 | `voice/remarked` | No longer published (Brain v3: no program read it; its publisher was never used). | No expression response |
-| `voice/line` | the voice, one for each line the lamp says: a reply once it has played out (`cut` when it was talked over or stopped: the words are then what the model wrote, not all of what was said; `scope: owner` when the owner was alone in view throughout, `voice/src/said_scope.rs`), a computer's or a skill's word-for-word `say` or a cached phrase, as it begins to play; recordings and failure notices are not on it yet | pai-control, for `lamp.said` to a computer holding `speech` |
+| `voice/line` | the voice, one for each line the lamp says: a reply once it has played out (`cut` when it was talked over or stopped: the words are then what the model wrote, not all of what was said; `scope: owner` when the owner was alone in view throughout, `voice/src/said_scope.rs`), a computer's or a skill's word-for-word `say` or a cached phrase, as it begins to play; recordings and failure notices are not on it yet | pai-control, for `lamp.said` to a computer holding `speech` ; pai-thought, which tells each line, with how long ago, in every moment for ten minutes, so the stream doesn't say it again |
 | `light/test` | the self-test (#812) | the voice's ring worker |
 | `light/drawn` | the voice's ring worker, from its own write receipts ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the self-test |
 | `light/request` | `pai-skills`, a skill's light, with `PAI_LIGHT_REQUESTS=on` ([skills.md](skills.md)); `pai-cloud`, the app's preview ([cloud.md](cloud.md)); `pai-choice`, a step's light ([choice.md](choice.md)) | `pai-light` ([light.md](light.md)) |

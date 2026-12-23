@@ -1,10 +1,10 @@
 //! The stream's tests: the record, the route, and the stream on a scripted model.
 use crate::record::{self, Kind, Refused};
-use crate::route;
 use crate::stream::{
-    CUT_WITHIN, Cause, Conversation, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out, PACE_ALONE, PACE_EMPTY,
-    PACE_TALKING, Stream, View, awake as awake_for, pace, picture, time_told,
+    Cause, Conversation, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out, Stream, View, awake as awake_for,
+    picture, time_told,
 };
+use crate::{door, route};
 use pai_mind::model::{End, Scripted, Settings, Turn};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -208,16 +208,19 @@ fn a_kind_not_on_the_list_refuses_the_record() {
 }
 
 #[test]
-fn the_route_is_the_relays_qwen_route_with_thinking_off_and_none_of_the_voices_extras() {
+fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras() {
     let settings: Settings = serde_json::from_value(json!({
-        "llm_base_url": "https://campaign-api.autonomous.ai/ai",
+        "llm_base_url": "https://campaign-api.autonomous.ai/ai/v1",
         "llm_model": "the-voices-own",
         "llm_credential_file": "/etc/pai/voice/key",
         "llm_extra": {"thinking": {"type": "disabled"}, "top_p": 0.9, "stream": false},
     }))
     .unwrap();
-    let route = route::route(&settings, route::DEFAULT_MODEL, None).unwrap();
-    // The relay's Qwen route, not the voice's DeepSeek one at `.../ai/v1` (#11876 c7968944048).
+    // The robot's door names the relay's Qwen route, not the voice's DeepSeek one at `.../ai/v1`
+    // (#11876 c7968944048): the base is the door's line, never a rule about the model's name.
+    let robot = door::parse(door::ROBOT).unwrap();
+    let line = &robot[door::PROGRAM];
+    let route = route::route(&settings, line).unwrap();
     assert_eq!(
         route.url,
         "https://campaign-api.autonomous.ai/ai/v1/qwen/v1/chat/completions"
@@ -227,53 +230,79 @@ fn the_route_is_the_relays_qwen_route_with_thinking_off_and_none_of_the_voices_e
     assert_eq!(route.extra["temperature"], 0.3);
     // The voice's own model's fields never reach the stream's.
     assert_eq!(route.extra.len(), 2, "{:?}", route.extra);
-    // The relay given as `.../ai/v1` is its `.../ai`: the Qwen route still.
-    let mut given_v1 = settings.clone();
-    given_v1.llm_base_url = "https://campaign-api.autonomous.ai/ai/v1/".into();
+    // A line with no base asks the settings' own base, as it is: a Qwen name changes nothing.
+    let plain = door::Line {
+        model: "qwen/qwen4-35b-a3b".into(),
+        base: None,
+    };
     assert_eq!(
-        route::route(&given_v1, route::DEFAULT_MODEL, None)
-            .unwrap()
-            .url,
-        "https://campaign-api.autonomous.ai/ai/v1/qwen/v1/chat/completions"
-    );
-    // Another model on the relay keeps its `.../ai/v1`.
-    assert_eq!(
-        route::route(&settings, "deepseek/flash", None).unwrap().url,
+        route::route(&settings, &plain).unwrap().url,
         "https://campaign-api.autonomous.ai/ai/v1/chat/completions"
     );
-    // `--model-base` is taken as it is, and must still be https.
-    assert_eq!(
-        route::route(
-            &settings,
-            "m",
-            Some("https://campaign-api.autonomous.ai/ai/v1/other/v1/")
-        )
-        .unwrap()
-        .url,
-        "https://campaign-api.autonomous.ai/ai/v1/other/v1/chat/completions"
-    );
-    assert!(route::route(&settings, "m", Some("http://example.com/v1")).is_err());
     // A stand-in on loopback is taken; plain http elsewhere is not.
-    let mut local = settings.clone();
-    local.llm_base_url = "http://127.0.0.1:9/v1".into();
+    let local = door::Line {
+        model: "m".into(),
+        base: Some("http://127.0.0.1:9/v1".into()),
+    };
     assert_eq!(
-        route::route(&local, "qwen/qwen4-35b-a3b", None)
-            .unwrap()
-            .url,
+        route::route(&settings, &local).unwrap().url,
         "http://127.0.0.1:9/v1/chat/completions"
     );
-    local.llm_base_url = "http://example.com/v1".into();
-    assert!(route::route(&local, "m", None).is_err());
+    let far = door::Line {
+        model: "m".into(),
+        base: Some("http://example.com/v1".into()),
+    };
+    assert!(route::route(&settings, &far).is_err());
 }
 
 #[test]
-fn the_clock_is_busiest_with_the_person_alone() {
-    let mut view = View::default();
-    assert_eq!(pace(&view), PACE_EMPTY);
-    view.people = 1;
-    assert_eq!(pace(&view), PACE_ALONE);
-    view.conversation_open = true;
-    assert_eq!(pace(&view), PACE_TALKING);
+fn the_door_is_one_line_a_program_and_the_owners_line_wins() {
+    let lines = door::parse(
+        "# a comment\n\npai-thought qwen/qwen4-35b-a3b https://x.example/v1/  # the stream\npai-mind deepseek/flash\n",
+    )
+    .unwrap();
+    assert_eq!(
+        lines["pai-thought"].base.as_deref(),
+        Some("https://x.example/v1")
+    );
+    assert_eq!(lines["pai-mind"].base, None);
+    for bad in [
+        "pai-thought",
+        "pai-thought a b c",
+        "thought m",
+        "pai-thought m http://example.com/v1",
+        "pai-thought a\npai-thought b",
+    ] {
+        assert!(door::parse(bad).is_err(), "{bad:?}");
+    }
+    // The robot's door has the stream's line.
+    assert!(
+        door::parse(door::ROBOT)
+            .unwrap()
+            .contains_key(door::PROGRAM)
+    );
+    // The owner's file goes over the robot's line; one that isn't there leaves it.
+    let dir = std::env::temp_dir().join(format!("pai-door-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let owner = dir.join("models");
+    let (line, from) = door::line(door::PROGRAM, &owner).unwrap().unwrap();
+    assert_eq!(
+        (line.model.as_str(), from.as_str()),
+        ("qwen/qwen4-35b-a3b", "the robot's door")
+    );
+    std::fs::write(&owner, "pai-thought qwen/qwen4-9b https://y.example/v1\n").unwrap();
+    let (line, from) = door::line(door::PROGRAM, &owner).unwrap().unwrap();
+    assert_eq!(line.model, "qwen/qwen4-9b");
+    assert_eq!(from, owner.display().to_string());
+    // An owner's line for another program leaves the stream's as the robot's.
+    std::fs::write(&owner, "pai-mind other\n").unwrap();
+    assert_eq!(
+        door::line(door::PROGRAM, &owner).unwrap().unwrap().1,
+        "the robot's door"
+    );
+    std::fs::write(&owner, "pai-thought\n").unwrap();
+    assert!(door::line(door::PROGRAM, &owner).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -289,6 +318,17 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     assert!(told.get("seq").is_none() && told.get("room").is_none());
 }
 
+#[test]
+fn the_picture_keeps_a_laugh_heard_in_the_last_minute() {
+    let world = json!({"people_in_view": 1, "heard": {"laughed_ms_ago": 2000}});
+    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+    assert_eq!(told["heard"]["laughed_ms_ago"], 2000);
+    // No laugh in the last minute: `world/state` leaves `heard` out, and so does the picture.
+    let quiet: serde_json::Value =
+        serde_json::from_str(&picture(&json!({"people_in_view": 1}))).unwrap();
+    assert!(quiet.get("heard").is_none());
+}
+
 fn awake() -> View {
     View {
         awake: true,
@@ -300,12 +340,21 @@ fn awake() -> View {
     }
 }
 
+/// A line heard, `line-3`: told in the next step, starting none.
 fn heard(words: &str) -> Fresh {
     Fresh {
         lines: vec![format!("\"{words}\"")],
         line_ids: vec!["line-3".into()],
-        cause_id: Some("line-3".into()),
         ..Fresh::default()
+    }
+}
+
+/// A line heard and the world's event for it (a call, `ref` the line): a step at once.
+fn called(words: &str) -> Fresh {
+    Fresh {
+        events: vec!["called (line-3)".into()],
+        cause_id: Some("line-3".into()),
+        ..heard(words)
     }
 }
 
@@ -357,39 +406,64 @@ async fn a_step_is_published_and_kept_as_one_line() {
     assert_eq!(next.messages[2]["content"], RECORD);
 }
 
+/// A step in flight is never cut by a new moment (#12464 c7972389981): a line heard meanwhile
+/// waits for the clock's next step, and an event meanwhile starts the next step as soon as this
+/// one ends.
 #[tokio::test]
-async fn a_new_moment_cuts_a_step_and_drops_its_half_answer() {
-    let slow =
-        Turn::says(&["seeing: ", "a ", "desk ", "and ", "more"]).every(Duration::from_millis(100));
-    let model = Scripted::new(vec![slow, Turn::says(&[RECORD])]);
+async fn a_new_moment_never_cuts_a_step_and_waits_for_the_next() {
+    let slow = Turn::says(&["seeing: a desk\n", "thought: x\n", "actions:\n"])
+        .every(Duration::from_millis(100));
+    let model = Scripted::new(vec![
+        slow.clone(),
+        slow,
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+    ]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1_000, &awake(), Fresh::default());
-    tokio::time::sleep(Duration::from_millis(150)).await;
-    // A line heard mid-step: the step is cut, and the next one starts on the change.
-    let out = stream.poll(2_000, &awake(), heard("what time is it?"));
-    assert_eq!(out, [Out::Cut(1)]);
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    // A line every few tens of ms, as an office's: none cuts the step.
+    for n in 0..5 {
+        assert_eq!(
+            stream.poll(2_000 + n, &awake(), heard("mm")),
+            [],
+            "line {n}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     let out = until_said(&mut stream, 3_000, &awake()).await;
     let [Out::Step(step, _)] = out.as_slice() else {
         panic!("{out:?}");
     };
-    assert_eq!((step.id.as_str(), step.cause), ("2", Cause::Change));
+    assert_eq!((step.id.as_str(), step.cause), ("1", Cause::Clock));
+    // The lines start no step of their own: the next starts as this one ends, and carries them.
+    assert!(stream.stepping());
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    // An event mid-step doesn't cut it either: the step after it is the event's.
+    assert!(stream.poll(3_001, &awake(), called("lamp?")).is_empty());
+    let out = until_said(&mut stream, 3_002, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!((step.id.as_str(), step.cause), ("2", Cause::Clock));
+    assert!(stream.stepping(), "the event's step starts at once");
+    let out = until_said(&mut stream, 3_003, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!((step.id.as_str(), step.cause), ("3", Cause::Change));
     assert_eq!(step.cause_id.as_deref(), Some("line-3"));
     let asked = model.asked();
-    assert_eq!(asked.len(), 2);
-    assert!(
-        asked[1]
-            .words
-            .contains("Heard since the last moment:\n  - \"what time is it?\"")
+    assert!(asked.len() >= 3);
+    assert_eq!(
+        asked[1].words.matches("\"mm\"").count(),
+        5,
+        "{}",
+        asked[1].words
     );
-    // The cut answer is in no history: only the second step's exchange is kept.
-    let next = stream.conversation().ask("now");
-    assert_eq!(next.messages.len(), 4);
-    assert!(
-        next.messages[1]["content"]
-            .as_str()
-            .unwrap()
-            .contains("what time is it?")
-    );
+    assert!(asked[2].words.contains("\"lamp?\"") && !asked[2].words.contains("\"mm\""));
+    // Every step whole; the two rests leave only their count, the third, which acts, its line.
+    assert_eq!(stream.conversation().exchanges(), 1);
 }
 
 /// Memory's pages that come later go into the opening in place: the history stays.
@@ -422,7 +496,7 @@ async fn a_forget_starts_the_conversation_afresh_on_the_new_opening() {
     assert!(matches!(out.as_slice(), [Out::Step(..)]), "{out:?}");
     assert_eq!(stream.conversation().exchanges(), 1);
     // A second step runs, with a line waiting, when the forget comes.
-    stream.poll(3_000, &awake(), heard("remember this"));
+    stream.poll(3_000, &awake(), called("remember this"));
     tokio::time::sleep(Duration::from_millis(20)).await;
     let _ = stream.poll(3_500, &awake(), heard("and this"));
     let cut = stream.afresh("opening".into());
@@ -472,23 +546,6 @@ async fn it_never_steps_asleep_and_never_tells_what_came_while_asleep() {
 }
 
 #[tokio::test]
-async fn the_clock_steps_only_when_its_turn_comes() {
-    let model = Scripted::new(vec![Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
-    let mut stream = Stream::new(model.clone(), "opening".into());
-    stream.poll(1, &awake(), Fresh::default());
-    until_said(&mut stream, 1_000, &awake()).await;
-    let pace_us = PACE_ALONE.as_micros() as u64;
-    assert!(
-        stream
-            .poll(1_000 + pace_us - 1, &awake(), Fresh::default())
-            .is_empty()
-    );
-    assert!(!stream.stepping());
-    stream.poll(1_000 + pace_us, &awake(), Fresh::default());
-    assert!(stream.stepping());
-}
-
-#[tokio::test]
 async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
     let model = Scripted::new(vec![
         Turn::says(&["Sure, here you go."]),
@@ -529,8 +586,25 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
     );
 }
 
+/// Polls at one instant until `done` holds of what was said, or 3 s pass; all that was said.
+async fn polled_until(stream: &mut Stream, done: impl Fn(&[Out]) -> bool) -> Vec<Out> {
+    let began = Instant::now();
+    let mut said = Vec::new();
+    while !done(&said) && began.elapsed() < Duration::from_secs(3) {
+        said.extend(stream.poll(2, &awake(), Fresh::default()));
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    said
+}
+
+fn summarised(said: &[Out]) -> bool {
+    said.iter().any(|out| matches!(out, Out::Summarised(_)))
+}
+
+/// Past its size the history is summarised, and the summary is swapped in between two steps:
+/// nonstop has no other quiet moment.
 #[tokio::test]
-async fn a_long_history_is_summarised_and_swapped_in_at_a_quiet_moment() {
+async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
     // Words before the record are passed over, and kept in the history whole.
     let long = format!("{}\n{RECORD}", "x".repeat(6_000));
     let steps = 5;
@@ -539,39 +613,45 @@ async fn a_long_history_is_summarised_and_swapped_in_at_a_quiet_moment() {
     turns.push(Turn::says(&[RECORD]));
     let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let pace_us = PACE_ALONE.as_micros() as u64;
-    let mut now = 1;
-    for _ in 0..steps {
-        stream.poll(now, &awake(), Fresh::default());
-        let out = until_said(&mut stream, now + 1, &awake()).await;
-        assert!(matches!(out.as_slice(), [Out::Step(..)]), "{out:?}");
-        now += pace_us + 1;
-    }
-    // The fifth exchange took the history past its size: the summary is asked.
-    let out = until_said(&mut stream, now - pace_us, &awake()).await;
-    assert_eq!(out, [Out::Summarised(steps - KEEP_EXCHANGES)]);
+    stream.poll(1, &awake(), Fresh::default());
+    let said = polled_until(&mut stream, summarised).await;
+    // The fifth exchange took the history past its size: the summary was asked beside the
+    // sixth step, and swapped in once it ended.
+    let stepped = said
+        .iter()
+        .filter(|out| matches!(out, Out::Step(..)))
+        .count();
+    assert_eq!(stepped, steps + 1, "{said:?}");
+    assert_eq!(said.last(), Some(&Out::Summarised(steps - KEEP_EXCHANGES)));
     assert_eq!(
         stream.conversation().summary(),
         Some("He worked all morning.")
     );
-    assert_eq!(stream.conversation().exchanges(), KEEP_EXCHANGES);
-    assert_eq!(model.asked().len(), steps + 1);
-    // The next step is asked with the day so far and the kept exchanges.
-    stream.poll(now, &awake(), Fresh::default());
-    until_said(&mut stream, now + 1, &awake()).await;
+    assert_eq!(stream.conversation().exchanges(), KEEP_EXCHANGES + 1);
+    // The next step is asked with the day so far and the kept exchanges. (Five long ones are
+    // still past the size, so a second summary is asked beside it.)
+    tokio::time::sleep(Duration::from_millis(20)).await;
     let asked = model.asked();
-    let last = asked.last().unwrap();
+    let last = asked
+        .iter()
+        .rfind(|ask| ask.system.starts_with("opening"))
+        .unwrap();
     assert!(
         last.system
             .ends_with("The day so far:\nHe worked all morning.")
     );
-    assert_eq!(last.messages.len(), 1 + 2 * KEEP_EXCHANGES + 1);
+    assert_eq!(last.messages.len(), 1 + 2 * (KEEP_EXCHANGES + 1) + 1);
 }
 
 #[tokio::test]
 async fn the_lamps_own_outcome_is_told_but_starts_and_cuts_no_step() {
     let slow = Turn::says(&["seeing: ", "a ", "desk"]).every(Duration::from_millis(100));
-    let model = Scripted::new(vec![Turn::says(&[RECORD]), slow, Turn::says(&[RECORD])]);
+    let model = Scripted::new(vec![
+        Turn::says(&[RECORD]),
+        slow,
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+    ]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1, &awake(), Fresh::default());
     until_said(&mut stream, 2, &awake()).await;
@@ -579,29 +659,22 @@ async fn the_lamps_own_outcome_is_told_but_starts_and_cuts_no_step() {
         own: vec!["outcome (ask-1)".into()],
         ..Fresh::default()
     };
-    // Before the clock's turn, an outcome starts no step.
-    assert!(stream.poll(3, &awake(), own()).is_empty());
-    assert!(!stream.stepping());
-    // On the clock's turn a step starts; an outcome then doesn't cut it.
-    let turn = 2 + PACE_ALONE.as_micros() as u64;
-    stream.poll(turn, &awake(), Fresh::default());
+    // The second step runs; an outcome doesn't cut it.
     assert!(stream.stepping());
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(stream.poll(turn + 1, &awake(), own()).is_empty());
-    let out = until_said(&mut stream, turn + 2, &awake()).await;
+    assert!(stream.poll(3, &awake(), own()).is_empty());
+    let out = until_said(&mut stream, 4, &awake()).await;
     assert!(
-        matches!(out.as_slice(), [Out::Refused(..)] | [Out::Step(..)]),
+        matches!(out.as_slice(), [Out::Refused(2, _)] | [Out::Step(..)]),
         "{out:?}"
     );
-    // Both outcomes are told in the next moment.
-    stream.poll(
-        turn + 3 + PACE_ALONE.as_micros() as u64,
-        &awake(),
-        Fresh::default(),
-    );
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    let asked = model.asked();
-    assert!(asked.last().unwrap().words.contains("outcome (ask-1)"));
+    // Nor does it make the next step a change: that one is the clock's, and tells it.
+    let out = until_said(&mut stream, 5, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!((step.id.as_str(), step.cause), ("3", Cause::Clock));
+    assert!(model.asked()[2].words.contains("outcome (ask-1)"));
 }
 
 #[test]
@@ -621,8 +694,12 @@ fn a_step_the_contract_refuses_never_goes_out() {
     assert!(record::parse(&many).is_err());
 }
 
+/// Awake is the mood's alone, and online (the product owner's one sleep rule, #12464
+/// c7974470185): mute, the slide, quiet hours and the gate's holds only close the lamp's ears,
+/// eyes or speech, and never stop its thinking. A muted lamp with someone at it keeps stepping,
+/// and its picture keeps going to the model (the PM's ruling on Reviewer 1's HOLD, c7975499673).
 #[test]
-fn awake_needs_the_slide_open_the_mood_awake_and_no_sleep_hold() {
+fn awake_is_the_moods_alone_and_online() {
     let world = json!({"muted": false, "quiet_hours": false, "privacy": "open", "hold": []});
     assert!(awake_for(Some(&world), None, Some(false)));
     assert!(awake_for(Some(&world), Some(true), Some(false)));
@@ -638,17 +715,181 @@ fn awake_needs_the_slide_open_the_mood_awake_and_no_sleep_hold() {
         ("privacy", json!("unknown")),
         ("hold", json!([{"scope": "own", "why": "asleep"}])),
     ] {
-        let mut not = world.clone();
-        not[field] = value;
-        assert!(!awake_for(Some(&not), None, Some(false)), "{field}");
+        let mut held = world.clone();
+        held[field] = value;
+        assert!(awake_for(Some(&held), None, Some(false)), "{field}");
     }
-    let mut no_slide = world.clone();
-    no_slide.as_object_mut().unwrap().remove("privacy");
-    assert!(!awake_for(Some(&no_slide), None, Some(false)));
-    // Another hold isn't sleep.
-    let mut held = world.clone();
-    held["hold"] = json!([{"scope": "voice", "why": "talking"}]);
-    assert!(awake_for(Some(&held), None, Some(false)));
+}
+
+/// A wake is the mood's own word: `asleep` true, then false. A gap (no fresh mood, offline)
+/// changes nothing remembered, so it is no wake, before or after (Mood's HOLD on #12525).
+#[test]
+fn a_wake_is_the_moods_word_and_a_gap_is_none() {
+    use crate::stream::Waking;
+    let mut waking = Waking::default();
+    // The first word after the start is no wake.
+    assert!(!waking.saw(Some(false)));
+    // Awake, a gap, awake: no wake.
+    assert!(!waking.saw(None));
+    assert!(!waking.saw(Some(false)));
+    // Asleep, a gap, awake: a wake, once.
+    assert!(!waking.saw(Some(true)));
+    assert!(!waking.saw(None));
+    assert!(waking.saw(Some(false)));
+    assert!(!waking.saw(Some(false)));
+    // Asleep at the start, then awake: a wake.
+    let mut waking = Waking::default();
+    assert!(!waking.saw(Some(true)));
+    assert!(waking.saw(Some(false)));
+}
+
+/// What the world said just before the wake is told in the first step, and starts it; what it
+/// said longer before, or a line heard asleep, isn't.
+#[tokio::test]
+async fn the_event_that_woke_it_is_told_in_the_first_step() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut asleep = awake();
+    asleep.awake = false;
+    let event = |what: &str| Fresh {
+        events: vec![what.into()],
+        cause_id: what
+            .split_once('(')
+            .map(|(_, rest)| rest.trim_end_matches(')').to_owned()),
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &asleep, event("left (track-0)"));
+    stream.poll(9_000_000, &asleep, heard("asleep words"));
+    stream.poll(9_500_000, &asleep, event("arrived (track-1)"));
+    assert!(model.asked().is_empty());
+    // Awake 1 s after the arrival: a step at once, on the change, telling it.
+    stream.poll(10_500_000, &awake(), Fresh::default());
+    assert!(stream.stepping());
+    let out = until_said(&mut stream, 10_500_001, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(step.cause, Cause::Change);
+    // It keeps the event's ref (Mood's note on #12525).
+    assert_eq!(step.cause_id.as_deref(), Some("track-1"));
+    let words = &model.asked()[0].words;
+    assert!(words.contains("arrived (track-1)"), "{words}");
+    assert!(
+        !words.contains("left (track-0)") && !words.contains("asleep words"),
+        "{words}"
+    );
+}
+
+/// Nonstop: while awake the next step starts as soon as the last ends, with no event and no
+/// clock (the product owner's word, #12464 c7973776660). A failure waits, doubling.
+#[tokio::test]
+async fn nonstop_steps_back_to_back_and_a_failure_waits() {
+    let model = Scripted::new(vec![
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+        Turn::says(&["x"]).ending(End::Failed),
+        Turn::says(&["x"]).ending(End::Failed),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1, &awake(), Fresh::default());
+    // The same instant on the clock: each step starts as the last ends.
+    for id in ["1", "2"] {
+        let out = until_said(&mut stream, 2, &awake()).await;
+        assert!(
+            matches!(out.as_slice(), [Out::Step(step, _)] if step.id == id),
+            "{out:?}"
+        );
+        assert!(stream.stepping(), "the next starts at once after {id}");
+    }
+    let out = until_said(&mut stream, 2, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Failed(3, _)]), "{out:?}");
+    // The first failure waits 5 s, the next 10 s.
+    assert!(!stream.stepping());
+    assert!(
+        stream
+            .poll(4_999_999, &awake(), Fresh::default())
+            .is_empty()
+    );
+    assert!(!stream.stepping());
+    stream.poll(5_000_002, &awake(), Fresh::default());
+    assert!(stream.stepping());
+    let out = until_said(&mut stream, 5_000_003, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Failed(4, _)]), "{out:?}");
+    assert!(
+        stream
+            .poll(15_000_000, &awake(), Fresh::default())
+            .is_empty()
+    );
+    assert!(!stream.stepping());
+    stream.poll(15_000_004, &awake(), Fresh::default());
+    assert!(stream.stepping());
+    let out = until_said(&mut stream, 15_000_005, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Step(step, _)] if step.id == "5"));
+    assert!(stream.stepping(), "through again: back to back");
+    assert_eq!(crate::stream::failed_wait(1), Duration::from_secs(5));
+    assert_eq!(crate::stream::failed_wait(3), Duration::from_secs(20));
+    assert_eq!(crate::stream::failed_wait(9), Duration::from_secs(60));
+}
+
+/// A rest leaves only a count in the history (the PM's 08:01, #12464 c7974271836): 300 quiet
+/// steps back to back stay under 2,000 characters and ask no summary, and an arrival in the
+/// middle keeps its line, with the calm before it counted.
+#[tokio::test]
+async fn three_hundred_quiet_steps_leave_only_a_count() {
+    let rest = "seeing: an empty desk\nthought: nothing new\nactions: none\n";
+    let mut turns: Vec<Turn> = (0..150).map(|_| Turn::says(&[rest])).collect();
+    turns.push(Turn::says(&[RECORD]));
+    turns.extend((0..150).map(|_| Turn::says(&[rest])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let arrival = Fresh {
+        events: vec!["arrived (track-1)".into()],
+        cause_id: Some("track-1".into()),
+        ..Fresh::default()
+    };
+    let mut steps = 0;
+    let began = Instant::now();
+    while steps < 301 && began.elapsed() < Duration::from_secs(20) {
+        // The arrival comes while the 150th step runs, so the 151st, which acts, tells it.
+        let sent = steps == 149 && stream.stepping();
+        let fresh = if sent {
+            arrival.clone()
+        } else {
+            Fresh::default()
+        };
+        for said in stream.poll(1 + steps as u64, &awake(), fresh) {
+            match said {
+                Out::Step(..) => steps += 1,
+                Out::Summarised(_) => panic!("no summary for quiet steps"),
+                other => panic!("{other:?}"),
+            }
+        }
+        if sent {
+            while steps == 149 {
+                for said in stream.poll(1 + steps as u64, &awake(), Fresh::default()) {
+                    assert!(matches!(said, Out::Step(..)), "{said:?}");
+                    steps += 1;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    assert_eq!(steps, 301, "every step ended");
+    assert_eq!(stream.conversation().exchanges(), 1);
+    assert!(
+        stream.conversation().chars() < 2_000,
+        "{}",
+        stream.conversation().chars()
+    );
+    let next = stream.conversation().ask("now");
+    let kept = next.messages[1]["content"].as_str().unwrap();
+    assert!(
+        kept.starts_with("(150 quiet steps since). A moment (change)"),
+        "{kept}"
+    );
+    assert!(kept.contains("arrived (track-1)"), "{kept}");
 }
 
 #[tokio::test]
@@ -702,14 +943,14 @@ async fn a_talk_may_name_a_line_the_moment_told_and_no_other() {
 }
 
 #[tokio::test]
-async fn a_step_running_long_is_not_cut_and_the_change_steps_next() {
+async fn a_step_running_long_is_not_cut_and_an_event_steps_next() {
     let pieces: Vec<&str> = std::iter::repeat_n("x ", 20).chain([RECORD]).collect();
     let slow = Turn::says(&pieces).every(Duration::from_millis(100));
     let model = Scripted::new(vec![slow, Turn::says(&[RECORD])]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1, &awake(), Fresh::default());
-    tokio::time::sleep(CUT_WITHIN + Duration::from_millis(100)).await;
-    assert!(stream.poll(2, &awake(), heard("hello")).is_empty());
+    tokio::time::sleep(Duration::from_millis(1_600)).await;
+    assert!(stream.poll(2, &awake(), called("hello")).is_empty());
     assert!(stream.stepping());
     let began = Instant::now();
     let out = loop {
@@ -741,30 +982,29 @@ async fn a_failed_summary_is_not_asked_again_until_the_history_grows() {
     let long = format!("{}\n{RECORD}", "x".repeat(6_000));
     let steps = 5;
     let mut turns: Vec<Turn> = (0..steps).map(|_| Turn::says(&[long.as_str()])).collect();
-    turns.push(Turn::says(&["half"]).ending(End::Failed));
-    turns.push(Turn::says(&[long.as_str()]));
+    // The summary, asked beside the sixth step, fails at once, before that step ends.
+    turns.push(Turn::says(&[]).ending(End::Failed));
+    turns.push(Turn::says(&[long.as_str()]).every(Duration::from_millis(60)));
+    // Asked again once the sixth exchange is in, beside the seventh step, which has no turn left
+    // and fails, so the stream waits there.
     turns.push(Turn::says(&["He worked all morning."]));
     let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let pace_us = PACE_ALONE.as_micros() as u64;
-    let mut now = 1;
-    for _ in 0..steps {
-        stream.poll(now, &awake(), Fresh::default());
-        until_said(&mut stream, now + 1, &awake()).await;
-        now += pace_us + 1;
-    }
-    // The summary is asked once and fails; polling on doesn't ask it again.
-    for _ in 0..40 {
-        stream.poll(now - pace_us, &awake(), Fresh::default());
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    assert_eq!(model.asked().len(), steps + 1);
-    // One more exchange, and it's asked again, and swapped in.
-    stream.poll(now, &awake(), Fresh::default());
-    until_said(&mut stream, now + 1, &awake()).await;
-    let out = until_said(&mut stream, now + 2, &awake()).await;
-    assert_eq!(out, [Out::Summarised(steps + 1 - KEEP_EXCHANGES)]);
-    assert_eq!(model.asked().len(), steps + 3);
+    stream.poll(1, &awake(), Fresh::default());
+    let said = polled_until(&mut stream, summarised).await;
+    assert_eq!(
+        said.last(),
+        Some(&Out::Summarised(steps + 1 - KEEP_EXCHANGES))
+    );
+    // Polling on asks nothing more: the summary twice in all, never each poll.
+    polled_until(&mut stream, |_| false).await;
+    let asked = model.asked();
+    let summaries = asked
+        .iter()
+        .filter(|ask| !ask.system.starts_with("opening"))
+        .count();
+    assert_eq!(summaries, 2);
+    assert_eq!(asked.len(), steps + 4);
 }
 
 #[tokio::test]
@@ -785,8 +1025,9 @@ async fn what_waits_between_steps_is_kept_bounded() {
         cause_id: Some(format!("line-{}", MOST_KEPT + 9)),
         ..Fresh::default()
     };
+    // Lines start no step: the next comes on the clock's turn and carries them.
     stream.poll(3, &awake(), many);
-    until_said(&mut stream, 4, &awake()).await;
+    until_said(&mut stream, 20_000_000, &awake()).await;
     let words = &model.asked()[1].words;
     assert!(
         words.contains("(10 more since the last moment, not kept)"),
@@ -803,7 +1044,7 @@ async fn falling_asleep_forgets_what_was_waiting() {
     let model = Scripted::new(vec![slow, Turn::says(&[RECORD])]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1, &awake(), Fresh::default());
-    tokio::time::sleep(CUT_WITHIN + Duration::from_millis(100)).await;
+    tokio::time::sleep(Duration::from_millis(1_600)).await;
     // Heard while a step too old to cut runs: it waits for the next moment.
     stream.poll(2, &awake(), heard("my pin is 4471"));
     let mut asleep = awake();
@@ -845,16 +1086,16 @@ async fn a_talk_in_a_clock_step_that_told_a_line_answers_it() {
     assert_eq!(step.actions[0].answers.as_deref(), Some("line-3"));
 }
 
-/// The main test lamp's 400s (23 Dec 04:36, #11876 c7968912889), on a request shaped like the
-/// lamp's, through the real client on the stand-in: a moment with frames and a line is cut, the
-/// next is refused 400, and the step after it goes through. The refusal says the service's
-/// reason, no request ever carries a half or refused turn, and the refused moment isn't sent
-/// again.
+/// The main test lamp's 400s (23 Dec 04:36, #11876 c7968912889) and its cuts (06:38, #12464
+/// c7972389981), on a request shaped like the lamp's, through the real client on the stand-in: a
+/// step runs while frames, a line and a call come, and isn't cut; the call's step is refused
+/// 400; the step after it goes through. The refusal says the service's reason, no request ever
+/// carries a half or refused turn, and the refused moment isn't sent again.
 #[tokio::test]
 async fn a_refused_step_says_why_and_never_stops_the_stream() {
     let script = pai_model_standin::Script::parse(
         &json!({"turns": [
-            {"first_ms": 50, "every_ms": 100, "say": "seeing: a desk and more"},
+            {"first_ms": 50, "every_ms": 20, "say": RECORD},
             {"status": 400},
             {"again": true, "first_ms": 10, "every_ms": 1, "say": RECORD},
         ]})
@@ -865,7 +1106,7 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
     let chat = pai_mind::model::ChatModel::new(
         pai_mind::model::Route {
             url: format!("{}/chat/completions", standin.base_url()),
-            model: route::DEFAULT_MODEL.into(),
+            model: "qwen/qwen4-35b-a3b".into(),
             extra: route::thinking_off(),
             deepseek: false,
         },
@@ -874,37 +1115,48 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
     .unwrap()
     .telling_refusals();
     let mut stream = Stream::new(std::sync::Arc::new(chat), "opening".into());
-    let first = Fresh {
+    stream.poll(1_000, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    // Mid-step: a frame, a line, then a call. None cuts the step.
+    let frame = Fresh {
         frames: vec!["a frame: a man at the desk".into()],
         ..heard("hello")
     };
-    stream.poll(1_000, &awake(), first);
-    tokio::time::sleep(Duration::from_millis(150)).await;
-    assert_eq!(
-        stream.poll(2_000, &awake(), heard("what time is it?")),
-        [Out::Cut(1)]
-    );
+    assert_eq!(stream.poll(2_000, &awake(), frame), []);
+    assert_eq!(stream.poll(2_001, &awake(), called("what time is it?")), []);
     let out = until_said(&mut stream, 3_000, &awake()).await;
+    assert!(
+        matches!(out.as_slice(), [Out::Step(step, _)] if step.id == "1"),
+        "{out:?}"
+    );
+    // The call's step starts at once, and is refused.
+    let out = until_said(&mut stream, 3_001, &awake()).await;
     let [Out::Failed(2, why)] = out.as_slice() else {
         panic!("{out:?}");
     };
     assert_eq!(why, "status 400: message=a scripted failure");
     // The next step, on the clock: through, with nothing of the refused moment.
-    let out = until_said(&mut stream, 3_000 + 6_000_000, &awake()).await;
+    let out = until_said(&mut stream, 3_001 + 6_000_000, &awake()).await;
     let [Out::Step(step, _)] = out.as_slice() else {
         panic!("{out:?}");
     };
     assert_eq!((step.id.as_str(), step.cause), ("3", Cause::Clock));
     let asked = standin.asked();
     assert_eq!(asked.len(), 3, "{asked:?}");
-    let messages = |at: usize| asked[at].body["messages"].as_array().unwrap().clone();
-    // The cut and refused steps left the history as it was: each request is the opening and
-    // its moment, every content a word or more.
-    for request in &asked {
+    // The refused step left the history as it was: the opening, step 1's exchange, the moment;
+    // every content a word or more, the roles in turn.
+    for (at, request) in asked.iter().enumerate() {
         let messages = request.body["messages"].as_array().unwrap();
-        assert_eq!(messages.len(), 2, "{messages:?}");
-        assert_eq!(messages[0]["role"], "system");
-        assert_eq!(messages[1]["role"], "user");
+        let roles: Vec<&str> = messages
+            .iter()
+            .map(|m| m["role"].as_str().unwrap())
+            .collect();
+        let want: &[&str] = if at == 0 {
+            &["system", "user"]
+        } else {
+            &["system", "user", "assistant", "user"]
+        };
+        assert_eq!(roles, want, "request {at}");
         assert!(
             messages
                 .iter()
@@ -913,15 +1165,16 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
         assert_eq!(request.body["reasoning_effort"], "none");
         assert_eq!(request.body["model"], "qwen/qwen4-35b-a3b");
     }
-    let refused = messages(1)[1]["content"].as_str().unwrap().to_owned();
+    let messages = |at: usize| asked[at].body["messages"].as_array().unwrap().clone();
+    let refused = messages(1)[3]["content"].as_str().unwrap().to_owned();
     assert!(refused.contains("Frames:") && refused.contains("what time is it?"));
-    let next = messages(2)[1]["content"].as_str().unwrap().to_owned();
+    let next = messages(2)[3]["content"].as_str().unwrap().to_owned();
     assert!(
         !next.contains("Frames:") && !next.contains("what time is it?"),
         "{next}"
     );
-    // Only the whole step is kept.
-    assert_eq!(stream.conversation().ask("now").messages.len(), 4);
+    // Only the whole steps are kept.
+    assert_eq!(stream.conversation().exchanges(), 2);
 }
 
 /// A step the service refuses (4xx) is let go with its moment; one that failed on the way keeps
@@ -956,6 +1209,37 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b"Bad\r\n  Request\x01"), "Bad Request");
     assert_eq!(refusal(&[b'x'; 1000]).len(), REFUSAL_MOST);
     assert_eq!(refusal(b""), "");
+}
+
+/// Only the seven kinds the contract names start a step at once (0.46): not the lamp's
+/// own doing, not what each line in a busy room brings.
+#[test]
+fn only_the_seven_kinds_start_a_step() {
+    use pai_msgs::WorldEventKind as K;
+    for kind in [
+        K::Arrived,
+        K::Left,
+        K::FaceCame,
+        K::Facing,
+        K::Touch,
+        K::Called,
+        K::Laughed,
+    ] {
+        assert!(kind.starts_a_step(), "{kind:?}");
+    }
+    for kind in [
+        K::Outcome,
+        K::TaskBegan,
+        K::Talking,
+        K::TalkingOver,
+        K::Paused,
+        K::Conversation,
+        K::ConversationOver,
+        K::FaceGone,
+        K::TaskEnded,
+    ] {
+        assert!(!kind.starts_a_step(), "{kind:?}");
+    }
 }
 
 #[test]
@@ -1019,4 +1303,205 @@ fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
         .unwrap();
         assert_eq!((record.actions.len(), record.dropped), (1, 1), "{loose}");
     }
+}
+
+/// What the lamp itself said is told in every moment for ten minutes, with how long ago, so the
+/// stream doesn't say it again (the PM's 11:53 on #12464). It starts no step; a forget lets it go.
+#[tokio::test]
+async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
+    use crate::stream::{SAID_MOST, Said};
+    let model = Scripted::new((0..10).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let said = |at_us: u64, text: &str, cut: bool| Said {
+        at_us,
+        text: text.into(),
+        cut,
+    };
+    // Said two minutes and a minute ago, the newest cut short; the first step tells both.
+    let both = Fresh {
+        said: vec![
+            said(31_000_000, "Oh, you're back!", false),
+            said(91_000_000, "What \"is\"\nthat?", true),
+        ],
+        ..Fresh::default()
+    };
+    stream.poll(151_000_000, &awake(), both);
+    let out = until_said(&mut stream, 640_000_000, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    // They started no step of their own: the first was the clock's.
+    assert_eq!(step.cause, Cause::Clock);
+    let words = model.asked()[0].words.clone();
+    assert!(
+        words.contains("What you said in the last 10 minutes, oldest first:"),
+        "{words}"
+    );
+    assert!(
+        words.contains("  - 2 min ago: \"Oh, you're back!\"\n"),
+        "{words}"
+    );
+    assert!(
+        words.contains("  - 1 min ago: \"What 'is' that?\" (cut short)\n"),
+        "{words}"
+    );
+    // The next step began at 640 s: past ten minutes the first went, the second stays.
+    until_said(&mut stream, 641_000_000, &awake()).await;
+    let words = model.asked()[1].words.clone();
+    assert!(
+        !words.contains("you're back") && words.contains("What 'is' that?"),
+        "{words}"
+    );
+    // At most the newest twelve.
+    let many = Fresh {
+        said: (0..SAID_MOST + 3)
+            .map(|n| said(641_000_000, &format!("line {n}"), false))
+            .collect(),
+        ..Fresh::default()
+    };
+    stream.poll(641_000_000, &awake(), many);
+    until_said(&mut stream, 642_000_000, &awake()).await;
+    until_said(&mut stream, 642_000_001, &awake()).await;
+    let words = model.asked()[3].words.clone();
+    assert!(
+        words.contains("\"line 14\"") && !words.contains("\"line 2\""),
+        "{words}"
+    );
+    assert_eq!(words.matches(" ago: \"").count(), SAID_MOST, "{words}");
+    // A wake's fresh conversation keeps them: it still knows what it said.
+    stream.afresh("opening".into());
+    stream.poll(643_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 643_000_001, &awake()).await;
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(
+        words.contains("What you said") && words.contains("\"line 14\""),
+        "{words}"
+    );
+    // A forget lets every one go.
+    stream.afresh("opening".into());
+    stream.forget_said();
+    stream.poll(644_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 644_000_001, &awake()).await;
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(!words.contains("What you said"), "{words}");
+}
+
+/// What the body and the light did in the last minute is told in every moment, with how long
+/// ago, so the stream knows it is already looking at him (the PM's 12:25 on #12464). It starts
+/// no step, and goes after its minute.
+#[tokio::test]
+async fn what_the_body_did_is_told_for_a_minute_and_starts_no_step() {
+    use crate::stream::{DID_MOST, Did};
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let did = |at_us: u64, what: &str, went: &str| Did {
+        at_us,
+        ask: format!("ask-{what}"),
+        what: what.into(),
+        went: went.into(),
+    };
+    let two = Fresh {
+        did: vec![
+            did(10_000_000, "move.look_at_face", "did"),
+            did(38_000_000, "light.warm", "dropped"),
+        ],
+        ..Fresh::default()
+    };
+    stream.poll(40_000_000, &awake(), two);
+    let out = until_said(&mut stream, 75_000_000, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(step.cause, Cause::Clock);
+    let words = model.asked()[0].words.clone();
+    assert!(
+        words.contains("What your body and light did in the last minute, oldest first:"),
+        "{words}"
+    );
+    assert!(
+        words.contains("  - 30 s ago: move.look_at_face (did)\n"),
+        "{words}"
+    );
+    assert!(
+        words.contains("  - 2 s ago: light.warm (dropped)\n"),
+        "{words}"
+    );
+    // The next began at 75 s: the look, 65 s old, went; the light, 37 s old, stays.
+    until_said(&mut stream, 75_000_001, &awake()).await;
+    let words = model.asked()[1].words.clone();
+    assert!(
+        !words.contains("look_at_face") && words.contains("light.warm"),
+        "{words}"
+    );
+    // At most the newest twelve.
+    let many = Fresh {
+        did: (0..DID_MOST + 3)
+            .map(|n| did(76_000_000, &format!("move.n{n}"), "did"))
+            .collect(),
+        ..Fresh::default()
+    };
+    stream.poll(76_000_000, &awake(), many);
+    until_said(&mut stream, 77_000_000, &awake()).await;
+    until_said(&mut stream, 77_000_001, &awake()).await;
+    let words = model.asked()[3].words.clone();
+    assert!(
+        words.contains("move.n14 ") && !words.contains("move.n2 "),
+        "{words}"
+    );
+}
+
+/// What a person did just after one of the lamp's acts is told for ten minutes, by the act it
+/// followed, so the brain learns from being cut in on or thanked (the PM's 13:35 on #12464).
+/// It's information only: nothing is held, and it starts no step.
+#[tokio::test]
+async fn what_people_did_after_its_acts_is_told_by_the_act() {
+    use crate::stream::{Did, Learned};
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let first = Fresh {
+        did: vec![Did {
+            at_us: 10_000_000,
+            ask: "s1-0".into(),
+            what: "move.lean".into(),
+            went: "did".into(),
+        }],
+        learned: vec![
+            Learned {
+                at_us: 12_000_000,
+                after: "s1-0".into(),
+                what: "cut_in".into(),
+                within_ms: 1_400,
+            },
+            Learned {
+                at_us: 13_000_000,
+                after: "elsewhere-3".into(),
+                what: "thanked".into(),
+                within_ms: 900,
+            },
+        ],
+        ..Fresh::default()
+    };
+    stream.poll(130_000_000, &awake(), first);
+    let out = until_said(&mut stream, 640_000_000, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(step.cause, Cause::Clock);
+    let words = model.asked()[0].words.clone();
+    assert!(
+        words.contains("What people did just after your acts, in the last 10 minutes:"),
+        "{words}"
+    );
+    assert!(
+        words.contains("  - 1 min ago: cut_in, 1.4 s after move.lean\n"),
+        "{words}"
+    );
+    assert!(
+        words.contains("  - 1 min ago: thanked, 0.9 s after one of your acts\n"),
+        "{words}"
+    );
+    // The next began at 640 s: both are past ten minutes and go.
+    until_said(&mut stream, 640_000_001, &awake()).await;
+    let words = model.asked()[1].words.clone();
+    assert!(!words.contains("What people did"), "{words}");
 }

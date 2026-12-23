@@ -29,14 +29,13 @@ case "$*" in
       unfinished:*poem*) ;;
       quiet:*Funk*) j "request 8 heard 0 words, the last 200 ms after the line ended" ;;
       *:*Funk*) [[ $FAKE_MODE == normal ]] && { j "request 8 heard 0 words, the last 200 ms after the line ended"; j "request 8: a cut-in with no words ended the lamp's answer: answered \"Um, excuse me, did anyone say something?\", the model not asked (PAI_CUT_IN_WORDLESS_ASKS)"; j "request 8 first answer audio 12 ms after the words were heard: its fixed line, rendered ahead (PAI_CUT_IN_WORDLESS_ASKS)"; } ;;
-      silent:*) j "request 8 heard 1 words, the last 200 ms after the line ended"; j "request 8: a stop said over the lamp's answer: answered \"Okay, I'll stop there.\", the model not asked (PAI_SPOKEN_STOP_ENDS)" ;;
+      spoke:*) j "request 8 heard 1 words, the last 200 ms after the line ended"; j "request 8: a stop said over the lamp's answer: nothing said, the model not asked (PAI_SPOKEN_STOP_ENDS)"; j "request 8 first answer audio 9 ms after the words were heard" ;;
       model:*) j "request 8 heard 1 words, the last 200 ms after the line ended"; j "request 8 chat round 1 first event in 800 ms" ;;
       *) if tail -n 2 "$FAKE_DIR/played" | grep -q poem; then
-           j "request 8: a stop said just after the lamp's answer: answered \"Okay, I'll stop there.\", the model not asked (PAI_SPOKEN_STOP_ENDS)"
+           j "request 8: a stop said just after the lamp's answer: nothing said, the model not asked (PAI_SPOKEN_STOP_ENDS)"
          else
-           j "request 8: a stop said over the lamp's answer: answered \"Okay, I'll stop there.\", the model not asked (PAI_SPOKEN_STOP_ENDS)"
-         fi
-         j "request 8 first answer audio 9 ms after the words were heard: its fixed line, rendered ahead (PAI_SPOKEN_STOP_ENDS)" ;;
+           j "request 8: a stop said over the lamp's answer: nothing said, the model not asked (PAI_SPOKEN_STOP_ENDS)"
+         fi ;;
     esac ;;
   *"rm -f "*) echo removed >>"$FAKE_DIR/put-back" ;;
   *"tee "*) echo on >"$FAKE_DIR/dropin" ;;
@@ -71,8 +70,8 @@ sleep() { echo "$*" >>"$FAKE_DIR/slept"; }
 export -f sleep
 
 run normal 0 \
-  "over: request 8: a stop said over the lamp's answer; played  PASS" \
-  "after: request 8: a stop said just after the lamp's answer; played  PASS" \
+  "over: request 8: a stop said over the lamp's answer; nothing played  PASS" \
+  "after: request 8: a stop said just after the lamp's answer; nothing played  PASS" \
   "wordless: request 8: a cut-in with no words ended the lamp's answer; played  PASS" \
   'flags: LAMP_SPOKEN_STOP_ENDS=on PAI_VOICE_ROUTE=second' 'over-name: 1 of 1 pass'
 [[ ! -e $T/d/put-back ]] || { echo "FAIL normal: it put back a drop-in it never put on"; fail=1; }
@@ -81,7 +80,7 @@ grep -qF 'the poem ended 300 ms before it was seen' "$T/out/scenarios/stop-lines
   || { echo "FAIL normal: the poem's end not reported"; fail=1; }
 grep -qx '0.700' "$T/d/slept" || { echo "FAIL normal: no 0.700 s wait before the after episode's stop"; fail=1; }
 
-FAKE_MODE=silent run silent 1 "over: request 8: a stop said over the lamp's answer; NOT PLAYED (no first answer audio)  FAIL"
+FAKE_MODE=spoke run spoke 1 "over: request 8: a stop said over the lamp's answer; A LINE PLAYED  FAIL"
 FAKE_MODE=model run model 1 'over: no fixed line: request 8 heard 1 words, asked of the model  FAIL' \
   'wordless: no fixed line, and no request after the ask (a yield that resumed?)  PASS'
 # The short answer's end is its turn_finished, not a retirement: none in time, and "Stop." is not said after it.

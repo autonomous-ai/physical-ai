@@ -5,6 +5,7 @@ unchanged. Standard library only.
     python3 -B -I os/tools/brain-v3-bench/stt-server-test.py
 """
 import asyncio
+import concurrent.futures
 import io
 import json
 import random
@@ -13,6 +14,7 @@ import sys
 import threading
 import unittest
 import urllib.request
+import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -125,6 +127,57 @@ class StreamTest(unittest.TestCase):
         self.assertEqual([m["type"] for m in said], [m["type"] for m in whole])
 
 
+def wav(audio, rate=RATE):
+    out = io.BytesIO()
+    with wave.open(out, "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(rate)
+        f.writeframes(audio)
+    return out.getvalue()
+
+
+class BatcherTest(unittest.TestCase):
+    def ask(self, batcher, clips):
+        with concurrent.futures.ThreadPoolExecutor(len(clips)) as pool:
+            return list(pool.map(batcher, clips))
+
+    def test_decodes_asked_together_share_a_pass_and_each_gets_its_own_answer(self):
+        passes = []
+
+        def many(clips):
+            passes.append(len(clips))
+            return [str(len(c)) for c in clips]
+
+        batcher = stt_server.Batcher(many, most=4, gather_s=0.5)
+        clips = [voice(0.1 * n) for n in range(1, 5)]
+        self.assertEqual(self.ask(batcher, clips), [str(len(c)) for c in clips])
+        self.assertEqual(passes, [4])
+
+    def test_a_pass_holds_no_more_padded_audio_than_its_most(self):
+        passes = []
+
+        def many(clips):
+            passes.append(len(clips) * max(len(c) for c in clips))
+            return ["" for _ in clips]
+
+        batcher = stt_server.Batcher(many, most=8, gather_s=0.2, most_s=2.0)
+        self.ask(batcher, [voice(0.9) for _ in range(5)] + [voice(3.0)])
+        # A clip past the most on its own still goes, alone.
+        self.assertTrue(all(p <= 2 * RATE * 2 or p == 3 * RATE * 2 for p in passes), passes)
+
+    def test_a_failed_pass_is_each_askers_error_and_the_next_one_runs(self):
+        def many(clips):
+            if clips[0] == b"bad!":
+                raise RuntimeError("no memory")
+            return ["ok" for _ in clips]
+
+        batcher = stt_server.Batcher(many, gather_s=0.0)
+        with self.assertRaises(RuntimeError):
+            batcher(b"bad!")
+        self.assertEqual(batcher(b"good"), "ok")
+
+
 class SocketTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -169,6 +222,71 @@ class SocketTest(unittest.TestCase):
         # The journal line has counts and times, never the words.
         self.assertIn("decodes in", self.log.getvalue())
         self.assertNotIn("lamp", self.log.getvalue())
+
+    def post(self, body):
+        url = f"http://127.0.0.1:{self.port}{stt_server.POST_PATH}"
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, data=body, method="POST"), timeout=5) as answer:
+                return answer.status, json.load(answer)
+        except urllib.error.HTTPError as refused:
+            return refused.code, json.load(refused)
+
+    def test_a_posted_file_is_answered_with_its_words(self):
+        # 1.2 s: 3 words from the stand-in.
+        self.assertEqual(self.post(wav(voice(1.2))), (200, {"text": "lamp lamp lamp", "duration": 1.2}))
+        self.assertIn("a file of 1.2 s of audio", self.log.getvalue())
+        self.assertNotIn("lamp", self.log.getvalue())
+
+    def test_a_file_that_is_not_16k_wav_is_refused(self):
+        for body in (b"not audio", wav(voice(0.5), rate=8000)):
+            status, answer = self.post(body)
+            self.assertEqual(status, 400)
+            self.assertIn("16 kHz", answer["error"])
+
+    def metrics(self):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/metrics", timeout=5) as answer:
+            self.assertTrue(answer.headers["Content-Type"].startswith("text/plain; version=0.0.4"))
+            text = answer.read().decode()
+        return text, {k: float(v) for k, v in (line.rsplit(" ", 1) for line in text.splitlines() if line[0] != "#")}
+
+    def test_metrics_count_calls_uploads_and_errors_and_never_say_a_word(self):
+        _, before = self.metrics()
+        audio = quiet(0.4) + voice(1.2) + quiet(0.5)
+        stt_arm_deepgram.stream(self.url(), {"Authorization": "Token test"}, audio, sleep=lambda s: None)
+        self.post(wav(voice(1.2)))
+        self.post(b"not audio")
+        for _ in range(100):  # the call's own end is counted just after the client has its answer
+            text, after = self.metrics()
+            if after["stt_calls_total"] > before["stt_calls_total"] and not after["stt_calls_open"]:
+                break
+            threading.Event().wait(0.02)
+        more = lambda name: after[name] - before[name]
+        self.assertEqual(more("stt_calls_total"), 1)
+        self.assertEqual(after["stt_calls_open"], 0)
+        self.assertEqual(more("stt_uploads_total"), 1)
+        self.assertAlmostEqual(more("stt_audio_seconds_total"), 2.1 + 1.2, places=2)
+        self.assertEqual(more('stt_errors_total{kind="refused"}'), 1)
+        self.assertEqual(more("stt_final_latency_seconds_count"), 1)
+        self.assertEqual(more("stt_batch_size_count"), more("stt_decode_seconds_count"))
+        self.assertGreater(more("stt_batch_size_count"), 0)
+        self.assertEqual(after["stt_clips_waiting"], 0)
+        for never in ("lamp", "127.0.0.1", "Token"):
+            self.assertNotIn(never, text)
+
+    def test_a_call_that_vanishes_is_counted_as_lost(self):
+        _, before = self.metrics()
+        sock = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+        sock.sendall((f"GET {stt_server.PATH} HTTP/1.1\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").encode())
+        self.assertIn(b"101", sock.recv(4096))
+        self.assertEqual(self.metrics()[1]["stt_calls_open"], 1)
+        sock.close()
+        for _ in range(100):
+            _, after = self.metrics()
+            if not after["stt_calls_open"]:
+                break
+            threading.Event().wait(0.02)
+        lost = 'stt_errors_total{kind="connection_lost"}'
+        self.assertEqual(after[lost] - before[lost], 1)
 
     def test_another_path_or_encoding_is_refused(self):
         for url, status in ((self.url("/ws/other"), 404),
