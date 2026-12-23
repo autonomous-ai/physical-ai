@@ -54,6 +54,10 @@ struct State {
     bus: Bus,
     /// When it was last said, on the bus's time.
     said_us: Option<u64>,
+    /// The line being spoken, by what cancels it.
+    saying: Option<Arc<AtomicBool>>,
+    /// A person stopped the line being spoken ([`State::stop`]).
+    stopped: bool,
 }
 
 impl State {
@@ -68,7 +72,33 @@ impl State {
             now: Voice::Resting,
             bus: bus.clone(),
             said_us: None,
+            saying: None,
+            stopped: false,
         }
+    }
+
+    /// A line begins; `cancelled` is what cuts it.
+    fn begin(&mut self, cancelled: &Arc<AtomicBool>) {
+        self.saying = Some(Arc::clone(cancelled));
+        self.stopped = false;
+        self.say(Voice::Speaking);
+    }
+
+    /// The line ended; whether a person stopped it.
+    fn end(&mut self) -> bool {
+        self.saying = None;
+        self.say(Voice::Resting);
+        std::mem::take(&mut self.stopped)
+    }
+
+    /// A person said stop: cuts the line being spoken, whoever asked for it. False with none.
+    fn stop(&mut self) -> bool {
+        let Some(saying) = &self.saying else {
+            return false;
+        };
+        saying.store(true, Ordering::SeqCst);
+        self.stopped = true;
+        true
     }
 
     fn say(&mut self, now: Voice) {
@@ -413,10 +443,16 @@ fn silent_given(speaker: Option<std::ffi::OsString>, home: Option<std::path::Pat
     }
 }
 
+/// Whether this computer's own speakers play the lamp: only when a run asks, with `PAI_SIM_SPEAKER=on` (anything but `silent`).
+/// Tests run side by side once spoke aloud together in a room with real lamps (23 Dec). An open page plays its sound without it.
+pub fn host_heard() -> bool {
+    pai_env::var_os("PAI_SIM_SPEAKER").is_some_and(|value| value != "silent")
+}
+
 /// The host program that plays the stream's raw sound (24 kHz mono S16LE on its standard input), the first of the host's players
-/// that starts: `paplay`, `aplay`, `ffplay`. None (`PAI_SIM_SPEAKER=silent`, or no player): the blocks are counted, not played.
+/// that starts: `paplay`, `aplay`, `ffplay`. None (not asked for, [`host_heard`], or no player): the blocks are counted, not played.
 pub(crate) fn speaker_player() -> Option<std::process::Child> {
-    if silent() {
+    if !host_heard() {
         return None;
     }
     let players: [(&str, &[&str]); 3] = [
@@ -619,6 +655,15 @@ fn say(
     let Ok(asked) = serde_json::from_str::<Value>(&line) else {
         return Ok(());
     };
+    // A stop heard over the voice (`brain.rs`'s hand-over): what is being said ends, whoever asked for it.
+    if asked["stop"] == true {
+        let outcome = if locked(state).stop() {
+            "stopped"
+        } else {
+            "nothing"
+        };
+        return writeln!(stream, "{}", json!({"outcome": outcome}));
+    }
     // A computer's own sound for the speaker (`speaker.stream`): not a line to say.
     if asked["stream"].is_object() {
         // A page that speaks for the lamp (`--page`) plays it; the host's player is not started then.
@@ -679,7 +724,7 @@ fn say(
         json!({"event": "begun", "at_us": pai_ipc::monotonic_us(), "id": 1})
     )?;
     tell(lines, &asked, None, bus.now().monotonic_us);
-    locked(state).say(Voice::Speaking);
+    locked(state).begin(&cancelled);
     utter(&asked, &cancelled, phonon);
     // A reminder said to its end is completed before the voice rests, as the real voice completes it: still pending, its skill
     // would ask for it again at once.
@@ -689,8 +734,13 @@ fn say(
     {
         eprintln!("pai-sim: the reminder said was not completed: {error}");
     }
-    locked(state).say(Voice::Resting);
-    if cancelled.load(Ordering::SeqCst) {
+    if locked(state).end() {
+        writeln!(
+            stream,
+            "{}",
+            json!({"outcome": "dropped", "why": "user_interrupted"})
+        )?;
+    } else if cancelled.load(Ordering::SeqCst) {
         writeln!(
             stream,
             "{}",
@@ -856,7 +906,7 @@ fn play(path: &str, cancelled: &AtomicBool) {
             &["-nodisp", "-autoexit", "-loglevel", "quiet", path],
         ),
     ];
-    if silent() || !speak_with(&engines, "", cancelled) {
+    if !host_heard() || !speak_with(&engines, "", cancelled) {
         wait(Duration::from_millis(600), cancelled);
     }
 }
@@ -878,7 +928,15 @@ const ENGINES: &[(&str, &[&str])] = &[
 /// starts with `-` is words, not an option (`say -f FILE` would read a file
 /// aloud).
 fn speak(text: &str, cancelled: &AtomicBool) {
-    if silent() || !speak_with(ENGINES, text, cancelled) {
+    if !host_heard() {
+        static TOLD: std::sync::Once = std::sync::Once::new();
+        TOLD.call_once(|| {
+            eprintln!(
+                "pai-sim: the lamp's words are not spoken on this computer (PAI_SIM_SPEAKER=on speaks them)"
+            );
+        });
+    }
+    if !host_heard() || !speak_with(ENGINES, text, cancelled) {
         wait(silent_time(text), cancelled);
     }
 }
@@ -2205,8 +2263,8 @@ mod tests {
             "{heard}"
         );
         assert!(
-            !started(None, None).is_empty(),
-            "no setting and no file: heard"
+            started(None, None).is_empty(),
+            "no setting: nobody asked to hear it"
         );
         // A computer marked silent: nothing with no setting, heard for a speaker test.
         std::fs::write(home.join(".lampsim").join(MACHINE_SILENT), "").unwrap();
