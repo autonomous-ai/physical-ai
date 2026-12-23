@@ -653,3 +653,108 @@ fn a_hearing_with_no_word_named_is_a_pause_until_the_words_tell() {
     words(&mut call, "l-1", "Wait.", 101 * S);
     assert_eq!(unsure(&mut call, 101 * S), [(false, None, false)]);
 }
+
+/// A line begun beside a lamp that is silent and moving.
+fn over_a_move() -> Call {
+    let mut call = Call::new();
+    call.acting(100 * S);
+    begun(&mut call, "l-1", 100 * S);
+    assert_eq!(said(&mut call, 100 * S), [], "a move calls no line");
+    call
+}
+
+#[test]
+fn a_stop_reaches_a_lamp_that_moves_without_a_word() {
+    let (pause, stop) = (Some(CallKind::Pause), Some(CallKind::Stop));
+    // By the model, then the words.
+    let mut call = over_a_move();
+    call.stop_heard(None, 100 * S + 400 * MS);
+    let verdicts = take(&mut call, 100 * S + 400 * MS);
+    assert_eq!(verdicts.len(), 1);
+    assert_eq!((verdicts[0].kind, verdicts[0].unsure), (pause, true));
+    words(&mut call, "l-1", "Stop.", 102 * S);
+    assert_eq!(said(&mut call, 102 * S), [("l-1".into(), false, stop)]);
+    // By the words alone, though it had stopped moving by then.
+    let mut call = over_a_move();
+    words(&mut call, "l-1", "Stop.", 102 * S);
+    assert_eq!(said(&mut call, 102 * S), [("l-1".into(), false, stop)]);
+    // Before its line has begun.
+    let mut call = Call::new();
+    call.acting(100 * S);
+    call.stop_heard(None, 100 * S);
+    assert_eq!(said(&mut call, 100 * S), [(String::new(), false, pause)]);
+    begun(&mut call, "l-1", 99 * S + 700 * MS);
+    assert_eq!(said(&mut call, 100 * S), [("l-1".into(), false, None)]);
+    words(&mut call, "l-1", "Stop.", 101 * S);
+    assert_eq!(said(&mut call, 101 * S), [("l-1".into(), false, stop)]);
+}
+
+#[test]
+fn a_stop_is_for_the_move_until_a_second_after_it() {
+    for (after_ms, taken) in [(900, 1), (1_100, 0)] {
+        let mut call = Call::new();
+        call.acting(100 * S);
+        call.stop_heard(None, 100 * S + after_ms * MS);
+        assert_eq!(said(&mut call, 102 * S).len(), taken, "{after_ms} ms");
+    }
+}
+
+/// People talking beside a lamp that moves: the model took a word of theirs
+/// for a stop. The body goes still a moment, and nobody is answered.
+#[test]
+fn talk_beside_a_moving_lamp_is_not_answered_for_sounding_like_a_stop() {
+    let mut call = over_a_move();
+    call.stop_heard(None, 100 * S + 400 * MS);
+    assert_eq!(said(&mut call, 100 * S + 400 * MS).len(), 1);
+    call.turn("l-1", TurnState::Ended, 102 * S);
+    words(&mut call, "l-1", "We stopped at the shop.", 102 * S);
+    assert_eq!(said(&mut call, 102 * S), [], "it waits for the stream");
+    let verdicts = take(&mut call, 102 * S + STREAM_WITHIN_US);
+    assert_eq!(verdicts.len(), 1);
+    assert!(!verdicts[0].called.open && !verdicts[0].unsure);
+    // It opened no window: the next line is not for the lamp either.
+    begun(&mut call, "l-2", 103 * S);
+    assert_eq!(said(&mut call, 103 * S), []);
+}
+
+#[test]
+fn a_request_beside_a_moving_lamp_is_still_called_after_a_wrong_hearing() {
+    let mut call = over_a_move();
+    call.stop_heard(None, 100 * S + 400 * MS);
+    assert_eq!(said(&mut call, 100 * S + 400 * MS).len(), 1);
+    words(&mut call, "l-1", "Hey Lamp, what time is it?", 102 * S);
+    let start = Some(CallKind::Start);
+    assert_eq!(said(&mut call, 102 * S), [("l-1".into(), true, start)]);
+}
+
+/// A pause of its words long ago doesn't keep a stop from its body.
+#[test]
+fn a_moving_lamp_whose_words_were_paused_still_takes_a_stop() {
+    let mut call = over_its_words();
+    call.stop_heard(None, 100 * S + 400 * MS);
+    call.voice(Voice::Listening, 100 * S + 500 * MS);
+    call.turn("l-1", TurnState::Ended, 101 * S);
+    words(&mut call, "l-1", "Wait.", 101 * S);
+    said(&mut call, 101 * S);
+    call.acting(300 * S);
+    call.stop_heard(None, 300 * S);
+    let pause = Some(CallKind::Pause);
+    assert_eq!(said(&mut call, 300 * S), [(String::new(), false, pause)]);
+}
+
+/// Someone speaks, the lamp turns to them, and they say stop: the move began
+/// inside the line. One that begins after it is not what they stopped.
+#[test]
+fn a_stop_is_for_a_move_begun_while_the_line_was_said() {
+    for (moved_ms, taken) in [(200, 1), (1_500, 0)] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        if moved_ms > 1_000 {
+            call.turn("l-1", TurnState::Ended, 101 * S);
+        }
+        call.acting(100 * S + moved_ms * MS);
+        call.turn("l-1", TurnState::Ended, 101 * S);
+        words(&mut call, "l-1", "Stop.", 102 * S);
+        assert_eq!(said(&mut call, 102 * S).len(), taken, "{moved_ms} ms");
+    }
+}

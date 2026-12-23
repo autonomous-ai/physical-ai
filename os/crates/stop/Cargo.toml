@@ -19,6 +19,9 @@ pai-msgs = { path = "../msgs" }
 # The listener itself: the front end, the steps and the leading silence.
 pai-name = { path = "../name" }
 signal-hook = "0.4"
+# Whether someone speaks: the voice's own detector, as pai-voice pins it.
+sonora-agc2 = "=0.2.0"
+sonora-simd = "=0.2.0"
 
 [dev-dependencies]
 serde_json.workspace = true

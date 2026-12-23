@@ -3871,6 +3871,8 @@ dependencies = [
  "pai-name",
  "serde_json",
  "signal-hook",
+ "sonora-agc2",
+ "sonora-simd",
 ]
 
 [[package]]
