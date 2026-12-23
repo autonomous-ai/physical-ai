@@ -348,6 +348,13 @@ fn nonstop_steps_back_to_back() {
     let mut steps = bus
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
+    let mut said = bus
+        .publisher_declared(
+            pai_msgs::SaidLine::TOPIC,
+            &pai_msgs::SaidLine::declaration(),
+            "voice",
+        )
+        .unwrap();
     let mut world = bus
         .publisher_declared(
             WorldState::TOPIC,
@@ -389,6 +396,18 @@ fn nonstop_steps_back_to_back() {
     }
     stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
     saying.join().unwrap();
+    // A line the lamp says is told in the moments after it, with how long ago.
+    let line = serde_json::json!({"text": "Oh, you're back!", "by": "lamp", "source": "reply"});
+    said.publish_json(monotonic_us(), &line).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !standin.asked().iter().any(|asked| {
+        asked.body["messages"]
+            .to_string()
+            .contains("ago: \\\"Oh, you're back!\\\"")
+    }) {
+        assert!(Instant::now() < deadline, "the lamp's own line never told");
+        thread::sleep(Duration::from_millis(50));
+    }
     // Five more within a second or so: no 5 s clock between them.
     assert!(
         began.elapsed() < Duration::from_secs(3),

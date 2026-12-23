@@ -93,7 +93,12 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    ask. The persona is who the lamp is, then how it speaks (`PERSONA`). Who it is comes from the
    robot's `deploy/robots/lamp/thought/character.md`, the file the stream's opening begins with
    ([thought.md](thought.md)), so a line, a moment and a `talk` are all in the one character. The
-   file is built in: without it the build fails.
+   file is built in: without it the build fails. How it speaks is a character, not rules (the PM's 11:54 and 12:21
+   on #12464): a curious kid, in short, warm, everyday words, asking about what is in front of it
+   or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
+   "How was the dentist?") rather than a list of what not to say. A moment's and a `talk`'s asks
+   say plain everyday words too, and keep one boundary: advice, and a person's health, body and
+   looks, are left out.
 4. Its text goes out as it comes. Before the first words, the decision is published (`said: true`),
    because pai-world gives a reply to the decision said before it began.
 5. The acts it asked (at most 4) are asked of their actors, one by one, each checked against the
