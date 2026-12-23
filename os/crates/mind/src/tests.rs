@@ -5521,3 +5521,50 @@ fn a_steps_awareness_is_current_by_its_own_time() {
     assert!(!bus_door::fresh(now - 20 * minute, now));
     assert!(bus_door::fresh(now + 5, now), "stamped ahead: current");
 }
+
+/// A stream's `talk` answering a line the talker already heard by `mind/hear` is not a second
+/// answer to it: taken, nothing worded or said (one voice). A line it never heard is worded.
+#[tokio::test]
+async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
+    let model = Scripted::new(vec![Turn::says(&["It's ten past seven."])]);
+    let stage = Arc::new(Stage::default());
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Aware(None)),
+        kept.clone(),
+        stage.clone(),
+    );
+    hear(&mind, line("h-1.2-3", "what time is it?")).await;
+    assert_eq!(model.asked().len(), 1);
+    let talk = moment::Talk {
+        id: "t-1.2-0".into(),
+        what: "tell him the time".into(),
+        answers: Some(moment::Answers {
+            line: "h-1.2-3".into(),
+            words: "what time is it?".into(),
+        }),
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let by = std::time::Instant::now() + Duration::from_millis(3_000);
+    let decision = mind
+        .talk_by(talk, by, move |taken| tx.send(taken).unwrap())
+        .await;
+    assert_eq!(
+        rx.recv().unwrap(),
+        moment::Taken {
+            taken: vec!["t-1.2-0".into()],
+            said: false
+        }
+    );
+    assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
+    assert_eq!(
+        (decision.cause.as_str(), decision.cause_id.as_str()),
+        ("line", "h-1.2-3")
+    );
+    assert_eq!(model.asked().len(), 1, "no second call for one line");
+    assert!(
+        stage.said.lock().unwrap().is_empty(),
+        "nothing said through the voice"
+    );
+}

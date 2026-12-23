@@ -362,7 +362,15 @@ impl Mind {
             taken: Vec::new(),
             said: false,
         };
-        if self.said_before(&talk.id) {
+        // Said once by its id, and a line the talker heard by `mind/hear` was answered there: the
+        // stream's talk answering it again would be a second answer to one line (one voice,
+        // Quiet 2 on #12464). Both are answered taken, so the choice never asks again, and nothing
+        // is said.
+        let answered = talk
+            .answers
+            .as_ref()
+            .is_some_and(|answers| self.line_words(&answers.line).is_some());
+        if answered || self.said_before(&talk.id) {
             let again = Taken {
                 taken: vec![talk.id.clone()],
                 said: false,
