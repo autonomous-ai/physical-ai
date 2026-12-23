@@ -3,14 +3,17 @@
 //! lamp is saying the word itself. See `docs/stop-word.md`. It runs until
 //! SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Notice, Subscriber, monotonic_us};
-use pai_msgs::{Audio, Diagnostic, Level, LineSource, SaidLine, Speech, StopHeard, VoicePlayout};
+use pai_msgs::{
+    Audio, Diagnostic, Level, LineSource, SaidLine, Speech, StopHeard, Voice as VoiceIs,
+    VoicePlayout, VoiceState,
+};
 use pai_name::{
     follows::{Follows, Source},
     hear::{Hearer, STEP},
     quiet::{LEAD, Quiet},
     said::GAP,
 };
-use pai_stop::{LEAST, MODEL, Nears, Once, STEP_MS, own::Own};
+use pai_stop::{LEAST, LISTENS_ON_US, MODEL, Nears, Once, STEP_MS, own::Own};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -52,7 +55,11 @@ struct Voice {
     said: Subscriber,
     lines: Subscriber,
     playout: Subscriber,
+    state: Subscriber,
     own: Own,
+    /// Until when the models run ([`LISTENS_ON_US`]).
+    listens_until_us: u64,
+    speaking: bool,
 }
 
 impl Voice {
@@ -61,11 +68,25 @@ impl Voice {
             said: bus.subscribe_typed(SAID, NAME, Speech::TYPE)?,
             lines: bus.subscribe_typed(SaidLine::TOPIC, NAME, SaidLine::TYPE)?,
             playout: bus.subscribe_typed(VoicePlayout::TOPIC, NAME, VoicePlayout::TYPE)?,
+            state: bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?,
             own: Own::new(),
+            listens_until_us: 0,
+            speaking: false,
         })
     }
 
+    /// Whether the lamp is speaking, or was a moment ago.
+    fn listens(&self) -> bool {
+        monotonic_us() <= self.listens_until_us
+    }
+
     fn read(&mut self) {
+        let speaking = &mut self.speaking;
+        take(&mut self.state, |message| {
+            if let Ok(state) = message.parse::<VoiceState>() {
+                *speaking = state.state == VoiceIs::Speaking;
+            }
+        });
         let own = &mut self.own;
         take(&mut self.said, |message| {
             if let Ok(Speech {
@@ -94,6 +115,11 @@ impl Voice {
                 }
             }
         });
+        let speaks = if self.speaking { monotonic_us() } else { 0 };
+        let sounds = self.own.sounds_until_us().unwrap_or(0);
+        if speaks.max(sounds) > 0 {
+            self.listens_until_us = speaks.max(sounds) + LISTENS_ON_US;
+        }
     }
 }
 
@@ -107,7 +133,13 @@ struct Counts {
     own: u64,
 }
 
-fn report(coming: bool, source_gone: bool, failed: Option<&str>, counts: &Counts) -> Diagnostic {
+fn report(
+    resting: bool,
+    coming: bool,
+    source_gone: bool,
+    failed: Option<&str>,
+    counts: &Counts,
+) -> Diagnostic {
     let (level, message) = match failed {
         Some(why) => (Level::Error, format!("its models stopped working: {why}")),
         None if source_gone => (
@@ -119,6 +151,7 @@ fn report(coming: bool, source_gone: bool, failed: Option<&str>, counts: &Counts
     };
     let each_ms = counts.busy.as_secs_f64() * 1e3 / counts.steps.max(1) as f64;
     Diagnostic::new(level, NAME, &message)
+        .with("resting", resting)
         .with("sound", if coming { "coming" } else { "none" })
         .with("heard", counts.heard)
         .with("its_own_words", counts.own)
@@ -153,6 +186,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
     let mut source_gone = false;
     let mut failed: Option<String> = None;
     let mut reported: Option<Instant> = None;
+    let mut resting = true;
     while !stop.load(Ordering::Relaxed) {
         let message = sound.recv(Duration::from_millis(100))?;
         let now = Instant::now();
@@ -164,6 +198,25 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
             }
         }
         voice.read();
+        if resting == voice.listens() {
+            resting = !resting;
+            // What it held is of before the rest.
+            hearer.forget();
+            once.forget();
+            nears = Nears::default();
+        }
+        if reported.is_none_or(|at| now.duration_since(at) >= REPORT) {
+            reported = Some(now);
+            let coming = last_sound.is_some_and(|at| now.duration_since(at) < GAP);
+            let _ = health.publish_json(
+                monotonic_us(),
+                &report(resting, coming, source_gone, failed.as_deref(), &counts),
+            );
+            // Alive while no word is heard, so that a quiet hour never
+            // takes the topic for gone (#891).
+            let _ = heard.alive();
+            (counts.steps, counts.busy, counts.lost) = (0, Duration::ZERO, 0);
+        }
         if let Some(message) = message
             && failed.is_none()
         {
@@ -187,6 +240,9 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                         nears = Nears::default();
                     }
                     last_sound = Some(now);
+                    if resting {
+                        continue;
+                    }
                     let block: Vec<i16> = samples
                         .chunks_exact(2)
                         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
@@ -232,18 +288,6 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                 // Not sound of the kind this listens to: passed over.
                 _ => counts.lost += 1,
             }
-        }
-        if reported.is_none_or(|at| now.duration_since(at) >= REPORT) {
-            reported = Some(now);
-            let coming = last_sound.is_some_and(|at| now.duration_since(at) < GAP);
-            let _ = health.publish_json(
-                monotonic_us(),
-                &report(coming, source_gone, failed.as_deref(), &counts),
-            );
-            // Alive while no word is heard, so that a quiet hour never
-            // takes the topic for gone (#891).
-            let _ = heard.alive();
-            (counts.steps, counts.busy, counts.lost) = (0, Duration::ZERO, 0);
         }
     }
     // Stopped on purpose: pai-health forgets the part rather than count its

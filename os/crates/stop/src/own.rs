@@ -139,6 +139,14 @@ impl Own {
         }
     }
 
+    /// When the last of the lamp's sound told of so far ends.
+    pub fn sounds_until_us(&self) -> Option<u64> {
+        self.sayings
+            .iter()
+            .filter_map(|saying| saying.sounds_until_us)
+            .max()
+    }
+
     /// Whether a word heard at `now_us` is one of the lamp's own.
     pub fn is_saying(&self, now_us: u64) -> bool {
         let (pace, off) = self.pace.map_or((PACE, UNSURE), |pace| (pace, LEARNT));
@@ -259,6 +267,15 @@ mod tests {
         assert!(!own.is_saying(106 * S), "it is quiet: a person's");
         assert!(!own.is_saying(112 * S));
         assert!(own.is_saying(114 * S + S / 2));
+    }
+
+    #[test]
+    fn it_tells_when_its_sound_ends() {
+        let mut own = Own::new();
+        own.said(1, FILL);
+        assert_eq!(own.sounds_until_us(), None, "nothing has sounded");
+        play(&mut own, 1, 10 * S, 4);
+        assert_eq!(own.sounds_until_us(), Some(14 * S));
     }
 
     #[test]

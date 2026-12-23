@@ -101,8 +101,11 @@ fn played(name: &str, lamp: &str) -> (Vec<(StopHeard, Duration)>, Vec<serde_json
         }
         Running(call)
     });
+    // With nothing to say the lamp is silent.
+    let speaks = !lamp.is_empty();
+    let is = if speaks { "speaking" } else { "listening" };
     state
-        .publish_json(monotonic_us(), &serde_json::json!({"state": "speaking"}))
+        .publish_json(monotonic_us(), &serde_json::json!({"state": is}))
         .unwrap();
     said.publish_json(
         monotonic_us(),
@@ -137,7 +140,9 @@ fn played(name: &str, lamp: &str) -> (Vec<(StopHeard, Duration)>, Vec<serde_json
             end_us: piece_us + 20_000,
             level: 0.5,
         };
-        playout.publish_json(monotonic_us(), &piece).unwrap();
+        if speaks {
+            playout.publish_json(monotonic_us(), &piece).unwrap();
+        }
         let header = Audio {
             sample_rate: 16_000,
             channels: 1,
@@ -178,4 +183,6 @@ fn a_persons_stop_is_heard_once_and_the_lamps_own_is_not() {
     let (own, asked) = played("own", "The little boat waited, and the river went on.");
     println!("the lamp's own: {own:?} {asked:?}");
     assert!(own.is_empty() && asked.is_empty());
+    let (silent, _) = played("silent", "");
+    assert!(silent.is_empty(), "it rests while the lamp is silent");
 }
