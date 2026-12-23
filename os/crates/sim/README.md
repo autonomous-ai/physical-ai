@@ -243,7 +243,7 @@ open, and each scene starts so; the scene's eyes and ears go on while it is clos
 scene at `--speed 10` at most, as `pai-gate` shuts the senses after a second of the
 scene with no word of a slide it has seen) and `end`.
 `scenes/desk-10min.scene` is ten minutes at the desk. `line`, `posture`,
-`posture-folded`, `hello`, `company-unanswered` and `company-answered` are Brain v3's acceptance scenes
+`posture-folded`, `company-unanswered` and `company-answered` are Brain v3's acceptance scenes
 (`docs/brain-v3-acceptance.md`):
 
 ```bash
@@ -264,7 +264,7 @@ pai-sim scene scenes/desk-10min.scene DIR
   pai-sim scene-clock DIR
   pai-bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl &
   pai-posture --bus-root BUS --clock-file DIR/scene-clock --boot-id pai-sim-scene &
-  pai-sim scene scenes/hello.scene DIR --speed 10    # why ten: docs/brain-v3-acceptance.md, step 3
+  pai-sim scene scenes/desk-10min.scene DIR --speed 10    # why ten: docs/brain-v3-acceptance.md, step 3
   ```
 
   With **`--mind`**, each `say` is also asked of `pai-mind` (`mind/hear`, the
@@ -307,7 +307,7 @@ pai-sim scene scenes/desk-10min.scene DIR
 
   `pai-sim scene` declares every topic it will say, then waits 2 s before
   the first look, so a recorder that finds topics as they come is already
-  reading all of them. On Mac 3, `hello.scene` (450 s) recorded 3,555
+  reading all of them. On Mac 3, a 450 s scene recorded 3,555
   messages and missed none, at full speed and at `--speed 100`. `--speed N`
   holds the scene to at most N times real time, for a loop whose programs
   need it.

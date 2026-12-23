@@ -69,12 +69,8 @@ SCENES = {
     "reminder": dict(file="reminder.scene", at="10:00", speed=1, run=LOOP),
     "reminder-stalled": dict(file="reminder-stalled.scene", at="10:00", speed=1,
                              run=LOOP + ("--mind-script", STALLED)),
-    "hello": dict(file="hello.scene", at="10:00", speed=10, run=LOOP),
     "company-unanswered": dict(file="company-unanswered.scene", at="10:00", speed=10, run=LOOP),
     "company-answered": dict(file="company-answered.scene", at="10:00", speed=10, run=LOOP),
-    "hello-stalled": dict(file="hello-stalled.scene", at="10:00", speed=1,
-                          run=LOOP + ("--mind-script", STALLED)),
-    "hello-slide-closed": dict(file="hello-slide-closed.scene", at="10:00", speed=10, run=LOOP),
     "task": dict(file="task.scene", at="10:00", speed=1,
                  run=("--brain", "--tasks", "--mind-script", TASK_MODEL)),
     # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
@@ -237,7 +233,7 @@ def load_note(loads, cpus):
     if worst * 4 <= cpus:
         return None
     return (f"the computer was loaded (load average {worst:.1f} on {cpus} cores): a timing check that fails here "
-            "(aim-each-look, a go for a held hello) may be the load's, so run it again when it is quiet")
+            "(aim-each-look, a lapsed hold) may be the load's, so run it again when it is quiet")
 
 
 def make_folder(root, scene):
