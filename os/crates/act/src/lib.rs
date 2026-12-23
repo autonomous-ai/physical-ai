@@ -21,6 +21,7 @@
 //! A person's own paths (the app's light, a paired computer's moves) keep
 //! their own ways to the parts, above the rank.
 
+pub mod opening;
 pub mod turns;
 
 use pai_bus::{Bus, Subscriber, service::Client};
@@ -85,11 +86,15 @@ pub struct Act {
     lease: Subscriber,
     lights: pai_bus::Publisher,
     told: pai_bus::Publisher,
+    /// `policy/decisions`, written until 10 January for the SDK's apps.
+    decisions: pai_bus::Publisher,
     parts: Sender<turns::Ask>,
     answers: Receiver<Answer>,
     senses_at: Option<(u64, bool)>,
     hold_at: Option<(u64, Vec<String>)>,
     world_at: Option<(u64, Vec<String>)>,
+    /// The opening `world/state` last said, when it said one.
+    opening_at: Option<(u64, pai_msgs::Opening)>,
     /// `body/lease`, when last read: whether a paired computer holds the head.
     lease_at: Option<(u64, bool)>,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
@@ -137,11 +142,17 @@ impl Act {
                 BUS_NAME,
             )?,
             told: bus.publisher_declared(ActTurn::TOPIC, &ActTurn::declaration(), BUS_NAME)?,
+            decisions: bus.publisher_declared(
+                pai_msgs::Decision::TOPIC,
+                &pai_msgs::Decision::declaration(),
+                BUS_NAME,
+            )?,
             parts: parts(bus.clone(), answers_in),
             answers,
             senses_at: None,
             hold_at: None,
             world_at: None,
+            opening_at: None,
             lease_at: None,
             lines: VecDeque::new(),
         })
@@ -279,6 +290,36 @@ impl Act {
         if let Err(error) = self.told.publish_json(now_us, &told) {
             (self.note)(format!("act/turns not written: {error}"));
         }
+        self.decide(request, turn, why, now_us);
+    }
+
+    /// The same turn as `policy/decisions` says it, until 10 January (the
+    /// PM's 18:23 on #12464): the whole `ImpulseDecision` the rc12 SDK's apps
+    /// read, one for each request's turn and never one for a heard line.
+    /// `impulse` is the request's id and `why` a code, so no words go in it.
+    /// The opening is the world view's (`opening::from_world`), kept for the
+    /// record; with none fresh, no record is written.
+    fn decide(&mut self, request: &ActRequest, turn: &str, why: Option<&str>, now_us: u64) {
+        let Some(opening) = self
+            .opening_at
+            .filter(|(at, _)| now_us.saturating_sub(*at) <= STALE_US)
+            .map(|(_, opening)| opening)
+        else {
+            return;
+        };
+        let Some(decided) = decision(request, turn, why, opening) else {
+            return;
+        };
+        if let Err(error) = decided.check() {
+            (self.note)(format!(
+                "policy/decisions {}: not said: {}",
+                request.id, error.0
+            ));
+            return;
+        }
+        if let Err(error) = self.decisions.publish_json(now_us, &decided) {
+            (self.note)(format!("policy/decisions not written: {error}"));
+        }
     }
 
     /// The gate and the world's holds as last read, at `now_us`: a kept
@@ -328,6 +369,7 @@ impl Act {
         }
         if let Some(world) = newest::<Value>(&mut self.world, &*self.note) {
             self.world_at = Some((now_us, world_holds(&world)));
+            self.opening_at = opening::from_world(&world).map(|opening| (now_us, opening));
         }
         if let Some(lease) = newest::<Value>(&mut self.lease, &*self.note) {
             // The computer's hold stands while someone talks to the lamp too
@@ -369,6 +411,55 @@ impl Act {
             self.send(ask, now_us);
         }
     }
+}
+
+/// A request's turn as `policy/decisions`' `ImpulseDecision`, with blue's
+/// fields (c7989697619): given is `go` (to the talker for a talk, to the
+/// skills' way for the rest, by its claim's length), `follows` and `waits`
+/// are `wait`, and passed is `dropped` with its code. None for a turn this
+/// layer doesn't tell.
+pub fn decision(
+    request: &ActRequest,
+    turn: &str,
+    why: Option<&str>,
+    opening: pai_msgs::Opening,
+) -> Option<pai_msgs::ImpulseDecision> {
+    use pai_msgs::{DecisionTo, ImpulseVerdict};
+    let (verdict, why) = match turn {
+        "given" => (ImpulseVerdict::Go, "given"),
+        "follows" | "waits" => (ImpulseVerdict::Wait, turn),
+        "passed" => (ImpulseVerdict::Dropped, why.unwrap_or("passed")),
+        _ => return None,
+    };
+    let go = verdict == ImpulseVerdict::Go;
+    Some(pai_msgs::ImpulseDecision {
+        decision: pai_msgs::Decision {
+            about: pai_msgs::ImpulseDecision::ABOUT.into(),
+            choice: verdict.as_str().into(),
+            probability: if go { 1.0 } else { 0.0 },
+            answers: Default::default(),
+            by: "rule".into(),
+            took_ms: 0,
+            shadow: false,
+            request: None,
+            task: None,
+            arrival: None,
+            ask: None,
+            proposal: None,
+        },
+        impulse: request.id.clone(),
+        verdict,
+        why: why.into(),
+        to: go.then_some(if request.action.kind == pai_msgs::ActionKind::Talk {
+            DecisionTo::Mind
+        } else {
+            DecisionTo::Skill
+        }),
+        opening,
+        deadline_ms: go.then(|| {
+            u32::try_from(turns::holds_us(request.action.kind) / 1_000).unwrap_or(u32::MAX)
+        }),
+    })
 }
 
 /// `world/state`'s holds, by scope: `hold[]`, and the voice's mute and the
@@ -632,6 +723,80 @@ mod tests {
         Arc,
         atomic::{AtomicBool, Ordering},
     };
+
+    /// Each turn says itself on `policy/decisions` as the rc12 SDK reads it
+    /// (blue's fields, the PM's 18:23): the whole `ImpulseDecision`, its
+    /// `impulse` the request's id and its `why` a code, never words.
+    #[test]
+    fn each_turn_says_itself_as_an_impulse_decision_for_the_sdks_apps() {
+        use pai_msgs::{ImpulseVerdict, Opening};
+        let ask = |id: &str, kind: &str, what: &str| -> ActRequest {
+            serde_json::from_value(
+                json!({"id": id, "at_us": 1, "cause": "s1", "from": "thought",
+                "action": {"kind": kind, "what": what}}),
+            )
+            .unwrap()
+        };
+        let talk = decision(
+            &ask("s1-0", "talk", "tell him the time"),
+            "given",
+            None,
+            Opening::ToMe,
+        )
+        .unwrap();
+        talk.check().unwrap();
+        assert_eq!(talk.verdict, ImpulseVerdict::Go);
+        assert_eq!(talk.to, Some(pai_msgs::DecisionTo::Mind));
+        assert_eq!(talk.deadline_ms, Some(10_000));
+        let wire = serde_json::to_value(&talk).unwrap();
+        assert_eq!(
+            (
+                &wire["about"],
+                &wire["choice"],
+                &wire["probability"],
+                &wire["by"]
+            ),
+            (&json!("impulse"), &json!("go"), &json!(1.0), &json!("rule"))
+        );
+        assert_eq!(
+            (&wire["took_ms"], &wire["shadow"]),
+            (&json!(0), &json!(false))
+        );
+        assert_eq!(wire["answers"], json!({}));
+        assert_eq!(
+            (&wire["impulse"], &wire["opening"]),
+            (&json!("s1-0"), &json!("to_me"))
+        );
+        assert!(!wire.to_string().contains("time"), "no words: {wire}");
+        let nod = decision(&ask("s1-1", "body", "nod"), "given", None, Opening::Settled).unwrap();
+        assert_eq!(
+            (nod.to, nod.deadline_ms),
+            (Some(pai_msgs::DecisionTo::Skill), Some(20_000))
+        );
+        for (turn, why, verdict, said) in [
+            ("follows", None, ImpulseVerdict::Wait, "follows"),
+            ("waits", None, ImpulseVerdict::Wait, "waits"),
+            ("passed", Some("busy"), ImpulseVerdict::Dropped, "busy"),
+            ("passed", Some("held"), ImpulseVerdict::Dropped, "held"),
+        ] {
+            let decided = decision(&ask("s2-0", "body", "nod"), turn, why, Opening::Busy).unwrap();
+            decided.check().unwrap();
+            assert_eq!(
+                (decided.verdict, decided.why.as_str()),
+                (verdict, said),
+                "{turn}"
+            );
+            assert_eq!(
+                (
+                    decided.to,
+                    decided.deadline_ms,
+                    decided.decision.probability
+                ),
+                (None, None, 0.0)
+            );
+        }
+        assert!(decision(&ask("s3-0", "body", "nod"), "renewed", None, Opening::Away).is_none());
+    }
 
     /// What holds the lamp for safety and privacy, and the head's lease, are
     /// taken from their one writer alone: a `held` from another unit is
