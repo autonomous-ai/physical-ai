@@ -2927,6 +2927,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-ipc",
+ "pai-mind",
  "pai-msgs",
  "serde",
  "serde_json",

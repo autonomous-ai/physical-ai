@@ -53,6 +53,7 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-memory",
     "pai-thought",
     "pai-expression",
+    "pai-act",
 ];
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
@@ -876,6 +877,7 @@ mod tests {
                 "pai-expression",
                 include_str!("../../expression/src/main.rs"),
             ),
+            ("pai-act", include_str!("../../act/src/main.rs")),
         ];
         // In any order: each part's change adds its own line to both.
         let mut checked = sources.map(|(name, _)| name);

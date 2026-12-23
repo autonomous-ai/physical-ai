@@ -22,6 +22,7 @@ path = "src/main.rs"
 pai-ipc = { path = "../ipc" }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
+pai-mind = { path = "../mind" }
 serde.workspace = true
 serde_json.workspace = true
 signal-hook = "0.4"
