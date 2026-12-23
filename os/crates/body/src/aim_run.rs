@@ -53,6 +53,62 @@ pub fn warm() {
     });
 }
 
+/// What the motor loop knows of the lamp's reach as a whole-arm look begins, for [`spans`].
+#[derive(Clone, Copy, Debug)]
+pub struct Reach {
+    /// Where the head and base are, as the motor loop commands them: pitch, roll, yaw.
+    pub head: [f32; 3],
+    /// Where the shoulder and the elbow were last written.
+    pub arm: [f32; 2],
+    /// The pose's home now (pitch, roll, yaw), around which the base's own span lies.
+    pub home: [f32; 3],
+    /// The body's own base span either way (`own_yaw_reach`).
+    pub own_yaw: (f32, f32),
+    /// How far a gesture may take each joint either way, a drawn move's order (pitch, roll, yaw,
+    /// shoulder, elbow).
+    pub gesture: ([f32; 5], [f32; 5]),
+    /// The pose's own bounds for the head and base (pitch, roll, yaw), least and most.
+    pub bounds: ([f32; 3], [f32; 3]),
+    /// The shoulder's and the elbow's windows.
+    pub arm_windows: [(u16, u16); 2],
+}
+
+/// The pose by servo ID (base yaw, shoulder, elbow, head roll, head pitch) and the span each joint
+/// is held to: the base within its own span around home and a gesture's reach around where it is;
+/// the shoulder and the elbow within a gesture's reach around where they are, inside their windows;
+/// the roll and the pitch within a gesture's reach, inside the pose's bounds.
+pub fn spans(reach: Reach) -> ([u16; crate::JOINT_COUNT], [[u16; 2]; crate::JOINT_COUNT]) {
+    let around = |at: f32, less: f32, more: f32, (least, most): (f32, f32)| -> [u16; 2] {
+        [
+            (at - less).max(least).clamp(0.0, 4_095.0) as u16,
+            (at + more).min(most).clamp(0.0, 4_095.0) as u16,
+        ]
+    };
+    let window = |index: usize| {
+        let (least, most) = reach.arm_windows[index];
+        (f32::from(least), f32::from(most))
+    };
+    let (head, arm) = (reach.head, reach.arm);
+    let (low, high) = reach.gesture;
+    let (least, most) = reach.bounds;
+    let (own_low, own_high) = reach.own_yaw;
+    let pose =
+        [head[2], arm[0], arm[1], head[1], head[0]].map(|at| at.round().clamp(0.0, 4_095.0) as u16);
+    let spans = [
+        around(
+            head[2],
+            own_low,
+            own_high,
+            (reach.home[2] - own_low, reach.home[2] + own_high),
+        ),
+        around(arm[0], low[3], high[3], window(0)),
+        around(arm[1], low[4], high[4], window(1)),
+        around(head[1], low[1], high[1], (least[1], most[1])),
+        around(head[0], low[0], high[0], (least[0], most[0])),
+    ];
+    (pose, spans)
+}
+
 /// How many moves are kept made: a lamp aims from a few poses, so few are ever made.
 const MOST_KEPT: usize = 256;
 
@@ -114,6 +170,53 @@ mod tests {
             ..*marker("aim_user").unwrap()
         };
         assert_eq!(marked(&copy), None);
+    }
+
+    /// Peter-actor's hold on #12656: each joint's span is the gesture's reach around where it is,
+    /// inside its own window or bounds, and the base's is also inside its own span around home,
+    /// so a span widened for any one joint fails here, whatever pose the lamp is in.
+    #[test]
+    fn each_joints_span_is_its_reach_around_it_inside_its_window() {
+        let reach = Reach {
+            head: [1_900.0, 2_044.0, 2_100.0],
+            arm: [2_650.0, 2_600.0],
+            home: [1_900.0, 2_044.0, 2_015.0],
+            own_yaw: (480.0, 480.0),
+            gesture: (
+                [398.0, 1.0, 250.0, 918.0, 875.0],
+                [1_016.0, 1.0, 250.0, 378.0, 378.0],
+            ),
+            bounds: ([1_670.0, 2_043.0, 1_535.0], [2_100.0, 2_045.0, 2_495.0]),
+            arm_windows: [(2_030, 2_700), (2_027, 2_650)],
+        };
+        let (pose, held) = super::spans(reach);
+        assert_eq!(pose, [2_100, 2_650, 2_600, 2_044, 1_900]);
+        // The base: 480 either side of where it is, but never past home ± 480.
+        assert_eq!(held[0], [1_620, 2_495]);
+        // The shoulder: 918 under and 378 over where it is, inside its window 2,030 to 2,700.
+        assert_eq!(held[1], [2_030, 2_700]);
+        // The elbow: inside its window 2,027 to 2,650.
+        assert_eq!(held[2], [2_027, 2_650]);
+        // The roll: one count either way, inside the pose's bounds.
+        assert_eq!(held[3], [2_043, 2_045]);
+        // The pitch: 398 up, 1,016 down, inside the pose's bounds 1,670 to 2,100.
+        assert_eq!(held[4], [1_670, 2_100]);
+        // A narrower window narrows only its own joint.
+        let tight = super::spans(Reach {
+            arm_windows: [(2_600, 2_660), (2_027, 2_650)],
+            ..reach
+        });
+        assert_eq!(tight.1[1], [2_600, 2_660]);
+        assert_eq!(tight.1[2], held[2]);
+        // A smaller gesture reach for the arm narrows it inside the window.
+        let short = super::spans(Reach {
+            gesture: (
+                [398.0, 1.0, 250.0, 100.0, 100.0],
+                [1_016.0, 1.0, 250.0, 50.0, 50.0],
+            ),
+            ..reach
+        });
+        assert_eq!((short.1[1], short.1[2]), ([2_550, 2_700], [2_500, 2_650]));
     }
 
     #[test]
