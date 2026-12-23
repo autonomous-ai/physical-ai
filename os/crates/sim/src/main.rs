@@ -1383,7 +1383,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             let marked = ring.camera_marked_us != 0
                 && pai_ipc::monotonic_us().saturating_sub(ring.camera_marked_us) < 1_500_000;
             // A client's mark (`--camera`) or the always switch opens any camera. The voice's permit (`voice/camera_permit`) opens only the SIMULATED head
-            // (the MuJoCo world's): the host's own webcam is never opened for the voice's listening, only for a mark or `--camera=always`.
+            // (the MuJoCo world's): the host's own webcam is never opened for the voice's listening, only for a mark, a kit program's `camera/jpeg` or `--camera=always`.
             let (head_open, host_open) = pai_sim::eyes::camera_open(
                 camera_always,
                 camera_on_mark,
@@ -1653,6 +1653,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `--brain`: pai-mind beside the world view, listening for the voice's hand-over (brain.rs).
     // Its model: the real voice's own settings, else the scripted model, kept running for the lamp's life (`_mind_model`).
     let mut _mind_model = None;
+    let mut _thought_model = None;
     if let Some(mind) = mind {
         let voice_config = real_voice
             .as_ref()
@@ -1675,6 +1676,27 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
             let child = watched_group(part.program).args(args).spawn_part()?;
             extras.push((part.name, child));
+        }
+        // The stream (Dec 22 design): pai-thought, its model always the scripted one here, kept running for the lamp's life
+        // (`_thought_model`). A lamp without the binary runs on without the stream, and says so.
+        let thought_program = bin.join(pai_sim::brain::THOUGHT_PROGRAM);
+        if thought_program.is_file() {
+            let script = pai_sim::brain::thought_script(args);
+            let model =
+                pai_sim::brain::thought_model(dir, script.as_deref(), scene_clock.as_deref())?;
+            eprintln!("pai-sim: Brain v3: pai-thought's model is {}", model.told);
+            match pai_sim::brain::thought(&bin, &bus_root, &model.second_config) {
+                Ok(part) => {
+                    let mut args = part.args;
+                    pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+                    let child = watched_group(part.program).args(args).spawn_part()?;
+                    extras.push((part.name, child));
+                }
+                Err(line) => eprintln!("pai-sim: {line}"),
+            }
+            _thought_model = Some(model);
+        } else if let Err(line) = pai_sim::brain::thought(&bin, &bus_root, Path::new("")) {
+            eprintln!("pai-sim: {line}");
         }
         // With no real voice the stand-in hands each heard line over and says the answer, in a process the mind takes as pai-voice.
         if real_voice.is_none() {

@@ -13,6 +13,7 @@ import time
 
 import boxes
 import programs
+import stream
 import turns
 
 # Where this lamp's kept files go (serve.py's --state): the design as data and who was seen sending what.
@@ -201,6 +202,7 @@ class Model:
         self.ticks = 0
         self.brain = getattr(self, "brain", None) or Brain()      # kept across sessions, like the voice turns
         self.turns = getattr(self, "turns", None) or turns.Turns()  # the Turns view's lines and own starts
+        self.stream = getattr(self, "stream", None) or stream.Stream()  # the Stream view's steps and state
         self.skipped = {}         # topic -> why the lamp's listener leaves it alone
 
     def process(self, raw):
@@ -375,6 +377,10 @@ class Model:
             turn_rows = self.turns.snapshot(t)
         except Exception as e:
             turn_rows = {"error": "%s: %s" % (type(e).__name__, e)}
+        try:
+            stream_view = self.stream.snapshot(t)
+        except Exception as e:
+            stream_view = {"error": "%s: %s" % (type(e).__name__, e)}
         snap = {
             "v": 1,
             "conn": self.hub.conn,
@@ -393,6 +399,7 @@ class Model:
             "listening": self.listening,
             "brain": brain,
             "turns": turn_rows,
+            "stream": stream_view,
         }
         self.hub.publish(snap)
 
@@ -426,6 +433,10 @@ class Model:
                 self.turns.field(topic, at, fields)
             except Exception:
                 pass
+            try:
+                self.stream.field(topic, at, fields)
+            except Exception:
+                pass
             if topic == "voice/state" and fields.get("state"):
                 self.journey.on_voice_state(fields["state"], at)
             elif topic == "voice/turn":
@@ -455,6 +466,10 @@ class Model:
         kind = ev.get("k")
         self.brain.journal(ev)
         self.turns.journal(ev)
+        try:
+            self.stream.journal(ev)
+        except Exception:
+            pass
         if ev.get("back") or kind in ("mline", "mdecision"):
             return                # the last 15 minutes, read again at a session's start: for the trace only
         if ev.get("hist"):

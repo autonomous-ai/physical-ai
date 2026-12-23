@@ -1,0 +1,7 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {"when": "arrived", "first_ms": 300, "every_ms": 10, "say": "seeing: he arrived at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: he is back\nthought: greet him with the body first\nhabits: nothing\naction selection: light, then a look\nlearning: nothing\nactions:\n- light: warm\n- body: look"},
+    {"again": true, "first_ms": 200, "every_ms": 10, "say": "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"}
+  ]
+}

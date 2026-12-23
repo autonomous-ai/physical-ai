@@ -1815,6 +1815,15 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   `"lively": true` on the mood socket (`Asked::lively`): the body drops it while pai-control holds it
   (`dropped: pai-control holds it`). Every other gesture is taken under the lease as before, so level 1
   is today exactly.
+- **A head held by a paired computer.** While pai-control's holder holds the head with a look or a
+  pose (`held` with an `aim`: `look`, `follow`, a computer's `joints`; or a `pose` of the roll and the
+  arm), the move service's asks up to the conversation's are dropped the same way (`dropped:
+  pai-control holds it`, told `held`): what `pai-act` sends through `body/move` waits for the holder,
+  as the PM's rank has it (10:05 and 10:23 on #12464: 2 the SDK, above 3 turning to you, 4 speaking, 5
+  the brain's moves, 6 breathing; the laptop team's c7976934787). A person's own ask and safety's
+  still play; so do the holder's own, through the mood socket; and with no look held, a skill's move
+  plays as before. The voice's own nods on the mood socket are as before until the voice asks through
+  `pai-act` (test `a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks`).
 
 ### Kept still for someone (`{"quiet":true}`, #7689)
 
@@ -2004,6 +2013,21 @@ between them:
   same, while the gaze's own turn to the person owes nothing. The turn a
   restarted moment makes owes no other. An arrival still raises nothing by itself (test
   `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
+- **The base turns toward them as it rises** (the PM's 09:40 on #12464, piece
+  H: turning while rising). A folded lamp rises after six sights of a face,
+  about 1.5 s in, and the rise takes up to 6 s, so a turn made only once it
+  stood came 6 to 7 s after the person did. Now, for an arrival within 3 s of
+  the rise (`gaze::RISE_TURN_US`), the first awake step turns the base by
+  `SHARE` of where the last three sights taken folded and still put the face
+  across the picture (their middle one), if no older than 1.5 s. It holds that
+  turn through the rise, instead of letting go as after talk. Only the yaw: the rise moves
+  the head's pitch, so a sight's height taken folded says nothing of where
+  the face will be. Once the lamp stands still, the owed moment makes the
+  rest of the turn as before, now a small correction. The same test, with a
+  face 200 counts to one side: one base turn of 130 to 150 counts in the
+  rise's first 0.1 s, pitch untouched, held until it stands, then the
+  correction 0.3 to 1.2 s after. Not yet run on a lamp: the folded camera's
+  picture across is taken to turn with the base as the standing one does.
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. Not yet run on a lamp.
