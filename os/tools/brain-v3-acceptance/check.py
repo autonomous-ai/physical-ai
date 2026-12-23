@@ -1832,8 +1832,13 @@ def scene_act_turns(messages, report, args, requests):
         nod = stream_ask("nod", away[0].at_us)
         if need(report, [nod] if nod else [], "nod-asked", "the stream's nod on `act/request` after he looked away"):
             moves = [nod] + [m for m in asks if m.payload.get("cause") == nod.payload.get("cause") and m.n > nod.n]
-            stop = next((m for m in on(messages, "gate/stop") + on(messages, "stop/heard") if m.at_us >= nod.at_us), None)
-            if need(report, [stop] if stop else [], "the-stop", "a `gate/stop` or `stop/heard` after the nod was asked"):
+            stops = on(messages, "gate/stop") + on(messages, "stop/heard")
+            stop = next((m for m in stops if m.at_us >= nod.at_us), None)
+            early = max((m.at_us for m in stops if away[0].at_us <= m.at_us < nod.at_us), default=None)
+            if stop is None and early is not None:
+                report.check(False, "the-stop", f"the scene's stop came {(nod.at_us - early) / 1000:.0f} ms before the nod was "
+                             f"asked, {(nod.at_us - away[0].at_us) / 1000:.0f} ms after he looked away: the scene's timing, not the lamp")
+            elif need(report, [stop] if stop else [], "the-stop", "a `gate/stop` or `stop/heard` after the nod was asked"):
                 outs = [(m, went.get(m.payload.get("id"))) for m in moves]
                 under = next((k for k, (m, o) in enumerate(outs) if o is not None and o.payload.get("outcome") == "cut"
                               and 0 <= o.at_us - stop.at_us <= CUT_WITHIN_US * args.speed), None)
