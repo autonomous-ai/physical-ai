@@ -462,6 +462,9 @@ pub enum CalledWhy {
     /// With none of the others: the brain took it as said to the lamp, its
     /// step's `listening` answer (`call/verdict` only).
     ForMe,
+    /// A person typed it on the lamp itself (Inside the lamp): it skips the name and the
+    /// words' hearing, and is called at once.
+    Typed,
 }
 
 /// Whether a line was meant for the lamp, and why.
@@ -618,6 +621,15 @@ impl HearingLine {
         }
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
+        }
+        // Typed on the lamp itself, not heard (`called.why: typed`): its words are whole at
+        // once, so it is said once, final, and nobody was seen saying it.
+        if self.called.why == Some(CalledWhy::Typed)
+            && (!self.r#final || self.words.is_none() || self.who.is_some() || self.sound.is_some())
+        {
+            return invalid(
+                "a typed line is its words, final at once, with no who or sound".into(),
+            );
         }
         Ok(())
     }
