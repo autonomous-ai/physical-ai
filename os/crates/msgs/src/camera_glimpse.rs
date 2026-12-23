@@ -64,13 +64,21 @@ pub struct Glimpse {
     pub at_us: u64,
     /// The same moment in Unix milliseconds.
     pub at_unix_ms: u64,
+    /// How much of the picture changed since the one given just before it, in percent of its
+    /// area; left out when there was none within [`FRESH`]. The lamp's own turning head changes
+    /// it too. The number is what the eyes measured; what counts as something moving is the
+    /// asker's to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed_pct: Option<u8>,
 }
 
 impl Glimpse {
     /// Whether the answer is one a caller may show: a size within the most
     /// an ask may name.
     pub fn check(&self) -> bool {
-        (1..=MOST_SIDE).contains(&self.width) && (1..=MOST_SIDE).contains(&self.height)
+        (1..=MOST_SIDE).contains(&self.width)
+            && (1..=MOST_SIDE).contains(&self.height)
+            && self.changed_pct.is_none_or(|pct| pct <= 100)
     }
 }
 
@@ -111,6 +119,7 @@ mod tests {
             height: 360,
             at_us: 7,
             at_unix_ms: 1_766_000_000_000,
+            changed_pct: None,
         };
         assert_eq!(
             serde_json::to_value(&glimpse).unwrap(),

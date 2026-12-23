@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID] [--pictures N]\n\
   --second-config  the voice's second.json: the relay's address and the key's file\n\
   --models         the owner's door (default /etc/pai/models): PROGRAM MODEL [BASE] lines over the robot's own\n\
   --model          the stream's model, over its door line\n\
@@ -43,6 +43,8 @@ struct Args {
     model_base: Option<String>,
     openings: Vec<PathBuf>,
     clock: Option<(PathBuf, String)>,
+    /// How many pictures a moment shows when something moves or someone speaks.
+    pictures: usize,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -53,6 +55,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut model_base = None;
     let mut openings = Vec::new();
     let (mut clock_file, mut boot_id) = (None, None);
+    let mut pictures = stream::PICTURES_SHOWN;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
@@ -64,6 +67,13 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--opening" => openings.push(PathBuf::from(value()?)),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
             "--boot-id" => boot_id = Some(value()?),
+            "--pictures" => {
+                pictures = value()?
+                    .parse()
+                    .ok()
+                    .filter(|n| (1..=stream::PICTURES_MOST).contains(n))
+                    .ok_or_else(|| format!("--pictures is 1 to {}", stream::PICTURES_MOST))?;
+            }
             _ => return Err(format!("unknown option {arg}")),
         }
     }
@@ -90,6 +100,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         model_base,
         openings,
         clock,
+        pictures,
     })
 }
 
@@ -517,7 +528,9 @@ fn run(args: Args) -> Result<(), String> {
             &pai_mind::clock::boot_id(),
             pai_mind::clock::wall_ms().unwrap_or_default(),
         );
-        let mut stream = Stream::new(Arc::clone(&model), opening).marked(&run);
+        let mut stream = Stream::new(Arc::clone(&model), opening)
+            .marked(&run)
+            .showing(args.pictures);
         // The rule's wakes: a fresh conversation on each.
         let mut waking = stream::Waking::default();
         let mut alive_us: Option<u64> = None;
@@ -708,8 +721,14 @@ fn run(args: Args) -> Result<(), String> {
             }
             eyes_were_open = eyes_open;
             match glimpses.taken() {
-                Some(pai_thought::glimpse::Given::Picture(jpeg)) if view.awake && eyes_open => {
-                    fresh.frames.push(stream::Frame { at_us: now, jpeg });
+                Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct))
+                    if view.awake && eyes_open =>
+                {
+                    fresh.frames.push(stream::Frame {
+                        at_us: now,
+                        jpeg,
+                        changed_pct,
+                    });
                 }
                 Some(pai_thought::glimpse::Given::NoPicture) => stream.no_picture(),
                 _ => {}
@@ -821,6 +840,12 @@ mod tests {
             Some((PathBuf::from("/d/scene-clock"), "pai-sim-scene".to_owned()))
         );
         assert!(given(&[]).unwrap_err().contains("--bus-root"));
+        let pictures = |n: &str| given(&["--bus-root", "/b", "--pictures", n]).map(|a| a.pictures);
+        assert_eq!(given(&["--bus-root", "/b"]).unwrap().pictures, 5);
+        assert_eq!(pictures("3"), Ok(3));
+        for bad in ["0", "11", "many"] {
+            assert!(pictures(bad).unwrap_err().contains("1 to 10"), "{bad}");
+        }
         assert!(
             given(&["--bus-root", "rel"])
                 .unwrap_err()
