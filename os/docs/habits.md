@@ -169,7 +169,7 @@ the same thing twice:
 
 | Name | Kind | Writer | Readers | Shape |
 |---|---|---|---|---|
-| `learn/notes` | event | `pai-learn` | `pai-choice`, `pai-mood`, **`pai-skills`** (added: a habit counts only an act its note says `went_on`) | unchanged |
+| `learn/notes` | event | `pai-learn` | `pai-choice`, `pai-thought`, **`pai-skills`** (added: a habit counts only an act its note says `went_on`) | unchanged |
 | `world/state` | kept | `pai-world` | every program | `people[]` gains `owner: bool`: this person is the lamp's owner. A flag, never an id, so a routine is offered only to the owner alone (as #9425's habits are told) |
 | `skills/impulses` | kept | `pai-skills` | `pai-choice` | unchanged. The `routines` skill raises offers (`own`, `words: true`, `plain: false`, facts `{offer, habit, actor, verb, setting, at_min, days}`) and runs (`own`, `words: false`, facts `{run, routine}`), each with the impulse side's own fresh id (`routines-<tag>-<count>`) |
 
