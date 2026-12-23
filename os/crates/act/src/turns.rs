@@ -328,6 +328,46 @@ impl Turns {
         Taken::Given(ask)
     }
 
+    /// What a thought's talk carried (`moves`, `light` and its `level`,
+    /// contract 0.97), as acts of the step's own, when the talk is passed
+    /// over for `why`: the talker never sees it, so nothing else would play
+    /// them. Each takes its own turn under its own holds: a muted lamp still
+    /// nods, and one told to stop doesn't. None for a talk asked again.
+    pub fn left_of(&self, talk: &ActRequest, why: &str) -> Vec<ActRequest> {
+        let given = self.held.values().any(|turn| turn.id == talk.id);
+        if talk.action.kind != ActionKind::Talk || why == "seen" || given {
+            return Vec::new();
+        }
+        let args = &talk.action.args;
+        let act = |id: String, kind, what: &Value| {
+            let mut act = talk.clone();
+            act.id = id;
+            act.action.kind = kind;
+            act.action.what = what.as_str()?.to_owned();
+            act.action.answers = None;
+            act.action.args = Default::default();
+            Some(act)
+        };
+        let moves = args.get("moves").and_then(Value::as_array);
+        let mut acts: Vec<ActRequest> = moves
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter_map(|(n, what)| act(format!("{}-m{}", talk.id, n + 1), ActionKind::Body, what))
+            .collect();
+        if let Some(mut light) = args
+            .get("light")
+            .and_then(|what| act(format!("{}-light", talk.id), ActionKind::Light, what))
+        {
+            if let Some(level) = args.get("level") {
+                light.action.args.insert("level".into(), level.clone());
+            }
+            acts.push(light);
+        }
+        acts.retain(|act| act.check().is_ok());
+        acts
+    }
+
     /// The same id again while its turn holds: the turn's claim renewed, and
     /// a light asked again under that id, so the ring keeps one ask and cuts
     /// nothing. None when it isn't a renewal.
@@ -486,7 +526,10 @@ impl Turns {
                     .get("level")
                     .and_then(Value::as_u64)
                     .filter(|level| (1..=5).contains(level))
-                    .map(|level| level as u8);
+                    .map(|level| level as u8)
+                    // A glance is the body's look that way at level 1; a look
+                    // by its side, with none, goes far enough to see the thing.
+                    .or((word == "glance").then_some(1));
                 Some(Ask::Move {
                     id,
                     cause,
@@ -1161,6 +1204,72 @@ mod tests {
         );
     }
 
+    /// A talk the voice can't say leaves its step's move and light: muted, the
+    /// lamp still nods; the light keeps its level, and is no more than that.
+    #[test]
+    fn a_talk_passed_over_leaves_its_moves_and_its_light() {
+        let package = json!({"moves": ["nod", "look at him"], "light": "warm",
+            "level": 2, "feeling": "happy"});
+        let mut talk = req("s1-0", "s1", "thought", "talk", "greet him");
+        talk.action.args = serde_json::from_value(package).unwrap();
+        let muted = Gate {
+            world_holds: vec!["speak".into()],
+            ..open()
+        };
+        let mut turns = Turns::new();
+        assert_eq!(
+            turns.request(&talk, &muted, &unjudged, 0),
+            Taken::Passed("world_holds")
+        );
+        let left = turns.left_of(&talk, "world_holds");
+        let told: Vec<_> = left
+            .iter()
+            .map(|act| (act.id.as_str(), act.action.what.as_str()))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                ("s1-0-m1", "nod"),
+                ("s1-0-m2", "look at him"),
+                ("s1-0-light", "warm")
+            ]
+        );
+        assert_eq!(left[2].action.args["level"], json!(2));
+        assert!(left.iter().all(|act| act.cause == talk.cause));
+        let taken: Vec<_> = left
+            .iter()
+            .map(|act| turns.request(act, &muted, &unjudged, 1))
+            .collect();
+        assert!(
+            matches!(
+                &taken[..],
+                [
+                    Taken::Given(Ask::Move { .. }),
+                    Taken::Follows,
+                    Taken::Given(Ask::Light { .. })
+                ]
+            ),
+            "{taken:?}"
+        );
+        // Asked again, or under way: nothing plays twice.
+        assert!(turns.left_of(&talk, "seen").is_empty());
+        let mut turns = Turns::new();
+        given(&turns.request(&talk, &open(), &unjudged, 0));
+        assert!(turns.left_of(&talk, "held").is_empty());
+        // Asked before a stop, its acts go no further either.
+        let mut turns = Turns::new();
+        turns.stop(5);
+        for act in turns.left_of(&talk, "held") {
+            let taken = turns.request(&act, &open(), &unjudged, 6);
+            assert_eq!(taken, Taken::Passed("held"));
+        }
+        // A talk with no package, and any other act, leaves nothing.
+        let plain = req("s2-0", "s2", "thought", "talk", "greet him");
+        assert!(turns.left_of(&plain, "busy").is_empty());
+        let nod = req("s2-1", "s2", "thought", "body", "nod");
+        assert!(turns.left_of(&nod, "busy").is_empty());
+    }
+
     /// A move marked in the lamp's words takes its turn as its phrase begins:
     /// over the brain's own move, and never queued behind the phrase before,
     /// since after it the words have moved on.
@@ -1253,9 +1362,6 @@ mod tests {
         ));
     }
 
-    /// A talk answering a line waits for `pai-call`'s verdict: it goes once
-    /// the line is called for the lamp, and is passed over if it isn't, or if
-    /// no verdict comes within `VERDICT_WITHIN_US`.
     /// A person's stop ends every turn and what waits: a step's later moves
     /// and a talk still waiting for its verdict go no further, so nothing
     /// asked before "stop" is said or played after it. What is asked after
@@ -1306,6 +1412,9 @@ mod tests {
         );
     }
 
+    /// A talk answering a line waits for `pai-call`'s verdict: it goes once
+    /// the line is called for the lamp, and is passed over if it isn't, or if
+    /// no verdict comes within `VERDICT_WITHIN_US`.
     #[test]
     fn a_talk_answering_a_line_waits_for_its_verdict() {
         let answering = |id: &str, line: &str| {
@@ -1439,15 +1548,23 @@ mod tests {
             no,
             n * MOVE_HOLDS_US,
         ) {
-            Taken::Given(Ask::Move { name, .. }) => name,
+            Taken::Given(Ask::Move { name, level, .. }) => (name, level),
             other => panic!("{other:?}"),
         };
         let first = moved(0, "glance");
         let second = moved(1, "glance");
         let third = moved(2, "turn away");
+        // A glance is the small look, level 1; a look by its side the real one.
+        let side = moved(3, "look left");
         assert_eq!(
-            [first, second, third],
-            ["look_left", "look_right", "look_down"]
+            [first, second, third, side],
+            [
+                ("look_left", Some(1)),
+                ("look_right", Some(1)),
+                ("look_down", None),
+                ("look_left", None),
+            ]
+            .map(|(name, level)| (name.to_owned(), level))
         );
         let mut turns = Turns::new();
         let mut light = |n: u64, word: &str| match turns.request(

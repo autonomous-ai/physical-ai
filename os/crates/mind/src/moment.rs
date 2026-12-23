@@ -487,12 +487,13 @@ impl Mind {
         // The first words: one clause, before the deadline, with the marks before it. Any more the
         // same piece completed are kept for after it. Only marks, and no words: its choice too.
         let mut first = String::new();
+        let mut directions = marks::Marks::default();
         let first =
             tokio::time::timeout(deadline.saturating_duration_since(Instant::now()), async {
                 loop {
                     match pieces.recv().await {
                         Some(Piece::Text(text)) => {
-                            let mut ready = clauses.push(&text).into_iter();
+                            let mut ready = clauses.push(&directions.cleaned(&text)).into_iter();
                             while let Some(clause) = ready.next() {
                                 first.push_str(&clause);
                                 first.push(' ');
@@ -503,6 +504,10 @@ impl Mind {
                         }
                         Some(Piece::Calls(_)) => {}
                         Some(Piece::Done) => {
+                            for clause in clauses.push(&directions.cleaned_end()) {
+                                first.push_str(&clause);
+                                first.push(' ');
+                            }
                             first.push_str(&clauses.finish().unwrap_or_default());
                             let (words, marked) = marks::split(&first);
                             return if words.is_empty() && marked.is_empty() {
@@ -557,7 +562,7 @@ impl Mind {
         // marked without words goes at once.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
         if words.is_empty() || unsaid {
-            self.ask_marked_say(id, 1, &marked, &mut acts);
+            self.ask_marked_say(id, 1, &marked, false, &mut acts);
             let kept = Taken {
                 taken: ids.iter().cloned().chain(before).collect(),
                 said: false,
@@ -567,7 +572,7 @@ impl Mind {
             return self.quiet(reply, kept, decision).await;
         }
         let within = by.saturating_duration_since(Instant::now());
-        let said = self.say(id, 1, words, answers, within).await;
+        let said = self.say(id, 1, words, &marked, answers, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
         // (Reviewer 4's P3 on #12215). Refused, or taken late and stopped: let go.
@@ -591,12 +596,13 @@ impl Mind {
             said: true,
         });
         self.spoken.said(id);
-        self.ask_marked_say(id, 1, &marked, &mut acts);
+        self.ask_marked_say(id, 1, &marked, true, &mut acts);
         // The rest, said once the model has written it, unless a person has begun a line.
         loop {
             match pieces.recv().await {
-                Some(Piece::Text(text)) => rest.extend(clauses.push(&text)),
+                Some(Piece::Text(text)) => rest.extend(clauses.push(&directions.cleaned(&text))),
                 Some(Piece::Done) => {
+                    rest.extend(clauses.push(&directions.cleaned_end()));
                     rest.extend(clauses.finish());
                     break;
                 }
@@ -607,8 +613,10 @@ impl Mind {
         let (words, marked) = marks::split(&rest.join(" "));
         if current() {
             let within = Duration::from_secs(3);
-            if words.is_empty() || self.say(id, 2, words, answers, within).await.is_ok() {
-                self.ask_marked_say(id, 2, &marked, &mut acts);
+            let worded = !words.is_empty();
+            let said = self.say(id, 2, words, &marked, answers, within);
+            if !worded || said.await.is_ok() {
+                self.ask_marked_say(id, 2, &marked, worded, &mut acts);
             }
         }
         let mut decision = decide(true, None);
@@ -636,30 +644,45 @@ impl Mind {
         id: &str,
         n: u32,
         text: String,
+        marked: &[(Marked, usize)],
         answers: bool,
         within: Duration,
     ) -> Result<String, String> {
         let actors = self.actors.clone();
         let (call_id, cause) = (format!("{id}-s{n}"), id.to_owned());
-        tokio::task::spawn_blocking(move || actors.say(&call_id, &cause, &text, answers, within))
-            .await
-            .unwrap_or_else(|_| Err("failed".to_owned()))
+        let marks: Vec<pai_msgs::WordMark> = marked
+            .iter()
+            .take(pai_msgs::WordMark::MOST)
+            .enumerate()
+            .map(|(nth, (_, at))| pai_msgs::WordMark {
+                id: format!("m{}", nth + 1),
+                at: u32::try_from(*at).unwrap_or(u32::MAX),
+            })
+            .collect();
+        tokio::task::spawn_blocking(move || {
+            actors.say(&call_id, &cause, &text, &marks, answers, within)
+        })
+        .await
+        .unwrap_or_else(|_| Err("failed".to_owned()))
     }
 
-    /// What this decision's say `n` marked, asked of `pai-act` to go at once, once the voice took
-    /// the words: `voice/say` takes no marks yet, and the voice refuses a say with a field it
-    /// doesn't know. With the phrase once it does (contract 0.94).
+    /// What this decision's say `n` marked, asked of `pai-act` once the voice took the words, so a
+    /// refused line moves nothing: each with its phrase (contract 0.94), or at once when it was
+    /// marked with no words (`worded` false).
     fn ask_marked_say(
         &self,
         id: &str,
         n: u32,
         marked: &[(Marked, usize)],
+        worded: bool,
         acts: &mut Vec<crate::Act>,
     ) {
-        for (at, (mark, _)) in marked.iter().enumerate() {
+        for (nth, (mark, _)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
             let Some(act) = mark.act() else { continue };
-            let call_id = format!("{id}-s{n}-m{}", at + 1);
-            if let Some(request) = mark.request(call_id, id, None) {
+            let (of, mark_id) = (format!("{id}-s{n}"), format!("m{}", nth + 1));
+            let call_id = format!("{of}-{mark_id}");
+            let when = worded.then_some(pai_msgs::ActWhen { of, mark: mark_id });
+            if let Some(request) = mark.request(call_id, id, when) {
                 self.actors.request(&request);
                 acts.push(act);
             }

@@ -35,6 +35,9 @@ const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
 /// back (`memory/page`'s `learned`), and writes it (`learned`, on
 /// `memory/remember`), which replaces the `learned` page. Nothing else.
 const LEARN: Writer = Writer::new("pai-learn.service", "root");
+/// The shared action layer (the Dec 22 build, piece A): the one writer of each part's request, the
+/// stream's notes among them (`memory/note`).
+const ACT: Writer = Writer::new("pai-act.service", "pai");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
@@ -45,6 +48,8 @@ pub(super) enum Operation {
     Person,
     /// A page of what the lamp remembers, to the stream alone (piece 13).
     Page,
+    /// A note the stream keeps, from `pai-act` alone (piece I).
+    Note,
 }
 
 impl Operation {
@@ -74,6 +79,11 @@ impl Operation {
                 pai_msgs::memory_page::SERVICE,
                 pai_msgs::memory_page::TYPE,
                 &[THOUGHT, MIND, LEARN],
+            ),
+            Self::Note => (
+                pai_msgs::memory_note::SERVICE,
+                pai_msgs::memory_note::TYPE,
+                &[ACT],
             ),
         }
     }
@@ -109,10 +119,13 @@ impl Operation {
                 Some("remember" | "append") => {}
                 Some(_) => return Err(denied()),
             },
-            // `pai-learn`'s one read of the store: the talk after the last
-            // exchange it read, in the scope asked (the room's when none).
+            // `pai-learn`'s two reads of the store: the talk after the last
+            // exchange it read, in the scope asked (the room's when none),
+            // and each scope's last id, to begin near the newest.
             // Its `learned` write never reaches the store (`Server::call`).
-            Self::Recall if unit == Some(LEARN.unit) && op == Some("exchanges_after") => {}
+            Self::Recall
+                if unit == Some(LEARN.unit)
+                    && matches!(op, Some("exchanges_after" | "history_issued")) => {}
             // One thing of the room's, by its key words, and no other forget.
             Self::Forget if unit == Some(MIND.unit) => {
                 if op != Some("forget_about") || forgotten_subjects(object).is_none() {
@@ -159,11 +172,6 @@ impl Operation {
     }
 }
 
-/// How long the subjects of a forget are kept in RAM, to leave them out of a
-/// list `pai-learn` was already making as they were forgotten: longer than it
-/// waits on its model.
-const FORGOTTEN_KEPT: Duration = Duration::from_secs(600);
-
 /// The folded key words of a `forget_about`, `{"op", "about": [[word]]}`
 /// exactly: at most 4 subjects of at most 6 words of at most 64 bytes, and at
 /// least one of each. None for any other shape.
@@ -181,21 +189,37 @@ fn forgotten_subjects(ask: &serde_json::Map<String, Value>) -> Option<Vec<Vec<St
     fits.then_some(subjects)
 }
 
-/// `pai-learn`'s `learned` write's list: `{"op": "learned", "list": [text]}`
-/// exactly, at most [`crate::pages::MOST_LEARNED_ENTRIES`] texts; none for
-/// any other shape.
-fn learned_list(body: &Value) -> Option<Vec<String>> {
+/// `pai-learn`'s `learned` ask.
+enum Learned {
+    /// `{"op": "learned", "begin": true}`: the list's mark, before the talk is read.
+    Begin,
+    /// `{"op": "learned", "from": MARK, "list": [text]}`: the list made since that mark.
+    List(u64, Vec<String>),
+}
+
+/// `body` as one of [`Learned`] exactly, at most [`crate::pages::MOST_LEARNED_ENTRIES`] texts;
+/// none for any other shape.
+fn learned_ask(body: &Value) -> Option<Learned> {
     let ask = body.as_object()?;
-    if ask.len() != 2 || ask.get("op")?.as_str()? != "learned" {
+    if ask.get("op")?.as_str()? != "learned" {
         return None;
     }
+    if ask.len() == 2 && ask.get("begin") == Some(&Value::Bool(true)) {
+        return Some(Learned::Begin);
+    }
+    if ask.len() != 3 {
+        return None;
+    }
+    let from = ask.get("from")?.as_u64()?;
     let list = ask.get("list")?.as_array()?;
     if list.len() > crate::pages::MOST_LEARNED_ENTRIES {
         return None;
     }
-    list.iter()
+    let list: Option<Vec<String>> = list
+        .iter()
         .map(|entry| entry.as_str().map(str::to_owned))
-        .collect()
+        .collect();
+    Some(Learned::List(from, list?))
 }
 
 impl Server {
@@ -222,6 +246,7 @@ impl Server {
             Operation::Forget,
             Operation::Person,
             Operation::Page,
+            Operation::Note,
         ] {
             services.push((op, bind(op)?));
         }
@@ -248,17 +273,6 @@ impl Server {
         } else {
             pai_msgs::memory_person::Person::default()
         }
-    }
-
-    /// `list` without what a person had forgotten in the last
-    /// [`FORGOTTEN_KEPT`]: `pai-learn` may have read it before it went.
-    fn not_forgotten(&mut self, mut list: Vec<String>) -> Vec<String> {
-        self.forgotten
-            .retain(|(at, _)| at.elapsed() < FORGOTTEN_KEPT);
-        for (_, subjects) in &self.forgotten {
-            list.retain(|entry| !crate::service_records::about_any(subjects, entry));
-        }
-        list
     }
 
     pub(super) fn clear_recalls(&mut self) {
@@ -308,9 +322,15 @@ impl Server {
         // `pai-learn`'s list (contract 0.100): the whole `learned` page,
         // replaced, from it alone; never the store, and nothing else of its.
         if op == Operation::Remember && request.caller.unit.as_deref() == Some(LEARN.unit) {
-            let list = learned_list(&request.body).map(|list| self.not_forgotten(list));
-            let result = match (list, self.pages.as_ref()) {
-                (Some(list), Some(pages)) => pages
+            let result = match (learned_ask(&request.body), self.pages.as_ref()) {
+                (Some(Learned::Begin), Some(pages)) => {
+                    Ok(serde_json::json!({"ok": true, "from": pages.list_mark()}))
+                }
+                // Something was forgotten since the talk was read.
+                (Some(Learned::List(from, _)), Some(pages)) if from != pages.list_mark() => {
+                    Err("forgotten".to_owned())
+                }
+                (Some(Learned::List(_, list)), Some(pages)) => pages
                     .learned(&list)
                     .map(|kept| serde_json::json!({"ok": true, "kept": kept}))
                     .map_err(|_| "failed".to_owned()),
@@ -364,6 +384,24 @@ impl Server {
                     }),
                 (true, Some(_), None) => Err("none".to_owned()),
                 _ => Err("not allowed".to_owned()),
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
+        // A note (piece I): only from `pai-act`, onto the pages, never the store. The unit is
+        // checked again here, as for a page, and never a uid of its own.
+        if op == Operation::Note {
+            let act = request.caller.unit.as_deref() == Some(ACT.unit);
+            let result = if act {
+                take_note(
+                    &request.body,
+                    self.pages.as_deref(),
+                    crate::pages::now_unix_ms(),
+                )
+            } else {
+                Err("not allowed".to_owned())
             };
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");
@@ -456,7 +494,6 @@ impl Server {
                 }
                 None => {}
             }
-            self.forgotten.push((std::time::Instant::now(), subjects));
         }
         if self.services[index].1.reply(request, result).is_err() {
             log("memory service reply failed");
@@ -467,3 +504,46 @@ impl Server {
 
 #[cfg(test)]
 mod tests;
+
+/// A `memory/note` ask from `pai-act` (piece I), onto the pages at `at_unix_ms`: today's page, or
+/// the person's page when it is `about` them. The answer is `{taken}`, or `{taken: false, why}`
+/// (`full`, `none`, `failed`); an ask that isn't a note is a bad request.
+pub(super) fn take_note(
+    body: &Value,
+    pages: Option<&crate::pages::Pages>,
+    at_unix_ms: u64,
+) -> Result<Value, String> {
+    use pai_msgs::memory_note::{Answer, Note};
+    let note = serde_json::from_value::<Note>(body.clone())
+        .ok()
+        .filter(|note| note.check().is_ok())
+        .ok_or_else(|| "bad_request".to_owned())?;
+    let answer = match pages {
+        None => Answer {
+            taken: false,
+            why: Some("none".to_owned()),
+        },
+        Some(pages) => {
+            let text = note.what.trim();
+            let written = match &note.about {
+                Some(who) => pages.note_about(who, at_unix_ms, text),
+                None => pages.note(at_unix_ms, text),
+            };
+            match written {
+                Ok(true) => Answer {
+                    taken: true,
+                    why: None,
+                },
+                Ok(false) => Answer {
+                    taken: false,
+                    why: Some("full".to_owned()),
+                },
+                Err(_) => Answer {
+                    taken: false,
+                    why: Some("failed".to_owned()),
+                },
+            }
+        }
+    };
+    serde_json::to_value(answer).map_err(|_| "failed".to_owned())
+}

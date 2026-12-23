@@ -30,7 +30,7 @@ URL_NAMES = ("PAI_RELAY_URL", "LAMPOS_VOICE_RELAY_URL", "LAMP_RELAY_URL")
 # PAI_SIM_TRUST(_FILE): the token of the simulator's trusted clients (testing.TRUST_HEADER), never a program's.
 TRUST_NAMES = ("PAI_SIM_TRUST", "PAI_SIM_TRUST_FILE")
 SECRET_NAMES = frozenset((*KEY_NAMES, *URL_NAMES, *TRUST_NAMES))
-VOICE, SPEECH_MODEL, SPEECH_RATE = "21m00Tcm4TlvDq8ikWAM", "eleven_v4_turbo", 24000  # the lamp's (second.json's defaults)
+VOICE, SPEECH_MODEL, SPEECH_RATE = "rzgrf9VyEb0LLa824k8Q", "eleven_v4_turbo", 24000  # the lamp's (second.json's defaults)
 MOST_SPEECH_BYTES = 8 * 1024 * 1024  # under three minutes of sound
 MIC_RATE = 16000
 HEAR_SECONDS = 15.0  # for the words, once the sound is sent

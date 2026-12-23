@@ -628,3 +628,18 @@ fn a_moment_is_kept_for_good_until_it_is_forgotten() {
     pages.forget_all().unwrap();
     assert_eq!(kept(), 0);
 }
+
+/// The list alone holds the owner's own name (the PM's 02:14, 24 Dec): it is where a wrong name
+/// is corrected. A day's page still says "the person".
+#[test]
+fn the_learned_list_keeps_the_owners_name() {
+    let scratch = Scratch::new("named");
+    let name = scratch.0.join("name");
+    fs::write(&name, "Sam\n").unwrap();
+    let pages = scratch.pages().owner_file(Some(name));
+    assert_eq!(pages.without_name("Sam is in"), "the person is in");
+    let said = "The person is called Sam, not Dan.";
+    pages.learned(&[said.to_owned()]).unwrap();
+    let text = pages.answer(&Page::Learned, MORNING).unwrap().text;
+    assert!(text.ends_with(&format!("- {said}\n")), "{text}");
+}

@@ -169,7 +169,7 @@ voice", never the value) and left out: the default voice, or no words.
 Nothing is spoken about it and the voice starts as usual.
 
 Each start says the voice it speaks with, once, after the language's and the
-chosen voice are applied: `pai-voice: the voice speaks as Rachel` (the
+chosen voice are applied: `pai-voice: the voice speaks as Piper` (the
 chosen voice, the language's, or the default). A voice set in `second.json`
 by id is said as "a voice id from the configuration", never the id. This is
 how a tester tells the chosen voice from the default.

@@ -12,10 +12,10 @@
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
-//! waits [`failed_wait`]. A step is a change when one of eight events of the world started it
+//! waits [`failed_wait`]. A step is a change when one of nine events of the world started it
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
-//! leaves or looks, a face comes into view, a touch, its name, a laugh, a line said by someone
-//! turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
+//! leaves or looks, a face comes into view, a touch, its name, a laugh, a hand raised to it, a
+//! line said by someone turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
 //! frame, and never starts a step. Never while asleep (the mood's) or offline ([`awake`]). A step
 //! in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
@@ -212,7 +212,7 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
-    /// Events told in the next moment that are never a change (all but the eight kinds that
+    /// Events told in the next moment that are never a change (all but the nine kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
@@ -1491,6 +1491,8 @@ pub fn picture(world: &Value) -> String {
         // piece 16): the step it started is told `laughed`, the steps after it see it here.
         // With it, how long since anyone spoke (`spoke_ms_ago`, contract 0.90).
         "heard",
+        // A hand raised to the lamp in the last minute (`seen{raised_hand_ms_ago}`), the same way.
+        "seen",
         // What changed lately, in one line of `pai-world`'s.
         "news",
     ] {
