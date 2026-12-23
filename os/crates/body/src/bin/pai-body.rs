@@ -1872,7 +1872,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             "pai-body: no bus: the person's privacy mute won't end a lease (a hand, a pause, a sleep and a lapse still do)"
         );
     }
-    // Who holds the body, said on `body/lease` (contract 0.58) on change and
+    // Who holds the body, said on `body/lease` (contract 0.59) on change and
     // each second, so the action layer gives the brain's moves no turn while
     // pai-control holds it.
     let mut lease_out = lease_door
@@ -1888,7 +1888,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             .ok()
         })
         .map(|publisher| (publisher, pai_body::lease::Report::default()));
-    let lease_mood = std::cell::Cell::new(pai_body::gesture::Mood::Resting);
     let lease_hand = std::cell::Cell::new(false);
     let lease_slumped = std::cell::Cell::new(false);
     // The body's last step, for a holder's look to be there.
@@ -2438,7 +2437,6 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             ]);
             peaks.tick(std::time::Instant::now(), &*today);
         }
-        lease_mood.set(glimpse.mood);
         lease_hand.set(glimpse.hand);
         lease_slumped.set(slumped_now(glimpse));
         // The goals the pose wants, not the eased or rested ones: a look is
@@ -3007,18 +3005,15 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             // Expression, until it lets go, lapses or loses the body.
             let asked = match lease_door.as_mut() {
                 Some(door) => {
-                    use pai_body::gesture::Mood;
                     let private = lease_mute.as_mut().is_some_and(|mute| {
                         mute.asleep();
                         mute.private()
                     });
                     let around = pai_body::lease::Around {
-                        // Kept still for someone (#7689): the lease stands
-                        // back as in a conversation.
-                        conversation: matches!(
-                            lease_mood.get(),
-                            Mood::Listening | Mood::Thinking | Mood::Speaking
-                        ) || quiet_now(),
+                        // Only kept still for someone (#7689) suspends the
+                        // hold. A talk doesn't: the SDK ranks above speaking
+                        // (the PM's 10:46 on #12464).
+                        conversation: quiet_now(),
                         hand: lease_hand.get() || held,
                         slumped: lease_slumped.get(),
                         private,

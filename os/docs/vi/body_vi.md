@@ -156,15 +156,15 @@ nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn k
 nhìn khi được gọi và nhường tay người dùng có mã cục bộ. Vòng điều khiển
 servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như cũ.
 
-## Ai đang giữ thân đèn (`body/lease`, hợp đồng 0.58)
+## Ai đang giữ thân đèn (`body/lease`, hợp đồng 0.59)
 
 Khi `pai-control` giữ thân đèn qua lease (cho máy tính ghép đôi hay chương trình SDK, chạy với
 `--lease-socket`), Body báo trạng thái lease trên bus mỗi khi đổi và mỗi giây một lần
 (`lease::Report`). Nhờ vậy lớp hành động không trao lượt cho các động tác của bộ não trong lúc đầu
 đèn đang bị giữ:
 
-- `{"state":"held"}` khi đang giữ;
-- `{"state":"suspended"}` khi lần giữ đang chờ vì có người nói chuyện với đèn;
+- `{"state":"held"}` khi đang giữ, kể cả lúc có người nói chuyện với đèn: SDK xếp trên việc nói;
+- `{"state":"suspended"}` khi lần giữ đang chờ vì giọng nói giữ đèn đứng yên cho một người (care hold);
 - `{"state":"free","why":...}` trong các trường hợp còn lại. `why` là lý do lần giữ trước kết thúc
   (lý do mất lease, `lapsed`, hoặc `gone` khi bên giữ đã đi), cho đến khi có lần giữ mới hoặc lease
   được trả lại (`{"state":"free"}`).

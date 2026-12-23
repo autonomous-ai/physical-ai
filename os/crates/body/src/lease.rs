@@ -11,8 +11,9 @@
 //! same way, unasked:
 //! - `{"lease":"held","tags":true}` (`tags`: a look or pose line may carry
 //!   `"tag":N`, said back in every answer to it);
-//! - `{"lease":"suspended","why":"conversation"}`, while someone talks to
-//!   the lamp, and `held` again after;
+//! - `{"lease":"suspended","why":"conversation"}`, while the lamp keeps
+//!   still for someone (the care hold), and `held` again after; a talk
+//!   alone doesn't suspend it, as the SDK ranks above speaking;
 //! - `{"lease":"lost","why":"hand|slumped|private|paused|asleep|lapsed"}`: a hand on
 //!   the head, the person's privacy, a pause or a sleep ends it, and so does
 //!   a hold not renewed within its `for_ms`, so a holder that dies gives
@@ -72,7 +73,10 @@ pub const LOST_WHYS: [&str; 6] = ["hand", "slumped", "private", "paused", "aslee
 /// What the lamp is doing besides, as the body sees it this step.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Around {
-    /// Someone is talking to the lamp: a mood other than resting.
+    /// The lamp keeps still for someone (the voice's care hold, #7689): the
+    /// hold waits, said `suspended` with why `conversation`, the word
+    /// `pai-control` knows. A talk alone no longer suspends it: the SDK ranks
+    /// above speaking (the PM's 10:46 on #12464).
     pub conversation: bool,
     /// A hand holds a joint (`body/hand`).
     pub hand: bool,

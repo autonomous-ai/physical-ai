@@ -152,14 +152,16 @@ pub struct Aim {
 pub enum LeaseState {
     /// Nobody holds it: the lamp's own life, and the brain's moves, go on.
     Free,
-    /// `pai-control` holds it for a paired computer or an SDK program: the
-    /// lamp's own life stands back, and the brain's moves get no turn.
+    /// `pai-control` holds it for a paired computer or an SDK program, while
+    /// someone talks to the lamp too: the lamp's own life stands back, and
+    /// the brain's moves get no turn.
     Held,
-    /// Held, but someone is talking to the lamp: the hold waits.
+    /// Held, but the voice keeps the lamp still for someone: the hold
+    /// waits. A talk alone doesn't suspend it.
     Suspended,
 }
 
-/// Whether something outside holds the body (`body/lease`, contract 0.58),
+/// Whether something outside holds the body (`body/lease`, contract 0.59),
 /// written by `pai-body` alone from the lease `pai-control` takes by its
 /// socket (`docs/body.md`, the lease): on change, and once a second. Read by
 /// the action layer (not yet), which gives the brain's moves no turn on the

@@ -3440,8 +3440,11 @@ counts. Tests: `a_held_limp_base_turns_by_hand_and_is_taken_back_where_it_lies`,
 `the_lease_door_refuses_a_look_while_the_base_is_limp`.
 
 Said unasked when it changes:
-- `{"lease":"suspended","why":"conversation"}` while the mood is listening,
-  thinking or speaking, and `{"lease":"held"}` again after.
+- `{"lease":"suspended","why":"conversation"}` while the voice keeps the lamp
+  still for someone (the care hold above), and `{"lease":"held"}` again after.
+  A talk alone (the mood listening, thinking or speaking) no longer suspends it:
+  the SDK ranks above speaking, so its hold stays while someone talks to the
+  lamp (the PM's 10:46 on #12464, contract 0.59).
 - `{"lease":"lost","why":"hand|slumped|private|paused|asleep|lapsed"}`: a
   hand on a joint, the body let go under load or by a hand (its torque
   off) or let go waiting for a hand to set its pose right
@@ -3471,11 +3474,11 @@ folded lamp up by itself: a gesture asked does that, as any gesture does.
 Gestures and moves still come on the mood socket, at the caps above. The
 product unit passes it (`/run/pai-body/lease.sock`, #4568).
 
-**Who holds it, said on the bus (`body/lease`, contract 0.58).** With the bus, the body says
+**Who holds it, said on the bus (`body/lease`, contract 0.59).** With the bus, the body says
 the lease's state on change and once a second (`lease::Report`), so the action layer can give the
 brain's moves no turn while a paired computer or an SDK program holds the head:
-`{"state":"held"}` while held; `{"state":"suspended"}` while the hold waits for someone talking to
-the lamp; `{"state":"free","why":...}` otherwise, `why` the reason the last hold ended (a lost why,
+`{"state":"held"}` while held, a talk with the lamp included; `{"state":"suspended"}` while the hold
+waits for the voice's care hold; `{"state":"free","why":...}` otherwise, `why` the reason the last hold ended (a lost why,
 `lapsed`, or `gone` when its holder went), until the next hold is taken or given back
 (`{"state":"free"}`). `since_us` is when that state began. A hold past its time is said `free`,
 `lapsed`, in the very step it runs out. Only with `--lease-socket`; without the bus, nothing is said.
