@@ -463,11 +463,11 @@ pub struct BusActors {
     /// The voice's say action, kept between asks.
     voice: Mutex<Option<pai_bus::action::Client>>,
     clients: Mutex<HashMap<&'static str, Client>>,
-    /// `act/request`, kept from the first marked move on.
-    requests: Mutex<Option<pai_bus::Publisher>>,
     /// The journal's own `memory/remember` client: a slow save never holds up the next line's
     /// asks, which share `clients` (hear-m2 on #12756).
     journal: Mutex<Option<Client>>,
+    /// `act/request`, kept from the first marked move on.
+    requests: Mutex<Option<pai_bus::Publisher>>,
     /// The actors' outcomes, as `robot/outcome` brings them.
     outcomes: Arc<crate::outcomes::Kept>,
     /// `pai-skills`' folder, read for each line: named at the mind's start alone.
@@ -528,8 +528,8 @@ impl BusActors {
             bus,
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
-            requests: Mutex::new(None),
             journal: Mutex::new(None),
+            requests: Mutex::new(None),
             outcomes,
             skills: SKILLS_FOLDER.into(),
         }
