@@ -191,17 +191,9 @@ jobs:
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-turns --root "$HOME/.lampsim" --no-build
         continue-on-error: true
-      - name: "falling asleep standing: it nods off into its fold, stays down, and wakes with a stretch"
+      - name: "alone for 40 minutes, still awake: it keeps thinking, rests, and says nothing to nobody (sleep parked)"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-body --root "$HOME/.lampsim" --no-build
-        continue-on-error: true
-      - name: "falling asleep folded: it stays down, and wakes with a stretch"
-        if: steps.stream.outputs.here == 'yes' && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-folded --root "$HOME/.lampsim" --no-build
-        continue-on-error: true
-      - name: "woken by its name: it answers and asks no stretch while it does"
-        if: steps.stream.outputs.here == 'yes' && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-wake-name --root "$HOME/.lampsim" --no-build
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py alone-awake --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "v1's recorded moves: each of the fifteen, asked by name, plays on the head inside its limits"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
@@ -226,22 +218,6 @@ jobs:
       - name: "first minute: two minutes of silence and it rests"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-rest --root "$HOME/.lampsim" --no-build
-        continue-on-error: true
-      - name: "awake and asleep: asleep 15 minutes after the last person goes, at 14:00"
-        if: steps.stream.outputs.here == 'yes' && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-afternoon --root "$HOME/.lampsim" --no-build
-        continue-on-error: true
-      - name: "awake and asleep: the same at 23:00: awake with someone there, asleep 15 minutes after"
-        if: steps.stream.outputs.here == 'yes' && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-night --root "$HOME/.lampsim" --no-build
-        continue-on-error: true
-      - name: "awake and asleep: an arrival wakes it, with a step, within 3 s"
-        if: steps.stream.outputs.here == 'yes' && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-wakes --root "$HOME/.lampsim" --no-build
-        continue-on-error: true
-      - name: "awake and asleep: muted is not asleep: it thinks on with someone in view"
-        if: steps.stream.outputs.here == 'yes' && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleep-muted --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "the action layer: a call, a stream move and breathing collide on the head, and the rank decides"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())

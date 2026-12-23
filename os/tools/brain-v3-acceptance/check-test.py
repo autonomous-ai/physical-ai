@@ -1118,6 +1118,31 @@ def first_minute_test():
            split_rec("split-conversation", conversation, stt=[(13.0, "deepgram", True), (50.0, "parakeet", True)]), 0, "PASS deepgram-closed")
     expect("split-conversation: Deepgram never closed fails",
            split_rec("split-conversation", conversation, stt=[(13.0, "deepgram", True)]), 1, "FAIL deepgram-closed")
+    def alone_rec(asleep=False, talk=False, gap_s=None, busy=False):
+        r = Recording().world(4.0)
+        r.add(45.0, "world/events", {"kind": "left", "at_us": int(45 * S)})
+        t, k = 46.0, 0
+        while t < 2400.0:
+            if gap_s and 600.0 <= t < 600.0 + gap_s * 10:
+                t += 10.0
+                continue
+            acts = []
+            if busy and k % 3 == 0:
+                acts = [{"kind": "body", "what": "glance"}]
+            if talk and k == 5:
+                acts = [{"kind": "talk", "what": "hello?"}]
+            r.add(t, "thought/step", {"id": f"a{k}", "at_us": int(t * S), "cause": "clock", "actions": acts, "answers": ANSWERS})
+            t += 10.0; k += 1
+        r.add(100.0, "thought/state", {"asleep": False, "since_us": 0})
+        if asleep:
+            r.add(950.0, "thought/state", {"asleep": True, "since_us": int(950 * S)})
+        r.world(2400.0)
+        return r.run("alone-awake")
+    expect("alone-awake: awake, stepping, resting, silent, passes", alone_rec(), 0, "PASS no-talk-alone")
+    expect("alone-awake: falling asleep fails", alone_rec(asleep=True), 1, "FAIL stays-awake")
+    expect("alone-awake: talk to nobody fails", alone_rec(talk=True), 1, "FAIL no-talk-alone")
+    expect("alone-awake: a 5-minute silence of the stream fails", alone_rec(gap_s=300), 1, "FAIL keeps-thinking")
+    expect("alone-awake: acting on a third of the steps fails", alone_rec(busy=True), 1, "FAIL rests-alone")
     def rouse_rec(scene, folded_first=False, sinks=True, rises=False, stretch_s=2.0):
         r = Recording().world(4.0)
         r.add(10.0, "body/posture", {"stand": "folded" if folded_first else "standing", "share": 0 if folded_first else 100})

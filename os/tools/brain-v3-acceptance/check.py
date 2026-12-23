@@ -32,15 +32,16 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "thought-saw", "thought-feelings", "act-turns",
+          "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "thought-saw", "thought-feelings", "alone-awake", "act-turns",
           "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
-          "split-conversation",
-          "sleep-body", "sleep-folded", "sleep-wake-name")
+          "split-conversation")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet: the hold scenes wait for #12618's
 # `stop sound`. Checked here (check-test reads them), not played: run-scene has no row for them until the word lands.
 WAITING = ("first-hold-silent", "first-hold-wait", "first-hold-stop",
            # The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
-           "split-tap", "split-typed", "split-deepgram-down", "split-parakeet-down")
+           "split-tap", "split-typed", "split-deepgram-down", "split-parakeet-down",
+           # Sleep is parked (PM 18:56 ruling 4; #12714): the lamp stays awake, so the sleep scenes wait until it's back.
+           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "sleep-body", "sleep-folded", "sleep-wake-name")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1726,6 +1727,33 @@ def scene_sleep_wakes(messages, report, args, requests):
     report.check(bool(stepped), "steps-on-wake", f"a step {(stepped[0].at_us - back[0].at_us) / 1e3:.0f} ms after the return"
                  if stepped else "no `thought/step` within 3 s of the return")
     fresh_on_wake(report, args.thought_requests, came[0].at_us, slept, back[0].at_us)
+
+
+ALONE_REST_LEAST = 0.9   # the done bar's rest share, alone
+ALONE_GAP_MOST_US = 120_000_000   # the longest the stream may go without a step while alone and awake
+
+
+def scene_alone_awake(messages, report, args, requests):
+    """Alone for 40 minutes after he leaves (sleep parked): never asleep, still stepping, resting at least 90% of the
+    steps, and no talk to nobody."""
+    went = events(messages, "left")
+    if not need(report, went, "left", "`world/events` leaving"):
+        return
+    start, end = went[0].at_us, messages[-1].at_us
+    slept = [at for at, asleep in moods(messages) if asleep and at >= start]
+    report.check(not slept, "stays-awake", "awake all through the time alone" if not slept
+                 else f"asleep {(slept[0] - start) / 1e6 / 60:.0f} min after he left")
+    alone = [m for m in steps(messages) if start < m.at_us <= end]
+    times = [start] + [m.at_us for m in alone] + [end]
+    gap = max(b - a for a, b in zip(times, times[1:]))
+    report.check(bool(alone) and gap <= ALONE_GAP_MOST_US * args.speed, "keeps-thinking",
+                 f"{len(alone)} step(s) alone, the longest gap {gap / 1e6 / args.speed:.0f} s (scene time)" if alone
+                 else "no step while alone")
+    rest = [m for m in alone if not (m.payload.get("actions") or [])]
+    share = len(rest) / len(alone) if alone else 0
+    report.check(share >= ALONE_REST_LEAST, "rests-alone", f"{len(rest)} of {len(alone)} step(s) alone rested ({100 * share:.0f}%)")
+    talk = [m for m in alone for a in (m.payload.get("actions") or []) if a.get("kind") == "talk"]
+    report.check(not talk, "no-talk-alone", "nothing said to nobody" if not talk else f"{len(talk)} talk action(s) with nobody there")
 
 
 def chat_length(request):
