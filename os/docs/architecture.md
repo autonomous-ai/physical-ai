@@ -110,7 +110,7 @@ flowchart LR
 
 ## Brain v3, as it is built (first/brain-v3)
 
-**Built on the branch `first/brain-v3`, in pull requests that merge themselves once ready, green and read at their head. As of 23 Dec 2026, 23:xx.** None of it is in the product, and it does not change `main`. The design is [brain-v3.md](brain-v3.md), the shapes are [brain-v3-contract.md](brain-v3-contract.md) (version 0.77 on the branch; numbers to 0.98 given), the 17:00 layout topic by topic, with each number and writer, is [brain-v3-layout.md](brain-v3-layout.md), and the first working loop is [brain-v3-mvp.md](brain-v3-mvp.md). This section says what exists on the branch and what is still in a pull request. The rest of this page is the product as it runs.
+**Built on the branch `first/brain-v3`, in pull requests that merge themselves once ready, green and read at their head. As of 23 Dec 2026, 23:xx.** None of it is in the product, and it does not change `main`. The design is [brain-v3.md](brain-v3.md), the shapes are [brain-v3-contract.md](brain-v3-contract.md) (version 0.77 on the branch; numbers to 0.103 given), the 17:00 layout topic by topic, with each number and writer, is [brain-v3-layout.md](brain-v3-layout.md), and the first working loop is [brain-v3-mvp.md](brain-v3-mvp.md). This section says what exists on the branch and what is still in a pull request. The rest of this page is the product as it runs.
 
 ### The Curious Lamp build, 23 Dec
 

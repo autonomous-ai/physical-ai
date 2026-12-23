@@ -227,7 +227,9 @@ Brain v3's rig, part 1 (`docs/brain-v3.md`, "The test rig"). A scene file is a
 scripted person: one event per line, `TIME WORD [TEXT]`, with `TIME` in seconds
 or `M:SS`, and the words `arrive` (`arrive left` and `arrive right`: the face comes in at that side of the
 picture and is in the middle a second later, so the head has somewhere to turn; `arrive left stays` and
-`arrive right stays`: it stays at that side until they leave), `sit`, `say TEXT`, `talk UNTIL` (talking
+`arrive right stays`: it stays at that side until they leave), `sit`, `say TEXT`, `stop sound` (a stop or a wait
+heard in the sound, on `stop/heard`, as the stop model will say it, with no word named; `stop sound stop` and
+`stop sound pause` name it; its words, if any come, are a `say` after it), `talk UNTIL` (talking
 until that scene time: the face's `speaking`, and the ears' speech score on
 `ears/classes`, which `pai-world` reads as someone talking), `look away` and `look back`
 (the face turns from the lamp, `facing` false, and back), `stand`, `leave`, `lamp stands`
