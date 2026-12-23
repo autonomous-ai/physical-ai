@@ -160,8 +160,9 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   các hành động mà lời ấy đã hứa vẫn được nhờ (bước 1).
 - **Một câu mới hơn đang nói thì giữ các hành động lại**, để người nói "đặt hẹn giờ" hai lần không
   có hai hẹn giờ. Chúng được nhờ ngay khi giọng nói phán câu đó không phải nói với đèn
-  (`voice/turn`). Chưa có phán quyết thì chúng chờ khi câu còn mở và thêm 4 s sau khi nó kết thúc (một
-  câu không có lời nào, tiếng ồn trong phòng, không bao giờ có phán quyết); quá 15 s
+  (`voice/turn`), hoặc câu đó kết thúc mà không có lời nào (tiếng ồn trong phòng; `words` của
+  `hearing/turn`, hợp đồng 0.78). Chưa có phán quyết thì chúng chờ khi câu còn mở và thêm 4 s sau khi
+  nó kết thúc; quá 15 s
   thì vẫn được nhờ. **Một lượt chỉ có động tác và độ cao (`move`, `set_pose`) không bao giờ chờ**:
   nhờ hai lần thì thân máy chỉ diễn lại, không có gì bị đặt hai lần.
 - **Lệnh giữ của cổng.** Mỗi hành động được hỏi cổng như hành động của một người (`GateHold::holds`
@@ -239,3 +240,19 @@ trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
   Lời bị cắt ở đâu thì chưa được báo: giọng nói không nói điều đó trên `robot/outcome`.
 - Cài đặt cần `pai-actions` nhận bộ óc.
 - Người của câu trong nhật ký và trong phần gợi lại: cả hai thuộc về căn phòng cho đến khi bộ óc nêu ai đã nói.
+
+## Tra cứu nhanh trên web
+
+Để lấy thông tin mới, chỉ `pai-mind.service` và `pai-voice.service` (đều chạy với quyền root) được phép hỏi `pai-search.service` (pai) qua
+dịch vụ riêng tư `search/ask`. Dịch vụ dùng thông tin xác thực chỉ dành cho tìm kiếm từ
+`pai-cloud`, gửi đến `127.0.0.1:7741/v1/search/search` qua tiêu đề Bearer. Proxy giữ khóa
+relay, gọi DeepSeek, giới hạn tần suất và xử lý phương án dự phòng. Dịch vụ không ghi
+câu hỏi hay kết quả vào nhật ký.
+
+Mỗi lần chỉ xử lý một yêu cầu. Yêu cầu đồng thời nhận `busy`. Tra cứu có tối đa 1,4 giây
+trong tổng thời hạn trả lời 1,5 giây, ngắn hơn nếu bên gọi đặt hạn sớm hơn. Câu trả lời
+gồm tối đa ba kết quả ngắn hoặc lý do. Xem [hợp đồng dịch vụ](../brain-v3-contract.md).
+
+Để thay nhà cung cấp tìm kiếm, hãy triển khai `Provider` trong `pai-search` và chọn
+bản triển khai đó trong mã khởi động. Nhà cung cấp trả về JSON theo cấu trúc SearXNG
+và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng thời hạn và lọc kết quả cho cả hai bên gọi.

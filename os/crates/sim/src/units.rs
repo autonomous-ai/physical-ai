@@ -121,6 +121,11 @@ const PARTS: &[(&str, &str)] = &[
         "pai-act",
         include_str!("../../../deploy/product/pai-act.service"),
     ),
+    // The mind's web look-ups: it takes `search/ask` answers from this unit alone.
+    (
+        "pai-search",
+        include_str!("../../../deploy/product/pai-search.service"),
+    ),
 ];
 
 /// The user a unit file runs its service as: its `User=`, or root without

@@ -5675,9 +5675,17 @@ impl Hearing {
                 state,
                 since_us: clock::now_us(),
                 request: Some(2),
+                words: None,
             },
             false,
         ));
+    }
+    /// The newer line ended, heard whole with no words in it (contract 0.78).
+    fn heard_none(&self) {
+        self.newer(pai_msgs::TurnState::Ended);
+        if let Some((turn, _)) = self.line.lock().unwrap().as_mut() {
+            turn.words = Some(false);
+        }
     }
     /// The voice's verdict on request 2.
     fn judged(&self, verdict: pai_msgs::TurnVerdict) {
@@ -5887,6 +5895,7 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
         state,
         since_us,
         request: Some(2),
+        words: None,
     };
     let within = NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
     let (heard, now) = (10_000_000, 12_000_000);
@@ -5905,6 +5914,26 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
     let soon = 11_000_000 + within - 1;
     assert!(newer_line_pending(Some(&just), None, "l", heard, soon));
     assert!(!newer_line_pending(Some(&just), held, "l", heard, soon));
+    // It had no words: over at once. It had some: as if not said.
+    let words = |words| {
+        let mut turn = just.0.clone();
+        turn.words = Some(words);
+        (turn, true)
+    };
+    assert!(!newer_line_pending(
+        Some(&words(false)),
+        None,
+        "l",
+        heard,
+        soon
+    ));
+    assert!(newer_line_pending(
+        Some(&words(true)),
+        None,
+        "l",
+        heard,
+        soon
+    ));
     let long_ago = (at("n", TurnState::Ended, 10_500_000), true);
     let (later, answered) = (10_500_000 + within, Some(TurnVerdict::Answered));
     assert!(!newer_line_pending(
@@ -5952,6 +5981,26 @@ async fn a_move_asked_for_never_waits_on_a_newer_line() {
         heard.decision.acts,
         [Act::new("body", "move", Some("nod".into()))]
     );
+    assert_eq!(stage.asked().len(), 1);
+}
+
+/// Any act goes as soon as the voice says the newer line had no words, not 4 s after its end.
+#[tokio::test]
+async fn an_answers_acts_are_asked_as_soon_as_a_newer_line_is_said_to_have_no_words() {
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&["There you go."]));
+    hearing.newer(pai_msgs::TurnState::Speaking);
+    let (hearing_it, rx) = asked_for(&mind, "l-197").await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(stage.asked().is_empty());
+    hearing.heard_none();
+    let ended = std::time::Instant::now();
+    let (heard, _) = rest_of(hearing_it, rx).await;
+    assert!(
+        ended.elapsed() < NEWER_LINE_WORDS_WITHIN / 2,
+        "{:?}",
+        ended.elapsed()
+    );
+    assert_eq!(heard.ended, ended::WHOLE);
     assert_eq!(stage.asked().len(), 1);
 }
 
