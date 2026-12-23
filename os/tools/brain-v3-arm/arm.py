@@ -49,7 +49,7 @@ SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
 # pai-stop says stop/heard to pai-call (contract 0.50): the stop model is in the program, and its two
 # front-end files are the ones the lamp has for pai-name.
 NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai-light",
-       "pai-thought", "pai-call", "pai-act", "pai-stop"]
+       "pai-thought", "pai-call", "pai-act", "pai-stop", "pai-search"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), and
 # pai-mood, whose sleep rule and feeling are pai-thought's (`mood/state`, 23 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
