@@ -14,7 +14,7 @@
 #                                (input-check.py: head pads, button, reset,
 #                                privacy), step 3 (the key), 4d (--gaze),
 #                                the fan, HAT v2 (hatv2/fan-check.py: 100/50/0 % on
-#                                its tacho; pwm5 not live: overlays written, POWER CYCLE NEEDED),
+#                                its tacho; pwm5 not live: overlays written, the lamp reboots),
 #                                4h the arm stress test (servo-stress.py,
 #                                SERVO_STRESS_MIN minutes, default 25;
 #                                0 records it as not run, never a pass;
@@ -370,16 +370,25 @@ rec "$(grep -m1 '^HAT=' <<<"$out")"
 # HAT v2: the fan test and the CPU stress (4h) need the fan, and the fan needs the pwm5 overlay,
 # read only at boot (kyle-aus, 23 Dec: "need test fan, fan speed, cpu stress test, pass, before
 # ship"; this round's lamps ran their stress with the fan off). A lamp without it live gets the
-# overlays written now and the run stops here, before any input, for one power cycle: the kit never
-# reboots a lamp.
+# overlays written now and the run stops here, before any input, and the lamp reboots to read them.
 if [[ $HAT == v2 ]]; then
   # live = channel 5 takes enable=1: pwm0 itself is there without the overlay (lamp-d152, 23 Dec)
   [[ -f $HOME_DIR/hatv2/fan-check.py && -f $HOME_DIR/hatv2/overlays.sh ]] || fail "no $HOME_DIR/hatv2/fan-check.py or overlays.sh: copy the kit again"
   if ! python3 "$HOME_DIR/hatv2/fan-check.py" --live >/dev/null 2>&1; then
+    # A lamp booted with pwm5 already in the file and still not live: a reboot will not change it.
+    boot=$(( $(date +%s) - $(cut -d. -f1 /proc/uptime) ))
+    if grep -qE '^overlays=(.* )?pwm5( |$)' /boot/orangepiEnv.txt && (( $(stat -c %Y /boot/orangepiEnv.txt) < boot )); then
+      rec "FAN_TEST=FAIL: pwm5 is in the overlays read at this boot and channel 5 still refuses to turn on"
+      fail "fan test: pwm5 is in the overlays this boot read, and channel 5 still refuses to turn on (the HAT or the image?)"
+    fi
     ov=$(bash "$HOME_DIR/hatv2/overlays.sh"); rc=$?; echo "$ov"
     [[ $rc == 0 ]] || fail "HAT v2 overlays: ${ov#RECORD HATV2_SETUP=FAIL: }"
-    rec "${ov#RECORD }" "FAN_TEST=NOT RUN: pwm5 written now, live after a power cycle"
-    fail "POWER CYCLE NEEDED: the fan's pwm5 overlay was written now and is read only at boot; power the lamp off and on, then factory env again (nothing else was tested)"
+    # The lamp reboots itself to read it (kyle-aus, 23 Dec: "Reboot it, why ask me to do?"); bench/frun.sh
+    # follows the reboot and starts the run again. 10 s: the cleanup below lets the servos and v2's lines go first.
+    rec "${ov#RECORD }" "FAN_TEST=NOT RUN: pwm5 written now, live after the reboot" "PWM5_REBOOT=$(date '+%F %T %z')"
+    sync; systemd-run --on-active=10 --unit=factory-pwm5-reboot /bin/systemctl reboot >/dev/null 2>&1 \
+      || fail "the fan's pwm5 overlay was written, but the reboot could not be started: reboot the lamp, then factory env again"
+    fail "REBOOTING for the fan's pwm5 overlay (written now, read only at boot); factory env again after the boot (nothing else was tested)"
   fi
 fi
 

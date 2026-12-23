@@ -9,3 +9,20 @@ ID=$1; T=$D/../tools; K=~/.factory-lamp/kit; O="-o UserKnownHostsFile=/dev/null 
 G='[ "$(hostname)" = lamp-'$ID' ] || { echo "this is $(hostname), not lamp-'$ID'"; exit 1; }'
 sshpass -p orangepi ssh $O $H "$G"'; rm -rf /tmp/fkit; mkdir -p /tmp/fkit/prompts' && sshpass -p orangepi scp -q $O ${STEPS:-$K/steps.sh} $T/factory-run.sh $T/factory-voice.py $T/head-nudge.py $T/input-check.py $T/ring-check.py $T/servo-calibrate.py $T/servo-stress.py $T/device-tests.sh $H:/tmp/fkit/ && sshpass -p orangepi scp -q $O $K/prompts/*.wav $H:/tmp/fkit/prompts/ && sshpass -p orangepi scp -q -r $O $T/hatv2 $H:/tmp/fkit/ && \
 sshpass -p orangepi ssh $O $H "$G"'; P(){ echo orangepi | sudo -S -p "" "$@"; }; cd /tmp/fkit && cp steps.sh factory-run.sh factory-voice.py head-nudge.py input-check.py ring-check.py servo-calibrate.py servo-stress.py device-tests.sh /home/orangepi/ && P rm -rf /home/orangepi/hatv2 && cp -r hatv2 /home/orangepi/ && chmod 0755 /home/orangepi/steps.sh /home/orangepi/factory-run.sh /home/orangepi/device-tests.sh && P mkdir -p /var/lib/lamp-test/prompts && P cp prompts/*.wav /var/lib/lamp-test/prompts/; P rm -f /var/lib/lamp-test/factory-run.status || exit 1; P systemctl reset-failed factory-run 2>/dev/null; P systemd-run --unit=factory-run --collect --setenv=SET_UP_OK=yes --setenv=GAZE=755,555 --setenv=NUDGE_TARGET=2010 --setenv=CALIBRATE='${CALIBRATE:-no}' --setenv=SPEAKER_LEVEL='${SPEAKER_LEVEL:-100%}' --setenv=LAMP_VOLUME='${LAMP_VOLUME:-70}' --setenv=BODY_V2='${BODY_V2:-no}' --setenv=LAMP_COLOR='$LC' --setenv=SERVO_STRESS_MIN='${SERVO_STRESS_MIN:-}' --setenv=SERVO_STRESS_CPU='${SERVO_STRESS_CPU:-1}' /home/orangepi/factory-run.sh unset '$ID' || { echo "factory-run did not start"; exit 1; }; sleep 5; P cat /var/lib/lamp-test/factory-run.status'
+# HAT v2 with pwm5 not live: the run writes the fan's overlay and the lamp reboots (the lead, 23 Dec:
+# "Reboot it, why ask me to do?"); follow the reboot and start the run again, once.
+[ -n "$FRUN_AFTER_REBOOT" ] && exit 0
+st=; for i in $(seq 12); do
+  st=$(sshpass -p orangepi ssh -n $O -o ConnectTimeout=6 $H 'cat /var/lib/lamp-test/factory-run.status' 2>/dev/null)
+  case $st in *"REBOOTING for the fan"*) break;; *"speaker level"*|PASS*|FAIL*) exit 0;; esac
+  sleep 5
+done
+case $st in *"REBOOTING for the fan"*) ;; *) exit 0;; esac
+echo "lamp-$ID reboots for the fan's pwm5 overlay; the run starts again after the boot"
+sleep 30; u=; for i in $(seq 60); do
+  u=$(sshpass -p orangepi ssh -n $O -o ConnectTimeout=5 $H "$G"'; cut -d. -f1 /proc/uptime' 2>/dev/null)
+  [[ $u =~ ^[0-9]+$ ]] && [ "$u" -lt 600 ] && break; u=; sleep 5
+done
+[ -n "$u" ] || { echo "lamp-$ID did not come back within 5 min of its reboot"; exit 1; }
+sleep 40   # lampOS up again
+FRUN_AFTER_REBOOT=1 exec bash "$0" "$@"
