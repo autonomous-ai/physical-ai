@@ -5,8 +5,8 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::{
-    Actor, HearingLine, Online, RobotOutcome, SaidLine, ThoughtListening, ThoughtStep, WorldEvent,
-    WorldState,
+    Actor, HearingLine, LearnNote, Online, RobotOutcome, SaidLine, ThoughtListening, ThoughtStep,
+    WorldEvent, WorldState,
 };
 use pai_thought::rest::Keeper;
 use pai_thought::route::{self, DEFAULT_MODEL};
@@ -423,6 +423,8 @@ fn run(args: Args) -> Result<(), String> {
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
+    // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
+    let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -503,11 +505,27 @@ fn run(args: Args) -> Result<(), String> {
                 {
                     fresh.did.push(stream::Did {
                         at_us: now,
+                        ask: outcome.ask.clone(),
                         what: outcome.what.clone(),
                         went: serde_json::to_value(outcome.outcome)
                             .ok()
                             .and_then(|went| went.as_str().map(str::to_owned))
                             .unwrap_or_default(),
+                    });
+                }
+            }
+            for message in take(&mut notes) {
+                if let Ok(note) = message.parse::<LearnNote>()
+                    && note.check().is_ok()
+                {
+                    fresh.learned.push(stream::Learned {
+                        at_us: now,
+                        after: note.after.clone(),
+                        what: serde_json::to_value(note.what)
+                            .ok()
+                            .and_then(|what| what.as_str().map(str::to_owned))
+                            .unwrap_or_default(),
+                        within_ms: note.within_ms,
                     });
                 }
             }
