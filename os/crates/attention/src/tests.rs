@@ -1003,3 +1003,40 @@ fn two_new_faces_while_the_focus_is_out_of_view_are_not_taken_for_it() {
     assert_ne!(track.as_deref(), Some("f1"));
     assert!(attention.ask(T0 + 770 * MS, "0f3c-boot").is_some());
 }
+
+/// The product owner's desk session (23 Dec 17:31): sitting back, his face
+/// 0.09 to 0.13 of the picture while he talked to the lamp, and the head
+/// never turned to him. Someone who speaks to it or calls it is turned to
+/// down to half the near line; someone only there, at that size, is not.
+#[test]
+fn someone_talking_to_the_lamp_from_further_back_is_turned_to() {
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![face("f1", 0.4, 0.11)]);
+    assert_eq!(focus(&mut attention, T0), on("f1", Why::Arrived));
+    assert_eq!(aimed(&mut attention, T0), None);
+    // He speaks: the head turns to him.
+    look(
+        &mut attention,
+        T0 + 250 * MS,
+        vec![speaking(face("f1", 0.4, 0.11))],
+    );
+    assert_eq!(
+        focus(&mut attention, T0 + 250 * MS),
+        on("f1", Why::Speaking)
+    );
+    let sight = aimed(&mut attention, T0 + 250 * MS).unwrap();
+    assert!((sight.size - 0.11).abs() < 1e-5, "{sight:?}");
+    // He calls it, quiet now: still turned to.
+    attention.line_called("hey lamp", T0 + 400 * MS);
+    look(&mut attention, T0 + 500 * MS, vec![face("f1", 0.4, 0.09)]);
+    assert_eq!(focus(&mut attention, T0 + 500 * MS), on("f1", Why::Called));
+    assert!(aimed(&mut attention, T0 + 500 * MS).is_some());
+    // Across the room, past half the line, even talking: not.
+    let mut far = Attention::new();
+    far.faces(
+        &serde_json::from_value(json!({ "faces": [speaking(face("f2", 0.4, 0.07))] })).unwrap(),
+        T0,
+    );
+    assert_eq!(focus(&mut far, T0), on("f2", Why::Speaking));
+    assert_eq!(aimed(&mut far, T0), None);
+}

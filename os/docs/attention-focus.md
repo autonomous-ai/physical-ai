@@ -106,7 +106,11 @@ aim was:
   "y","size","turned"}}`, its box's middle from the picture's middle (-1 left
   or top, 1 right or bottom), its height as a share of the picture's, and
   `turned` 0 (the faces don't carry where the nose is, and the body doesn't
-  read it).
+  read it). Near is 0.15 of the picture's height (`NEAR`); for someone the
+  focus holds because they called or speak, half that (`TALKING_NEAR`, about
+  2 m). In the product owner's desk session (23 Dec 17:31), sitting back, his
+  face was 0.09 to 0.13 of the picture while he talked, and the head never
+  turned to him: a pet looks at whoever talks to it.
 - **A person whose face isn't in the picture, when that look has no face at
   all:** where their head must be, from the eyes' body points
   (`humans/bodies/tracked`, read in the last 500 ms; the surest body). That's the

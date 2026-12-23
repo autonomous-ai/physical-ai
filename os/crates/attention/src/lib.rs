@@ -83,6 +83,12 @@ const FORGET_US: u64 = 10 * GONE_US;
 /// the room: the head is not turned to them. The eyes' own aim drew the line
 /// here (`pai_eyes::sight::LEAST_SIZE`).
 pub const NEAR: f32 = 0.15;
+/// Someone who calls the lamp or speaks to it is turned to closer to the
+/// edge of the room: down to this share, half [`NEAR`], about 2 m. In the
+/// product owner's desk session (23 Dec 17:31), sitting back, his face was
+/// 0.09 to 0.13 of the picture while he talked, so the head never turned to
+/// him. A pet looks at whoever talks to it.
+pub const TALKING_NEAR: f32 = NEAR / 2.0;
 /// Every turn's cause: one, so that to `pai-act` a turn to a second person
 /// is the same plan as the first's and follows it, where another cause at the
 /// same rank would be passed over as `busy` (Reviewer 4's note 2 on #12671).
@@ -608,8 +614,15 @@ impl Attention {
         let face = self
             .held
             .as_ref()
-            .and_then(|held| self.seen.get(&held.track))
-            .filter(|seen| Some(seen.last_us) == self.looked_us && seen.height >= NEAR)
+            .and_then(|held| Some((self.seen.get(&held.track)?, held.why)))
+            .filter(|(seen, why)| {
+                let near = match why {
+                    Why::Called | Why::Speaking => TALKING_NEAR,
+                    Why::Facing | Why::Arrived => NEAR,
+                };
+                Some(seen.last_us) == self.looked_us && seen.height >= near
+            })
+            .map(|(seen, _)| seen)
             .map(|seen| Sight {
                 x: seen.aim.x * 2.0 - 1.0,
                 y: seen.aim.y * 2.0 - 1.0,
