@@ -31,7 +31,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -76,6 +76,8 @@ pub struct Pages {
     /// at each note so that the name is never written on a page
     /// ([`Self::without_name`]).
     owner_file: Option<PathBuf>,
+    /// The `learned` list's mark ([`Self::list_mark`]).
+    mark: AtomicU64,
 }
 
 impl Pages {
@@ -103,6 +105,7 @@ impl Pages {
             keep_days: keep_days.max(1),
             pruned: AtomicI64::new(i64::MIN),
             owner_file: None,
+            mark: AtomicU64::new(now_unix_ms().saturating_mul(1_000)),
         })
     }
 
@@ -333,25 +336,42 @@ impl Pages {
                 Err(error) => return Err(error),
             }
         }
-        match fs::remove_file(self.root.join(LEARNED_FILE)) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
+        self.forget_list()?;
         remove_files(&self.root.join("days"))
+    }
+
+    /// The list's mark: another after each forget that removed something,
+    /// and after a start. `pai-learn` takes it before it reads the talk, and
+    /// its list is kept only while it still stands, so a list made from what
+    /// was since forgotten is never kept.
+    pub fn list_mark(&self) -> u64 {
+        self.mark.load(Ordering::Relaxed)
+    }
+
+    /// Remove the `learned` list, since it can't be told which entry came
+    /// from what was forgotten, and move its mark on: `pai-learn` makes it
+    /// again from the talk that's left.
+    pub fn forget_list(&self) -> io::Result<()> {
+        self.mark.fetch_add(1, Ordering::Relaxed);
+        match fs::remove_file(self.root.join(LEARNED_FILE)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
     }
 
     /// `pai-learn`'s list (contract 0.100) as the whole `learned` page, in
     /// place of the one before: a heading, then `- entry` a line, each one
-    /// line with the owner's name as "the person", at most
+    /// line, at most
     /// [`MOST_LEARNED_ENTRIES`] and [`MOST_LEARNED_ENTRY_CHARS`] characters
     /// each, empty ones dropped. Written to a new file and renamed over the
     /// old, so a reader sees the old list or the new one whole. No entry
-    /// removes the page. The number of entries kept.
+    /// removes the page. Alone of the pages it holds the owner's own name
+    /// (the PM's 02:14 on #12464, 24 Dec): it is where a wrong name is
+    /// corrected. The number of entries kept.
     pub fn learned(&self, list: &[String]) -> io::Result<usize> {
         let entries: Vec<String> = list
             .iter()
-            .filter_map(|entry| one_line(&self.without_name(entry)))
+            .filter_map(|entry| one_line(entry))
             .map(|entry| entry.chars().take(MOST_LEARNED_ENTRY_CHARS).collect())
             .take(MOST_LEARNED_ENTRIES)
             .collect();
@@ -387,9 +407,10 @@ impl Pages {
 
     /// Remove every page: a forget of everything the lamp remembers.
     pub fn forget_all(&self) -> io::Result<()> {
+        self.forget_list()?;
         remove_files(&self.root.join("days"))?;
         remove_files(&self.root.join("people"))?;
-        for file in ["place.md", "self.md", LEARNED_FILE] {
+        for file in ["place.md", "self.md"] {
             match fs::remove_file(self.root.join(file)) {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}

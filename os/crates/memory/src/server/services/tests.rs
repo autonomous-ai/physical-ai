@@ -879,8 +879,16 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
         .unwrap();
     assert_eq!(newer["exchanges"].as_array().unwrap().len(), 1);
     // Its list, written whole and read back.
-    let list =
-        json!({"op":"learned","list":["The person is called Sam.","Has a dog called Biscuit."]});
+    let mark = |remember: &mut service::Client, id: &str| {
+        remember
+            .call(id, &json!({"op":"learned","begin":true}), WAIT)
+            .unwrap()["from"]
+            .as_u64()
+            .unwrap()
+    };
+    let from = mark(&mut remember, "b1");
+    let entries = ["The person is called Sam.", "Has a dog called Biscuit."];
+    let list = json!({"op":"learned","from":from,"list":entries});
     assert_eq!(
         remember.call("l1", &list, WAIT).unwrap(),
         json!({"ok":true,"kept":2})
@@ -890,6 +898,35 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
         learned["text"],
         "# What the lamp has learned\n\n- The person is called Sam.\n- Has a dog called Biscuit.\n"
     );
+    let issued = recall
+        .call("i1", &json!({"op":"history_issued"}), WAIT)
+        .unwrap();
+    assert_eq!(issued["issued"]["everyone"], exchanges[1]["id"], "{issued}");
+    // A forget that finds nothing leaves the list and its mark.
+    let none = socket(&path, json!({"op":"forget","id":9_999}));
+    assert_eq!(none["removed"], 0, "{none}");
+    assert_eq!(mark(&mut remember, "b2"), from);
+    // A forget of one thing takes the list, and a list begun before it is never kept.
+    let one = socket(&path, json!({"op":"forget_last"}));
+    assert_eq!(one["ok"], true, "{one}");
+    let text = |page: &mut service::Client, id: &str| {
+        page.call(id, &json!({"page":"learned"}), WAIT).unwrap()["text"].clone()
+    };
+    assert_eq!(text(&mut page, "p2"), "");
+    let late = remember.call("l2", &list, WAIT).unwrap_err();
+    assert!(late.to_string().contains("forgotten"), "{late}");
+    assert_eq!(text(&mut page, "p3"), "");
+    let from = mark(&mut remember, "b3");
+    let list = json!({"op":"learned","from":from,"list":entries});
+    assert!(remember.call("l3", &list, WAIT).is_ok());
+    // So does a forget of any one person.
+    let person = socket(
+        &path,
+        json!({"op":"forget_person","person":"p-0123456789abcdef"}),
+    );
+    assert_eq!(person["ok"], true, "{person}");
+    assert_eq!(text(&mut page, "p4"), "");
+    assert!(remember.call("l4", &list, WAIT).is_err());
     // Nothing else: no search, no other write, no forget, no list of another shape.
     for (n, body) in [
         json!({"query":"dog"}),
@@ -904,9 +941,11 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
     for (n, body) in [
         json!({"text":"x"}),
         json!({"op":"append","heard":"x","at_unix_ms":NOW}),
-        json!({"op":"learned","list":"Sam"}),
-        json!({"op":"learned","list":[1]}),
-        json!({"op":"learned","list":[],"person":PERSON}),
+        json!({"op":"learned","list":["Sam"]}),
+        json!({"op":"learned","begin":false}),
+        json!({"op":"learned","from":from,"list":"Sam"}),
+        json!({"op":"learned","from":from,"list":[1]}),
+        json!({"op":"learned","from":from,"list":[],"person":PERSON}),
     ]
     .iter()
     .enumerate()
