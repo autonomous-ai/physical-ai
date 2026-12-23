@@ -2310,6 +2310,44 @@ fn the_feeling_holds_the_head_still_while_the_lamp_speaks() {
     }
 }
 
+/// Joy named as the lamp's answer begins shows with its words: within two
+/// seconds the glad lamp's head is `feeling::GLAD` from the plain one's,
+/// having come there without a jump, and it stays there while it speaks.
+#[test]
+fn a_feeling_named_while_the_lamp_speaks_shows_with_its_words() {
+    use pai_expression::feeling;
+    let speaking_with = |glad: bool| {
+        let mut lamp = Lamp::new(on_the_product());
+        lamp.run(SECOND, |_, _| {});
+        lamp.engine.set_mood_breath(Some(0.5));
+        lamp.run(3 * SECOND, |_, _| {});
+        lamp.voice(Voice::Speaking);
+        lamp.run(SECOND / 2, |_, _| {});
+        if glad {
+            let until_us = lamp.now + MINUTE;
+            lamp.engine.set_felt(Some(pai_msgs::Felt {
+                kind: pai_msgs::FeltKind::Glad,
+                until_us,
+            }));
+        }
+        let mut heads = Vec::new();
+        lamp.run(4 * SECOND, |output, _| heads.push(asked(output).head_pitch));
+        heads
+    };
+    let (plain, glad) = (speaking_with(false), speaking_with(true));
+    let by: Vec<f64> = glad.iter().zip(&plain).map(|(g, p)| g - p).collect();
+    assert!(by[0].abs() < 0.002, "{}", by[0]);
+    assert!(by.windows(2).all(|two| (two[1] - two[0]).abs() < 0.002));
+    let in_by = by.len() / 2;
+    assert!(
+        by[in_by..]
+            .iter()
+            .all(|by| (by - feeling::GLAD.head_pitch).abs() < 1e-9),
+        "{:?}",
+        &by[in_by..in_by + 3]
+    );
+}
+
 /// A hold on the lamp's own moves (`gate/hold` `move`, asked of
 /// `GateHold::holds`) gives the head back: the feeling is an own move, so
 /// the glad lamp's head is the plain lamp's; a hold on its own light alone

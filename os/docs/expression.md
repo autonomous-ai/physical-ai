@@ -244,11 +244,12 @@ fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
   once the old one has gone, so the head is never glad and low at once.
 - It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for
   work and not cut in. Thinking, a held turn or sleep give the head back over 2 s.
-- **While the lamp speaks it holds still** (the PM's finding on #11876, 20 Dec: on the main test lamp
-  the lamp's own movement cut two of its own answers). The feeling neither goes nor comes in under the
-  lamp's words: the head keeps the share it had when they began, and the feeling goes on as before once
-  they end. Giving the head back over 2 s as the words began moved it for the first two seconds of every
-  answer, which no design names. A behaviour of the catalogue still takes the head, as below.
+- **While the lamp speaks a feeling comes in, and none goes.** Joy named as a happy answer begins shows
+  with the words, in the same slow move as at rest (the PM's 20:15 on #12464, 23 Dec: the body stays
+  still while it talks). Once in, the head keeps it until the words end, even when the feeling ends or
+  another is named meanwhile: on the main test lamp its own movement cut two of its own answers (the
+  PM's finding on #11876, 20 Dec), and a feeling going at the first word moved the head for the first
+  two seconds of every answer. A behaviour of the catalogue still takes the head, as below.
 - Any behaviour of the catalogue shown that tick (the nod, the thinking glance, a sudden-sound glance)
   takes the head: the feeling gives way within 250 ms and never adds to it, so a nod is the nod as
   authored. It comes back slowly, from nothing, after.
@@ -273,10 +274,11 @@ The feelings are this large because the head's servos stop short of small goals:
 (23 Dec 2026) steps under 3° were followed at least half way 9 to 33% of the time, and 4.5° (51 counts)
 or more every time. So each lifts or lowers the head by 4.5° or more (`feeling::SEEN`).
 
-Tests: `feeling::tests` (coming in, holding, going, giving way, a stall, one feeling at a time, still
-while it speaks) and `alive_engine::what_the_lamp_feels_shows_in_the_head_while_it_rests`,
+Tests: `feeling::tests` (coming in, holding, going, giving way, a stall, one feeling at a time,
+coming in and never going while it speaks) and `alive_engine::what_the_lamp_feels_shows_in_the_head_while_it_rests`,
 `the_feeling_gives_the_head_back_while_the_lamp_thinks` and
-`the_feeling_holds_the_head_still_while_the_lamp_speaks`, through the planner beside the same lamp
+`the_feeling_holds_the_head_still_while_the_lamp_speaks` and
+`a_feeling_named_while_the_lamp_speaks_shows_with_its_words`, through the planner beside the same lamp
 feeling nothing.
 
 ## Optional idle layer, sleep and waking
