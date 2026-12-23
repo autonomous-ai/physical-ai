@@ -652,7 +652,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `world/doing` | latest | 1 s, good for 3 s; cleared at once on a lapse | `pai-world` (merged on the branch) | `pai-mind` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `voice/level` | latest | 20 ms while a face shows, good for 250 ms | `pai-voice` (not yet: with `pai-light`, contract 0.23) | `pai-light` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `memory/ahead` | latest | 1 s | `pai-memory` (draft #11841) | `pai-mind` |
-| `learn/notes` | event | none | `pai-learn` (merged on the branch) | `pai-choice`, `pai-mood` |
+| `learn/notes` | event | none | `pai-learn` (merged on the branch) | `pai-choice`, `pai-mood`, pai-thought (told in each moment for ten minutes, by the act it followed) |
 | `gate/senses`, `gate/hold` | latest | 1 s, each good for 3 s | `pai-gate` (merged on the branch, with its unit). The gate starts shut and opens only on a reading that says open | every sense; every actor and the choice |
 
 **Its asks**, each a service as `pai_bus::service` makes one: `<name>/request` carries `<stem>Request` and `<name>/reply` carries `<stem>Reply`, both version 1 events.
@@ -661,7 +661,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 |---|---|---|---|
 | `mind/hear` | `pai_msgs/MindHear` | `pai-mind` (merged on the branch) | `pai-voice`. Private (`Server::bind_private`): the only ask with a person's words. Accepted or busy within 100 ms. The voice asks it with `PAI_SECOND_AGENT_URL=bus:mind/hear`; until that is proven on a lamp its set hand-over is the local endpoint, which `pai-mind` serves with the same handler and takes from `pai-voice.service` alone |
 | `mind/words` | `pai_msgs/MindWords` | `pai-mind` | `pai-voice`. Private: the answer's words, asked for again after each reply until it ends, so they come as they are written and no topic carries them. `stop` ends the answer |
-| `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` (merged on the branch: the hello and the lamp's own line, said through `voice/say`) | `pai-choice` |
+| `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` (merged on the branch: the hello and the lamp's own line, said through `voice/say`) | `pai-choice`, `pai-act` |
 | `skills/run` | `pai_msgs/SkillsRun` | `pai-skills` (merged, #11808 in Brain train 1) | `pai-choice`, `pai-mind` |
 | `body/move` | `pai_msgs/BodyMove` | `pai-body` (merged on the branch, renewals too) | `pai-mind`, `pai-skills` |
 

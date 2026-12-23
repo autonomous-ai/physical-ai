@@ -2305,8 +2305,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .as_ref()
                     .map_or(0.0, |gaze| f32::from(gaze.reach[0])),
             ),
-            up: limits.pitch_up,
-            down: limits.pitch_down,
+            // A paired computer's look keeps the reach its SDK knows (`Limits::for_apps`).
+            up: limits.for_apps().pitch_up,
+            down: limits.for_apps().pitch_down,
         };
     }
     // One line to the journal on each change of mood, and twice a second

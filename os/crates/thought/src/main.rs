@@ -1,15 +1,16 @@
-//! `pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--model-base URL] [--opening FILE]...
+//! `pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]...
 //! [--clock-file FILE --boot-id ID]`: the stream (`docs/thought.md`). It reads the world and the
 //! lines heard from the bus, steps with the model the settings file reaches, and
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::{
-    Actor, HearingLine, Online, RobotOutcome, SaidLine, ThoughtStep, WorldEvent, WorldState,
+    Actor, HearingLine, LearnNote, Online, RobotOutcome, SaidLine, ThoughtStep, WorldEvent,
+    WorldState,
 };
 use pai_thought::rest::Keeper;
-use pai_thought::route::{self, DEFAULT_MODEL};
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
+use pai_thought::{door, route};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -17,10 +18,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]\n\
   --second-config  the voice's second.json: the relay's address and the key's file\n\
-  --model          the stream's model (default qwen/qwen4-35b-a3b)\n\
-  --model-base     the model's OpenAI-compatible base, in place of the relay's route for it\n\
+  --models         the owner's door (default /etc/pai/models): PROGRAM MODEL [BASE] lines over the robot's own\n\
+  --model          the stream's model, over its door line\n\
+  --model-base     the model's OpenAI-compatible base, over its door line\n\
   --opening        a file of the conversation's opening, in order; none: the built-in one\n\
   --clock-file     with --boot-id: run on another clock, as the virtual lamp's scripted desk does";
 /// Its name on the bus, as a publisher and a subscriber (the bus takes `[a-z][a-z0-9_]`).
@@ -36,7 +38,8 @@ const ALIVE_EVERY_US: u64 = 1_000_000;
 struct Args {
     bus_root: PathBuf,
     second_config: Option<PathBuf>,
-    model: String,
+    models: PathBuf,
+    model: Option<String>,
     model_base: Option<String>,
     openings: Vec<PathBuf>,
     clock: Option<(PathBuf, String)>,
@@ -45,7 +48,8 @@ struct Args {
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut bus_root = None;
     let mut second_config = None;
-    let mut model = DEFAULT_MODEL.to_owned();
+    let mut models = PathBuf::from(door::OWNER);
+    let mut model = None;
     let mut model_base = None;
     let mut openings = Vec::new();
     let (mut clock_file, mut boot_id) = (None, None);
@@ -54,7 +58,8 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         match arg.as_str() {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
-            "--model" => model = value()?,
+            "--models" => models = PathBuf::from(value()?),
+            "--model" => model = Some(value()?),
             "--model-base" => model_base = Some(value()?),
             "--opening" => openings.push(PathBuf::from(value()?)),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
@@ -66,7 +71,10 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     if !bus_root.is_absolute() {
         return Err("--bus-root must be absolute".into());
     }
-    if model.trim().is_empty() {
+    if model
+        .as_deref()
+        .is_some_and(|model| model.trim().is_empty())
+    {
         return Err("--model needs a name".into());
     }
     let clock = match (clock_file, boot_id) {
@@ -77,6 +85,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     Ok(Args {
         bus_root,
         second_config,
+        models,
         model,
         model_base,
         openings,
@@ -330,6 +339,39 @@ async fn first_chat(chat: &ChatModel) -> Result<(), String> {
         .unwrap_or_else(|_| Err("no whole answer in time".to_owned()))
 }
 
+/// The stream's line in the door, with where it came from: `--model` and `--model-base` over its
+/// fields when given (a test's, the virtual lamp's). With no line and no `--model`, there is no
+/// model to ask, and the start says so.
+fn door_line(args: &Args) -> Result<(door::Line, String), String> {
+    let found = door::line(door::PROGRAM, &args.models)?;
+    let (mut line, mut from) = match (found, &args.model) {
+        (Some(found), _) => found,
+        (None, Some(model)) => (
+            door::Line {
+                model: model.clone(),
+                base: None,
+            },
+            "--model".to_owned(),
+        ),
+        (None, None) => {
+            return Err(format!(
+                "no line for {} in the door (the robot's, or {}): no model to ask",
+                door::PROGRAM,
+                args.models.display()
+            ));
+        }
+    };
+    if let Some(model) = &args.model {
+        line.model = model.clone();
+        from = format!("{from}, --model");
+    }
+    if let Some(base) = &args.model_base {
+        line.base = Some(base.clone());
+        from = format!("{from}, --model-base");
+    }
+    Ok((line, from))
+}
+
 fn run(args: Args) -> Result<(), String> {
     let opening = opening(&args.openings)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -339,10 +381,10 @@ fn run(args: Args) -> Result<(), String> {
     let mut chat: Option<ChatModel> = None;
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {
-            let (made, path) = route::chat(path, &args.model, args.model_base.as_deref())
-                .map_err(|error| error.to_string())?;
+            let (line, from) = door_line(&args)?;
+            let (made, path) = route::chat(path, &line).map_err(|error| error.to_string())?;
             eprintln!(
-                "pai-thought: the stream's model is {} on {path}",
+                "pai-thought: the stream's model is {} on {path} ({from})",
                 made.told()
             );
             chat = Some(made.clone());
@@ -422,6 +464,8 @@ fn run(args: Args) -> Result<(), String> {
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
+    // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
+    let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -491,11 +535,27 @@ fn run(args: Args) -> Result<(), String> {
                 {
                     fresh.did.push(stream::Did {
                         at_us: now,
+                        ask: outcome.ask.clone(),
                         what: outcome.what.clone(),
                         went: serde_json::to_value(outcome.outcome)
                             .ok()
                             .and_then(|went| went.as_str().map(str::to_owned))
                             .unwrap_or_default(),
+                    });
+                }
+            }
+            for message in take(&mut notes) {
+                if let Ok(note) = message.parse::<LearnNote>()
+                    && note.check().is_ok()
+                {
+                    fresh.learned.push(stream::Learned {
+                        at_us: now,
+                        after: note.after.clone(),
+                        what: serde_json::to_value(note.what)
+                            .ok()
+                            .and_then(|what| what.as_str().map(str::to_owned))
+                            .unwrap_or_default(),
+                        within_ms: note.within_ms,
                     });
                 }
             }
@@ -651,7 +711,8 @@ mod tests {
     #[test]
     fn the_options_are_the_minds_with_the_streams_own() {
         let args = given(&["--bus-root", "/run/pai-bus"]).unwrap();
-        assert_eq!(args.model, DEFAULT_MODEL);
+        assert_eq!(args.model, None);
+        assert_eq!(args.models, PathBuf::from(door::OWNER));
         assert!(args.second_config.is_none() && args.openings.is_empty());
         let args = given(&[
             "--bus-root",
@@ -670,7 +731,7 @@ mod tests {
             "pai-sim-scene",
         ])
         .unwrap();
-        assert_eq!(args.model, "other");
+        assert_eq!(args.model.as_deref(), Some("other"));
         assert_eq!(args.openings, [PathBuf::from("/a"), PathBuf::from("/b")]);
         assert_eq!(
             args.clock,
@@ -692,6 +753,36 @@ mod tests {
                 .unwrap_err()
                 .contains("unknown")
         );
+    }
+
+    /// The stream's line comes from the door, the robot's or the owner's over it, and `--model`
+    /// and `--model-base` go over its fields.
+    #[test]
+    fn the_streams_line_is_the_doors_with_the_command_lines_over_it() {
+        let none = PathBuf::from("/nonexistent/pai-models");
+        let args = given(&["--bus-root", "/b", "--models", none.to_str().unwrap()]).unwrap();
+        let (line, from) = door_line(&args).unwrap();
+        assert_eq!(line.model, "qwen/qwen4-35b-a3b");
+        assert_eq!(
+            line.base.as_deref(),
+            Some("https://campaign-api.autonomous.ai/ai/v1/qwen/v1")
+        );
+        assert_eq!(from, "the robot's door");
+        let args = given(&[
+            "--bus-root",
+            "/b",
+            "--models",
+            none.to_str().unwrap(),
+            "--model",
+            "other",
+            "--model-base",
+            "http://127.0.0.1:9/v1",
+        ])
+        .unwrap();
+        let (line, from) = door_line(&args).unwrap();
+        assert_eq!(line.model, "other");
+        assert_eq!(line.base.as_deref(), Some("http://127.0.0.1:9/v1"));
+        assert_eq!(from, "the robot's door, --model, --model-base");
     }
 
     #[test]

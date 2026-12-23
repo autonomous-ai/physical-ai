@@ -244,7 +244,9 @@ fn every_named_move_plays_and_reports_once() {
         );
         let (clip, priority, source) = f.door.borrow().take().unwrap();
         assert!(!idle::is_move(clip));
-        let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+        // v1's moves play whole, as recorded (up to 18 s): a longer run.
+        let v1 = crate::v1_moves::NAMES.iter().any(|(v1, _)| *v1 == name);
+        let (mut lamp, mut clock) = folded(Duration::from_secs(if v1 { 45 } else { 22 }));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
         let time = clock.time.clone();
@@ -296,6 +298,11 @@ fn every_named_move_plays_and_reports_once() {
             assert_eq!(end.outcome, Went::Dropped);
             assert_eq!(end.why.as_deref(), Some("no_face"));
             assert!(yaw.is_empty());
+        } else if v1 && end.outcome == Went::Dropped {
+            // As recorded, an arm-heavy v1 move may be refused whole by V1's
+            // anti-tip rule from this pose; never played cut.
+            assert_eq!(end.why.as_deref(), Some("anti_tip"), "{end:?}");
+            eprintln!("v1 move {name}: refused as recorded by the anti-tip rule from this pose");
         } else {
             assert_eq!(end.outcome, Went::Did, "{end:?}");
             if face {
