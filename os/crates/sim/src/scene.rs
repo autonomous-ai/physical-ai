@@ -34,6 +34,11 @@
 //!   eyes say it (`Face::speaking`), and the room's sound scores speech with
 //!   each look, as the ears say it (`ears/classes`, what `pai-world` takes
 //!   for someone talking, its `someone_talking`).
+//! - `laugh UNTIL`: they laugh from now until the scene time `UNTIL`: the
+//!   room's sound scores laughter with each look, as the ears say it
+//!   (`ears/classes`, clear of the lamp's own voice), what `pai-world` takes
+//!   for a laugh in the room (`world/events` `laughed`, `world/state`
+//!   `heard`; the Dec 22 build, piece 16).
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
 //!   (`Face::facing` and its `yaw`, as the eyes say it). A face looks at the
 //!   lamp until it is told to look away.
@@ -267,6 +272,8 @@ pub enum Act {
     Say(String),
     /// Talking until this scene time.
     Talk(Duration),
+    /// Laughing until this scene time.
+    Laugh(Duration),
     Stand,
     Leave,
     /// Their face turned away from the lamp (true), or back to it.
@@ -313,6 +320,10 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("talk", until) => match time_of(until) {
                 Some(until) if until > at => Act::Talk(until),
                 _ => return Err(bad("talk takes the time the talk ends, after its own")),
+            },
+            ("laugh", until) => match time_of(until) {
+                Some(until) if until > at => Act::Laugh(until),
+                _ => return Err(bad("laugh takes the time the laugh ends, after its own")),
             },
             ("remind", rest) => {
                 let (due, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
@@ -391,6 +402,8 @@ struct Person {
     last_us: Option<u64>,
     /// Talking until then, by the scene's monotonic clock (us).
     talking_until_us: Option<u64>,
+    /// Laughing until then, by the scene's monotonic clock (us).
+    laughing_until_us: Option<u64>,
     /// Turned away from the lamp (`look away`), until `look back`.
     looking_away: bool,
 }
@@ -636,6 +649,8 @@ pub struct Played {
     pub poses: u64,
     /// Looks with the ears hearing speech.
     pub talking: u64,
+    /// Looks with the ears hearing laughter.
+    pub laughing: u64,
     /// Reminders set in the schedule.
     pub reminders: u64,
     /// Lines asked of the mind (`--mind`): taken, busy, or not answered.
@@ -912,9 +927,13 @@ pub fn play_with(
                     person.arrived_us = None;
                     person.sat_us = None;
                     person.talking_until_us = None;
+                    person.laughing_until_us = None;
                 }
                 Act::Talk(until) => {
                     person.talking_until_us = Some(start_us + until.as_micros() as u64);
+                }
+                Act::Laugh(until) => {
+                    person.laughing_until_us = Some(start_us + until.as_micros() as u64);
                 }
                 Act::Remind(due, text) => {
                     let root = options.schedule_root.as_deref().ok_or_else(|| {
@@ -1009,8 +1028,11 @@ pub fn play_with(
         };
         out.faces.publish_json(now_us, &Faces { faces })?;
         played.looks += 1;
-        // While they talk, the ears hear speech in the window just ended.
-        if person.talking_until_us.is_some_and(|until| now_us < until) {
+        // While they talk, the ears hear speech in the window just ended; while
+        // they laugh, laughter.
+        let talking = person.talking_until_us.is_some_and(|until| now_us < until);
+        let laughing = person.laughing_until_us.is_some_and(|until| now_us < until);
+        if talking || laughing {
             let window = SoundWindow {
                 start_us: now_us.saturating_sub(960_000),
                 end_us: now_us,
@@ -1021,16 +1043,17 @@ pub fn play_with(
                 model_id: "pai-sim-scene".to_owned(),
                 window,
                 scores: SoundScores {
-                    speech: 0.9,
+                    speech: if talking { 0.9 } else { 0.0 },
                     music: 0.0,
-                    laughter: 0.0,
+                    laughter: if laughing { 0.9 } else { 0.0 },
                     door: 0.0,
                     footsteps: 0.0,
                 },
                 own_voice: OwnVoiceEvidence::Clear,
             };
             out.ears.publish_json(now_us, &heard)?;
-            played.talking += 1;
+            played.talking += u64::from(talking);
+            played.laughing += u64::from(laughing);
         }
         // The lamp's own body, with each look once a pose is said; its limits
         // at once and every ten seconds, as `pai-body` says them.
@@ -1650,6 +1673,37 @@ mod tests {
                 (12, Some((true, 0.0)))
             ]
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A span of laughter is the ears' laughter score, with no speech, a look
+    /// at a time; a laugh's end must come after its start.
+    #[test]
+    fn a_span_of_laughter_is_said_as_the_ears_say_it() {
+        assert!(parse("0 arrive\n0:05 laugh 0:05\n").is_err());
+        let dir = folder("laugh");
+        let events = parse("0 arrive\n0:05 laugh 0:07\n0:10 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut scores = Vec::new();
+        let played = play(&events, &clock, &bus, |at| {
+            if at.as_secs() == 6 && at.subsec_millis() == 0 {
+                let heard = bus.latest(SoundClasses::TOPIC).ok().flatten();
+                if let Some(SoundClasses::Scored {
+                    scores: s,
+                    own_voice,
+                    ..
+                }) = heard.and_then(|m| m.parse::<SoundClasses>().ok())
+                {
+                    scores.push((s.laughter, s.speech, own_voice));
+                }
+            }
+            true
+        })
+        .unwrap();
+        // 0:05 to 0:07, a look at a time, and no speech.
+        assert_eq!((played.laughing, played.talking), (10, 0));
+        assert_eq!(scores, [(0.9, 0.0, OwnVoiceEvidence::Clear)]);
         let _ = fs::remove_dir_all(&dir);
     }
 

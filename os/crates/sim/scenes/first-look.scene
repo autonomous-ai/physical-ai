@@ -1,0 +1,7 @@
+# The first minute: a look gives the light. They sit, look away, and look back at the lamp; the light answers within 1 s of
+# the look (`world/events` `facing`). Run it with `pai-sim run DIR --brain`.
+0:05 arrive
+0:08 sit
+0:15 look away
+0:30 look back
+0:45 end
