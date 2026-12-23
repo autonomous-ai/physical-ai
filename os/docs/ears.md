@@ -44,6 +44,8 @@ It is watched for 300 ms and then said. After one, none for a second.
 While the voice says it is speaking (`voice/state`, if no older than 3 s)
 and for half a second after, nothing is sudden and the quiet is not
 learned: the lamp's own voice reaches mic1 at -13 to -17 dBFS.
+Each one is a line in the journal (`sudden sound: peak=… floor=… loud_ms=…`),
+and `pai-world` writes what became of it: `told`, or why not.
 
 These numbers are first choices except the 30 dB: with 20 dB, the office at
 work gave 2 to 7 sudden sounds a minute between 16:15 and 16:33 on
