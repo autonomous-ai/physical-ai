@@ -26,6 +26,12 @@ const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// `memory/page`'s one caller (piece 13), and, for its opening, a caller of
 /// `memory/recall` too. It reads and never writes.
 const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
+/// What `pai-learn` learns about the people (contract 0.100), root's as the
+/// stream is, since it reads the voice's model settings: it reads the talk
+/// that's new (`exchanges_after`, on `memory/recall`), reads its own list
+/// back (`memory/page`'s `learned`), and writes it (`learned`, on
+/// `memory/remember`), which replaces the `learned` page. Nothing else.
+const LEARN: Writer = Writer::new("pai-learn.service", "root");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
@@ -41,8 +47,16 @@ pub(super) enum Operation {
 impl Operation {
     pub(super) fn descriptor(self) -> (&'static str, &'static str, &'static [Writer]) {
         match self {
-            Self::Remember => ("memory/remember", "pai_msgs/Remember", &[VOICE, MIND]),
-            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[VOICE, MIND, THOUGHT]),
+            Self::Remember => (
+                "memory/remember",
+                "pai_msgs/Remember",
+                &[VOICE, MIND, LEARN],
+            ),
+            Self::Recall => (
+                "memory/recall",
+                "pai_msgs/Recall",
+                &[VOICE, MIND, THOUGHT, LEARN],
+            ),
             Self::Forget => ("memory/forget", "pai_msgs/Forget", &[VOICE, CLOUD, CONTROL]),
             Self::Person => (
                 pai_msgs::memory_person::SERVICE,
@@ -52,7 +66,7 @@ impl Operation {
             Self::Page => (
                 pai_msgs::memory_page::SERVICE,
                 pai_msgs::memory_page::TYPE,
-                &[THOUGHT],
+                &[THOUGHT, MIND, LEARN],
             ),
         }
     }
@@ -88,6 +102,10 @@ impl Operation {
                 Some("remember" | "append") => {}
                 Some(_) => return Err(denied()),
             },
+            // `pai-learn`'s one read of the store: the talk after the last
+            // exchange it read, in the scope asked (the room's when none).
+            // Its `learned` write never reaches the store (`Server::call`).
+            Self::Recall if unit == Some(LEARN.unit) && op == Some("exchanges_after") => {}
             Self::Forget if unit == Some(VOICE.unit) => {
                 if !matches!(
                     op,
@@ -126,6 +144,23 @@ impl Operation {
         }
         Ok(value)
     }
+}
+
+/// `pai-learn`'s `learned` write's list: `{"op": "learned", "list": [text]}`
+/// exactly, at most [`crate::pages::MOST_LEARNED_ENTRIES`] texts; none for
+/// any other shape.
+fn learned_list(body: &Value) -> Option<Vec<String>> {
+    let ask = body.as_object()?;
+    if ask.len() != 2 || ask.get("op")?.as_str()? != "learned" {
+        return None;
+    }
+    let list = ask.get("list")?.as_array()?;
+    if list.len() > crate::pages::MOST_LEARNED_ENTRIES {
+        return None;
+    }
+    list.iter()
+        .map(|entry| entry.as_str().map(str::to_owned))
+        .collect()
 }
 
 impl Server {
@@ -224,14 +259,32 @@ impl Server {
             }
             return;
         }
-        // A page (piece 13): only to `pai-thought`, from the pages, never
-        // the store. No page is an empty text, not an error.
+        // `pai-learn`'s list (contract 0.100): the whole `learned` page,
+        // replaced, from it alone; never the store, and nothing else of its.
+        if op == Operation::Remember && request.caller.unit.as_deref() == Some(LEARN.unit) {
+            let result = match (learned_list(&request.body), self.pages.as_ref()) {
+                (Some(list), Some(pages)) => pages
+                    .learned(&list)
+                    .map(|kept| serde_json::json!({"ok": true, "kept": kept}))
+                    .map_err(|_| "failed".to_owned()),
+                (Some(_), None) => Err("none".to_owned()),
+                (None, _) => Err("not allowed".to_owned()),
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
+        // A page (piece 13): to the stream, and to `pai-mind` and
+        // `pai-learn` (contract 0.100), from the pages, never the store. No
+        // page is an empty text, not an error.
         if op == Operation::Page {
             // The library took the call only from `THOUGHT`, unit and user: on a lamp by the
             // kernel's names (its uid, root's), on the virtual lamp by pai-sim's table, where a part
             // runs as the developer's own uid. So the unit is checked again here, as for a person's
             // name, and never a uid of its own.
-            let stream = request.caller.unit.as_deref() == Some(THOUGHT.unit);
+            let stream = [THOUGHT.unit, MIND.unit, LEARN.unit]
+                .contains(&request.caller.unit.as_deref().unwrap_or_default());
             let result = match (
                 stream,
                 pai_msgs::memory_page::Page::asked(&request.body),

@@ -690,8 +690,11 @@ mod tests {
             .lines()
             .find_map(|line| line.strip_prefix("ExecStart="))
             .unwrap();
+        // The virtual lamp passes no `--second-config`: no list is made there yet (contract 0.100).
         assert!(
-            start.ends_with("pai-learn --bus-root /run/pai-bus"),
+            start.ends_with(
+                "pai-learn --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json"
+            ),
             "the unit starts pai-learn otherwise now: {start}"
         );
         assert!(
