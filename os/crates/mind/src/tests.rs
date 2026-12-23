@@ -6991,7 +6991,7 @@ async fn only_the_first_two_marks_go_with_no_phrase_to_wait_for() {
         asked_of_act(&stage),
         [("nod".to_owned(), None), ("curious".to_owned(), None)]
     );
-    assert_eq!(said.decision.acts.len(), 2);
+    assert_eq!(said.acts.len(), 2);
 }
 
 /// On the bus the words come without their marks, and no mark is told: the voice can't say yet when
