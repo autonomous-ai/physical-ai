@@ -174,8 +174,8 @@ pub mod untied_going_on;
 pub use pai_ipc::{log_relay, stalls};
 // The ring of light is a crate of its own; the voice runs its loop (`ring_link`) until `pai-light` does.
 pub use pai_ring_loop::{
-    ring_asleep, ring_caps, ring_face, ring_head, ring_light, ring_mark, ring_mood, ring_night,
-    ring_sight, ring_unplug, ring_update, ring_wire, ring_worker,
+    ring_asleep, ring_caps, ring_face, ring_head, ring_light, ring_mood, ring_night, ring_sight,
+    ring_unplug, ring_update, ring_wire, ring_worker,
 };
 pub use termination::{exits_clean, is_sigterm_stop};
 pub mod head_cue;
