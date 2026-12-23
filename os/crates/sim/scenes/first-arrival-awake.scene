@@ -1,0 +1,10 @@
+# The first minute, the bar's own case: an arrival at a lamp that is already up. He sits long enough for the lamp to rise
+# (six sights, then up to 6 s), leaves, and comes back at the right 15 s later, well inside the 210 s before a lamp alone
+# folds (`body.md`, "Someone who leaves"). The light lifts, then the head turns, each begun within 1 s of the return.
+# Run it with `pai-sim run DIR --brain`.
+0:05 arrive
+0:08 sit
+0:25 stand
+0:27 leave
+0:42 arrive right
+0:55 end
