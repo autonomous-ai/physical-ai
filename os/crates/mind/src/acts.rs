@@ -184,7 +184,13 @@ pub fn tools(settings: &[Value]) -> Vec<Value> {
         ),
         function(
             SET_POSE,
-            "Change your height when someone asks: \"lower\" to get lower, \"sit\" to sit down              low, \"normal\" to stand up tall or go back to your usual height. \"Back to normal\"              is your height while you stand lower than usual (the world view's self.posture share              under 100); while you stand at your usual height it means what was changed last,              such as the light. You can't stand taller than your usual height: asked to, don't              call this; say so in words, \"This is as tall as I stand.\" Only when asked.",
+            "Set how tall you stand, when someone asks. \"normal\" is your full height: \"stand up\", \
+             \"stand up straight\", \"stand tall\", \"get up\" and \"back to your normal height\" \
+             all ask for it. \"lower\" is for \
+             \"get lower\", \"sit\" for \"sit down\". The world view's self.posture share says how \
+             tall you stand now: 100 is your full height, and as tall as you go. \"Back to normal\" \
+             asks for it while your share is under 100; at 100 it means what was changed last, such \
+             as the light.",
             json!({"type": "object", "properties": {"pose": {"type": "string", "enum": POSES}},
                    "required": ["pose"]}),
         ),

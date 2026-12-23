@@ -4624,6 +4624,8 @@ async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
 async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
     for (words, pose) in [
         ("stand up tall", "normal"),
+        ("please stand up straight", "normal"),
+        ("go back to your normal height", "normal"),
         ("back to normal", "normal"),
         ("get a bit lower", "lower"),
         ("sit down", "sit"),
