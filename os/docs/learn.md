@@ -2,7 +2,8 @@
 
 Every act the lamp does ends with one `robot/outcome`. `pai-learn` watches what
 the person does in the ten seconds after it, and says one note for the act on
-`learn/notes`. `pai-choice` reads the notes. This is Brain v3's
+`learn/notes`. The stream (`pai-thought`) reads the notes into each moment
+(`pai-choice` did until it was retired). This is Brain v3's
 "that went wrong" (the anterior cingulate row in [brain-v3.md](brain-v3.md)),
 and the [contract](brain-v3-contract.md) fixes the shapes.
 
@@ -86,7 +87,8 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   lines). The first list after a start reads only the newest 200 lines: the
   ones before were read by the lists before it. With nothing new it asks no
   model.
-- **In batches of 200 lines,** oldest first, each asked with the list the one
+- **A conversation at a time** (a pause of over 5 min ends one; at most 40
+  lines), since small pieces are learned better, oldest first, each asked with the list the one
   before made and the notes with the last, so a busy day loses no line.
 - **The list as it is** is `memory/page`'s `learned` page, and the new one
   replaces it by `memory/remember`'s `{op: "learned", list}`
