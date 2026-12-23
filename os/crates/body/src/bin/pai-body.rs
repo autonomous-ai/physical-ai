@@ -2842,6 +2842,17 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             None
         }
     };
+    // What the gate holds of the motors (`gate/hold`): the lamp is still
+    // while it is settled whether it heard a stop.
+    let mut hold_in = match pai_bus::Bus::from_environment()
+        .and_then(|bus| pai_body::gate_hold_in::HoldIn::on(&bus))
+    {
+        Ok(hold_in) => Some(hold_in),
+        Err(error) => {
+            eprintln!("pai-body: no hold is taken from gate/hold: {error}");
+            None
+        }
+    };
     let result = run_body(
         &config,
         limits,
@@ -2908,6 +2919,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             if stopped {
                 eprintln!("pai-body: a person's stop: what plays ends now");
             }
+            let held_still = hold_in
+                .as_mut()
+                .is_some_and(|hold| hold.holds(now_us, |said| eprintln!("pai-body: {said}")));
             let asked = pai_body::body::Asked {
                 deadlines,
                 seen: eyes(),
@@ -2946,6 +2960,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 quiet: quiet_now(),
                 heard: name.as_mut().is_some_and(|name| name.heard_line()),
                 stopped,
+                held_still,
             };
             // Read all the same, so that nothing kept from before the pause
             // is acted on after it.

@@ -40,8 +40,8 @@ pub mod peaks;
 pub mod presence_in;
 pub mod sleep_in;
 pub mod stand_in;
-#[cfg(unix)]
 pub mod stop_in;
+#[cfg(unix)]
 pub mod stop_signal;
 
 pub mod blend;
@@ -52,6 +52,7 @@ pub mod command;
 pub mod control;
 pub mod energy;
 pub mod first_stand;
+pub mod gate_hold_in;
 pub mod gaze;
 pub mod gesture;
 pub mod idle;

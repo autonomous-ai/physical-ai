@@ -1140,6 +1140,15 @@ pub struct Asked {
     /// safety's play on. The head eases back to its pose, where the lamp
     /// stays alive: it breathes, and its eyes still follow.
     pub stopped: bool,
+    /// The gate holds the motors for now (`gate/hold`'s `move` or `all`,
+    /// `crate::gate_hold_in`): the lamp heard what may be a stop, and is
+    /// still until the words say. A move of its own ([`its_own`]) that
+    /// plays pauses, eased to a hold where it is, and none begins, said
+    /// [`HELD_STILL`]; a shift at rest neither. A paired computer's, a
+    /// person's and safety's play on. Once it lifts, what paused goes on
+    /// from there. The head breathes and its eyes still follow, as after a
+    /// stop.
+    pub held_still: bool,
 }
 
 /// A holder's aim counted from the found `home` (pitch, roll, yaw counts),
@@ -1187,6 +1196,7 @@ impl Asked {
         quiet: false,
         heard: false,
         stopped: false,
+        held_still: false,
     };
 
     /// What a lamp a hand put to sleep is asked (#1362): as paused, it sees
@@ -1223,6 +1233,7 @@ impl Asked {
         quiet: false,
         heard: false,
         stopped: false,
+        held_still: false,
     };
 }
 
@@ -1237,6 +1248,19 @@ pub const STOPPED: &str = "ended: a person's stop";
 /// What a gesture still waiting, or asked, as a person's stop comes is
 /// said: `robot/outcome` `dropped`, why `stop`, by `person`.
 pub const STOP_DROPPED: &str = "dropped: a person's stop";
+
+/// Whether a gesture asked by `by` is the lamp's own, as the gate weighs it
+/// (`pai_msgs::ActFor::Own`, the only kind `gate/hold` holds): the
+/// conversation's rank or under, and not from a paired computer or an app,
+/// which come through pai-control.
+fn its_own((by, source): (Priority, Option<crate::moves::Source>)) -> bool {
+    by <= Priority::Conversation
+        && !source.is_some_and(|source| crate::moves::from_control(source.as_str()))
+}
+
+/// What a gesture asked while the gate holds the motors
+/// ([`Asked::held_still`]) is said: `robot/outcome` `dropped`, why `held`.
+pub const HELD_STILL: &str = "dropped: its moves are held";
 
 /// What a fill of the lamp's own dropped while it answers is said
 /// ([`held_while_answering`]).
@@ -5948,6 +5972,7 @@ pub(crate) fn run_looking(
         quiet: false,
         heard: false,
         stopped: false,
+        held_still: false,
     };
     run_alive(
         io, runtime, limits, home, standing, looking, news, asked, watch,
@@ -7777,6 +7802,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // and its offsets and their speed a step then, which it eases to a hold
     // from.
     let mut paused: Option<(Duration, Duration, [f32; 5], [f32; 5])> = None;
+    // Whether it is talk's to end: talk began as it paused, or since. One
+    // the gate's hold alone paused (`Asked::held_still`) is not.
+    let mut paused_for_talk = false;
     // A fold waiting for a head held far down (`far_head_holds_fold`): since when (`far_fold_since_after`). A step it holds also
     // takes the app's wide pitch off a holder's look so the head comes in.
     let mut far_fold_since = None;
@@ -8420,6 +8448,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // more. Back to resting before that, with no answer, it goes on
         // from where it was. Off, a conversation beginning ends it (#2668).
         paused = paused.filter(|(_, of, ..)| playing.is_some_and(|(_, since)| since == *of));
+        paused_for_talk = paused.is_some()
+            && (paused_for_talk
+                || (spoken_to && playing.is_some_and(|(old, _)| unprompted(old, playing_by.0))));
         let answering = matches!(mood, Mood::Thinking | Mood::Speaking);
         // Kept still for someone from now (#7689): a skill's, an app's or
         // idle life's gesture under way ends, eased out, said `held`.
@@ -8433,8 +8464,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             Some(STOPPED)
         } else if quiet_began {
             Some(QUIET_HELD)
+        } else if asked_now.held_still {
+            // The gate holds the motors: what plays pauses (below), and
+            // talk ends nothing until the words say what was heard.
+            None
         } else if let Some((at, ..)) = paused {
-            (answering || now.saturating_sub(at) >= RESUME_WITHIN)
+            // Held by the gate, it may have paused longer than listening
+            // lets it: that alone does not end it.
+            (paused_for_talk
+                && talking
+                && (answering || !limits.gesture_pause || now.saturating_sub(at) >= RESUME_WITHIN))
                 .then(|| crate::moves::ended(Priority::Conversation))
         } else {
             // A gesture handed over or blended is ended by a call, never
@@ -8445,27 +8484,36 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 .then(|| crate::moves::ended(Priority::Conversation))
         };
         if ends.is_none()
-            && !talking
+            && !asked_now.held_still
+            && !(paused_for_talk && talking)
             && let Some((at, _, from, speed)) = paused.take()
             && let Some((clip, since)) = playing
         {
             // Its clock goes on from where the hold carried it, and its
-            // pose from where it is held.
+            // pose from where it is held; a blend's fade stood still too.
             let hold = now.saturating_sub(at);
             let (offsets, along) = held_at(hold, from, speed);
-            playing = Some((clip, since + hold.saturating_sub(along)));
+            let stood = hold.saturating_sub(along);
+            playing = Some((clip, since + stood));
+            if let Some((_, began, _)) = carry.as_mut() {
+                *began += stood;
+            }
             resumed = Some((now, offsets));
         }
         if ends.is_none()
-            && limits.gesture_pause
-            && spoken_to
-            && let Some((_, since)) = playing.filter(|(old, _)| unprompted(old, playing_by.0))
+            && paused.is_none()
+            && let Some((_, since)) = playing.filter(|(old, _)| {
+                (limits.gesture_pause && spoken_to && unprompted(old, playing_by.0))
+                    || (asked_now.held_still && (!from_outside(old) || its_own(playing_by)))
+            })
         {
             paused = Some((now, since, gesture_now, gesture_moved));
+            paused_for_talk =
+                spoken_to && playing.is_some_and(|(old, _)| unprompted(old, playing_by.0));
         }
         // One still waiting to begin goes as a conversation begins, so it
         // never begins over the person (#2668); off, the ends below drops it.
-        if limits.gesture_pause
+        if (limits.gesture_pause || asked_now.held_still)
             && spoken_to
             && !in_hand_now
             && let Some((old, _)) = pending.filter(|(old, _)| unprompted(old, pending_by.0))
@@ -8498,13 +8546,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             pending = None;
         }
         if let Some(why) = ends {
-            paused = None;
-            resumed = None;
+            // One this does not end stays paused if it is: its clock would
+            // otherwise jump over the time it stood still.
             if let Some((old, _)) = playing.filter(|(old, _)| {
                 unprompted(old, playing_by.0)
                     || (why == QUIET_HELD && stilled(old))
                     || (why == STOPPED && playing_by.0 != Priority::Safety)
             }) {
+                paused = None;
+                resumed = None;
                 gesture_fates.push_told(
                     (old.name, why),
                     Told {
@@ -9114,6 +9164,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some(due)
                     if now >= due
                         && settled
+                        // Nor while the gate holds the motors.
+                        && !asked_now.held_still
                         && !level_waits
                         && standing.is_some_and(|up| up.idle) =>
                 {
@@ -9286,6 +9338,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else if asked_now.stopped && asked_by != Priority::Safety {
                 // Asked in the very step a person said stop.
                 Some((STOP_DROPPED, None))
+            } else if asked_now.held_still && its_own((asked_by, asked_source)) {
+                Some((HELD_STILL, None))
             } else if asked_now.quiet && (asked_now.lively || clip.name != "nod") {
                 // Kept still for someone (#7689): a plain nod only, whoever
                 // asks; the asker is told only `held`.
@@ -9813,7 +9867,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let mut began_woke = None;
         if let Some((clip, since)) = pending.filter(|_| planning.is_none()) {
             let blended = planned;
-            if blended.is_none() && yielding {
+            // The gate holds the motors: one the lamp would start waits, its
+            // time standing still. A blend already looked at begins, and
+            // pauses in its next step.
+            if asked_now.held_still
+                && blended.is_none()
+                && (!from_outside(clip) || its_own(pending_by))
+            {
+                if since <= now {
+                    pending = Some((clip, since + TICK));
+                }
+            } else if blended.is_none() && yielding {
                 // The old way: it waits until the ease out is over.
             } else if ready && !yielding {
                 playing = Some((clip, now));
@@ -9835,6 +9899,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             if pending.is_some()
                 && (!ready || yielding)
+                && !asked_now.held_still
                 && now.saturating_sub(since) >= GESTURE_WAIT
             {
                 pending = None;
@@ -10020,7 +10085,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         if t < 1.0 {
                             let into = t * t * (3.0 - 2.0 * t);
                             gesture_wanted = std::array::from_fn(|index| {
-                                held[index] + (offsets[index] - held[index]) * into
+                                held[index] + (gesture_wanted[index] - held[index]) * into
                             });
                         } else {
                             resumed = None;

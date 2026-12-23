@@ -1871,6 +1871,36 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
 
 Each stop's `id` is acted on once. A body without the bus takes none and plays as before.
 
+### Its moves held (`gate/hold`)
+
+The lamp may hear what sounds like a stop before it knows the word. Until the words say, `pai-gate`
+holds the motors: `gate/hold` with `move` (or `all`) in its scopes. The body takes it from
+`pai-gate.service` alone, by datagram, once a step (`gate_hold_in.rs`, `Asked::held_still`). While
+it holds:
+
+- **A move of its own pauses,** eased to a hold where it is: one asked at the conversation's rank or
+  under, and a shift at rest.
+- **None of its own begins:** `dropped`, why `held` (`body::HELD_STILL`). One already waiting to
+  begin waits longer, and no shift at rest begins.
+- **What a person or a computer asked plays on,** and may begin: a hold only ever holds the lamp's
+  own acts ([the contract](brain-v3-contract.md), "What a hold holds"). So an app's move does not
+  freeze when someone nearby says something that sounds like "stop"; a real stop cuts it (above).
+  Safety's plays on too.
+- **It stays alive:** the breath goes on and the face is still followed, as after a stop.
+
+When it lifts, what paused goes on from where it is, and is not played again. A stop ends it
+instead (above). A conversation that began meanwhile ends a skill's gesture then, as it would have.
+A hand on the lamp ends a skill's at once.
+
+A hold is good for 3 s after it was last said, and the gate says it each second, so a gate that dies
+holding lets the body go. `own`, the lamp asleep, is not a hold on the motors: Expression keeps the
+sleeping lamp quiet. The journal says each change:
+
+```text
+pai-body: the gate holds its moves: what plays pauses
+pai-body: the gate lets its moves go: what paused goes on
+```
+
 ### A stand asked by voice
 
 A person can ask the lamp lower ("get lower",
