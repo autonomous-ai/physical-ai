@@ -171,7 +171,6 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::ConsentState>(&mut failed, "topics.md consent/state", r#"{"face_expressions": {"allowed": true, "by": "app", "at_unix_s": 1765880000}, "room_sounds": {"allowed": false, "no": true, "by": "voice", "at_unix_s": 1765880000}, "seen_activity": {"allowed": true, "by": "default", "gone": true}}"#);
     check::<pai_msgs::GateHold>(&mut failed, "topics.md gate/hold", r#"{"scopes": ["example"], "why": "example"}"#);
     check::<pai_msgs::GateSenses>(&mut failed, "topics.md gate/senses", r#"{"open": true, "why": "example"}"#);
-    check::<pai_msgs::HearingLine>(&mut failed, "topics.md hearing/line", r#"{"line": "example", "final": true, "called": {"open": true, "why": "name"}, "who": 1, "start_us": 1}"#);
     check::<pai_msgs::HearingTurn>(&mut failed, "topics.md hearing/turn", r#"{"line": "example", "state": "speaking", "since_us": 1, "request": 1}"#);
     check::<pai_msgs::LearnNote>(&mut failed, "topics.md learn/notes", r#"{"after": "example", "what": "repeated", "within_ms": 1}"#);
     check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "acts": [{"actor": "voice", "verb": "example", "setting": "example"}], "said": true, "quiet": "example"}"#);

@@ -30,11 +30,21 @@
 //!   last placement. The voice's own ask of the mind (`mind/hear`) carries
 //!   the same `who` ([`placed`]).
 //!
-//! No words, no names: ids, states and times only. A line's id is new
-//! across restarts: this process's start tag and a count.
+//! - **Every line heard while awake is said**, to the lamp or not: the final
+//!   one carries what was said (`words`, from `voice/heard`) and how it
+//!   sounded (`sound`: how long, and how far over the room's quiet by
+//!   `ears/level`), for `pai-thought`. What is answered is not decided here.
+//!   The lamp's own words heard back are not the person's ([`own_echo`]).
+//! - **A mute and the privacy slide stop it** ([`Hearing::shut`]): the open
+//!   line ends there, nothing heard before it is told after it, and nothing
+//!   is said until the microphones are open again.
+//!
+//! No names, and words only on the final line, never in the journal. A
+//! line's id is new across restarts: this process's start tag and a count.
 use pai_msgs::{
-    Called, CalledWhy, Faces, HearingLine, HearingTurn, PersonActivity, PersonSlot, Speech,
-    TurnState, TurnVerdict, Voice, VoiceState, VoiceTurn, WorldView,
+    Called, CalledWhy, Faces, HeardSound, HearingLine, HearingTurn, MicrophonePrivacy,
+    PersonActivity, PersonSlot, RoomSound, Speech, TurnState, TurnVerdict, Voice, VoiceState,
+    VoiceTurn, WorldView,
 };
 use std::collections::VecDeque;
 
@@ -50,6 +60,12 @@ pub const TOUCH_CALLS_US: u64 = 10_000_000;
 /// A line whose words were heard whole waits this long for the voice's
 /// verdict; with none by then it was not taken as said to the lamp.
 pub const VERDICT_WAIT_US: u64 = 3_000_000;
+/// The verdict comes from the provider's worker and the words through the
+/// coordinator, so the verdict may be first: its line waits this long for
+/// them.
+pub const WORDS_WAIT_US: u64 = 500_000;
+/// `voice/heard`'s copy of words told by their own number comes within this.
+const TOLD_FOR_US: u64 = 3_000_000;
 /// At most this many lines wait for a verdict.
 pub const WAITING_MOST: usize = 8;
 
@@ -69,6 +85,12 @@ struct Open {
     called: Called,
     /// Who the line was last said to be placed on ([`Hearing::seen`]).
     who: Option<PersonSlot>,
+    /// When the person was last heard speaking in it.
+    spoken_at: u64,
+    /// The loudest of it over the room's quiet.
+    over_room_db: Option<u8>,
+    /// What was heard of it so far.
+    words: String,
 }
 
 /// A line over, waiting for its verdict.
@@ -78,9 +100,13 @@ struct Waiting {
     request: u64,
     start_us: u64,
     ended_at: u64,
-    /// When its ended turn says it ended.
-    since_us: u64,
     who: Option<PersonSlot>,
+    sound: Option<HeardSound>,
+    words: String,
+    /// Its words are whole.
+    worded: bool,
+    /// The verdict, when it came before the words, and when.
+    judged: Option<(Called, u64)>,
 }
 
 /// The bridge's state.
@@ -92,6 +118,15 @@ pub struct Hearing {
     waiting: VecDeque<Waiting>,
     name_at: Option<u64>,
     touch_at: Option<u64>,
+    /// The microphones are shut, by a mute or the privacy slide.
+    shut: bool,
+    /// The requests a mute or the slide came over: their words, if they come
+    /// still, are not told.
+    barred: VecDeque<u64>,
+    /// Words told by their line's own number ([`words`]) that `voice/heard`
+    /// says too, and when: its copy, numbered by the input begun last, is
+    /// not taken again.
+    told: VecDeque<(String, u64)>,
     turns: Vec<HearingTurn>,
     lines: Vec<HearingLine>,
 }
@@ -122,6 +157,9 @@ impl Hearing {
 
     /// The person's activity in the voice's listening turn (`voice/activity`).
     pub fn activity(&mut self, activity: &PersonActivity, at_us: u64) {
+        if self.shut || self.barred.contains(&activity.request) {
+            return;
+        }
         let same = self.open.as_ref().is_some_and(|open| {
             open.session == activity.session_id && open.request == activity.request
         });
@@ -133,6 +171,7 @@ impl Hearing {
                 None => self.begin(activity, at_us),
                 Some(open) => {
                     open.activity_at = at_us;
+                    open.spoken_at = at_us;
                     if open.state == TurnState::Pausing {
                         open.state = TurnState::Resumed;
                         open.since_us = at_us;
@@ -150,39 +189,166 @@ impl Hearing {
         }
     }
 
-    /// The voice's state (`voice/state`): out of listening, the line is over.
+    /// The voice's state (`voice/state`): thinking or speaking, the line is
+    /// over. Resting is not its end: a line with no call sign is said
+    /// resting while it is heard (`coordinator/quiet_line.rs`), once a
+    /// second, and each would cut it in two.
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
-        if state.state != Voice::Listening && self.open.is_some() {
+        if matches!(state.state, Voice::Thinking | Voice::Speaking) && self.open.is_some() {
             self.end(at_us);
         }
     }
 
-    /// What was heard (`voice/heard`): words heard whole end their line, and
-    /// its ended turn says whether there were any.
+    /// What was heard (`voice/heard`), kept for its line; words heard whole
+    /// end it. Words whose line was never open, or is already said, are a
+    /// line of their own: none is lost.
     pub fn heard(&mut self, speech: &Speech, at_us: u64) {
-        if !speech.finished {
-            return;
-        }
         let Some(request) = speech.request else {
             return;
         };
-        let words = speech.text.chars().any(char::is_alphanumeric);
-        match &self.open {
-            Some(open) if open.request == request => self.end_with(at_us, Some(words)),
-            // A newer line's turn is the one kept: never said over.
-            Some(_) => {}
-            None => {
-                if let Some(last) = self.waiting.back().filter(|last| last.request == request) {
-                    self.turns.push(HearingTurn {
-                        line: last.line.clone(),
-                        state: TurnState::Ended,
-                        since_us: last.since_us,
-                        request: Some(request),
-                        words: Some(words),
-                    });
-                }
+        if self.shut || self.barred.contains(&request) {
+            return;
+        }
+        if let Some(open) = self.open.as_mut().filter(|open| open.request == request) {
+            open.words.push_str(&speech.text);
+            if !speech.finished {
+                return;
+            }
+            self.end(at_us);
+        } else if let Some(waiting) = self.waiting.iter_mut().find(|w| w.request == request) {
+            waiting.words.push_str(&speech.text);
+        } else if speech.text.trim().is_empty() {
+            return;
+        } else {
+            let line = self.next_id();
+            let called = self.called(at_us).unwrap_or_else(not_called);
+            self.say_line(&line, false, called, None, at_us);
+            self.wait(Waiting {
+                line,
+                request,
+                start_us: at_us,
+                ended_at: at_us,
+                who: None,
+                sound: None,
+                words: speech.text.clone(),
+                worded: false,
+                judged: None,
+            });
+        }
+        if !speech.finished {
+            return;
+        }
+        let Some(at) = self.waiting.iter().position(|w| w.request == request) else {
+            return;
+        };
+        self.waiting[at].worded = true;
+        self.say_whether_worded(at);
+        if let Some((called, _)) = self.waiting[at].judged {
+            let waiting = self.waiting.remove(at).expect("found");
+            self.say_final(waiting, called);
+        }
+    }
+
+    /// The ended turn of the line `waiting[at]`, saying whether it had words:
+    /// only the newest line's, as the topic keeps one, and only of a line
+    /// that was open.
+    fn say_whether_worded(&mut self, at: usize) {
+        let line = &self.waiting[at];
+        if self.open.is_some() || at + 1 != self.waiting.len() || line.sound.is_none() {
+            return;
+        }
+        let words = Some(line.words.chars().any(char::is_alphanumeric));
+        match self.turns.last_mut() {
+            // It ended just now: said once, with it.
+            Some(turn) if turn.line == line.line && turn.state == TurnState::Ended => {
+                turn.words = words;
+            }
+            _ => self.turns.push(HearingTurn {
+                line: line.line.clone(),
+                state: TurnState::Ended,
+                since_us: line.ended_at,
+                request: Some(line.request),
+                words,
+            }),
+        }
+    }
+
+    /// What was heard, from the bus: not again when the line it is of was
+    /// told its words already ([`Self::words`]).
+    pub fn heard_on_the_bus(&mut self, speech: &Speech, at_us: u64) {
+        self.told
+            .retain(|(_, at)| at_us.saturating_sub(*at) < TOLD_FOR_US);
+        if speech.finished
+            && let Some(at) = self.told.iter().position(|(text, _)| *text == speech.text)
+        {
+            self.told.remove(at);
+            return;
+        }
+        self.heard(speech, at_us);
+    }
+
+    /// A line's words, whole, by its own number. With `on_the_bus`,
+    /// `voice/heard` says them too. Without, its turn was over before they
+    /// were in: no verdict comes, so the line is said now, called by its name or a
+    /// touch, or not.
+    pub fn words(&mut self, request: u64, text: &str, on_the_bus: bool, at_us: u64) {
+        if on_the_bus {
+            self.told.push_back((text.to_owned(), at_us));
+        }
+        let speech = Speech {
+            text: text.to_owned(),
+            finished: true,
+            locale: None,
+            request: Some(request),
+        };
+        self.heard(&speech, at_us);
+        if !on_the_bus && let Some(at) = self.waiting.iter().position(|w| w.request == request) {
+            let waiting = self.waiting.remove(at).expect("found");
+            let called = self
+                .called_between(waiting.start_us, waiting.ended_at)
+                .unwrap_or_else(not_called);
+            self.say_final(waiting, called);
+        }
+    }
+
+    /// How loud the room is (`ears/level`): the open line's, while the
+    /// person speaks and the lamp does not.
+    pub fn level(&mut self, sound: &RoomSound) {
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        if sound.own_voice || !matches!(open.state, TurnState::Speaking | TurnState::Resumed) {
+            return;
+        }
+        if let Some(floor) = sound.floor_db {
+            let over = (sound.level_db - floor).round().clamp(0.0, 120.0) as u8;
+            open.over_room_db = Some(open.over_room_db.map_or(over, |most| most.max(over)));
+        }
+    }
+
+    /// Whether the microphones are shut, by a mute or the privacy slide. As
+    /// they shut, the open line and those waiting are over with no words,
+    /// and what still comes of them is not told.
+    pub fn shut(&mut self, shut: bool, at_us: u64) {
+        if shut && !self.shut {
+            // Those made and not yet told are told with no words either.
+            for line in &mut self.lines {
+                line.words = None;
+                line.sound = None;
+            }
+            self.end(at_us);
+            while let Some(mut waiting) = self.waiting.pop_front() {
+                self.barred.push_back(waiting.request);
+                waiting.words.clear();
+                waiting.sound = None;
+                let called = waiting.judged.map_or_else(not_called, |(called, _)| called);
+                self.say_final(waiting, called);
+            }
+            while self.barred.len() > 2 * WAITING_MOST {
+                self.barred.pop_front();
             }
         }
+        self.shut = shut;
     }
 
     /// The voice's verdict on a turn (`voice/turn`): its line, final.
@@ -195,7 +361,7 @@ impl Hearing {
             self.end(at_us);
         }
         if let Some(at) = self.waiting.iter().position(|w| w.request == turn.request) {
-            let waiting = self.waiting.remove(at).expect("found");
+            let waiting = &self.waiting[at];
             let called = match turn.verdict {
                 TurnVerdict::Answered => self
                     .called_between(waiting.start_us, waiting.ended_at)
@@ -205,7 +371,12 @@ impl Hearing {
                     }),
                 TurnVerdict::HeldBack => not_called(),
             };
-            self.say_line(&waiting.line, true, called, waiting.who, waiting.start_us);
+            if waiting.worded {
+                let waiting = self.waiting.remove(at).expect("found");
+                self.say_final(waiting, called);
+            } else {
+                self.waiting[at].judged = Some((called, at_us));
+            }
         }
     }
 
@@ -286,29 +457,34 @@ impl Hearing {
                 words: None,
             });
         }
-        while let Some(first) = self.waiting.front() {
-            if now_us.saturating_sub(first.ended_at) < VERDICT_WAIT_US {
-                break;
+        let mut at = 0;
+        while let Some(waiting) = self.waiting.get(at) {
+            let due = match waiting.judged {
+                Some((_, judged_at)) => now_us.saturating_sub(judged_at) >= WORDS_WAIT_US,
+                None => now_us.saturating_sub(waiting.ended_at) >= VERDICT_WAIT_US,
+            };
+            if !due {
+                at += 1;
+                continue;
             }
-            let waiting = self.waiting.pop_front().expect("front");
-            self.say_line(
-                &waiting.line,
-                true,
-                not_called(),
-                waiting.who,
-                waiting.start_us,
-            );
+            let waiting = self.waiting.remove(at).expect("found");
+            let called = waiting.judged.map_or_else(not_called, |(called, _)| called);
+            self.say_final(waiting, called);
         }
     }
 
-    fn begin(&mut self, activity: &PersonActivity, at_us: u64) {
+    fn next_id(&mut self) -> String {
         self.serial += 1;
         let tag = if self.tag.is_empty() {
             "world"
         } else {
             &self.tag
         };
-        let line = format!("{tag}-line-{}", self.serial);
+        format!("{tag}-line-{}", self.serial)
+    }
+
+    fn begin(&mut self, activity: &PersonActivity, at_us: u64) {
+        let line = self.next_id();
         let called = self.called(at_us).unwrap_or_else(not_called);
         self.say_line(&line, false, called, None, at_us);
         self.open = Some(Open {
@@ -322,46 +498,71 @@ impl Hearing {
             start_us: at_us,
             activity_at: at_us,
             said_at: None,
+            spoken_at: at_us,
+            over_room_db: None,
+            words: String::new(),
         });
     }
 
     /// The open line ends at `at_us`: its turn is said once more, as ended,
     /// and it waits for its verdict.
     fn end(&mut self, at_us: u64) {
-        self.end_with(at_us, None);
-    }
-
-    /// [`Self::end`], saying whether it had words, if that is known.
-    fn end_with(&mut self, at_us: u64, words: Option<bool>) {
         let Some(open) = self.open.take() else {
             return;
         };
-        let since_us = at_us.max(open.since_us);
         self.turns.push(HearingTurn {
             line: open.line.clone(),
             state: TurnState::Ended,
-            since_us,
+            since_us: at_us.max(open.since_us),
             request: Some(open.request),
-            words,
+            words: None,
         });
-        self.waiting.push_back(Waiting {
+        let for_ms = open.spoken_at.saturating_sub(open.start_us) / 1_000;
+        self.wait(Waiting {
             line: open.line,
             request: open.request,
             start_us: open.start_us,
             ended_at: at_us,
-            since_us,
             who: open.who,
+            sound: Some(HeardSound {
+                for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
+                over_room_db: open.over_room_db,
+            }),
+            words: open.words,
+            worded: false,
+            judged: None,
         });
+    }
+
+    fn wait(&mut self, waiting: Waiting) {
+        self.waiting.push_back(waiting);
         while self.waiting.len() > WAITING_MOST {
             let dropped = self.waiting.pop_front().expect("over");
-            self.say_line(
-                &dropped.line,
-                true,
-                not_called(),
-                dropped.who,
-                dropped.start_us,
-            );
+            let called = dropped.judged.map_or_else(not_called, |(called, _)| called);
+            self.say_final(dropped, called);
         }
+    }
+
+    /// The line `waiting`, over: with its words, the lamp's own taken out.
+    fn say_final(&mut self, waiting: Waiting, called: Called) {
+        let words = match take_own_echo(waiting.request) {
+            Some(persons) => persons.unwrap_or_default(),
+            None => waiting.words,
+        };
+        let words = words.trim();
+        let mut most = words.len().min(HearingLine::WORDS_MOST);
+        while !words.is_char_boundary(most) {
+            most -= 1;
+        }
+        self.push(HearingLine {
+            line: waiting.line,
+            r#final: true,
+            called,
+            who: waiting.who,
+            start_us: waiting.start_us.max(1),
+            words: (most > 0).then(|| words[..most].to_owned()),
+            sound: waiting.sound,
+        });
     }
 
     /// What called a line begun at `start_us`, if anything is known to: the
@@ -399,13 +600,18 @@ impl Hearing {
         who: Option<PersonSlot>,
         start_us: u64,
     ) {
-        let said = HearingLine {
+        self.push(HearingLine {
             line: line.to_owned(),
             r#final,
             called,
             who,
             start_us: start_us.max(1),
-        };
+            words: None,
+            sound: None,
+        });
+    }
+
+    fn push(&mut self, said: HearingLine) {
         if said.check().is_ok() {
             self.lines.push(said);
         }
@@ -492,6 +698,178 @@ fn keep_placed(line: &HearingLine) {
     }
 }
 
+/// The requests whose words were the lamp's own heard back, with what was
+/// the person's in them, until their line is said. Memory only.
+static OWN_ECHO: std::sync::Mutex<VecDeque<(u64, Option<String>)>> =
+    std::sync::Mutex::new(VecDeque::new());
+
+/// `request`'s words were judged the lamp's own heard back
+/// (`second_provider/own_echo.rs`), but for `persons`: its line is said with
+/// only those.
+pub fn own_echo(request: u64, persons: Option<&str>) {
+    let mut kept = OWN_ECHO
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.push_back((request, persons.map(str::to_owned)));
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+fn take_own_echo(request: u64) -> Option<Option<String>> {
+    let mut kept = OWN_ECHO
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = kept.iter().position(|(of, _)| *of == request)?;
+    kept.remove(at).map(|(_, persons)| persons)
+}
+
+/// Lines' words by their own number, until the thread takes them: the
+/// request, its words, whether `voice/heard` says them too, and when they
+/// were told. Memory only.
+#[derive(Default)]
+pub struct Told(std::sync::Mutex<VecDeque<(u64, String, bool, u64)>>);
+
+impl Told {
+    fn tell(&self, request: u64, text: &str, on_the_bus: bool) {
+        let mut kept = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        kept.push_back((
+            request,
+            text.to_owned(),
+            on_the_bus,
+            pai_bus::monotonic_us(),
+        ));
+        while kept.len() > PLACED_MOST {
+            kept.pop_front();
+        }
+    }
+
+    fn give(&self, hearing: &mut Hearing, microphones: &Microphones, at_us: u64) {
+        let kept = std::mem::take(
+            &mut *self
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        for (request, text, on_the_bus, told_us) in kept {
+            hearing.shut(microphones.shut_for(told_us, at_us), at_us);
+            hearing.words(request, &text, on_the_bus, at_us);
+        }
+    }
+}
+
+static TOLD: Told = Told(std::sync::Mutex::new(VecDeque::new()));
+
+/// `request`'s words, whole, told by the voice's engine
+/// (`Engine::telling_every_line`) as they come back: `voice/heard` numbers
+/// them by the input begun last, which may be the next line by then.
+/// `on_the_bus`: it says them too; not those of a line the next one began
+/// before.
+pub fn words(request: u64, text: &str, on_the_bus: bool) {
+    TOLD.tell(request, text, on_the_bus);
+}
+
+/// Whether the microphones may be heard now, from the voice's own two
+/// topics: its mute (`voice/mute`) and its privacy lease (`voice/privacy`,
+/// the slide and the gate). A lease once seen and then silent for
+/// [`LEASE_GONE_US`] is shut, and so is one not yet seen on a lamp whose
+/// privacy route says it (`leased`). A lamp with no route has the mute alone.
+#[derive(Default)]
+struct Microphones {
+    leased: bool,
+    muted: bool,
+    lease: Option<(bool, u64)>,
+    /// When they last opened again. What was said before is not told: a
+    /// thread held up reads a short mute only once it is over.
+    opened_us: u64,
+    /// The newest lease's `microphone_generation`: a new one at each close
+    /// and each opening, so it tells of a close whose lease was lost.
+    generation: Option<u64>,
+    /// How many of `voice/mute` had come too old to be read, so far.
+    mutes_expired: u64,
+}
+
+/// The lease is renewed every 10 ms: none for this long, and it is shut
+/// (as `attachments::closed` takes it).
+const LEASE_GONE_US: u64 = 2_000_000;
+
+impl Microphones {
+    fn lease(&mut self, lease: &MicrophonePrivacy, at_us: u64) {
+        let open = lease.permitted && lease.physical_muted != Some(true);
+        let generation = self.generation.replace(lease.microphone_generation);
+        let changed = generation.is_some_and(|old| old != lease.microphone_generation);
+        if open && (changed || self.lease_shut(at_us)) {
+            self.opened_us = self.opened_us.max(at_us);
+        }
+        self.lease = Some((open, at_us));
+    }
+
+    /// What the voice says of them now, read off its two topics.
+    fn read(&mut self, mute: &mut pai_bus::Subscriber, lease: &mut pai_bus::Subscriber) {
+        while let Ok(Some(message)) = mute.recv(std::time::Duration::ZERO) {
+            if !message.expired
+                && let Ok(value) = message.parse::<pai_msgs::VoiceMute>()
+            {
+                // One lost between may have been a mute.
+                if (self.muted || message.gap != 0) && !value.muted {
+                    self.opened_us = self.opened_us.max(message.header.at_us);
+                }
+                self.muted = value.muted;
+            }
+        }
+        // The bus only counts those it passed over as too old, and one may
+        // have been a mute: what was said until now is not told.
+        if mute.expired() != self.mutes_expired {
+            self.mutes_expired = mute.expired();
+            self.opened_us = self.opened_us.max(pai_bus::monotonic_us());
+        }
+        while let Ok(Some(message)) = lease.recv(std::time::Duration::ZERO) {
+            // The lease lasts 50 ms, so one read late is still the newest
+            // word on the slide: its own time says how old.
+            if let Ok(value) = message.parse::<MicrophonePrivacy>() {
+                self.lease(&value, message.header.at_us);
+            }
+        }
+    }
+
+    fn shut(&self, now_us: u64) -> bool {
+        self.muted || self.lease_shut(now_us)
+    }
+
+    fn lease_shut(&self, now_us: u64) -> bool {
+        self.lease.map_or(self.leased, |(open, at)| {
+            !open || now_us.saturating_sub(at) >= LEASE_GONE_US
+        })
+    }
+
+    /// Whether what was said at `said_us` is not to be told: they are shut
+    /// now, or have opened again since.
+    fn shut_for(&self, said_us: u64, now_us: u64) -> bool {
+        self.shut(now_us) || said_us <= self.opened_us
+    }
+
+    /// Reads the two topics and shuts or opens `hearing` by them: shut for a
+    /// moment too when they closed and opened again since the last look.
+    fn settle(
+        &mut self,
+        mute: &mut pai_bus::Subscriber,
+        lease: &mut pai_bus::Subscriber,
+        hearing: &mut Hearing,
+    ) -> u64 {
+        let opened_us = self.opened_us;
+        self.read(mute, lease);
+        let now = pai_bus::monotonic_us();
+        if self.opened_us != opened_us {
+            hearing.shut(true, now);
+        }
+        hearing.shut(self.shut(now), now);
+        now
+    }
+}
+
 /// The voice's own topics and the two calls it reads, under this name.
 pub const SUBSCRIBER: &str = "voice_hearing";
 /// How often the thread looks: well inside the turn's 100 ms.
@@ -503,12 +881,19 @@ pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20)
 pub fn start(bus_root: &std::path::Path) {
     static STARTED: std::sync::Once = std::sync::Once::new();
     let root = bus_root.to_owned();
+    let leased = pai_env::var(crate::privacy_bus::ENVIRONMENT)
+        .is_ok_and(|value| crate::privacy_bus::Route::from_value(Some(&value)).is_some());
     STARTED.call_once(move || {
         let started = std::thread::Builder::new()
             .name("pai-voice-hearing".into())
             .spawn(move || match pai_bus::Bus::new(&root) {
                 Ok(bus) => {
-                    if let Err(error) = run(&bus, &std::sync::atomic::AtomicBool::new(false)) {
+                    if let Err(error) = run(
+                        &bus,
+                        leased,
+                        &TOLD,
+                        &std::sync::atomic::AtomicBool::new(false),
+                    ) {
                         eprintln!("pai-voice: hearing/turn is not said: {error}");
                     }
                 }
@@ -522,14 +907,27 @@ pub fn start(bus_root: &std::path::Path) {
 
 /// The thread's work on `bus` until `stop`: reads what the voice tells, and
 /// says the turn and the line as [`Hearing`] makes them, under the voice's
-/// name (`bus_out::SOURCE`).
-pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io::Result<()> {
-    use pai_msgs::{NameHeard, TouchEvent};
+/// name (`bus_out::SOURCE`). `leased`: this lamp's privacy route says a
+/// lease (`voice/privacy`), and nothing is told before it comes. `told`:
+/// the lines' words by their own number ([`words`]).
+pub fn run(
+    bus: &pai_bus::Bus,
+    leased: bool,
+    told: &Told,
+    stop: &std::sync::atomic::AtomicBool,
+) -> std::io::Result<()> {
+    use pai_msgs::{NameHeard, TouchEvent, VoiceMute};
     let source = crate::bus_out::SOURCE;
     let mut turns =
         bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), source)?;
     let mut lines =
         bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), source)?;
+    let mut mute = bus.subscribe_typed(VoiceMute::TOPIC, SUBSCRIBER, VoiceMute::TYPE)?;
+    let mut lease = bus.subscribe_typed(
+        MicrophonePrivacy::TOPIC,
+        SUBSCRIBER,
+        MicrophonePrivacy::TYPE,
+    )?;
     let topics = [
         (PersonActivity::TOPIC, PersonActivity::TYPE),
         (VoiceState::TOPIC, VoiceState::TYPE),
@@ -538,6 +936,7 @@ pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io:
         (NameHeard::TOPIC, NameHeard::TYPE),
         (TouchEvent::TOPIC, TouchEvent::TYPE),
         (Faces::TOPIC, Faces::TYPE),
+        (RoomSound::TOPIC, RoomSound::TYPE),
     ];
     let mut ears = topics
         .iter()
@@ -548,22 +947,37 @@ pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io:
     // newest frame, which numbers its faces.
     let eyes = crate::speaking_faces::SpeakingFaces::default();
     let mut faces_now: Option<Faces> = None;
+    let mut faces_at: Option<std::time::Instant> = None;
+    let mut microphones = Microphones {
+        leased,
+        ..Microphones::default()
+    };
     eprintln!("pai-voice: hearing/turn and hearing/line said by the voice");
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-        let mut looked = false;
+        // What shuts the microphones is read before what they heard, and
+        // again before anything is told.
+        let now = microphones.settle(&mut mute, &mut lease, &mut hearing);
+        told.give(&mut hearing, &microphones, now);
         for (at, ear) in ears.iter_mut().enumerate() {
             while let Ok(Some(message)) = ear.recv(std::time::Duration::ZERO) {
                 if message.expired {
                     continue;
                 }
                 let now = pai_bus::monotonic_us();
+                let shut = microphones.shut_for(message.header.at_us, now);
+                hearing.shut(shut, now);
                 match topics[at].0 {
                     Faces::TOPIC => {
                         if let Ok(faces) = message.parse::<Faces>() {
                             let frame = (message.header.boot.as_str(), message.header.seq);
                             eyes.look(std::time::Instant::now(), Some((frame, &faces)));
                             faces_now = Some(faces);
-                            looked = true;
+                            faces_at = Some(std::time::Instant::now());
+                        }
+                    }
+                    RoomSound::TOPIC => {
+                        if let Ok(value) = message.parse::<RoomSound>() {
+                            hearing.level(&value);
                         }
                     }
                     PersonActivity::TOPIC => {
@@ -594,7 +1008,10 @@ pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io:
                     }
                     _ => {
                         if let Ok(value) = message.parse::<Speech>() {
-                            hearing.heard(&value, now);
+                            // Told before the bus is: taken before it too.
+                            told.give(&mut hearing, &microphones, now);
+                            hearing.shut(shut, now);
+                            hearing.heard_on_the_bus(&value, now);
                         }
                     }
                 }
@@ -602,9 +1019,13 @@ pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io:
         }
         let now = pai_bus::monotonic_us();
         let instant = std::time::Instant::now();
-        if !looked {
-            // Nothing fresh from the eyes: counted as no face speaking, at
-            // most once each of their periods.
+        if faces_at.is_none_or(|at| {
+            instant.saturating_duration_since(at) >= crate::speaking_faces::IN_VIEW_BEFORE
+        }) {
+            // Nothing from the eyes for two of their slowest frames: counted
+            // as no face speaking, at most once each of their periods. Sooner
+            // is only between two frames: this thread looks far more often,
+            // and an empty look after each frame would be half of them all.
             eyes.look(instant, None);
         }
         if let Some(since) = hearing.open_since() {
@@ -614,6 +1035,7 @@ pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io:
             hearing.seen(who_said(&eyes.speakers(from, instant), faces_now.as_ref()));
         }
         hearing.tick(now);
+        let now = microphones.settle(&mut mute, &mut lease, &mut hearing);
         let (said_turns, said_lines) = hearing.take();
         for turn in said_turns {
             let _ = turns.publish_json(now, &turn);
