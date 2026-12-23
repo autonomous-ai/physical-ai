@@ -329,7 +329,7 @@ to say, and the talker words it), args that are no object, an action with nothin
 contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
 checked by `ThoughtStep::check` before it goes out. A `timer` (contract 0.51) is a short label and
 whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-actions`'
-`set_timer` (the writer that asks it lands with the switch after 10:00); one without seconds the contract takes is left out, and the rest of
+`set_timer` (`pai-act` asks it); one without seconds the contract takes is left out, and the rest of
 the record stands, as a loose body move is. A step that fails the check is said as refused. A refused
 answer isn't kept in the history.
 
@@ -353,6 +353,8 @@ feeling go in the talk's `args` as `moves`, `light` and `feeling`, and are no ac
 their own, so nothing plays twice and `pai-talk` has the last say. The moves go by the body's own
 names (`look` as `look_at_face`), the only ones the talker has marks for; what it has none for, such
 as a colour or a light at a `level`, stays an act. With no talk they all stay acts.
+
+**A step's `task` goes in its talk too** (`task`, contract 0.109), or as a talk of its own when the step has none: the talker asks the person first, and nothing starts without a yes.
 
 The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
 else nothing.
