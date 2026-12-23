@@ -837,25 +837,22 @@ def first_minute_test():
     expect("thought-saw: for another ask fails", saw_scene(for_ask="s9-1"), 1, "FAIL saw-that-look")
     expect("thought-saw: not in the next ask fails", saw_scene(told=False), 1, "FAIL saw-in-moment")
 
-    def feelings_scene(alike=False):
+    def feelings_scene(happy=-0.085, sad=0.095, host_ahead_s=500.0):
+        """Calm, happy, sad, 40 s each; `expression/body` in radians, stamped on a host clock that is `host_ahead_s` ahead."""
         r = Recording().world(4.0)
-        import math as _m
-        spans = (("calm", None, 10.0, 50.0, -10.0, 10.0), ("lively", "lively", 50.0, 90.0, -32.0, 19.0),
-                 ("low", "low", 90.0, 130.0, 31.0, 5.0))
-        for name, felt, start, end, middle, half in spans:
-            if alike:
-                middle, half = -10.0, 10.0
+        for felt, start, middle in ((None, 10.0, 0.0), ("happy", 50.0, happy), ("sad", 90.0, sad)):
             r.add(start, "mood/state", {"asleep": False, "felt": {"kind": felt, "until_us": int((start + 90) * S)} if felt else None})
-            t = start
-            while t < end:
-                pitch = middle + half * _m.sin(t)
-                r.add(t, "expression/body", {"lease": {}, "offsets": {"base_yaw": 0, "shoulder": 0, "elbow": 0, "head_roll": 0,
-                                                                      "head_pitch": pitch}, "hold": False, "gaze": None})
-                t += 0.5
+            for k in range(80):
+                t = start + k / 2
+                r.add(t, "expression/body", {"offsets": {"base_yaw": 0, "shoulder": 0, "elbow": 0, "head_roll": 0,
+                                                         "head_pitch": middle + 0.03 * math.sin(t)}, "hold": False})
+                r.rows[-1]["header"]["at_us"] += int(host_ahead_s * S)
         r.world(140.0)
         return r.run("thought-feelings")
-    expect("thought-feelings: three feelings, three heads, passes", feelings_scene(), 0, "PASS lively-deeper")
-    expect("thought-feelings: all alike fails", feelings_scene(alike=True), 1, "FAIL lively-not-calm")
+    expect("thought-feelings: happy up, sad down, on the host's clock, passes", feelings_scene(), 0, "PASS sad-lower-than-happy")
+    expect("thought-feelings: a happy lamp at full height, no higher than calm, passes", feelings_scene(happy=0.0), 0, "PASS happy-not-lower")
+    expect("thought-feelings: a sad lamp as tall as a calm one fails", feelings_scene(sad=0.0), 1, "FAIL sad-lower-than-calm")
+    expect("thought-feelings: a happy lamp that sinks fails", feelings_scene(happy=0.05), 1, "FAIL happy-not-lower")
 
     expect("thought-said: the answer is in the next asks with its age, passes", said_scene(), 0, "PASS said-when")
     expect("thought-said: the answer missing from the asks fails", said_scene(block=False), 1, "FAIL said-in-moment")
@@ -932,6 +929,9 @@ def first_minute_test():
     expect("thought-nonstop: a nod every 8 s is shown, not failed (no rule paces it)", nonstop_scene(act_every_s=8.0).run("thought-nonstop"),
            0, "INFO body-acts")
     expect("thought-nonstop: a 6 s gap between steps fails", nonstop_scene(gap_at=60.0).run("thought-nonstop"), 1, "FAIL nonstop")
+    late = nonstop_scene()
+    late.add(160.0, "robot/outcome", {"ask": "other", "who": "light", "what": "light.warm", "outcome": "did", "took_ms": 10})
+    expect("thought-nonstop: a last message on a clock 30 s ahead is not a gap", late.run("thought-nonstop"), 0, "PASS nonstop")
     expect("thought-nonstop: no light at all fails", nonstop_scene(light=False).run("thought-nonstop"), 1, "FAIL light-reached")
 
     def rank_scene(turn_at=5.3, nod_at=6.6, nod_went="did", breath_went="cut", overlap=False, no_attention=False):
@@ -953,6 +953,158 @@ def first_minute_test():
         r.outcome(start + 0.6, "s1-1", "s1", who="body", what="move.nod", outcome=nod_went, took_ms=600)
         r.world(20.0)
         return r.run("act-rank")
+    def turns_scene(glance="passed", lean_went="cut", rest_turn="passed"):
+        r = Recording().world(4.0)
+        def ask(at, ident, cause, what):
+            r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": cause, "from": "thought",
+                                      "action": {"kind": "body", "what": what}})
+        def turn(at, ident, cause, t, why=None):
+            r.add(at, "act/turns", {"id": ident, "cause": cause, "from": "thought", "kind": "body", "turn": t, "why": why,
+                                    "at_us": int(at * S)})
+        r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5.0 * S), "ref": None})
+        ask(5.3, "s1-1", "s1", "glance")
+        turn(5.3, "s1-1", "s1", glance, "busy" if glance == "passed" else None)
+        r.add(20.0, "world/events", {"kind": "laughed", "at_us": int(20.0 * S), "ref": None})
+        ask(20.3, "s2-1", "s2", "lean")
+        turn(20.3, "s2-1", "s2", "given")
+        r.add(21.0, "name/heard", {"score": 0.9})
+        r.outcome(21.2 if lean_went == "cut" else 23.2, "s2-1", "s2", who="body", what="move.lean", took_ms=900, outcome=lean_went)
+        r.outcome(22.0, "attention-paisimsc-1", None, who="body", what="look_at_face", took_ms=600)
+        r.add(40.0, "world/events", {"kind": "facing_away", "at_us": int(40.0 * S), "ref": None})
+        ask(40.3, "s3-1", "s3", "nod")
+        ask(40.3, "s3-2", "s3", "lean")
+        turn(40.3, "s3-1", "s3", "given")
+        turn(40.3, "s3-2", "s3", "follows")
+        r.add(41.0, "gate/stop", {"at_us": int(41.0 * S)})
+        r.outcome(41.1, "s3-1", "s3", who="body", what="move.nod", took_ms=700, outcome="cut")
+        turn(41.1, "s3-2", "s3", rest_turn, "before_ended" if rest_turn == "passed" else None)
+        r.world(55.0)
+        return r.run("act-turns")
+    expect("act-turns: glance passed busy, lean cut by the call, stop cuts the nod and passes the lean, passes", turns_scene(),
+           0, "PASS rest-passed")
+    expect("act-turns: the glance given inside the turn fails", turns_scene(glance="given"), 1, "FAIL glance-passed-busy")
+    expect("act-turns: the lean playing on through the call fails", turns_scene(lean_went="did"), 1, "FAIL lean-cut-by-call")
+    expect("act-turns: the lean after the stopped nod still given fails", turns_scene(rest_turn="given"), 1, "FAIL rest-passed")
+    def split_rec(scene, lines, stt=(), answer=True, delay_s=1.5, stop_at=None, quiet_s=0.4, spoke_room=False):
+        """lines: (at_s, why, heard_by, reread, run_s); reread is (from_before_s, took_ms) or None. Each called line is
+        answered `delay_s` after it, its words taking a second."""
+        r = Recording().world(4.0)
+        for k, (at, why, model, reread, run_s) in enumerate(lines):
+            p = {"line": f"l{k}", "final": True, "called": {"open": why is not None, "why": why}, "start_us": int((at - run_s) * S),
+                 "heard_by": model, "reread": {"by": "deepgram", "from_us": int((at - run_s - reread[0]) * S), "took_ms": reread[1]}
+                 if reread else None}
+            r.add(at, "hearing/line", p)
+            if (why is not None or reread) and answer:
+                r.add(at + 0.2, "mind/decision", {"cause": "line", "said": True})
+                r.outcome(at + delay_s + 1.0, f"m{k}", "line", took_ms=1000)
+        if spoke_room:
+            r.add(20.0, "mind/decision", {"cause": "line", "said": True})
+        for at, model, open_ in stt:
+            r.add(at, "voice/stt", {"model": model, "open": open_, "why": None})
+        if stop_at is not None:
+            r.add(stop_at - 3.0, "voice/state", {"state": "speaking"})
+            r.add(stop_at, "stop/heard", {"word": "stop"})
+            r.add(stop_at + quiet_s, "voice/state", {"state": "resting"})
+        r.world(60.0)
+        return r.run(scene)
+    for row, why in (("hey", "name"), ("tap", "touch"), ("reply", "window"), ("parakeet-down", "name")):
+        expect(f"split-{row}: called by {why}, heard by Deepgram and answered, passes",
+               split_rec(f"split-{row}", [(15.0, why, "deepgram", None, 2.0)]), 0, "PASS answered")
+        expect(f"split-{row}: heard by Parakeet fails", split_rec(f"split-{row}", [(15.0, why, "parakeet", None, 2.0)]), 1,
+               "FAIL heard-by-deepgram")
+    expect("split-hey: a build without the split says so", split_rec("split-hey", [(15.0, "name", None, None, 2.0)]), 1,
+           "FAIL heard-by")
+    expect("split-deepgram-down: Parakeet's words answer, passes", split_rec("split-deepgram-down", [(15.0, "name", "parakeet", None, 2.0)]),
+           0, "PASS heard-by-parakeet")
+    expect("split-deepgram-down: no answer (it hung) fails", split_rec("split-deepgram-down", [(15.0, "name", "parakeet", None, 2.0)],
+                                                                       answer=False), 1, "FAIL answered")
+    expect("split-unnamed: Parakeet, re-read from before its start in 500 ms, answered, passes",
+           split_rec("split-unnamed", [(20.0, "stream", "parakeet", (0.3, 500), 3.0)]), 0, "PASS reread-whole")
+    expect("split-unnamed: a re-read from after the start fails", split_rec("split-unnamed", [(20.0, "stream", "parakeet", (-0.5, 500), 3.0)]),
+           1, "FAIL reread-whole")
+    expect("split-unnamed: a 2 s re-read fails", split_rec("split-unnamed", [(20.0, "stream", "parakeet", (0.3, 2000), 3.0)]), 1,
+           "FAIL reread-wait")
+    expect("split-long: a 12 s line re-read whole passes", split_rec("split-long", [(32.0, "stream", "parakeet", (0.3, 600), 12.0)]), 0,
+           "PASS long-line")
+    expect("split-room: Parakeet only, no Deepgram, no answer, passes",
+           split_rec("split-room", [(15.0, None, "parakeet", None, 2.0), (20.0, None, "parakeet", None, 2.0)]), 0, "PASS no-answer")
+    expect("split-room: Deepgram opened for room talk fails", split_rec("split-room", [(15.0, None, "parakeet", None, 2.0)],
+                                                                         stt=[(14.0, "deepgram", True), (18.0, "parakeet", True)]), 1, "FAIL no-deepgram")
+    expect("split-two: only the turned line re-read by Deepgram passes",
+           split_rec("split-two", [(14.0, None, "parakeet", None, 2.0), (18.0, None, "parakeet", None, 2.0),
+                                   (27.0, "stream", "parakeet", (0.3, 500), 2.0)]), 0, "PASS deepgram-one-line")
+    expect("split-two: the others' talk by Deepgram too fails",
+           split_rec("split-two", [(14.0, None, "deepgram", None, 2.0), (27.0, "stream", "parakeet", (0.3, 500), 2.0)]), 1,
+           "FAIL deepgram-one-line")
+    expect("split-stop: quiet at once, the stop's words Deepgram's, passes",
+           split_rec("split-stop", [(15.0, "name", "deepgram", None, 2.0), (20.2, "window", "deepgram", None, 0.4)], stop_at=20.0), 0,
+           "PASS stop-words-deepgram")
+    expect("split-stop: the stop's words by Parakeet fail",
+           split_rec("split-stop", [(15.0, "name", "deepgram", None, 2.0), (20.2, "window", "parakeet", None, 0.4)], stop_at=20.0), 1,
+           "FAIL stop-words-deepgram")
+    expect("split-typed: typed, no Deepgram, answered, passes", split_rec("split-typed", [(15.0, "computer", "typed", None, 0.0)]), 0,
+           "PASS answered")
+    expect("split-typed: Deepgram opened for a typed line fails",
+           split_rec("split-typed", [(15.0, "computer", "typed", None, 0.0)], stt=[(15.0, "deepgram", True), (20.0, "parakeet", True)]), 1,
+           "FAIL no-deepgram")
+    conversation = [(15.0, "name", "deepgram", None, 2.0), (22.0, "window", "deepgram", None, 2.0), (29.0, "window", "deepgram", None, 2.0),
+                    (60.0, None, "parakeet", None, 2.0)]
+    expect("split-conversation: Deepgram through it, then Parakeet, passes",
+           split_rec("split-conversation", conversation, stt=[(13.0, "deepgram", True), (50.0, "parakeet", True)]), 0, "PASS deepgram-closed")
+    expect("split-conversation: Deepgram never closed fails",
+           split_rec("split-conversation", conversation, stt=[(13.0, "deepgram", True)]), 1, "FAIL deepgram-closed")
+    def alone_rec(asleep=False, talk=False, gap_s=None, busy=False):
+        r = Recording().world(4.0)
+        r.add(45.0, "world/events", {"kind": "left", "at_us": int(45 * S)})
+        t, k = 46.0, 0
+        while t < 2400.0:
+            if gap_s and 600.0 <= t < 600.0 + gap_s * 10:
+                t += 10.0
+                continue
+            acts = []
+            if busy and k % 3 == 0:
+                acts = [{"kind": "body", "what": "glance"}]
+            if talk and k == 5:
+                acts = [{"kind": "talk", "what": "hello?"}]
+            r.add(t, "thought/step", {"id": f"a{k}", "at_us": int(t * S), "cause": "clock", "actions": acts, "answers": ANSWERS})
+            t += 10.0; k += 1
+        r.add(100.0, "thought/state", {"asleep": False, "since_us": 0})
+        if asleep:
+            r.add(950.0, "thought/state", {"asleep": True, "since_us": int(950 * S)})
+        r.world(2400.0)
+        return r.run("alone-awake")
+    expect("alone-awake: awake, stepping, resting, silent, passes", alone_rec(), 0, "PASS no-talk-alone")
+    expect("alone-awake: falling asleep fails", alone_rec(asleep=True), 1, "FAIL stays-awake")
+    expect("alone-awake: talk to nobody fails", alone_rec(talk=True), 1, "FAIL no-talk-alone")
+    expect("alone-awake: a 5-minute silence of the stream fails", alone_rec(gap_s=300), 1, "FAIL keeps-thinking")
+    expect("alone-awake: acting on a third of the steps fails", alone_rec(busy=True), 1, "FAIL rests-alone")
+    def rouse_rec(scene, folded_first=False, sinks=True, rises=False, stretch_s=2.0):
+        r = Recording().world(4.0)
+        r.add(10.0, "body/posture", {"stand": "folded" if folded_first else "standing", "share": 0 if folded_first else 100})
+        r.add(900.0, "thought/state", {"asleep": True, "since_us": int(900 * S)})
+        r.add(900.2, "act/request", {"id": "expression-a-1", "from": "expression", "cause": None, "action": {"kind": "body", "what": "fall_asleep"}})
+        if folded_first:
+            r.add(905.0, "body/posture", {"stand": "rising" if rises else "folded", "share": 0})
+        elif sinks:
+            r.add(903.0, "body/posture", {"stand": "folding", "share": 60}).add(908.0, "body/posture", {"stand": "folded", "share": 0})
+            if rises:
+                r.add(950.0, "body/posture", {"stand": "rising", "share": 30})
+        else:
+            r.add(905.0, "body/posture", {"stand": "standing", "share": 100})
+        r.add(1050.0, "thought/state", {"asleep": False, "since_us": int(1050 * S)})
+        if stretch_s is not None:
+            r.add(1050.0 + stretch_s, "act/request", {"id": "expression-a-2", "from": "expression", "cause": None,
+                                                       "action": {"kind": "body", "what": "stretching"}})
+        r.world(1100.0)
+        return r.run(scene)
+    expect("sleep-body: falls asleep, folds, stays down, stretches after waking, passes", rouse_rec("sleep-body"), 0, "PASS stretch-after-wake")
+    expect("sleep-body: never folding fails", rouse_rec("sleep-body", sinks=False), 1, "FAIL sinks")
+    expect("sleep-body: rising while asleep fails", rouse_rec("sleep-body", rises=True), 1, "FAIL stays-down")
+    expect("sleep-body: no stretch fails", rouse_rec("sleep-body", stretch_s=None), 1, "FAIL stretch-after-wake")
+    expect("sleep-folded: folded, it stays down, passes", rouse_rec("sleep-folded", folded_first=True), 0, "PASS stays-down")
+    expect("sleep-folded: rising while asleep fails", rouse_rec("sleep-folded", folded_first=True, rises=True), 1, "FAIL stays-down")
+    expect("sleep-wake-name: no stretch while it answers, passes", rouse_rec("sleep-wake-name", stretch_s=None), 0, "PASS no-stretch")
+    expect("sleep-wake-name: a stretch while it answers fails", rouse_rec("sleep-wake-name", stretch_s=1.0), 1, "FAIL no-stretch")
     expect("act-rank: the turn first, the breath cut, the nod after, passes", rank_scene(), 0, "PASS rank-holds")
     expect("act-rank: the nod running on through the turn fails", rank_scene(overlap=True), 1, "FAIL one-at-a-time")
     expect("act-rank: a breath that runs on through the turn fails", rank_scene(breath_went="did"), 1, "FAIL breathing-yields")
@@ -1288,6 +1440,19 @@ def main():
             row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
     expect("reminder: a go over others' talk once it has waited 120 s fits", r.run("reminder"), 0,
            "PASS go-fits-the-opening")
+    def act_go(turn):
+        r = reminder_scene(go_open="paused")
+        go = next(json.loads(base64.b64decode(row["payload_b64"])) for row in r.rows[1:]
+                  if row["header"]["topic"] == "policy/decisions" and b'"go"' in base64.b64decode(row["payload_b64"]))
+        r.add(5.2, "policy/decisions", {**go, "impulse": "paisimsc-1-0", "opening": "to_me", "at_us": int(5.2 * S)})
+        r.add(5.0, "act/request", {"id": "paisimsc-1-0", "at_us": int(5.0 * S), "cause": None, "from": "thought",
+                                   "action": {"kind": "talk", "what": "remind him"}})
+        r.add(5.1, "act/turns", {"id": "paisimsc-1-0", "cause": None, "from": "thought", "kind": "talk", "turn": turn,
+                                 "why": None if turn == "given" else "busy", "at_us": int(5.1 * S)})
+        return r.run("reminder")
+    expect("reminder: pai-act's go for a given turn fits, whatever the opening (#12548)", act_go("given"), 0,
+           "PASS go-fits-the-opening")
+    expect("reminder: pai-act's go for a passed turn fails", act_go("passed"), 1, "FAIL go-fits-the-opening")
     expect("reminder: a go with no world view (the choice says away) fits", reminder_scene(go_open="away").run("reminder"), 0,
            "PASS go-fits-the-opening")
     expect("reminder: a go with no opening fails", reminder_scene(go_open=None).run("reminder"), 1,
