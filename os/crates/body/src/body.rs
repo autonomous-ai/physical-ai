@@ -867,6 +867,27 @@ fn outside_own_ranges(
 /// at that level.
 pub(crate) const MOVE_HEADROOM: f32 = 90.0;
 
+/// The head pitch's floor once stood, from its servo's own stored limit
+/// `read`: that limit less `OWN_RANGE_MARGIN`, never under
+/// [`STOOD_FLOOR_LEAST`] and never above `floor`, the one the lamp started
+/// with. A limit not read, or 0 to 4,095, keeps `floor`.
+pub(crate) fn stood_floor_of(read: Result<(u16, u16), String>, floor: u16) -> u16 {
+    match read {
+        Ok((min, max)) if (min, max) != (0, ENCODER_MAX) && min < max && max <= ENCODER_MAX => min
+            .saturating_add(OWN_RANGE_MARGIN)
+            .max(STOOD_FLOOR_LEAST)
+            .min(floor),
+        _ => floor,
+    }
+}
+
+/// The lowest stood floor a servo's own stored limit may give the head's
+/// pitch: what Brain Loop's CAD check cleared, a stood head lifting from
+/// 1,772 to 1,200 (c7994716963). A servo storing less (a factory default, a
+/// mis-set EEPROM, a swapped servo) is held here (Reviewer 4's HOLD on
+/// #12751).
+pub(crate) const STOOD_FLOOR_LEAST: u16 = 1_200;
+
 /// The head's floor for a lamp that stands with its pitch at `pitch`, under
 /// `Limits::pitch_floor`, which was tuned for lamp-4ace's head (lamp body
 /// v2's stands, lamp-f76a, 14 Dec 2026): its reach up from that pose,
@@ -7647,18 +7668,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // nothing meets the lamp lifting a stood head from 1,772 to 1,200). Never above the floor;
     // folded, the floor and the pitch window bound the head as before. A range not read, or 0 to
     // 4,095, keeps the floor.
-    let stood_floor: u16 = {
-        let read = match (report.own_ranges, pitch_limits) {
+    let stood_floor = stood_floor_of(
+        match (report.own_ranges, pitch_limits) {
             (Some(ranges), _) => Ok(ranges[Joint::WristPitch.index()]),
             (None, Some(range)) => Ok(range),
             (None, None) => bus.position_limits(Joint::WristPitch),
-        };
-        match read {
-            Ok((min, max)) if (min, max) != (0, ENCODER_MAX) && min < max && max <= ENCODER_MAX => {
-                limits.pitch_floor.min(min.saturating_add(OWN_RANGE_MARGIN))
-            }
-            _ => limits.pitch_floor,
-        }
+        },
+        limits.pitch_floor,
+    );
+    // The floor as the arm rises: lamp-4ace's at the fold, the lamp's own once stood, in
+    // proportion to how clear of the base the head is, as its dip below grows (Reviewer 4 on
+    // #12751: the CAD check was of a stood head).
+    let floor_at = |stand: f32| -> f32 {
+        let (folded, stood) = (f32::from(limits.pitch_floor), f32::from(stood_floor));
+        folded - (folded - stood) * head_share(stand).powi(2)
     };
     if stood_floor != limits.pitch_floor {
         eprintln!(
@@ -7668,7 +7691,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     }
     let bounds = |home: [f32; 3], stand: f32, stand_roll: f32| -> ([f32; 3], [f32; 3]) {
         let (floor, ceiling) = if head_share(stand) > 0.0 {
-            (f32::from(stood_floor), 4_095.0)
+            (floor_at(stand), 4_095.0)
         } else {
             (
                 f32::from(limits.pitch_window.0),
@@ -10955,7 +10978,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // map still holding the goal below. Otherwise the pose's own bounds.
             let (low_bound, high_bound) = match (index, app, aimed.is_some()) {
                 (0, Some(reach), true) if stand >= 1.0 && !fold_waits_for_head => (
-                    low[0].min((home_now[0] - f32::from(reach.low[0])).max(f32::from(stood_floor))),
+                    low[0].min((home_now[0] - f32::from(reach.low[0])).max(floor_at(stand))),
                     high[0].max((home_now[0] + f32::from(reach.high[0])).min(4_095.0)),
                 ),
                 _ => (low[index], high[index]),
@@ -11072,7 +11095,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
             let least = if index == 0 && head_share(stand) > 0.0 {
-                f32::from(stood_floor)
+                floor_at(stand)
             } else if index == 0 {
                 f32::from(limits.pitch_floor)
             } else {

@@ -1151,12 +1151,17 @@ the shoulder (servo 2) and the elbow (servo 3):
   pitch is held no nearer it than 20 counts (`OWN_RANGE_MARGIN`), in place of
   lamp-4ace's 1,670, and never above 1,670. Brain Loop's CAD check
   (c7994716963) found nothing meeting the lamp as a stood head lifts from
-  1,772 to 1,200. Folded, the floor and the pitch window bound the head as
-  before. A limit not read, or 0 to 4,095, keeps 1,670, and the journal says
+  1,772 to 1,200, so the floor is never under 1,200 (`STOOD_FLOOR_LEAST`),
+  whatever the servo stores: a factory default or a mis-set servo storing 0
+  is held there (Reviewer 4's HOLD on #12751). As the arm rises, the floor
+  goes from the folded one to the stood one in proportion to how clear of
+  the base the head is, as its dip below does. Folded, the floor and the
+  pitch window bound the head as before. A limit not read, or 0 to 4,095, keeps 1,670, and the journal says
   the stood floor when it differs. On lamp-52e6's 1,451 the floor is 1,471:
   listening lifts the head its full 88 counts again and a `perk_up` plays its
   90 over that, where the 1,670 floor left 12 counts of listening lift.
-  Test: `a_stood_head_on_a_servo_with_a_lower_limit_lifts_to_listen_and_still_perks_up`.
+  Tests: `a_stood_head_on_a_servo_with_a_lower_limit_lifts_to_listen_and_still_perks_up`
+  and `the_stood_floor_is_the_servos_own_limit_inside_what_the_cad_check_cleared`.
 - On such a low stand nothing the arm makes (a gesture, a lean) asks the
   shoulder or the elbow under its fold, where it lies on its stops, since it
   leaves the elbow on its fold: on lamp-f76a (14 Dec 2026) the greeting asked
