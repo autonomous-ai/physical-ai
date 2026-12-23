@@ -35,7 +35,7 @@ fn main() {
         .and_then(|hearer| hearer.with_lead(LEAD))
         .expect("the models");
     let mut hearer = Quiet::new(hearer);
-    let bars = || BARS.map(|bar| (Once::new(bar), 0u32));
+    let bars = || BARS.map(|bar| (bar, Once::default(), 0u32));
     let (mut alone, mut taken) = (bars(), bars());
     let mut speech = Speech::new();
     let began = Instant::now();
@@ -43,12 +43,12 @@ fn main() {
         let at = began + Duration::from_millis(20 * count_of as u64);
         speech.hear(block);
         for score in hearer.hear(block).expect("heard").scores {
-            for (once, count) in &mut alone {
-                *count += u32::from(once.score(score.name, at));
+            for (bar, once, count) in &mut alone {
+                *count += u32::from(once.score(score.name, *bar, at));
             }
             let with_speech = if speech.spoke() { score.name } else { 0.0 };
-            for (bar, (once, count)) in BARS.iter().zip(&mut taken) {
-                let took = once.score(with_speech, at);
+            for (bar, once, count) in &mut taken {
+                let took = once.score(with_speech, *bar, at);
                 *count += u32::from(took);
                 if took && *bar == LEAST && args.len() > 4 {
                     let at_s = (from + (count_of + 1) * 320) as f64 / 16_000.0;
@@ -58,7 +58,7 @@ fn main() {
         }
     }
     print!("minutes={:.1}", (to - from) as f64 / 16_000.0 / 60.0);
-    for ((bar, (_, alone)), (_, count)) in BARS.iter().zip(&alone).zip(&taken) {
+    for ((bar, _, alone), (_, _, count)) in alone.iter().zip(&taken) {
         print!(" at_{bar}={count}/{alone}");
     }
     println!();

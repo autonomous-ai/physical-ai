@@ -401,6 +401,9 @@ pub struct Mind {
     /// The lines heard lately, by id with their words, newest last ([`LINES_KEPT`]): a stream's
     /// `talk` that answers one names it by id only, and its words are read here.
     lines: std::sync::Mutex<std::collections::VecDeque<(String, String, u64)>>,
+    /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
+    line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
+    line_ended: tokio::sync::Notify,
 }
 
 /// How many lines heard are kept for a `talk` that answers one: far more than a step names.
@@ -644,6 +647,8 @@ impl Mind {
             held: held::Held::default(),
             said_impulses: std::sync::Mutex::default(),
             lines: std::sync::Mutex::default(),
+            line_ends: std::sync::Mutex::default(),
+            line_ended: tokio::sync::Notify::new(),
         })
     }
 
@@ -697,6 +702,7 @@ impl Mind {
                 lines.pop_front();
             }
         }
+        self.line_is(&line.line, moment::LineEnd::Answering);
         if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
         }
@@ -773,6 +779,20 @@ impl Mind {
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
         };
+        // Nothing said, nothing done, and not meant: the stream's talk may still answer the line.
+        let silent = answer.acts.is_empty()
+            && matches!(
+                quiet,
+                Some(quiet::MODEL_FAILED | quiet::MODEL_EMPTY | quiet::NO_WORDS)
+            );
+        self.line_is(
+            &line.line,
+            if silent {
+                moment::LineEnd::Silent
+            } else {
+                moment::LineEnd::Answered
+            },
+        );
         // The line that had something forgotten names it, so it isn't kept either.
         if !answer.forgot {
             self.journal(&line, &answer.text);
@@ -1140,6 +1160,7 @@ impl Mind {
         }
         if begins {
             self.spoken.said(&answer.id);
+            self.line_is(&answer.cause_id, moment::LineEnd::Answered);
             answer.told_acts = Some(answer.acts.len());
             // Handed to the decisions' thread, never waited for here: the first words go now.
             self.publish_soon(Decision {

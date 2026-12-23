@@ -944,6 +944,18 @@ fn the_recall_made_ahead_is_asked_by_its_own_line_and_stays_out_of_the_call_for_
     const { assert!(!bus_door::AHEAD_IN_THE_CALL) };
 }
 
+/// A question's common words don't choose what is recalled, and a word is found in its other
+/// forms: asked plainly, "What did Biscuit chew?" found six lines with "Biscuit" or "what" in them,
+/// and not "Biscuit chewed my guitar strap".
+#[test]
+fn a_lines_recall_passes_over_common_words_and_finds_a_words_other_forms() {
+    let ask = bus_door::recall_ask("What did Biscuit chew?");
+    assert_eq!(ask["query"], "What did Biscuit chew?");
+    for asked in ["recall_v2", "stem", "told_first"] {
+        assert_eq!(ask[asked], true, "{asked}");
+    }
+}
+
 /// The mind asks for what was recalled ahead only while memory says it is
 /// ready for the line.
 #[test]
@@ -6720,7 +6732,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
             .contains("What to say: tell him the package came\n")
     );
     assert!(
-        asked[0].words.contains("write only <quiet>"),
+        asked[0].words.contains("write only [quiet]"),
         "its own remark"
     );
     assert!(asked[0].system.contains("A courier left a box by the door"));
@@ -6878,6 +6890,58 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
     );
 }
 
+/// Heard is not answered: when the talker's own answer came to nothing (its model failed or came
+/// back empty, or the line had no words), the stream's talk answers the line, and the person isn't
+/// left in silence. One that comes while the talker is still at it waits to see.
+#[tokio::test]
+async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
+    let talk = || moment::Talk {
+        id: "t-1.2-0".into(),
+        what: "say you are sorry about his dog".into(),
+        answers: Some(moment::Answers {
+            line: "h-1.2-3".into(),
+            words: String::new(),
+        }),
+        with: String::new(),
+    };
+    // As long as `pai-act` gives a talk.
+    let by = || std::time::Instant::now() + Duration::from_secs(3);
+    let sick = "my dog is very sick";
+    for (words, first) in [
+        (sick, Some(Turn::says(&["   "]))),
+        (sick, Some(Turn::says(&[]).ending(End::Failed))),
+        ("", None),
+    ] {
+        let script = first
+            .into_iter()
+            .chain([Turn::says(&["Oh no, I'm sorry."])]);
+        let model = Scripted::new(script.collect());
+        let stage = Arc::new(Stage::default());
+        let mind = bare(&model, &stage);
+        let (heard, _) = hear(&mind, line("h-1.2-3", words)).await;
+        assert!(!heard.said, "{words:?}");
+        let decision = mind.talk_by(talk(), by(), |_| {}).await;
+        assert!(decision.said, "{words:?}: {:?}", decision.quiet);
+        assert_eq!(stage.said.lock().unwrap().len(), 1, "{words:?}");
+    }
+    // Still at it when the talk comes: the talk waits, and goes or not by how that ends.
+    for (end, says) in [
+        (moment::LineEnd::Silent, true),
+        (moment::LineEnd::Answered, false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Oh no, I'm sorry."])]);
+        let stage = Arc::new(Stage::default());
+        let mind = bare(&model, &stage);
+        mind.line_is("h-1.2-3", moment::LineEnd::Answering);
+        let ends = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            mind.line_is("h-1.2-3", end);
+        };
+        let (decision, ()) = tokio::join!(mind.talk_by(talk(), by(), |_| {}), ends);
+        assert_eq!(decision.said, says, "{end:?}");
+    }
+}
+
 /// A mind over `model` with nothing around it but `stage`.
 fn bare(model: &Arc<Scripted>, stage: &Arc<Stage>) -> Arc<Mind> {
     Mind::new(
@@ -6912,9 +6976,9 @@ fn at_phrase(of: &str, mark: &str) -> Option<(String, String)> {
 #[tokio::test]
 async fn a_move_marked_in_the_words_is_asked_with_its_phrase_and_never_said() {
     let model = Scripted::new(vec![Turn::says(&[
-        "<nod> Yeah, I ",
-        "saw that. <hap",
-        "py_wiggle> So good! <warm>",
+        "[nod] Yeah, I ",
+        "saw that. [hap",
+        "py_wiggle] So good! [warm]",
     ])]);
     let stage = Arc::new(Stage::default());
     let marks = WordMarks::default();
@@ -6941,7 +7005,7 @@ async fn a_move_marked_in_the_words_is_asked_with_its_phrase_and_never_said() {
     );
     assert_eq!(heard.decision.acts.len(), 3);
     assert!(heard.decision.said);
-    assert!(model.asked()[0].system.contains("angle brackets"));
+    assert!(model.asked()[0].system.contains("square brackets"));
 }
 
 /// With no caller to say when a phrase begins, or no words at all, a marked move goes at once.
@@ -6999,8 +7063,8 @@ fn on_the_bus_each_mark_comes_with_its_words() {
 #[tokio::test]
 async fn the_streams_package_reaches_the_talker_and_what_it_keeps_goes_with_the_words() {
     let model = Scripted::new(vec![Turn::says(&[
-        "<curious> What's in the box? ",
-        "Can I <warm> see?",
+        "[curious] What's in the box? ",
+        "Can I [warm] see?",
     ])]);
     let stage = Arc::new(Stage::default());
     let mind = bare(&model, &stage);
@@ -7013,7 +7077,7 @@ async fn the_streams_package_reaches_the_talker_and_what_it_keeps_goes_with_the_
     let decision = mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
     let ask = model.asked()[0].words.clone();
     assert!(ask.contains("How you feel saying it: curious."), "{ask}");
-    assert!(ask.contains("<curious> <warm>") && !ask.contains("backflip"));
+    assert!(ask.contains("[curious] [warm]") && !ask.contains("backflip"));
     let (s1, s2) = (format!("{}-s1", decision.id), format!("{}-s2", decision.id));
     assert_eq!(
         *stage.said.lock().unwrap(),

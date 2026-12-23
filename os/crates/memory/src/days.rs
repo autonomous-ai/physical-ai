@@ -312,7 +312,15 @@ pub struct Wider<'a> {
     /// caller ([`Days::alias_names`]) that also answers them; None: read
     /// here.
     pub aliases: Option<&'a [String]>,
+    /// `told_first`, the mind's on every line: by words, what was told
+    /// comes before what was asked (a line ending in "?"). A question asked
+    /// again finds its own earlier askings best, and six of them took every
+    /// place, so the lamp forgot what it had been told.
+    pub told_first: bool,
 }
+
+/// [`Wider::told_first`]'s order, before the index's own.
+const TOLD_FIRST: &str = "ORDER BY (e.kind='exchange' AND rtrim(e.heard) LIKE '%?'),search.rank";
 
 #[cfg(test)]
 thread_local! {
@@ -1912,9 +1920,13 @@ impl Days {
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
         let find = |expression: &Option<String>| -> Result<Vec<(u64, String)>> {
             let asked = asked();
+            let mut sql = pick(expression.is_some()).to_owned();
+            if wider.told_first {
+                sql = sql.replace("ORDER BY search.rank", TOLD_FIRST);
+            }
             Ok(self
                 .db
-                .prepare(pick(expression.is_some()))?
+                .prepare(&sql)?
                 .query_map(
                     params![
                         expression,
