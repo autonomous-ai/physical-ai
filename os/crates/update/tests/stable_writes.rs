@@ -314,7 +314,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("40e8151efc8ddcbc8e91ac1c3ea8aaa3aa3c1aa0371279d1658f66d3ceeccc0b")
         }
         "product/pai-thought.service" => {
-            Some("97b808538f4ae6b323efe4ff9b641391cb3e0bb54d9a3877a73dd8d2b00096e3")
+            Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
         }
         "product/pai-call.service" => {
             Some("1bc90c6a0597e52312930d5e9646442941ba44c6fd962d08207ecd5ff46731f1")

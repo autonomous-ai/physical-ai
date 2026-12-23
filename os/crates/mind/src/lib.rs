@@ -734,6 +734,7 @@ impl Mind {
             marked: 0,
             sent_chars: 0,
             marks_out: marks,
+            forgot: false,
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
@@ -792,7 +793,10 @@ impl Mind {
                 moment::LineEnd::Answered
             },
         );
-        self.journal(&line, &answer.text);
+        // The line that had something forgotten names it, so it isn't kept either.
+        if !answer.forgot {
+            self.journal(&line, &answer.text);
+        }
         let decision = Decision {
             id,
             cause: "line".to_owned(),
@@ -889,6 +893,10 @@ impl Mind {
             system.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&settings, &skills);
+        // A program's note is only worded: nobody asked for anything to be forgotten.
+        if line.is_note() {
+            tools.retain(|tool| tool["function"]["name"] != acts::FORGET);
+        }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
         // through pai-cloud's search, and worded in the next round: never an agent's task.
         tools.push(search::tool());
@@ -1283,7 +1291,9 @@ impl Mind {
             // line took them back.
             let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
             let quiet = self.senses.judged();
-            let not_asked = if held::Held::asks_after_all(cause, quiet.as_ref()).is_some()
+            let not_asked = if line.is_note() && call.name == acts::FORGET {
+                Some("not_asked")
+            } else if held::Held::asks_after_all(cause, quiet.as_ref()).is_some()
                 || !promised && answer.out.is_closed()
             {
                 Some(rules::why::CUT)
@@ -1346,6 +1356,7 @@ impl Mind {
                         };
                         awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
                     }
+                    answer.forgot |= calls[at].name == acts::FORGET && result["ok"] == true;
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -1745,6 +1756,8 @@ struct Answer {
     sent_chars: u32,
     /// Where the marked phrases go, for a caller that says when each begins.
     marks_out: Option<WordMarks>,
+    /// Something was forgotten at this line's ask ([`acts::FORGET`]).
+    forgot: bool,
 }
 
 /// Where an answer's marked phrases begin, for the door that gives the voice its words.
