@@ -8,7 +8,7 @@ from pathlib import Path
 from lampos.testing import FakeLamp
 
 HERE = Path(__file__).resolve().parent.parent
-SDK = HERE.parents[1] / "python" / "src"
+SDK = HERE.parents[2] / "os" / "crates" / "tasks" / "script-helper" / "src"
 RUN = 'import runpy, sys; sys.path[:0] = sys.argv[1:3]; runpy.run_module(sys.argv[3], run_name="__main__", alter_sys=True)'
 LIST = [
     {"method": "GET", "path": "/radio-drama/series"},
@@ -21,7 +21,7 @@ EP = "0123456789abcdef01234567"
 async def run_app(backend):
     async with FakeLamp(app=True, app_name="radio-drama", app_grants=("speak", "account"), app_account=LIST) as fake:
         fake.account_backend = backend
-        env = {"LAMP_APP_SOCKET": fake.app_path, "PATH": "/usr/bin:/bin"}
+        env = {"PAI_APP_SOCKET": fake.app_path, "PATH": "/usr/bin:/bin"}
         proc = await asyncio.create_subprocess_exec(
             sys.executable, "-I", "-c", RUN, str(HERE / "src"), str(SDK), "radio_drama.app", env=env,
             stderr=asyncio.subprocess.PIPE)
@@ -58,3 +58,17 @@ def test_with_no_series_it_says_so_and_plays_nothing():
     said, calls = asyncio.run(asyncio.wait_for(run_app(lambda *_: {"status": 404, "body": {"error": "none"}}), 30))
     assert [s["text"] for s in said] == ["There is nothing to play tonight."]
     assert [c["method"] for c in calls] == ["GET"]
+
+
+def test_it_skips_a_locked_episode_for_the_first_open_one():
+    open_ep = "fedcba9876543210fedcba98"
+
+    def backend(method, path, body):
+        if path == "/radio-drama/series":
+            return {"status": 200, "body": {"series": [{"slug": "the-lighthouse", "title": "The Lighthouse"}]}}
+        if path == "/radio-drama/series/the-lighthouse":
+            return {"status": 200, "body": {"episodes": [{"id": EP, "locked": True}, {"id": open_ep}]}}
+        return {"status": 200, "body": {"url": "https://example.invalid/play"}}
+
+    _, calls = asyncio.run(asyncio.wait_for(run_app(backend), 30))
+    assert calls[-1]["path"] == f"/radio-drama/episodes/{open_ep}/play"
