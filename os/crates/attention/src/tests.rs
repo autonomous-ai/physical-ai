@@ -483,6 +483,33 @@ fn a_focused_face_missing_from_the_look_gives_no_aim_until_the_focus_moves() {
     assert_eq!(aimed(&mut attention, T0 + 1_500 * MS), None);
 }
 
+/// The camera closed on someone in view: the body is told once that nobody
+/// is there, also while the lamp speaks, and nothing more until a look.
+#[test]
+fn looks_that_stop_on_someone_owe_one_aim_at_nobody() {
+    for speaks in [false, true] {
+        let mut attention = Attention::new();
+        attention.lamp_speaks(speaks);
+        assert!(!attention.looks_stopped(T0), "never looked");
+        look(&mut attention, T0, vec![face("f1", 0.7, 0.2)]);
+        assert!(aimed(&mut attention, T0).is_some());
+        assert!(!attention.looks_stopped(T0 + LOOKS_STOPPED_US - 1));
+        let stopped = T0 + LOOKS_STOPPED_US;
+        assert!(attention.looks_stopped(stopped), "speaks: {speaks}");
+        assert_eq!(attention.focus(stopped).track, None, "speaks: {speaks}");
+        assert!(!attention.looks_stopped(stopped + LOOKS_STOPPED_US), "once");
+        // The camera opens on them again, and closes again: owed again.
+        let again = stopped + 60_000 * MS;
+        look(&mut attention, again, vec![face("f2", 0.7, 0.2)]);
+        assert!(aimed(&mut attention, again).is_some());
+        assert!(attention.looks_stopped(again + LOOKS_STOPPED_US));
+        // Nobody in the last look: nothing is owed.
+        look(&mut attention, again + 250 * MS, vec![]);
+        assert_eq!(aimed(&mut attention, again + 250 * MS), None);
+        assert!(!attention.looks_stopped(again + 10 * LOOKS_STOPPED_US));
+    }
+}
+
 #[test]
 fn a_rising_name_turns_the_focus_to_who_calls_for_a_glance() {
     let mut attention = Attention::new();
