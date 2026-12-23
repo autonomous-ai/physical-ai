@@ -3048,15 +3048,16 @@ fn made_for(
     }
 }
 
-/// Who may ask `skills/run`: the choice and the mind, by their units. Off
+/// Who may ask `skills/run`: the action layer and the mind, by their units. Off
 /// Linux no kernel names a caller, and the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
 /// no unit: there this program's own user is taken too, as pai-mind takes
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
-        // The choice, its own program (pai-choice, split out of pai-policy).
-        pai_bus::Writer::new("pai-choice.service", "pai"),
+        // The shared action layer, which carries the stream's `skill` acts out
+        // (`pai-act`, in pai-choice's place since it was retired, 23 Dec 2026).
+        pai_bus::Writer::new("pai-act.service", "pai"),
         // The mind runs as root, as the voice does (its unit, #11810).
         pai_bus::Writer::new("pai-mind.service", "root"),
     ])
@@ -8982,7 +8983,7 @@ fn stand(share: u8, bus: &Bus) -> String {
 /// A look at the face at `x`, `y` (-1 to 1 from the middle) of height
 /// `size` asked of the body: on `body/gaze_command` where pai-body can name
 /// this program as its sender ([`named_on_bus`], #10709), else, as before, a
-/// datagram on its gaze socket `gaze`, as pai-eyes still sends its faces.
+/// datagram on its gaze socket `gaze`.
 fn look(bus: &Bus, gaze: &Path, sight: (f32, f32, f32)) -> io::Result<()> {
     if named_on_bus() {
         return look_on_bus(bus, sight);
@@ -9173,6 +9174,21 @@ fn moment_marked(mut ask: serde_json::Value, call: &Call, moment: bool) -> serde
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `skills/run` takes the action layer's asks and the mind's, each from
+    /// its own unit and user: on a lamp the kernel names them, so a skill
+    /// the stream asks through `pai-act` runs, and the retired choice's unit
+    /// asks nothing (Reviewer 1 on #12548).
+    #[test]
+    fn skills_run_takes_the_action_layer_and_the_mind() {
+        let callers = skills_run_callers();
+        assert!(callers.contains(&pai_bus::Writer::new("pai-act.service", "pai")));
+        assert!(callers.contains(&pai_bus::Writer::new("pai-mind.service", "root")));
+        assert!(
+            !callers.contains(&pai_bus::Writer::new("pai-choice.service", "pai")),
+            "the retired choice still asks skills/run"
+        );
+    }
 
     /// #10709's A42: the owner's name is memory's `memory/person`; with no
     /// memory on the bus, no owner is known, at once and with no name.

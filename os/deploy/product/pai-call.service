@@ -5,8 +5,7 @@
 # pai-thought alone). It also says a stop or a pause said while the lamp speaks, from stop/heard or
 # the line's words (hearing/line). It keeps and logs no words. pai-choice takes call/verdict from this
 # unit alone, as user pai (pai_msgs::CallVerdict::WRITERS): the unit's name and user are the contract.
-# Built beside the stream on first/brain-v3: kept here, not in deploy/product, until it joins the
-# product build.
+# A product unit since ruling 1 of 23 Dec 2026 (the updater installs every unit in deploy/product).
 [Unit]
 Description=lampOS call (pai-call)
 PartOf=pai.target

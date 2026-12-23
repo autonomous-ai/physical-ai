@@ -197,7 +197,9 @@ impl Breath {
         }
         let seconds = self.period_us as f64 / 1e6;
         // A breath of `a` peaks at speed pi * a / T and acceleration
-        // 2 * pi² * a / T²; checked at the largest size any energy gives.
+        // 2 * pi² * a / T²; checked at the largest size any energy gives
+        // and the quickest pace.
+        let seconds = seconds / f64::from(pai_msgs::MOOD_PACE_QUICKEST);
         if !head_only(self.inhale)
             || self.inhale.base_yaw != 0.0
             || self.inhale.values().iter().any(|value| {

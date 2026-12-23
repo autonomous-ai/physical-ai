@@ -677,12 +677,12 @@ impl Mind {
             stopped: None,
             over: line.cut.is_some(),
             before: None,
+            text: String::new(),
             marks: marks::Marks::default(),
             waiting: Vec::new(),
             marked: 0,
             sent_chars: 0,
             marks_out: marks,
-            text: String::new(),
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS

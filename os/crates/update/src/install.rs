@@ -53,16 +53,19 @@ macro_rules! embedded {
 /// the unit, its drop-ins and the folders removed. `pai-addons`, the add-ons'
 /// judge, decided nothing and is gone (Brain v3, 20 Dec 2026); no lamp ever
 /// turned add-ons on. `pai-policy`, the old decision model, is gone with it
-/// (the owner's split, 20 Dec 2026): its choice is `pai-choice`'s now, and
-/// its state folder (the decisions it logged) goes with its program.
-/// `pai-mood` is gone too (the PM's 09:08 and 09:40, 23 Dec 2026): the sleep
-/// rule, the feeling and `mood/state` are `pai-thought`'s. It kept nothing on disk.
+/// (the owner's split, 20 Dec 2026), and its state folder (the decisions it
+/// logged) goes with its program. `pai-choice`, which took its choice, is
+/// gone too (the owner's ruling, 23 Dec 2026: the brain decides, and each
+/// part takes its own action from the stream's step). `pai-mood` is gone
+/// too (the PM's 09:08 and 09:40, 23 Dec 2026): the sleep rule, the feeling
+/// and `mood/state` are `pai-thought`'s. It kept nothing on disk.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
         "pai-policy.service",
         &["/opt/pai/policy", "/var/lib/pai-policy"],
     ),
+    ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
 ];
 
@@ -109,8 +112,13 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-light.service"),
     // What a person did after each act, for the choice and the mood (Brain v3, docs/learn.md).
     embedded!("pai-learn.service"),
-    // Brain v3's choice: which impulse goes, when, and how (docs/brain-v3.md), split out of pai-policy.
-    embedded!("pai-choice.service"),
+    // Brain v3's mind: the talker, which answers every line the voice hands it on `mind/hear`
+    // (docs/mind.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
+    embedded!("pai-mind.service"),
+    // The Dec 22 design's stream, which thinks all the time (docs/thought.md).
+    embedded!("pai-thought.service"),
+    // The one writer of `call/verdict`: whether a heard line is for the lamp (docs/call.md).
+    embedded!("pai-call.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
@@ -214,7 +222,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
-    "pai-choice.service",
+    "pai-call.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",
@@ -228,6 +236,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-learn.service",
     "pai-light.service",
     "pai-memory.service",
+    "pai-mind.service",
     "pai-name.service",
     "pai-npu.service",
     "pai-peek.service",
@@ -251,6 +260,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-skills-manage@.service",
     "pai-skills.service",
     "pai-tasks.service",
+    "pai-thought.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",

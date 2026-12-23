@@ -638,7 +638,8 @@ class TheRepo(unittest.TestCase):
                     with open(os.path.join(top, file), encoding="utf-8") as f:
                         code = f.read()
                     for part in ("pai-mind", "pai-thought"):
-                        if part != "pai-" + crate and '"%s.service"' % part in code:
+                        # pai-cloud's reports name every product unit and take no ask (the docstring).
+                        if crate != "cloud" and part != "pai-" + crate and '"%s.service"' % part in code:
                             takers.setdefault("pai-" + crate, set()).add(part)
         self.assertIn("pai-mind", takers.get("pai-actions", ()), "the search finds today's takers")
 
@@ -656,10 +657,13 @@ class TheRepo(unittest.TestCase):
                 if on_the_lamp(name) and name not in askers}
         self.assertEqual({n: p for n, p in lamp.items() if n not in arm.SWAP + arm.NEW}, {})
 
-    def test_the_choice_runs_once_in_b(self):
-        """pai-choice is added and today's pai-policy kept down, never swapped: two
-        deciders side by side would each let an impulse through (docs/choice.md)."""
-        self.assertIn("pai-choice", arm.NEW)
+    def test_no_decider_runs_in_b(self):
+        """Today's pai-policy is kept down, never swapped, and no choice is added: each part
+        takes its own action from the stream's step (23 Dec 2026), so a decider beside them
+        would carry each action out twice."""
+        self.assertNotIn("pai-choice", arm.SWAP + arm.NEW)
+        # The shared action layer carries the step's acts out in its place, once.
+        self.assertIn("pai-act", arm.NEW)
         self.assertIn("pai-policy", arm.STOP)
         self.assertNotIn("pai-policy", arm.SWAP + arm.NEW)
 

@@ -2907,12 +2907,12 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         stopped: None,
         over: false,
         before: None,
+        text: String::new(),
         marks: marks::Marks::default(),
         waiting: Vec::new(),
         marked: 0,
         sent_chars: 0,
         marks_out: None,
-        text: String::new(),
     };
     let ended = mind
         .answer(0, "d-1", &line("l-41", "dance"), &mut answer)
