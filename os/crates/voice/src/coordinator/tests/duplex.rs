@@ -518,8 +518,8 @@ fn the_lamps_own_voice_through_a_whole_reply_neither_yields_nor_becomes_a_turn()
 #[test]
 fn with_the_onset_fade_a_run_over_the_lamp_lowers_the_reply_before_it_yields() {
     use crate::turn_taking::{ONSET_FADE_FLOOR, ONSET_FADE_RISE_CHUNKS};
+    // Every duplex mask fades (Dec 22 build): no switch to turn on.
     let mut h = Harness::new(TurnTaking::Duplex, 400);
-    h.mask.fade_at_onset();
     let chunk = |k: usize| -> Vec<i16> {
         (k * 240..(k + 1) * 240)
             .map(|n| (n % 30_000) as i16)
@@ -2566,6 +2566,8 @@ fn with_backchannel_holds_openers_and_stops_still_commit() {
 #[test]
 fn a_cancelled_echo_costs_a_pause_and_none_of_the_reply() {
     let mut h = Harness::new(TurnTaking::Duplex, 400);
+    // Every sample is read back by its value below: kept at full level.
+    h.mask.without_onset_fade();
     let old = h.old();
     let mut ticks = h.blocks(20, 0.99, Some(evidence(0, OWN)));
     // A matched echo, 120 ms over the lamp.

@@ -137,7 +137,7 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
     );
 
     let (reply, _) = answer(r#"{"character": {"text": ""}}"#, &config, true);
-    assert_eq!(reply, json!({"done": {"text": "", "energy": 1}}));
+    assert_eq!(reply, json!({"done": {"text": "", "energy": 3}}));
     assert!(!energy.exists());
 }
 
@@ -298,7 +298,7 @@ fn the_movement_level_alone_keeps_the_words() {
 
     // An empty text still clears the words and the level.
     let (reply, _) = answer(r#"{"character": {"text": ""}}"#, &config, true);
-    assert_eq!(reply, json!({"done": {"text": "", "energy": 1}}));
+    assert_eq!(reply, json!({"done": {"text": "", "energy": 3}}));
     assert!(!words.exists() && !energy.exists());
 }
 
@@ -987,6 +987,8 @@ fn a_language_is_written_and_only_a_new_one_restarts_the_voice() {
         assert_eq!(reply, json!({"done": {"language": code}}));
         let done = done.unwrap();
         assert!(done.restart_voice && !done.restart_schedule, "{code}");
+        // #10709's A41: each language set is published on the bus.
+        assert!(done.publish_language, "{code}");
         assert_eq!(done.said, format!("the language is now {code}"));
         assert_eq!(
             fs::read_to_string(&config.language).unwrap(),

@@ -8,10 +8,12 @@ import datetime
 import importlib.util
 import io
 import json
+import base64
 import os
 import sys
 import tempfile
 import unittest
+import wave
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -410,6 +412,467 @@ class Played(unittest.TestCase):
         self.assertEqual(day.when("1797840000"), 1797840000000)
         with self.assertRaises(ValueError):
             day.when("2026-12-21T15:00")
+
+
+win = load("wake_windows", "wake_windows.py")
+
+
+def block(at_ms, seq, samples, rate=16_000):
+    """One `pai-bus record` row of mic2/audio: its header's time, and a payload of a JSON head and samples."""
+    head = json.dumps({"sample_rate": rate, "channels": 1, "sample_format": "S16LE", "sequence": seq}).encode()
+    payload = head + b"\n" + b"".join(int(v).to_bytes(2, "little", signed=True) for v in samples)
+    return json.dumps({"header": {"at_unix_ms": at_ms}, "payload_b64": base64.b64encode(payload).decode()})
+
+
+class Windows(unittest.TestCase):
+    def test_a_recording_s_blocks_are_cut_at_their_own_times_and_a_gap_is_silence(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "mic2_audio.jsonl")
+            with open(path, "w") as f:
+                # 10 ms blocks (160 samples) stamped at their end: 1000-1010 ms of 1s, 1010-1020 of 2s,
+                # 1020-1030 lost, 1030-1040 of 3s; a header line and a block at 8 kHz are skipped.
+                f.write(json.dumps({"topic": "mic2/audio"}) + "\n")
+                for at, seq, v in ((T0 + 1010, 1, 1), (T0 + 1020, 2, 2), (T0 + 1040, 4, 3)):
+                    f.write(block(at, seq, [v] * 160) + "\n")
+                f.write(block(T0 + 1050, 5, [9] * 80, rate=8_000) + "\n")
+            found = win.blocks(path)
+        self.assertEqual([seq for _, seq, _ in found], [1, 2, 4])
+        data, lost = win.cut(found, T0 + 1005, T0 + 1035)
+        values = [int.from_bytes(data[i:i + 2], "little", signed=True) for i in range(0, len(data), 2)]
+        self.assertEqual(len(values), 480)
+        self.assertEqual((values[0], values[79], values[80], values[239], values[240], values[399], values[400]),
+                         (1, 1, 2, 2, 0, 0, 3))
+        self.assertEqual(lost, 10)
+        # Two overlapping segments hold the same blocks: each is placed once, and lost time isn't counted short.
+        twice = win.merged(found, found[1:])
+        self.assertEqual([seq for _, seq, _ in twice], [1, 2, 4])
+        self.assertEqual(win.cut(twice, T0 + 1005, T0 + 1035)[1], 10)
+        self.assertEqual(win.cut(found + found, T0 + 1005, T0 + 1035)[1], 10)
+
+    def test_each_hearing_s_window_is_labelled_by_the_voice_s_line(self):
+        s = 1000
+        rows = [wake(T0 + 10 * s, 0.95, ago=0), near(T0 + 11 * s, 0.6, ago=0),       # one window, two hearings
+                near(T0 + 60 * s, 0.55, ago=0), wake(T0 + 120 * s, 0.93, ago=0), near(T0 + 200 * s, 0.7, ago=0),
+                near(T0 + 400 * s, 0.8, ago=0)]                                      # outside the span asked for
+        rows += line(T0 + 14 * s, 7, True)                                           # the first: let out as a call
+        rows.append(row(T0 + 64 * s, "pai-voice.service",
+                        'pai-voice second: request 8: its answer is held back: not "Hey Lamp", and no conversation '
+                        'going on (PAI_SIMPLE_CALL)'))                               # the second: not called
+        rows.append(row(T0 + 126 * s, "pai-voice.service",
+                        "pai-voice: request 9: a call came 4000 ms into the line: said on voice/state (PAI_SIMPLE_CALL, #8875)"))
+        rows += line(T0 + 230 * s, 10, True)                                         # 30 s after: too late for 200 s
+        rows.append(near(T0 + 250 * s, 0.52, ago=0))
+        rows.append(row(T0 + 252 * s, "pai-voice.service",
+                        "pai-voice second: request 11: its answer is held back: no words heard in it (PAI_SIMPLE_CALL)"))
+        parsed = side.read_journal(rows)
+        ev = win.not_called(parsed, side.events(parsed))
+        got = win.windows(ev, T0, T0 + 300 * s)
+        self.assertEqual([(w["began_ms"] - T0, w["label"], w["request"], w["hearings"]) for w in got],
+                         [(10 * s, "called", 7, ["heard:0.950", "near:0.600"]), (60 * s, "not_called", 8, ["near:0.550"]),
+                          (120 * s, "called", 9, ["heard:0.930"]), (200 * s, "no_line", None, ["near:0.700"]),
+                          (250 * s, "no_words", 11, ["near:0.520"])])
+        self.assertEqual((got[0]["start_ms"] - T0, got[0]["end_ms"] - T0), (8_500, 14_000))
+
+    def test_take_writes_each_window_and_its_row_and_no_words(self):
+        s = 1000
+        rows = [wake(T0 + 2 * s, 0.97, ago=0)] + line(T0 + 5 * s, 3, True)
+        found = [(T0 + k * 10.0, k, (100).to_bytes(2, "little", signed=True) * 160) for k in range(1, 801)]
+        with tempfile.TemporaryDirectory() as d:
+            got = win.take(d, rows, found, T0, T0 + 6 * s)
+            with wave.open(os.path.join(d, got[0][-1])) as f:
+                frames = (f.getnframes(), f.getframerate(), f.getnchannels())
+        self.assertEqual(got, [[str(T0 + 500), str(T0 + 5_000), "called", str(T0 + 2_000), "heard", "0.970", "3",
+                                "heard:0.970", "0", "w-%d.wav" % (T0 + 2_000)]])
+        self.assertEqual(frames, (72_000, 16_000, 1))
+        self.assertEqual(len(got[0]), len(win.HEAD))
+
+
+FAKE_BUS = """#!/usr/bin/env python3
+import os, sys, time
+d = sys.argv[2]
+os.makedirs(d, exist_ok=True)
+open(os.path.join(d, "mic2_audio.jsonl"), "w").close()
+time.sleep(float(sys.argv[sys.argv.index("--seconds") + 1]))
+"""
+
+
+class WindowsRun(unittest.TestCase):
+    """main() with a stand-in pai-bus that records nothing and a journal with nothing in it."""
+
+    def run_main(self, out, take=None, hours_s=2.5):
+        self.procs = procs = []
+        real_popen = win.subprocess.Popen
+
+        def popen(*a, **k):
+            procs.append(real_popen(*a, **k))
+            return procs[-1]
+        bus = os.path.join(os.path.dirname(out), "bus")
+        with open(bus, "w") as f:
+            f.write(FAKE_BUS)
+        os.chmod(bus, 0o755)
+        saved = (win.LINE_AFTER_S, win.JOURNAL_LAG_S, win.OVERLAP_S)
+        win.LINE_AFTER_S, win.JOURNAL_LAG_S, win.OVERLAP_S = 0.1, 0.1, 1
+        try:
+            with mock.patch.object(win.subprocess, "Popen", popen), mock.patch.object(win, "journal", lambda a, b: []), \
+                    mock.patch.object(win, "take", take or (lambda *a: [])):
+                win.main(["--out", out, "--hours", str(hours_s / 3600), "--segment-s", "1", "--pai-bus", bus])
+        finally:
+            win.LINE_AFTER_S, win.JOURNAL_LAG_S, win.OVERLAP_S = saved
+            self.stopped = all(p.poll() is not None for p in procs)
+            for p in procs:
+                if p.poll() is None:
+                    p.kill()
+                    p.wait()
+        return procs
+
+    def test_a_stop_part_way_stops_the_recorders_and_leaves_no_sound_behind(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out")
+
+            def fail(*a):
+                raise RuntimeError("an unreadable row")
+            with self.assertRaises(RuntimeError):
+                self.run_main(out, take=fail)
+            self.assertTrue(self.procs and self.stopped)  # every recorder it started had ended when main returned
+            self.assertFalse(os.path.exists(os.path.join(out, ".segments")))
+
+    def test_a_run_s_files_are_its_own_and_a_leftover_is_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out")
+            os.makedirs(os.path.join(out, ".segments", "s000003"))
+            self.run_main(out)
+            self.assertTrue(self.procs and self.stopped)
+            self.assertEqual(sorted(os.listdir(out)), ["starts.tsv", "windows.tsv"])  # no sound came: no part
+            self.assertEqual(os.stat(out).st_mode & 0o777, 0o700)
+            for f in ("starts.tsv", "windows.tsv"):
+                self.assertEqual(os.stat(os.path.join(out, f)).st_mode & 0o777, 0o600)
+            os.chmod(out, 0o770)
+            with self.assertRaises(SystemExit):
+                win.main(["--out", out, "--hours", "0"])
+
+    def test_a_low_disk_ends_the_run_early_and_cleanly(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out")
+            low = mock.Mock(return_value=mock.Mock(free=10 << 20))
+            with mock.patch.object(win.shutil, "disk_usage", low), \
+                    contextlib.redirect_stderr(io.StringIO()) as said:
+                self.run_main(out, hours_s=6.5)
+            self.assertTrue(self.procs and self.stopped)
+            # 6.5 s of 1 s segments is 7; the first cut, once two have ended, stops the rest.
+            self.assertLessEqual(len(self.procs), 4)
+            self.assertIn("10 MB free, under 2048", said.getvalue())
+            self.assertEqual(sorted(os.listdir(out)), ["starts.tsv", "windows.tsv"])
+
+    def test_a_window_already_there_is_kept_and_not_listed_twice(self):
+        s = 1000
+        rows = [wake(T0 + 2 * s, 0.97, ago=0)]
+        found = [(T0 + k * 10.0, k, b"\x00\x00" * 160) for k in range(1, 801)]
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(len(win.take(d, rows, found, T0, T0 + 6 * s)), 1)
+            self.assertEqual(os.stat(os.path.join(d, "w-%d.wav" % (T0 + 2 * s))).st_mode & 0o777, 0o600)
+            self.assertEqual(win.take(d, rows, found, T0, T0 + 6 * s), [])
+
+
+class Parts(unittest.TestCase):
+    """The room's sound kept whole, for the wake gate's office hours (the PM's 09:06 on #12238)."""
+
+    def test_spans_become_unbroken_parts_listed_as_the_gate_reads_them(self):
+        def span(a_s, b_s, value=7):  # 10 ms blocks stamped at their end, from a_s to b_s seconds after T0
+            return [(T0 + k * 10.0, k, value.to_bytes(2, "little", signed=True) * 160)
+                    for k in range(int(a_s * 100) + 1, int(b_s * 100) + 1)]
+        with tempfile.TemporaryDirectory() as d:
+            parts = win.Parts(d, 0, part_s=2)
+            # Spans of 1 s: two make a part. Then the recording breaks from 3 s to 4 s, and the last span
+            # asked for runs past the sound there is.
+            for a, b, found in ((0, 1, span(0, 1)), (1, 2, span(0.5, 2)), (2, 3, span(1.5, 3)),
+                                (4, 5, span(4, 5)), (5, 7, span(5, 6))):
+                self.assertTrue(parts.add(found, T0 + a * 1000, T0 + b * 1000))
+            parts.close()
+            with open(os.path.join(d, "starts.tsv")) as f:
+                listed = [line.split("\t") for line in f.read().splitlines()]
+            self.assertEqual(listed[0][0], "# file")
+            self.assertEqual([r[:3] for r in listed[1:]],
+                             [["part-%d.wav" % T0, str(T0), str(T0 + 2000)],
+                              ["part-%d.wav" % (T0 + 2000), str(T0 + 2000), str(T0 + 3000)],
+                              ["part-%d.wav" % (T0 + 4000), str(T0 + 4000), str(T0 + 6000)]])
+            self.assertEqual({r[3] for r in listed[1:]}, {"0"})
+            for name, seconds in (("part-%d.wav" % T0, 2), ("part-%d.wav" % (T0 + 4000), 2)):
+                with wave.open(os.path.join(d, name)) as f:
+                    self.assertEqual((f.getnframes(), f.getframerate()), (seconds * 16_000, 16_000))
+                self.assertEqual(os.stat(os.path.join(d, name)).st_mode & 0o777, 0o600)
+            # The gate reads them as office sound: the first and last frame of each part.
+            self.assertEqual(gate.office_spans(d)["part-%d.wav" % (T0 + 4000)], (T0 + 4000, T0 + 6000))
+
+    def test_no_part_is_begun_on_a_low_disk(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()):
+            parts = win.Parts(d, 1 << 60)
+            self.assertFalse(parts.add([(T0 + 10.0, 1, b"\x00\x00" * 160)], T0, T0 + 10))
+            parts.close()
+            self.assertEqual(os.listdir(d), ["starts.tsv"])
+
+
+inputs = load("wake_inputs", "wake_inputs.py")
+WHEAD = "start_ms\tend_ms\tlabel\tbegan_ms\tkind\tscore\trequest\thearings\tlost_ms\tfile\n"
+
+
+def windows_tsv(*rows):
+    """windows.tsv as wake_windows.py writes it: (began_ms, label, kind, request)."""
+    return WHEAD + "".join("%d\t%d\t%s\t%d\t%s\t0.700\t%s\tx\t0\tw-%d.wav\n" % (b - 1500, b + 3000, label, b, kind,
+                                                                                    "" if req is None else req, b)
+                           for b, label, kind, req in rows)
+
+
+def live_out(out, passes):
+    """The live test's live.tsv and live-N.json: (n, start, [request, ...], [(played start, end), ...] or None)."""
+    with open(os.path.join(out, "live.tsv"), "w") as f:
+        f.write("start\tpass\tarm\n")
+        for n, start, requests, played in passes:
+            f.write("%s\t%d\tB\n" % (datetime.datetime.fromtimestamp(start / 1000).strftime("%Y-%m-%d %H:%M:%S"), n))
+            d = {"lines": [{"id": "l%d" % r, "request": r} for r in requests]}
+            if played is not None:
+                d["played"] = [{"id": "x", "start_ms": a, "end_ms": z} for a, z in played]
+            with open(os.path.join(out, "live-%d.json" % n), "w") as j:
+                json.dump(d, j)
+
+
+class Inputs(unittest.TestCase):
+    def test_bench_calls_are_told_apart_by_request_and_people_s_sorted_by_the_voice(self):
+        m = 60_000
+        with tempfile.TemporaryDirectory() as out:
+            # Pass 1 at 0 min with lines 10, 12 and 15, no play times; pass 2 at 40 min with play times.
+            live_out(out, [(1, T0, [10, 12, 15], None), (2, T0 + 40 * m, [3, 4], [(T0 + 41 * m, T0 + 41 * m + 2_000)])])
+            live = inputs.passes([out])
+        rows = [(T0 + 1 * m, "not_called", "near", 10),       # a bench line the voice didn't call: still a positive
+                (T0 + 2 * m, "called", "heard", 11),          # between the pass's own lines: unsure
+                (T0 + 3 * m, "no_line", "near", None),        # no line, in a pass with no play times: unsure
+                (T0 + 20 * m, "called", "heard", 12),         # request 12 again after a restart, past the pass: a person
+                (T0 + 25 * m, "not_called", "near", 30),      # a person's miss, then their second try 20 s later
+                (T0 + 25 * m + 20_000, "called", "heard", 31),
+                (T0 + 30 * m, "no_words", "near", 40),        # the room
+                (T0 + 41 * m + 500, "not_called", "near", 7),  # within a played line: the bench's, by its time
+                (T0 + 45 * m, "no_line", "near", None)]       # in a timed pass, outside its plays: a person's
+        got = inputs.sort(inputs.read_windows(windows_tsv(*rows)), live)
+        self.assertEqual([(w["source"], w["list"]) for w in got],
+                         [("bench", "positives"), ("in_pass", "unsure"), ("in_pass", "unsure"), ("person", "positives"),
+                          ("person", "unsure"), ("person", "positives"), ("person", "negatives"), ("bench", "positives"),
+                          ("person", "negatives")])
+        c = inputs.counts(got)
+        self.assertEqual((c["windows"], c["lists"], c["positives_only_near_the_bar"]),
+                         (9, {"positives": 4, "negatives": 2, "unsure": 3}, 2))
+
+    def test_the_lists_are_written_only_to_a_private_folder_and_a_dry_run_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, live, dest = (os.path.join(d, x) for x in ("src", "live", "dest"))
+            os.mkdir(src)
+            os.mkdir(live)
+            with open(os.path.join(src, "windows.tsv"), "w") as f:
+                f.write(windows_tsv((T0, "called", "heard", 5), (T0 + 60_000, "no_line", "near", None)))
+            for b in (T0, T0 + 60_000):
+                open(os.path.join(src, "w-%d.wav" % b), "wb").close()
+            open(os.path.join(src, "notes.txt"), "w").close()
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                inputs.main(["--windows", src, "--live", live, "--dry-run"])
+            self.assertFalse(os.path.exists(dest))
+            self.assertEqual(json.loads(printed.getvalue())["lists"], {"positives": 1, "negatives": 1, "unsure": 0})
+            with contextlib.redirect_stdout(io.StringIO()):
+                inputs.main(["--windows", src, "--live", live, "--dest", dest])
+            self.assertEqual(sorted(os.listdir(dest)), sorted(["negatives.tsv", "positives.tsv", "unsure.tsv", "windows.tsv",
+                                                               "w-%d.wav" % T0, "w-%d.wav" % (T0 + 60_000)]))
+            self.assertEqual(os.stat(dest).st_mode & 0o777, 0o700)
+            self.assertTrue(all(os.stat(os.path.join(dest, f)).st_mode & 0o777 == 0o600 for f in os.listdir(dest)))
+            with open(os.path.join(dest, "positives.tsv")) as f:
+                self.assertEqual(f.read().splitlines()[1].split("\t")[:6],
+                                 ["w-%d.wav" % T0, str(T0), "heard", "0.700", "called", "person"])
+            os.chmod(dest, 0o770)
+            with self.assertRaises(SystemExit):
+                inputs.main(["--windows", src, "--live", live, "--dest", dest])
+
+    def test_a_copy_from_the_lamp_is_streamed_and_its_folder_quoted(self):
+        # A stand-in ssh that runs the command here, and a sudo that drops -n: the folder has a space in its name.
+        with tempfile.TemporaryDirectory() as d:
+            remote, dest, live, bin_ = (os.path.join(d, x) for x in ("pai wake", "dest", "live", "bin"))
+            for x in (remote, live, bin_):
+                os.mkdir(x)
+            with open(os.path.join(remote, "windows.tsv"), "w") as f:
+                f.write(windows_tsv((T0, "called", "heard", 5)))
+            with open(os.path.join(remote, "w-%d.wav" % T0), "wb") as f:
+                f.write(b"RIFF")
+            open(os.path.join(remote, "segment.jsonl"), "w").close()
+            # The room's sound kept whole comes over with the windows, for the gate's office hours.
+            with open(os.path.join(remote, "part-%d.wav" % T0), "wb") as f:
+                f.write(b"PART")
+            with open(os.path.join(remote, "starts.tsv"), "w") as f:
+                f.write("# file\tfirst_ms\tlast_ms\tlost_ms\npart-%d.wav\t%d\t%d\t0\n" % (T0, T0, T0 + 1_200_000))
+            for name, body in (("ssh", '#!/bin/sh\nPATH="%s:$PATH" exec sh -c "$1"\n' % bin_),
+                               ("sudo", '#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n')):
+                with open(os.path.join(bin_, name), "w") as f:
+                    f.write(body)
+                os.chmod(os.path.join(bin_, name), 0o755)
+            ssh = os.path.join(bin_, "ssh")
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                inputs.main(["--lamp-ssh", ssh, "--remote-dir", remote, "--live", live, "--dry-run"])
+            self.assertEqual(json.loads(printed.getvalue())["lists"]["positives"], 1)
+            with contextlib.redirect_stdout(io.StringIO()):
+                inputs.main(["--lamp-ssh", ssh, "--remote-dir", remote, "--live", live, "--dest", dest])
+            self.assertEqual(sorted(os.listdir(dest)), sorted(["negatives.tsv", "positives.tsv", "unsure.tsv", "windows.tsv",
+                                                               "w-%d.wav" % T0, "part-%d.wav" % T0, "starts.tsv"]))
+            with open(os.path.join(dest, "w-%d.wav" % T0), "rb") as f:
+                self.assertEqual(f.read(), b"RIFF")
+            self.assertEqual(gate.office_spans(dest), {"part-%d.wav" % T0: (T0, T0 + 1_200_000)})
+            with self.assertRaises(SystemExit):
+                inputs.main(["--lamp-ssh", ssh, "--remote-dir", os.path.join(d, "missing"), "--live", live, "--dest", dest])
+
+    def test_a_tar_is_read_from_a_pipe(self):
+        import tarfile
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            info = tarfile.TarInfo("w-1.wav")
+            info.size = 3
+            tar.addfile(info, io.BytesIO(b"abc"))
+
+        class Pipe(io.RawIOBase):  # reads only, no seeking, as a process's stdout
+            def __init__(self, data):
+                self.data = io.BytesIO(data)
+
+            def readable(self):
+                return True
+
+            def readinto(self, b):
+                chunk = self.data.read(len(b))
+                b[:len(chunk)] = chunk
+                return len(chunk)
+        with tempfile.TemporaryDirectory() as d:
+            inputs.unpack(Pipe(buf.getvalue()), d)
+            with open(os.path.join(d, "w-1.wav"), "rb") as f:
+                self.assertEqual(f.read(), b"abc")
+
+    def test_a_tar_from_the_lamp_gives_only_the_window_files(self):
+        import tarfile
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            for name, data in (("windows.tsv", b"x"), ("w-1.wav", b"y"), ("../w-2.wav", b"z"), ("other.txt", b"q"),
+                               ("sub/w-3.wav", b"r"), ("part-5.wav", b"p"), ("starts.tsv", b"s"), ("../part-6.wav", b"t")):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            link = tarfile.TarInfo("w-4.wav")
+            link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+            tar.addfile(link)
+        with tempfile.TemporaryDirectory() as d:
+            inputs.unpack(buf.getvalue(), d)
+            self.assertEqual(sorted(os.listdir(d)), ["part-5.wav", "starts.tsv", "w-1.wav", "windows.tsv"])
+
+
+gate = load("wake_gate", "wake_gate.py")
+STAND_IN_PAI_NAME = """#!/bin/sh
+# pai-name check MODELS --name-model MODEL --step-ms N FILE...: says what FILE.MODEL.said holds.
+shift 2
+while [ $# -gt 0 ]; do
+  case $1 in
+    --name-model) m=$(basename "$2" .onnx); shift 2;;
+    --step-ms) shift 2;;
+    *) [ -f "$1.$m.said" ] && while IFS= read -r l; do printf '%s\\t%s\\n' "$1" "$l"; done < "$1.$m.said"; shift;;
+  esac
+done
+"""
+
+
+class Gate(unittest.TestCase):
+    def make(self, d, heldout, people, office_hours, office_said, excluded=()):
+        """Three sets in d; heldout, people: {file: {model: said}}; office: one file of office_hours."""
+        def said(path, by_model):
+            for m, lines in by_model.items():
+                with open("%s.%s.said" % (path, m), "w") as f:
+                    f.write("".join("\t".join(map(str, l)) + "\n" for l in lines))
+        h, p, o = (os.path.join(d, x) for x in ("heldout", "people", "office"))
+        for x in (h, p, o):
+            os.mkdir(x)
+        for f, by in heldout.items():
+            open(os.path.join(h, f), "wb").close()
+            said(os.path.join(h, f), by)
+        rows = {"positives.tsv": [], "negatives.tsv": []}
+        for f, (lst, source, by) in people.items():
+            rows[lst].append("%s\t0\theard\t0.95\tcalled\t%s\tx\n" % (f, source))
+            said(os.path.join(p, f), by)
+        for lst, rs in rows.items():
+            with open(os.path.join(p, lst), "w") as f:
+                f.write("file\tbegan_ms\tkind\tscore\tlabel\tsource\twhy\n" + "".join(rs))
+        with open(os.path.join(o, "starts.tsv"), "w") as f:
+            f.write("room.wav\t%d\t%d\n" % (T0, T0 + office_hours * 3_600_000))
+        said(os.path.join(o, "room.wav"), office_said)
+        with open(os.path.join(d, "ex.json"), "w") as f:
+            json.dump({"left_out": [[a, b, {}] for a, b in excluded]}, f)
+        pai = os.path.join(d, "pai-name")
+        with open(pai, "w") as f:
+            f.write(STAND_IN_PAI_NAME)
+        os.chmod(pai, 0o755)
+        return ["--pai-name", pai, "--models", d, "--heldout", h, "--people", p, "--office", o,
+                "--exclusions", os.path.join(d, "ex.json"), "--busy", "room.wav", "--json"]
+
+    def run_gate(self, argv):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            gate.main(argv)
+        return json.loads(out.getvalue())
+
+    def test_one_run_scores_each_model_on_the_three_sets(self):
+        yes, no = [("heard", 1.2, 0.97)], [("highest", 1.0, 0.41)]
+        with tempfile.TemporaryDirectory() as d:
+            heldout = {"c%02d.wav" % i: {"good": yes, "bad": yes if i < 18 else no} for i in range(20)}
+            heldout["w-1.wav"] = {"good": [("highest", 2.0, 0.93)], "bad": no}  # at the bar with no hearing: heard
+            people = {"w-%d.wav" % i: ("positives.tsv", "person", {"good": yes, "bad": yes}) for i in range(1, 21)}
+            people["w-1.wav"] = ("positives.tsv", "person", {"good": yes, "bad": yes})  # the held-out's name too
+            people["w-50.wav"] = ("positives.tsv", "bench", {"good": no, "bad": yes})
+            people["w-60.wav"] = ("negatives.tsv", "person", {"good": no, "bad": yes})
+            wakes = [("heard", 600.0, 0.95), ("heard", 7200.0, 0.99), ("heard", 9000.0, 0.92)]
+            argv = self.make(d, heldout, people, 80, {"good": [], "bad": wakes}, excluded=[(T0 + 7_000_000, T0 + 7_300_000)])
+            got = self.run_gate(argv + ["--candidate", "good=/m/good.onnx", "--candidate", "bad=/m/bad.onnx"])
+        good, bad = got["good"], got["bad"]
+        self.assertEqual((good["heldout"]["heard"], good["heldout"]["of"]), (21, 21))
+        self.assertEqual((bad["heldout"]["heard"], bad["heldout"]["of"]), (18, 21))
+        self.assertEqual((good["people"]["heard"], good["people"]["of"]), (20, 20))
+        self.assertEqual((good["bench"]["heard"], bad["bench"]["heard"], bad["near"]["heard"]), (0, 1, 1))
+        self.assertEqual(bad["office"]["busy"]["false_wakes"], 2)  # the one at 7200 s was left out
+        self.assertEqual(good["office"]["busy"]["kept_hours"], round(80 - 300 / 3600, 2))
+        self.assertEqual(good["verdict"], "go")
+        self.assertEqual(bad["verdict"], "no-go: held-out voices heard 18 of 21, under 95%")
+
+    def test_a_go_needs_people_s_calls_and_enough_office_time(self):
+        yes = [("heard", 1.2, 0.97)]
+        with tempfile.TemporaryDirectory() as d:
+            argv = self.make(d, {"c.wav": {"m": yes}}, {}, 24, {"m": []})
+            got = self.run_gate(argv + ["--candidate", "m=/x/m.onnx"])["m"]
+        self.assertEqual(got["verdict"], "not shown: no people's calls; "
+                                         "24.0 h of office time kept can't show 1 a day (95% high 3.0 a day)")
+
+    def test_a_bar_not_measured_is_not_met(self):
+        # People's calls and enough office time, but no held-out voices: not a go (Reviewer 1 on #12255).
+        yes = [("heard", 1.2, 0.97)]
+        with tempfile.TemporaryDirectory() as d:
+            people = {"w-%d.wav" % i: ("positives.tsv", "person", {"m": yes}) for i in range(20)}
+            argv = self.make(d, {}, people, 80, {"m": []})
+            got = self.run_gate(argv + ["--candidate", "m=/x/m.onnx"])["m"]
+        self.assertEqual(got["verdict"], "not shown: no held-out voices")
+        self.assertEqual(round(gate.wilson_low(19, 20), 2), 0.80)  # one-sided, as the Poisson bounds
+
+    def test_a_scored_model_reproduces_a_posted_table(self):
+        # Candidate 2's way (#11876 c7905422140): its office output and its held-out calls given as numbers.
+        with tempfile.TemporaryDirectory() as d:
+            o = os.path.join(d, "office")
+            os.mkdir(o)
+            with open(os.path.join(o, "starts.tsv"), "w") as f:
+                f.write("p3.wav\t%d\t%d\n" % (T0, T0 + 1_200_000))
+            with open(os.path.join(d, "c.txt"), "w") as f:
+                f.write("".join("p3.wav\theard\t%d.00\t0.95\n" % s for s in range(10, 610, 10)))
+            got = self.run_gate(["--office", o, "--scored", "c2:office=" + os.path.join(d, "c.txt"),
+                                 "--given", "c2:heldout=67/99", "--json"])["c2"]
+        self.assertEqual(got["office"]["quiet"]["false_wakes"], 60)
+        self.assertEqual(got["office"]["a_day"], 4320.0)
+        self.assertTrue(got["verdict"].startswith("no-go: held-out voices heard 67 of 99, under 95%; 60 false wakes"))
+
+    def test_poisson_bounds(self):
+        self.assertAlmostEqual(gate.poisson_high(0), 2.996, places=2)
+        self.assertAlmostEqual(gate.poisson_low(1), 0.0513, places=3)
+        self.assertEqual(gate.poisson_low(0), 0.0)
 
 
 if __name__ == "__main__":

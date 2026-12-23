@@ -20,7 +20,6 @@ mod tts;
 mod watch;
 pub mod weather;
 
-pub(crate) use chat::AgentChat;
 pub use chat::{
     Chat, ChatEvent, ChatStream, Declare, Force, Forced, GEMINI_REASONING, MOST_CALLS, Message,
     Narrow, ToolCall, cache_counts,

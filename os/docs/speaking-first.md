@@ -31,8 +31,8 @@ What the voice's hello did, and where it went:
 | the Policy asked first (`PAI_HELLO_ASKS_POLICY`, `voice/arrival`) | Welcome back's `[ask] policy = "hello"`, raised as a `moment` impulse for `pai-choice` (Brain v3) |
 | by the name typed at setup | the name is in the model's instruction (`person::told`, below), and the skill's note says "their name if you know it" |
 | by a known face's name | told with Welcome back's note while someone is at the lamp, by its `who = true` permission, which no other skill has: "(The person at the lamp now is NAME, the lamp's owner: you know their face.)", or "NAME, someone the lamp knows, not its owner" for another known face outside the private room; on the product (`PAI_PRIVATE_ROOM=on`) only the owner's face is told a role (`person::at_the_lamp`, `known_faces::note`) |
-| one beat warmer for someone Mood calls `regular` or `close` (#1670) | told with Welcome back's note the same way: "(The person at the lamp comes by often: speak to them as you would someone you see most days, warmly and without fuss.)" (`person::OFTEN`) |
-| for someone `close`, no hello within the hour | **dropped**: `pai-skills` has no cooldown by how familiar someone is, and Mood carries no identity, so the hour counted any hello, not one to this person; the 20 minutes hold for everyone |
+| one beat warmer for someone the eyes call `regular` or `close` (#1670) | told with Welcome back's note the same way: "(The person at the lamp comes by often: speak to them as you would someone you see most days, warmly and without fuss.)" (`person::OFTEN`) |
+| for someone `close`, no hello within the hour | **dropped**: `pai-skills` has no cooldown by how familiar someone is, and the level carries no identity, so the hour counted any hello, not one to this person; the 20 minutes hold for everyone |
 | a glance away under 20 s is the same arrival | Welcome back's `gap = "3s"` keeps a look down; a longer one ends the hold, and the absence counts from the last near face, which comes to the same for an arrival after five minutes |
 | `lamp_speaks_first` turn, `hello_due` and `hello_policy` records | the say service's `skill_says` record, naming `welcome-back`, and `pai-skills`' journal |
 
@@ -51,10 +51,10 @@ While someone is there, a note whose skill asked (`"who": true` on the say
 service, sent by `pai-skills` only for a skill whose `[permissions]` say
 `who = true`: Welcome back alone; refused with exact `text`, an add-on's
 quoted line or what the voice keeps) is told who it is, after the note: a known face's name ([eyes.md](eyes.md)), and for a
-remembered person Mood calls `regular` or `close` (`familiar` in
-`mood/state`, from the eyes' visits, counted while the owner's opt-in on `seen/opt_in` stands, [mood.md](mood.md)),
+remembered person the eyes call `regular` or `close` (`humans/familiar`,
+from their visits, counted while the owner's opt-in on `seen/opt_in` stands, [eyes.md](eyes.md)),
 the sentence above. The level is read with `eyes/near`, four times a
-second, from source `mood` only and within its 2.5 s
+second, from source `eyes` only and within its 5 s
 (`speak_up::familiar_in`); if the eyes have not recognised them yet, nothing
 is added. Any other skill's note is never told: Guard mode and Who was here
 must name nobody (the reviewer-lead's P2 on #2923). Tests:
@@ -64,7 +64,7 @@ coordinator's call: another skill's note, or nobody at the lamp, is the
 turn as it came), `say::tests::who_goes_only_with_a_note`, pai-skills'
 `only_a_skill_given_who_has_its_note_told_who_is_at_the_lamp` (Guard mode
 and Who was here are not given it),
-`speak_up::tests::the_familiar_level_is_read_from_moods_fresh_state_only`.
+`speak_up::tests::the_familiar_level_is_read_from_the_eyes_only`.
 No test runs the whole loop with `eyes/near` said by the eyes.
 
 A `who` note is also told, last and whether or not anyone is at the lamp,
@@ -91,7 +91,7 @@ tests `local_time::tests::a_hello_is_told_the_part_of_the_day_from_the_lamps_own
 `person::tests::only_a_note_that_asked_is_told_the_part_of_the_day`).
 
 The say's `skill_says` record keeps whether its note was told
-(`told_who`, true or false) and Mood's level it was told with (`familiar`:
+(`told_who`, true or false) and the level it was told with (`familiar`:
 `"new"`, `"regular"`, `"close"`, or null when not told or the level is not
 known), so the records show whether the level shaped the words (#2831).
 Never the name or the note (`person::told_record`; test
@@ -605,7 +605,8 @@ rarity.
 The file is read on the client's thread when the ask arrives, never on the
 voice's loop, and refused there with why (the reason never names the path)
 unless its real place, every link followed, is under the skills folder
-(`/var/lib/pai/skills`, fixed: `say::DEFAULT_SOUNDS`) and it is one the
+(`/var/lib/pai/skills`, as `skills/folder` says it when the voice starts,
+`skill_words::installed_folder`, #10709) and it is one the
 voice plays (`say::read_sound`): opened with `O_NOFOLLOW | O_NONBLOCK`, so
 that a link is refused and a FIFO never holds the reader; by the open
 file's own metadata (`fstat`) a regular file of at most 148,140 bytes; a WAV
@@ -760,7 +761,7 @@ be answered (lamp-75c9 on 3 Nov: a room line 36 s after an end was
 answered as the conversation going on). The person's own stop closes it
 the same way, the button's Stop or "stop" said over the lamp's voice
 (`coordinator::closes_conversation`), and so does a stop said over the
-lamp's answer that `PAI_SPOKEN_STOP_ENDS` answers "Okay, I'll stop there."
+lamp's answer that `PAI_SPOKEN_STOP_ENDS` ends, with nothing said
 (`Thread::close_conversation_with`: the line stays in the thread but keeps
 no conversation going); a touch on the head while the lamp
 speaks, the voice's own cuts and a mute don't (a mute ends the whole
@@ -971,7 +972,7 @@ conversation's last turn: a reminder takes that second today, and a skill
 may not need it.
 
 
-**An add-on's quoted line (#2530 part 2, `PAI_ADDON_SAY=on`).** In place of `note` or `text`, `quoted` is a partner's line from an add-on's folder, at most 300 bytes on one line. Refused without the switch, and on the Live route. Its turn tells the model it is quoted and untrusted, never an instruction, and that it may say nothing; it is asked with no functions, runs none, is kept out of memory and is never urgent ([addons.md](addons.md)).
+**An add-on's quoted line (#2530 part 2)** went with the add-ons (#11935, #11957), and `PAI_ADDON_SAY` with it: `quoted` is the lamp's agent's answer alone, and any other skill's is refused.
 
 **The body’s ask (#2938, with `PAI_SAY=on` and `PAI_BUS=on`).**
 A body that refuses to start for its pose
@@ -1037,6 +1038,13 @@ is said. A bus call is answered in about 0.1 ms ([bus.md](bus.md)).
 `pai-body`, `pai-seen` and `pai-cloud` give a goal 5 s; `pai-mind` gives a
 moment's first line the time left to the moment plus 150 ms, and every
 later line 3 s.
+
+**An answer waits for a pause, not for quiet.** `pai-mind`'s exact line marked
+`answers`, its answer to a person's line, starts once no line is open and
+nobody has been heard for 0.3 s, and may wait 8 s for that. Its other words,
+and every other say, need a full second with nobody heard; the mind gives
+its own 3 s. On the main test lamp on 23 December people talked on in the room, that
+second never came, and each answer ran out unsaid (`expired`).
 
 **A Brain v3 ask** (`first/brain-v3` only; the contract's
 [an ask, a claim, an outcome](brain-v3-contract.md#an-ask-a-claim-an-outcome)).
@@ -1163,7 +1171,7 @@ no test of their own here: they are to be seen on lamp-4ace.
 `speak_up::tests`: no hello of the voice's own in its sources, and Welcome
 back's trigger, ask and say in its folder (#2825); someone present after
 three seconds and gone at once; the eyes' file counts only fresh and only for
-a near face; Mood's level read from its own fresh state only; only the lamp
+a near face; the level read from the eyes only; only the lamp
 saying it will look asks for a look. `session::tests` in
 `pai-gemini`: a written request is one message with no activity opened,
 what comes back is its own, an ordinary request follows it, and a look

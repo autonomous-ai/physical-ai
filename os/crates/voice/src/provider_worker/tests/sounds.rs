@@ -18,8 +18,6 @@ fn checked(on: bool) -> Options {
         name_in_passing_ignored: false,
         cut_in_told: false,
         scoped_session: false,
-        policy_holds: None,
-        follows_run: false,
         wait_for_room: false,
         staff_note: false,
         desk_noticing: None,

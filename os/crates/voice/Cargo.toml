@@ -18,6 +18,7 @@ pai-ipc = { path = "../ipc" }
 pai-audio = { path = "../audio" }
 pai-camera = { path = "../camera" }
 pai-ring = { path = "../ring" }
+pai-ring-loop = { path = "../ring-loop" }
 pai-body = { path = "../body" }
 pai-gemini = { path = "../gemini" }
 pai-turn-end-wire = { path = "../turn-end-wire" }

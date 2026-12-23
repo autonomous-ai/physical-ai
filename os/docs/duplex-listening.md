@@ -432,18 +432,27 @@ The same decision applies to the first, third and subsequent cut-ins.
 `duplex_summary` reports yields, commits and resumes. There is no
 reply-wide fallback, forgiveness timer or associated trace counter.
 
-**With `PAI_ONSET_FADE=on` (#5076, off unless set), the reply is lowered
-from the first block heard over it.** A yield takes 7 blocks over the lamp
+**The reply is lowered from the first block heard over it (#5076; on in
+every duplex reply since 23 Dec, the Dec 22 build, with no switch).** A yield takes 7 blocks over the lamp
 (10 early in a reply), and until then the reply plays at full level, so
 the start of a word said over it is under the lamp's voice on every stage
 of the canceller: on lamp-52e6 on 5 Nov a played "Stop, Lamp." gave no
-words on `processed` and the lamp's story on `linear` and `raw`. With the
-switch, every reply chunk handed to the speaker while the onset run counts
+words on `processed` and the lamp's story on `linear` and `raw`. Every
+reply chunk handed to the speaker while the onset run counts
 (`Interruption::onset_run`) is ramped down to -12 dB (`ONSET_FADE_FLOOR`);
 a yield or a commit then stops the speaker as before, and a run that comes
 to nothing ramps the reply back up over five chunks, 50 ms
 (`ONSET_FADE_RISE_CHUNKS`). The fade is applied before the speaker worker
-writes, so the canceller's reference is what was played.
+writes, so the canceller's reference is what was played. The policy
+line `duplex_policy` gives `onset_fade` as its floor and rise.
+
+It was a switch, `PAI_ONSET_FADE`, removed in the 14 Dec cleanup
+([switch-decisions.md](cleanup-1214/switch-decisions.md)): on lamp-52e6 on
+5 Nov the fade raised how often a "Stop" was heard over the lamp (7 of 8
+against 1 of 4), but "Stop, Lamp." was then heard as a bare "Lamp." in 3 of
+12 faded stops and answered "Yes?", against 0 of 16 unfaded. That risk is
+measured on the main test lamp with the Dec 22 build; a guard for it waits
+for the Lead's ruling, since it would change what gets answered.
 
 **With `PAI_CUT_IN_NEAR_ASKER=on` (#3967, off unless set), talk well
 under the person being answered is the room's.** Once a yield has

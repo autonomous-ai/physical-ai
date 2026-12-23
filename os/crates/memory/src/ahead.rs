@@ -141,7 +141,7 @@ impl Clock {
     }
 
     /// The bus at `root` on this clock: a scene's messages are this boot's.
-    fn bus(&self, root: &Path) -> io::Result<Bus> {
+    pub fn bus(&self, root: &Path) -> io::Result<Bus> {
         let bus = Bus::new(root)?;
         Ok(match self {
             Clock::Host => bus,

@@ -7,7 +7,8 @@ name: lampOS brain v3 tools
 
 on:
   pull_request:
-    branches: ['first/brain-v3']
+    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
+    branches: ['main']
     paths:
       - 'os/tools/brain-v3-*/**'
       - 'os/tools/brain-dash/**'
@@ -15,6 +16,7 @@ on:
       - 'os/docs/brain-v3-contract.md'
       - 'os/crates/mind/src/outcomes.rs'
       - 'os/crates/body/src/targets.rs'
+      - 'os/crates/msgs/src/brain_world.rs'
       - '.github/workflows/lampos-brain-v3-tools.yml'
 
 permissions:
@@ -39,11 +41,21 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-bench/wake-test.py
       - name: the live test's played cases
         run: python3 -B -I os/tools/brain-v3-bench/room-sound-test.py
+      - name: desk trial 6's speech to text tools (scoring, the clock, Deepgram's stream on a stand-in)
+        run: python3 -B -I os/tools/brain-v3-bench/stt-test.py
+      - name: desk trial 6's speech to text server (the voice's socket, on a stand-in decoder)
+        run: python3 -B -I os/tools/brain-v3-bench/stt-server-test.py
+      - name: the reply hops' tests
+        run: python3 -B -I os/tools/brain-v3-bench/reply-hops-test.py
       - name: the design as data, and this branch's own docs
         run: python3 -B -I os/tools/brain-v3-design/design-test.py
       - name: the why tool
         run: python3 -B -I os/tools/brain-v3-why/why-test.py
       - name: the B arm's switch script
         run: python3 -B -I os/tools/brain-v3-arm/arm-test.py
-      - name: the live dashboard (its Turns rows, journal rules, field lists, no words)
+      - name: the acceptance scenes' runner (its steps, ports, pids and exit codes, on stand-in programs)
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene-test.py
+      - name: Inside the lamp (the journal rules, the listener, what is served, the --debug gate)
         run: python3 -B -I os/tools/brain-dash/dash-test.py
+      - name: Inside the lamp's camera and microphone (served only with --debug or a media replay)
+        run: python3 -B -I os/tools/brain-dash/media-test.py

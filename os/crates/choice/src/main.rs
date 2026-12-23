@@ -1,5 +1,5 @@
 //! pai-choice: the choice on the bus (`docs/choice.md`). It reads
-//! `skills/impulses`, `mood/impulses`, `world/state`, the gate and
+//! `skills/impulses`, `world/state`, the gate and
 //! `robot/outcome`, publishes `policy/decisions`, and asks `mind/moment` and
 //! `skills/run` ([`pai_choice::run`]). With no impulse raised it only
 //! listens. It runs until SIGTERM or SIGINT; a loop that fails is started

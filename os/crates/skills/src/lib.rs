@@ -68,8 +68,8 @@ pub mod watch;
 /// its unit can name it: the one check that gates every such ask, so they
 /// move together. It gates the actions part's calls (`actions/call`,
 /// [`actions::Actions`]: a run's light and level steps, a skill's
-/// reminders, its output caps) and the body's look (`body/gaze_command`),
-/// and, once #12124 lands, `body/request`. Those parts take them only from a
+/// reminders, its output caps), the body's look (`body/gaze_command`) and
+/// its requests (`body/request`). Those parts take them only from a
 /// sender the kernel names as `pai_body::targets::SKILLS`
 /// (`pai-skills.service` as `pai`), which the kernel names only on Linux
 /// and in that system service. The simulator, the virtual lamp and a Mac
@@ -92,6 +92,7 @@ pub fn named_on_bus() -> bool {
 
 /// Whether the body plays `name` on its mood socket: one of the clips in its
 /// own table (`pai_body::clips::ALL`), but `idle`, which is the body's own.
+/// On a lamp the gesture is asked on `body/request` instead (#10709).
 pub fn gesture_known(name: &str) -> bool {
     name != "idle" && pai_body::clips::named(name).is_some()
 }
@@ -101,8 +102,9 @@ pub fn clip_us(name: &str) -> Option<u64> {
     pai_body::clips::named(name).map(pai_body::clips::Clip::duration_us)
 }
 
-/// With `PAI_BODY_REQUESTS=on`, each gesture and move a skill sends on the
-/// body's mood socket says who asks (#940).
+/// With `PAI_BODY_REQUESTS=on`, each gesture and move a skill sends on
+/// `body/request` on a lamp (else the body's mood socket, #10709) says who
+/// asks (#940).
 pub const BODY_REQUESTS_ENVIRONMENT: &str = "PAI_BODY_REQUESTS";
 
 /// `PAI_ADDONS`: no longer read by `pai-skills`. Add-ons don't run on any
@@ -185,8 +187,14 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `robot/outcome` is the eighteenth, for `robot/did`'s reason: each run ends
 /// with one, so a skill triggered by it would be triggered by its own runs.
 /// `voice/level` is the nineteenth (contract 0.23): how loud the person is,
-/// drawn from their microphone, for the ring of light alone.
-pub const NEVER_READ: [&str; 19] = [
+/// drawn from their microphone, for the ring of light alone. `thought/step`
+/// is the twentieth (contract 0.33): the stream's steps, in words, for the
+/// readers its row names alone. `hearing/line` is the twenty-first (contract
+/// 0.42): the words of every line heard in the room, said to the lamp or not,
+/// for the lamp's own thought. `thought/listening` and `call/verdict` are the
+/// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
+/// and whether it was to the lamp.
+pub const NEVER_READ: [&str; 23] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -206,6 +214,10 @@ pub const NEVER_READ: [&str; 19] = [
     pai_msgs::WorldDoing::TOPIC,
     pai_msgs::RobotOutcome::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
+    pai_msgs::ThoughtStep::TOPIC,
+    pai_msgs::HearingLine::TOPIC,
+    pai_msgs::ThoughtListening::TOPIC,
+    pai_msgs::CallVerdict::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
@@ -253,7 +265,8 @@ fn breaks(topic: &str, value: &Value, before: Option<&Value>) -> bool {
 /// bus publisher. Clock triggers still pass the usual conditions and gate.
 pub const LOCAL_CLOCK_TOPIC: &str = "clock/local";
 
-/// A gesture's or a move's datagram for the body's mood socket. With
+/// A gesture's or a move's JSON for the body, on `body/request` on a lamp,
+/// else its mood socket (#10709). With
 /// `skill`, it says who asks, `skill:<name>` at `skill` priority, as a body
 /// with `--arbitration on` weighs it (#940); with its switch off, a body
 /// with #1239 ignores the two fields (except a `skill:` source on one of the
@@ -313,7 +326,8 @@ pub(crate) fn words(text: &str) -> Vec<String> {
 }
 /// The most values a tool's choice may have.
 const MOST_CHOICES: usize = 16;
-/// The pose a skill may hold on the body's mood socket (#1011): `reading`
+/// The pose a skill may hold on the body, on `body/request` on a lamp, else
+/// its mood socket (#10709; #1011): `reading`
 /// looks down at the desk and leans forward while it is said again, at
 /// least every 1.5 s. The voice's own moods are not a skill's.
 pub const MOODS: [&str; 1] = ["reading"];
@@ -788,7 +802,8 @@ pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
 /// Linux, where no kernel names a caller, or in the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets), where its parts run
 /// under no unit: the one rule for who else may ask pai-skills' private
-/// services (`skills/run`, `skills/brief`, `skills/state`, `skills/catalog`).
+/// services (`skills/run`, `skills/brief`, `skills/state`, `skills/catalog`,
+/// `skills/call`).
 pub fn with_own_user(mut callers: Vec<pai_bus::Writer>) -> Vec<pai_bus::Writer> {
     if cfg!(not(target_os = "linux"))
         || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
@@ -3650,13 +3665,14 @@ pub enum Call {
     Gaze {
         face: Option<(f32, f32, f32)>,
     },
-    /// A gesture by name, to the body's mood socket.
+    /// A gesture by name, to the body: on `body/request` on a lamp, else its
+    /// mood socket (#10709).
     Gesture(String),
     /// A move of the skill's own (`moves/NAME.json`), checked as the body
-    /// checks it, sent whole to the body's mood socket and played there as
-    /// a gesture.
+    /// checks it, sent whole to the body (as a gesture is) and played there
+    /// as a gesture.
     Move(pai_body::moves::Move),
-    /// A pose held on the body's mood socket for `lasting_us`, said again
+    /// A pose held on the body (as a gesture is) for `lasting_us`, said again
     /// every second; the body comes back when it is no longer said. With
     /// `toward`, the reading pose's base is turned toward that place in the
     /// camera's picture (#1679).
@@ -5194,6 +5210,7 @@ fn manifest(
         Some(brief)
             if pai_msgs::SkillsBriefReply {
                 brief: Some(brief.clone()),
+                skills: Vec::new(),
             }
             .check()
             .is_err() =>
@@ -12482,6 +12499,13 @@ impl Engine {
     /// in words the lamp can say. Nothing is marked: once the run is made,
     /// [`Engine::ran_now`].
     pub fn run_now(&mut self, name: &str, now_us: u64) -> Result<Run, String> {
+        self.run_now_on(name, None, now_us)
+    }
+
+    /// [`Engine::run_now`], with `on` naming which of its steps (a trigger's name, as a
+    /// step's `on` calls it) for a skill with several: the stream's `skills/run` `args.on`
+    /// (contract 0.36). None: its one trigger's steps, or those that name none.
+    pub fn run_now_on(&mut self, name: &str, on: Option<&str>, now_us: u64) -> Result<Run, String> {
         let skill = self
             .skills
             .iter()
@@ -12490,10 +12514,27 @@ impl Engine {
         if self.stopped(name, now_us) {
             return Err("it is turned off or snoozed".into());
         }
-        let trigger = match skill.triggers.as_slice() {
-            [one] => Some(one),
-            _ => None,
+        let index = match (on, skill.triggers.as_slice()) {
+            (Some(on), triggers) => Some(
+                triggers
+                    .iter()
+                    .position(|trigger| trigger.name.as_deref() == Some(on))
+                    .ok_or("it has no step by that name")?,
+            ),
+            (None, [_]) => Some(0),
+            (None, _) => None,
         };
+        let trigger = index.and_then(|index| skill.triggers.get(index));
+        // Its moment holds now (its trigger's watch is open, as the trigger still notices it,
+        // starting nothing): a light held until it ends, asked, ends with it, as the watch's
+        // close sends its end.
+        let holds_now = (0..skill.triggers.len())
+            .filter(|at| index.is_none_or(|index| index == *at))
+            .any(|at| {
+                self.watches
+                    .get(&(skill.name.clone(), at))
+                    .is_some_and(|watch| watch.open)
+            });
         let calls = calls_with(
             seen!(self, skill),
             &self.picked,
@@ -12507,7 +12548,7 @@ impl Engine {
         if calls.is_empty() {
             return Err("it has nothing to do but at its own moment".into());
         }
-        if calls.iter().any(Call::held_until_ends) {
+        if calls.iter().any(Call::held_until_ends) && !holds_now {
             return Err("it lasts only while its moment holds, so it runs only then".into());
         }
         // Its own words answer the person who asked: said after a second
@@ -12655,6 +12696,7 @@ fn note_brief(steps: &[(Option<Only>, Step)]) -> Option<String> {
     }
     pai_msgs::SkillsBriefReply {
         brief: Some(note.clone()),
+        skills: Vec::new(),
     }
     .check()
     .ok()
@@ -13007,6 +13049,9 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// [`tools_file`] with requested audio said by the caller, for
 /// deterministic tests. Package validation uses the loader and does not
 /// grant execution or advertisement.
+/// `skills` gives, by tool, the skill it runs, for the talker (`pai-mind`),
+/// which asks for it by that name on `skills/run`; a `[stop]` function and
+/// `stay_plugged_in` run no skill and aren't in it.
 /// Body and core metadata follow the same enabled/media filters and first
 /// emitted name as the tools; an omitted definition cannot add a body grant
 /// or core priority.
@@ -13024,6 +13069,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     let mut moving: Vec<&str> = Vec::new();
     let mut core: Vec<&str> = Vec::new();
     let mut searches = serde_json::Map::new();
+    let mut runs = BTreeMap::new();
     for skill in skills.iter().filter(|skill| skill.enabled) {
         if skill.requested_audio().is_some() && !enabled {
             continue;
@@ -13031,6 +13077,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
         if let Some(name) = &skill.tool
             && !tools.iter().any(|tool| tool["name"] == *name)
         {
+            runs.insert(name.as_str(), skill.name.as_str());
             if skill.permissions.body {
                 moving.push(name);
             }
@@ -13296,6 +13343,10 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     if !searches.is_empty() {
         file["searches"] = Value::Object(searches);
     }
+    // For the talker, which runs a skill by its name on `skills/run`.
+    if !runs.is_empty() {
+        file["skills"] = json!(runs);
+    }
     if !whens.is_empty() {
         // By name, as the tools are.
         file["when"] = json!(whens.into_iter().collect::<BTreeMap<_, _>>());
@@ -13355,13 +13406,10 @@ struct Line {
     payload_b64: Option<String>,
 }
 
-/// Whether a file or folder is hidden: its name begins with a dot. A folder
-/// copied from a Mac carries `._NAME` AppleDouble files beside each file,
-/// binary and named like it (lamp-4ace, 2026-10-16); they are not the
-/// skill's.
+/// Whether a file or folder is hidden ([`pai_msgs::hidden`]: its name
+/// begins with a dot), the one rule `skills/folder`'s fingerprint keeps too.
 pub fn hidden(path: &Path) -> bool {
-    path.file_name()
-        .is_some_and(|name| name.to_string_lossy().starts_with('.'))
+    pai_msgs::hidden(path)
 }
 
 /// Every message in the `.jsonl` files of `dir`, in the order of their
@@ -13899,7 +13947,7 @@ mod tests {
         for path in ["felt", "felt.kind"] {
             assert!(reads("mood/state", path), "{path}");
         }
-        for path in ["self.mood.energy", "self.moods", "sel", "people", "open"] {
+        for path in ["self.mood.energy", "self.moods", "sel", "people", "here"] {
             assert!(!reads("world/state", path), "{path}");
         }
         assert!(!reads("mood/state", "energy"));

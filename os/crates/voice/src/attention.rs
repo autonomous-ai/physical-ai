@@ -1095,7 +1095,9 @@ fn explicit_greeting_in(heard: &str, language: Option<Language>) -> bool {
     };
     let second = words.next();
     if second.is_some_and(|word| word.eq_ignore_ascii_case("lamp")) {
-        return first.eq_ignore_ascii_case("hey")
+        return HEY_GREETINGS
+            .iter()
+            .any(|greeting| first.eq_ignore_ascii_case(greeting))
             || language.is_some_and(|lang| {
                 written(lang)
                     .greetings
@@ -1902,6 +1904,8 @@ pub const NAME_AT_THE_START_US: u64 = 1_300_000;
 /// ([`crate::ring_face::TAP_LISTENS_US`]) uses the control turn window.
 /// A request that begins inside it keeps it however long it goes on.
 pub const TAPPED_BEFORE_US: u64 = 8_000_000;
+// The ring keeps the listening face at rest for the same window.
+const _: () = assert!(TAPPED_BEFORE_US == crate::ring_face::TAP_LISTENS_US);
 const TAPPED: &str = "someone tapped its head to talk to it";
 /// A computer opened a turn through pai-control (`docs/control.md`,
 /// "Turns and listening"), and the line began in its window: a call, as a
@@ -4319,6 +4323,42 @@ mod tests {
             "Tell me. Ey Lamp",
         ] {
             assert!(!explicit_greeting_in(line, Some(Spanish)), "{line}");
+        }
+    }
+
+    /// The product owner's base rule (27 Nov 2026): "Hey, Hi or Hello Lamp"
+    /// at the line's start is a call, in every language. The spelling stays
+    /// strict, and nothing may come before it.
+    #[test]
+    fn hey_hi_and_hello_lamp_at_the_start_are_calls() {
+        for language in [None, Some(Language::Vietnamese), Some(Language::Spanish)] {
+            for line in [
+                "Hey Lamp, what time is it?",
+                "Hey, Lamp. What time is it?",
+                "Hi Lamp, what time is it?",
+                "HI, LAMP!",
+                "Hello Lamp",
+                "hello, lamp. What time is it?",
+            ] {
+                assert!(explicit_greeting_in(line, language), "{line}");
+            }
+            for line in [
+                "Hi",
+                "Hello.",
+                "Hello, is anyone there?",
+                "Hi Lamb, what time is it?",
+                "Hello Lamb",
+                "Hey Lamb",
+                "Hi Lamp's off",
+                "Hello lamp-post",
+                "Um, hi Lamp",
+                "Hi there, Lamp",
+                "I said hello lamp",
+                "Oh Lamp",
+                "Lamp, hello",
+            ] {
+                assert!(!explicit_greeting_in(line, language), "{line}");
+            }
         }
     }
 

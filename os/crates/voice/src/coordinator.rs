@@ -28,7 +28,7 @@ use crate::{
     provider_link::{ProviderLink, ProviderLinkState},
     provider_worker::{ProviderInput, ProviderOutput},
     ring_wire::{RingBlankReason, RingFeedback},
-    service_privacy::{self, PhysicalMute, SoftwareMute},
+    service_privacy::{self, GateShut, PhysicalMute, SoftwareMute},
     session_lifetime::{Lifetime, SessionClock},
     session_state::{SessionState, YieldInterval},
     termination::Termination,
@@ -1350,6 +1350,28 @@ fn privacy_started(worker: io::Result<Worker>, controls: bool) -> io::Result<Wor
     })
 }
 
+/// The gate's shut at `now_us`, if it holds a run's capture shut
+/// ([`crate::gate_senses::Senses::holds`]): a run ends on it, and one doesn't
+/// start. None where the gate isn't asked, and for the first second of a shut
+/// the voice's own reading closes on too, which ends the run as the slide's
+/// or the person's mute.
+fn gate_shut(senses: &crate::gate_senses::Senses, now_us: u64) -> Option<GateShut> {
+    senses.holds(now_us).then(|| GateShut {
+        observed_at_us: now_us,
+        word: senses.word(now_us).said(),
+    })
+}
+
+/// Why the wait waits, the gate's word beside the voice's own: only where the
+/// voice's own reading is open (`Opening`) does a gate that isn't say why
+/// (`Gate`); the slide, a mute or a sleep stay the reason they are.
+fn waiting_on_gate(waiting: crate::bus_out::Waiting, gate_open: bool) -> crate::bus_out::Waiting {
+    match waiting {
+        crate::bus_out::Waiting::Opening if !gate_open => crate::bus_out::Waiting::Gate,
+        waiting => waiting,
+    }
+}
+
 /// Whether the Controls privacy route's wait owns the ring: with a slide
 /// (`on`), whose wait paints the physical-mute indication. A lamp with no
 /// slide (`no-slide`) has no LOW to paint, so its ring is as with the route
@@ -1444,6 +1466,9 @@ fn muted_wait_pulsing<
     ) -> Result<crate::service_privacy::WaitOutcome>,
 ) -> Result<crate::service_privacy::WaitOutcome> {
     let trace = RefCell::new(trace);
+    // The gate's word on capture (`gate_senses`): not asked off the Controls
+    // route, where it always says open.
+    let gate = crate::gate_senses::Senses::process();
     // The slide's last state from the wait: closed is muted too, whatever
     // the software mute says (the reviewer on #1288).
     let slide = std::cell::Cell::new(None);
@@ -1468,7 +1493,7 @@ fn muted_wait_pulsing<
             // The slide closed: a hand's sleep's face gives the ring to the
             // slide's indication before the wait starts it (#1362, #795).
             if let Some(face) = sleep_face.borrow_mut().as_mut() {
-                face.slide(state);
+                face.slide(state == crate::privacy::PrivacyState::Muted);
             }
             unread_since.set(match state {
                 crate::privacy::PrivacyState::Unavailable => {
@@ -1535,6 +1560,9 @@ fn muted_wait_pulsing<
                     }
                     let (allowed, observation) = controls.quiescent_observation()?;
                     record_hand_pats(&mut trace.borrow_mut(), observation.pets)?;
+                    // A tap shows the muted face while the gate holds the
+                    // microphones shut too, never a lamp that seems to hear.
+                    let gate_open = gate.open(monotonic_us());
                     // A hand's sleep shows the asleep face (#1362), and a
                     // tap's face is not drawn over it.
                     let sleeping = match sleep_face.borrow_mut().as_mut() {
@@ -1552,7 +1580,7 @@ fn muted_wait_pulsing<
                     answer_muted_tap(
                         tap_face.borrow_mut().as_mut(),
                         &observation,
-                        may_hear(allowed, slide.get()),
+                        may_hear(allowed && gate_open, slide.get()),
                         sleeping,
                         &mut trace.borrow_mut(),
                     )?;
@@ -1567,7 +1595,11 @@ fn muted_wait_pulsing<
             let unreadable = unread_since.get().is_some_and(|since| {
                 now.saturating_sub(since) >= crate::bus_out::WAIT_UNREADABLE_AFTER_US
             });
-            let waiting = crate::bus_out::Waiting::of(slide.get(), unreadable, allowed, asleep);
+            let gate_open = gate.open(now);
+            let waiting = waiting_on_gate(
+                crate::bus_out::Waiting::of(slide.get(), unreadable, allowed, asleep),
+                gate_open,
+            );
             // A due reminder is kept offered while it waits, and said once
             // the microphones open; meanwhile the journal, the trace and the
             // health say it is owed (#1545). Only while the wait is closed:
@@ -1594,7 +1626,10 @@ fn muted_wait_pulsing<
                 health.report(now, waiting, owed.is_some());
                 pass.done();
             }
-            Ok(allowed)
+            // And, never instead (`gate_senses`): the wait opens only when
+            // the voice's own yes and a fresh open from `pai-gate` both say
+            // so. Its own closes first; only an opening waits on the gate.
+            Ok(allowed && gate_open)
         },
     );
     // The next wait reads the slide afresh: one left mid-settle, or closed
@@ -2949,12 +2984,15 @@ fn run_source(
             // Not with the Controls privacy route's slide: its wait paints the
             // physical-mute indication, and the ring has one writer (#795).
             // With no slide there is no indication, and the faces stay.
-            let privacy_controls = privacy_ring(
-                crate::privacy_bus::from_environment()
-                    .ok()
-                    .flatten()
-                    .map(|(_, route)| route),
-            );
+            let privacy_route = crate::privacy_bus::from_environment().ok().flatten();
+            // Capture also waits on `gate/senses` where the gate can open:
+            // the Controls route, slide or none (`gate_senses`, contract
+            // 0.29). On the direct GPIO route the voice alone reads the
+            // slide and the gate never says open, so nothing is asked of it.
+            if let Some((root, _)) = &privacy_route {
+                crate::gate_senses::Senses::process().start(root.clone());
+            }
+            let privacy_controls = privacy_ring(privacy_route.map(|(_, route)| route));
             let asleep_ceiling = options.ring_channel_ceiling.filter(|_| {
                 asleep_face_allowed(
                     crate::ring_asleep::enabled_from_environment(),
@@ -3010,9 +3048,7 @@ fn run_source(
                         tap_face,
                         sleep_face,
                         crate::bus_out::WaitHealth::from_environment(),
-                        crate::ring_light::while_muted_from_environment(
-                            options.ring_channel_ceiling.is_some(),
-                        ),
+                        crate::ring_link::light_while_muted(options.ring_channel_ceiling.is_some()),
                         |on_state, gate| {
                             crate::service_privacy_controls::wait_selected(
                                 &executable,
@@ -4170,6 +4206,7 @@ fn flush_provider_input_with(
             | ProviderInput::StepCall { request, .. }
             | ProviderInput::SetupInput { request, .. }
             | ProviderInput::Onboarding { request, .. }
+            | ProviderInput::LampSaid { request, .. }
             | ProviderInput::TurnOpened { request, .. }
             | ProviderInput::LookHeld { request, .. }
             | ProviderInput::LookLetGo { request, .. }
@@ -4594,7 +4631,8 @@ fn spawn_rig(
     let ring_eye = crate::ring_sight::arguments_from_environment();
     // And whether a hand kept on the head dims it, a countdown to sleep
     // (`PAI_HEAD_TOUCH=on`, #711), which reads Controls on that bus.
-    let ring_head = crate::ring_head::arguments_from_environment();
+    let ring_head =
+        crate::ring_head::arguments(crate::hand_controls::head_touch_from_environment());
     // And whether lights asked for that lapse are shown over the person's
     // (`PAI_LIGHT_REQUESTS=on`, #940), on that bus too.
     let ring_requests = crate::ring_light::arguments_from_environment();
@@ -4906,6 +4944,7 @@ fn released_if_never_listened(
     };
     let privacy = error.is::<PhysicalMute>()
         || error.is::<SoftwareMute>()
+        || error.is::<GateShut>()
         || service_privacy::is_unavailable(&*error);
     if privacy {
         return Err(error);
@@ -4951,6 +4990,11 @@ fn run_cycle(
     reminders: &mut Option<crate::reminders::Reminders>,
 ) -> Result<()> {
     termination.check()?;
+    // The gate shut since the wait opened (`gate_senses`): closed before any
+    // worker opens, as a mute is, and the wait opens again on its open.
+    if let Some(shut) = gate_shut(&crate::gate_senses::Senses::process(), monotonic_us()) {
+        return Err(Box::new(shut));
+    }
     if let Some(controls) = controls.as_mut() {
         controls.fence_clear()?;
         let observation = controls.poll()?;
@@ -5099,10 +5143,9 @@ fn run_cycle(
             reminders,
         )
     })();
-    let privacy_mute = result
-        .as_ref()
-        .err()
-        .is_some_and(|error| error.is::<PhysicalMute>() || error.is::<SoftwareMute>());
+    let privacy_mute = result.as_ref().err().is_some_and(|error| {
+        error.is::<PhysicalMute>() || error.is::<SoftwareMute>() || error.is::<GateShut>()
+    });
     // A stop systemd asked for (an update, a restart) that the conversation
     // ended cleanly: whatever cleanup then says, it was no crash (#960).
     // A signal may also end it at a `termination.check()`, as Interrupted.
@@ -5301,6 +5344,12 @@ fn finish_active_run(
             .is_some_and(|error| error.downcast_ref::<PhysicalMute>().is_some())
         {
             "privacy_muted"
+        } else if result
+            .as_ref()
+            .err()
+            .is_some_and(|error| error.downcast_ref::<GateShut>().is_some())
+        {
+            "gate_shut"
         } else {
             "runtime_failed"
         };
@@ -5528,6 +5577,10 @@ thread_local! {
     /// A loop test's reader of the body's pushes on a bus of its own, in
     /// place of the environment's (`body/hand`).
     pub(super) static TEST_HAND_IN: std::cell::RefCell<Option<crate::search_pushed::HandIn>> =
+        const { std::cell::RefCell::new(None) };
+    /// The same for `pai-call`'s pauses (`call/verdict`) and the gate's
+    /// stops (`gate/stop`).
+    pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -6095,6 +6148,10 @@ fn conversation_with_gate_inner(
     // played to its end, never one cut off (follows on, #829, the
     // first builder at 09:01 on 17 October).
     let mut lamp_words_ended_us: Option<u64> = None;
+    // When a line of its own that the coordinator plays (`voice/say`'s) was
+    // last heard, played to its end or cut: no provider knows of one, so it
+    // is told with the next lines ([`ProviderInput::LampSaid`]).
+    let mut own_line_us: Option<u64> = None;
     leases.keep(rig, owner, &mut stalls)?;
     // The first five minutes with a new person, led by the lamp
     // (`docs/onboarding.md`). Off unless `PAI_ONBOARDING=on`.
@@ -6369,12 +6426,6 @@ fn conversation_with_gate_inner(
     let news_by_skill = crate::task_news::by_skill();
     let mut reminder_held: Option<(String, u64)> = None;
     let mut news_held: Option<(String, u64)> = None;
-    let mut gesture_cue = crate::body_link::Cue::seeded(monotonic_us());
-    // The character's energy level, read as the body reads it (#6893): above
-    // 1 an answer with no gesture of its own may get a small fill.
-    let mut energy = pai_bus::Bus::from_environment()
-        .ok()
-        .map(pai_body::energy_in::EnergyIn::on);
     leases.keep(rig, owner, &mut stalls)?;
     // What the voice is doing, heard and said, for whoever listens on the
     // lamp's bus. Nothing here waits for a listener.
@@ -6406,6 +6457,13 @@ fn conversation_with_gate_inner(
         .is_some()
         .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
         .flatten();
+    leases.keep(rig, owner, &mut stalls)?;
+    // A pause said over the lamp, as `pai-call` judged it.
+    let mut pauses = crate::pause_in::PauseIn::from_environment();
+    #[cfg(test)]
+    if let Some(given) = TEST_PAUSES.with(|slot| slot.borrow_mut().take()) {
+        pauses = Some(given);
+    }
     leases.keep(rig, owner, &mut stalls)?;
     // While an answer is awaited, the person it is for comes first
     // (`PAI_ASKER_FIRST=on`, #829); the lamp's name as it is said, by
@@ -6651,7 +6709,7 @@ fn conversation_with_gate_inner(
             "decide_after_still_blocks":Confirmation::EVALUATED.silence_blocks,
             "resume_deadline_blocks":Confirmation::EVALUATED.deadline_blocks,
             "plain_percent":Hearing::EVALUATED.plain_percent,
-            "onset_fade":null,
+            "onset_fade":json!({"floor":crate::turn_taking::ONSET_FADE_FLOOR,"rise_chunks":crate::turn_taking::ONSET_FADE_RISE_CHUNKS}),
             "keeps_listening":null,
             "decision_budget_us":hold.decision_budget_us,
             "first_words_kept_blocks":first_words.then_some(crate::activity::REACH_BACK_BLOCKS),
@@ -7037,6 +7095,25 @@ fn conversation_with_gate_inner(
                 }
                 _ => {}
             }
+            // The gate's word, beside the voice's own (`gate_senses`): shut,
+            // unheard for its 3 s, or not `pai-gate`'s, and capture closes by
+            // the mute's own path. Its own reading went first above, so a
+            // slide or a person's mute still closes as fast as before.
+            if let Some(shut) = gate_shut(&crate::gate_senses::Senses::process(), monotonic_us()) {
+                let revoked = revoke_for_mute(owner, reply, |snapshot| rig.publish(snapshot));
+                tell_eyes_no(eyes_link.as_mut(), "gate/senses shut");
+                record_mute_revocation(trace, revoked);
+                gap_ended(&gap_ride, trace, "gate shut")?;
+                record(
+                    trace,
+                    json!({"kind":"gate_shut","at_us":shut.observed_at_us,"gate":shut.word}),
+                )?;
+                if let Some(walk) = onboarding.as_mut() {
+                    walk.invalidate_privacy(crate::onboarding::privacy::Invalidation::SoftwareMute);
+                }
+                control_turns.cancelled(crate::control_turn::MUTED);
+                return Err(Box::new(shut));
+            }
         }
         service::poll_storage(trace);
         if onboarding.is_none() {
@@ -7313,7 +7390,18 @@ fn conversation_with_gate_inner(
         // though nothing said in the yield was admitted (the reviewer on
         // #1555).
         let stop_heard = playback_mask.take_stop_committed() && speaking;
-        let spoken_stop = heard_over || stop_heard;
+        // A pause `pai-call` judged, and a stop said, as the gate says it.
+        // Read on every pass, so one said while the lamp is quiet is never
+        // taken for its next words.
+        let asked = pauses
+            .as_mut()
+            .map_or_else(Default::default, |pauses| pauses.asked(monotonic_us()));
+        if asked.pause {
+            // Noted even when the person's first sound had already cut it.
+            crate::pause_in::judged_at(monotonic_us());
+        }
+        let spoken_stop = heard_over || stop_heard || asked.stop && speaking;
+        let spoken_pause = asked.pause && speaking && !spoken_stop;
         // A push on the body ends a skill's search for the voice too, as
         // pai-skills ends it for the body (#2904): its held look's picture
         // never goes to the model, and no note or walk step follows. The
@@ -7417,12 +7505,25 @@ fn conversation_with_gate_inner(
         }
         let control_ended = control_end.is_some();
         {
-            if stop || muted || gap_cut || head_stop || spoken_stop || body_pushed || control_ended
+            if stop
+                || muted
+                || gap_cut
+                || head_stop
+                || spoken_stop
+                || spoken_pause
+                || body_pushed
+                || control_ended
             {
                 // A gap alone keeps a make's thinking: it is the stall that
                 // cut the turn (#7418).
                 if make_held.cut(
-                    !(stop || muted || head_stop || spoken_stop || body_pushed || control_ended),
+                    !(stop
+                        || muted
+                        || head_stop
+                        || spoken_stop
+                        || spoken_pause
+                        || body_pushed
+                        || control_ended),
                 ) {
                     make_held_ended(trace, "stopped")?;
                 }
@@ -7502,6 +7603,7 @@ fn conversation_with_gate_inner(
                     && !stop
                     && !head_stop
                     && !spoken_stop
+                    && !spoken_pause
                     && !body_pushed
                     && !control_ended
                     && !muted
@@ -7553,7 +7655,7 @@ fn conversation_with_gate_inner(
                 busy_answer_since = None;
                 use crate::receipt_history::{
                     BODY_PUSHED, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP, HEAD_STOP,
-                    SOFTWARE_MUTED, SPOKEN_STOP,
+                    SOFTWARE_MUTED, SPOKEN_PAUSE, SPOKEN_STOP,
                 };
                 // Only a Stop that cut the lamp's speech: after an idle
                 // Stop, "Lamp?" or "Hi." is taken as always (Second on
@@ -7583,6 +7685,8 @@ fn conversation_with_gate_inner(
                     HEAD_STOP
                 } else if spoken_stop {
                     SPOKEN_STOP
+                } else if spoken_pause {
+                    SPOKEN_PAUSE
                 } else if body_pushed {
                     BODY_PUSHED
                 } else if control_ended {
@@ -8872,37 +8976,8 @@ fn conversation_with_gate_inner(
                         &mut look_wanted,
                         trace,
                     )?;
-                    // The lamp's own words, as its answer begins: a nod
-                    // with a yes, a shake with a no, when it has a body.
-                    // Held words are not its own yet.
-                    gesture_cue.level = energy.as_mut().map_or(1, |energy| energy.level());
-                    // During the care hold, only a nod (#7689).
-                    if !held
-                        && let (Some(turn), Some(body)) = (request, body_link.as_mut())
-                        && let Some(reply) =
-                            gesture_cue.decide(turn, &text, finished, monotonic_us(), care_holds)
-                    {
-                        eprintln!("{}", reply.line(turn));
-                        if let Some((gesture, lively)) = reply.gesture {
-                            if lively {
-                                body.lively_gesture(gesture);
-                            } else {
-                                body.gesture(gesture);
-                            }
-                            // The face's accent with the move (#940).
-                            if let Some(choreography) = choreography.as_mut() {
-                                choreography.set_accent(
-                                    crate::ring_face::accent_code(gesture),
-                                    monotonic_us(),
-                                );
-                            }
-                            let mut asked = json!({"kind":"body_gesture_asked","turn":turn,"gesture":gesture,"at_us":monotonic_us()});
-                            if lively {
-                                asked["lively"] = json!(true);
-                            }
-                            record(trace, asked)?;
-                        }
-                    }
+                    // The lamp's moves while it speaks are the brain's to choose
+                    // (`pai-act`, ruling 1 of 23 Dec): the voice asks none of its own.
                     // Words heard or said during the care hold are kept
                     // nowhere, the session's trace too (the first builder's
                     // P2 on #7752).
@@ -8956,7 +9031,7 @@ fn conversation_with_gate_inner(
                         parked.started(request);
                     }
                     // What is heard from here on is told as this turn's
-                    // (#800, `crate::policy_holds`).
+                    // (#800).
                     if let Some(bus) = bus_out.as_mut() {
                         bus.input_started(request);
                     }
@@ -10078,6 +10153,17 @@ fn conversation_with_gate_inner(
                         }) {
                             name_began_us = name_began_us.max(Some(at_us));
                         }
+                        // The rule measures it from the line's own start;
+                        // one long over is not worth telling.
+                        if let Some(until_us) = own_line_us.filter(|until_us| {
+                            at_us.saturating_sub(*until_us) <= 2 * crate::follows_on::WITHIN_US
+                        }) {
+                            provider_queue.push_back(ProviderInput::LampSaid {
+                                request,
+                                privacy_generation: snapshot.microphone_generation(),
+                                until_us,
+                            });
+                        }
                         if opened {
                             provider_queue.push_back(ProviderInput::TurnOpened {
                                 request,
@@ -10222,7 +10308,9 @@ fn conversation_with_gate_inner(
                             && !crate::not_speech::was_a_sound(
                                 speech_levels.len(),
                                 took_over_turn == Some(turn),
-                                last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
+                                last_spoke_us
+                                    .max(own_line_us)
+                                    .map(|at| monotonic_us().saturating_sub(at)),
                             )
                         {
                             let sent_at = monotonic_us();
@@ -10395,7 +10483,9 @@ fn conversation_with_gate_inner(
                         crate::not_speech::dropped(
                             speech_levels.len(),
                             took_over_turn == Some(current.owner.turn()),
-                            last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
+                            last_spoke_us
+                                .max(own_line_us)
+                                .map(|at| monotonic_us().saturating_sub(at)),
                             said_close(&speech_levels, &loud_blocks, &rise),
                             short_sounds || simple_call,
                             room.busy() && !simple_call,
@@ -10521,7 +10611,9 @@ fn conversation_with_gate_inner(
                         } else if crate::not_speech::was_a_sound(
                             speech_levels.len(),
                             took_over_turn == Some(current.owner.turn()),
-                            last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
+                            last_spoke_us
+                                .max(own_line_us)
+                                .map(|at| monotonic_us().saturating_sub(at)),
                         ) {
                             // Let through only for the model to judge
                             // (`PAI_SHORT_SOUNDS`): unanswered, it is no one
@@ -10674,38 +10766,6 @@ fn conversation_with_gate_inner(
                         for (text, finished) in sent.take_words() {
                             if let Some(bus) = bus_out.as_mut() {
                                 bus.said_from(turn, &text, finished, monotonic_us(), from_agent);
-                            }
-                            gesture_cue.level = energy.as_mut().map_or(1, |energy| energy.level());
-                            // During the care hold, only a nod (#7689).
-                            if let Some(body) = body_link.as_mut()
-                                && let Some(reply) = gesture_cue.decide(
-                                    turn,
-                                    &text,
-                                    finished,
-                                    monotonic_us(),
-                                    care_holds,
-                                )
-                            {
-                                eprintln!("{}", reply.line(turn));
-                                if let Some((gesture, lively)) = reply.gesture {
-                                    if lively {
-                                        body.lively_gesture(gesture);
-                                    } else {
-                                        body.gesture(gesture);
-                                    }
-                                    // The face's accent with the move (#940).
-                                    if let Some(choreography) = choreography.as_mut() {
-                                        choreography.set_accent(
-                                            crate::ring_face::accent_code(gesture),
-                                            monotonic_us(),
-                                        );
-                                    }
-                                    let mut asked = json!({"kind":"body_gesture_asked","turn":turn,"gesture":gesture,"at_us":monotonic_us()});
-                                    if lively {
-                                        asked["lively"] = json!(true);
-                                    }
-                                    record(trace, asked)?;
-                                }
                             }
                         }
                         // An answer that opened with nothing said ends
@@ -11174,7 +11234,7 @@ fn conversation_with_gate_inner(
                     .as_ref()
                     .filter(|current| current.playback.is_some())
                     .map(|_| clock)
-                    .or(last_spoke_us),
+                    .or(last_spoke_us.max(own_line_us)),
                 tapped_us,
             },
             clock,
@@ -11210,6 +11270,17 @@ fn conversation_with_gate_inner(
                 listen_first,
             );
             choreography.set_offline(offline || service_down || model_refusing.refusing());
+        }
+        // Its own line plays as a short sound does (`sound_now`), but its
+        // words are the lamp's: what is said after them may be the reply.
+        if reply.as_ref().is_some_and(|current| {
+            current.playback.is_some()
+                && current
+                    .say
+                    .as_ref()
+                    .is_some_and(crate::say::Ticket::has_words)
+        }) {
+            own_line_us = Some(monotonic_us());
         }
         if let Some(current) = reply
             .as_ref()
@@ -11314,6 +11385,10 @@ fn conversation_with_gate_inner(
                 person_speaking: clock.saturating_sub(last_speech_us)
                     < crate::expression_out::SPEECH_LASTS_US,
                 first_sound_us,
+                ring: choreography
+                    .as_ref()
+                    .map(|choreography| choreography.shown(snapshot, clock))
+                    .unwrap_or_default(),
             });
             for piece in taken.into_iter().filter(|_| !sound_now) {
                 out.played(
@@ -11997,14 +12072,20 @@ fn conversation_with_gate_inner(
                 reminder_now_us,
             );
         }
-        // A late one also waits for a pause in the talk, a few minutes at
-        // most: the person mid-conversation is not cut across by it.
+        // Every reminder also waits for a pause in the talk, a few minutes
+        // at most: the person mid-conversation is not cut across by it
+        // (one on time, the first pause; a late one or a repeat, a longer one).
         let overdue_may_begin = reminders
             .as_ref()
             .and_then(|reminders| reminders.offer(reminder_now_us))
             .is_none_or(|offer| {
                 overdue_wait.may_begin(&offer, someone_here)
-                    && talk_pause.may_begin(&offer, said_at_us, reminder_now_us)
+                    && talk_pause.may_begin(
+                        &offer,
+                        said_at_us,
+                        (last_speech_us > 0).then_some(last_speech_us),
+                        reminder_now_us,
+                    )
             });
         if !overdue_may_begin {
             reminder_held = None;
@@ -12339,7 +12420,7 @@ fn conversation_with_gate_inner(
                 snapshot = now_state;
                 last_publish = monotonic_us();
             }
-            // An add-on's quoted line, and a made skill's words (#6062), are
+            // The lamp's agent's quoted answer, and a made skill's words (#6062), are
             // the second route's alone: there the turn is asked with no
             // functions (#2530 part 2). The Live
             // session's functions are declared once, so it never takes one.
@@ -12656,6 +12737,13 @@ fn conversation_with_gate_inner(
                     admission: &admission,
                     submission_draining,
                     heard_quiet: reminder_quiet(
+                        at_us,
+                        reminder_cycle_started_us,
+                        last_speech_us,
+                        last_capture,
+                    ),
+                    heard_pause: heard_nothing_for(
+                        crate::say::ANSWER_PAUSE_US,
                         at_us,
                         reminder_cycle_started_us,
                         last_speech_us,
@@ -13417,12 +13505,7 @@ fn conversation_with_gate_inner(
         let (overdue_whole, overdue_short, overdue_pause, overdue_there, overdue_answered) =
             match task_news.as_mut().filter(|news| news.has_waiting()) {
                 Some(news) => {
-                    // A still-working beat: once the talk is over (10 s), so
-                    // it comes while the speakers still count as there
-                    // (lamp-ee17, 28 Nov).
-                    let quiet = if news.beat_first() {
-                        crate::task_news::talk_over(clock, last_turn_us, last_speech_us)
-                    } else {
+                    let quiet = {
                         crate::task_news::quiet_for_news(
                             news.sign_in_waits() || news_at_pause,
                             clock,
@@ -13531,14 +13614,7 @@ fn conversation_with_gate_inner(
                 // The sign-in's news put first before anything is asked of
                 // what is first.
                 let at_pause = news.sign_in_first() || news_at_pause || overdue_whole;
-                if news.beat_first() {
-                    // A still-working beat: never over anyone, never at a
-                    // pause, but once the talk is over (10 s, nobody heard
-                    // and no turn), so it comes while the speakers still
-                    // count as there (15 s); with no face in view, a 15 s
-                    // quiet never met them there (lamp-ee17, 28 Nov).
-                    crate::task_news::talk_over(clock, last_turn_us, last_speech_us)
-                } else {
+                {
                     crate::task_news::quiet_for_news(
                         at_pause,
                         clock,
@@ -14343,6 +14419,8 @@ struct SoundGates<'a> {
     submission_draining: bool,
     /// [`reminder_quiet`]: a fresh capture, and nothing heard for 1 s.
     heard_quiet: bool,
+    /// The same for [`crate::say::ANSWER_PAUSE_US`].
+    heard_pause: bool,
     /// The head cue's: the lamp said it would look, and owes the answer.
     reply_owed: bool,
     reminder_waiting: bool,
@@ -14353,6 +14431,10 @@ struct SoundGates<'a> {
 /// reply or a candidate open, or anything still to play, is not rest.
 fn skill_sound_now(gates: SoundGates<'_>, says: &crate::say::Says) -> crate::say::SoundNow {
     let at = MonoTime::from_micros(gates.at_us);
+    let line_open = gates.admission.owns_stream()
+        || !gates.admission.idle_for_reminder()
+        || gates.submission_draining
+        || !gates.snapshot.listening_ready(at);
     crate::say::SoundNow {
         paused: gates.paused,
         muted: gates.snapshot.microphone_permission() != Permission::Allowed,
@@ -14360,11 +14442,8 @@ fn skill_sound_now(gates: SoundGates<'_>, says: &crate::say::Says) -> crate::say
             || !gates.provider_queue.is_empty()
             || gates.speaker_pending.is_some()
             || !gates.playback_mask.available(gates.at_us),
-        listening: gates.admission.owns_stream()
-            || !gates.admission.idle_for_reminder()
-            || gates.submission_draining
-            || !gates.snapshot.listening_ready(at)
-            || !gates.heard_quiet,
+        listening: line_open || !gates.heard_quiet,
+        talked_over: line_open || !gates.heard_pause,
         reply_owed: gates.reply_owed,
         reminder_waiting: gates.reminder_waiting,
         since_turn_us: gates.since_turn_us,
@@ -14469,6 +14548,7 @@ fn tell_ring_of_turn(
     );
     choreography.set_listening(cue || origin == Some(SpeechOrigin::RequestedAudio) || listen_first);
     choreography.set_unshown(held || origin.is_some_and(SpeechOrigin::ring_unshown) && !cue);
+    choreography.set_uncalled(held);
 }
 
 /// The phase `voice/state` says of the turn that owns the lamp: the room
@@ -14728,6 +14808,11 @@ fn play_exact_line(
     let answers = says.exact_answers();
     let gate = crate::say::SoundNow {
         conversing: now_is.conversing && !answers,
+        listening: if says.mind_answers() {
+            now_is.talked_over
+        } else {
+            now_is.listening
+        },
         ..*now_is
     };
     let quiet = says.exact_quiet_us().or(answers.then_some(0));
@@ -14967,13 +15052,30 @@ fn reminder_quiet(
     last_speech_us: u64,
     last_capture_us: Option<u64>,
 ) -> bool {
+    heard_nothing_for(
+        1_000_000,
+        now_us,
+        cycle_started_us,
+        last_speech_us,
+        last_capture_us,
+    )
+}
+
+/// Whether the capture is fresh and nothing was heard for `quiet_us`.
+fn heard_nothing_for(
+    quiet_us: u64,
+    now_us: u64,
+    cycle_started_us: u64,
+    last_speech_us: u64,
+    last_capture_us: Option<u64>,
+) -> bool {
     last_capture_us.is_some_and(|captured| {
         now_us
             .checked_sub(captured)
             .is_some_and(|age| age <= INPUT_LEASE_US)
     }) && now_us
         .checked_sub(last_speech_us.max(cycle_started_us))
-        .is_some_and(|age| age >= 1_000_000)
+        .is_some_and(|age| age >= quiet_us)
 }
 
 /// What a due reminder or news waits for (#939, (c)). A skill's `from` ask
@@ -15078,8 +15180,7 @@ fn reminder_waits(held: &Option<(String, u64)>, offered: Option<&crate::reminder
         .is_some_and(|((key, _), offer)| *key == reminder_key(offer))
 }
 
-/// [`for_skill`] for the news first in line. Progress is the Policy's to
-/// time already, and is told as it was. News waits for its skill from when
+/// [`for_skill`] for the news first in line. News waits for its skill from when
 /// the voice had it ([`hold_from`]).
 fn news_for_skill(
     news: &mut crate::task_news::TaskNews,
@@ -15087,9 +15188,9 @@ fn news_for_skill(
     by_skill: bool,
     held: &mut Option<(String, u64)>,
 ) -> Option<Option<crate::say::Ticket>> {
-    let (key, progress, task) = news
+    let (key, task) = news
         .waiting()
-        .map(|front| (front.key.clone(), front.progress.is_some(), front.task()))?;
+        .map(|front| (front.key.clone(), front.task()))?;
     let now_us = monotonic_us();
     let found_us = news.found_at(&key).map(|found| {
         now_us.saturating_sub(u64::try_from(found.elapsed().as_micros()).unwrap_or(u64::MAX))
@@ -15098,7 +15199,7 @@ fn news_for_skill(
     for_skill(
         says,
         crate::say::Source::Tasks,
-        by_skill && !progress,
+        by_skill,
         &key,
         task,
         held,
@@ -16222,11 +16323,11 @@ fn start_timed_fixture(
     .map(Some)
 }
 
-/// Why an add-on's quoted say may not be taken by the provider in `role`,
-/// if so (#2530 part 2): only the second route asks a turn with no
-/// functions declared, so only it takes one. Any other say is taken.
+/// Why a quoted say (the agent's answer, a made skill's words) may not be
+/// taken by the provider in `role`, if so: only the second route asks a turn
+/// with no functions declared, so only it takes one. Any other say is taken.
 fn quoted_refused(quoted: bool, role: &str) -> Option<&'static str> {
-    (quoted && role != "second").then_some("add-on says need the second route")
+    (quoted && role != "second").then_some("quoted says need the second route")
 }
 
 /// Whether a say answered `spoken` as the skill `spoken` tells the provider
@@ -17259,7 +17360,8 @@ fn dispatch_speaker_chunk(
         .checked_add(1)
         .ok_or_else(|| io::Error::other("speaker counter exhausted"))?;
     let dispatch_at = monotonic_us();
-    // Lowered while someone is heard over the reply (#5076, off unless set).
+    // Lowered while someone is heard over the reply (#5076; every duplex
+    // reply since the Dec 22 build).
     if origin == SpeechOrigin::Provider {
         playback_mask.fade(&mut samples);
     }
@@ -18412,6 +18514,52 @@ fn handle_playback_gap(
 
 #[cfg(test)]
 mod tests {
+    /// The wait says the gate is why only where the voice's own reading is
+    /// open; a slide, a mute or a sleep stays its own reason (0.29).
+    #[test]
+    fn the_wait_names_the_gate_only_over_an_opening() {
+        use crate::bus_out::Waiting;
+        assert_eq!(
+            super::waiting_on_gate(Waiting::Opening, false),
+            Waiting::Gate
+        );
+        assert_eq!(
+            super::waiting_on_gate(Waiting::Opening, true),
+            Waiting::Opening
+        );
+        for own in [
+            Waiting::Switch,
+            Waiting::Muted,
+            Waiting::Asleep,
+            Waiting::Unreadable,
+            Waiting::Reading,
+        ] {
+            assert_eq!(super::waiting_on_gate(own, false), own);
+        }
+    }
+
+    /// A run ends, or doesn't start, on a gate that holds capture shut, with
+    /// its word; never where the gate isn't asked or says open (0.29).
+    #[test]
+    fn a_run_ends_on_a_gate_that_holds_it_shut() {
+        use crate::gate_senses::Senses;
+        assert!(super::gate_shut(&Senses::default(), 1_000).is_none());
+        let asked = Senses::asked_for_test();
+        let shut = super::gate_shut(&asked, 1_000).expect("unheard holds");
+        assert_eq!(shut.word, "unheard");
+        assert_eq!(shut.observed_at_us, 1_000);
+        asked.heard(
+            Some(&pai_msgs::GateSenses {
+                open: true,
+                why: None,
+            }),
+            2_000,
+        );
+        assert!(super::gate_shut(&asked, 2_001).is_none());
+        let stale = super::gate_shut(&asked, 2_000 + 3_000_000).expect("stale holds");
+        assert_eq!(stale.word, "stale");
+    }
+
     /// #4332: only a held turn whose lease, clipped to the last kept
     /// frame's, ends within the margin is cut ahead of it; with no turn the
     /// lease is the full 250 ms and nothing is cut.

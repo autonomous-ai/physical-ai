@@ -128,11 +128,12 @@ pub fn posture(bin: &Path, bus_root: &Path) -> Result<Part, String> {
 /// The real pai-gate's program name: the hard stops (`docs/brain-v3.md`).
 pub const GATE_PROGRAM: &str = "pai-gate";
 
-/// The real pai-gate on the lamp's bus, as the product unit starts it (`--bus-root`), when its binary is in `bin`;
+/// The real pai-gate on the lamp's bus, as the product unit starts it (`--bus-root`, and `--state-dir`: `state`, the
+/// lamp's own folder for a person's mute, as `/var/lib/pai-gate` is on a lamp), when its binary is in `bin`;
 /// otherwise the line that says the lamp runs without it. It reads `controls/state` and `mood/state` and says
-/// `gate/senses` and `gate/hold`. Like the posture it takes no private service and names no caller, so it needs no row
-/// in the parts' table.
-pub fn gate(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+/// `gate/senses` and `gate/hold`. Like the posture it takes no private service and names no caller. A real voice takes
+/// `gate/senses` only from it, by the parts' table's row pai-sim writes as it starts it (`units.rs`).
+pub fn gate(bin: &Path, bus_root: &Path, state: &Path) -> Result<Part, String> {
     let program = bin.join(GATE_PROGRAM);
     if !program.is_file() {
         return Err(format!(
@@ -142,9 +143,50 @@ pub fn gate(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     Ok(Part {
         name: GATE_PROGRAM,
         program,
+        args: words(&[
+            "--bus-root",
+            &bus_root.display().to_string(),
+            "--state-dir",
+            &state.display().to_string(),
+        ]),
+        env: &[],
+    })
+}
+
+/// The real pai-light's program name: which light the ring shows (`docs/light.md`).
+pub const LIGHT_PROGRAM: &str = "pai-light";
+
+/// The real pai-light on the lamp's bus, as the product unit starts it (`--bus-root`), when its binary is in `bin`;
+/// otherwise the line that says the lamp runs without it. It reads `light/command` and `light/request` and says
+/// `light/show`, which the stand-in ring draws (`ring.rs`). In a scene only its `robot/outcome` is on the scene's clock:
+/// every claim on a light is on the host's. It takes no private service and names no caller, so it needs no row in the parts' table.
+pub fn light(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+    let program = bin.join(LIGHT_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {LIGHT_PROGRAM} beside pai-sim: no light/show, the ring settles its own light"
+        ));
+    }
+    Ok(Part {
+        name: LIGHT_PROGRAM,
+        program,
         args: words(&["--bus-root", &bus_root.display().to_string()]),
         env: &[],
     })
+}
+
+/// A real voice opens its microphones only on the real pai-gate's open (`gate/senses`, pai-voice's `gate_senses`):
+/// without the gate beside it the voice would never hear, so `--real-voice` is refused in these words, as a missing
+/// pai-controls is.
+pub fn gate_for_real_voice(bin: &Path) -> Result<(), String> {
+    if bin.join(GATE_PROGRAM).is_file() {
+        Ok(())
+    } else {
+        Err(format!(
+            "--real-voice needs {GATE_PROGRAM} in {}: the real voice opens its microphones only on its gate/senses (build it: cargo build --release -p pai-gate)",
+            bin.display()
+        ))
+    }
 }
 
 /// The real pai-attention's program name: who the lamp attends to (`docs/attention-focus.md`).
@@ -192,6 +234,26 @@ pub fn choice(bin: &Path, bus_root: &Path) -> Result<Part, String> {
             "--bus-root",
             &bus_root.display().to_string(),
         ]),
+        env: &[],
+    })
+}
+
+/// The real pai-call's program name: was the lamp called, and to start, stop or pause (`docs/call.md`).
+pub const CALL_PROGRAM: &str = "pai-call";
+
+/// The real pai-call on the lamp's bus, as its unit starts it (`--bus-root`), when its binary is in `bin`; otherwise the
+/// line that says the lamp runs without it. It says `call/verdict`, which the gate stops on and the choice answers a line by.
+pub fn call(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+    let program = bin.join(CALL_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {CALL_PROGRAM} beside pai-sim: no call/verdict, so no stop or pause by voice reaches the gate"
+        ));
+    }
+    Ok(Part {
+        name: CALL_PROGRAM,
+        program,
+        args: words(&["--bus-root", &bus_root.display().to_string()]),
         env: &[],
     })
 }
@@ -287,6 +349,10 @@ pub fn parts(
     if !cfg!(target_os = "linux") {
         schedule.push("--trust-clock".to_owned());
     }
+    // On a scene's clock its topics follow the scene, as pai-skills' do, by the same pair (`--clock-file`,
+    // `--clock-boot-id`): every reader of `schedule/due` runs on that clock and passes over a value stamped on
+    // another boot, so a due reminder raised nothing. Its store, due times and `schedule/call` stay on the host's.
+    crate::brain::skills_on_scene_clock(&mut schedule, crate::brain::scene_clock(dir).as_deref());
     add(
         SCHEDULE_PROGRAM,
         "timers and reminders are",
@@ -407,6 +473,30 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// On a scene's clock the schedule's topics follow it (`schedule/due`, for the owed reminder), by the pair pai-skills
+    /// takes; on real time it is given none.
+    #[test]
+    fn the_schedule_s_topics_follow_a_scene_s_clock_when_the_lamp_has_one() {
+        let dir = folder("schedule-clock");
+        std::fs::write(dir.join("pai-schedule"), "#!/bin/sh\n").unwrap();
+        let schedule = |dir: &Path| {
+            let (all, _) = parts(dir, &dir.join("bus"), dir, "boot", false).unwrap();
+            all.into_iter()
+                .find(|part| part.name == "pai-schedule")
+                .unwrap()
+                .args
+        };
+        assert!(!schedule(&dir).iter().any(|arg| arg == "--clock-file"));
+        let clock = crate::scene::clock_path(&dir);
+        std::fs::write(&clock, "5000000 1797966000000\n").unwrap();
+        let args = schedule(&dir);
+        let at = args.iter().position(|arg| arg == "--clock-file").unwrap();
+        assert_eq!(args[at + 1], clock.display().to_string());
+        assert_eq!(args[at + 2], "--clock-boot-id");
+        assert_eq!(args[at + 3], crate::scene::BOOT_ID);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// The world view starts as its product unit starts it, on the lamp's bus, and only when its binary is there. A switch
     /// the unit gains has to be given to the part here too.
     #[test]
@@ -498,17 +588,63 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// The light starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
+    #[test]
+    fn the_light_starts_as_its_unit_does_when_its_binary_is_there() {
+        let dir = folder("light");
+        let missing = light(&dir, &dir.join("bus")).unwrap_err();
+        assert!(missing.contains("no pai-light beside pai-sim"), "{missing}");
+        std::fs::write(dir.join(LIGHT_PROGRAM), "#!/bin/sh\n").unwrap();
+        let part = light(&dir, &dir.join("bus")).unwrap();
+        assert_eq!(part.program, dir.join("pai-light"));
+        let bus = dir.join("bus").display().to_string();
+        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        let unit = include_str!("../../../deploy/product/pai-light.service");
+        let start = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap();
+        assert!(
+            start.ends_with("pai-light --bus-root /run/pai-bus"),
+            "the unit starts pai-light otherwise now: {start}"
+        );
+        assert!(
+            switches(unit).is_empty(),
+            "pai-light's unit has a switch now: give it to the part"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A real voice is refused without the gate beside it, in words that say how to build it.
+    #[test]
+    fn a_real_voice_needs_the_gate() {
+        let dir = folder("gate-voice");
+        let refused = gate_for_real_voice(&dir).unwrap_err();
+        assert!(refused.contains("--real-voice needs pai-gate"), "{refused}");
+        assert!(
+            refused.contains("cargo build --release -p pai-gate"),
+            "{refused}"
+        );
+        std::fs::write(dir.join("pai-gate"), "").unwrap();
+        assert!(gate_for_real_voice(&dir).is_ok());
+    }
+
     /// The gate starts as its product unit starts it, on the lamp's bus, and only when its binary is there.
     #[test]
     fn the_gate_starts_as_its_unit_does_when_its_binary_is_there() {
         let dir = folder("gate");
-        let missing = gate(&dir, &dir.join("bus")).unwrap_err();
+        let state = dir.join("gate");
+        let missing = gate(&dir, &dir.join("bus"), &state).unwrap_err();
         assert!(missing.contains("no pai-gate beside pai-sim"), "{missing}");
         std::fs::write(dir.join(GATE_PROGRAM), "#!/bin/sh\n").unwrap();
-        let part = gate(&dir, &dir.join("bus")).unwrap();
+        let part = gate(&dir, &dir.join("bus"), &state).unwrap();
         assert_eq!(part.program, dir.join("pai-gate"));
         let bus = dir.join("bus").display().to_string();
-        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        let state = state.display().to_string();
+        assert_eq!(
+            part.args,
+            ["--bus-root", bus.as_str(), "--state-dir", state.as_str()]
+        );
         assert!(part.env.is_empty());
         let unit = include_str!("../../../deploy/product/pai-gate.service");
         let start = unit
@@ -516,13 +652,29 @@ mod tests {
             .find_map(|line| line.strip_prefix("ExecStart="))
             .unwrap();
         assert!(
-            start.ends_with("pai-gate --bus-root /run/pai-bus"),
+            start.ends_with("pai-gate --bus-root /run/pai-bus --state-dir /var/lib/pai-gate"),
             "the unit starts pai-gate otherwise now: {start}"
         );
         assert!(
             switches(unit).is_empty(),
             "pai-gate's unit has a switch now: give it to the part"
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// pai-call starts as its unit starts it, on the lamp's bus, and only when its binary is there.
+    #[test]
+    fn the_call_starts_as_its_unit_does_when_its_binary_is_there() {
+        let dir = folder("call");
+        let missing = call(&dir, &dir.join("bus")).unwrap_err();
+        assert!(missing.contains("no pai-call beside pai-sim"), "{missing}");
+        std::fs::write(dir.join(CALL_PROGRAM), "#!/bin/sh\n").unwrap();
+        let part = call(&dir, &dir.join("bus")).unwrap();
+        assert_eq!(part.program, dir.join("pai-call"));
+        let bus = dir.join("bus").display().to_string();
+        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        let unit = include_str!("../../call/pai-call.service");
+        assert!(unit.contains("/pai-call --bus-root /run/pai-bus\n"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -1,0 +1,150 @@
+//! `pai-call` itself, on a bus: a line with no name is called once the
+//! stream says it is for the lamp; one it doesn't is not. Off Linux only: there the program takes
+//! `thought/listening` from `pai-thought`'s own unit, which no test is.
+#![cfg(not(target_os = "linux"))]
+use pai_bus::{Bus, Subscriber, monotonic_us};
+use pai_msgs::{
+    CallKind, CallVerdict, CalledWhy, HearingTurn, StopHeard, ThoughtListening, VoiceState,
+};
+use serde_json::json;
+use std::process::{Child, Command, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn verdict(verdicts: &mut Subscriber, within: Duration) -> Option<CallVerdict> {
+    let message = verdicts.recv(within).unwrap()?;
+    Some(message.parse().unwrap())
+}
+
+/// Says a 0.6 s line, then whether the stream takes it as for the lamp.
+/// The verdict, and how long after that it came.
+fn said(for_me: bool) -> (CallVerdict, Duration) {
+    let root = std::path::PathBuf::from(format!("/tmp/pcall-{}-{for_me}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = Bus::new(&root).unwrap();
+    let mut verdicts = bus.subscribe(CallVerdict::TOPIC, "test").unwrap();
+    let mut turns = bus
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
+        .unwrap();
+    let mut steps = bus
+        .publisher_declared(
+            ThoughtListening::TOPIC,
+            &ThoughtListening::declaration(),
+            "thought",
+        )
+        .unwrap();
+    let _running = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-call"))
+            .args(["--bus-root", root.to_str().unwrap()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let up_by = Instant::now() + Duration::from_secs(10);
+    // The last topic it subscribes to.
+    while bus.subscribers(ThoughtListening::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < up_by, "pai-call never listened");
+        sleep(Duration::from_millis(10));
+    }
+    let start_us = monotonic_us();
+    let mut turn = |state: &str, since_us: u64| {
+        let turn = json!({"line": "l-1", "state": state, "since_us": since_us});
+        turns.publish_json(monotonic_us(), &turn).unwrap();
+    };
+    for _ in 0..6 {
+        turn("speaking", start_us);
+        sleep(Duration::from_millis(100));
+    }
+    turn("ended", monotonic_us());
+    sleep(Duration::from_millis(100));
+    let heard = json!({"step": "s-1", "line": "l-1", "for_me": for_me, "at_us": monotonic_us()});
+    let asked = Instant::now();
+    steps.publish_json(monotonic_us(), &heard).unwrap();
+    let verdict = verdict(&mut verdicts, Duration::from_secs(12)).expect("a verdict");
+    let took = asked.elapsed();
+    let _ = std::fs::remove_dir_all(&root);
+    (verdict, took)
+}
+
+#[test]
+fn the_program_calls_a_line_the_stream_says_is_for_the_lamp_and_no_other() {
+    let (for_me, took) = said(true);
+    assert_eq!(for_me.line, "l-1");
+    assert_eq!(for_me.called.why, Some(CalledWhy::ForMe));
+    // A step's talk waits 150 ms for it.
+    assert!(took < Duration::from_millis(150), "{took:?}");
+    let (other, _) = said(false);
+    assert!(!other.called.open, "{other:?}");
+}
+
+/// A stop and a pause the model hears while the lamp speaks, before any line
+/// has begun: said within 100 ms, as their kind.
+#[test]
+fn the_program_says_a_stop_and_a_pause_as_soon_as_they_are_heard() {
+    let root = std::path::PathBuf::from(format!("/tmp/pcall-{}-stop", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = Bus::new(&root).unwrap();
+    let mut verdicts = bus.subscribe(CallVerdict::TOPIC, "test").unwrap();
+    let mut voice = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+        .unwrap();
+    let mut stops = bus
+        .publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop")
+        .unwrap();
+    let _running = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-call"))
+            .args(["--bus-root", root.to_str().unwrap()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let up_by = Instant::now() + Duration::from_secs(10);
+    while bus.subscribers(ThoughtListening::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < up_by, "pai-call never listened");
+        sleep(Duration::from_millis(10));
+    }
+    let mut state = |state: &str| {
+        voice
+            .publish_json(monotonic_us(), &json!({"state": state}))
+            .unwrap();
+        sleep(Duration::from_millis(100));
+    };
+    // A hearing that doesn't say its word is a pause until the words tell.
+    for (heard, kind) in [
+        (
+            json!({"score": 0.97, "ago_ms": 0, "word": "pause"}),
+            CallKind::Pause,
+        ),
+        (
+            json!({"score": 0.97, "ago_ms": 0, "word": "stop"}),
+            CallKind::Stop,
+        ),
+        (json!({"score": 0.97, "ago_ms": 0}), CallKind::Pause),
+    ] {
+        state("listening");
+        state("speaking");
+        let asked = Instant::now();
+        stops.publish_json(monotonic_us(), &heard).unwrap();
+        let verdict = verdict(&mut verdicts, Duration::from_secs(5)).expect("a verdict");
+        let took = asked.elapsed();
+        println!("{kind:?} said {took:?} after it was heard");
+        assert_eq!(verdict.kind, Some(kind));
+        assert!(!verdict.called.open, "{verdict:?}");
+        // The lamp has 1 s for the whole stop; a loaded computer took 240 ms for this part.
+        assert!(took < Duration::from_millis(500), "{took:?}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

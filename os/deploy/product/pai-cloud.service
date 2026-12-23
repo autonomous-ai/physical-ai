@@ -18,7 +18,9 @@ PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 ConditionPathExists=/etc/pai/voice/credential
 ConditionPathExists=/var/lib/lampos-update/state.json
-After=network-online.target pai-actions.service
+# After the owner's language is on the bus (setup/language, published at boot by pai-setup-language, #10709's
+# A41), so the app's first system.info as the lamp starts never says `en` for want of it.
+After=network-online.target pai-actions.service pai-setup-language.service
 Wants=network-online.target
 StartLimitIntervalSec=600
 StartLimitBurst=5

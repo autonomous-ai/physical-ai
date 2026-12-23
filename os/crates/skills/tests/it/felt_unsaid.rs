@@ -193,9 +193,9 @@ fn the_feelings_skill_reads_what_stays_on_the_lamp_and_its_runs_name_their_moves
     // What each feeling's own run makes, as its recorded case replays it:
     // a named move, which the program sends as `pai_skills::UNNAMED`.
     for (case, named) in [
-        ("glad-lifts-and-breathes-warm", "glad-lift"),
-        ("lively-perks-and-breathes-quicker", "perk"),
-        ("low-droops-and-dims", "low-droop"),
+        ("glad-lifts", "glad-lift"),
+        ("lively-perks", "perk"),
+        ("low-droops", "low-droop"),
     ] {
         let calls = replayed_calls(&feelings_dir(), case).unwrap();
         assert!(

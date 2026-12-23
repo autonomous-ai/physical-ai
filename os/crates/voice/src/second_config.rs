@@ -22,6 +22,8 @@ struct Raw {
     #[serde(default)]
     stt_language: Option<String>,
     #[serde(default)]
+    stt_model: Option<String>,
+    #[serde(default)]
     deepgram_credential_file: Option<String>,
     #[serde(default)]
     tts_base_url: Option<String>,
@@ -228,44 +230,28 @@ pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The agent adapter is local to this lamp, independent of the cloud relay.
 pub const AGENT_URL_ENV: &str = "PAI_SECOND_AGENT_URL";
 
-/// The address that hands the line to `pai-mind` on the bus, by `mind/hear`,
-/// in place of a loopback door.
+/// The address that hands the line to `pai-mind` on the bus, by `mind/hear`:
+/// the one way the voice reaches the mind. The loopback chat door it used
+/// before `mind/hear` is gone, so no other address is taken.
 pub const MIND_ON_THE_BUS: &str = "bus:mind/hear";
 
-/// Where the agent is. Check the literal address before parsing so aliases,
-/// credentials and URL normalization cannot change the destination of spoken
-/// words.
+/// Where the agent is: the mind on the bus, the only address taken. Checked
+/// as a literal, so no alias or normalisation can change where spoken words go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum AgentUrl {
-    /// A loopback adapter's `/v1/chat/completions`.
-    Door(reqwest::Url),
     /// [`MIND_ON_THE_BUS`].
     Mind,
 }
 
 impl AgentUrl {
     fn parse(value: &str) -> io::Result<Self> {
-        let invalid = || {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "expected bus:mind/hear, http://127.0.0.1:<port>/v1 or http://[::1]:<port>/v1",
-            )
-        };
         if value == MIND_ON_THE_BUS {
             return Ok(Self::Mind);
         }
-        let base = value.strip_suffix('/').unwrap_or(value);
-        let port = base
-            .strip_prefix("http://127.0.0.1:")
-            .or_else(|| base.strip_prefix("http://[::1]:"))
-            .and_then(|path| path.strip_suffix("/v1"))
-            .ok_or_else(invalid)?;
-        if !port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().unwrap_or(0) == 0 {
-            return Err(invalid());
-        }
-        reqwest::Url::parse(&format!("{base}/chat/completions"))
-            .map(Self::Door)
-            .map_err(|_| invalid())
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected bus:mind/hear (the loopback chat door is gone)",
+        ))
     }
 }
 
@@ -309,6 +295,47 @@ pub enum Stt {
     Autonomous { base_url: String, key: Key },
 }
 
+/// Which model the relay's speech to text runs: `second.json`'s `stt_model`,
+/// `nova` (Deepgram's, as V1) or `parakeet` (ours, on our own GPUs; the
+/// PM's 12:23 and 12:49 on #12464). A model choice in the shipped settings,
+/// not a switch: no variable goes over it (the owner's rule).
+/// Both answer on Deepgram's socket, with the same query and the same
+/// replies; only the socket's path differs. Deepgram's own address, with a
+/// person's own key, has Nova alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SttModel {
+    #[default]
+    Nova,
+    Parakeet,
+    /// The product owner's speech split (the PM's 15:26 on #12464): Parakeet hears the room,
+    /// and Deepgram's Nova takes a conversation's lines and re-reads a line called after it
+    /// began. Chosen per line by the second route; a socket opened for no line is Nova's.
+    Split,
+}
+
+impl SttModel {
+    pub fn parse(name: &str) -> io::Result<Self> {
+        match name {
+            "nova" | "nova-3-general" => Ok(Self::Nova),
+            "parakeet" => Ok(Self::Parakeet),
+            "split" => Ok(Self::Split),
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "stt_model is nova, parakeet or split",
+            )),
+        }
+    }
+
+    /// Its name in a journal line.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Nova => "nova",
+            Self::Parakeet => "parakeet",
+            Self::Split => "split",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TtsProvider {
     OpenAi,
@@ -335,6 +362,8 @@ pub struct SecondConfig {
     pub llm_key: Key,
     pub stt: Stt,
     pub stt_language: Option<String>,
+    /// The relay's speech-to-text model (`stt_model`).
+    pub stt_model: SttModel,
     /// Words speech to text is told to expect beside the lamp's name
     /// from the configuration file.
     pub stt_key_terms: Vec<String>,
@@ -602,6 +631,11 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
         llm_model: raw.llm_model,
         stt,
         stt_language: given(raw.stt_language),
+        stt_model: given(raw.stt_model)
+            .as_deref()
+            .map(SttModel::parse)
+            .transpose()?
+            .unwrap_or_default(),
         stt_key_terms: Vec::new(),
         tts_base_url: checked_service_url(tts_base_url)?,
         tts_key: key(&tts_file)?,
@@ -1202,6 +1236,25 @@ mod tests {
         );
     }
 
+    /// The relay's speech-to-text model is Nova unless `stt_model` names
+    /// Parakeet; a name that is neither is refused.
+    #[test]
+    fn the_listening_model_is_nova_unless_parakeet_is_chosen() {
+        let (_, plain) = written("stt-model-none", "");
+        assert_eq!(load_from_path(&plain).unwrap().stt_model, SttModel::Nova);
+        let (_, nova) = written("stt-model-nova", r#","stt_model":"nova""#);
+        assert_eq!(load_from_path(&nova).unwrap().stt_model, SttModel::Nova);
+        let (_, chosen) = written("stt-model-file", r#","stt_model":"parakeet""#);
+        assert_eq!(
+            load_from_path(&chosen).unwrap().stt_model,
+            SttModel::Parakeet
+        );
+        let (_, split) = written("stt-model-split", r#","stt_model":"split""#);
+        assert_eq!(load_from_path(&split).unwrap().stt_model, SttModel::Split);
+        let (_, bad) = written("stt-model-bad", r#","stt_model":"whisper""#);
+        assert!(load_from_path(&bad).is_err());
+    }
+
     #[test]
     fn absent_stt_and_tts_settings_are_the_llms() {
         let (_, config) = written("fallback", r#","stt_base_url":"","tts_voice":"alloy""#);
@@ -1449,7 +1502,7 @@ mod tests {
     }
 
     #[test]
-    fn agent_url_accepts_only_an_explicit_loopback_adapter() {
+    fn agent_url_accepts_only_the_mind_on_the_bus() {
         let (_, file) = written("agent-urls", "");
         let config = load_from_path(&file).unwrap();
         let read = |url: &str| {
@@ -1460,28 +1513,23 @@ mod tests {
         assert!(read("").unwrap().agent_url.is_none());
         let mind = read(MIND_ON_THE_BUS).unwrap().agent_url;
         assert_eq!(mind, Some(AgentUrl::Mind));
-        for url in ["http://127.0.0.1:8765/v1", "http://[::1]:8765/v1/"] {
-            let Some(AgentUrl::Door(endpoint)) = read(url).unwrap().agent_url else {
-                panic!("{url} is a door");
-            };
-            assert_eq!(endpoint.path(), "/v1/chat/completions");
-            assert_eq!(endpoint.port(), Some(8765));
-        }
+        // The loopback chat door is gone: its addresses are refused like any other.
         for url in [
+            "http://127.0.0.1:8765/v1",
+            "http://[::1]:8765/v1/",
             "http://127.0.0.1:0/v1",
-            "http://127.0.0.1:65536/v1",
-            "http://127.1:8765/v1",
             "http://localhost:8765/v1",
             "http://10.0.0.1:8765/v1",
             "http://secret@127.0.0.1:8765/v1",
             "http://127.0.0.1:8765/v1?secret",
-            "http://127.0.0.1:8765/v1#secret",
-            "http://127.0.0.1:8765/../v1",
             "bus:mind/hear/",
             "bus:mind/moment",
         ] {
             let err = read(url).unwrap_err().to_string();
-            assert!(err.contains(AGENT_URL_ENV) && !err.contains("secret"));
+            assert!(
+                err.contains(AGENT_URL_ENV) && !err.contains("secret"),
+                "{err}"
+            );
         }
     }
 

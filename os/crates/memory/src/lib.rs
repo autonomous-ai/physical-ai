@@ -16,6 +16,7 @@ pub mod health_counts;
 pub mod history_store;
 pub mod history_unsent;
 pub mod nightly;
+pub mod pages;
 pub mod protocol;
 pub mod search;
 pub mod semantic;

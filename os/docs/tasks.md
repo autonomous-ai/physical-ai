@@ -8554,7 +8554,19 @@ corrected ask, read back again, and started only on a yes:
   the line goes to the model`). While a task waits, a line of only a plain
   yes or no is never held as a short sound, and one whose final words came
   back empty with a whole plain yes or no on the way is taken as said, as
-  for a waiting write (#6840). The Live route has no such hook yet. Tests:
+  for a waiting write (#6840). Words cut short and answered in a held
+  line's place (a line of no words, a line the rule held) are never taken
+  in code: the plain-yes and plain-no tests keep their one call site, the
+  line's own words. Their answer is told what waits, read from what
+  waits and never from words: a task waiting for its yes
+  (`agent_tasks::yes_waiting_note`, the same note a line's own words get
+  without a new ask), a write waiting for its send and work still open
+  (`second_provider::waiting_notes`, shared with the line's own words);
+  the model judges their yes or no and calls `confirm_agent_task` itself.
+  On the #10738 legs (lamp-74ff, 23 Dec) "Hey Lamp, yes, please." cut by
+  a line of no words reached the model as a bare yes told nothing waited,
+  it called nothing, and the task never started. The Live route has no
+  such hook yet. Tests:
   `a_whole_plain_yes_to_the_read_back_is_taken_in_code_and_nothing_else`,
   `a_plain_yes_taken_in_code_starts_it_once_and_the_models_confirm_is_a_no_op`,
   `a_yes_with_more_words_or_in_the_prepares_request_is_not_taken_in_code`,
@@ -8564,7 +8576,11 @@ corrected ask, read back again, and started only on a yes:
   `a_plain_yes_starts_the_task_though_the_model_calls_nothing`,
   `a_plain_no_drops_the_task_in_code`, `a_yes_with_more_in_it_goes_to_the_model`,
   `a_yes_over_the_lamps_voice_is_not_taken_in_code`,
-  `a_typed_yes_is_not_taken_in_code`. Not yet played on a lamp.
+  `a_typed_yes_is_not_taken_in_code`,
+  `a_yes_cut_by_a_line_of_no_words_reaches_the_model_told_the_task_waits`,
+  `a_yes_cut_by_a_line_of_no_words_starts_its_task_by_the_models_confirm`,
+  `a_no_cut_by_a_line_of_no_words_is_not_taken_in_code`. Not yet played on
+  a lamp.
 - **A spoken yes starts a task only after the lamp's line before it was
   heard whole (#11309).** On Nova (lamp-74ff, 17 Dec, kit-10766) task 6's
   read-back was cut after 1 of its 30 words by a 1-word sound that began
@@ -9278,7 +9294,7 @@ unchanged: it drops that task, and the model is not called.
 
 - **A stop said over the lamp's answer, or just after it.** With
   `PAI_SPOKEN_STOP_ENDS=on` a short stop said there ("Stop.", "Stop it.")
-  is answered "Okay, I'll stop there." without the model (not-speech.md).
+  ends it, with nothing said and the model not asked (not-speech.md).
   A stop that names the agent's work goes to the model instead, so "Stop
   that task." just after "I'm still getting ready; I'll start in a moment."
   calls `stop_agent_task` and never claims a stop that did not happen. That
@@ -10398,8 +10414,8 @@ poem about the sea" got a poem of its own. The session note, read at 22:35:20
 before the session opened at 22:35:22, named both of the staff. The model
 had what it needed and did the work itself all the same.
 
-Always on (the provider worker's `--staff-note`, after
-`--policy-holds-actions`, always given; only with the tasks part),
+Always on (the provider worker's `--staff-note`, always given; only with
+the tasks part),
 `crate::staff_note`:
 
 - **What is matched:** the service's transcript of the request whose input
@@ -10475,9 +10491,9 @@ Always on (the provider worker's `--staff-note`, after
 - **The Live route only.** The second voice (`crate::second_provider`)
   parses the same flags and so has the clause in its `start_agent_task`, but
   it never sends the note. The clause says "may", so that is harmless.
-- **The switch:** `--staff-note` is taken after `--policy-holds-actions` and
+- **The switch:** `--staff-note` is taken after the tasks part's flag and
   also sets the tasks part's `Place::staff_note`, which the description reads
-  (`the_staff_note_is_read_after_the_policy_holds_and_reaches_the_tasks_part`).
+  (`the_staff_note_is_read_after_the_tasks_flag_and_reaches_the_tasks_part`).
 
 Without the switch nothing is matched or sent, a name in the words or not
 (`no_note_without_a_name_or_without_the_switch`); the matching is
@@ -11655,8 +11671,8 @@ gateway's error (the Lead's ruling on #10724: no words on brain topics):
 ## The voice's side of progress news (#752)
 
 Built by the second builder on 2026-10-15, in `crates/voice/src/task_news.rs`
-(the voice is the first builder's; the change stays in that file). **Off
-unless the voice starts with `PAI_PROGRESS_NEWS=on`** and the tasks directory is set.
+(the voice is the first builder's; the change stays in that file). **Gone
+with the old Policy:** `PAI_PROGRESS_NEWS` and the progress decisions it read are removed.
 Elapsed time alone never schedules an update.
 
 - **What is listened to.** `policy/decisions` and `tasks/status`, on the
@@ -11896,7 +11912,7 @@ For the first builder; nothing here was run on a lamp.
    `journalctl -u pai-policy -n 5` says `progress=true` and no `act`.
 2. Turn it on: add `--act progress` to `pai-policy`'s `ExecStart` (beside
    `--progress --utc-offset-minutes 420`) and `Environment=PAI_PROGRESS_NEWS=on`
-   to `pai-voice.service`; `sudo systemctl daemon-reload`, restart both.
+   to `pai-voice.service` (both gone since, with the old Policy); `sudo systemctl daemon-reload`, restart both.
    `journalctl -u pai-policy -n 5` ends `progress=true act=progress`;
    `pai-bus info policy/decisions` lists a `voice.` subscriber, and
    `pai-bus info tasks/status` two: progress's, and the one that listens

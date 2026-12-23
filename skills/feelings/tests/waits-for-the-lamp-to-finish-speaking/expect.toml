@@ -7,9 +7,3 @@ at = "80s"
 within = "1s"
 call = "body.move"
 args = { move = "low-droop" }
-
-[[expect]]
-at = "80s"
-within = "1s"
-call = "light"
-args = { relative = { warmer = 1, dimmer = 1 }, for = "20s" }

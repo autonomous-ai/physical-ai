@@ -196,6 +196,11 @@ reason first:
   reading it is `ok` "(reading the privacy switch)", so a wait never opens
   on a fault that is not there (the reviewer and Jarvis on #1376);
 - `ok` "(asleep: a hand held on the head)", then "(muted)";
+- on the Controls route, the voice's own reading open and `gate/senses` not
+  (shut, unheard, older than 3 s, or not `pai-gate.service`'s): `warn` "the
+  microphones are off (until pai-gate says the senses may open)"
+  (`bus_out::Waiting::Gate`; [brain-v3-contract.md](brain-v3-contract.md),
+  0.29);
 - the switch read open and nothing holding it: an empty `ok`, `link`
   `connecting`, said once more as the wait ends, until the session's own
   report.

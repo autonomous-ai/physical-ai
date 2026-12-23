@@ -71,6 +71,19 @@ fn script(text: &str) -> Script {
 }
 
 #[test]
+fn a_chat_held_to_one_path_is_a_404_on_any_other() {
+    let standin = Standin::start(script(
+        r#"{"model": "lamp-mind", "turns": [{"say": "hello", "again": true}]}"#,
+    ))
+    .unwrap();
+    standin.only_chat_at("/api/v1/x/chat/completions");
+    let asked = |path| post(&standin, path, Some(standin.token()), &user("hi", false)).0;
+    assert_eq!(asked("/x/chat/completions"), 404);
+    assert_eq!(asked("/v1/chat/completions"), 404);
+    assert_eq!(asked("/api/v1/x/chat/completions"), 200);
+}
+
+#[test]
 fn a_streamed_turn_says_its_words_one_at_a_time_then_its_call_then_done() {
     let standin = Standin::start(script(
         r#"{"turns": [{"when": "timer", "first_ms": 150, "every_ms": 10,
@@ -319,6 +332,35 @@ fn each_request_is_appended_to_its_record_as_a_json_line() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Two programs' requests at the same moment (the stream's step and its
+/// summary) each keep their own whole line in the record.
+#[test]
+fn requests_kept_at_the_same_moment_do_not_mix_their_lines() {
+    let dir = clock_folder("whole-lines");
+    let path = dir.join("asked.jsonl");
+    let messages: Vec<Value> = (0..40)
+        .map(|n| json!({"role": "user", "content": format!("line {n}")}))
+        .collect();
+    std::thread::scope(|scope| {
+        for writer in 0..4 {
+            let (path, messages) = (&path, &messages);
+            scope.spawn(move || {
+                for turn in 0..5 {
+                    let line = json!({"writer": writer, "turn": turn, "messages": messages});
+                    append(path, &line).unwrap();
+                }
+            });
+        }
+    });
+    let kept = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(kept.lines().count(), 20);
+    for line in kept.lines() {
+        let line: Value = serde_json::from_str(line).expect("a whole line");
+        assert_eq!(line["messages"].as_array().unwrap().len(), 40);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_script_that_cannot_be_played_is_refused_with_why() {
     for (text, why) in [
@@ -391,6 +433,57 @@ fn on_a_scene_clock_a_turn_waits_the_scenes_time_not_real_time() {
     );
     assert!(text.contains("Five scene seconds later."));
     assert_eq!(standin.asked()[0].scene_us, Some(1_000_000));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// On a scene played at ten times, whose clock moves a look (200 ms) every
+/// 20 ms of real time, a streamed sentence takes its script's time in the
+/// scene to within a look: each word waits until its own time from the
+/// answer's start. Chained, every 30 ms between words waited a whole look,
+/// and the hello's six words (700 ms, then 30 ms each: 850 ms) took 1.8 s of
+/// scene 5, as long as its person's 2 s before they talk (Bench M2 (b),
+/// #11876 c7908320265).
+#[test]
+fn on_a_scene_clock_a_streamed_sentence_takes_its_own_time_not_a_look_a_word() {
+    let dir = clock_folder("words");
+    let clock = dir.join("scene-clock");
+    let start = 1_000_000u64;
+    set_clock(&clock, start, 0);
+    let standin = Standin::start(script(
+        r#"{"turns": [{"first_ms": 700, "every_ms": 30, "say": "Sorry, could you say that again?"}]}"#,
+    ))
+    .unwrap();
+    standin.follow_clock(clock.clone()).unwrap();
+    let moving = clock.clone();
+    let done = Arc::new(AtomicBool::new(false));
+    let playing = done.clone();
+    let player = std::thread::spawn(move || {
+        for look in 1..=100u64 {
+            if playing.load(Ordering::SeqCst) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+            set_clock(&moving, start + look * 200_000, look * 200);
+        }
+    });
+    let (status, body, _) = post(
+        &standin,
+        "/v1/chat/completions",
+        Some(standin.token()),
+        &user("x", true),
+    );
+    let ended = scene_us(&clock).unwrap();
+    done.store(true, Ordering::SeqCst);
+    player.join().unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("again?"), "{body}");
+    let took_ms = (ended - start) / 1000;
+    // 850 ms of script, ended at the next look (1 s), with room for a
+    // loaded host; a look a word is 1.8 s.
+    assert!(
+        (850..=1400).contains(&took_ms),
+        "the sentence took {took_ms} ms of the scene"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

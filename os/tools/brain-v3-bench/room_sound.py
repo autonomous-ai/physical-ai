@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """How one live line is played: as today, under a busy room, from across the room, or opening with a
-real person's call. The PM's c7907629237 on #11876 (21 Dec): the live test plays the cases itself,
+call in a voice the name model never trained on. The PM's c7907629237 on #11876 (21 Dec): the live test plays the cases itself,
 since the product owner no longer runs test sessions.
 
     room_sound.py try CASE "Hey Lamp, what time is it?" [--clip CLIP] [--voice Karen] [--rate 150]
@@ -18,7 +18,9 @@ The cases (`CASES`):
 - `far`: the line rendered, then played FAR_UNDER_DB lower: a call from 2.5 m against the desk's 0.7 m,
   by the inverse square. The product owner put calls from across the room out of the wake model's
   scope on 1 Dec (name.md), so these lines are measured, not held to the 95%.
-- `real`: a person's own "Hey Lamp" clip (`--clip`), then the rest of the line in the `say` voice.
+- `heldout`: a "Hey Lamp" clip from the kept set's voices that training never saw (`--clip`, or the next
+  in HELDOUT_DIR in turn), then the rest of the line in the `say` voice. No person's own voice is played
+  in the office (the PM's 17:12 on #12233), so its rows say "held-out voice", never "real".
 
 Levels are set from `say`'s own output, not measured at the lamp: the pass's `room_db` says what the
 lamp heard. Nothing here is a word from the lamp.
@@ -32,7 +34,9 @@ import sys
 import tempfile
 import time
 
-CASES = ("plain", "busy", "far", "real")
+CASES = ("plain", "busy", "far", "heldout")
+# The held-out voices' "Hey Lamp" clips on the Mac that plays the passes: WAV or AIFF files, played in turn.
+HELDOUT_DIR = os.environ.get("PAI_HELDOUT_CALLS", os.path.expanduser("~/heldout-calls"))
 BED_VOICES = ("Daniel", "Samantha", "Moira", "Rishi")
 BED_UNDER_DB = 16.0  # each of four; together about 10 dB under the line
 BED_LEAD_S = 1.0
@@ -65,10 +69,10 @@ def has_name(text):
 
 
 def after_call(text):
-    """The line without its opening "Hey Lamp", for a real call clip to open."""
+    """The line without its opening "Hey Lamp", for a held-out voice's clip to open."""
     m = CALL.match(text)
     if not m:
-        raise ValueError("a real call's line must open with Hey Lamp: %r" % text)
+        raise ValueError("a held-out voice's line must open with Hey Lamp: %r" % text)
     return text[m.end():]
 
 
@@ -81,11 +85,12 @@ class Player:
     """Plays on this Mac. run and popen are subprocess's, so the tests can watch the commands."""
 
     def __init__(self, voice="Karen", rate=150, run=subprocess.run, popen=subprocess.Popen, clock=time.time,
-                 sleep=time.sleep, workdir=None):
+                 sleep=time.sleep, workdir=None, heldout_dir=None):
         self.voice, self.rate = voice, rate
         self.run, self.popen, self.clock, self.sleep = run, popen, clock, sleep
         self.workdir = workdir or tempfile.mkdtemp(prefix="room-sound-")
         self.bed = None
+        self.heldout_dir, self.clips_played = heldout_dir or HELDOUT_DIR, 0
 
     def say(self, text, voice=None):
         self.run(["say", "-v", voice or self.voice, "-r", str(self.rate), text], check=True)
@@ -110,12 +115,22 @@ class Player:
                 self.bed.append(path)
         return self.bed
 
+    def next_clip(self):
+        """The next held-out voice's clip from heldout_dir, in name order and round again; ValueError if none."""
+        found = sorted(f for f in os.listdir(self.heldout_dir)
+                       if f.lower().endswith((".wav", ".aiff", ".aif"))) if os.path.isdir(self.heldout_dir) else []
+        if not found:
+            raise ValueError("no held-out voice's clips in %s" % self.heldout_dir)
+        clip = found[self.clips_played % len(found)]
+        self.clips_played += 1
+        return os.path.join(self.heldout_dir, clip)
+
     def play(self, case, text, clip=None):
         """Play text as case; returns (start_ms, end_ms) of the line itself, on this Mac's clock."""
         if case not in CASES:
             raise ValueError("no such case: %s" % case)
-        if case == "real" and not clip:
-            raise ValueError("a real call needs its clip")
+        if case == "heldout" and not clip:
+            clip = self.next_clip()
         if case == "plain":
             start = self.clock() * 1000
             self.say(text)
@@ -125,7 +140,7 @@ class Player:
             start = self.clock() * 1000
             self.afplay(path, FAR_UNDER_DB)
             return start, self.clock() * 1000
-        if case == "real":
+        if case == "heldout":
             rest = after_call(text)
             start = self.clock() * 1000
             self.run(["afplay", clip], check=True)
@@ -154,8 +169,8 @@ _players = {}
 def play(case, text, voice, rate, clip=None):
     """The live test's call (tests-9674, #11876): play text as case and block until all its sound is
     done. Returns (line_start_s, line_end_s), the line's own start and end in seconds from this call
-    on time.monotonic, so a busy room's second before and after is outside them. A `real` case without
-    a clip raises ValueError. The bed is rendered once per voice and rate, on the first busy line."""
+    on time.monotonic, so a busy room's second before and after is outside them. A `heldout` case
+    without a clip takes the next from HELDOUT_DIR, and raises ValueError when there is none. The bed is rendered once per voice and rate, on the first busy line."""
     t0 = time.monotonic()
     player = _players.get((voice, rate))
     if player is None:

@@ -220,7 +220,7 @@ What feeds the prompt or acts for it: memory and the people at the lamp, the too
 | `remember::tools_for`, `known_faces::tools_for` | `remember.rs:4256`, `known_faces.rs:2247` | Which memory and face functions the model gets | Mind (it offers remember and recall, no forget or face) | — | `PAI_MEMORY_DAYS=on`, `PAI_NAMES=checked` |
 | `asks_to_keep` | `remember/asked.rs:120` | A line that plainly asks to keep forces round 1 to call `remember` | Mind | 49 | `PAI_MEMORY_KEEP_ASKED=on` |
 | `heard_instead` | `remember/heard.rs:790` | A keep whose key words weren't heard is kept as the heard words | Mind | 50 | `PAI_MEMORY_KEEP_HEARD=on` |
-| `names_the_day` | `remember/on.rs:152` | A keep's day is kept only when the words name it; "Friday" gets its date | Mind | — | `PAI_MEMORY_EVENTS=on`, `PAI_TOLD_DATES=on` |
+| `names_the_day` | `remember/on.rs:152` | Checks only a day `day_to_fill` fills from the words when the model gave no `on`; the model's own well-formed `on` from today to 60 days on is kept as given (#9959) | Mind | — | `PAI_MEMORY_EVENTS=on`, `PAI_TOLD_DATES=on` |
 | `doubts_what_was_heard` | `remember/doubted.rs:360` | A keep in a round that doubts the hearing doesn't run, and a doubt just after undoes it | Mind (51); its fixed "not caught" line dropped (52) | 51, 52 | `PAI_MEMORY_DOUBT_UNDOES=on`, `PAI_MEMORY_UNSURE_NOT_KEPT=on` |
 | `face_question_first` | `known_faces.rs:2997` | A face already known by the asked name gets no look and no save | Mind | 55 | `PAI_FACE_QUESTION_NOT_ASK=on` |
 | `gives_another_name`, `rename_asked` | `known_faces.rs:2108`, `:3527` | A different name from the one face asks "known as?" before any rename; a cut question is asked again | Mind | 54, 129 | `PAI_NAMES_RENAME_ASKED=on`, `PAI_NAME_LEARN_FIX=on` |

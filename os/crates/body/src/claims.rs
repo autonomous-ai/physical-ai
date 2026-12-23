@@ -4,10 +4,12 @@ use crate::{
     body::Glimpse,
     bus_out::ToldNews,
     clips::{self, Clip},
-    moves::{Loaded, MoveTag, Priority, Source},
+    moves::{self, Loaded, MoveTag, Priority, Sent, Source},
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
-use pai_msgs::{Actor, BodyMoveReply, BodyMoveRequest, Claim, GestureState, RobotOutcome, Went};
+use pai_msgs::{
+    Actor, BodyMoveReply, BodyMoveRequest, Claim, DrawnMove, GestureState, RobotOutcome, Went,
+};
 use serde_json::json;
 use std::{
     collections::{HashMap, VecDeque},
@@ -26,6 +28,13 @@ const TYPE: &str = BodyMoveRequest::STEM;
 pub(crate) const CALLERS: &[Writer] = &[
     Writer::new("pai-mind.service", "root"),
     Writer::new("pai-skills.service", "pai"),
+    // The stream's step actions (contract 0.33), carried out by pai-choice.
+    Writer::new("pai-choice.service", "pai"),
+    // The lamp's own minds' moves (the stream, the reflexes, the talk),
+    // ranked by pai-act and sent by it alone, once pai-choice goes (the
+    // PM's 09:39 and 10:05 on #12464): as pai, as pai-choice, whose code
+    // its core is.
+    Writer::new("pai-act.service", "pai"),
 ];
 
 fn tag(source: Option<Source>) -> Option<MoveTag> {
@@ -130,25 +139,47 @@ pub fn socket_rank(priority: Priority) -> Priority {
     priority.min(Priority::Skill)
 }
 
-/// Keep the existing arbitration untouched between two legacy asks.
+/// Keep the existing arbitration untouched between two legacy asks. Between two claimed asks the
+/// higher rank wins, and at the person's rank a newer ask from the same asker takes over its own
+/// older one (`by_the_person_again`).
 pub(crate) fn wins(new: Owner, old: Owner, external: bool) -> Option<bool> {
     match (tag(new.1), tag(old.1)) {
         (None, None) => None,
         (None, Some(_)) => Some(socket_rank(new.0) > old.0),
         (Some(_), None) if external => Some(new.0 > socket_rank(old.0)),
-        (Some(_), _) => Some(new.0 > old.0),
+        (Some(_), _) => Some(new.0 > old.0 || by_the_person_again(new, old)),
     }
+}
+
+/// A move the person asked for while another they asked for still plays (piece Q, the PM's 14:59
+/// on #12464: "do a curious move" said again was dropped "busy, person" three times in five): both
+/// at the person's rank, from the same asker (the talker's, `pai-mind`, which asks at that rank
+/// only under the line it answers). The person's newer ask is the one that plays; the older ends
+/// as cut. Any other asker's, and the brain's own moves at a lower rank, still give way.
+fn by_the_person_again(new: Owner, old: Owner) -> bool {
+    new.0 == Priority::Person
+        && old.0 == Priority::Person
+        && new
+            .1
+            .zip(old.1)
+            .is_some_and(|(new, old)| new.as_str() == old.as_str())
 }
 
 pub type Move = (&'static Clip, Priority, Source);
 
+/// Why an ask is refused, as its reply says it.
+const REFUSED: &str = "refused";
+/// A drawn move this body can't play; the journal says what is wrong with it.
+const UNPLAYABLE: &str = "unplayable";
+
 fn admitted(
     ask: &BodyMoveRequest,
     moves: &Loaded,
+    sent: &mut Sent,
     ticket: u64,
     now: u64,
     unit: Option<&str>,
-) -> Option<Move> {
+) -> Result<Move, &'static str> {
     let c = &ask.claim;
     let permitted = match unit {
         Some("pai-mind.service") => {
@@ -156,31 +187,62 @@ fn admitted(
                 || (c.priority == Priority::Person && ask.cause.is_some())
         }
         Some("pai-skills.service") => c.priority <= Priority::Skill,
+        // A step's action always has a cause (its step), so a cause can't
+        // lift it to person as it does the mind's: a person's own ask still
+        // comes by the mind.
+        Some("pai-choice.service" | "pai-act.service") => c.priority <= Priority::Conversation,
         _ => false,
     };
     if !permitted
         || ask.check().is_err()
         || !pai_msgs::is_code(&c.source)
-        || !c.holds_at(pai_bus::kernel_boot_id()?, now)
+        || !pai_bus::kernel_boot_id().is_some_and(|boot| c.holds_at(boot, now))
         || c.until_us - now > Claim::MOST_US
     {
-        return None;
+        return Err(REFUSED);
     }
-    let clip = clips::LOOKS
-        .iter()
-        .find(|clip| clip.name == ask.r#move)
-        .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
-        .or_else(|| clips::named(&ask.r#move))
-        .or_else(|| moves.named(&ask.r#move))?;
+    let mut source = Source::new(&c.source).ok_or(REFUSED)?;
+    let clip = match &ask.drawn {
+        // A skill's own move. The mind asks by name only.
+        Some(drawn) if unit == Some("pai-skills.service") => played(&ask.r#move, drawn, sent)
+            .map_err(|why| {
+                eprintln!("pai-body: {}: {why}", moves::REFUSED);
+                UNPLAYABLE
+            })?,
+        Some(_) => return Err(REFUSED),
+        None => clips::LOOKS
+            .iter()
+            .find(|clip| clip.name == ask.r#move)
+            .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
+            .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
+            .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
+            .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
+            .or_else(|| clips::named(&ask.r#move))
+            .or_else(|| moves.named(&ask.r#move))
+            .ok_or(REFUSED)?,
+    };
     if crate::idle::is_move(clip) || clip.name == clips::CALLED.name {
-        return None;
+        return Err(REFUSED);
     }
-    let mut source = Source::new(&c.source)?;
     source.claim = Some(MoveTag {
         ticket,
         until_us: c.until_us,
     });
-    Some((clip, c.priority, source))
+    Ok((clip, c.priority, source))
+}
+
+/// The clip of a move sent whole, held to what the mood socket holds one to
+/// ([`Sent`]), and never under a name `body/move` already plays.
+fn played(name: &str, drawn: &DrawnMove, sent: &mut Sent) -> Result<&'static Clip, String> {
+    if BodyMoveRequest::NAMED.contains(&name) {
+        return Err(format!("{name:?} is one of the body's own moves"));
+    }
+    sent.keep(moves::Move {
+        name: name.to_owned(),
+        step_ms: drawn.step_ms,
+        frames: drawn.frames.clone(),
+        hand_over_at_ms: drawn.hand_over_at_ms,
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -199,7 +261,9 @@ struct End {
 }
 
 fn reason(why: &str) -> &'static str {
-    if why == "dropped: no face in view" {
+    if why == crate::body::STOPPED || why == crate::body::STOP_DROPPED {
+        "stop"
+    } else if why == "dropped: no face in view" {
         "no_face"
     } else if why == "dropped: waiting for a hand" {
         "waiting"
@@ -250,6 +314,10 @@ fn holder(why: &str, by: Option<Source>) -> Option<&'static str> {
 struct Ledger {
     playing: Option<Motion>,
     hand: bool,
+    /// The body step the playing motion began at, and whether it was
+    /// already said done (`clips::LEAN_IN_STEPS`).
+    began: u64,
+    said: bool,
 }
 impl Ledger {
     fn step(&mut self, glimpse: &Glimpse, news: &[ToldNews], at: u64, mut emit: impl FnMut(End)) {
@@ -312,7 +380,16 @@ impl Ledger {
             let (outcome, why) = if cut {
                 (Went::Cut, Some("interrupted"))
             } else if glimpse.gesture_short {
-                (Went::Failed, Some("servo"))
+                // Held by the body's own bounds, it's the reach; a goal
+                // written and not followed is the servo's.
+                (
+                    Went::Failed,
+                    Some(if glimpse.gesture_held {
+                        "reach"
+                    } else {
+                        "servo"
+                    }),
+                )
             } else {
                 (Went::Did, None)
             };
@@ -332,6 +409,29 @@ impl Ledger {
             });
         }
         self.playing = if same { old } else { current };
+        if !same {
+            self.began = glimpse.step;
+            self.said = false;
+        }
+        // A lean asked through `body/move` is done once it is in: said then,
+        // so the step's next move (`pai-choice`) follows over its way back
+        // rather than after it. Its own end is not said again: the ask's slot
+        // takes one end (`Slot::finish`).
+        if let Some(motion) = self.playing
+            && motion.name == clips::LEAN.name
+            && motion.ticket.is_some()
+            && !self.said
+            && glimpse.step.saturating_sub(self.began) >= clips::LEAN_IN_STEPS
+        {
+            self.said = true;
+            emit(End {
+                motion,
+                outcome: Went::Did,
+                why: None,
+                by: None,
+                at,
+            });
+        }
         if glimpse.answered_name {
             emit(End {
                 motion: Motion {
@@ -418,6 +518,8 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
     [
         ("pai-mind", "pai-mind.service"),
         ("pai-skills", "pai-skills.service"),
+        ("pai-choice", "pai-choice.service"),
+        ("pai-act", "pai-act.service"),
     ]
     .into_iter()
     .find_map(|(name, unit)| {
@@ -493,8 +595,9 @@ impl SceneClock {
         self.reading.now().0
     }
 
-    /// `bus` on this clock and boot id.
-    fn bus(&self, bus: Bus) -> Bus {
+    /// `bus` on this clock and boot id: what the body publishes on a scene
+    /// (`robot/outcome`), and the clock its topic readers also judge by.
+    pub fn bus(&self, bus: Bus) -> Bus {
         let (wall, monotonic) = (Arc::clone(&self.reading), Arc::clone(&self.reading));
         bus.clocks(move || wall.now().1, move || monotonic.now().0)
             .boot_id(Some(&self.boot))
@@ -539,7 +642,14 @@ impl Outcomes {
 }
 
 impl Door {
-    pub fn open(moves: &Loaded, simulated: bool, scene: Option<&SceneClock>) -> io::Result<Self> {
+    /// `sent` keeps the moves sent whole here, with this lamp's reach: its
+    /// own, beside the mood socket's.
+    pub fn open(
+        moves: &Loaded,
+        sent: Sent,
+        simulated: bool,
+        scene: Option<&SceneClock>,
+    ) -> io::Result<Self> {
         let bus = Bus::from_environment()?;
         let outcomes = match scene {
             Some(scene) => Outcomes::on_scene(Bus::from_environment()?, scene)?,
@@ -559,6 +669,7 @@ impl Door {
                 moves: moves.moves.clone(),
                 refused: vec![],
             },
+            sent,
             simulated,
             outcomes,
         )
@@ -571,12 +682,14 @@ impl Door {
         moves: Loaded,
         simulated: bool,
     ) -> io::Result<Self> {
-        Self::start_with(server, moves, simulated, Outcomes::on(bus)?)
+        let sent = Sent::besides(&moves);
+        Self::start_with(server, moves, sent, simulated, Outcomes::on(bus)?)
     }
 
     pub(crate) fn start_with(
         mut server: Server,
         moves: Loaded,
+        mut sent: Sent,
         simulated: bool,
         mut outcomes: Outcomes,
     ) -> io::Result<Self> {
@@ -674,9 +787,9 @@ impl Door {
                     };
                     let now = monotonic_us();
                     ticket += 1;
-                    let ok = serde_json::from_value::<BodyMoveRequest>(request.body.clone())
-                        .ok()
-                        .is_some_and(|ask| {
+                    let taken = serde_json::from_value::<BodyMoveRequest>(request.body.clone())
+                        .map_err(|_| REFUSED)
+                        .and_then(|ask| {
                             let unit = if simulated {
                                 std::env::current_exe().ok().and_then(|body| {
                                     peer(
@@ -695,30 +808,41 @@ impl Door {
                                 || accepted.values().any(|a| a.ask.id == ask.id)
                                 || std::time::Instant::now() >= request.deadline
                             {
-                                return false;
+                                return Err(REFUSED);
                             }
-                            let Some(mut motion) = admitted(&ask, &moves, ticket, now, unit) else {
-                                return false;
+                            // Before a drawn move is kept, so that an ask refused
+                            // for these keeps nothing.
+                            let open = match &ask.renews {
+                                Some(first) => accepted.values().any(|a| {
+                                    a.ask.id == *first
+                                        && a.ask.r#move == ask.r#move
+                                        && a.ask.drawn == ask.drawn
+                                }),
+                                None => accepted.len() < LIMIT,
                             };
+                            if !open {
+                                return Err(REFUSED);
+                            }
+                            let mut motion = admitted(&ask, &moves, &mut sent, ticket, now, unit)?;
                             let id = ask.id.clone();
                             if let Some(first) = &ask.renews {
                                 let Some((&key, act)) =
                                     accepted.iter_mut().find(|(_, a)| a.ask.id == *first)
                                 else {
-                                    return false;
+                                    return Err(REFUSED);
                                 };
                                 let cell = &deadlines[slot(key)];
                                 if cell.owner.load(Ordering::Acquire) != key
                                     || !act.renew(&ask, unit, &cell.until)
                                     || cell.owner.load(Ordering::Acquire) != key
                                 {
-                                    return false;
+                                    return Err(REFUSED);
                                 }
                             } else {
                                 let Some(index) =
                                     (0..LIMIT).find(|&i| !accepted.keys().any(|&k| slot(k) == i))
                                 else {
-                                    return false;
+                                    return Err(REFUSED);
                                 };
                                 let key = ticket * LIMIT as u64 + index as u64;
                                 motion.2.claim.as_mut().unwrap().ticket = key;
@@ -728,7 +852,7 @@ impl Door {
                                 deadlines[index].owner.store(key, Ordering::Release);
                                 if send.try_send(motion).is_err() {
                                     deadlines[index].finish(key);
-                                    return false;
+                                    return Err(REFUSED);
                                 }
                                 accepted.insert(
                                     key,
@@ -744,13 +868,13 @@ impl Door {
                             if recent.len() > 128 {
                                 recent.pop_front();
                             }
-                            true
+                            Ok(())
                         });
                     let _ = server.reply(
                         request,
                         Ok(json!(BodyMoveReply {
-                            accepted: ok,
-                            why: (!ok).then(|| "refused".into())
+                            accepted: taken.is_ok(),
+                            why: taken.err().map(Into::into)
                         })),
                     );
                 }
@@ -934,13 +1058,59 @@ mod simulated_tests {
         let body = root.join("pai-body");
         let mind = root.join("pai-mind");
         let skills = root.join("pai-skills");
-        for file in [&body, &mind, &skills] {
+        let choice = root.join("pai-choice");
+        let act = root.join("pai-act");
+        for file in [&body, &mind, &skills, &choice, &act] {
             std::fs::write(file, b"fixture").unwrap();
         }
         assert_eq!(peer(&mind, &body), Some("pai-mind.service"));
         assert_eq!(peer(&skills, &body), Some("pai-skills.service"));
+        assert_eq!(peer(&choice, &body), Some("pai-choice.service"));
+        assert_eq!(peer(&act, &body), Some("pai-act.service"));
         assert_eq!(peer(&body, &body), None);
         assert!(!simulated_port("pai-sim", &body));
         std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod person_tests {
+    use super::*;
+    use crate::moves::MoveTag;
+
+    fn claimed(name: &str, ticket: u64) -> Option<Source> {
+        let mut source = Source::new(name)?;
+        source.claim = Some(MoveTag {
+            ticket,
+            until_us: 1,
+        });
+        Some(source)
+    }
+
+    /// The PM's 14:59: a move the person asked for while another they asked for still plays is
+    /// the one that plays; anyone else's at the person's rank, and every lower rank, still waits.
+    #[test]
+    fn the_persons_newer_ask_takes_over_their_own_and_nothing_else() {
+        let person = Priority::Person;
+        let mind = |ticket| (person, claimed("mind", ticket));
+        assert_eq!(wins(mind(2), mind(1), true), Some(true));
+        // Another asker at the person's rank: as before, the one playing keeps it.
+        assert_eq!(
+            wins(mind(2), (person, claimed("other", 1)), true),
+            Some(false)
+        );
+        // The brain's own, at the conversation's rank, still gives way to the person's.
+        assert_eq!(
+            wins((Priority::Conversation, claimed("mind", 2)), mind(1), true),
+            Some(false)
+        );
+        // And the conversation's own newer ask over its older one is as before.
+        let talk = |ticket| (Priority::Conversation, claimed("mind", ticket));
+        assert_eq!(wins(talk(2), talk(1), true), Some(false));
+        // A legacy socket ask is untouched.
+        assert_eq!(
+            wins((person, Source::new("mind")), mind(1), true),
+            Some(false)
+        );
     }
 }

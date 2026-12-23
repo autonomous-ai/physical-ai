@@ -21,8 +21,8 @@
 use crate::ring_wire::RingPhase;
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    ClockStamp, PersonActivity, Voice, VoiceEvent, VoicePlayout, VoiceProgress, VoiceSound,
-    VoiceTiming,
+    ClockStamp, PersonActivity, RingTurn, Voice, VoiceEvent, VoicePlayout, VoiceProgress,
+    VoiceSound, VoiceTiming,
 };
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -106,6 +106,8 @@ pub struct Seen {
     /// When the first sound of the answer in hand is expected at the
     /// loudspeaker, while none of it has been played.
     pub first_sound_us: Option<u64>,
+    /// The face the ring shows for it (`RingChoreographer::shown`).
+    pub ring: RingTurn,
 }
 
 /// Something to put on the bus.
@@ -527,6 +529,9 @@ pub struct Resumable {
     /// When the turn was last resumed: no sound from before it is said.
     resumed_at_us: u64,
     sequences: [u64; 2],
+    /// The face the ring shows, and the one the newest progress said.
+    ring: RingTurn,
+    said_ring: RingTurn,
 }
 
 /// One message of the second pair.
@@ -560,12 +565,34 @@ impl Resumable {
             timing.first_audio_us = None;
         }
         self.said_held = Some(held);
+        self.said_ring = self.ring;
         VoiceProgress {
             timing,
             audio_generation: self.generation.max(1),
             held,
-            ring: pai_msgs::RingTurn::default(),
+            ring: self.ring,
         }
+    }
+
+    /// The face the ring shows, each pass, before the rest of it is said:
+    /// every progress from now on says it.
+    pub fn showing(&mut self, ring: RingTurn) {
+        self.ring = ring;
+    }
+
+    /// A face not yet said, once the pass has said the rest: a heartbeat of
+    /// its own at once, for the turn's state can stay as it was while its
+    /// face changes. A foretold first sound is not foretold again by it.
+    pub fn face(&mut self, now_us: u64) -> Option<ResumableSaid> {
+        if self.ring == self.said_ring {
+            return None;
+        }
+        let mut last = self.last.clone()?;
+        if last.event == VoiceEvent::Scheduled {
+            last.event = VoiceEvent::State;
+            last.first_audio_us = None;
+        }
+        Some(ResumableSaid::Progress(self.progress(&last, now_us)))
     }
 
     /// Whether the lamp is holding its sound back for someone, each pass.
@@ -777,6 +804,7 @@ impl ExpressionOut {
 
     /// One pass of the voice's loop.
     pub fn tick(&mut self, seen: Seen) {
+        self.resumable.showing(seen.ring);
         if let Some(held) = self.resumable.holding(seen.yielding, seen.now_us) {
             // What was gathered and not said is not to be said now.
             self.timing.piece = None;
@@ -786,6 +814,11 @@ impl ExpressionOut {
         }
         for said in self.timing.tick(seen) {
             self.put(seen.now_us, said);
+        }
+        if let Some(face) = self.resumable.face(seen.now_us)
+            && let Err(why) = self.put_second(seen.now_us, &face)
+        {
+            eprintln!("pai-voice: the ring's face could not be said: {why:?}");
         }
         // Between answers these two say nothing for longer than their
         // lease: their readers are told the voice is still there.
@@ -861,6 +894,7 @@ pub fn sounds(frames: usize, queued_frames: usize, queue_observed_at_us: u64) ->
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use pai_msgs::RingFace;
 
     #[test]
     fn each_publisher_of_a_process_says_a_session_of_its_own() {
@@ -888,6 +922,7 @@ pub(crate) mod tests {
             yielding: false,
             person_speaking: false,
             first_sound_us: None,
+            ring: RingTurn::default(),
         }
     }
 
@@ -1319,6 +1354,85 @@ pub(crate) mod tests {
                 assert!(p.check().is_ok());
             }
         }
+    }
+
+    /// The ring's face is on every progress, and one that changes with
+    /// nothing else to say is said in the same pass: a turn the lamp thinks
+    /// on that shows listening again, and a sound of the lamp's own between
+    /// turns.
+    #[test]
+    fn the_rings_face_is_said_at_once_when_it_changes_and_again_with_the_rest() {
+        let root = std::path::PathBuf::from(format!("/tmp/pv-face-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut heard = bus.subscribe(VoiceProgress::TOPIC, "test").unwrap();
+        let mut out = ExpressionOut::on(&bus, "boot", "voice-1").unwrap();
+        let mut pass = |seen: Seen| {
+            out.tick(seen);
+            let mut said = Vec::new();
+            while let Some(message) = heard.recv(std::time::Duration::ZERO).unwrap() {
+                let progress: VoiceProgress = message.parse().unwrap();
+                progress.check().unwrap();
+                said.push((progress.timing.state, progress.timing.event, progress.ring));
+            }
+            said
+        };
+        let face = |face: RingFace| RingTurn {
+            face: Some(face),
+            ..RingTurn::default()
+        };
+        let none = RingTurn::default();
+        let at = |ms: u64, turn, phase, ring| Seen {
+            ring,
+            ..seen(SECOND + ms * MS, turn, phase)
+        };
+        let state = VoiceEvent::State;
+        let rest = (Voice::Resting, state, none);
+        assert_eq!(pass(at(0, None, None, none)), [rest]);
+        // Unchanged, and not yet due: nothing.
+        assert_eq!(pass(at(10, None, None, none)), []);
+        // A hum between turns: the turn is as it was, the face is not.
+        let hum = RingTurn {
+            tapped: true,
+            ..face(RingFace::Listening)
+        };
+        assert_eq!(
+            pass(at(20, None, None, hum)),
+            [(Voice::Resting, state, hum)]
+        );
+        assert_eq!(pass(at(30, None, None, none)), [rest]);
+        // A new state says its face itself, once.
+        let thinking = face(RingFace::Thinking);
+        let mut foretold = at(40, Some(1), Some(RingPhase::Waiting), thinking);
+        foretold.first_sound_us = Some(SECOND + 400 * MS);
+        assert_eq!(
+            pass(foretold),
+            [(Voice::Thinking, VoiceEvent::Scheduled, thinking)]
+        );
+        // Back to listening on the ring alone, with the first sound not
+        // foretold again.
+        let mut back = foretold;
+        back.now_us += 10 * MS;
+        back.ring = face(RingFace::Listening);
+        assert_eq!(pass(back), [(Voice::Thinking, state, back.ring)]);
+        // And with the heartbeat.
+        back.now_us += 80 * MS;
+        assert_eq!(pass(back), [(Voice::Thinking, state, back.ring)]);
+        // Giving way: held, listening, said once.
+        let speaking = at(
+            200,
+            Some(1),
+            Some(RingPhase::Speaking),
+            face(RingFace::Speaking),
+        );
+        assert_eq!(pass(speaking), [(Voice::Speaking, state, speaking.ring)]);
+        let mut yielding = speaking;
+        yielding.now_us += 10 * MS;
+        yielding.yielding = true;
+        yielding.ring = face(RingFace::Listening);
+        assert_eq!(pass(yielding), [(Voice::Listening, state, yielding.ring)]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// What is held before the speaker is said ahead, in whole 20 ms

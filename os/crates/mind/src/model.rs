@@ -274,6 +274,8 @@ pub struct ChatModel {
     authorization: Arc<String>,
     /// When the connection was last used, by an answer or a warm.
     last_used: Arc<Mutex<Option<std::time::Instant>>>,
+    /// Whether a refusal says the service's reason ([`refusal`]) after its status.
+    refusals: bool,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -311,7 +313,16 @@ impl ChatModel {
             route: Arc::new(route),
             authorization: Arc::new(format!("Bearer {key}")),
             last_used: Arc::default(),
+            refusals: false,
         })
+    }
+
+    /// A refusal's reason is the status and the service's reason ([`refusal`]), for a program
+    /// whose journal may say it (`pai-thought`). Without it, the status alone, as `pai-mind`
+    /// says it.
+    pub fn telling_refusals(mut self) -> Self {
+        self.refusals = true;
+        self
     }
 
     /// The model, for the journal: its name and which route, never an address or key.
@@ -400,6 +411,45 @@ impl ChatModel {
         }
         Value::Object(body)
     }
+}
+
+/// The most bytes of a refusal's reason.
+pub const REFUSAL_MOST: usize = 300;
+
+/// A refused request's reason, from the service's answer `body`: its error's `type`, `code`,
+/// `param` and `message` when it is OpenAI's JSON form (never the request's text), else the
+/// body's start; printable ASCII only, at most [`REFUSAL_MOST`] bytes.
+pub fn refusal(body: &[u8]) -> String {
+    let parsed: Option<Value> = serde_json::from_slice(body).ok();
+    let error = parsed.as_ref().map(|json| match json.get("error") {
+        Some(Value::String(said)) => json!({ "message": said }),
+        Some(error) => error.clone(),
+        None => json.clone(),
+    });
+    let text = match &error {
+        Some(error) if error.is_object() => ["type", "code", "param", "message", "detail"]
+            .iter()
+            .filter_map(|field| match error.get(*field) {
+                Some(Value::String(said)) => Some(format!("{field}={said}")),
+                Some(Value::Null) | None => None,
+                Some(other) => Some(format!("{field}={other}")),
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => String::from_utf8_lossy(body).into_owned(),
+    };
+    let mut told = String::new();
+    for c in text.chars() {
+        let c = if c.is_ascii_graphic() { c } else { ' ' };
+        if c == ' ' && (told.is_empty() || told.ends_with(' ')) {
+            continue;
+        }
+        if told.len() + 1 > REFUSAL_MOST {
+            break;
+        }
+        told.push(c);
+    }
+    told.trim_end().to_owned()
 }
 
 /// One line of a server-sent event stream: its text, the end, or nothing to say.
@@ -502,7 +552,17 @@ impl Model for ChatModel {
                     response
                 }
                 Ok(Ok(response)) => {
-                    let why = format!("status {}", response.status().as_u16());
+                    let mut why = format!("status {}", response.status().as_u16());
+                    if model.refusals
+                        && let Ok(Ok(body)) =
+                            tokio::time::timeout(FIRST_WITHIN, response.bytes()).await
+                    {
+                        let told = refusal(&body);
+                        if !told.is_empty() {
+                            why.push_str(": ");
+                            why.push_str(&told);
+                        }
+                    }
                     let _ = tx.send(Piece::Failed(why)).await;
                     return;
                 }
@@ -637,7 +697,7 @@ impl Turn {
 pub struct Asked {
     /// The system message's text.
     pub system: String,
-    /// The last user message's text.
+    /// The last user message's text: its words alone when it also holds pictures.
     pub words: String,
     pub messages: Vec<Value>,
     /// The functions' names.
@@ -676,10 +736,20 @@ impl Model for Scripted {
             } else {
                 found.next()
             };
-            message
-                .and_then(|m| m["content"].as_str())
-                .unwrap_or_default()
-                .to_owned()
+            let content = message.map(|m| &m["content"]);
+            match content.and_then(Value::as_array) {
+                // A message with pictures: its text parts.
+                Some(parts) => parts
+                    .iter()
+                    .filter(|part| part["type"] == "text")
+                    .filter_map(|part| part["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                None => content
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+            }
         };
         let asked = Asked {
             system: text("system", false),

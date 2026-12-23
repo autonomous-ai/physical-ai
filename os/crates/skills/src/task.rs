@@ -2193,8 +2193,9 @@ pub fn not_ready_line(
     .then_some(pai_voice::skill_words::NOT_READY_LINE)
 }
 
-/// The call socket's op by which the voice stops the skill run under way
-/// (#8475 part 2): the voice's alone, as a run now is.
+/// The op by which the voice stops the skill run under way (#8475 part 2),
+/// on `skills/call` (`answer_call`, served by both `serve_voice_calls` and
+/// `listen`): the voice's alone, as a run now is.
 pub const CANCEL_OP: &str = "cancel";
 
 /// What a peer that is not the voice is answered when it asks [`CANCEL_OP`].

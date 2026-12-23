@@ -11863,6 +11863,12 @@ fn hits_with_journal_told_by(
             own["meaning_query"] = json!(
                 crate::second_provider::past_the_name_heard_as(heard, false).unwrap_or(heard)
             );
+            // Its keyword and names lists ask that same question (#10672),
+            // not a second reading of the words: every line of the day
+            // opens "Hey Lamp", and the call's words, with "Hey" and "Lamp"
+            // capitalised as the memory's names, matched each of them and
+            // filled the search.
+            own["query"] = own["meaning_query"].clone();
         }
         // Their search's size bound ([`HITS_PLACES_ASKED`]): theirs only
         // (the room's below asks `search` as it is).
@@ -12085,8 +12091,10 @@ fn journal_told_up_to(
 
 /// [`journal_told_up_to`], with each entry of the answer it leaves out
 /// pushed to `dropped` with the rule that left it out (`told_drop_texts`):
-/// "kind" (not an exchange, nor a noticed promise, thread or preference),
-/// "noticed-no-word", "noticed-private", "conversation-going-on", "private",
+/// "kind" (not an exchange, nor a noticed promise, thread or preference,
+/// nor in their own search an episode of theirs), "noticed-no-word",
+/// "noticed-private" (not an episode's: told to them, marked private),
+/// "conversation-going-on", "private",
 /// "secret" (a secret with the told switch, private or not), "kept-told" (it
 /// says a kept thing told above), "no-shared-word", "empty",
 /// "meant-no-free-place" and "cap" (past
@@ -12165,14 +12173,19 @@ fn journal_told_traced(
                 }};
             }
             // A preference, promise or thread noticed, as `recall` tells
-            // one ([`days_answer`]).
+            // one ([`days_answer`]), and in their own search an episode of
+            // theirs, by its nightly kind as recall reads it (#10672: a
+            // hand-off task older than the kept days lives only there, so
+            // the model learnt it only when it called `recall`).
+            let episode = person.is_some() && entry["nightly"]["kind"] == "episode";
             if told_on
                 && entry["kind"] == "observation"
                 && entry["active"] == true
-                && matches!(
-                    entry["category"].as_str(),
-                    Some("promise" | "thread" | "preference")
-                )
+                && (episode
+                    || matches!(
+                        entry["category"].as_str(),
+                        Some("promise" | "thread" | "preference")
+                    ))
             {
                 let text = entry["text"].as_str()?.trim();
                 let shared = hit_words(text).iter().any(|word| {
@@ -12186,8 +12199,14 @@ fn journal_told_traced(
                 if !shared {
                     drop_as!("noticed-no-word");
                 }
-                if private_line(text) {
+                // An episode as a line of theirs: a private one told back
+                // to them only (their own search), and never a secret.
+                let private = private_line(text);
+                if private && !episode {
                     drop_as!("noticed-private");
+                }
+                if episode && secret_line(text) {
+                    drop_as!("secret");
                 }
                 return Some((
                     true,
@@ -12195,7 +12214,7 @@ fn journal_told_traced(
                     text.chars().take(HIT_CHARS).collect(),
                     who,
                     day,
-                    false,
+                    private,
                     true,
                     place,
                 ));
@@ -15114,14 +15133,20 @@ impl DaysClient {
         if call.name == REMEMBER && self.remember_once.load(Ordering::Acquire) {
             request["once"] = json!(true);
         }
-        // #1693: the day it is about, from the person's own words (the
-        // caller drops an `on` they did not name, [`on::call_as_heard`]),
-        // from today to 60 days on; anything else is not sent.
+        // #1693: the day it is about, the model's own (the caller drops an
+        // `on` that is not a real day from today on, [`on::call_as_heard`]),
+        // from today to 60 days on; anything else is not sent. Sent, it is
+        // the keep's date: the text goes as the model gave it, its day
+        // words not dated by code (#9959: "a week tomorrow" was dated as
+        // tomorrow beside the model's right day).
         if call.name == REMEMBER
             && self.events.load(Ordering::Acquire)
             && let Some(day) = on::day_within(call.args.get("on"), now, zone)
         {
             request["on"] = json!(day);
+            if let Some(text) = call.args.get("text").and_then(Value::as_str) {
+                request["text"] = json!(text.trim());
+            }
         }
         // #2510: a correction, with what this session was shown of this
         // scope; the store checks it. An id that is no id is not sent.
@@ -15185,7 +15210,14 @@ impl DaysClient {
             // sent sentences include date digits the speaker never said.
             let heard_agrees = heard.is_none_or(|heard| {
                 numbers(&heard).is_empty()
-                    || same_numbers(&dates::keep_text(&heard, now, zone, dates::rules()), &text)
+                    || same_numbers(
+                        &if request.get("on").is_some() {
+                            std::borrow::Cow::Borrowed(heard.as_str())
+                        } else {
+                            dates::keep_text(&heard, now, zone, dates::rules())
+                        },
+                        &text,
+                    )
             });
             if same_numbers(sent, &text) && heard_agrees {
                 eprintln!("pai-voice provider: remember: said again, kept id {old} (C81)");
@@ -21616,7 +21648,7 @@ mod tests {
 
     /// C134 (lamp-06c1, 12 Nov, build 12226, req 34): "Lamp, forget that."
     /// held as the request's line, then `forget {}` called twice in that
-    /// one request through the tools (`tools::run_call_scoped`), the second
+    /// one request through the tools (`tools::run_call_routed`), the second
     /// as the after-forget chat's retry. The first forget clears the thread,
     /// its line with it. `person` is the asker's name (`None`: the room's
     /// line); `given` is the one id given just before in that scope, if
@@ -21747,8 +21779,14 @@ mod tests {
                 }
                 _ => (REQUEST, &scope, &bare),
             };
-            let (_, (said, answered)) =
-                crate::tools::run_call_scoped(&route, forget, request, true, &scope.lease());
+            let (_, (said, answered)) = crate::tools::run_call_routed(
+                &route,
+                forget,
+                request,
+                true,
+                Some(&scope.lease()),
+                false,
+            );
             assert!(answered, "{said}");
             *told = said;
         }
@@ -21792,7 +21830,7 @@ mod tests {
     /// (`forget_last`), which may be neither one offered. A held forget run
     /// on that yes (`second_provider::take_held_forget`) and the Live
     /// route's (`PAI_VOICE_ROUTE=gemini`) reach the memory through this
-    /// same `tools::run_call_with_scope`, on the same line.
+    /// same `tools::run_call_routed`, on the same line.
     #[test]
     fn a_plain_yes_to_the_which_question_asks_again_never_takes_their_newest_keep() {
         let Some(twice) = forget_then_answer_through_the_tools(
@@ -21922,7 +21960,7 @@ mod tests {
     const FACE_TOOLS_CHILD: &str = "PAI_MEMORY_FORGET_FACE_TOOLS_TEST_CHILD";
 
     /// Reviewer-two's composed pair on #3564 (02:35), through the tools path
-    /// Live calls (`tools::run_call_scoped`): Ann's own line, known by face,
+    /// Live calls (`tools::run_call_routed`): Ann's own line, known by face,
     /// the eyes' route set and listening, the Days memory with
     /// forget-all on answering `forget_everything` as all gone. A
     /// request not marked as asking for everything, as Live and texts never
@@ -22014,8 +22052,14 @@ mod tests {
         // Not marked: the memory is emptied, the face kept, the eyes asked
         // nothing.
         let live = scoped_request(Some("Ann"), 3_564_101);
-        let (_, (told, answered)) =
-            crate::tools::run_call_scoped(&route, &forget, 3_564_101, true, &live.lease());
+        let (_, (told, answered)) = crate::tools::run_call_routed(
+            &route,
+            &forget,
+            3_564_101,
+            true,
+            Some(&live.lease()),
+            false,
+        );
         assert!(answered, "{told}");
         assert_eq!(told["forgotten"], true, "{told}");
         assert_eq!(told["everything"], true, "{told}");
@@ -22043,8 +22087,14 @@ mod tests {
         second
             .lease()
             .mark_everything_asked(&crate::second_provider::everything_shown_for_test());
-        let (_, (told, _)) =
-            crate::tools::run_call_scoped(&route, &forget, 3_564_102, true, &second.lease());
+        let (_, (told, _)) = crate::tools::run_call_routed(
+            &route,
+            &forget,
+            3_564_102,
+            true,
+            Some(&second.lease()),
+            false,
+        );
         {
             let asked = eyes_asked.lock().unwrap();
             assert_eq!(asked.len(), 1, "{asked:?}");
@@ -37866,6 +37916,61 @@ mod tests {
         assert!(lines.contains("(someone here said"), "{lines}");
     }
 
+    /// #10672: in their own search, an active episode of theirs (an
+    /// observation the nightly pass made, `nightly.kind` "episode") is told
+    /// as a noticed thing, in its rank, by a shared word; a private one told
+    /// marked as theirs alone, as a private line of theirs; a secret one and
+    /// an inactive one never. The room's search (no asker) tells none.
+    #[test]
+    fn their_own_episode_is_told_and_the_rooms_is_not() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let episode = |id: u64, text: &str, active: bool| {
+            json!({"id":id,"kind":"observation","at_unix_ms":NOW - 40 * 86_400_000,
+                "text":text,"category":null,"active":active,
+                "nightly":{"kind":"episode","day":"2026-10-01"}})
+        };
+        let answer = json!({"ok":true,"entries":[
+            {"id":1,"kind":"exchange","at_unix_ms":NOW,"heard":"the garden task went fine","said":"Okay."},
+            episode(2, "Asked the agent to plan the garden task for the weekend.", true),
+            episode(3, "The garden doctor visit is Monday.", true),
+            episode(4, "The garden gate door code is 4821.", true),
+            episode(5, "Planned the garden task again.", false),
+        ]});
+        let told = |person: Option<&str>| {
+            set_hits_told_for_test(true);
+            let told = journal_told(
+                &answer,
+                "what about the garden task?",
+                person,
+                today,
+                None,
+                &[],
+                &[],
+                5,
+            );
+            set_hits_told_for_test(false);
+            told.unwrap()
+        };
+        let (note, _, ids) = told(Some("p-1"));
+        assert_eq!(ids, vec![1, 2, 3], "{note}");
+        let lines: Vec<&str> = note.lines().filter(|line| line.starts_with("- ")).collect();
+        assert!(
+            lines[1].starts_with(
+                "- Asked the agent to plan the garden task for the weekend. (noticed about them"
+            ),
+            "{note}"
+        );
+        assert!(!lines[1].contains(TOLD_OWN_PRIVATE_MARK), "{note}");
+        assert!(
+            lines[2].starts_with("- The garden doctor visit is Monday. (noticed about them"),
+            "{note}"
+        );
+        assert!(lines[2].contains(TOLD_OWN_PRIVATE_MARK), "{note}");
+        let (note, _, ids) = told(None);
+        assert_eq!(ids, vec![1], "{note}");
+    }
+
     /// With the marked lines' free places: a noticed thing counts as sharing
     /// a word wherever it ranks, so a marked line takes only a place left
     /// free; the noticed thing is told in its ranked place (#10529).
@@ -38686,6 +38791,103 @@ mod tests {
         ] {
             assert!(!secret_line(plain), "{plain}");
         }
+    }
+
+    /// #10672: their own fused told search asks its keyword and names
+    /// lists the question its meaning list asks, past the lamp's call.
+    /// Every line of the day opens "Hey Lamp", so the call's words, and its
+    /// capitalised "Hey" and "Lamp" as the memory's names, matched each of
+    /// them: the search filled with today's lines that share nothing else
+    /// with the ask, and the agent's older news came among them. Against
+    /// the real store, with fused recall as the lamp runs it.
+    #[test]
+    fn the_told_search_asks_past_the_lamps_call() {
+        use pai_memory::{Server, days::Days, store};
+        const NOW: u64 = 1_792_000_000_000;
+        const DAY: u64 = 86_400_000;
+        // A person id the store fuses for (`pai_msgs::known::is_person_id`).
+        const OWNER: &str = "p-0123456789abcdef";
+        let dir = std::env::temp_dir().join(format!("lamp-told-past-call-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut days = Days::open(
+            store::Options {
+                dir: dir.join("store"),
+                keep_days: 30,
+                local: store::LocalTime::Offset(0),
+            },
+            NOW,
+        )
+        .unwrap();
+        days.enable_recall_fused();
+        let mut append = |at: u64, heard: &str, said: &str| {
+            let line =
+                json!({"op":"append","person":OWNER,"at_unix_ms":at,"heard":heard,"said":said});
+            let answer =
+                pai_memory::days_protocol::answer(&mut days, line.to_string().as_bytes(), NOW);
+            let answer: Value = serde_json::from_str(answer.line.trim()).unwrap();
+            answer["id"].as_u64().unwrap()
+        };
+        // The agent's news three days ago: a said-only line.
+        let news = append(NOW - 3 * DAY, "", "Hermes finished the bird feeder list.");
+        // Its next line, which a told line may bring along (`follow_ms`).
+        append(NOW - 3 * DAY + 60_000, "Thanks.", "You're welcome.");
+        // Today's lines: each opens with the call, and shares no other
+        // word with the ask.
+        let today: Vec<u64> = [
+            "the pasta",
+            "the tea",
+            "the oven",
+            "the laundry",
+            "the bread",
+            "the eggs",
+            "the rice",
+            "the plants",
+            "the nap",
+            "the call",
+            "the stretch",
+            "the soup",
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(n, what)| {
+            append(
+                NOW - 4 * 3_600_000 + n as u64 * 120_000,
+                &format!("Hey Lamp, set a timer for {what}."),
+                "Okay, the timer is set.",
+            )
+        })
+        .collect();
+        let socket = dir.join("m.sock");
+        let server = Server::bind(&socket).unwrap();
+        let stop = server.stopper();
+        let worker = std::thread::spawn(move || {
+            server.run(&mut days, &mut || NOW, &mut |_| {}).unwrap();
+        });
+        set_hits_told_for_test(true);
+        set_hits_meaning_for_test(true);
+        let (note, _, ids) = hits_with_journal_told(
+            &socket,
+            Some(OWNER),
+            "Hey Lamp, did Hermes finish the bird feeder list",
+            NOW,
+            None,
+            &[],
+            None,
+        );
+        set_hits_meaning_for_test(false);
+        set_hits_told_for_test(false);
+        stop.stop();
+        worker.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ids.journal.contains(&news), "{ids:?} {note:?}");
+        assert!(!today.iter().any(|id| ids.journal.contains(id)), "{ids:?}");
+        let (note, _) = note.unwrap();
+        assert!(
+            note.contains("Hermes finished the bird feeder list."),
+            "{note}"
+        );
+        assert!(!note.contains("timer"), "{note}");
     }
 
     /// #9390 F1, privacy against the real store: a told line forgotten is
@@ -41412,6 +41614,107 @@ mod tests {
         assert_eq!(save("Dentist soon")["text"], "Dentist soon");
     }
 
+    /// #9959: the model's own `on`, well-formed and from today to 60 days
+    /// on, is kept as it gives it and sent, and the keep's text goes as
+    /// said, its day words not dated by code; a malformed or past `on` is
+    /// dropped and the text dated as before. With no `on`, a day is filled
+    /// from the words as before ([`on::call_as_heard`], #3987). Said on
+    /// Wednesday 14 October 2026 at UTC+7, with the events switch.
+    #[test]
+    fn the_models_own_day_is_kept_and_dates_the_keep() {
+        // (said, the model's `on`, the `on` sent, the text sent)
+        let table: &[(&str, Option<&str>, Option<&str>, &str)] = &[
+            // Week phrases: +8, +15, +14 and the coming Friday and fourteen.
+            (
+                "Eye test a week tomorrow",
+                Some("2026-10-22"),
+                Some("2026-10-22"),
+                "Eye test a week tomorrow",
+            ),
+            (
+                "Results tomorrow fortnight",
+                Some("2026-10-29"),
+                Some("2026-10-29"),
+                "Results tomorrow fortnight",
+            ),
+            (
+                "Exam two weeks from today",
+                Some("2026-10-28"),
+                Some("2026-10-28"),
+                "Exam two weeks from today",
+            ),
+            (
+                "Gig a fortnight on Friday",
+                Some("2026-10-30"),
+                Some("2026-10-30"),
+                "Gig a fortnight on Friday",
+            ),
+            // A plain day word: the model's day, +1 or another, as given.
+            (
+                "Dentist is tomorrow",
+                Some("2026-10-15"),
+                Some("2026-10-15"),
+                "Dentist is tomorrow",
+            ),
+            (
+                "Dentist is tomorrow",
+                Some("2026-10-17"),
+                Some("2026-10-17"),
+                "Dentist is tomorrow",
+            ),
+            // Malformed, or past: dropped, and the text dated as before.
+            (
+                "Eye test a week tomorrow",
+                Some("next Thursday"),
+                None,
+                "Eye test a week tomorrow (Thu 15 Oct)",
+            ),
+            (
+                "Eye test a week tomorrow",
+                Some("2026-10-01"),
+                None,
+                "Eye test a week tomorrow (Thu 15 Oct)",
+            ),
+            // None given: filled from the words as before (#3987; here
+            // still its "tomorrow"), and sent, the text as said.
+            (
+                "Eye test is a week tomorrow",
+                None,
+                Some("2026-10-15"),
+                "Eye test is a week tomorrow",
+            ),
+            // None given and none filled: dated as before.
+            ("Dentist soon", None, None, "Dentist soon"),
+        ];
+        let (socket, served) =
+            memory_lines("models-day", table.len(), |_| json!({"ok":true,"id":25}));
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.events.store(true, Ordering::Release);
+        let early = NOW + 4 * 3_600_000;
+        let wednesday = || crate::local_time::day_of("2026-10-14").unwrap();
+        for &(said, given, _, _) in table {
+            let mut args = json!({"text": said});
+            if let Some(given) = given {
+                args["on"] = json!(given);
+            }
+            let model = call(REMEMBER, args);
+            let heard = on::call_as_heard_on(&model, Some(said), wednesday);
+            assert_eq!(
+                client.run_at(&heard, FIRST_READ, early, Some(&EAST), None),
+                (json!({"remembered": true}), true),
+                "{said} {given:?}"
+            );
+        }
+        let read = served.join().unwrap();
+        for (line, &(said, given, on, text)) in read.iter().zip(table) {
+            let sent: Value = serde_json::from_str(line).unwrap();
+            assert_eq!(sent["on"].as_str(), on, "{said} {given:?}");
+            assert_eq!(sent["text"], text, "{said} {given:?}");
+        }
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
     #[test]
     fn a_call_becomes_the_memorys_request_and_nothing_to_keep_becomes_none() {
         assert_eq!(
@@ -43938,6 +44241,56 @@ mod tests {
         assert_eq!(sent[0]["text"], stored);
         assert_ne!(sent[1]["replaces"], 1835, "changed spoken hour");
         assert_ne!(sent[2]["replaces"], 1835, "different local day");
+        std::fs::remove_file(socket).unwrap();
+    }
+
+    /// C81 with the model's own `on` (#9959): a keep sent with its `on` is
+    /// stored as said, undated ("Dentist at 3 tomorrow"); said again with
+    /// `again` and an `on`, the heard line is compared as said too, so its
+    /// numbers are the stored thing's and it is one id, not a second.
+    #[test]
+    fn said_again_with_the_models_day_matches_the_undated_kept_thing() {
+        let _one = crate::provider_worker::tests::one_thread();
+        let saved = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
+        let person = Some("p-0123456789abcdef");
+        let (socket, served) = memory_lines("again-on", 1, |request| {
+            if request["replaces"] == 1835 {
+                json!({"ok":true,"id":1835,"existing":true})
+            } else {
+                json!({"ok":true,"id":1840})
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.replaces.store(true, Ordering::Release);
+        client.remember_once.store(true, Ordering::Release);
+        client.events.store(true, Ordering::Release);
+        let stored = "Dentist at 3 tomorrow";
+        {
+            let mut context = client.context.lock().unwrap();
+            context.hit(person, &[1835]);
+            context.shown_as(person, 1835, stored);
+        }
+        heard_now("Dentist at 3 tomorrow");
+        client.run_at_guarded(
+            &call(
+                REMEMBER,
+                json!({"text":"Dentist at 3 tomorrow","on":"2026-10-15","again":1835}),
+            ),
+            FIRST_READ,
+            (NOW + 4 * 3_600_000, Some(&EAST)),
+            person,
+            (None, Some(1837)),
+        );
+        *crate::thread::THREAD.lock().unwrap() = saved;
+        let sent: Vec<Value> = served
+            .join()
+            .unwrap()
+            .iter()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(sent[0]["replaces"], 1835, "{}", sent[0]);
+        assert_eq!(sent[0]["text"], stored);
+        assert_eq!(sent[0]["on"], "2026-10-15");
         std::fs::remove_file(socket).unwrap();
     }
 
