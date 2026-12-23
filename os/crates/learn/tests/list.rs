@@ -1,6 +1,6 @@
 //! `pai-learn list` as it is run off the lamp: what's new on stdin, the second route's settings
 //! naming a scripted model, the new list on stdout (`docs/learn.md`, "The list").
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -20,12 +20,11 @@ fn list(args: &[&str], input: &str) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
+    // A wrong start ends before it reads: its pipe may be closed by now.
+    match child.stdin.take().unwrap().write_all(input.as_bytes()) {
+        Err(gone) if gone.kind() == ErrorKind::BrokenPipe => {}
+        written => written.unwrap(),
+    }
     child.wait_with_output().unwrap()
 }
 

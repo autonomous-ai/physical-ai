@@ -7,6 +7,7 @@ is tested is the runner's own steps, in order, and what it never forgets."""
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import re
 import socket
@@ -115,6 +116,15 @@ class Table(unittest.TestCase):
                 if part.endswith(".json"):
                     self.assertTrue(os.path.isfile(part), (name, part))
 
+    def test_every_scripted_stream_answers_inside_the_lamps_wait(self):
+        # pai-mind's FIRST_WITHIN: a first word later than 8 s is `stalled`, no step. thought-cancel waits it out on purpose.
+        for name, spec in runner.SCENES.items():
+            for part in spec["run"]:
+                if part.endswith(".thought.json") and name != "thought-cancel":
+                    with open(part, encoding="utf-8") as script:
+                        for turn in json.load(script)["turns"]:
+                            self.assertLess(turn.get("first_ms", 0), 8000, name)
+
     def test_no_scene_plays_past_ten_times_and_the_timed_ones_at_one(self):
         for name, spec in runner.SCENES.items():
             self.assertTrue(0 < spec["speed"] <= 10, name)
@@ -124,7 +134,7 @@ class Table(unittest.TestCase):
     def test_only_the_sleep_scenes_are_made_at_night(self):
         # The sleep scenes (PM 08:09, one rule, no clock) play the same rule at 14:00 and at 23:00 on purpose.
         hours = {"sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
-                 "sleep-muted": "14:00"}
+                 "sleep-muted": "14:00", "alone-awake": "14:00"}
         for name, spec in runner.SCENES.items():
             self.assertEqual(spec["at"], hours.get(name, "10:00"), name)
 

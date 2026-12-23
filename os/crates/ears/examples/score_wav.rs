@@ -10,10 +10,11 @@
 //! 16-bit. It prints each 500 ms window's speech, music, laughter, door (the
 //! door group's highest, a knock among them) and footsteps, then,
 //! per file, how many windows clear the skills' provisional bars and the
-//! longest stretch music holds (Music sway asks for 20 s, with 5 s gaps).
+//! longest stretch music holds (Music sway asks for 20 s, with 5 s gaps),
+//! and the last order of styles told.
 //! The scores are the model's on the file's own sound, with no lamp, no
 //! room and no microphone between.
-use pai_ears::classes::{Frontend, Model, PATCH_HOP, bounds};
+use pai_ears::classes::{Frontend, Model, PATCH_HOP, Patch, Styles, bounds};
 use std::path::Path;
 
 /// `skills/music-sway/skill.toml`'s `above`, `for` and `gap`.
@@ -39,9 +40,26 @@ fn main() -> Result<(), String> {
         let pcm = read(file)?;
         let mut windows = Vec::new();
         let mut first_frame = 0;
+        let mut styles = Styles::default();
+        let mut order = Vec::new();
         while bounds(first_frame).end_sample <= pcm.len() {
             let window = bounds(first_frame);
-            let scores = model.score(&frontend.features(&pcm, 0, window)?)?;
+            let heard = model.score(&frontend.features(&pcm, 0, window)?)?;
+            let scores = heard.scores;
+            let at_us = |sample: usize| (sample * 1_000_000 / RATE) as u64;
+            let patch = Patch {
+                bounds: window,
+                start_us: at_us(window.start_sample),
+                end_us: at_us(window.end_sample),
+                capture_epoch: 1,
+                fence: 1,
+                own: false,
+                quiet: false,
+            };
+            let told = styles.told(&heard, &patch);
+            if !told.is_empty() {
+                order = told;
+            }
             let end_s = window.end_sample as f32 / RATE as f32;
             println!(
                 "{file}\t{end_s:.1}\t{:.2}\t{:.2}\t{:.2}\t{:.3}\t{:.3}",
@@ -61,7 +79,7 @@ fn main() -> Result<(), String> {
             .count();
         eprintln!(
             "{file}: {:.1} s, {} windows; music over {MUSIC_ABOVE} in {}, held at most {:.1} s \
-             (sway at {MUSIC_FOR_S} s: {}); laughter over {LAUGHTER_ABOVE} in {laughs}",
+             (sway at {MUSIC_FOR_S} s: {}); styles {order:?}; laughter over {LAUGHTER_ABOVE} in {laughs}",
             pcm.len() as f32 / RATE as f32,
             windows.len(),
             music.len(),

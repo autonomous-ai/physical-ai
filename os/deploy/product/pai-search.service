@@ -1,0 +1,38 @@
+[Unit]
+Description=Private search for the mind and the voice (pai-search)
+PartOf=pai.target
+ConditionPathExists=/var/lib/pai-setup/done
+After=pai-cloud.service
+StartLimitIntervalSec=600
+# With RestartSec=10s, about 5 minutes of tries: pai-cloud makes the token below as it starts, and at a first boot
+# five quick starts could be spent before it is there, leaving web search off until the next boot.
+StartLimitBurst=30
+
+[Service]
+User=pai
+Group=pai
+Slice=pai-parts.slice
+LoadCredential=search-token:/var/lib/pai-cloud/search-token
+# Only the owner of a private service's listening folder, request/subs, may bind it (docs/bus.md), and /run is kept
+# until a reboot. Root can make both before pai-search does: pai-mind makes `request` when it asks its first web
+# search, and `pai-bus record-all`, run as root on a bench, then makes `subs` in it. pai-search would then be
+# refused at every start (PermissionDenied). As root, before the program: both folders, if they are there, are
+# given to pai, the same inodes, so an open client keeps sending to them. The shell goes into `request` first and
+# checks its real path, and -h follows no link. A missing folder is left for pai-search to make.
+ExecStartPre=-+/bin/sh -c 'b=$$(/usr/bin/realpath -e /run/pai-bus) || exit 0; cd -P "$$b/search/ask/request" || exit 0; test "$$(/bin/pwd -P)" = "$$b/search/ask/request" || exit 0; exec /bin/chown -h pai:pai . ./subs'
+ExecStart=/opt/pai/search/current/pai-search --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=10s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+InaccessiblePaths=-/var/lib/pai-cloud
+InaccessiblePaths=-/run/pai-eyes-image
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+
+[Install]
+WantedBy=pai.target

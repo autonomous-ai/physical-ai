@@ -334,6 +334,7 @@ fn a_written_quoted_round_refused_is_not_asked_again_for_the_example() {
         news: false,
         look_of: None,
         moment: false,
+        typed: false,
     };
     let (asked, ..) = asked_by(
         true,

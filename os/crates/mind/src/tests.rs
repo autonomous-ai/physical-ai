@@ -25,6 +25,54 @@ impl Senses for Given {
     }
 }
 
+/// Senses with a learned list.
+struct Learned;
+
+impl Senses for Learned {
+    fn world(&self) -> Option<Value> {
+        None
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn learned(&self) -> Vec<String> {
+        bus_door::learned_lines(&json!({"page": "learned", "day": null, "text":
+            "# What the lamp has learned\n\n- The person is called Sam.\n- Has a sister called Ana.\n"}))
+    }
+}
+
+/// The PM's 23:28 point 4 on #12464, 23 Dec: the talker has the list at every line, and when it
+/// words the stream's remark.
+#[tokio::test]
+async fn what_was_learned_is_in_front_of_the_talker_at_every_line() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Hi Sam!"]),
+        Turn::says(&["Is that tea?"]),
+    ]);
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Learned),
+        kept,
+        Arc::new(Stage::default()),
+    );
+    let (tx, mut rx) = mpsc::channel(16);
+    mind.hear(line("l-1", "hi"), tx).await;
+    while rx.recv().await.is_some() {}
+    let asked: pai_msgs::MindTalk =
+        serde_json::from_value(json!({"id": "s-7-1", "what": "ask about the mug"})).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(3);
+    mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    for ask in asked {
+        let told = "is a guest:\n- The person is called Sam.\n- Has a sister called Ana.";
+        assert!(ask.system.contains(told), "{}", ask.system);
+    }
+    assert_eq!(learned_note(&[]), "");
+    assert!(bus_door::learned_lines(&json!({"text": ""})).is_empty());
+}
+
 /// Senses whose world view changes as it is read: each read takes the next, and the last stays.
 struct Changing(Mutex<Vec<Value>>);
 
@@ -987,7 +1035,7 @@ async fn the_minds_chat_client_reads_a_streamed_answer() {
             Piece::Text(piece) => text.push_str(&piece),
             Piece::Done => break,
             Piece::Failed(why) => panic!("{why}"),
-            Piece::Calls(calls) => panic!("{calls:?}"),
+            other => panic!("{other:?}"),
         }
     }
     assert_eq!(text, "Hello, I am the lamp, glad to help.");
@@ -1121,7 +1169,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     }
     assert_eq!(
         senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.")
+        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
     );
     // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
     // said something.
@@ -1132,7 +1180,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
     assert_eq!(
         senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.")
+        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
     );
     // A step another unit writes is never read.
     as_thought.store(false, Ordering::Release);
@@ -1143,7 +1191,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     .unwrap();
     assert_eq!(
         senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.")
+        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
     );
     as_thought.store(true, Ordering::Release);
     // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
@@ -1536,6 +1584,28 @@ fn on_the_bus_a_stop_close_behind_its_line_is_not_refused() {
     assert_eq!(handed.unwrap(), json!({"accepted": true}));
     let stopped: pai_msgs::MindWordsReply = serde_json::from_value(stopped.unwrap()).unwrap();
     assert_eq!(stopped.ended, Some(AnswerEnd::Cut));
+}
+
+/// Contract 0.93: the voice is told that the model's limit is reached and when that ends, with the
+/// end and not before, so it can say so.
+#[test]
+fn on_the_bus_the_models_usage_limit_is_told_with_when_it_ends() {
+    let reached = Turn::says(&[]).ending(End::UsageLimit(1_794_873_600));
+    let mut lamp = OnTheBus::new(vec![reached, Turn::says(&[]).ending(End::Failed)]);
+    let told = |lamp: &mut OnTheBus, line: &str| {
+        lamp.hand(line, "hello").unwrap();
+        loop {
+            let reply = lamp.ask(json!({"line": line, "from": 0})).unwrap();
+            if reply.ended.is_some() {
+                assert_eq!(reply.ended, Some(pai_msgs::AnswerEnd::Failed));
+                break (reply.why, reply.back_at);
+            }
+            assert_eq!((reply.why, reply.back_at), (None, None));
+        }
+    };
+    let limit = (Some("usage_limit".to_owned()), Some(1_794_873_600));
+    assert_eq!(told(&mut lamp, "l-1"), limit);
+    assert_eq!(told(&mut lamp, "l-2"), (None, None));
 }
 
 #[test]
@@ -2049,14 +2119,12 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             system.contains("\n- 5 s ago, you said: \"What kind?\""),
             "{system}"
         );
-        match aware {
-            Some(aware) => {
-                let told =
-                    format!("from your own stream of thought (yours, not the person's):\n{aware}");
-                assert!(system.ends_with(&told), "{system}");
-            }
-            None => assert!(!system.contains("stream of thought"), "{system}"),
-        }
+        // With no step it is told that it sees nothing yet, or it makes up what it is asked about.
+        let told = format!(
+            "from your own stream of thought (yours, not the person's):\n{}",
+            aware.unwrap_or(SEES_NOTHING)
+        );
+        assert!(system.ends_with(&told), "{system}");
     }
 }
 
@@ -2184,7 +2252,7 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     };
     assert_eq!(
         awareness(&step("  Sam is back.  ")).as_deref(),
-        Some("You feel calm.\nSam is back.")
+        Some("You feel calm.\nSam is back.\nWhat you see now: nothing clearly yet.")
     );
     assert_eq!(awareness(&step("  ")), None);
     // What it saw goes with it, or alone: the talker's only eyes.
@@ -2192,12 +2260,18 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     saw.answers.seeing = " A vase of flowers on the desk. ".into();
     assert_eq!(
         awareness(&saw).as_deref(),
-        Some("You feel calm.\nSam is back.\nWhat you see now: A vase of flowers on the desk.")
+        Some(
+            "You feel calm.\nSam is back.\nWhat you see now, and all you see (the rest you haven't \
+seen yet): A vase of flowers on the desk."
+        )
     );
     saw.answers.awareness.clear();
     assert_eq!(
         awareness(&saw).as_deref(),
-        Some("You feel calm.\nWhat you see now: A vase of flowers on the desk.")
+        Some(
+            "You feel calm.\nWhat you see now, and all you see (the rest you haven't seen yet): A \
+vase of flowers on the desk."
+        )
     );
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
     let note = aware_note(&long);
@@ -2908,6 +2982,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         over: false,
         before: None,
         text: String::new(),
+        back_at: None,
         marks: marks::Marks::default(),
         waiting: Vec::new(),
         marked: 0,
@@ -5675,9 +5750,17 @@ impl Hearing {
                 state,
                 since_us: clock::now_us(),
                 request: Some(2),
+                words: None,
             },
             false,
         ));
+    }
+    /// The newer line ended, heard whole with no words in it (contract 0.78).
+    fn heard_none(&self) {
+        self.newer(pai_msgs::TurnState::Ended);
+        if let Some((turn, _)) = self.line.lock().unwrap().as_mut() {
+            turn.words = Some(false);
+        }
     }
     /// The voice's verdict on request 2.
     fn judged(&self, verdict: pai_msgs::TurnVerdict) {
@@ -5887,6 +5970,7 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
         state,
         since_us,
         request: Some(2),
+        words: None,
     };
     let within = NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
     let (heard, now) = (10_000_000, 12_000_000);
@@ -5905,6 +5989,26 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
     let soon = 11_000_000 + within - 1;
     assert!(newer_line_pending(Some(&just), None, "l", heard, soon));
     assert!(!newer_line_pending(Some(&just), held, "l", heard, soon));
+    // It had no words: over at once. It had some: as if not said.
+    let words = |words| {
+        let mut turn = just.0.clone();
+        turn.words = Some(words);
+        (turn, true)
+    };
+    assert!(!newer_line_pending(
+        Some(&words(false)),
+        None,
+        "l",
+        heard,
+        soon
+    ));
+    assert!(newer_line_pending(
+        Some(&words(true)),
+        None,
+        "l",
+        heard,
+        soon
+    ));
     let long_ago = (at("n", TurnState::Ended, 10_500_000), true);
     let (later, answered) = (10_500_000 + within, Some(TurnVerdict::Answered));
     assert!(!newer_line_pending(
@@ -5952,6 +6056,26 @@ async fn a_move_asked_for_never_waits_on_a_newer_line() {
         heard.decision.acts,
         [Act::new("body", "move", Some("nod".into()))]
     );
+    assert_eq!(stage.asked().len(), 1);
+}
+
+/// Any act goes as soon as the voice says the newer line had no words, not 4 s after its end.
+#[tokio::test]
+async fn an_answers_acts_are_asked_as_soon_as_a_newer_line_is_said_to_have_no_words() {
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&["There you go."]));
+    hearing.newer(pai_msgs::TurnState::Speaking);
+    let (hearing_it, rx) = asked_for(&mind, "l-197").await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(stage.asked().is_empty());
+    hearing.heard_none();
+    let ended = std::time::Instant::now();
+    let (heard, _) = rest_of(hearing_it, rx).await;
+    assert!(
+        ended.elapsed() < NEWER_LINE_WORDS_WITHIN / 2,
+        "{:?}",
+        ended.elapsed()
+    );
+    assert_eq!(heard.ended, ended::WHOLE);
     assert_eq!(stage.asked().len(), 1);
 }
 

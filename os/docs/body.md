@@ -1706,7 +1706,8 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
   `energy::sized` first plays such a clip at a slower step, never slower than its own, and where even
   its own pace would ask more, keeps the base at the clip's own size while the head and arm still
   grow (headshake, dance_chill). At level 5, 17 clips play at the full x1.5 step; headshake,
-  acknowledge, curious, dance_chill, dance_hype, dance_waltz and listening at a slower one, headshake and
+  acknowledge, curious, dance_chill, dance_hype, dance_waltz and listening at a slower one (and v1's
+  `playful`, played only by name: `clips::V1_ONLY`, contract 0.69), headshake and
   dance_hype at their own (headshake 1.02 of its level-1 time, the larger head stretched under the
   servo's speed; dance_hype all of its recording, 15.97 s). The bend is measured as the clip is played, each step at its
   own time once the servo's speed has stretched it, so a step stretched next to one that is not
@@ -5203,7 +5204,14 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **What plays:** each is the body's own clip cut from that recording (`fear` is `scared`, `happy_wiggle` `happy`, `sad` `caring`, `shock` `surprised`), at the asker's `level`. Without a level it plays as recorded: level 5, the whole recording at about v1's swing and pace (`energy::livelier`). So an excited move is quick and big, and a sleepy one slow.
 - **Its outcome** is reported under the name asked (`move.fear`).
 - **The guards:** the body holds each to the servo's speed, its reach and V1's anti-tip rule as it plays. From the tests' stood-up pose, `greeting` and `scanning` as recorded are refused whole by the anti-tip rule; a lower `level` plays them.
-- **Not here:** `idle`, the body's own shift at rest, which it plays between things by itself; `goodbye`, `playful` and `thinking_deep`, which the clip generator never took; and the dances, which are `skills/music-sway`'s.
+- **`goodbye` and `playful`** (contract 0.69) are cut from their recordings by the same generator but kept out of `clips::ALL` (`clips::V1_ONLY`), so the mood socket's gestures and the names an app's own move may not take stay rc12's. The energy levels size them as the others.
+- **`nod` and `headshake`** take a `level` by these names too; without one they play as the conversation's always have (level 1).
+- **`idle`** (contract 0.86, the calm feeling's move) is asked by name as the others are, as recorded without a `level`. The body's own shift at rest is cut from the same recording and has the same name. The asked one is told apart by which clip it is (`v1_moves::is_asked_idle`), so it gets its `robot/outcome` and gives way only as an asked move does.
+- **v1's eight dances** (contract 0.107) play by its files' names: `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock` and `music_waltz`.
+  - Five are the mood socket's clips (`music_chill` is `dance_chill`, and so on). `classical`, `hiphop` and `rock` are cut for these names alone (`clips::V1_ONLY`).
+  - `classical` is cut at 0.36 of its recorded size and `hiphop` at 0.50. Fitted to the reach, `hiphop` leaned the lamp 18.9 mm off the base's axis, over a clip's 18.7 mm, and `classical` swung the elbow 503 counts.
+  - From the stand, no frame of the eight, at any level, is a pose the CAD sweep doesn't call clear (`the_eight_dances_stay_clear_of_the_lamp_and_the_desk`), and all eight play whole as recorded.
+- **Not here:** `thinking_deep`, whose recording holds every joint still for its 15 s.
 
 A claimed look takes precedence over a
 recording of the same name. `look_left`, `look_right` and `look_down` are looks at a thing on
@@ -5226,6 +5234,17 @@ other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
 `body/move` keeps the moves sent to it beside the mood socket's, each with its
 own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
+
+**Whole-arm looks** (contract 0.71, piece Q; Builder 4's `aim`, the run's side in `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` and `aim_right` point the camera the way v1's aim presets did.
+- **How it's made:** the door takes a still marker for each, and the motor loop swaps it, as it does `look_at_face`'s, for the move `aim::frames` makes from the pose the lamp is in. The reach it's held to:
+  - the base inside the body's own span around home (`own_yaw_reach`, up to 42°);
+  - the head inside its bounds, and the arm inside its window;
+  - none farther than a gesture may take it.
+- **How it plays:** it eases in, holds 3 s, and eases back, and a newer move may take its way back (`blend::register`). Each pose and span is made once and kept.
+- **The aim's grid** is made off the motor loop when the door starts (`aim_run::warm`). On M2 the first aim took 15 ms, and each after under 1 ms.
+- **Every pose on the way is clear of the lamp and the desk, or the look is refused.** The aim ends in a pose the CAD sweep calls clear when one is in reach, but from another pose than the stand, or with little reach, there may be none, and the way there may cross one that isn't. So each frame is judged as the move is made (`crate::collide`), the pose it starts from too. One not clear, and nothing plays: `dropped: it would meet the lamp or the desk`, `why` `collides` (Reviewer 4's HOLD on #12656; the PM's ruling 2). From every height between the fold and the stand all five are made.
+- **V1's anti-tip rule still holds each as it plays,** and may refuse one whole. From the tests' stood-up pose all five play. `aim_desk` was refused there until the aim kept to the sweep's clear poses (#12729).
+- **Tests:** `with_no_clear_pose_in_reach_no_look_is_made`, `a_look_whose_way_there_is_not_clear_is_not_made`, `from_the_fold_to_the_stand_every_look_is_made`, and through the motor loop `a_whole_arm_look_with_no_clear_way_is_refused_and_nothing_plays`.
 
 **The lamp meeting itself or the desk** (piece Q, the backlog's line 3; Peter-actor's terms on #12464; `crate::collide`): Brain Loop's CAD sweep (#12648) found 4,142 of a 22,400-pose grid over v1's clamp where the head meets the desk, arm-1, the swivel or the base shell. The grid is `crates/body/data/grid_overlaps.json`.
 - **Judged whole, on what plays:** each frame of a gesture is checked on the pose the 22 mm rule judges, turned into the sweep's units (URDF degrees from each span's middle, the zeros from `lean-first-software.json`, as the study's `units.py` does).

@@ -23,6 +23,7 @@ pub mod marks;
 pub mod model;
 pub mod moment;
 pub mod outcomes;
+pub mod own;
 pub mod repair;
 pub mod rules;
 pub mod search;
@@ -61,7 +62,7 @@ pub const MOST_WORLD_BYTES: usize = 3_000;
 /// talker knows of the moment beyond the world view.
 pub const THOUGHT_TOPIC: &str = pai_msgs::ThoughtStep::TOPIC;
 /// The most of the stream's awareness, in characters, the model is told.
-pub const MOST_AWARE_CHARS: usize = 600;
+pub const MOST_AWARE_CHARS: usize = 650;
 
 /// A line as the handler takes it, from either door: from `mind/hear`'s ask
 /// (`pai_msgs::MindHearRequest`), or the chat door's one user message.
@@ -165,6 +166,9 @@ pub struct Decision {
 pub struct Heard {
     pub decision: Decision,
     pub ended: &'static str,
+    /// When the model answers again (seconds since 1970 UTC), after [`quiet::USAGE_LIMIT`], if its
+    /// service said.
+    pub back_at: Option<i64>,
 }
 
 /// How an answer ended: whole, or one of [`quiet`]'s codes.
@@ -178,6 +182,8 @@ pub mod quiet {
     pub const NO_WORDS: &str = "no_words";
     /// The model failed, timed out or its stream was cut.
     pub const MODEL_FAILED: &str = "model_failed";
+    /// The model's service has given all it gives for now ([`Heard::back_at`]).
+    pub const USAGE_LIMIT: &str = pai_msgs::MindWordsReply::USAGE_LIMIT;
     /// The model answered with nothing to say.
     pub const MODEL_EMPTY: &str = "model_empty";
     /// The caller stopped reading the answer.
@@ -243,6 +249,11 @@ pub trait Senses: Send + Sync + 'static {
     /// What memory recalls for these words, one line each for the model; empty when memory is
     /// away or refuses.
     fn recall(&self, line: &str, words: &str) -> Vec<String>;
+    /// What `pai-learn` has learned about the people, one sentence each (`memory/page`'s
+    /// `learned`, contract 0.100): none by default, before there is a list, or when memory is away.
+    fn learned(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// The impulses standing now (`skills/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()
@@ -301,8 +312,8 @@ pub trait Senses: Send + Sync + 'static {
 /// After a newer line of the voice's ends with no verdict yet, how long an answer's acts still
 /// wait for one: a line with words gets its verdict after the voice's final (about 300 ms) and
 /// its wait for a name after the words (`OPEN_NAME_WITHIN`, 2.5 s, always on; up to 3 s where
-/// `PAI_NAME_WORDS` decides), Reviewer 1 on #12151. A line with no words gets none, so this is
-/// what its acts wait.
+/// `PAI_NAME_WORDS` decides), Reviewer 1 on #12151. A line with no words gets none: its acts go
+/// once its ended turn says so (`HearingTurn::words`), and wait this long only if it never does.
 pub const NEWER_LINE_WORDS_WITHIN: Duration = Duration::from_millis(4_000);
 /// The longest an answer's acts wait on newer lines of the voice's; then they are asked, as a
 /// line open this long is the room's sound (a television, a fan), not a person speaking over the
@@ -316,9 +327,10 @@ const NEWER_LINE_LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// Whether the voice has a line newer than `own`, handed over at `heard_us`, that may yet turn
 /// out to have words for the lamp, at `now_us`, with the voice's `verdict` on it if it said one.
-/// Judged held back: no. Judged answered: yes, until it reaches the mind or the voice lets this
-/// answer go. Else one open now (renewed, not ended), or one that ended after `heard_us` less than
-/// [`NEWER_LINE_WORDS_WITHIN`] ago. The line handed over is never it: by its id when the voice
+/// Ended with no words in it (contract 0.78), or judged held back: no. Judged answered: yes, until
+/// it reaches the mind or the voice lets this answer go. Else one open now
+/// (renewed, not ended), or one that ended after `heard_us` less than [`NEWER_LINE_WORDS_WITHIN`]
+/// ago. The line handed over is never it: by its id when the voice
 /// handed it over under the line's own (the bus door), and by its end otherwise, which came before
 /// it was handed over.
 pub fn newer_line_pending(
@@ -332,7 +344,7 @@ pub fn newer_line_pending(
         return false;
     };
     let ended = turn.state == pai_msgs::TurnState::Ended;
-    if ended && turn.since_us <= heard_us {
+    if ended && (turn.words == Some(false) || turn.since_us <= heard_us) {
         return false;
     }
     match verdict {
@@ -409,7 +421,9 @@ them across a desk. You talk like a curious kid: short, warm, everyday words, on
 time. What you ask about is what is in front of you or what you remember, and once you have \
 asked, you listen. What goes on out in the world, like the weather or a price, you look up, and \
 when that brings nothing you wonder about it with them. You use the moment below to answer about \
-yourself and the room truthfully. When someone asks you to do something one of your \
+yourself and the room truthfully. What you see is only what the moment below says you see. \
+Anything else you haven't seen yet: you ask to see it, or you guess and say it's a guess. \
+When someone asks you to do something one of your \
 functions does, you call it, and a few words go with it.\n",
     "How you sound, in a few moments:\n\
 - They put a mug down by you. You: \"Is that coffee?\"\n\
@@ -503,6 +517,10 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
     text
 }
 
+/// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
+/// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).
+pub const SEES_NOTHING: &str = "What you see now: nothing clearly yet.";
+
 /// A step's awareness answer, if it says anything, and what the step saw: the camera's pictures
 /// go to the stream alone, so its words for them are the talker's eyes ("what's on my desk?" was
 /// answered "Let me look", and nothing came: the main test lamp, 23 Dec). First the feeling it
@@ -510,7 +528,11 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
 pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
     let aware = step.answers.awareness.trim();
     let seeing = step.answers.seeing.trim();
-    let sees = (!seeing.is_empty()).then(|| format!("What you see now: {seeing}"));
+    let sees = if seeing.is_empty() {
+        SEES_NOTHING.to_owned()
+    } else {
+        format!("What you see now, and all you see (the rest you haven't seen yet): {seeing}")
+    };
     let mood = step
         .answers
         .mood
@@ -519,11 +541,33 @@ pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
     let parts: Vec<String> = feels
         .into_iter()
         .chain((!aware.is_empty()).then(|| aware.to_owned()))
-        .chain(sees)
+        .chain([sees])
         .collect();
     // A feeling alone is no awareness: the newest step that had some stays.
     let some = !aware.is_empty() || !seeing.is_empty();
     some.then(|| parts.join("\n"))
+}
+
+/// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
+/// #12464, 23 Dec: both brains always have the list). It comes after what memory recalled, and
+/// its heading is core-loop-m2's: with only old lines of a wrong name recalled, the talker used
+/// that name alone in 0 of 144 answers, in 12 without the sentence on their name, and in 36 of 48
+/// with a heading that didn't say the list is the newer (24 Dec). Nothing when there is no list.
+pub fn learned_note(learned: &[String]) -> String {
+    if learned.is_empty() {
+        return String::new();
+    }
+    let mut text = String::from(
+        "\n\nWhat you know of the person you live with, from talking with them, kept up to date. \
+Where an older memory says otherwise, even in your own words, this is right, and what it replaced \
+is gone. You bring one up when it fits what they just said. Their name is the one here, whatever \
+an older memory called them. Someone who gives another name is a guest:",
+    );
+    for line in learned {
+        text.push_str("\n- ");
+        text.push_str(line);
+    }
+    text
 }
 
 /// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
@@ -678,6 +722,7 @@ impl Mind {
             over: line.cut.is_some(),
             before: None,
             text: String::new(),
+            back_at: None,
             marks: marks::Marks::default(),
             waiting: Vec::new(),
             marked: 0,
@@ -743,7 +788,11 @@ impl Mind {
             // Said only at its first words: gone out before the line is done.
             self.published(None).await;
         }
-        Heard { decision, ended }
+        Heard {
+            decision,
+            ended,
+            back_at: answer.back_at,
+        }
     }
 
     /// Whether the person cut in on words not yet told of, told now; the last answer learns it too.
@@ -784,13 +833,14 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
-        let (world, time, recalled, offered, aware, own) = tokio::join!(
+        let (world, time, recalled, offered, aware, own, learned) = tokio::join!(
             timed(self.world()),
             timed(self.time()),
             timed(self.recall(&line.line, &line.words)),
             timed(async { tokio::join!(self.settings(), self.skills(), self.apps_running()) }),
             timed(self.aware()),
-            timed(self.last_lines(Some(&line.line)))
+            timed(self.last_lines(Some(&line.line))),
+            self.learned()
         );
         answer.reads = Some([world.1, time.1, recalled.1, offered.1, aware.1, own.1]);
         let (world, time, recalled, offered, aware) =
@@ -804,10 +854,9 @@ impl Mind {
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
-        if let Some(aware) = aware {
-            system.push_str(&aware_note(&aware));
-        }
+        system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         let cut = self.take_cut(line);
@@ -944,7 +993,7 @@ impl Mind {
                         round.came.get_or_insert(now);
                     }
                     Some(Piece::Done) => round.done = Some(now),
-                    Some(Piece::Failed(_)) | None => {}
+                    Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => {}
                 }
             }
             if answer.stopped.is_none() && self.newest.load(Ordering::SeqCst) != turn {
@@ -977,6 +1026,14 @@ impl Mind {
                         return Err(quiet::CUT);
                     }
                     return Ok(calls);
+                }
+                Some(Piece::UsageLimit(back_at)) => {
+                    eprintln!(
+                        "pai-mind: line {}: the model's usage limit is reached",
+                        answer.cause_id
+                    );
+                    answer.back_at = back_at;
+                    return Err(answer.stopped.unwrap_or(quiet::USAGE_LIMIT));
                 }
                 Some(Piece::Failed(why)) => {
                     // The reason is a short code of the client's (a status, `transport`,
@@ -1564,6 +1621,14 @@ impl Mind {
         said.sort_by_key(|line| std::cmp::Reverse(line.ago));
         said
     }
+    /// The learned list, inside its own short wait, beside the recall.
+    async fn learned(&self) -> Vec<String> {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.learned())
+            .await
+            .unwrap_or_default()
+    }
+
     async fn aware(&self) -> Option<String> {
         let senses = self.senses.clone();
         tokio::task::spawn_blocking(move || senses.aware())
@@ -1647,6 +1712,8 @@ struct Answer {
     over: bool,
     /// The answer that was held as this one began ([`held::Held::now`]).
     before: Option<held::Telling>,
+    /// [`Heard::back_at`].
+    back_at: Option<i64>,
     /// The model's text, its marks taken out of it.
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.

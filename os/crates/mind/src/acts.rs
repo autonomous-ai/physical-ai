@@ -463,6 +463,9 @@ pub struct BusActors {
     /// The voice's say action, kept between asks.
     voice: Mutex<Option<pai_bus::action::Client>>,
     clients: Mutex<HashMap<&'static str, Client>>,
+    /// The journal's own `memory/remember` client: a slow save never holds up the next line's
+    /// asks, which share `clients` (hear-m2 on #12756).
+    journal: Mutex<Option<Client>>,
     /// `act/request`, kept from the first marked move on.
     requests: Mutex<Option<pai_bus::Publisher>>,
     /// The actors' outcomes, as `robot/outcome` brings them.
@@ -525,6 +528,7 @@ impl BusActors {
             bus,
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
+            journal: Mutex::new(None),
             requests: Mutex::new(None),
             outcomes,
             skills: SKILLS_FOLDER.into(),
@@ -603,7 +607,16 @@ impl Actors for BusActors {
     }
 
     fn journal(&self, call_id: &str, body: &Value) -> Result<(), String> {
-        self.ask(MEMORY_REMEMBER, call_id, body).map(drop)
+        let mut journal = self.journal.lock().map_err(|_| "busy".to_owned())?;
+        if journal.is_none() {
+            *journal = Some(self.client(MEMORY_REMEMBER).map_err(|error| code(&error))?);
+        }
+        journal
+            .as_mut()
+            .ok_or("busy")?
+            .call(call_id, body, ASK_LIMIT)
+            .map(drop)
+            .map_err(|error| code(&error))
     }
 
     /// Every setting `pai-actions` can offer, from its own catalog as a library: no other

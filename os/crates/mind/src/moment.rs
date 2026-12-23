@@ -346,14 +346,16 @@ impl Mind {
                 .await;
         }
         let words = recall_words(&taken);
-        let (world, time, own, briefed, recalled) = tokio::join!(
+        let (world, time, own, briefed, recalled, learned) = tokio::join!(
             self.world(),
             self.time(),
             self.last_lines(None),
             self.briefed(&taken),
-            self.recall(&id, &words)
+            self.recall(&id, &words),
+            self.learned()
         );
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own));
         let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
         let wording = Wording {
@@ -433,14 +435,16 @@ impl Mind {
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
-        let (world, time, own, aware, recalled) = tokio::join!(
+        let (world, time, own, aware, recalled, learned) = tokio::join!(
             self.world(),
             self.time(),
             self.last_lines(talk.answers.as_ref().map(|answers| answers.line.as_str())),
             self.aware(),
-            self.recall(&id, &talk.what)
+            self.recall(&id, &talk.what),
+            self.learned()
         );
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own));
         if let Some(aware) = aware {
             system.push_str(&crate::aware_note(&aware));
@@ -516,7 +520,9 @@ impl Mind {
                                 Ok((first, Vec::new()))
                             };
                         }
-                        Some(Piece::Failed(_)) | None => return Err(quiet::MODEL),
+                        Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => {
+                            return Err(quiet::MODEL);
+                        }
                     }
                 }
             })
@@ -607,7 +613,7 @@ impl Mind {
                     break;
                 }
                 Some(Piece::Calls(_)) => {}
-                Some(Piece::Failed(_)) | None => break,
+                Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => break,
             }
         }
         let (words, marked) = marks::split(&rest.join(" "));

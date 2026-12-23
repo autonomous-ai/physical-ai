@@ -17,7 +17,7 @@ room (noise, rain, thunder); nothing in V2 read it until now. Two things
 the owner asked for need it:
 
 - **Noise.** A knock, a clap, a door, something dropped: a living thing
-  hears it and glances up, then lets it go (the repository's rule 8, and
+  hears it and starts, then lets it go (the repository's rule 8, and
   V1's ladder for a loud noise, kept as cases in
   [v1-verdicts.md](v1-verdicts.md), sheet HAL-3.5).
 - **Who is close.** mic1 rose only 2 to 8 dB over its resting -51.5 dBFS
@@ -200,7 +200,8 @@ Taken: level and onset now; a classifier only when a behaviour needs one.
   desk from people farther off, and not from someone at the desk talking to
   someone else.
 - Any reaction: Expression's startle (#2822, played from an installed
-  skill's file) and Mood read `ears/sudden`.
+  skill's file) and Mood read `ears/sudden`, and `pai-world` tells a short one to the stream as
+  `sudden_sound` on `world/events` (0.106).
 - The thresholds: chosen, then to be set from what the lamp hears in the
   office.
 

@@ -49,6 +49,7 @@ pub fn known_as(name: &str) -> &str {
         "air" => "air sensor",
         "schedule" => "reminders",
         "memory" => "what it remembers",
+        "mind-model" => "your own model",
         "actions" => "volume and light commands",
         "policy" => "when to speak",
         "board" => "computer",

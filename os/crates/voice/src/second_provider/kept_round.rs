@@ -638,12 +638,15 @@ pub(super) fn answer_counted(
     }
 }
 
-/// How much of the agent's own answer was heard, by that answer's request,
-/// when `cut` is a request that says it, or the rest of it, in its place.
-pub(super) fn heard_of(shared: &Shared, cut: u64) -> Option<(u64, usize)> {
-    let slot = shared.kept_answer.lock().ok()?;
-    let kept = slot.as_ref().filter(|kept| kept.playing == cut)?;
-    kept.from.map(|from| (kept.request, from))
+/// Whose answer request `cut` was saying, and how many of that answer's
+/// characters were heard once `heard` of what `cut` said were: the agent
+/// knows its answer by the line it answered, not by a line it was said, or
+/// said on, in the place of ([`Shared::kept_in_place`]).
+pub(super) fn heard_of(shared: &Shared, cut: u64, heard: usize) -> (u64, usize) {
+    let in_place = shared.kept_in_place.lock().ok().and_then(|at| *at);
+    in_place
+        .filter(|(by, _, _)| *by == cut)
+        .map_or((cut, heard), |(_, of, from)| (of, from + heard))
 }
 
 /// A newer line, `to`, began going on from the line `from` (with its sound,
@@ -688,14 +691,18 @@ pub(super) fn take_answer(
     if kept.sounded.load(Ordering::Acquire) && !(kept.on && wordless) {
         return Err("some of it was heard");
     }
+    // Written whole, its line was done with it, and stopped short of nothing.
     let whole = shared.words_whole.load(Ordering::Relaxed) == kept.request;
-    if kept.stopped.load(Ordering::Acquire) && !(kept.on && whole) {
+    if kept.stopped.load(Ordering::Acquire) && !whole {
         return Err("its own line stopped short of it");
     }
     if kept.at.elapsed() > KEPT_FOR {
         return Err("it was begun too long ago");
     }
     let (of, cut, from) = (kept.request, kept.playing, kept.from);
+    if let Ok(mut in_place) = shared.kept_in_place.lock() {
+        *in_place = Some((request, of, from.unwrap_or(0)));
+    }
     let log = Arc::clone(&kept.log);
     let saying = |events| Kept {
         of,
