@@ -39,7 +39,8 @@ const ROUNDS: &str = "first-update-rounds";
 /// (no `pai.target`) runs its own setup, which has the name from before the
 /// rename. A new updater runs on such a lamp until the migration job moves
 /// it, and must read the file where that setup put it (#12192, lamp-bde1).
-pub const LEGACY_FILE: &str = "/var/lib/lampos-setup/first-update";
+/// Under the lamp's root, as `setup_lifecycle` names its marker.
+pub const LEGACY_FILE: &str = "var/lib/lampos-setup/first-update";
 
 /// The first-update file of the product installed under `config`: the
 /// renamed one's ([`FIRST_UPDATE_FILE`]) once `pai.target` is installed,

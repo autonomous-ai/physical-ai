@@ -2049,7 +2049,7 @@ on lamp-e82d on 11 Nov.
    20 minutes from `at_unix_ms` (`pai_msgs::FirstUpdate::owed`), and the
    voice holds the walk's beginning while it is there.
    On a lamp not yet renamed (no `pai.target`), the old product's setup
-   writes it under its own name, `/var/lib/lampos-setup/first-update`, and
+   writes it under its own name (`first_update::LEGACY_FILE`, in the old setup folder), and
    the new updater, which runs on that product until the migration job
    moves it, reads it there (`first_update::file`, as `setup_lifecycle`
    finds the done marker). Before, it looked only at the renamed name, so
