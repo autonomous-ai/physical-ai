@@ -88,6 +88,7 @@ YESTERDAY_LINE = "- 18:30 the window was left open all evening"
 FIRST_STOP = os.path.join(SCENE_FILES, "first-stop.model.json")
 SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 
+THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 
 # Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour), the speed it plays at (1 where the answer is timed or the host's own
@@ -116,6 +117,8 @@ SCENES = {
     "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=5, run=("--brain", "--thought-script", THOUGHT_SUMMARY)),
     "thought-talk": dict(file="thought-talk.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_TALK)),
+    # A sudden sound reaches the stream (contract 0.106).
+    "thought-knock": dict(file="thought-knock.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_KNOCK)),
     # A laugh in the room reaches the stream (the Dec 22 build, piece 16).
     "thought-laugh": dict(file="thought-laugh.scene", at="10:00", speed=1, run=("--brain",)),
     # A note's whole path (piece 13): memory beside the lamp (`--full`), yesterday's page put in its folder first.
@@ -140,8 +143,10 @@ SCENES = {
     "alone-awake": dict(file="alone-awake.scene", at="14:00", speed=10, run=("--brain",)),
     "act-rank": dict(file="act-rank.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_RANK)),
     "first-pause": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
-    # The hold scenes (first-hold-silent, -wait, -stop) come back with #12618's `stop sound`: their files and these
-    # entries go in together, and their checks stay in check.py meanwhile.
+    "first-hold-silent": dict(file="first-hold-silent.scene", at="10:00", speed=1,
+                              run=("--brain", "--mind-script", FIRST_PAUSE, "--thought-script", THOUGHT_NONSTOP)),
+    "first-hold-wait": dict(file="first-hold-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
+    "first-hold-stop": dict(file="first-hold-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "thought-mood": dict(file="thought-mood.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_MOOD)),
     "first-stop-word": dict(file="first-stop-word.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "thought-said": dict(file="thought-said.scene", at="10:00", speed=1, run=("--brain", "--mind-script", THOUGHT_SAID)),
