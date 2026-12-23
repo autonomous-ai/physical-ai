@@ -405,7 +405,7 @@ fn nonstop_steps_back_to_back() {
         }
         assert!(Instant::now() < deadline, "no act/request");
     };
-    assert_eq!(act.id, format!("{}-0", act.cause));
+    assert_eq!(act.id, format!("{}-0", act.cause.as_deref().unwrap()));
     assert_eq!(act.from, pai_msgs::ActFrom::Thought);
     assert_eq!(act.action.kind, pai_msgs::ActionKind::Body);
     assert_eq!(act.action.what, "glance");

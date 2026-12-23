@@ -1232,8 +1232,8 @@ fn a_steps_acts_go_to_pai_act_in_order() {
     assert_eq!(ids, ["r1-7-0", "r1-7-2", "r1-7-3"]);
     for act in &acts {
         assert_eq!(
-            (act.cause.as_str(), act.from, act.at_us),
-            ("r1-7", ActFrom::Thought, 9)
+            (act.cause.as_deref(), act.from, act.at_us),
+            (Some("r1-7"), ActFrom::Thought, 9)
         );
         act.check().unwrap();
     }
@@ -1253,9 +1253,16 @@ fn a_steps_acts_go_to_pai_act_in_order() {
     let mut intention = acts[0].clone();
     intention.action.kind = ActionKind::Intention;
     assert!(intention.check().is_err());
+    // A cause may be null, but a named one must be an id.
     let mut no_cause = acts[0].clone();
-    no_cause.cause.clear();
+    no_cause.cause = None;
+    assert!(no_cause.check().is_ok());
+    no_cause.cause = Some(String::new());
     assert!(no_cause.check().is_err());
+    // `app` is a sender to come, on the wire as such.
+    let mut app = acts[0].clone();
+    app.from = ActFrom::App;
+    assert_eq!(serde_json::to_value(&app).unwrap()["from"], "app");
     assert_eq!(ActRequest::TOPIC, "act/request");
     assert!(pai_msgs::STAYS_ON_THE_LAMP.contains(&ActRequest::TOPIC));
 }
