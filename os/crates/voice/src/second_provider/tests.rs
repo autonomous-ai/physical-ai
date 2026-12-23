@@ -18176,7 +18176,7 @@ async fn a_stop_over_or_just_after_the_answer_is_silent() {
             ..Script::default()
         });
         let (built, _, _) = scripted(script.clone());
-        let mut engine = built.ending_spoken_stops(true);
+        let (mut engine, told) = telling(built.ending_spoken_stops(true));
         // The line's first sound read at 100 s on the monotonic clock.
         const BEGAN_US: u64 = 100_000_000;
         if let Some(ago) = until_ago {
@@ -18205,6 +18205,14 @@ async fn a_stop_over_or_just_after_the_answer_is_silent() {
             "{words}: {labels:?}"
         );
         assert_eq!(says_anything(&labels), asked, "{words}: {labels:?}");
+        // The stop's verdict is told, once, so its line is over at once
+        // (hear-m2, #12464, 24 Dec); a line nothing judged has none.
+        let verdicts = if asked {
+            vec![]
+        } else {
+            vec![(1, pai_msgs::TurnVerdict::Answered)]
+        };
+        assert_eq!(*told.lock().unwrap(), verdicts, "{words}");
         asked
     }
     let second = Some(Duration::from_secs(1));
