@@ -1134,10 +1134,12 @@ mod tests {
 
     /// The voice's stand-in: until it is dropped, says the privacy lease
     /// every 10 ms and the mute every 100 ms (the voice's own is every
-    /// second), as `slide` and `mute` have them; none, and it says none.
+    /// second), as `slide` and `mute` have them; none, and it says none. A
+    /// change is said before the call that makes it returns, as the voice
+    /// says its own at once.
     struct Says {
-        slide: Arc<Mutex<Option<bool>>>,
-        mute: Arc<Mutex<Option<Value>>>,
+        slide: Arc<Mutex<(Option<bool>, pai_bus::Publisher)>>,
+        mute: Arc<Mutex<(Option<Value>, pai_bus::Publisher)>>,
         stop: Arc<AtomicBool>,
         thread: Option<thread::JoinHandle<()>>,
     }
@@ -1149,9 +1151,8 @@ mod tests {
         }
 
         fn start(bus: &Bus, slide: Option<bool>, mute: Option<Value>) -> Self {
-            let mut leases = lease_publisher(bus, VOICE);
-            let mut mutes = mute_publisher(bus, VOICE);
-            let (slide, mute) = (Arc::new(Mutex::new(slide)), Arc::new(Mutex::new(mute)));
+            let slide = Arc::new(Mutex::new((slide, lease_publisher(bus, VOICE))));
+            let mute = Arc::new(Mutex::new((mute, mute_publisher(bus, VOICE))));
             let stop = Arc::new(AtomicBool::new(false));
             let thread = thread::spawn({
                 let (slide, mute, stop) = (slide.clone(), mute.clone(), stop.clone());
@@ -1160,13 +1161,13 @@ mod tests {
                         if stop.load(Ordering::Acquire) {
                             return;
                         }
-                        if let Some(open) = *slide.lock().unwrap() {
-                            say_lease(&mut leases, open);
+                        if let (Some(open), leases) = &mut *slide.lock().unwrap() {
+                            say_lease(leases, *open);
                         }
                         if turn % 10 == 0
-                            && let Some(mute) = &*mute.lock().unwrap()
+                            && let (Some(mute), mutes) = &mut *mute.lock().unwrap()
                         {
-                            say_mute(&mut mutes, mute);
+                            say_mute(mutes, mute);
                         }
                         thread::sleep(Duration::from_millis(10));
                     }
@@ -1181,11 +1182,15 @@ mod tests {
         }
 
         fn slide(&self, open: bool) {
-            *self.slide.lock().unwrap() = Some(open);
+            let (slide, leases) = &mut *self.slide.lock().unwrap();
+            say_lease(leases, open);
+            *slide = Some(open);
         }
 
         fn mute(&self, mute: Value) {
-            *self.mute.lock().unwrap() = Some(mute);
+            let (said, mutes) = &mut *self.mute.lock().unwrap();
+            say_mute(mutes, &mute);
+            *said = Some(mute);
         }
     }
 

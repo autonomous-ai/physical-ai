@@ -616,6 +616,8 @@ the run (57 files built in) and taken out again: not committed on this branch.
     3 s ago. Whatever mutes it closes the camera (asleep, a button, the
     restart guard, an app). Test:
     `a_muted_lamp_opens_and_sends_nothing_whatever_muted_it_and_unmuted_frames_flow`.
+    One frame already read and handed to the subscribers when the mute comes
+    can still arrive; the next look sends nothing.
   Both are closed until heard, so a first frame waits up to a second for the
   voice's next mute, and when a word can't be read. Both are taken only from
   `pai-voice.service`, as the kernel names each message's sender
