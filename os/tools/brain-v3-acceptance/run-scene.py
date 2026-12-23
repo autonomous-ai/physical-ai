@@ -25,6 +25,7 @@ Nothing here is the product's: no setting, no program, only the steps of the doc
 
 import argparse
 import datetime
+import json
 import os
 import socket
 import subprocess
@@ -426,6 +427,7 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     report = done.stdout + done.stderr
     with open(os.path.join(folder, "check.log"), "w") as out:
         out.write(report)
+    write_topics(recording, os.path.join(folder, "topics.txt"))
     for line in report.splitlines():
         if line.startswith(("FAIL", "WARN")):
             print(line)
@@ -443,6 +445,28 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     if passed == 0:
         raise Failed("the checker said nothing: " + report.strip()[-200:])
     return 0
+
+
+def write_topics(recording, path):
+    """Each topic in the recording with its count and its sources, never a payload: when a check finds no message, this
+    says whether the topic was on the bus at all (#12378's act-turns found no `act/turns` and no `act/request`)."""
+    counts, sources = {}, {}
+    try:
+        with open(recording) as rows:
+            for line in rows:
+                try:
+                    header = json.loads(line).get("header") or {}
+                except ValueError:
+                    continue
+                topic = header.get("topic")
+                if topic:
+                    counts[topic] = counts.get(topic, 0) + 1
+                    sources.setdefault(topic, set()).add(str(header.get("source")))
+    except OSError:
+        return
+    with open(path, "w") as out:
+        for topic in sorted(counts):
+            out.write(f"{topic}\t{counts[topic]}\t{','.join(sorted(sources[topic]))}\n")
 
 
 def main(argv):

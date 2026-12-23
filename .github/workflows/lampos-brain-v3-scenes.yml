@@ -285,6 +285,7 @@ jobs:
           path: |
             /home/runner/.lampsim/**/check.log
             /home/runner/.lampsim/**/sim.log
+            /home/runner/.lampsim/**/topics.txt
             /home/runner/.lampsim/**/brain/*.asked.jsonl
           if-no-files-found: warn
           # The scenes' folders are under ~/.lampsim, a hidden folder upload-artifact skips unless told.
