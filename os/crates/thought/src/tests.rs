@@ -1628,3 +1628,125 @@ fn a_rest_that_heard_something_is_never_folded_away() {
         "(2 quiet moments like this) A moment (clock)"
     );
 }
+
+/// The `listening` line as the answer comes: nothing until it is whole, then whether it says
+/// "for me".
+#[test]
+fn listening_says_for_me_only_once_its_line_is_whole() {
+    use crate::stream::listening_says_for_me;
+    assert_eq!(
+        listening_says_for_me("seeing: a man\nlistening: for me: he as"),
+        None
+    );
+    assert_eq!(
+        listening_says_for_me("seeing: a man\nlistening: for me: he asks the time\n"),
+        Some(true)
+    );
+    assert_eq!(listening_says_for_me("Listening: For me: hi\n"), Some(true));
+    assert_eq!(
+        listening_says_for_me("seeing: x\nlistening: not for me: he reads aloud\n"),
+        Some(false)
+    );
+    assert_eq!(listening_says_for_me("seeing: x\n"), None);
+}
+
+/// A step the line "what time is it" started, whose answer comes in pieces.
+fn piecemeal(listening: &str, actions: &str) -> Turn {
+    let first = format!("seeing: a man at the desk\nlistening: {listening}\n");
+    let rest = format!(
+        "people: one\nmood: calm\nawareness: he asks\nthought: tell him\nhabits: none\n\
+         action selection: answer\nlearning: none\nactions:\n{actions}"
+    );
+    Turn {
+        pieces: vec![first, rest],
+        calls: Vec::new(),
+        every: Duration::from_millis(150),
+        end: End::Done,
+    }
+}
+
+/// Polls every 5 ms until the step ends, with how many polls in each output came.
+async fn outs_until_the_step(stream: &mut Stream, now_us: u64) -> Vec<(usize, Out)> {
+    let mut seen = Vec::new();
+    for n in 0..400 {
+        for out in stream.poll(now_us + n as u64, &awake(), Fresh::default()) {
+            let ended = matches!(out, Out::Step(..) | Out::Failed(..) | Out::Refused(..));
+            seen.push((n, out));
+            if ended {
+                return seen;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    panic!("no step ended: {seen:?}");
+}
+
+/// The line that started a step, said "for me" in its `listening` line: its yes goes out on
+/// `thought/listening` as soon as that line is whole, before the rest of the record (the PM's
+/// 17:34 plan on #12464, A3; Hearing's shape and rules).
+#[tokio::test]
+async fn a_yes_for_the_line_that_started_the_step_goes_out_before_the_record() {
+    let model = Scripted::new(vec![piecemeal(
+        "for me: he asks the time",
+        "- talk: tell him the time\n",
+    )]);
+    let mut stream = Stream::new(model, "opening".into());
+    stream.poll(1_000_000, &awake(), called("what time is it?"));
+    let outs = outs_until_the_step(&mut stream, 1_000_001).await;
+    let early = outs
+        .iter()
+        .find_map(|(n, out)| match out {
+            Out::Listening(heard) => Some((*n, heard.clone())),
+            _ => None,
+        })
+        .expect("an early yes");
+    assert_eq!(
+        (early.1.line.as_str(), early.1.for_me, early.1.step.as_str()),
+        ("line-3", true, "1")
+    );
+    let (ended_at, _) = outs.last().unwrap();
+    assert!(early.0 < *ended_at, "the yes before the record: {outs:?}");
+    assert!(
+        !outs
+            .iter()
+            .any(|(_, out)| matches!(out, Out::EarlyYesUnanswered(_)))
+    );
+}
+
+/// No early word for a no, nor for a step no line started (Hearing's rules 1 and 2).
+#[tokio::test]
+async fn no_early_word_for_a_no_or_a_clock_step() {
+    let model = Scripted::new(vec![
+        piecemeal("not for me: he talks on the phone", "- body: glance\n"),
+        piecemeal("for me: hello", "- talk: greet him\n"),
+    ]);
+    let mut stream = Stream::new(model, "opening".into());
+    stream.poll(1_000_000, &awake(), called("hello?"));
+    let first = outs_until_the_step(&mut stream, 1_000_001).await;
+    // The next is a clock step: nothing started it.
+    let second = outs_until_the_step(&mut stream, 2_000_000).await;
+    for outs in [&first, &second] {
+        assert!(
+            !outs.iter().any(|(_, out)| matches!(out, Out::Listening(_))),
+            "{outs:?}"
+        );
+    }
+}
+
+/// An early yes can't be taken back: a step that then asks no talk is counted (Hearing's rule 4).
+#[tokio::test]
+async fn an_early_yes_then_no_talk_is_counted() {
+    let model = Scripted::new(vec![piecemeal("for me: he says thanks", "- body: nod\n")]);
+    let mut stream = Stream::new(model, "opening".into());
+    stream.poll(1_000_000, &awake(), called("thanks"));
+    let outs = outs_until_the_step(&mut stream, 1_000_001).await;
+    assert!(
+        outs.iter().any(|(_, out)| matches!(out, Out::Listening(_))),
+        "{outs:?}"
+    );
+    assert!(
+        outs.iter()
+            .any(|(_, out)| matches!(out, Out::EarlyYesUnanswered(1))),
+        "{outs:?}"
+    );
+}
