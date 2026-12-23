@@ -132,11 +132,15 @@ light and a paired computer's moves go as before.
 - **A person's stop** (`gate/stop`, from `pai-gate.service` alone, each `id`
   once; the kept one found at the start only within 1 s of its `at_us`, so a
   late start never stops for an old one): every turn ends, as every part
-  ends what it has under way. A step's later moves and the talks still waiting
-  for a verdict go no further, each told `passed` as `held` (the gate holds
-  `all` for 3 s just after a stop), and no request made before the stop gets a
+  ends what it has under way. A step's later moves, the talks still waiting
+  for a verdict and the moves waiting for their phrase go no further, each
+  told `passed` as `held` (the gate holds `all` after a stop), and no request made before the stop gets a
   turn after it, a person's own app's included. So a talk waiting for its
-  verdict is never said after "stop".
+  verdict is never said after "stop". The lights its turns asked whose claims
+  still hold are given back as `settle` gives one back (the claim asked again,
+  already lapsed), so none stays up for its 10 s; a person's own light, the
+  app's, a computer's and the mood's are other askers' claims, and a stop
+  leaves them.
 - **Not carried yet:** `task`, `note` and `timer` are let go until their
   parts' asks are agreed. An `intention` stays in the stream (`not_ours`).
 

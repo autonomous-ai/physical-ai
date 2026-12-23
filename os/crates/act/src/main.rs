@@ -148,12 +148,8 @@ fn main() -> ExitCode {
     eprintln!("pai-act: started, one turn per device by rank");
     while !stop.load(Ordering::Relaxed) {
         let opened = open_bus(&args).and_then(|(bus, asks, now)| {
-            Act::open_on(
-                &bus,
-                &asks,
-                Box::new(|line| eprintln!("pai-act: {line}")),
-            )
-            .map(|act| (act, now))
+            Act::open_on(&bus, &asks, Box::new(|line| eprintln!("pai-act: {line}")))
+                .map(|act| (act, now))
         });
         let (mut act, now) = match opened {
             Ok((mut act, now)) => {
