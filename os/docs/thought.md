@@ -8,31 +8,17 @@ It moves nothing itself: `pai-choice` carries out a step's actions.
 ## Command line
 
 ```
-pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]
+pai-thought --bus-root DIR [--second-config FILE] [--model NAME --model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]
 ```
 
 - `--second-config`: the voice's `second.json`. The stream reads its `llm_credential_file`, and
   its `llm_base_url` for a door line with no base, the way `pai-mind` reads them. The voice's
   `llm_extra` belongs to the voice's model (DeepSeek's `thinking`, say) and is never sent.
   Without the file the stream runs, says once that it never steps, and never asks the model.
-- `--models`: the owner's door, `/etc/pai/models` by default ("The door", below).
-- `--model`: the stream's model, over its door line. The settings' `llm_model` is the voice's and
-  isn't used.
-- `--model-base`: the model's OpenAI-compatible base, over its door line (https, or plain http on
-  loopback).
+- `--model` with `--model-base`: a fixed model and its OpenAI-compatible base (https, or plain http on
+  loopback) in place of the door's line. The settings' `llm_model` is the voice's and isn't used.
 
-**The door** (the PM's 05:05 and 06:36 on #12464): which model each program asks, and where, one
-line a program, `PROGRAM MODEL [BASE]`. `#` starts a comment. The robot's own lines are
-`deploy/robots/lamp/models`, built into the binary; the stream's is `pai-thought
-qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/ai/v1/qwen/v1`, the relay's Qwen route,
-where the desk trials asked it. The owner's file (`/etc/pai/models`, or `--models`) goes over the
-robot's line by line when it is there, so one line swaps the stream's model. A line with no base
-asks the settings' own `llm_base_url`, as it is. No rule about a model's name lives in the
-stream: which base a model takes is its line's. A line that isn't `PROGRAM MODEL [BASE]`, a
-program named twice, or a base that isn't https (or plain http on loopback) stops the start with
-the line's number. The start's journal line names where the stream's line came from: `(the
-robot's door)`, the owner's file, or `--model`/`--model-base` over it. The key is never in the
-door.
+**The door** (`pai-models`, [models.md](models.md)): before each model call the stream asks the bus's `models/route` for its line, `PROGRAM MODEL [BASE]` from the robot's table and the owner's `/etc/pai/models` over it, so one line swaps its model at the next step, and no rule about a model's name lives in the stream. Its chat client is made again only when the line changes, and the journal says the new line and where it came from (`the door: the robot's line`, `the door: the owner's line`). A line with no base asks the settings' own `llm_base_url`, as it is. If the door doesn't answer, the last line is kept, said once; with no line yet, the step fails and says why. `--model` with `--model-base` is a fixed line in place of the door, for a test or the virtual lamp's scripted model; one without the other is refused. The key is never in the door.
 - `--opening`: the files of the conversation's opening, read once at start and joined in order.
   With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`
   and `steps.md` as one part, `manners.md`, `record.md`, a blank line between the parts), built

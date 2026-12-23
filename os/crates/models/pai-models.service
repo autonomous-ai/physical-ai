@@ -1,0 +1,39 @@
+# lampOS models (the door; docs/models.md): which model each program asks, and where. It answers each
+# program its line on the bus's models/route (pai-thought before each of its model calls), from the
+# robot's lines built into it and the owner's /etc/pai/models over them, read at each ask, so one line
+# swaps a model. It holds no key, makes no model call, and listens on nothing but the bus. Built
+# beside the stream on first/brain-v3: kept here, not in deploy/product, until the stream joins the
+# product build.
+[Unit]
+Description=lampOS models (pai-models)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# As pai: it reads one world-readable file and the bus. pai-thought takes models/route from this
+# unit as pai alone (pai_thought::door::DOOR).
+User=pai
+Group=pai
+Slice=pai-parts.slice
+ExecStart=/opt/pai/models/current/pai-models --bus-root /run/pai-bus --owner /etc/pai/models
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-models
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=pai.target

@@ -1,4 +1,5 @@
-# The door (the PM's 05:05 and 06:36 on #12464): which model each program asks, and where.
+# The door (the PM's 05:05, 06:36 and 08:23 on #12464; docs/models.md): which model each program
+# asks, and where. pai-models answers each program its line on models/route before each model call.
 # One line a program: PROGRAM MODEL [BASE]. BASE is the model's OpenAI-compatible base (https,
 # or plain http on loopback); with none, the program asks the base its settings name. The
 # owner's /etc/pai/models overrides these line by line, so one line swaps a program's model.
