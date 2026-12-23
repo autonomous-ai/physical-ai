@@ -4,9 +4,10 @@ A step of `pai-thought` comes from its journal, cut on the lamp to codes (journa
 id, its cause (an event or the clock), its actions' count and its time, or how it ended when it never finished
 (cut by a new moment, failed, refused) with a fixed code. pai-choice's journal says, per step and per action,
 what it passed over or had refused (`cact`). Each action's outcome is `robot/outcome` whose `ask` is the
-action's id (the step's id, "-", its place in the step). When the listener reads `thought/step` (only with the
-PM's yes: the topic stays on the lamp, pai_msgs::STAYS_ON_THE_LAMP), its actions' kinds and codes and the step's
-own feeling fill in. The state is `mood/state`: asleep or awake, and its needs; the feeling is the newest step's
+action's id (the step's id, "-", its place in the step). `thought/step` itself stays on the lamp
+(pai_msgs::STAYS_ON_THE_LAMP) but for the lamp's own words the listener lets through (lamp_loop.CURIOUS), which
+feed the curious panel only; a forget (`memory/forgot`) clears that panel.
+The state is `mood/state`: asleep or awake, and its needs; the feeling, when a step's is ever read, is the step's
 `answers.mood` when it is one of the four.
 
 Nothing here is saved: like the Turns rows, the steps stay in the server's memory, and a restart starts empty.
@@ -140,14 +141,12 @@ class Stream:
                 self.world_needs = ({k: v for k, v in needs.items()
                                      if k in ("company", "rest", "curiosity") and isinstance(v, (int, float))}
                                     or None, at)
+        elif topic == "memory/forgot":
+            self.curious.clear()                    # "forget" reaches the panel: the lamp's notes are often about
+            self.last_seeing = None                 # a person, and none is tied to one here, so all go
         elif topic == "thought/step" and isinstance(f.get("id"), str):
             # The curious panel: only what the listener lets leave (lamp_loop.CURIOUS), the lamp's own words.
             sid = f["id"]
-            mood = f.get("mood")
-            if mood in FEELINGS:
-                self._step(sid, at)["mood"] = mood
-                if not self.feeling or at >= self.feeling[1]:
-                    self.feeling = (mood, at)
             seeing = (f.get("answers") or {}).get("seeing") if isinstance(f.get("answers"), dict) else None
             if isinstance(seeing, str) and seeing and seeing != self.last_seeing:
                 self.last_seeing = seeing           # what it sees, told again only when it changes

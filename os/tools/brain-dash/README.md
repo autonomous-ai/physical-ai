@@ -61,7 +61,7 @@ The stream of thought as it runs (the product owner's ask: "monitor and understa
   `pai-thought` lights at each step it ends. An arrow lights with the box it goes to; the dashed one is each
   act's outcome going back to the world.
 - **Its state:** awake or asleep (`thought/state`, the stream's own sleep, or `mood/state` while `pai-mood` runs) and the needs (`mood/state`, or `world/state`'s `self.needs` until that comes), the
-  feeling the newest step named (only when the step is read, below), and the last 30 minutes' steps: done, cut,
+  feeling (not read today: the step's and `thought/mood`'s feeling stays on the lamp), and the last 30 minutes' steps: done, cut,
   failed or refused, and their median time. A state not said for 10 s shows as not known, so a stopped lamp never
   reads as awake; a feeling goes after 90 s, as `pai-mood` holds one, or when the lamp sleeps. Steps are kept for
   30 minutes (at most 2,500), and the page draws the newest 80.
@@ -69,7 +69,8 @@ The stream of thought as it runs (the product owner's ask: "monitor and understa
   `seeing` answer, told again only when it changes. **Asked** is each of its own talks (a `talk` answering no line):
   a question when it has a question mark or begins with "ask", "find out" or "wonder", otherwise shown as "said".
   **Learned** is each `note` action. The panel also counts each column over the last 30 minutes. It keeps the newest
-  60 in memory only, never in `last.json`.
+  60 in memory only, never in `last.json`, and a forget (`memory/forgot`, of one person or everyone) clears it
+  whole: the loop passes only that a forget came, never whose.
 - **The timeline**, the newest step at the top: when it ended, its cause (an event or the clock), how long it took,
   how it ended (done; cut by a new moment; failed, with the relay's status; refused, by a fixed code), its
   actions' count, and each action: what `pai-choice` did with it (passed over or refused, by code) and its

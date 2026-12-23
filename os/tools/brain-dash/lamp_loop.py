@@ -669,11 +669,17 @@ def _own_action(v):
 
 
 CURIOUS = {"id": _id, "answers": _obj({"seeing": _text}), "actions": _list(8, _own_action)}
+# A forget (`memory/forgot`, the contract's "every other part lets its own go too") clears the panel: only that it
+# came leaves, never whose (a forget of everyone has no field at all, so the fact itself is the message).
+FORGOT_TOPIC = "memory/forgot"
+FORGOT = {}
 
 
 def rules_for(topic, receipt):
     if topic == CURIOUS_TOPIC:
         return CURIOUS
+    if topic == FORGOT_TOPIC:
+        return FORGOT
     if topic in FIELDS:
         return FIELDS[topic]
     return RECEIPT if receipt else None
@@ -687,6 +693,8 @@ def allowed(rules, payload):
         return None
     if not isinstance(body, dict):
         return None
+    if rules is FORGOT:
+        return {"forgot": True}
     return pick(rules, body)
 
 

@@ -311,6 +311,13 @@ class StreamView(unittest.TestCase):
                           ("asked", "Is that a new mug?"), ("noticed", "a new mug")])
         self.assertEqual(snap["curious_30_min"], {"noticed": 1, "asked": 1, "learned": 1, "said": 1})
         self.assertEqual(s.snapshot(3000 + stream.KEEP_MS + 2000)["curious_30_min"], {})
+        forgot = lamp_loop.allowed(lamp_loop.rules_for("memory/forgot", False), '{"person": "p-2"}')
+        self.assertEqual(forgot, {"forgot": True})
+        self.assertEqual(lamp_loop.allowed(lamp_loop.rules_for("memory/forgot", False), "{}"), {"forgot": True})
+        s.field("memory/forgot", 4000, forgot)
+        self.assertEqual(s.snapshot(4000)["curious"], [])
+        s.field("thought/step", 5000, {"id": "s-3", "answers": {"seeing": "a new mug"}})
+        self.assertEqual([c["text"] for c in s.snapshot(5000)["curious"]], ["a new mug"])
 
     def test_the_curious_panel_is_never_saved(self):
         with tempfile.TemporaryDirectory() as d:
