@@ -3928,6 +3928,10 @@ pub fn serve(
     // Words cut short in talk between people are never answered in a held
     // line's place (#3945).
     .letting_go_cut_words_said_to_a_person(true);
+    // Every line's words by its own number, for `hearing/line`.
+    if files.bus_root.is_some() {
+        engine = engine.telling_every_line(Arc::new(crate::hearing::words));
+    }
     if let Some(ahead) = note_ahead {
         engine = engine.asking_the_note_ahead(ahead.told_as());
     }

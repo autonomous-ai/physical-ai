@@ -10,11 +10,12 @@
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
-//! waits [`failed_wait`]. A step is a change when one of seven events of the world started it
+//! waits [`failed_wait`]. A step is a change when one of eight events of the world started it
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
-//! leaves or looks, a face comes into view, a touch, its name, a laugh), else the clock's. A line
-//! heard is part of the moment, like a frame, and never starts a step. Never while asleep (the
-//! mood's) or offline ([`awake`]). A step in flight is
+//! leaves or looks, a face comes into view, a touch, its name, a laugh, a line said by someone
+//! turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
+//! frame, and never starts a step. Never while asleep (the mood's) or offline ([`awake`]). A step
+//! in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
 //! it, and an event that came meanwhile starts that step as soon as this one ends. Only falling
 //! asleep or a forget lets a running step go, and [`STEP_WITHIN`] lets a stuck one go (the PM's
@@ -26,7 +27,7 @@
 use crate::record::{self, Refused};
 use pai_mind::model::{Ask, Model, Piece};
 pub use pai_msgs::StepCause as Cause;
-use pai_msgs::ThoughtStep;
+use pai_msgs::{ActionKind, ThoughtListening, ThoughtStep};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -153,7 +154,7 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
-    /// Events told in the next moment that are never a change (all but the seven kinds that
+    /// Events told in the next moment that are never a change (all but the eight kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
@@ -168,6 +169,9 @@ pub struct Fresh {
     /// What the body and the light did (`robot/outcome`): told in every moment for
     /// [`DID_KEEPS`], never a change.
     pub did: Vec<Did>,
+    /// What people did just after the lamp's acts (`learn/notes`): told in every moment for
+    /// [`LEARNED_KEEPS`], never a change.
+    pub learned: Vec<Learned>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
 }
@@ -185,11 +189,31 @@ pub struct Said {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Did {
     pub at_us: u64,
+    /// The act's ask, which a person's note after it names (`learn/notes`' `after`).
+    pub ask: String,
     /// The act by name, as the outcome's `what` says it (`move.look_at_face`, `light.warm`).
     pub what: String,
     /// How it went: `did`, `dropped`, `failed` or `cut`.
     pub went: String,
 }
+
+/// What a person did just after one of the lamp's acts, as `learn/notes` gives it: no words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Learned {
+    pub at_us: u64,
+    /// The act's ask id.
+    pub after: String,
+    /// `cut_in`, `corrected`, `left`, `thanked`, `repeated` or `went_on`.
+    pub what: String,
+    /// How soon after the act.
+    pub within_ms: u32,
+}
+
+/// How long what people did after the lamp's acts is told in each moment, so the brain learns
+/// from being cut in on or thanked, with no rule in code (the PM's 13:35 on #12464, item 4).
+pub const LEARNED_KEEPS: Duration = Duration::from_secs(600);
+/// The most of them told in one moment: the newest.
+pub const LEARNED_MOST: usize = 12;
 
 /// How long what the body and the light did is told in each moment, with how long ago, so the
 /// stream knows it is already looking at him and doesn't ask the same look again (the product
@@ -434,6 +458,10 @@ pub struct Stream {
     said: std::collections::VecDeque<Said>,
     /// What the body and the light did in the last [`DID_KEEPS`], oldest first.
     did: std::collections::VecDeque<Did>,
+    /// What people did after its acts, in the last [`LEARNED_KEEPS`], oldest first.
+    learned: std::collections::VecDeque<Learned>,
+    /// The act each recent ask was (ask id, its name), so a note can say which act it followed.
+    acts: std::collections::VecDeque<(String, String)>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
     /// are told at the wake. A fresh conversation keeps them.
     before_waking: Vec<(u64, String)>,
@@ -490,6 +518,8 @@ impl Stream {
             quiet: 0,
             said: std::collections::VecDeque::new(),
             did: std::collections::VecDeque::new(),
+            learned: std::collections::VecDeque::new(),
+            acts: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
             summary_failed_at: None,
@@ -597,6 +627,24 @@ impl Stream {
                 ));
             }
         }
+        if !self.learned.is_empty() {
+            text.push_str("What people did just after your acts, in the last 10 minutes:\n");
+            for learned in &self.learned {
+                let act = self
+                    .acts
+                    .iter()
+                    .rev()
+                    .find(|(ask, _)| *ask == learned.after)
+                    .map_or("one of your acts", |(_, what)| what.as_str());
+                text.push_str(&format!(
+                    "  - {}: {}, {:.1} s after {}\n",
+                    ago(now_us.saturating_sub(learned.at_us)),
+                    learned.what,
+                    f64::from(learned.within_ms) / 1000.0,
+                    act
+                ));
+            }
+        }
         if !self.said.is_empty() {
             text.push_str("What you said in the last 10 minutes, oldest first:\n");
             for said in &self.said {
@@ -669,7 +717,21 @@ impl Stream {
         while self.said.len() > SAID_MOST {
             self.said.pop_front();
         }
+        for did in &fresh.did {
+            self.acts.push_back((did.ask.clone(), did.what.clone()));
+        }
+        while self.acts.len() > 64 {
+            self.acts.pop_front();
+        }
         self.did.extend(std::mem::take(&mut fresh.did));
+        self.learned.extend(std::mem::take(&mut fresh.learned));
+        let learned_from = now_us.saturating_sub(LEARNED_KEEPS.as_micros() as u64);
+        while self.learned.front().is_some_and(|l| l.at_us < learned_from) {
+            self.learned.pop_front();
+        }
+        while self.learned.len() > LEARNED_MOST {
+            self.learned.pop_front();
+        }
         let did_from = now_us.saturating_sub(DID_KEEPS.as_micros() as u64);
         while self.did.front().is_some_and(|did| did.at_us < did_from) {
             self.did.pop_front();
@@ -912,6 +974,34 @@ fn answered(
         }
     }
     Ok(record)
+}
+
+/// How the model says, at the start of its `listening` answer, that what it heard was said to the
+/// lamp (`deploy/robots/lamp/thought/record.md`).
+pub const FOR_ME: &str = "for me:";
+
+/// What `step` says of each line a `talk` of its answers (`thought/listening`): whether it was for
+/// the lamp. Of an answered line alone, once each: nothing waits on the others.
+pub fn listening(step: &ThoughtStep, at_us: u64) -> Vec<ThoughtListening> {
+    let heard = step.answers.listening.trim_start();
+    let for_me = heard
+        .get(..FOR_ME.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(FOR_ME));
+    let mut said = Vec::<ThoughtListening>::new();
+    for action in &step.actions {
+        if action.kind == ActionKind::Talk
+            && let Some(line) = &action.answers
+            && !said.iter().any(|told| told.line == *line)
+        {
+            said.push(ThoughtListening {
+                step: step.id.clone(),
+                line: line.clone(),
+                for_me,
+                at_us,
+            });
+        }
+    }
+    said
 }
 
 /// The picture of now, compact, from `world/state`'s JSON: the fields that say who is here and

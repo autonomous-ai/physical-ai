@@ -5,7 +5,8 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::{
-    Actor, HearingLine, Online, RobotOutcome, SaidLine, ThoughtStep, WorldEvent, WorldState,
+    Actor, HearingLine, LearnNote, Online, RobotOutcome, SaidLine, ThoughtListening, ThoughtStep,
+    WorldEvent, WorldState,
 };
 use pai_thought::rest::Keeper;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
@@ -463,11 +464,22 @@ fn run(args: Args) -> Result<(), String> {
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
+    // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
+    let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
+    // Whether a line was for the lamp, for `pai-call`: no words, beside the record.
+    let mut listening = bus
+        .publisher_declared(
+            ThoughtListening::TOPIC,
+            &ThoughtListening::declaration(),
+            SOURCE,
+        )
+        .map_err(|error| format!("{}: {error}", ThoughtListening::TOPIC))?;
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
+        listening.stamp_monotonic_clock();
     }
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
         signal_hook::flag::register(signal, Arc::clone(&stop))
@@ -507,7 +519,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
-                    // Only seven kinds start a step (contract 0.46): the rest is told in the next
+                    // Only eight kinds start a step (contract 0.47): the rest is told in the next
                     // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
                     // otherwise start the next step at once), and not the `talking`, `paused`
                     // and `conversation` every line in a busy room brings.
@@ -521,7 +533,9 @@ fn run(args: Args) -> Result<(), String> {
                     }
                 }
             }
-            // A line heard is told in the next step and starts none (#12464 c7972389981).
+            // A line heard is told in the next step and starts none itself (#12464
+            // c7972389981). One said by someone turned to the lamp has its own event above,
+            // said after the line, so the step it starts has the line.
             for (id, told) in take(&mut lines).iter().filter_map(line_told) {
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
@@ -532,11 +546,27 @@ fn run(args: Args) -> Result<(), String> {
                 {
                     fresh.did.push(stream::Did {
                         at_us: now,
+                        ask: outcome.ask.clone(),
                         what: outcome.what.clone(),
                         went: serde_json::to_value(outcome.outcome)
                             .ok()
                             .and_then(|went| went.as_str().map(str::to_owned))
                             .unwrap_or_default(),
+                    });
+                }
+            }
+            for message in take(&mut notes) {
+                if let Ok(note) = message.parse::<LearnNote>()
+                    && note.check().is_ok()
+                {
+                    fresh.learned.push(stream::Learned {
+                        at_us: now,
+                        after: note.after.clone(),
+                        what: serde_json::to_value(note.what)
+                            .ok()
+                            .and_then(|what| what.as_str().map(str::to_owned))
+                            .unwrap_or_default(),
+                        within_ms: note.within_ms,
                     });
                 }
             }
@@ -653,6 +683,16 @@ fn run(args: Args) -> Result<(), String> {
                             step.actions.len(),
                             took.as_millis()
                         );
+                        // Before the record, so its verdict is there when the talk is weighed.
+                        for heard in stream::listening(&step, now) {
+                            if let Err(error) = listening.publish_json(now, &heard) {
+                                eprintln!(
+                                    "pai-thought: step {}: {} not published: {error}",
+                                    step.id,
+                                    ThoughtListening::TOPIC
+                                );
+                            }
+                        }
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
                         }
@@ -672,6 +712,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
                 let _ = out.alive();
+                let _ = listening.alive();
                 alive_us = Some(now);
             }
         }
