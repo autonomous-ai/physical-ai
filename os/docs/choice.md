@@ -47,7 +47,7 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
 | `body` | `pai-body`, `body/move` | by name. The stream's words map to the body's names: `look` is `look_at_face`, `glance` goes `look_left`, then `look_right` the next time, and `turn away` is `look_down`; `nod` and `lean` go as they are. The stream's word is taken as the action begins ("glance at the door" is `glance`), and one of the body's own names (`BodyMoveRequest::NAMED`) goes, with spaces or not ("look down" is `look_down`). `look` turns to the face in view, so it's taken bare or as "look at …" only: another aim after it ("look away", "look out of the window") is passed over, since the head would go the opposite way. Anything else is passed over as `unknown_move`, never asked of the body: it reads the stream's five words at the head of `what`, never the meaning of the rest |
 | `light` | `pai-light`, `light/request` | `warm` (level 3), `dim` and `lift` (one level down or up from the light last asked, 1 to 5), `settle` (the claim asked again, already lapsed and with no id, which gives the ring back and ends the light it gave back; no outcome of its own), `off`, or one of the ring's ten colours. Anything else is passed over |
 | `skill` | `pai-skills`, `skills/run` | `{skill, impulse: null, args}` |
-| `talk` | `pai-mind`, `mind/moment` | `{impulses: [], opening, deadline_ms: 3000, talk: {id, what, answers}}`. The talker words every line, so the lamp has one voice. One that answers a person's line goes only when `pai-call`'s `call/verdict` said that line was for the lamp |
+| `talk` | `pai-mind`, `mind/moment` | `{impulses: [], opening, deadline_ms: 3000, talk: {id, what, answers}}`. The talker words every line, so the lamp has one voice. One that answers a person's line goes only when `pai-call`'s `call/verdict` said that line was for the lamp; a step read before that verdict waits up to 150 ms for it, and the steps after it wait their turn |
 | `task` | not yet | passed over until a task's prepare and confirm with `pai-tasks` are agreed |
 | `note`, `intention` | nobody | `pai-memory` reads the step's notes itself, and the stream keeps its intentions in its own history |
 
@@ -91,7 +91,8 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   (`busy`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
   `not_ours`, `unknown_move`, `empty`, `too_long`, `too_many`). No words are logged.
 - Its claims are `skill`, the lamp's own, from `pai-choice`, on the host's
-  clock.
+  clock, for 10 s; a named move's for 20 s, so a folded lamp can stand up and
+  play the longest one whole. The act's outcome frees its output sooner.
 
 ## What it decides
 
