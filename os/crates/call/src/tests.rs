@@ -802,6 +802,55 @@ fn a_stop_word_after_the_name_still_stops_at_once() {
     }
 }
 
+#[test]
+fn words_that_end_in_the_stop_the_model_heard_never_take_it_back() {
+    let (pause, stop) = (Some(CallKind::Pause), Some(CallKind::Stop));
+    for moves in [false, true] {
+        let over = || {
+            if moves {
+                over_a_move()
+            } else {
+                over_its_words()
+            }
+        };
+        // The name written wrong: the sound and the words both have the stop.
+        let mut call = over();
+        call.stop_heard(None, 101 * S);
+        assert_eq!(said(&mut call, 101 * S), [("l-1".into(), false, pause)]);
+        words(&mut call, "l-1", "Hey land, stop.", 102 * S);
+        assert_eq!(said(&mut call, 102 * S), [("l-1".into(), false, stop)]);
+
+        // The model heard it in the name, and the pause was taken back.
+        let mut call = over();
+        call.stop_heard(None, 100 * S + 200 * MS);
+        said(&mut call, 100 * S + 200 * MS);
+        call.heard(0.97, 100 * S + 400 * MS);
+        said(&mut call, 101 * S);
+        words(&mut call, "l-1", "Hey land, stop.", 102 * S);
+        assert_eq!(said(&mut call, 102 * S), [("l-1".into(), false, stop)]);
+
+        // A request is still answered, and with no sound of a stop nothing stops.
+        let mut call = over();
+        call.stop_heard(None, 101 * S);
+        said(&mut call, 101 * S);
+        words(&mut call, "l-1", "Hey Lamp, stop the music.", 102 * S);
+        let verdicts = said(&mut call, 102 * S);
+        assert!(
+            verdicts
+                .iter()
+                .all(|(_, open, kind)| *open && *kind != stop)
+        );
+        assert_eq!(verdicts.len(), 1);
+        let mut call = over();
+        words(&mut call, "l-1", "Hey Tom, stop.", 102 * S);
+        assert!(
+            said(&mut call, 102 * S)
+                .iter()
+                .all(|(.., kind)| *kind != stop)
+        );
+    }
+}
+
 /// A line begun beside a lamp that is silent and moving.
 fn over_a_move() -> Call {
     let mut call = Call::new();
