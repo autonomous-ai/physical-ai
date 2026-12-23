@@ -349,7 +349,11 @@ function renderFollow(t){
   // the answer in words
   const why = focus && focus[1].why;
   let verdict;
-  if (aim) verdict = `<b class="ok">Following ${aimKey === "face" ? esc(track || "a face") : "the " + esc(aimKey)}</b>${why ? ` (${esc(why)})` : ""}: the head is told to look ${Math.abs(aim.x) < 0.1 && Math.abs(aim.y) < 0.1 ? "where it already points" : `${aim.x < -0.1 ? "left" : aim.x > 0.1 ? "right" : ""}${aim.y < -0.1 ? " up" : aim.y > 0.1 ? " down" : ""}`.trim()}.`;
+  // #12664: with no face in the look, pai-attention aims the same field at a near person's head (the head's points,
+  // or above the shoulders): say so, never "a face"
+  const nearFace = fs.some(f => f.ymax - f.ymin >= 0.15);
+  if (aim && aimKey === "face" && !nearFace && personSeen) verdict = `<b class="ok">Following the person</b>: no face in the picture, so the head is told to look where their head must be${headSeen ? " (the head's points)" : " (above the shoulders)"}.`;
+  else if (aim) verdict = `<b class="ok">Following ${aimKey === "face" ? esc(track || "a face") : "the " + esc(aimKey)}</b>${why ? ` (${esc(why)})` : ""}: the head is told to look ${Math.abs(aim.x) < 0.1 && Math.abs(aim.y) < 0.1 ? "where it already points" : `${aim.x < -0.1 ? "left" : aim.x > 0.1 ? "right" : ""}${aim.y < -0.1 ? " up" : aim.y > 0.1 ? " down" : ""}`.trim()}.`;
   else if (fs.length && !fs.some(f => f.ymax - f.ymin >= 0.15)) verdict = `<b class="warn">Not following:</b> ${fs.length} face${fs.length > 1 ? "s" : ""} in view, each too small (across the room): the head is turned only to a near face.`;
   else if (fs.length) verdict = `<b class="warn">Not following:</b> a face is in view, but no aim was sent with it at this moment.`;
   else if (personSeen) verdict = `<b class="warn">Not following: no face in the picture.</b> A person is in view${headSeen ? "" : ", their head above or out of the frame"}, and the head follows faces only, so it stays put.`;
