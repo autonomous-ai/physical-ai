@@ -164,12 +164,9 @@ fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras()
     .unwrap();
     // The robot's door names the relay's Qwen route, not the voice's DeepSeek one at `.../ai/v1`
     // (#11876 c7968944048): the base is the door's line, never a rule about the model's name.
-    let line = door::Line {
-        model: "qwen/qwen4-35b-a3b".into(),
-        base: Some("https://campaign-api.autonomous.ai/ai/v1/qwen/v1".into()),
-        from: "the door: the robot's line".into(),
-    };
-    let route = route::route(&settings, &line).unwrap();
+    let robot = door::parse(door::ROBOT).unwrap();
+    let line = &robot[door::PROGRAM];
+    let route = route::route(&settings, line).unwrap();
     assert_eq!(
         route.url,
         "https://campaign-api.autonomous.ai/ai/v1/qwen/v1/chat/completions"
@@ -183,7 +180,6 @@ fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras()
     let plain = door::Line {
         model: "qwen/qwen4-35b-a3b".into(),
         base: None,
-        from: String::new(),
     };
     assert_eq!(
         route::route(&settings, &plain).unwrap().url,
@@ -193,7 +189,6 @@ fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras()
     let local = door::Line {
         model: "m".into(),
         base: Some("http://127.0.0.1:9/v1".into()),
-        from: String::new(),
     };
     assert_eq!(
         route::route(&settings, &local).unwrap().url,
@@ -202,9 +197,58 @@ fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras()
     let far = door::Line {
         model: "m".into(),
         base: Some("http://example.com/v1".into()),
-        from: String::new(),
     };
     assert!(route::route(&settings, &far).is_err());
+}
+
+#[test]
+fn the_door_is_one_line_a_program_and_the_owners_line_wins() {
+    let lines = door::parse(
+        "# a comment\n\npai-thought qwen/qwen4-35b-a3b https://x.example/v1/  # the stream\npai-mind deepseek/flash\n",
+    )
+    .unwrap();
+    assert_eq!(
+        lines["pai-thought"].base.as_deref(),
+        Some("https://x.example/v1")
+    );
+    assert_eq!(lines["pai-mind"].base, None);
+    for bad in [
+        "pai-thought",
+        "pai-thought a b c",
+        "thought m",
+        "pai-thought m http://example.com/v1",
+        "pai-thought a\npai-thought b",
+    ] {
+        assert!(door::parse(bad).is_err(), "{bad:?}");
+    }
+    // The robot's door has the stream's line.
+    assert!(
+        door::parse(door::ROBOT)
+            .unwrap()
+            .contains_key(door::PROGRAM)
+    );
+    // The owner's file goes over the robot's line; one that isn't there leaves it.
+    let dir = std::env::temp_dir().join(format!("pai-door-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let owner = dir.join("models");
+    let (line, from) = door::line(door::PROGRAM, &owner).unwrap().unwrap();
+    assert_eq!(
+        (line.model.as_str(), from.as_str()),
+        ("qwen/qwen4-35b-a3b", "the robot's door")
+    );
+    std::fs::write(&owner, "pai-thought qwen/qwen4-9b https://y.example/v1\n").unwrap();
+    let (line, from) = door::line(door::PROGRAM, &owner).unwrap().unwrap();
+    assert_eq!(line.model, "qwen/qwen4-9b");
+    assert_eq!(from, owner.display().to_string());
+    // An owner's line for another program leaves the stream's as the robot's.
+    std::fs::write(&owner, "pai-mind other\n").unwrap();
+    assert_eq!(
+        door::line(door::PROGRAM, &owner).unwrap().unwrap().1,
+        "the robot's door"
+    );
+    std::fs::write(&owner, "pai-thought\n").unwrap();
+    assert!(door::line(door::PROGRAM, &owner).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

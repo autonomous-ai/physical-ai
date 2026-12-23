@@ -94,6 +94,10 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
         })
         .to_string(),
     );
+    // The owner's door: the stream's model with no base, so it asks the settings' own, the
+    // stand-in's (the robot's line would send it to the relay's Qwen route).
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
     let mut steps = bus
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
@@ -132,11 +136,8 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
             .arg(root.path())
             .arg("--second-config")
             .arg(&settings)
-            // A fixed line on the stand-in: no door runs here (the virtual lamp's way too).
-            .arg("--model")
-            .arg("qwen/qwen4-35b-a3b")
-            .arg("--model-base")
-            .arg(standin.base_url())
+            .arg("--models")
+            .arg(&models)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
