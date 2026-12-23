@@ -76,7 +76,7 @@ fn the_base_turns_the_whole_view_as_the_chain_says() {
             up_deg: 0.0,
             close: false,
         });
-        let (yaw, said) = turned(ahead, target, full_span());
+        let (yaw, said) = turned(ahead, target, full_span()[0]);
         let mut at = STAND;
         at[0] = yaw as f32;
         let (chain, _) = camera(at);
@@ -222,4 +222,122 @@ fn a_span_past_the_stops_is_cut_to_them() {
     assert_eq!(aim_within(look, [0, 4_095]).counts, aim(look).counts);
     let past = aim_within(look, [3_500, 3_900]);
     assert_eq!(past.counts[0], STOPS[0][1], "{past:?}");
+}
+
+const STAND_COUNTS: [u16; JOINT_COUNT] = SHAPES[0].1;
+
+/// The five whole-arm looks, played from the stand with every joint's
+/// stops, keep a drawn move's bounds: they begin and end at nothing, last
+/// 1.5 to 10 s, ask no joint past its fastest and hand over on the way back.
+#[test]
+fn the_whole_arm_looks_are_moves_the_body_can_play() {
+    for (name, look) in MOVES {
+        let drawn = frames(look, STAND_COUNTS, STOPS);
+        let file = crate::moves::Move {
+            name: name.to_owned(),
+            step_ms: drawn.step_ms,
+            frames: drawn.frames.clone(),
+            hand_over_at_ms: drawn.hand_over_at_ms,
+        };
+        assert_eq!(
+            crate::moves::check_reach(&file, &crate::moves::Reach::ANY),
+            Ok(()),
+            "{name}"
+        );
+        assert!(drawn.frames.len() <= DrawnMove::MOST_FRAMES, "{name}");
+    }
+}
+
+/// Each look eases in over at least a second, as a person turns to look,
+/// holds where [`aim_inside`] puts it for [`HOLD_MS`], and only then turns
+/// back: the hold's frames are the aim's counts less the pose.
+#[test]
+fn a_whole_arm_look_eases_in_holds_the_aim_and_eases_back() {
+    for (name, look) in MOVES {
+        let drawn = frames(look, STAND_COUNTS, STOPS);
+        let step = u32::from(drawn.step_ms);
+        let back = drawn.hand_over_at_ms.expect("a way back") / step;
+        let held = drawn.frames[back as usize];
+        let aim = aim_inside(look, STOPS);
+        let order = [4, 3, 0, 1, 2];
+        let offset = order.map(|j| (i32::from(aim.counts[j]) - i32::from(STAND_COUNTS[j])) as i16);
+        assert_eq!(held, offset, "{name}");
+        let ease = drawn
+            .frames
+            .iter()
+            .position(|frame| *frame == held)
+            .expect("reached") as u32;
+        assert!(ease * step >= 1_000, "{name}: in {} ms", ease * step);
+        assert_eq!((back - ease) * step, HOLD_MS, "{name}");
+        // Smooth: each joint moves one way in, never back and forth.
+        for joint in 0..JOINT_COUNT {
+            let way: Vec<i16> = drawn.frames[..=ease as usize]
+                .iter()
+                .map(|f| f[joint])
+                .collect();
+            assert!(
+                way.windows(2)
+                    .all(|w| (w[1] - w[0]) * offset[joint].signum() >= 0),
+                "{name}: joint {joint} goes back and forth on the way in"
+            );
+        }
+    }
+}
+
+/// Every frame keeps each joint inside the span the body gives the move,
+/// however narrow: the reach is the run's to give, the aim does the rest.
+#[test]
+fn a_whole_arm_look_stays_inside_the_spans_it_is_given() {
+    let order = [4, 3, 0, 1, 2];
+    let narrow: [[u16; 2]; JOINT_COUNT] = std::array::from_fn(|j| {
+        let reach = [480, 350, 350, 200, 220][j];
+        [STAND_COUNTS[j] - reach, STAND_COUNTS[j] + reach]
+    });
+    for (name, look) in MOVES {
+        let drawn = frames(look, STAND_COUNTS, narrow);
+        for frame in &drawn.frames {
+            for (k, &joint) in order.iter().enumerate() {
+                let at = i32::from(STAND_COUNTS[joint]) + i32::from(frame[k]);
+                let [low, high] = narrow[joint].map(i32::from);
+                assert!((low..=high).contains(&at), "{name}: joint {joint} at {at}");
+            }
+        }
+    }
+}
+
+/// The names: only the five, and the desk's is the close look.
+#[test]
+fn the_whole_arm_looks_are_named() {
+    assert_eq!(
+        MOVES.map(|(name, _)| name),
+        ["aim_desk", "aim_user", "aim_wall", "aim_left", "aim_right"]
+    );
+    assert!(named("aim_desk").is_some_and(|look| look.close && look.up_deg < -80.0));
+    assert!(named("aim_left").is_some_and(|look| look.across_deg > 0.0));
+    assert_eq!(named("nod"), None);
+}
+
+/// Every frame of a whole-arm look, laid over the pose as the body lays it
+/// ([`cog::worst_frame`]), keeps the centre of gravity under 85% of the
+/// body's 22 mm, from the stand with every joint's stops and within a
+/// gesture's reach (where the desk look leans farthest): the body never
+/// refuses one as "it would tip".
+#[test]
+fn no_frame_of_a_whole_arm_look_comes_near_the_bodys_tipping_limit() {
+    let gesture: [[u16; 2]; JOINT_COUNT] = std::array::from_fn(|j| {
+        let reach = [480, 350, 350, 200, 200][j];
+        [STAND_COUNTS[j] - reach, STAND_COUNTS[j] + reach]
+    });
+    let order = [4, 3, 0, 1, 2];
+    let pose = order.map(|j| STAND_COUNTS[j]);
+    for spans in [STOPS, gesture] {
+        for (name, look) in MOVES {
+            let drawn = frames(look, STAND_COUNTS, spans);
+            let (at, mm) = cog::worst_frame(pose, &drawn.frames);
+            assert!(
+                mm <= cog::CLIP_MM * cog::WARN_SHARE,
+                "{name} in {spans:?}: frame {at} is {mm:.1} mm off the axis"
+            );
+        }
+    }
 }

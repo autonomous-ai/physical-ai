@@ -2143,6 +2143,18 @@ pub struct Tipping {
     /// Gestures played that came within 85% of that, and the last one.
     pub close: u32,
     pub last_close: Option<(&'static str, u16, f32)>,
+    /// Mood's sums (#12611), counted and refusing nothing until the measured masses reach
+    /// `cog.rs` (Mood on #12464, c7985094515): gestures whose own movement, at the pace they
+    /// play, would begin to tip the lamp by `cog::worst_moving` (its margin under 0 mm), the
+    /// least margin seen and its gesture, name and frame.
+    pub moving_tips: u32,
+    pub least_margin: Option<(&'static str, u16, f32)>,
+    /// The most each joint's motor gave over the gestures played, by servo ID 1..5, N·m.
+    pub most_load_nm: [f32; 5],
+    /// Gestures with a frame past a joint's stop (`cog::past_stops`), and the last: its name,
+    /// the frame, the joint's servo ID and how far past, degrees.
+    pub past_stops: u32,
+    pub last_past_stop: Option<(&'static str, u16, u8, f32)>,
 }
 
 /// Why the run ended. Only `Cancelled` is an ordinary end. Every other end
@@ -10062,6 +10074,45 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else if mm >= cog::CLIP_MM * cog::WARN_SHARE {
                 report.tipping.close += 1;
                 report.tipping.last_close = at;
+            }
+            // Mood's sums on the same pose: counted, refusing nothing (#12611).
+            let ceiling = limits.clip_ceiling().unwrap_or(f32::MAX);
+            if let Some(moving) = cog::worst_moving(pose, clip.frames, |frame| {
+                clip.step_within_us(frame, ceiling)
+            }) {
+                let tipping = &mut report.tipping;
+                if moving.margin_mm < 0.0 {
+                    tipping.moving_tips += 1;
+                }
+                let margin = moving.margin_mm as f32;
+                if tipping
+                    .least_margin
+                    .is_none_or(|(_, _, least)| margin < least)
+                {
+                    tipping.least_margin = Some((
+                        clip.name,
+                        moving.frame.try_into().unwrap_or(u16::MAX),
+                        margin,
+                    ));
+                }
+                for (most, load) in tipping.most_load_nm.iter_mut().zip(moving.load_nm) {
+                    *most = most.max(load as f32);
+                }
+            }
+            if let Some((frame, (joint, past))) =
+                clip.frames.iter().enumerate().find_map(|(index, offsets)| {
+                    let at = |slot: usize| f32::from(pose[slot]) + f32::from(offsets[slot]);
+                    cog::past_stops([at(2), at(3), at(4), at(1), at(0)]).map(|found| (index, found))
+                })
+            {
+                report.tipping.past_stops += 1;
+                report.tipping.last_past_stop = Some((
+                    clip.name,
+                    frame.try_into().unwrap_or(u16::MAX),
+                    // `pai_lean::Joint` counts from 0 in bus order: the servo ID is one more.
+                    joint.index() as u8 + 1,
+                    past as f32,
+                ));
             }
         }
         // A blended one dropped in the step it would have begun (its reach,
