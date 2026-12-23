@@ -32,7 +32,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "thought-saw", "thought-feelings", "alone-awake", "act-turns",
+          "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "thought-saw", "thought-feelings", "alone-awake", "sleep-muted", "act-turns",
           "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
           "split-conversation")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet: the hold scenes wait for #12618's
@@ -40,13 +40,13 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
 WAITING = ("first-hold-silent", "first-hold-wait", "first-hold-stop",
            # The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
            "split-tap", "split-typed", "split-deepgram-down", "split-parakeet-down",
-           # Sleep is parked (PM 18:56 ruling 4; #12714): the lamp stays awake, so the sleep scenes wait until it's back.
-           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "sleep-body", "sleep-folded", "sleep-wake-name")
-# The contract's own topics: none may carry a person's words.
+           # Sleep is parked (PM 18:56 ruling 4; #12714): the lamp stays awake, so these wait until it's back; `sleep-muted` plays, as the tip has it.
+           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-body", "sleep-folded", "sleep-wake-name")
+# The contract's own topics: none may carry a person's words, but `hearing/line`'s `words` on a final line (contract 0.42).
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
     "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "world/state",
-    "world/events", "learn/notes", "gate/senses", "gate/hold", "world/doing", "memory/ahead",
+    "world/events", "learn/notes", "gate/senses", "gate/hold", "gate/stop", "world/doing", "memory/ahead",
 )
 # The stream (the Dec 22 design, contract 0.33, `pai_msgs::ThoughtStep`): `pai-thought` writes one `thought/step`
 # a step, `{id, at_us, cause: change|clock, cause_id, answers{nine}, actions[{kind, what, answers?, args}]}`. pai-choice asks
@@ -338,6 +338,15 @@ def goes_fit_the_opening(messages, report):
                  else "a go the contract's table doesn't allow: " + "; ".join(bad))
 
 
+def without_its_words(message):
+    """A message's payload, less the one field of the contract's topics that carries a line's words: `words` on a final
+    `hearing/line` (contract 0.42)."""
+    payload = message.payload
+    if message.topic == "hearing/line" and isinstance(payload, dict) and payload.get("final") is True:
+        return {key: value for key, value in payload.items() if key != "words"}
+    return payload
+
+
 def common(messages, report, speed=1.0):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
@@ -349,7 +358,7 @@ def common(messages, report, speed=1.0):
                  + "; ".join(f"{clock}: {sorted(topics)}" for clock, topics in sorted(clocks.items())))
     texts = [m.payload["text"].lower() for m in heard_lines(messages) if len(m.payload["text"].split()) >= 2]
     leaks = [m for m in messages if m.topic in CONTRACT_TOPICS
-             and any(t in json.dumps(m.payload, ensure_ascii=False).lower() for t in texts)]
+             and any(t in json.dumps(without_its_words(m), ensure_ascii=False).lower() for t in texts)]
     report.check(not leaks, "no-words", "no contract topic carries a line's words" if not leaks
                  else f"a person's words on {sorted({m.topic for m in leaks})} ({ns(leaks)})")
     outcomes = on(messages, "robot/outcome")
@@ -1551,7 +1560,8 @@ def scene_first_hey(messages, report, args, requests):
 
 
 def scene_first_stop(messages, report, args, requests):
-    """Stop stops: "Hey Lamp, stop." while the lamp is speaking, and the voice stops within 1 s and says nothing more."""
+    """Stop stops: "Hey Lamp, stop." while the lamp is speaking, and the voice stops within 1 s and says nothing
+    more: a stop is met with silence, never with a line about stopping (the PM's 11:35 on #12464)."""
     stops = [m for m in heard_lines(messages) if re.search(r"\bstop\b", m.payload["text"].lower())]
     if not need(report, stops, "the-stop", "a heard \"stop\""):
         return
@@ -1570,7 +1580,9 @@ def scene_first_stop(messages, report, args, requests):
     report.check(quiet is not None and quiet.at_us - at <= STOP_WITHIN_US * args.speed, "stopped-within-1s",
                  f"the voice was {quiet.payload.get('state')} {max(0, quiet.at_us - at) / 1000:.0f} ms after the stop" if quiet
                  else "the voice never stopped after the stop")
-    again = [m for m in after if quiet and m.at_us > quiet.at_us and m.payload.get("state") == "speaking"
+    # Each time it begins to speak again: `voice/state` is said again every second, so only a change to speaking counts.
+    again = [m for before, m in zip(after, after[1:]) if quiet and before.at_us >= quiet.at_us
+             and before.payload.get("state") != "speaking" and m.payload.get("state") == "speaking"
              and m.at_us - at <= UNANSWERED_FOR_US]
     report.check(not again, "stays-stopped", "nothing spoken in the 10 s after" if not again
                  else f"speaking again at n={again[0].n}")
@@ -2309,32 +2321,26 @@ def felt_changes(messages):
 
 
 def scene_thought_mood(messages, report, args, requests):
-    """The feeling held (#12537): a step naming `glad` puts it on `thought/mood` within 1 s; it holds while named and
-    drops by itself about 90 s after it was last named; `thought/mood` is said only on a change. Once #12577 folds the
-    feeling into `mood/state`, the same is read from its `felt`, whose repeats are its heartbeat, not a fault."""
+    """The feeling held (#12537): a step naming `glad` puts it on `mood/state` within 1 s; it holds while named and
+    drops by itself about 90 s after it was last named. `mood/state` says it each second."""
     named = [m for m in steps(messages) if answer_of(m, "mood") in ("glad", "lively", "low")]
     if not need(report, named, "named", "a step whose `mood` answer names a feeling"):
         return
-    moods = felt_changes(messages)
+    held = lambda m: (m.payload.get("felt") or {}).get("kind")
+    moods = on(messages, "mood/state")
     first = named[0]
-    felt = next((m for m in moods if m.at_us >= first.at_us - ROUNDING_US and m.payload.get("felt") == answer_of(first, "mood")), None)
+    felt = next((m for m in moods if m.at_us >= first.at_us - ROUNDING_US and held(m) == answer_of(first, "mood")), None)
     report.check(felt is not None and felt.at_us - first.at_us <= 1_000_000 * args.speed, "felt-within-1s",
-                 f"`thought/mood` {felt.payload.get('felt')} {(felt.at_us - first.at_us) / 1000:.0f} ms after the step" if felt
-                 else f"no `thought/mood` {answer_of(first, 'mood')} after the step at n={first.n}")
+                 f"`mood/state` {held(felt)} {(felt.at_us - first.at_us) / 1000:.0f} ms after the step" if felt
+                 else f"no `mood/state` {answer_of(first, 'mood')} after the step at n={first.n}")
     if felt is None:
         return
     last = max(m.at_us for m in named if answer_of(m, "mood") == answer_of(first, "mood"))
-    gone = next((m for m in moods if m.at_us > felt.at_us and m.payload.get("felt") is None), None)
+    gone = next((m for m in moods if m.at_us > felt.at_us and held(m) is None), None)
     want = last + FELT_HOLD_US * args.speed
     report.check(gone is not None and abs(gone.at_us - want) <= FELT_SLACK_US * args.speed, "drops-after-90s",
                  f"dropped {(gone.at_us - last) / 1e6:.0f} s after it was last named" if gone
                  else f"still held at the end, {(messages[-1].at_us - last) / 1e6:.0f} s after it was last named")
-    if not on(messages, "thought/mood"):
-        return
-    said = [m.payload.get("felt") for m in moods if felt.at_us <= m.at_us <= (gone.at_us if gone else messages[-1].at_us)]
-    repeats = sum(1 for a, b in zip(said, said[1:]) if a == b)
-    report.check(not repeats, "said-on-change", f"{len(said)} `thought/mood` message(s), each a change" if not repeats
-                 else f"{repeats} `thought/mood` message(s) said the same feeling again")
 
 
 def scene_first_stop_word(messages, report, args, requests):

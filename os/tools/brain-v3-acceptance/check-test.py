@@ -762,7 +762,7 @@ def first_minute_test():
            "PASS light-on-a-look")
     expect("first-look: a light 10 ms past the second fails", look_at(31.010).run("first-look"), 1, "FAIL light-on-a-look")
 
-    def stop(stopped_s=20.6, again_s=None, verdict=True):
+    def stop(stopped_s=20.6, again_s=None, stop_line=False, verdict=True):
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
         r.add(16.0, "voice/state", {"state": "speaking"})
@@ -773,6 +773,12 @@ def first_minute_test():
         r.add(stopped_s, "voice/state", {"state": "resting"})
         if again_s:
             r.add(again_s, "voice/state", {"state": "speaking"})
+        if stop_line:
+            # A line about stopping, its state said again a second on, as the voice does.
+            r.add(20.7, "voice/state", {"state": "speaking"})
+            r.add(20.7, "voice/said", {"text": "Okay, I'll stop there.", "finished": True, "request": 2})
+            r.add(21.7, "voice/state", {"state": "speaking"})
+            r.add(23.0, "voice/state", {"state": "resting"})
         return r
     expect("first-stop: stopped in 0.6 s passes", stop().run("first-stop"), 0, "PASS stopped-within-1s")
     expect("first-stop: stopped, but with no stop verdict, fails", stop(verdict=False).run("first-stop"), 1, "FAIL verdict-stop")
@@ -935,6 +941,9 @@ def first_minute_test():
     expect("first-stop-word: a fixed okay after the stop fails", stop_word(okay=True), 1, "FAIL stays-stopped")
     expect("first-stop: stopped in 2 s fails", stop(stopped_s=22.0).run("first-stop"), 1, "FAIL stopped-within-1s")
     expect("first-stop: speaking again fails", stop(again_s=24.0).run("first-stop"), 1, "FAIL stays-stopped")
+    expect("first-stop: a line about stopping fails", stop(stop_line=True).run("first-stop"), 1, "FAIL stays-stopped")
+    expect("first-stop: stopped in the stop's own clock step passes", stop(stopped_s=20.0).run("first-stop"), 0,
+           "0 ms after the stop")
 
     def unnamed(answered=False, facing=False, called=False, said_s=16.5):
         r = Recording()
@@ -1259,26 +1268,22 @@ def first_minute_test():
     expect("first-hold-stop: no gate/stop fails", hold_scene("stop", gate=False), 1, "FAIL gate-stop")
     expect("first-hold-stop: speaking after the stop fails", hold_scene("stop", spoke=True), 1, "FAIL stays-stopped")
 
-    def mood_scene(felt_after_ms=300, drop_after_s=90.5, repeat=False, named="glad"):
+    def mood_scene(felt_after_ms=300, drop_after_s=90.5, named="glad"):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
                                      "answers": {"mood": named, "seeing": "someone came in"}})
         r.add(7.0, "thought/step", {"id": "s2", "at_us": int(7.0 * S), "cause": "again", "actions": [],
                                      "answers": {"mood": "calm", "seeing": "someone at the desk"}})
-        r.add(5.4 + felt_after_ms / 1000, "thought/mood", {"at_us": int((5.4 + felt_after_ms / 1000) * S), "felt": "glad",
-                                                           "since_us": int(5.4 * S)})
-        if repeat:
-            r.add(30.0, "thought/mood", {"at_us": int(30 * S), "felt": "glad", "since_us": int(5.4 * S)})
-        if drop_after_s:
-            r.add(5.4 + drop_after_s, "thought/mood", {"at_us": int((5.4 + drop_after_s) * S), "felt": None,
-                                                       "since_us": int((5.4 + drop_after_s) * S)})
+        from_s, to_s = 5.4 + felt_after_ms / 1000, 5.4 + drop_after_s if drop_after_s else 1e9
+        for at in [1.0 + n for n in range(139)] + [from_s] + ([to_s] if drop_after_s else []):
+            felt = {"felt": {"kind": "glad", "until_us": int(to_s * S)}} if from_s <= at < to_s else {}
+            r.add(at, "mood/state", {"asleep": False, **felt})
         r.world(140.0)
         return r.run("thought-mood")
     expect("thought-mood: glad in 300 ms, dropped 90 s after, passes", mood_scene(), 0, "PASS drops-after-90s")
     expect("thought-mood: glad 2 s late fails", mood_scene(felt_after_ms=2000), 1, "FAIL felt-within-1s")
     expect("thought-mood: dropped after 30 s fails", mood_scene(drop_after_s=30), 1, "FAIL drops-after-90s")
     expect("thought-mood: never dropped fails", mood_scene(drop_after_s=None), 1, "FAIL drops-after-90s")
-    expect("thought-mood: glad said twice fails", mood_scene(repeat=True), 1, "FAIL said-on-change")
     expect("thought-mood: no feeling named doesn't make the case", mood_scene(named="calm"), 1, "FAIL named")
 
     def mood_state_scene(drop_after_s=90.5):
@@ -1446,6 +1451,13 @@ def main():
     r = line_scene()
     r.add(1.3, "world/doing", {"track": "Hey Lamp, what time is it?", "kind": "working", "sure": 0.9, "since_s": 3})
     expect("line: words on world/doing fail", r.run("line"), 1, "FAIL no-words")
+    said = {"line": "l1", "called": {"open": True, "why": "name"}, "who": None, "start_us": int(1.0 * S)}
+    r = line_scene()
+    r.add(1.1, "hearing/line", {**said, "final": True, "words": "Hey Lamp, what time is it?"})
+    expect("line: a final hearing/line carries its words", r.run("line"), 0, "PASS no-words")
+    r = line_scene()
+    r.add(1.1, "hearing/line", {**said, "final": False, "words": "Hey Lamp, what time is it?"})
+    expect("line: words on a line not final fail", r.run("line"), 1, "FAIL no-words")
     r = line_scene()
     r.add(1.1, "robot/outcome", {"ask": "a1", "who": "body", "outcome": "did", "at_us": int(1.1 * S), "took_ms": 0})
     expect("an ask ended twice fails", r.run("line"), 1, "FAIL one-outcome-per-ask")

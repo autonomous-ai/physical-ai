@@ -50,7 +50,7 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # one build is simpler and no less correct).
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
-            "pai-mind", "pai-mood", "pai-choice", "pai-learn", "pai-memory", "pai-bus", "pai-update")
+            "pai-mind", "pai-choice", "pai-call", "pai-learn", "pai-memory", "pai-bus", "pai-update")
 # The stream (the Dec 22 design): built once its crate is on the branch, so the scenes before it still build.
 if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
     PACKAGES += ("pai-thought",)
@@ -130,6 +130,7 @@ SCENES = {
     "first-unnamed": dict(file="first-unnamed.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_UNNAMED)),
     "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
+    "sleep-muted": dict(file="sleep-muted.scene", at="14:00", speed=10, run=("--brain",)),
     "alone-awake": dict(file="alone-awake.scene", at="14:00", speed=10, run=("--brain",)),
     "act-rank": dict(file="act-rank.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_RANK)),
     "first-pause": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
@@ -425,9 +426,6 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     for line in report.splitlines():
         if line.startswith(("FAIL", "WARN")):
             print(line)
-    mood = [line for line in read(folder, "sim.log").splitlines() if "rejected" in line and "received" in line]
-    if mood:
-        say("pai-mood: " + mood[-1].strip() + " (when most were rejected the run was too fast: it doesn't count)")
     passed, failed, warned = count(report)
     say(f"{scene}: {passed} PASS, {failed} FAIL, {warned} WARN")
     say(f"recording: {recording}")

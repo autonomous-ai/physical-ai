@@ -1139,6 +1139,13 @@ pub struct Asked {
     /// paired computer's or an app's too. pai-control's lease is suspended
     /// as in a conversation. Never why: the word is only "quiet".
     pub quiet: bool,
+    /// A person's stop came this step (`gate/stop`, contract 0.57,
+    /// `crate::stop_in`): whatever plays ends now, eased out, said
+    /// [`STOPPED`], whoever asked it, the body's own moves and a person's
+    /// asks too, and one still waiting goes, said [`STOP_DROPPED`]. Only
+    /// safety's play on. The head eases back to its pose, where the lamp
+    /// stays alive: it breathes, and its eyes still follow.
+    pub stopped: bool,
 }
 
 /// A holder's aim counted from the found `home` (pitch, roll, yaw counts),
@@ -1185,6 +1192,7 @@ impl Asked {
         someone: None,
         quiet: false,
         heard: false,
+        stopped: false,
     };
 
     /// What a lamp a hand put to sleep is asked (#1362): as paused, it sees
@@ -1220,12 +1228,21 @@ impl Asked {
         someone: None,
         quiet: false,
         heard: false,
+        stopped: false,
     };
 }
 
 /// What a gesture dropped while the lamp keeps still ([`Asked::quiet`]) is
 /// said: nothing of why.
 pub const QUIET_HELD: &str = "held";
+
+/// What a gesture ended by a person's stop ([`Asked::stopped`]) is said:
+/// `robot/outcome` `cut`, why `stop`, by `person`.
+pub const STOPPED: &str = "ended: a person's stop";
+
+/// What a gesture still waiting, or asked, as a person's stop comes is
+/// said: `robot/outcome` `dropped`, why `stop`, by `person`.
+pub const STOP_DROPPED: &str = "dropped: a person's stop";
 
 /// What a fill of the lamp's own dropped while it answers is said
 /// ([`held_while_answering`]).
@@ -1970,6 +1987,11 @@ pub struct Glimpse {
     /// (`crate::travel`): the lamp played it and did not make it.
     #[serde(skip)]
     pub gesture_short: bool,
+    /// And the body's own bounds held it: no joint's written goal went half
+    /// as far as asked (the head's floor or window, the reach), so the fate
+    /// is `reach`, not `servo`.
+    #[serde(skip)]
+    pub gesture_held: bool,
     /// A name answered with attention, with no glance clip to report it.
     #[serde(skip)]
     pub answered_name: bool,
@@ -2126,6 +2148,25 @@ pub struct Tipping {
     /// Gestures played that came within 85% of that, and the last one.
     pub close: u32,
     pub last_close: Option<(&'static str, u16, f32)>,
+    /// Mood's sums (#12611), counted and refusing nothing until the measured masses reach
+    /// `cog.rs` (Mood on #12464, c7985094515): gestures whose own movement, at the pace they
+    /// play, would begin to tip the lamp by `cog::worst_moving` (its margin under 0 mm), the
+    /// least margin seen and its gesture, name and frame.
+    pub moving_tips: u32,
+    pub least_margin: Option<(&'static str, u16, f32)>,
+    /// The most each joint's motor gave over the gestures played, by servo ID 1..5, N·m.
+    pub most_load_nm: [f32; 5],
+    /// Gestures with a frame past a joint's stop (`cog::past_stops`), and the last: its name,
+    /// the frame, the joint's servo ID and how far past, degrees.
+    pub past_stops: u32,
+    pub last_past_stop: Option<(&'static str, u16, u8, f32)>,
+    /// The sweep's collision grid (`crate::collide`, #12648), counted and refusing nothing:
+    /// gestures with a frame whose pose may meet the lamp or the desk, and the last (its name and
+    /// the frame); gestures with a frame past what the sweep covers, and the last.
+    pub collides: u32,
+    pub last_collide: Option<(&'static str, u16)>,
+    pub outside_sweep: u32,
+    pub last_outside_sweep: Option<(&'static str, u16)>,
 }
 
 /// Why the run ended. Only `Cancelled` is an ordinary end. Every other end
@@ -2790,6 +2831,14 @@ pub fn app_reach_of(
     reach
 }
 
+/// The farthest the base turns for the body's own moves either way without the reach map covering the
+/// yaw (piece Q, the PM's 12:32 and 12:33 on #12464: "a curious look really turns"): 480 counts, 42
+/// degrees, what the gaze already turns every product lamp to (`--gaze-reach 480,120`) and about what
+/// v1's recorded moves used. Past it waits for the map to cover the yaw (#7513's PR 2). A move an app
+/// or a skill sent (`moves::is_move`) keeps [`app_reach_mapped`]'s, today's (blue on #12464,
+/// c7981455945: rc12's SDK leaves a joint's reach to the lamp).
+pub const YAW_WITHOUT_MAP: u16 = 480;
+
 /// [`app_reach_of`] for the joints the lamp's reach map covers (#7513): the shoulder, the elbow and
 /// the head's pitch take 90% of the hardware's range; the head's roll and the base's yaw, which the
 /// map does not hold yet, keep today's reach (`yaw_reach` for the base) until it does.
@@ -2806,6 +2855,29 @@ pub fn app_reach_mapped(
         reach.high[index] = today.high[index];
     }
     reach
+}
+
+/// The base's reach either way for the body's own moves (its clips, the curious and v1's moves, its
+/// looks), never a sent one: [`YAW_WITHOUT_MAP`] where the yaw servo's own range has room for it,
+/// never past 90% of that, on a lamp given every lamp's yaw reach (`moves::YAW_REACH_ANY`, the
+/// product's 250). A lamp given less keeps its own, and a yaw servo storing the whole turn keeps
+/// today's.
+pub fn own_yaw_reach(
+    ranges: &[(u16, u16); 5],
+    home: Option<[u16; 3]>,
+    standing: Option<Standing>,
+    yaw_reach: u16,
+) -> (u16, u16) {
+    let today = crate::moves::Reach::today(yaw_reach);
+    if yaw_reach < crate::moves::YAW_REACH_ANY || ranges[Joint::BaseYaw.index()] == (0, ENCODER_MAX)
+    {
+        return (today.low[2], today.high[2]);
+    }
+    let hardware = app_reach_of(ranges, home, standing, yaw_reach);
+    (
+        hardware.low[2].min(YAW_WITHOUT_MAP).max(today.low[2]),
+        hardware.high[2].min(YAW_WITHOUT_MAP).max(today.high[2]),
+    )
 }
 
 /// The window each arm goal must be inside, shoulder then elbow, for a body
@@ -4531,6 +4603,7 @@ fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) 
         gesture_source: None,
         gesture_finished: false,
         gesture_short: false,
+        gesture_held: false,
         answered_name: false,
         gesture_fates: Fates::default(),
         handed_over: None,
@@ -5976,6 +6049,7 @@ pub(crate) fn run_looking(
         someone: None,
         quiet: false,
         heard: false,
+        stopped: false,
     };
     run_alive(
         io, runtime, limits, home, standing, looking, news, asked, watch,
@@ -6560,6 +6634,27 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             (low, high)
         }
         None => (GESTURE_REACH, GESTURE_REACH),
+    };
+    // The body's own moves' base reach (`own_yaw_reach`): wider than a sent move's on a lamp whose
+    // yaw servo stores its range; the same as it without the app's reach.
+    let (own_yaw_low, own_yaw_high) = match (app, report.own_ranges) {
+        (Some(_), Some(ranges)) => {
+            let (low, high) =
+                own_yaw_reach(&ranges, home, standing, gesture_yaw_reach(&limits) as u16);
+            (
+                yaw_reach_low.max(f32::from(low)),
+                yaw_reach_high.max(f32::from(high)),
+            )
+        }
+        _ => (yaw_reach_low, yaw_reach_high),
+    };
+    // The base's reach for a clip: a sent move's, or the body's own.
+    let yaw_of = |clip: &Clip| {
+        if crate::moves::is_move(clip) {
+            (yaw_reach_low, yaw_reach_high)
+        } else {
+            (own_yaw_low, own_yaw_high)
+        }
     };
     bus.ease_reach = ARM_EASE_REACH
         + app.map_or(0, |app| {
@@ -7712,6 +7807,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Keep the end until a successful sample reaches the observer.
     let mut gesture_finished = false;
     let mut gesture_short = false;
+    let mut gesture_held = false;
     // How far the joints went for the move that plays, and which that is.
     let mut travel = crate::travel::Travel::default();
     let mut travelling: Option<(&'static str, Option<Source>)> = None;
@@ -8485,8 +8581,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // idle life's gesture under way ends, eased out, said `held`.
         let quiet_began = asked_now.quiet && !was_quiet;
         was_quiet = asked_now.quiet;
+        // A person's stop (`gate/stop`): everything but safety's ends.
+        let stopped = asked_now.stopped;
         let ends = if in_hand_now {
             Some(crate::moves::ENDED_BY_HAND)
+        } else if stopped {
+            Some(STOPPED)
         } else if quiet_began {
             Some(QUIET_HELD)
         } else if let Some((at, ..)) = paused {
@@ -8557,7 +8657,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             paused = None;
             resumed = None;
             if let Some((old, _)) = playing.filter(|(old, _)| {
-                unprompted(old, playing_by.0) || (why == QUIET_HELD && stilled(old))
+                unprompted(old, playing_by.0)
+                    || (why == QUIET_HELD && stilled(old))
+                    || (why == STOPPED && playing_by.0 != Priority::Safety)
             }) {
                 gesture_fates.push_told(
                     (old.name, why),
@@ -8572,8 +8674,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             // One still waiting goes too, so it never begins after the ease
             // out only to end a step later under the same hand.
-            if let Some((old, _)) = pending.filter(|(old, _)| unprompted(old, pending_by.0)) {
-                let why = if !in_hand_now {
+            if let Some((old, _)) = pending.filter(|(old, _)| {
+                unprompted(old, pending_by.0) || (stopped && pending_by.0 != Priority::Safety)
+            }) {
+                let why = if stopped && !in_hand_now {
+                    STOP_DROPPED
+                } else if !in_hand_now {
                     crate::moves::busy(Priority::Conversation)
                 } else if limits.arbitration {
                     "dropped: held by a hand"
@@ -9333,6 +9439,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     },
                     None,
                 ))
+            } else if asked_now.stopped && asked_by != Priority::Safety {
+                // Asked in the very step a person said stop.
+                Some((STOP_DROPPED, None))
             } else if asked_now.quiet && (asked_now.lively || clip.name != "nod") {
                 // Kept still for someone (#7689): a plain nod only, whoever
                 // asks; the asker is told only `held`.
@@ -9909,12 +10018,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && let Some((clip, since)) = playing
             && since == now
             && clip.frames.iter().any(|frame| {
+                let (yaw_low, yaw_high) = yaw_of(clip);
                 frame.iter().enumerate().any(|(joint, offset)| {
-                    let reach = if *offset < 0 {
+                    let mut reach = if *offset < 0 {
                         gesture_low
                     } else {
                         gesture_high
                     };
+                    reach[2] = if *offset < 0 { yaw_low } else { yaw_high };
                     f32::from(offset.unsigned_abs()) > reach[joint]
                 })
             })
@@ -9977,6 +10088,74 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else if mm >= cog::CLIP_MM * cog::WARN_SHARE {
                 report.tipping.close += 1;
                 report.tipping.last_close = at;
+            }
+            // Mood's sums on the same pose: counted, refusing nothing (#12611).
+            let ceiling = limits.clip_ceiling().unwrap_or(f32::MAX);
+            if let Some(moving) = cog::worst_moving(pose, clip.frames, |frame| {
+                clip.step_within_us(frame, ceiling)
+            }) {
+                let tipping = &mut report.tipping;
+                if moving.margin_mm < 0.0 {
+                    tipping.moving_tips += 1;
+                }
+                let margin = moving.margin_mm as f32;
+                if tipping
+                    .least_margin
+                    .is_none_or(|(_, _, least)| margin < least)
+                {
+                    tipping.least_margin = Some((
+                        clip.name,
+                        moving.frame.try_into().unwrap_or(u16::MAX),
+                        margin,
+                    ));
+                }
+                for (most, load) in tipping.most_load_nm.iter_mut().zip(moving.load_nm) {
+                    *most = most.max(load as f32);
+                }
+            }
+            if let Some((frame, (joint, past))) =
+                clip.frames.iter().enumerate().find_map(|(index, offsets)| {
+                    let at = |slot: usize| f32::from(pose[slot]) + f32::from(offsets[slot]);
+                    cog::past_stops([at(2), at(3), at(4), at(1), at(0)]).map(|found| (index, found))
+                })
+            {
+                report.tipping.past_stops += 1;
+                report.tipping.last_past_stop = Some((
+                    clip.name,
+                    frame.try_into().unwrap_or(u16::MAX),
+                    // `pai_lean::Joint` counts from 0 in bus order: the servo ID is one more.
+                    joint.index() as u8 + 1,
+                    past as f32,
+                ));
+            }
+            // The sweep's collision grid on the same pose: counted, refusing nothing.
+            let judged = clip.frames.iter().enumerate().map(|(index, offsets)| {
+                let at = |slot: usize| f32::from(pose[slot]) + f32::from(offsets[slot]);
+                (
+                    index,
+                    crate::collide::judge([at(2), at(3), at(4), at(1), at(0)]),
+                )
+            });
+            let (mut collides, mut outside) = (None, None);
+            for (index, sweep) in judged {
+                match sweep {
+                    crate::collide::Sweep::Collides => {
+                        collides.get_or_insert(index);
+                    }
+                    crate::collide::Sweep::Outside => {
+                        outside.get_or_insert(index);
+                    }
+                    crate::collide::Sweep::Clear => {}
+                }
+            }
+            let named = |frame: usize| (clip.name, frame.try_into().unwrap_or(u16::MAX));
+            if let Some(frame) = collides {
+                report.tipping.collides += 1;
+                report.tipping.last_collide = Some(named(frame));
+            }
+            if let Some(frame) = outside {
+                report.tipping.outside_sweep += 1;
+                report.tipping.last_outside_sweep = Some(named(frame));
             }
         }
         // A blended one dropped in the step it would have begun (its reach,
@@ -10110,14 +10289,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     gesture_finished = true;
                     let short = travel.short();
                     gesture_short = short.is_some();
+                    gesture_held = short.is_some_and(|short| short.bound);
                     if from_outside(clip)
-                        && let Some((joint, went, asked)) = short
+                        && let Some(short) = short
                     {
                         eprintln!(
-                            "pai-body: step {} gesture {} played and was not made: {} went {went:.0} of the {asked:.0} counts it asked",
+                            "pai-body: step {} gesture {} played and was not made: {} went {:.0} of the {:.0} counts it asked{}",
                             report.steps,
                             clip.name,
-                            joint.name()
+                            short.joint.name(),
+                            short.went,
+                            short.asked,
+                            if short.bound {
+                                format!(", its goal held to {:.0} by the body's bounds", short.sent)
+                            } else {
+                                String::new()
+                            }
                         );
                     }
                     playing = None;
@@ -10255,11 +10442,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             None => {
                 easing_out = None;
-                let (reach_low, reach_high) = if posing {
+                let (mut reach_low, mut reach_high) = if posing {
                     (POSE_REACH, POSE_REACH)
                 } else {
                     (gesture_low, gesture_high)
                 };
+                // The base's reach for what plays: a sent move's, or the body's own (`yaw_of`).
+                if !posing && let Some((clip, _)) = playing {
+                    (reach_low[2], reach_high[2]) = yaw_of(clip);
+                }
                 for (index, now_at) in gesture_now.iter_mut().enumerate() {
                     let wanted = gesture_wanted[index].clamp(-reach_low[index], reach_high[index]);
                     *now_at += (wanted - *now_at).clamp(-GESTURE_STEP[index], GESTURE_STEP[index]);
@@ -10700,6 +10891,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // What is wanted of each joint with the move laid over, while one
         // plays: a stall in a move is held against this (`Stall::with_move`).
         let yaw_home = home_now[2];
+        // The base's reach for what plays now: a sent move's, or the body's own (`yaw_of`).
+        let (yaw_reach_low, yaw_reach_high) =
+            playing.map_or((yaw_reach_low, yaw_reach_high), |(clip, _)| yaw_of(clip));
         let moving_of = |wanted_of: &[f32; 3], index: usize| {
             gesturing.then(|| {
                 let mut sum = wanted_of[index] + over_of[index];
@@ -10905,6 +11099,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 commanded[index]
             };
             let mut sum = led + over;
+            // The base's reach for what plays now: a sent move's, or the body's own (`yaw_of`).
+            let (yaw_reach_low, yaw_reach_high) =
+                playing.map_or((yaw_reach_low, yaw_reach_high), |(clip, _)| yaw_of(clip));
             if index == 2 && over != 0.0 {
                 // Whatever is laid over the look, the base is asked no
                 // farther from home than its reach, or than the look alone
@@ -11547,6 +11744,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         0.0
                     },
                 ],
+                // The goals as written, once every bound is kept.
+                [goals[0], goals[1], goals[2], arm_goals[0], arm_goals[1]],
                 crate::travel::ORDER.map(|joint| samples[joint.index()].position),
             );
         }
@@ -11618,6 +11817,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             gesture: playing.map(|(clip, _)| clip.name),
             gesture_finished: std::mem::take(&mut gesture_finished),
             gesture_short: std::mem::take(&mut gesture_short),
+            gesture_held: std::mem::take(&mut gesture_held),
             answered_name,
             gesture_source: playing
                 .filter(|(clip, _)| from_outside(clip))
