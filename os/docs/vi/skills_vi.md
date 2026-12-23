@@ -1165,8 +1165,11 @@ sau:
      lại, như mọi `do.task`. Một task không được giữ (tắt task, quyền không
      khớp với lời đã đọc, không tới được helper) để kỹ năng bật nhưng mã của
      nó không chạy ở đâu cả, và đèn nói vậy
-     (`skill_write_yes::CODE_ON_TASK_WAITS_NEXT`). A cut during the make leaves no spoken
-     read-back and clears that make's unheard approval request.
+     (`skill_write_yes::CODE_ON_TASK_WAITS_NEXT`). Một câu có chữ cắt ngang
+     lúc đang tạo thì không có câu đọc lại nào được nói, và yêu cầu đồng ý
+     chưa nghe của lần tạo đó bị xoá; chỉ các câu không có chữ nào cắt ngang
+     thì câu đọc lại được nói qua dịch vụ nói, lời "có" của nó vẫn bị buộc
+     trả lời (#10680, mục 10 bên dưới).
    - **Bật ngay, khi `PAI_MADE_CODE_ON_AT_ONCE=on`** (chủ nhân yêu cầu
      trong chat: một kỹ năng tự tạo được bật ngay, và dù được hay không,
      đèn chỉ nói vậy, không cần xác nhận; chỉ `on`, tắt nếu không đặt;
@@ -1757,13 +1760,49 @@ sau:
    đa 30 giây một lần hỏi, với một lần thử lại sau lỗi; các lần sửa sau khi
    bị từ chối chỉ bắt đầu khi thêm một lần hỏi vẫn kết thúc trong
    `make_skill_local::MAKE_WITHIN`, 120 giây.
-10. **A cut while it is made** (#10573). Only the waiting voice turn receives
-    the result of `make_skill`. The bounded worker can finish and release its
-    slot after a cut, but it discards the result line. A success, clash,
-    change or failure cannot start speech again. The worker clears the
-    interrupted make's unheard approval request and keeps any newer wait.
-    A plain skill can therefore become active without a spoken announcement.
-    A clash can still be raised in a later conversation.
+10. **Bị cắt khi đang tạo** (#10573, #10680). Lượt giọng nói đang chờ nhận
+    kết quả của `make_skill`. Worker có giới hạn vẫn chạy xong và nhả chỗ
+    sau một lần cắt. Bị một câu có chữ cắt (người dùng đã nói tiếp), nó bỏ
+    câu kết quả: thành công, xung đột, thay đổi hay thất bại đều không bắt
+    đầu nói lại, và worker xoá yêu cầu đồng ý chưa nghe của lần tạo bị cắt,
+    giữ mọi lần chờ mới hơn. Vì vậy một kỹ năng thường có thể bật mà không
+    được báo bằng lời, và một xung đột vẫn có thể được nêu ở cuộc trò chuyện
+    sau. Chỉ bị các câu không có chữ nào cắt, tức tiếng ồn trong phòng chứ
+    không phải một người chen vào, câu đã giữ được nói trọn qua dịch vụ nói,
+    lời "có" cho câu đọc lại của nó bị buộc như của một lần tạo đã xếp hàng
+    (`worker::made_running`, `make_skill_local::cut_only_by_wordless_lines`;
+    Lead, tin nhắn harness gửi skill-builder, thứ Tư 23/12 khoảng 14:50 (GMT+7): trên Finn một lần tạo của agent dài 108 giây bị một câu 0
+    chữ cắt, kỹ năng được tạo và bật mà không nói gì). Chỉ dựa vào số chữ
+    của mỗi câu sau đó, khi chữ của câu đã chốt (`make_skill_local::LinesSince`):
+    câu có bản cuối không chữ nhưng có lời dừng hay lời "có" cho câu đọc lại
+    trên đường, lời dừng được báo trong lúc lệnh chốt chờ, hay chữ trên
+    đường của một câu được gọi tên đều tính là chữ của câu đó, và chữ trên
+    đường bị bỏ đi cũng vậy (Lead, tin nhắn harness gửi skill-builder, thứ Tư 23/12 khoảng 14:50 (GMT+7): không bao giờ nói đè lên một
+    người). Mỗi câu được
+    giữ theo request riêng của nó cho tới khi biết chữ của nó, nên một câu
+    mới đã nghe xong không bao giờ đứng thay cho một câu cũ hơn còn chưa
+    nghe. Quá 64 câu đang mở (`MOST_OPEN`) thì câu cũ nhất tính là có chữ.
+    Một câu viết, câu đầu tiên sau một lần dừng, câu mà âm thanh không
+    gửi được hay chuyển giọng nói thành chữ thất bại, một lời gọi tên được
+    gộp vào câu sau, và chữ của một câu trước được đặt trước câu sau đều
+    tính là có chữ; âm thanh của một câu trước được gửi lại vào câu sau thì
+    được nghe như của câu sau. Một câu bị bỏ trước khi có chữ và không đi
+    tiếp trong câu mới hơn thì vẫn chưa biết, nên lần tạo không nói gì. Một
+    lần tạo kết thúc khi chữ của một câu sau còn chưa biết thì chờ tối đa
+    10 giây (`WORDLESS_WAIT`); vẫn chưa biết thì không nói gì, nên câu không
+    bao giờ được nói đè lên những chữ chưa biết. Bản ghi này nằm trong tiến
+    trình của worker thứ hai, mà mỗi chu kỳ dịch vụ khởi động lại với
+    request đánh số lại từ 1, nên không có gì được giữ qua một lần tắt
+    tiếng, đầu đèn ngủ hay đổi công tắc riêng tư. Kiểm thử:
+    `made_line::a_make_cut_only_by_a_wordless_line_says_its_line_whole`,
+    `made_line::a_cut_make_finishes_silently_and_releases_its_slot`,
+    `made_line::only_lines_with_no_words_since_let_a_cut_makes_line_be_said`,
+    `cut_make_lines::a_cut_make_is_told_each_lines_settled_words`,
+    `cut_make_lines::a_line_given_up_unheard_keeps_a_cut_make_silent` và
+    `cut_make_lines::a_make_cut_by_one_wordless_line_has_one_speaker` (chỉ
+    một bên nói: vòng của lượt bị cắt là của mô hình riêng của đèn, không
+    giữ câu trả lời nào của agent cho `kept_round::answer_counted` của
+    #12608, nên chỉ lần tạo nói câu của nó).
     Explicitly queued work and separate remakes still use the say service
     (`worker::run_queued_with`). They have no voice turn waiting for a result.
     Trong lúc
@@ -1915,8 +1954,8 @@ sau:
     xét với `PAI_MAKE_NO_ASKS`) nói lý do, "I couldn't make it with your
     change: …", bất kể người đó đã nói gì sau đó, như thất bại của một lần
     tạo đã xếp hàng; một lần bị bỏ bởi lời "không" sau đó của họ không nói
-    gì (`run_remade_with`). A change to work still in the original
-    voice turn stays silent if that turn is interrupted.
+    gì (`run_remade_with`). Một thay đổi cho việc vẫn nằm trong lượt
+    giọng nói ban đầu thì im lặng nếu lượt đó bị một câu có chữ cắt (mục 10).
     Một lần tạo đã xong và đã bật được báo rằng thay
     đổi của nó là của `change_skill` (#8008, `made_change`): kỹ năng đó theo
     tên, thay đổi bằng lời của họ, đổi tại chỗ dưới tên của nó, không bao giờ
@@ -2186,7 +2225,8 @@ sau:
     cầu mới nhất trong cùng mức ưu tiên ([light.md](../light.md)), và pai-skills
     chạy các lượt của một sự kiện theo thứ tự tên thư mục, mỗi lượt một
     luồng riêng, nên không có gì bảo đảm yêu cầu của cái mới đến sau cùng.
-    An interrupted voice make stays silent. A queued make can use
+    Một lần tạo bằng giọng nói bị một câu có chữ cắt thì im lặng; chỉ bị các
+    câu không có chữ cắt thì nói xung đột của nó (mục 10). A queued make can use
     `made_clash::cut_line` and `made_clash::dropped_line`. Only one clash
     waits. A new clash can silently displace a previous one when the turn
     is interrupted. A later turn sees the remaining clash through
@@ -3417,6 +3457,8 @@ dịch vụ, việc ghi hay hai dịch vụ đều được soạn brief, không
 từ chối; và `the_read_steps_are_the_catalogues_readable_services`),
 `second_provider::worker::made_line`
 (`a_cut_make_finishes_silently_and_releases_its_slot`,
+`a_make_cut_only_by_a_wordless_line_says_its_line_whole`,
+`only_lines_with_no_words_since_let_a_cut_makes_line_be_said`,
 `a_cut_make_never_leaves_an_unheard_yes_or_drops_a_newer_wait`,
 `a_failed_change_during_a_cut_make_releases_its_slot_silently`,
 `a_make_whose_turn_waits_gets_the_answer`),
@@ -4814,7 +4856,9 @@ cả hai người viết.
   vụ nói, nay ở mức khẩn (`app_make::LINE_PRIORITY`), nên có thể bắt đầu một
   giây sau lượt cuối của đèn (`app_make::say_waiting_at`, một lần, không
   bắt đầu sau 15 giây). Không bao giờ khi lần giao thất bại ngay, hay khi
-  lượt đã bị cắt. Câu báo đã tạo không đổi.
+  lượt đã bị cắt. Một lượt giọng nói bị một câu có chữ cắt cũng mất câu
+  báo xong; chỉ bị các câu không có chữ cắt thì câu đó được nói qua dịch vụ
+  nói (#10680).
 - **Trên đường chạy chung (luôn bật, #7371).** Một lần tạo của agent mất
   khoảng một phút khi đã chạy sẵn (lamp-c0a4, 16/11: 63 giây từ câu chờ tới
   kết quả) và khoảng ba phút khi khởi động lạnh (lamp-c0a4, 18/11: 184 giây
@@ -5292,8 +5336,9 @@ lớp chặn cuối:
   (`make_queue::QUEUE_FULL_LINE`, có bản tiếng Việt, Nhật, Trung và Hàn
   trong `language::FIXED_LINES`).
 - **In turn.** The active make releases its slot when it finishes. A
-  live turn receives the result. An interrupted turn stays silent and its
-  unheard approval is cleared. The next make waits for any remaining
+  live turn receives the result. Một lượt bị một câu có chữ cắt thì im lặng
+  và yêu cầu đồng ý chưa nghe của nó bị xoá; chỉ bị các câu không có chữ cắt
+  thì nói kết quả qua dịch vụ nói (#10680). The next make waits for any remaining
   approval to be answered, cleared or past `skill_write_yes::YES_WITHIN`
   (120 s). The front make then runs without a turn
   (`second_provider::worker::run_queued`). It skips the waiting line and
