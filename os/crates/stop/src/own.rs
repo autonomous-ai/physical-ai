@@ -44,6 +44,24 @@ struct Saying {
     sounds_until_us: Option<u64>,
 }
 
+/// One of the lamp's own words, taken as the word heard: times into its
+/// reply's sound, in seconds. For the journal, to show how wide the window
+/// has to be.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Due {
+    pub heard_s: f64,
+    /// When the word ends, at the pace in use.
+    pub due_s: f64,
+    /// Whether that pace was learnt from a reply.
+    pub learnt: bool,
+}
+
+impl Due {
+    fn off_s(&self) -> f64 {
+        self.heard_s - self.due_s
+    }
+}
+
 pub struct Own {
     sayings: VecDeque<Saying>,
     pace: Option<f64>,
@@ -149,23 +167,35 @@ impl Own {
 
     /// Whether a word heard at `now_us` is one of the lamp's own.
     pub fn is_saying(&self, now_us: u64) -> bool {
+        self.word_at(now_us).is_some()
+    }
+
+    /// Which of the lamp's own words a word heard at `now_us` may be: the
+    /// one due nearest to then, if any is.
+    pub fn word_at(&self, now_us: u64) -> Option<Due> {
+        let learnt = self.pace.is_some();
         let (pace, off) = self.pace.map_or((PACE, UNSURE), |pace| (pace, LEARNT));
-        self.sayings.iter().any(|saying| {
-            let Some(until_us) = saying.sounds_until_us else {
-                return false;
-            };
-            if now_us > until_us + TAIL_US {
-                return false;
-            }
+        let words = self.sayings.iter().flat_map(|saying| {
+            let until_us = saying
+                .sounds_until_us
+                .filter(|until_us| now_us <= until_us + TAIL_US);
             // How much of it has sounded by now: what is said ahead is not
             // yet, and in the tail the time goes on.
-            let in_s = (saying.sounded_us as f64 - until_us as f64 + now_us as f64) / 1e6;
-            stop_words(&saying.text).any(|(from, to)| {
-                let first_s = from as f64 / (pace * (1.0 + off)) - BEFORE_S;
-                let last_s = to as f64 / (pace * (1.0 - off)) + AFTER_S;
-                (first_s..=last_s).contains(&in_s)
+            let in_s = until_us
+                .map(|until_us| (saying.sounded_us as f64 - until_us as f64 + now_us as f64) / 1e6);
+            in_s.into_iter().flat_map(move |heard_s| {
+                stop_words(&saying.text).filter_map(move |(from, to)| {
+                    let first_s = from as f64 / (pace * (1.0 + off)) - BEFORE_S;
+                    let last_s = to as f64 / (pace * (1.0 - off)) + AFTER_S;
+                    (first_s..=last_s).contains(&heard_s).then_some(Due {
+                        heard_s,
+                        due_s: to as f64 / pace,
+                        learnt,
+                    })
+                })
             })
-        })
+        });
+        words.min_by(|one, other| one.off_s().abs().total_cmp(&other.off_s().abs()))
     }
 }
 
@@ -267,6 +297,19 @@ mod tests {
         assert!(!own.is_saying(106 * S), "it is quiet: a person's");
         assert!(!own.is_saying(112 * S));
         assert!(own.is_saying(114 * S + S / 2));
+    }
+
+    #[test]
+    fn it_tells_which_word_was_due_and_when() {
+        let mut own = Own::new();
+        // "Wait" ends 124 letters in, 8.3 s at 15 a second.
+        own.said(7, &FILL.repeat(2));
+        own.said(7, "Wait, said the fox. ");
+        play(&mut own, 7, 100 * S, 9);
+        let due = own.word_at(108 * S).unwrap();
+        assert_eq!((due.heard_s, due.learnt), (8.0, false));
+        assert!((due.due_s - 124.0 / PACE).abs() < 0.01, "{due:?}");
+        assert_eq!(own.word_at(102 * S), None);
     }
 
     #[test]

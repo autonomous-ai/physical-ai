@@ -260,9 +260,12 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                     continue;
                                 }
                                 let score = score.name.clamp(0.0, 1.0);
-                                if voice.own.is_saying(monotonic_us()) {
+                                if let Some(own) = voice.own.word_at(monotonic_us()) {
                                     counts.own += 1;
-                                    log(&format!("its own word: score={score:.3}"));
+                                    log(&format!(
+                                        "its own word: score={score:.3} heard_s={:.1} due_s={:.1} pace_learnt={}",
+                                        own.heard_s, own.due_s, own.learnt
+                                    ));
                                     continue;
                                 }
                                 counts.heard += 1;
