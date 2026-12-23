@@ -214,6 +214,12 @@ pub const LEARNED_KEEPS: Duration = Duration::from_secs(600);
 /// The most of them told in one moment: the newest.
 pub const LEARNED_MOST: usize = 12;
 
+/// How long the notes the stream wrote are told in each moment, so it doesn't write the same one
+/// again (the PM's 13:46 on #12464: 97 notes in 10 minutes in an empty room).
+pub const NOTES_KEEPS: Duration = Duration::from_secs(600);
+/// The most of them told in one moment: the newest.
+pub const NOTES_MOST: usize = 12;
+
 /// How long what the body and the light did is told in each moment, with how long ago, so the
 /// stream knows it is already looking at him and doesn't ask the same look again (the product
 /// owner at the desk, the PM's 12:25 on #12464, c7980705740).
@@ -459,6 +465,10 @@ pub struct Stream {
     did: std::collections::VecDeque<Did>,
     /// What people did after its acts, in the last [`LEARNED_KEEPS`], oldest first.
     learned: std::collections::VecDeque<Learned>,
+    /// The `note`s its own published steps wrote, with when, oldest first.
+    notes: std::collections::VecDeque<(u64, String)>,
+    /// When the last whole step ended: a moment with nothing new says how long ago.
+    last_whole_us: Option<u64>,
     /// The act each recent ask was (ask id, its name), so a note can say which act it followed.
     acts: std::collections::VecDeque<(String, String)>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
@@ -518,6 +528,8 @@ impl Stream {
             said: std::collections::VecDeque::new(),
             did: std::collections::VecDeque::new(),
             learned: std::collections::VecDeque::new(),
+            notes: std::collections::VecDeque::new(),
+            last_whole_us: None,
             acts: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
@@ -584,6 +596,8 @@ impl Stream {
     /// it again (the PM's 12:23 on #12464).
     pub fn forget_said(&mut self) {
         self.said.clear();
+        // Its own notes may hold what was forgotten too.
+        self.notes.clear();
     }
 
     pub fn stepping(&self) -> bool {
@@ -615,6 +629,18 @@ impl Stream {
                 self.let_go
             ));
         }
+        // Said plainly when nothing came, so a quiet room reads as quiet (the PM's 13:46).
+        if self.events.is_empty()
+            && self.lines.is_empty()
+            && self.frames.is_empty()
+            && self.let_go == 0
+            && let Some(last) = self.last_whole_us
+        {
+            text.push_str(&format!(
+                "Nothing new since your last step ({}).\n",
+                ago(now_us.saturating_sub(last))
+            ));
+        }
         if !self.did.is_empty() {
             text.push_str("What your body and light did in the last minute, oldest first:\n");
             for did in &self.did {
@@ -641,6 +667,17 @@ impl Stream {
                     learned.what,
                     f64::from(learned.within_ms) / 1000.0,
                     act
+                ));
+            }
+        }
+        if !self.notes.is_empty() {
+            text.push_str("Notes you wrote in the last 10 minutes:\n");
+            for (at_us, what) in &self.notes {
+                let words: String = what.chars().take(SAID_CHARS).collect();
+                text.push_str(&format!(
+                    "  - {}: \"{}\"\n",
+                    ago(now_us.saturating_sub(*at_us)),
+                    words.replace('"', "'").replace(['\n', '\r'], " ")
                 ));
             }
         }
@@ -724,6 +761,13 @@ impl Stream {
         }
         self.did.extend(std::mem::take(&mut fresh.did));
         self.learned.extend(std::mem::take(&mut fresh.learned));
+        let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
+        while self.notes.front().is_some_and(|(at, _)| *at < notes_from) {
+            self.notes.pop_front();
+        }
+        while self.notes.len() > NOTES_MOST {
+            self.notes.pop_front();
+        }
         let learned_from = now_us.saturating_sub(LEARNED_KEEPS.as_micros() as u64);
         while self.learned.front().is_some_and(|l| l.at_us < learned_from) {
             self.learned.pop_front();
@@ -828,6 +872,17 @@ impl Stream {
                                 actions: record.actions,
                             };
                             let rest = step.actions.is_empty();
+                            self.last_whole_us = Some(now_us);
+                            if step.check().is_ok() {
+                                for action in &step.actions {
+                                    if action.kind == record::Kind::Note {
+                                        self.notes.push_back((now_us, action.what.clone()));
+                                    }
+                                }
+                                while self.notes.len() > NOTES_MOST {
+                                    self.notes.pop_front();
+                                }
+                            }
                             match step.check() {
                                 Ok(()) => out.push(Out::Step(Box::new(step), took)),
                                 Err(_) => out.push(Out::Refused(

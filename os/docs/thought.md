@@ -110,6 +110,14 @@ followed: `What people did just after your acts, in the last 10 minutes:`, then
 slows the lamp on them, which `pai-choice` did by rule (the PM's 13:35 on #12464). They start no
 step.
 
+**When nothing came** since the last whole step (no event, line or frame), the moment says so
+plainly: `Nothing new since your last step (4 s ago).`, so a quiet room reads as quiet. **The notes it
+wrote** in the last ten minutes are told too, each with its age: `Notes you wrote in the last 10
+minutes:`, then `  - 2 min ago: "he likes green tea"` (the `note` actions of its own published
+steps, `NOTES_KEEPS`, at most `NOTES_MOST` = 12), so it doesn't write the same note again (the
+PM's 13:46 on #12464: 98% of steps acted and 97 notes were written in 10 minutes in an empty
+room). A forget lets the notes go with its own lines; a wake keeps them.
+
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
 

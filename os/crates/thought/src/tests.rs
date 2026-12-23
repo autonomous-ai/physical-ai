@@ -1427,3 +1427,55 @@ async fn what_people_did_after_its_acts_is_told_by_the_act() {
     let words = model.asked()[1].words.clone();
     assert!(!words.contains("What people did"), "{words}");
 }
+
+/// A moment with nothing new says so plainly, and each moment carries the notes the stream wrote
+/// in the last ten minutes, so a quiet room reads as quiet and the same note isn't written
+/// again (the PM's 13:46 on #12464). A forget lets the notes go.
+#[tokio::test]
+async fn a_quiet_moment_says_nothing_new_and_tells_its_own_notes() {
+    let with_note =
+        "seeing: an empty desk\nthought: he likes tea\nactions:\n- note: he likes green tea\n";
+    let mut turns = vec![Turn::says(&[with_note])];
+    turns.extend((0..6).map(|_| Turn::says(&[RECORD])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    // The first step has no step before it: no "nothing new" line.
+    until_said(&mut stream, 5_000_000, &awake()).await;
+    until_said(&mut stream, 5_000_001, &awake()).await;
+    let asked = model.asked();
+    assert!(
+        !asked[0].words.contains("Nothing new"),
+        "{}",
+        asked[0].words
+    );
+    // The second, begun as the first ended with nothing come: said plainly, with its note.
+    let words = asked[1].words.clone();
+    assert!(
+        words.contains("Nothing new since your last step (0 s ago).\n"),
+        "{words}"
+    );
+    assert!(
+        words.contains(
+            "Notes you wrote in the last 10 minutes:\n  - 0 s ago: \"he likes green tea\"\n"
+        ),
+        "{words}"
+    );
+    // A line came while the third step ran: the fourth tells it, and says no "nothing new".
+    stream.poll(6_000_000, &awake(), heard("hello"));
+    until_said(&mut stream, 9_000_000, &awake()).await;
+    until_said(&mut stream, 9_000_001, &awake()).await;
+    let words = model.asked()[3].words.clone();
+    assert!(
+        !words.contains("Nothing new") && words.contains("\"hello\""),
+        "{words}"
+    );
+    assert!(words.contains("he likes green tea"), "{words}");
+    // A forget lets the notes go.
+    stream.afresh("opening".into());
+    stream.forget_said();
+    stream.poll(10_000_000, &awake(), Fresh::default());
+    until_said(&mut stream, 10_000_001, &awake()).await;
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(!words.contains("Notes you wrote"), "{words}");
+}
