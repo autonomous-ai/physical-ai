@@ -1237,7 +1237,7 @@ fn a_wider_reach_and_speed_can_be_chosen_only_inside_their_caps() {
             ..tuning
         },
         Tuning {
-            speed: 301,
+            speed: Tuning::SPEED_CAP + 1,
             ..tuning
         },
         Tuning {
@@ -22409,7 +22409,9 @@ fn a_held_arm_that_heats_is_let_down_slowly() {
     );
 }
 
-/// The product unit's limits (`deploy/product/pai-body.service`).
+/// A unit at `--speed 300 --servo-acceleration 60` (lamp-4ace's, and the
+/// product unit's until piece Q): the base the energy levels were measured
+/// from. The product unit now runs at level 5's pace ([`product_unit_limits`]).
 fn unit_limits() -> Limits {
     Limits::folded_with(Tuning {
         reach: [150, 15, 1, 250],
@@ -22466,11 +22468,48 @@ fn energy_level_one_is_the_unit_exactly() {
     assert!(Limits::folded_with(tuning).is_ok());
     assert!(
         Limits::folded_with(Tuning {
-            speed: 800,
+            speed: Tuning::SPEED_CAP + 1,
             ..tuning
         })
         .is_err()
     );
+}
+
+/// The product unit's limits (`deploy/product/pai-body.service`, piece Q).
+fn product_unit_limits() -> Limits {
+    Limits::folded_with(Tuning {
+        reach: [150, 15, 1, 250],
+        speed: 800,
+        servo_speed: 1_000,
+        servo_acceleration: 150,
+    })
+    .unwrap()
+}
+
+/// Piece Q: `--speed` may be given level 5's pace and no more, the servo's
+/// acceleration its cap; the product unit runs both from level 1, so no
+/// level moves its pose faster or slower, and its roll keeps `ROLL_SPEED`.
+#[test]
+fn the_product_unit_moves_at_level_fives_pace_from_level_one() {
+    const { assert!(Tuning::SPEED_CAP == Tuning::ENERGY_SPEED_CAP) };
+    const { assert!(Tuning::SPEED_CAP <= Tuning::SERVO_SPEED_CAP) };
+    let unit = product_unit_limits();
+    assert_eq!((unit.speed, unit.acceleration), (800.0, 4_800.0));
+    assert_eq!(unit.servo_acceleration, Tuning::SERVO_ACCELERATION_CAP);
+    for level in 1..=5 {
+        let at = unit.at(level);
+        assert_eq!(
+            (at.speed, at.acceleration),
+            (unit.speed, unit.acceleration),
+            "level {level}"
+        );
+        let roll = at.for_roll(unit);
+        assert_eq!(
+            (roll.speed, roll.acceleration),
+            (ROLL_SPEED, ROLL_SPEED * 6.0),
+            "level {level}"
+        );
+    }
 }
 
 /// A held look 480 counts round from 1 s, asked at `level` from the start,
@@ -22840,10 +22879,10 @@ fn at_level_five_the_heads_roll_swaps_sides_no_faster_than_level_one() {
     }
     assert!(fastest > ROLL_SPEED * 0.8, "{fastest}");
     assert_eq!(roll_swapped_at(1), roll_swapped_at(0));
-    // Level 1, for any unit's speed, is its own limits; above it only the
-    // roll is held back, and never under the unit's own speed (`--speed`
-    // goes no higher than `Tuning::SPEED_CAP`, 300).
-    for speed in [120, Tuning::SPEED_CAP] {
+    // Level 1, for a unit's speed up to `ROLL_SPEED`, is its own limits;
+    // above it the roll is held at `ROLL_SPEED` (piece Q's 800, `SPEED_CAP`,
+    // at any level).
+    for speed in [120, 300, Tuning::SPEED_CAP] {
         let base = Limits::folded_with(Tuning {
             reach: [150, 15, 1, 250],
             speed,
@@ -22852,12 +22891,16 @@ fn at_level_five_the_heads_roll_swaps_sides_no_faster_than_level_one() {
         })
         .unwrap();
         let same = base.for_roll(base);
-        assert_eq!(
-            [same.speed, same.acceleration],
-            [base.speed, base.acceleration]
-        );
+        let own = f32::from(speed).min(ROLL_SPEED);
+        assert_eq!([same.speed, same.acceleration], [own, own * 6.0]);
+        if f32::from(speed) <= ROLL_SPEED {
+            assert_eq!(
+                [same.speed, same.acceleration],
+                [base.speed, base.acceleration]
+            );
+        }
         let five = base.at(5).for_roll(base);
-        assert_eq!(five.speed, f32::from(speed).max(ROLL_SPEED));
+        assert_eq!(five.speed, ROLL_SPEED);
         assert_eq!(base.at(5).speed, 800.0);
     }
 }
