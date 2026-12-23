@@ -34,7 +34,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
     "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "world/state",
-    "world/events", "learn/notes", "gate/senses", "gate/hold", "world/doing", "memory/ahead",
+    "world/events", "learn/notes", "gate/senses", "gate/hold", "gate/stop", "world/doing", "memory/ahead",
 )
 # The stream (the Dec 22 design, contract 0.33, `pai_msgs::ThoughtStep`): `pai-thought` writes one `thought/step`
 # a step, `{id, at_us, cause: change|clock, cause_id, answers{nine}, actions[{kind, what, answers?, args}]}`. pai-choice asks

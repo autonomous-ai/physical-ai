@@ -381,6 +381,8 @@ impl Call {
                 score,
                 waited_ms: u32::try_from(waited_ms).unwrap_or(u32::MAX),
                 at_us: now_us,
+                // Start, stop or pause comes with Hearing's piece D.
+                kind: None,
             });
         }
         verdicts

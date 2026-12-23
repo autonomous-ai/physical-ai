@@ -2827,6 +2827,21 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     } else {
         None
     };
+    // A person's stop, straight from pai-gate (`gate/stop`, contract 0.57):
+    // the motors stop on it without waiting on any other part. Looked at
+    // each step and never waited for.
+    let mut stop_in = match pai_bus::Bus::from_environment()
+        .and_then(|bus| pai_body::stop_in::StopIn::on(&bus))
+    {
+        Ok(stop_in) => {
+            eprintln!("pai-body: it stops on a person's stop, from gate/stop");
+            Some(stop_in)
+        }
+        Err(error) => {
+            eprintln!("pai-body: no stop is taken from gate/stop: {error}");
+            None
+        }
+    };
     let result = run_body(
         &config,
         limits,
@@ -2889,6 +2904,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let lively = gesture_lively.take() && gesture.is_some() && claimed.is_none();
             let (gesture, priority) =
                 claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
+            let stopped = stop_in.as_mut().is_some_and(|stop| stop.stopped(now_us));
+            if stopped {
+                eprintln!("pai-body: a person's stop: what plays ends now");
+            }
             let asked = pai_body::body::Asked {
                 deadlines,
                 seen: eyes(),
@@ -2897,9 +2916,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .as_mut()
                     .and_then(|asked| asked.offsets(now_us, |why| eprintln!("pai-body: {why}"))),
                 called: name.as_mut().is_some_and(|name| name.called()),
+                // No shift at rest either for a while after a person's stop.
                 still: expression
                     .as_ref()
-                    .is_some_and(|asked| asked.holding(now_us)),
+                    .is_some_and(|asked| asked.holding(now_us))
+                    || stop_in.as_ref().is_some_and(|stop| stop.holding(now_us)),
                 paused: false,
                 stand_share: stand_asked.as_mut().and_then(|stand| stand.share()),
                 asleep: false,
@@ -2924,6 +2945,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 someone: presence_in.as_mut().and_then(|presence| presence.someone()),
                 quiet: quiet_now(),
                 heard: name.as_mut().is_some_and(|name| name.heard_line()),
+                stopped,
             };
             // Read all the same, so that nothing kept from before the pause
             // is acted on after it.

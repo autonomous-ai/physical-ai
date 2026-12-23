@@ -37,6 +37,9 @@ the detector missed: the bridge.
 | `humans/faces/tracked` | whose mouth moves, and whether they are turned to the lamp |
 | `thought/step` | what the stream took a line for: its `listening` answer, and the line its `talk` answers. From `pai-thought` alone |
 
+On a verdict of kind `pause`, `pai-voice` cuts the lamp's speech at once and
+`pai-mind` holds the answer ([mind.md](mind.md), "A pause holds the answer").
+
 It says `call/verdict` once for each line: `{line, called: {open, why},
 score, waited_ms, at_us}`.
 

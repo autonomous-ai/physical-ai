@@ -2480,6 +2480,9 @@ struct Shared {
     /// The kept answer being said in a later line's place
     /// ([`kept_round::SaidInPlace`]).
     kept_said: Mutex<Option<kept_round::SaidInPlace>>,
+    /// The request whose answer was cut last, and how many characters of it,
+    /// spaces left out, were played: told to the mind with the next line.
+    cut_heard: Mutex<Option<(u64, u32)>>,
     /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
     send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
@@ -5478,6 +5481,7 @@ impl Engine {
                 kept_round: Mutex::new(None),
                 kept_answer: Mutex::new(None),
                 kept_said: Mutex::new(None),
+                cut_heard: Mutex::new(None),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),
@@ -8984,6 +8988,16 @@ impl Engine {
                             turn.marks.in_the_next.store(true, Ordering::Release);
                         }
                     }
+                }
+                // What this line, or a pause or a stop before it, cut.
+                if let Some(cut) = heard_of_cut.filter(|cut| cut.samples > 0)
+                    && let Some(heard) = self.shared.said.lock().ok().and_then(|said| {
+                        (said.0 == cut.request)
+                            .then(|| crate::said_as_heard::heard_whole(&said.1, cut.samples))
+                    })
+                    && let Ok(mut told) = self.shared.cut_heard.lock()
+                {
+                    *told = Some((cut.request, u32::try_from(heard).unwrap_or(u32::MAX)));
                 }
                 let (audio, heard) = mpsc::channel(AUDIO_QUEUE);
                 let sound = Arc::new(AtomicBool::new(false));
@@ -13308,8 +13322,12 @@ async fn spoken(
     let over = shared.lamp_said.lock().map_or(0, |said| said.0);
     // A cut reply includes skill sounds and rings. Only a bare stop
     // bypasses a caller hold here, never an idle follow-up or a new ask.
-    let playback_stop =
-        marks.over_the_lamps_voice && caller_hold && crate::wait_words::only_a_stop(&text);
+    // One `pai-call` judged a pause is no stop: the mind holds its answer, and
+    // nothing is said back.
+    let playback_stop = marks.over_the_lamps_voice
+        && caller_hold
+        && crate::wait_words::only_a_stop(&text)
+        && !crate::pause_in::just_judged(pai_bus::monotonic_us());
     if (shared.spoken_stop_ends
         && !echoed
         && !held

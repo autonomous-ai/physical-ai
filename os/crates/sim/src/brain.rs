@@ -684,6 +684,7 @@ pub fn ask_mind(
         who: None,
         called,
         start_us: start_us.max(1),
+        cut: None,
     };
     request
         .check()

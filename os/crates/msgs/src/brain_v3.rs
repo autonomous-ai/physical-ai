@@ -475,6 +475,19 @@ impl HearingLine {
     }
 }
 
+/// What a line asked of the lamp, as `pai-call` judged it (`call/verdict`'s
+/// `kind`, contract 0.56); absent, a call as before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CallKind {
+    /// Start: the lamp is called.
+    Start,
+    /// Stop what it does: `pai-gate` says it on `gate/stop` at once.
+    Stop,
+    /// Pause what it does, to go on after.
+    Pause,
+}
+
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
 /// its words are known: by the lamp's name heard in its sound, a tap on the
 /// head, or the conversation's window; or, with none of these, said to the
@@ -485,7 +498,11 @@ impl HearingLine {
 /// no heard line, so `why` is never `computer` here.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CallVerdict {
-    /// The line's id, as `hearing/turn` carries it.
+    /// The line's id, as `hearing/turn` carries it. Absent (empty) only with
+    /// `kind` `stop` or `pause` (contract 0.56): the model can hear a stop
+    /// before a line has begun. Kept a string, so a reader that keys on it
+    /// reads it as before.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub line: String,
     pub called: Called,
     /// The best hearing of the name in the line's window, 0 to 1, at the
@@ -496,6 +513,9 @@ pub struct CallVerdict {
     /// voice held the line's sound for.
     pub waited_ms: u32,
     pub at_us: u64,
+    /// What the line asked (contract 0.56): absent from a writer before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<CallKind>,
 }
 
 impl CallVerdict {
@@ -514,7 +534,11 @@ impl CallVerdict {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        check_id("line", &self.line)?;
+        if !self.line.is_empty() {
+            check_id("line", &self.line)?;
+        } else if !matches!(self.kind, Some(CallKind::Stop | CallKind::Pause)) {
+            return invalid("only a stop or a pause comes with no line".into());
+        }
         self.called.check()?;
         if self.called.why == Some(CalledWhy::Computer) {
             return invalid("a computer's turn is no heard line".into());

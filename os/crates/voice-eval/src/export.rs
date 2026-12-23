@@ -775,6 +775,7 @@ const BUS_TOPICS: &[&str] = &[
     "eyes/camera_closed",
     "gate/hold",
     "gate/senses",
+    "gate/stop",
     "goals/set",
     "goals/state",
     "hearing/line",

@@ -280,7 +280,7 @@ fn verdict() -> Value {
 
 #[test]
 fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
-    let read: CallVerdict = contract(verdict(), &["line", "called", "waited_ms", "at_us"]);
+    let read: CallVerdict = contract(verdict(), &["called", "waited_ms", "at_us"]);
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.called.why, Some(CalledWhy::Name));
     let mut faced = verdict();
@@ -293,9 +293,36 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     // Not called: no why, and no score when no hearing counted.
     let not: CallVerdict = contract(
         json!({"line": "l-8", "called": {"open": false}, "waited_ms": 2000, "at_us": 6}),
-        &["line", "called"],
+        &["called"],
     );
     assert_eq!(not.check(), Ok(()));
+    assert_eq!(read.kind, None);
+    for (kind, read_as) in [
+        ("start", CallKind::Start),
+        ("stop", CallKind::Stop),
+        ("pause", CallKind::Pause),
+    ] {
+        let mut value = verdict();
+        value["kind"] = json!(kind);
+        let kinded: CallVerdict = contract(value.clone(), &["called", "waited_ms", "at_us"]);
+        assert_eq!((kinded.kind, kinded.check()), (Some(read_as), Ok(())));
+        // A stop or a pause may come before any line has begun; a call never.
+        value.as_object_mut().unwrap().remove("line");
+        let lineless: CallVerdict = contract(value, &["called", "waited_ms", "at_us"]);
+        assert_eq!(lineless.line, "");
+        assert_eq!(
+            lineless.check().is_ok(),
+            read_as != CallKind::Start,
+            "{lineless:?}"
+        );
+    }
+    let mut no_line = verdict();
+    no_line.as_object_mut().unwrap().remove("line");
+    let no_line: CallVerdict = serde_json::from_value(no_line).unwrap();
+    assert!(no_line.check().is_err());
+    let mut unknown = verdict();
+    unknown["kind"] = json!("Stop");
+    assert!(serde_json::from_value::<CallVerdict>(unknown).is_err());
     for bad in [
         CallVerdict {
             called: Called {
@@ -820,6 +847,48 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
 }
 
 #[test]
+fn a_stop_is_the_contracts_kept_and_from_the_gate_alone() {
+    let stop: GateStop = contract(
+        json!({"id": "line-7", "by": "said", "at_us": 9}),
+        &["id", "by", "at_us"],
+    );
+    assert_eq!(stop.check(), Ok(()));
+    let touch: GateStop = contract(
+        json!({"id": "touch-1", "by": "touch", "at_us": 9}),
+        &["id", "by", "at_us"],
+    );
+    assert_eq!(touch.by, StopBy::Touch);
+    assert!(
+        GateStop {
+            at_us: 0,
+            ..stop.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        GateStop {
+            id: "a line".into(),
+            ..stop.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(stop.fresh(9 + 999_999) && !stop.fresh(9 + 1_000_000));
+    assert_eq!(GateStop::WRITERS, GateSenses::WRITERS);
+    let declaration = GateStop::declaration();
+    assert_eq!(
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
+        (Kind::Latest, None, None)
+    );
+    declared("gate/stop", declaration);
+}
+
+#[test]
 fn each_ask_is_declared_as_the_bus_declares_a_service() {
     for (service, stem, request, reply) in [
         (
@@ -981,10 +1050,28 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
             },
             ..ask.clone()
         },
-        MindHearRequest { start_us: 0, ..ask },
+        MindHearRequest {
+            start_us: 0,
+            ..ask.clone()
+        },
+        MindHearRequest {
+            cut: Some(pai_msgs::CutHeard {
+                line: String::new(),
+                heard: 1,
+            }),
+            ..ask.clone()
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
+    // What was heard of the answer cut last, from contract 0.63; absent from a voice before it.
+    assert_eq!(ask.cut, None);
+    let after: MindHearRequest = contract(
+        json!({"line": "line-5", "words": "go on", "called": {"open": true, "why": "window"},
+               "start_us": 3, "cut": {"line": "line-4", "heard": 41}}),
+        &["line", "words", "called", "start_us"],
+    );
+    assert_eq!(after.check(), Ok(()));
     let taken: MindHearReply = contract(json!({"accepted": true}), &["accepted"]);
     assert_eq!(taken.check(), Ok(()));
     let busy: MindHearReply = contract(json!({"accepted": false, "why": "busy"}), &["accepted"]);
