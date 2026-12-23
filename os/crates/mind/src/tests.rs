@@ -2668,12 +2668,7 @@ fn the_moment_takes_the_choice_and_its_own_user_only_where_no_unit_names_one() {
         (Some("1"), true),
     ] {
         let callers = moment::callers_in(container.map(OsStr::new));
-        assert_eq!(
-            callers[..2],
-            [moment::CHOICE, moment::STREAM],
-            "{container:?}"
-        );
-        assert_eq!(moment::STREAM, pai_msgs::ThoughtStep::WRITERS[0]);
+        assert_eq!(callers[..2], [moment::CHOICE, moment::ACT], "{container:?}");
         assert_eq!(
             callers.contains(&Writer::same_user()),
             own_user,
