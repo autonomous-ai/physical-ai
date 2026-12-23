@@ -183,11 +183,11 @@ impl Answer {
                 continue;
             }
             if piece.over && piece.samples == 0 {
-                // It could not be started, and is said with the next piece.
-                let later = self.pieces[index + 1..].iter();
+                // It has no sound of its own: it starts with the next piece
+                // of words that has some, and no wait sound is that.
+                let mut later = self.pieces[index + 1..].iter();
                 return later
-                    .map(|piece| piece.samples)
-                    .any(|samples| samples > 0)
+                    .any(|piece| piece.samples > 0 && !piece.words.is_empty())
                     .then_some(sound);
             }
             let ahead: String = piece.words.chars().take(before).collect();
@@ -326,13 +326,26 @@ impl Phrases {
     }
 
     /// A piece of it goes to the speaker: its words, none for a wait sound.
+    /// One before it that could not be started is said with it, as one piece
+    /// (#4338), so it is one here too.
     pub fn piece(&self, request: u64, words: Option<&str>) {
         self.with(request, |answer| {
             if let Some(last) = answer.pieces.last_mut() {
                 last.over = true;
             }
+            let mut said = String::new();
+            if let Some(words) = words {
+                answer.pieces.retain(|piece| {
+                    let unsaid = piece.samples == 0;
+                    if unsaid {
+                        said.push_str(&piece.words);
+                    }
+                    !unsaid
+                });
+                said.push_str(words);
+            }
             answer.pieces.push(Piece {
-                words: words.unwrap_or_default().to_owned(),
+                words: said,
                 ..Piece::default()
             });
         });
