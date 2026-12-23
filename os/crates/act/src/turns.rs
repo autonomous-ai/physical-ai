@@ -1135,7 +1135,7 @@ mod tests {
             &req(&format!("g{n}"), &format!("g{n}"), "thought", "body", what),
             &open(),
             no,
-            n * HOLDS_US,
+            n * MOVE_HOLDS_US,
         ) {
             Taken::Given(Ask::Move { name, .. }) => name,
             other => panic!("{other:?}"),
