@@ -278,7 +278,7 @@ fn run(model: pai_mind::model::ChatModel) -> std::io::Result<()> {
                     if saw.check().is_ok() {
                         let bytes = saw.text.len();
                         match out.publish_json(now_us, &saw) {
-                            Ok(()) => eprintln!(
+                            Ok(_) => eprintln!(
                                 "pai-eyes: a look described: {bytes} bytes in {} ms",
                                 done.took_ms
                             ),
