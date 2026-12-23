@@ -224,7 +224,7 @@ fn a_span_past_the_stops_is_cut_to_them() {
     assert_eq!(past.counts[0], STOPS[0][1], "{past:?}");
 }
 
-const STAND: [u16; JOINT_COUNT] = SHAPES[0].1;
+const STAND_COUNTS: [u16; JOINT_COUNT] = SHAPES[0].1;
 
 /// The five whole-arm looks, played from the stand with every joint's
 /// stops, keep a drawn move's bounds: they begin and end at nothing, last
@@ -232,7 +232,7 @@ const STAND: [u16; JOINT_COUNT] = SHAPES[0].1;
 #[test]
 fn the_whole_arm_looks_are_moves_the_body_can_play() {
     for (name, look) in MOVES {
-        let drawn = frames(look, STAND, STOPS);
+        let drawn = frames(look, STAND_COUNTS, STOPS);
         let file = crate::moves::Move {
             name: name.to_owned(),
             step_ms: drawn.step_ms,
@@ -254,13 +254,13 @@ fn the_whole_arm_looks_are_moves_the_body_can_play() {
 #[test]
 fn a_whole_arm_look_eases_in_holds_the_aim_and_eases_back() {
     for (name, look) in MOVES {
-        let drawn = frames(look, STAND, STOPS);
+        let drawn = frames(look, STAND_COUNTS, STOPS);
         let step = u32::from(drawn.step_ms);
         let back = drawn.hand_over_at_ms.expect("a way back") / step;
         let held = drawn.frames[back as usize];
         let aim = aim_inside(look, STOPS);
         let order = [4, 3, 0, 1, 2];
-        let offset = order.map(|j| (i32::from(aim.counts[j]) - i32::from(STAND[j])) as i16);
+        let offset = order.map(|j| (i32::from(aim.counts[j]) - i32::from(STAND_COUNTS[j])) as i16);
         assert_eq!(held, offset, "{name}");
         let ease = drawn
             .frames
@@ -291,13 +291,13 @@ fn a_whole_arm_look_stays_inside_the_spans_it_is_given() {
     let order = [4, 3, 0, 1, 2];
     let narrow: [[u16; 2]; JOINT_COUNT] = std::array::from_fn(|j| {
         let reach = [480, 350, 350, 200, 220][j];
-        [STAND[j] - reach, STAND[j] + reach]
+        [STAND_COUNTS[j] - reach, STAND_COUNTS[j] + reach]
     });
     for (name, look) in MOVES {
-        let drawn = frames(look, STAND, narrow);
+        let drawn = frames(look, STAND_COUNTS, narrow);
         for frame in &drawn.frames {
             for (k, &joint) in order.iter().enumerate() {
-                let at = i32::from(STAND[joint]) + i32::from(frame[k]);
+                let at = i32::from(STAND_COUNTS[joint]) + i32::from(frame[k]);
                 let [low, high] = narrow[joint].map(i32::from);
                 assert!((low..=high).contains(&at), "{name}: joint {joint} at {at}");
             }
