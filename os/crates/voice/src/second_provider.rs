@@ -13559,27 +13559,7 @@ async fn spoken(
         || quiet_run_stop
     {
         drop(prepared.take());
-        // Still a turn for the forget hold (Reviewer-three's P1 on #4004): a
-        // held forget is let go and this line asked nothing, as `answer()`
-        // does for any line that is not a yes, so a later "Yes." runs nothing.
-        let asker = forget_asker(scope.as_ref());
-        let _ = asked_just_before(
-            &shared,
-            request,
-            true,
-            forgets_asked(&text),
-            asker.as_ref(),
-            (shared.clock)(),
-        );
-        let _ = take_held_forget(
-            &shared,
-            request,
-            true,
-            &text,
-            (asker.as_ref(), keep_asker(scope.as_ref()).as_ref()),
-            YesLine::of(scope.as_ref()),
-            (shared.clock)(),
-        );
+        a_turn_for_the_forget_hold(&shared, request, &text, scope.as_ref());
         // A stop whose words decline the make under way ends it too, by
         // the model's no's path, and says so (#7912, First on #7570); a
         // bare stop ends the speech only.
@@ -20425,6 +20405,36 @@ fn asked_just_before(
     }
 }
 
+/// `request`'s spoken line, `said`, ended with no model asked, is still a turn
+/// for the forget hold (Reviewer-three's P1 on #4004): a held forget is let
+/// go and the line is the one just before the next, as `answer()` does for any
+/// line that is not a yes, so a later "Yes." runs nothing.
+fn a_turn_for_the_forget_hold(
+    shared: &Shared,
+    request: u64,
+    said: &str,
+    scope: Option<&crate::memory_scope::ScopeLease>,
+) {
+    let asker = forget_asker(scope);
+    let _ = asked_just_before(
+        shared,
+        request,
+        true,
+        forgets_asked(said),
+        asker.as_ref(),
+        (shared.clock)(),
+    );
+    let _ = take_held_forget(
+        shared,
+        request,
+        true,
+        said,
+        (asker.as_ref(), keep_asker(scope).as_ref()),
+        YesLine::of(scope),
+        (shared.clock)(),
+    );
+}
+
 /// One call run by the route's runner: the admitted request's scoped one
 /// when there is one.
 async fn run_tool(
@@ -21251,9 +21261,12 @@ async fn answer(
     memory_write_owner: Option<WriteOwner>,
 ) {
     // An app's own trigger, said word for word, is the app's: no model is
-    // asked, on either route.
-    if asked == Asker::Spoken && app_took_the_line(shared, context.0, &said).await {
-        let request = context.0;
+    // asked, on either route. Never on a line whose lease was taken back
+    // since: both routes drop such a line, so it starts nothing either.
+    let may_act = context.1.as_ref().is_none_or(|lease| lease.is_current());
+    if asked == Asker::Spoken && may_act && app_took_the_line(shared, context.0, &said).await {
+        let (request, scope) = context;
+        a_turn_for_the_forget_hold(shared, request, &said, scope.as_ref());
         if shared.stages(request, &times).await {
             shared
                 .emit(ProviderOutput::TurnComplete {
