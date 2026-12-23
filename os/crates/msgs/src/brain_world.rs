@@ -10,7 +10,9 @@
 use crate::brain_v3::{
     Actor, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
 };
-use crate::{AirFeel, FamiliarLevel, FeltKind, Invalid, TouchGesture, WorldState, invalid};
+use crate::{
+    AirFeel, FamiliarLevel, FeltKind, Invalid, MusicStyle, TouchGesture, WorldState, invalid,
+};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -275,7 +277,7 @@ pub struct WorldView {
 /// The room lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh and music,
 /// from `pai-ears`, are hints beside the words and the frames, never alone (the Dec 22 build,
 /// piece 16; contract 0.102).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHeard {
     /// How long ago a laugh was last heard in the room (`ears/classes`),
     /// at most [`WorldHeard::LAUGH_KEPT_MS`].
@@ -286,6 +288,12 @@ pub struct WorldHeard {
     /// [`WorldHeard::MUSIC_HELD_S`]. Never the lamp's own sound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub music_playing_s: Option<u64>,
+    /// Which styles that music sounds most like, likeliest first
+    /// (`ears/classes`' `styles`): an order, not a sureness, and there is one
+    /// for music that is none of the four too. Its name says so, since a model
+    /// reads it as it is. Only while music is told.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub music_style_guess_best_first: Vec<MusicStyle>,
     /// How long ago a person's words were last heard in the room, said to the lamp or not
     /// (contract 0.90). Kept however long the quiet is; absent until someone has spoken since
     /// `pai-world` began.

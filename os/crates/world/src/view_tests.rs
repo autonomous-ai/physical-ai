@@ -2146,6 +2146,47 @@ fn the_lamps_own_sound_is_no_music_and_does_not_end_the_rooms() {
     assert_eq!(playing(&mut run, heard + 61 * S), None);
 }
 
+/// The music's likeliest styles come with it, as the ears order them: only
+/// once music is told, the newest order kept through a window that has none,
+/// and gone with the music.
+#[test]
+fn the_musics_likeliest_styles_come_with_it_in_the_ears_order() {
+    use pai_msgs::OwnVoiceEvidence::Clear;
+    let mut run = Replay::new();
+    let song = |run: &mut Replay, from: u64, to: u64, styles: Value| {
+        let mut at = from;
+        while at <= to {
+            let mut window = sound(at, 0.0, Clear);
+            window["scores"]["music"] = json!(0.9);
+            window["styles"] = styles.clone();
+            run.feed(Input::Sound, "ears", at, window);
+            at += 500 * MS;
+        }
+    };
+    let told = |run: &mut Replay, at: u64| {
+        let view = serde_json::to_value(run.world.view(at, false)).unwrap();
+        view["heard"]["music_style_guess_best_first"].clone()
+    };
+    let first = json!(["jazz", "classical", "rock", "hip_hop"]);
+    song(&mut run, T0, T0 + 5 * S, json!([]));
+    song(&mut run, T0 + 5 * S + 500 * MS, T0 + 9 * S, first.clone());
+    assert!(told(&mut run, T0 + 9 * S).is_null(), "no music told yet");
+    song(&mut run, T0 + 9 * S + 500 * MS, T0 + 12 * S, json!([]));
+    assert_eq!(told(&mut run, T0 + 12 * S), first);
+    // Another order is told, and isn't a new moment by itself.
+    let before = run.world.view(T0 + 12 * S, false);
+    let next = json!(["rock", "jazz", "classical", "hip_hop"]);
+    song(&mut run, T0 + 12 * S + 500 * MS, T0 + 13 * S, next.clone());
+    assert_eq!(told(&mut run, T0 + 13 * S), next);
+    assert!(same_view(&before, &run.world.view(T0 + 13 * S, false)));
+    // Over with the music, and the next music doesn't start with it.
+    music(&mut run, T0 + 14 * S, T0 + 20 * S, 0.0, Clear);
+    assert!(run.world.view(T0 + 20 * S, false).heard.is_none());
+    music(&mut run, T0 + 21 * S, T0 + 32 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, T0 + 32 * S), Some(11));
+    assert!(told(&mut run, T0 + 32 * S).is_null());
+}
+
 /// With no window of the room's sound (a mute, the slide, no `pai-ears`)
 /// music isn't known to play, and what comes after begins its age again.
 #[test]

@@ -312,6 +312,7 @@ impl World {
             scores,
             own_voice,
             window,
+            styles,
             ..
         } = sound
         {
@@ -322,7 +323,7 @@ impl World {
             let length = window.end_us.saturating_sub(window.start_us);
             let quiet = self.lamp_quiet_through(length, at_us);
             self.laughter(scores.laughter, *own_voice, quiet, at_us);
-            self.music(scores.music, *own_voice, quiet, at_us);
+            self.music(scores.music, styles, *own_voice, quiet, at_us);
         }
     }
 

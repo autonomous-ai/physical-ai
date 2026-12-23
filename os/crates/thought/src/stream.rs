@@ -1441,7 +1441,8 @@ pub fn picture(world: &Value) -> String {
         // A laugh in the room in the last minute (`heard{laughed_ms_ago}`, the Dec 22 build's
         // piece 16): the step it started is told `laughed`, the steps after it see it here.
         // With it, how long since anyone spoke (`spoke_ms_ago`, contract 0.90), and for
-        // how long music has been playing (`music_playing_s`, contract 0.102).
+        // how long music has been playing (`music_playing_s`, with its
+        // likeliest styles, a guess in order, contract 0.102).
         "heard",
         // What changed lately, in one line of `pai-world`'s.
         "news",
