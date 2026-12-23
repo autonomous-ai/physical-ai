@@ -4,7 +4,9 @@ PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 After=pai-cloud.service
 StartLimitIntervalSec=600
-StartLimitBurst=5
+# With RestartSec=10s, about 5 minutes of tries: pai-cloud makes the token below as it starts, and at a first boot
+# five quick starts could be spent before it is there, leaving web search off until the next boot.
+StartLimitBurst=30
 
 [Service]
 User=pai
@@ -21,7 +23,7 @@ LoadCredential=search-token:/var/lib/pai-cloud/search-token
 ExecStartPre=-+/bin/sh -c 'b=$$(/usr/bin/realpath -e /run/pai-bus) || exit 0; r="$$b/search/ask/request"; test -d "$$r" || exit 0; test "$$(/usr/bin/realpath -e "$$r")" = "$$r" || exit 0; exec /bin/chown -h pai:pai "$$r"'
 ExecStart=/opt/pai/search/current/pai-search --bus-root /run/pai-bus
 Restart=on-failure
-RestartSec=5s
+RestartSec=10s
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes
