@@ -1304,6 +1304,15 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
     if stands_for_the_voice(&events, mind) {
         crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-voice")?;
     }
+    // `stop/heard` is read from pai-stop alone: a scene with a stop sound says it as that part too.
+    if events
+        .iter()
+        .any(|event| matches!(event.act, Act::StopSound(_)))
+    {
+        for writer in StopHeard::WRITERS {
+            crate::units::standing_in_too(&fs::canonicalize(&root)?, writer.unit, writer.user)?;
+        }
+    }
     let began = std::time::Instant::now() + WARMUP;
     // The schedule keeps the host's time: a scene that sets a reminder plays
     // at real time, never faster.
