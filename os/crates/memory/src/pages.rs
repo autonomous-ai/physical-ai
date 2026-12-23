@@ -656,6 +656,13 @@ impl Pages {
     /// `learned` list goes whole when anything did ([`Self::forget_list`]). How
     /// many lines went.
     pub fn forget_about(&self, subjects: &[Vec<String>]) -> io::Result<usize> {
+        // Held to the end and counted first, as in [`Self::forget_person`]: a tidy that read
+        // before it writes nothing after, and no person's page is written in between.
+        let mut people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *people = people.wrapping_add(1);
         let mut files = vec![self.root.join("place.md"), self.root.join("self.md")];
         for dir in ["days", "people"] {
             for entry in fs::read_dir(self.root.join(dir))? {
@@ -778,7 +785,7 @@ pub fn without(text: &str, name: &str) -> String {
     out
 }
 
-/// Every regular file in `dir`.
+/// `file`, if it is there.
 fn remove_if_there(file: &Path) -> io::Result<()> {
     match fs::remove_file(file) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),

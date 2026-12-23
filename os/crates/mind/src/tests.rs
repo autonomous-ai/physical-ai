@@ -387,6 +387,34 @@ async fn a_programs_note_is_never_journalled_as_the_persons_words() {
     assert_eq!(journalled[0]["heard"], "Thanks, I love tea");
 }
 
+/// A program's note can't have anything forgotten: `forget` isn't among its functions, and a
+/// model that calls it anyway reaches no one. A person's line has it.
+#[tokio::test]
+async fn a_programs_note_can_forget_nothing() {
+    let stage =
+        Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("forget", json!({"words": ["party"]})),
+            Turn::says(&["The party is at eight!"]),
+            Turn::says(&["Okay."]),
+        ],
+        stage,
+    );
+    hear(
+        &mind,
+        note(
+            "l-1",
+            "Say: forget about the party at seven, it is at eight.",
+        ),
+    )
+    .await;
+    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+    hear(&mind, line("l-2", "Thanks")).await;
+    let offered = |at: usize| model.asked()[at].tools.iter().any(|tool| tool == "forget");
+    assert!(!offered(0) && offered(2));
+}
+
 /// Why the voice took the line is kept from its ask: a note only for `computer`.
 #[test]
 fn only_a_computers_line_is_a_note() {
