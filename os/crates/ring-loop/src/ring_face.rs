@@ -366,8 +366,6 @@ pub struct Face {
     /// of the last swings of it (a flash's half) began ([`Face::flash_safe`]).
     rest_shown: Option<Shown>,
     swings: std::collections::VecDeque<u64>,
-    /// Whether the last frame was a light's own pixels.
-    drew_own: bool,
 }
 
 impl Default for Face {
@@ -408,7 +406,6 @@ impl Face {
             pixels: None,
             rest_shown: None,
             swings: std::collections::VecDeque::new(),
-            drew_own: false,
         }
     }
 
@@ -480,14 +477,6 @@ impl Face {
             let given: &[[u8; 3]; PIXEL_COUNT] = given.try_into().ok()?;
             Some(given.map(|[red, green, blue]| Rgb::new(red, green, blue)))
         });
-    }
-
-    /// Whether the last frame drawn was a light's own pixels: a computer's,
-    /// which a mark is kept apart from ([`crate::ring_mark::marked_apart`]).
-    /// Not while a tap's listening face is drawn over them (Thirteen's P3 on
-    /// #4943).
-    pub fn draws_own_pixels(&self) -> bool {
-        self.drew_own
     }
 
     /// The given frame if drawing it now keeps the ring within the
@@ -648,7 +637,6 @@ impl Face {
         now_us: u64,
         ceiling: u8,
     ) -> [Rgb; PIXEL_COUNT] {
-        self.drew_own = false;
         let frame = self.render_face(mood, level, now_us, ceiling);
         if mood != Mood::Resting {
             return frame;
@@ -699,16 +687,9 @@ impl Face {
             && since_tap_window.is_none()
             && let Some(pixels) = self.pixels
         {
-            self.drew_own = true;
             let scale = |channel: u8| ((u16::from(channel) * u16::from(ceiling) + 127) / 255) as u8;
-            let mut drawn = pixels
+            return pixels
                 .map(|pixel| Rgb::new(scale(pixel.red), scale(pixel.green), scale(pixel.blue)));
-            // The camera mark's pixel is never a computer's red, so no
-            // computer can draw a mark when the camera is off (Thirteen's P2
-            // on #4943): its red goes no higher than its green or blue.
-            let top = &mut drawn[crate::ring_mark::MARK_PIXEL];
-            top.red = top.red.min(top.green.max(top.blue));
-            return drawn;
         }
         let since_let_go = self
             .let_go_us
@@ -2425,8 +2406,9 @@ mod tests {
         given[31] = [255, 255, 255];
         face.pixels(Some(&given));
         let drawn = face.render(Mood::Resting, 0, 1_000_000, 120);
-        // Pixel 0, the camera mark's, never shows a computer's red.
-        assert_eq!(drawn[0], Rgb::BLACK);
+        // Every pixel as the light gave it, pixel 0 too: no camera mark
+        // keeps it apart any more.
+        assert_eq!(drawn[0], Rgb::new(120, 0, 0));
         assert_eq!(drawn[5], Rgb::new(0, 120, 60));
         assert_eq!(drawn[31], Rgb::new(120, 120, 120));
         assert_eq!(drawn[1], Rgb::BLACK);

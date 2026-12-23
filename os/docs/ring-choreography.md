@@ -1051,14 +1051,15 @@ from playback and does not know whether ambient speech addresses Lamp.
 ALSA acceptance/retirement are software/driver boundaries, not optical or
 acoustic measurements. Stillness, silence and an unlit ring are valid behavior.
 
-### A computer's mark: seeing or hearing through the lamp
+### No computer's mark
 
-While a paired computer streams the lamp's camera or its microphone, and for a moment at each snapshot, the ring shows **one small steady dot**: the top pixel (`ring_mark::MARK_PIXEL`), red like a camera's recording light. It's bright on a lit ring (`MARK_BRIGHT`, 120/0/0, under the ring's ceiling as everything is) and dim on a dark one (`MARK_DIM`, 24/0/0): on lamp-75c9 (30 Oct) a dim white dot was lost in the person's bright white light. One pixel and steady, so it never reads as the mute's dark-red breath around the whole ring. It's drawn over every frame the ring draws, a turn's face, a resting frame and a skill's light alike, so a person can always tell. It never breathes or moves, so it never reads as the lamp's own mood.
-- **Who asks for it:** `pai-control` asks on `light/mark` (`pai_msgs::RingMark`). A stream renews it every second, 2 s ahead (`camera::MARK_EVERY`, `MARK_HOLDS`), from before its first picture or block of sound leaves. A snapshot asks for a blink, the dot for 600 ms (`ring_mark::BLINK_US`).
-- **When it goes:** once every claim has lapsed, so an asker that stops can't leave it lit. A claim more than 3 s ahead, or on another boot's clock, is none.
-- **Always on:** the ring takes it whenever it has the bus, behind no switch. pai-control gives no camera and no microphone at all where it can't ask for the mark.
-- **It says it drew it:** after each frame shown with the mark, the ring tells `light/mark_drawn` (`pai_msgs::RingMarkDrawn`) for each asker, at most every 250 ms each (`RingMarkDrawn::EVERY_US`). The asker is the computer (`control:<client>`), not its stream: one word covers the camera and the microphone of that computer, as they share one dot. The kit's bridge and `pai-seen` read that word; pai-control does not wait for it: its camera, microphone and speaker are gated by the privacy slide and the mute (control.md, "The camera").
-- **Where it isn't drawn:** never over the shutdown's warning, which the ring then shows alone, and not while the ring's own authority has lapsed, its ceiling is 0 or its marks never started. In each case the ring says nothing on `light/mark_drawn`; a paired computer's camera and microphone go on, gated by the slide and the mute. On a dark ring it is drawn, dim. Privacy ends every stream at once anyway (control.md, "The camera").
+The ring draws **no camera mark**. It used to draw one red dot at the top
+while a paired computer used the lamp's camera or microphone, and tell each
+asker on `light/mark_drawn` that it had drawn it (#4521). The product owner
+asked for it to go (23 Dec, PM on #12464 c7975150391), and the ring stopped
+drawing it after its askers stopped asking. The camera and the microphone
+are kept private by the gate: the slide, the mute and the voice's privacy.
+Pixel 0 shows what any light gives it, a computer's own pixels included.
 
 ## Explicit qualification option
 

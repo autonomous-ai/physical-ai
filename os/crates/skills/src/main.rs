@@ -14405,21 +14405,14 @@ mod tests {
             assert!(by_function, "{pose}");
             assert_eq!(stands(&run), [share], "{pose}");
         }
-        // No height given: only its line, which the mind words itself, so no stand moves.
+        // No height given: no stand moves.
         let (run, _) = made_for(&mut engine, "pose", None, &json!(null), 1).unwrap();
         assert!(stands(&run).is_empty());
         // A height it doesn't have is refused as the function refuses it.
         assert!(made_for(&mut engine, "pose", None, &json!({"pose": "taller"}), 1).is_err());
         // Another part's impulse goes by the skill's steps (`run_now`), never as a person's call:
-        // Pose's only step is its line, so its args choose no height.
-        let made = made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1);
-        eprintln!(
-            "impulse: {:?}",
-            made.as_ref().map(|(run, by)| (&run.calls, by))
-        );
-        let (run, by_function) = made.expect("Pose's steps, its line");
-        assert!(!by_function);
-        assert!(stands(&run).is_empty());
+        // Pose has none, so it is refused, and its args choose no height.
+        assert!(made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1).is_err());
     }
 
     /// A function's run made for `skills/run` isn't marked as run until it starts: one refused
