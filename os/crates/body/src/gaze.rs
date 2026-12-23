@@ -10,7 +10,7 @@
 use crate::gesture::Mood;
 use serde::{Deserialize, Serialize};
 
-/// Where a face is in the picture, as `pai-eyes` sends it: its centre from
+/// Where a face is in the picture, as `pai-attention` sends it: its centre from
 /// the middle (-1 left or top, 1 right or bottom), its height as a share of
 /// the picture's, and how far its nose is from between its eyes.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -22,7 +22,8 @@ pub struct Sight {
     pub turned: f32,
 }
 
-/// One datagram from the eyes: the face to look at, or that there is none.
+/// One aim (`body/gaze_command`, or a datagram on the gaze socket): the face
+/// to look at, or that there is none.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Seen {

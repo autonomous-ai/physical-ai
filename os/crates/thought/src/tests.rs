@@ -54,8 +54,8 @@ fn small_slips_are_taken() {
 }
 
 /// The record's own examples in the robot's opening (`record.md`), each from its line
-/// "Example of a whole record" to the next such line or the end: a step with actions, then a
-/// step where nothing is new.
+/// "Example of a whole record" to the next such line or the end: a happy step with
+/// actions, a sad one, then a step where nothing is new.
 fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
     let mut examples = Vec::new();
@@ -88,7 +88,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         "the stream never words a line"
     );
     let examples = openings_examples();
-    assert_eq!(examples.len(), 2, "{examples:?}");
+    assert_eq!(examples.len(), 3, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
     assert_eq!(
         example.answers.selection,
@@ -98,8 +98,18 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     // An arrival is no fact to keep: the example writes no note (Pipeline, #12464 c7982624621).
     assert_eq!(kinds, [Kind::Body, Kind::Talk]);
     assert_eq!(example.actions[1].what, "greet them, one word");
+    // Beside someone sad it feels sad, and says so in body, light and words.
+    let sad = record::parse(examples[1]).unwrap();
+    let kinds: Vec<Kind> = sad.actions.iter().map(|action| action.kind).collect();
+    assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk]);
+    // Each names its mood by a word the body shows, or calm.
+    let moods: Vec<String> = examples
+        .iter()
+        .map(|example| record::parse(example).unwrap().answers.mood)
+        .collect();
+    assert_eq!(moods, ["happy", "sad", "calm"]);
     // A step where nothing is new ends in rest.
-    let quiet = record::parse(examples[1]).unwrap();
+    let quiet = record::parse(examples[2]).unwrap();
     assert_eq!(quiet.answers.selection, "rest");
     assert!(quiet.actions.is_empty());
 }
@@ -357,7 +367,11 @@ fn the_picture_keeps_a_laugh_heard_in_the_last_minute() {
     let world = json!({"people_in_view": 1, "heard": {"laughed_ms_ago": 2000}});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(told["heard"]["laughed_ms_ago"], 2000);
-    // No laugh in the last minute: `world/state` leaves `heard` out, and so does the picture.
+    // How long since anyone spoke, and what is new, are in the moment too (contract 0.90).
+    let spoke = json!({"heard": {"spoke_ms_ago": 90_000}, "news": "someone laughed just now"});
+    let told: serde_json::Value = serde_json::from_str(&picture(&spoke)).unwrap();
+    assert_eq!(told, spoke);
+    // Nothing heard: `world/state` leaves `heard` out, and so does the picture.
     let quiet: serde_json::Value =
         serde_json::from_str(&picture(&json!({"people_in_view": 1}))).unwrap();
     assert!(quiet.get("heard").is_none());

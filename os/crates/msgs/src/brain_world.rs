@@ -263,20 +263,29 @@ pub struct WorldView {
     pub hold: Vec<WorldHold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<WorldFocus>,
-    /// How the room's voices sounded lately, from `pai-ears`.
+    /// The room's voices lately.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<WorldHeard>,
+    /// What changed lately, in one short line of `pai-world`'s own words, each with how long ago
+    /// (contract 0.90): never a word a person said, never a name. Absent when nothing did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub news: Option<String>,
 }
 
-/// How the room's voices sounded lately (`world/state`'s `heard`), from
-/// `pai-ears`: a hint beside the words and the frames, never alone
-/// (the Dec 22 build, piece 16). Ages only: no sound and no words.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// The room's voices lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh,
+/// from `pai-ears`, is a hint beside the words and the frames, never alone (the Dec 22 build,
+/// piece 16).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHeard {
     /// How long ago a laugh was last heard in the room (`ears/classes`),
     /// at most [`WorldHeard::LAUGH_KEPT_MS`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub laughed_ms_ago: Option<u64>,
+    /// How long ago a person's words were last heard in the room, said to the lamp or not
+    /// (contract 0.90). Kept however long the quiet is; absent until someone has spoken since
+    /// `pai-world` began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spoke_ms_ago: Option<u64>,
 }
 
 impl WorldHeard {
@@ -292,6 +301,8 @@ impl WorldView {
     pub const PEOPLE_MOST: usize = 4;
     /// The most holds.
     pub const HOLDS_MOST: usize = 16;
+    /// The longest `news`, in bytes.
+    pub const NEWS_MOST: usize = 200;
     /// The field of `self` that stays on the lamp, as a dotted path.
     pub const FELT: &str = "self.mood.felt";
 
@@ -308,6 +319,7 @@ impl WorldView {
             hold: Vec::new(),
             focus: None,
             heard: None,
+            news: None,
         }
     }
 
@@ -317,6 +329,11 @@ impl WorldView {
 
     pub fn check(&self) -> Result<(), Invalid> {
         self.state.check()?;
+        if let Some(news) = &self.news
+            && (news.is_empty() || news.len() > Self::NEWS_MOST || news.contains('\n'))
+        {
+            return invalid(format!("news: one line of 1 to {} bytes", Self::NEWS_MOST));
+        }
         if self.people.len() > Self::PEOPLE_MOST {
             return invalid(format!(
                 "{} people: at most {}",

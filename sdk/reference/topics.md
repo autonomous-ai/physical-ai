@@ -740,7 +740,7 @@ Example values (made up from the type, not from a lamp):
     "pace": 0.5
   },
   "felt": {
-    "kind": "glad",
+    "kind": "curious",
     "until_us": 1
   }
 }
@@ -3610,7 +3610,7 @@ Example values (made up from the type, not from a lamp):
 What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp started), and `request`, the one `LightRequest` shown over it while its claim holds, with `taken_at_us`, when it was last taken. Past its 3 s a request in it is shown no longer (contract 0.28)
 
 - **Published by:** `pai-light`; `pai-light` (light.md)
-- **Listened to by:** the voice's ring worker, from `pai-light.service` alone
+- **Listened to by:** the voice's ring worker, from `pai-light.service` alone; `pai-thought`, to tell each moment what the light shows now (thought.md)
 
 Fields of `LightShow` (`crates/msgs/src/arbitration.rs`):
 
@@ -7385,7 +7385,7 @@ A feeling and until when it holds, on the stamp's monotonic clock.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `kind` | one of `glad`, `lively`, `low` | — | — |
+| `kind` | string, see [`FeltKind`](#type-feltkind) | — | — |
 | `until_us` | integer | µs | — |
 
 <a id="type-handover"></a>
@@ -8123,6 +8123,26 @@ The fault category the voice already gives a failed service call (`net::Error::f
 | `server_unavailable` | — |
 | `server_rejected` | — |
 | `protocol` | — |
+
+<a id="type-feltkind"></a>
+
+### `FeltKind`
+
+What the lamp feels, as its own mind names it.
+
+| Value | Meaning |
+|---|---|
+| `curious` | — |
+| `excited` | — |
+| `happy` | — |
+| `amused` | — |
+| `playful` | — |
+| `surprised` | — |
+| `scared` | — |
+| `shy` | — |
+| `sad` | — |
+| `sleepy` | — |
+| `confused` | — |
 
 <a id="type-keypoint"></a>
 

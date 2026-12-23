@@ -38,7 +38,8 @@ struct Counts {
     received: u64,
     unreadable: u64,
     failing: u64,
-    /// Aims said on `body/gaze_command`, one after each look.
+    /// Aims said on `body/gaze_command`: one after each look, and one when the
+    /// looks stop.
     aimed: u64,
 }
 
@@ -231,9 +232,16 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             }
         });
         let now_us = now();
-        // The head is aimed once a look, as the eyes' own aim was: from the
-        // newest look read, the focus as it stands after it.
-        if looked && aim.publish_json(now_us, &attention.aim(now_us)).is_ok() {
+        // The head is aimed once a look, from the newest look read, the focus
+        // as it stands after it; and once more, at nobody, when the looks stop.
+        let gaze = if looked {
+            Some(attention.aim(now_us))
+        } else {
+            attention
+                .looks_stopped(now_us)
+                .then_some(Gaze { face: None })
+        };
+        if gaze.is_some_and(|gaze| aim.publish_json(now_us, &gaze).is_ok()) {
             counts.aimed += 1;
         }
         if let Some(focus) = attention.take(now_us)
