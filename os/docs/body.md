@@ -1851,6 +1851,26 @@ offsets (the head's breath) go on; only its rest glances stop.
 A body built before it drops the datagram (`not a mood or a gesture this body has`) and keeps the mood.
 A mood datagram with `quiet` in it is refused whole, as any unknown field is.
 
+### A person's stop (`gate/stop`, contract 0.57)
+
+A person who says stop, or presses the button for it, is answered by the motors at once:
+`pai-gate` says it on `gate/stop` (from `pai-call`'s verdict of kind `stop`, or the press), and the
+body takes it from `pai-gate.service` alone, by datagram, never from the kept value
+(`stop_in.rs`). It never waits on `pai-act`, the voice or the choice. In the step it comes
+(`Asked::stopped`):
+
+- **What plays ends now,** eased out, whoever asked it: a skill's, the body's own, the
+  conversation's and a person's own. Only safety's plays on. Its `robot/outcome` is `cut`, why
+  `stop`, by `person` (`body::STOPPED`).
+- **What waits goes,** and so does a gesture asked in that same step: `dropped`, why `stop`, by
+  `person` (`body::STOP_DROPPED`).
+- **No shift at rest for 3 s** after it (`GateStop::HOLDS`), as `pai-gate` holds the lamp's own acts
+  that long. After that, the shifts start again.
+- **It stays alive:** the head eases back to its pose, its breath goes on, and the face is still
+  followed. A stop is not a freeze.
+
+Each stop's `id` is acted on once. A body without the bus takes none and plays as before.
+
 ### A stand asked by voice
 
 A person can ask the lamp lower ("get lower",
@@ -4987,7 +5007,7 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 
 **v1's recorded moves by v1's names** (contract 0.65, piece Q, the PM's 12:28 and 12:32 on #12464; `crate::v1_moves`):
 - **The names:** `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy` and `stretching`, as v1 named its recordings (`hal/recordings/NAME.csv`).
-- **`fall_asleep` too** (contract 0.71): `sleepy`'s sink alone, 8.5 s, and from its lowest on down into the fold in about 4 s, with no spring back up (`fall_asleep.rs`). A folded lamp passes it over (`dropped: folded, as when asleep`). `pai-expression` asks it as the lamp falls asleep ([expression.md](expression.md)).
+- **`fall_asleep` too** (contract 0.74): `sleepy`'s sink alone, 8.5 s, and from its lowest on down into the fold in about 4 s, with no spring back up (`fall_asleep.rs`). A folded lamp passes it over (`dropped: folded, as when asleep`). `pai-expression` asks it as the lamp falls asleep ([expression.md](expression.md)).
 - **What plays:** each is the body's own clip cut from that recording (`fear` is `scared`, `happy_wiggle` `happy`, `sad` `caring`, `shock` `surprised`), at the asker's `level`. Without a level it plays as recorded: level 5, the whole recording at about v1's swing and pace (`energy::livelier`). So an excited move is quick and big, and a sleepy one slow.
 - **Its outcome** is reported under the name asked (`move.fear`).
 - **The guards:** the body holds each to the servo's speed, its reach and V1's anti-tip rule as it plays. From the tests' stood-up pose, `greeting` and `scanning` as recorded are refused whole by the anti-tip rule; a lower `level` plays them.

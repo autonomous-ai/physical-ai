@@ -82,6 +82,56 @@ pub struct BusSenses {
     /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
     /// step began.
     steps: Mutex<(Option<pai_bus::Subscriber>, Option<Aware>)>,
+    /// `call/verdict`'s last pause or stop, read by a thread of its own as they come: there is
+    /// one for every line heard, far more than reach the mind.
+    judged: Arc<crate::held::Calls>,
+}
+
+/// `call/verdict`, from its one writer (`pai-call.service`), checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_calls(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::CallVerdict;
+    bus.subscribe_from(
+        CallVerdict::TOPIC,
+        "mind_pause",
+        CallVerdict::TYPE,
+        CallVerdict::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-call.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_calls(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::CallVerdict;
+    bus.subscribe_typed(CallVerdict::TOPIC, "mind_pause", CallVerdict::TYPE)
+}
+
+/// Reads `verdicts` into `calls` for as long as anyone else holds it.
+fn keep_calls(mut verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
+    const READ_EVERY: Duration = Duration::from_millis(500);
+    let reading = std::thread::Builder::new()
+        .name("mind-calls".into())
+        .spawn(move || {
+            while Arc::strong_count(&calls) > 1 {
+                match verdicts.recv(READ_EVERY) {
+                    Ok(Some(message)) => {
+                        if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>()
+                            && verdict.check().is_ok()
+                        {
+                            calls.keep(verdict);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("pai-mind: call/verdict: {error}");
+                        std::thread::sleep(READ_EVERY);
+                    }
+                }
+            }
+        });
+    if let Err(error) = reading {
+        eprintln!("pai-mind: a pause is not heard: {error}");
+    }
 }
 
 /// The stream's newest awareness, with its step's `at_us` (the host's monotonic clock).
@@ -152,6 +202,11 @@ impl BusSenses {
             .ok();
         // Subscribed from the start too: a step is an event, which keeps no value to read later.
         let steps = subscribe_steps(&bus).ok();
+        let judged = Arc::new(crate::held::Calls::default());
+        match subscribe_calls(&bus) {
+            Ok(verdicts) => keep_calls(verdicts, Arc::clone(&judged)),
+            Err(error) => eprintln!("pai-mind: a pause is not heard: {error}"),
+        }
         Self {
             bus,
             asks,
@@ -161,6 +216,7 @@ impl BusSenses {
             briefs: Mutex::new((None, std::collections::HashMap::new())),
             verdicts: Mutex::new((verdicts, VecDeque::new())),
             steps: Mutex::new((steps, None)),
+            judged,
         }
     }
 
@@ -297,6 +353,9 @@ impl Senses for BusSenses {
         let message = self.bus.latest(pai_msgs::HearingTurn::TOPIC).ok()??;
         let turn = message.parse::<pai_msgs::HearingTurn>().ok()?;
         turn.check().is_ok().then_some((turn, message.expired))
+    }
+    fn judged(&self) -> Option<crate::held::Judged> {
+        self.judged.last()
     }
     fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
         let mut held = self.verdicts.lock().ok()?;
@@ -627,7 +686,10 @@ impl Open {
 /// How an answer ended, as the voice is told it: a line with no words is a whole answer with none.
 fn end_of(ended: &str) -> AnswerEnd {
     match ended {
-        crate::ended::WHOLE | crate::quiet::NO_WORDS => AnswerEnd::Whole,
+        crate::ended::WHOLE
+        | crate::quiet::NO_WORDS
+        | crate::quiet::PAUSED
+        | crate::quiet::STOPPED => AnswerEnd::Whole,
         crate::quiet::CUT | crate::quiet::SUPERSEDED => AnswerEnd::Cut,
         _ => AnswerEnd::Failed,
     }

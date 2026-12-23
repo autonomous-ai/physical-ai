@@ -1139,6 +1139,13 @@ pub struct Asked {
     /// paired computer's or an app's too. pai-control's lease is suspended
     /// as in a conversation. Never why: the word is only "quiet".
     pub quiet: bool,
+    /// A person's stop came this step (`gate/stop`, contract 0.57,
+    /// `crate::stop_in`): whatever plays ends now, eased out, said
+    /// [`STOPPED`], whoever asked it, the body's own moves and a person's
+    /// asks too, and one still waiting goes, said [`STOP_DROPPED`]. Only
+    /// safety's play on. The head eases back to its pose, where the lamp
+    /// stays alive: it breathes, and its eyes still follow.
+    pub stopped: bool,
 }
 
 /// A holder's aim counted from the found `home` (pitch, roll, yaw counts),
@@ -1185,6 +1192,7 @@ impl Asked {
         someone: None,
         quiet: false,
         heard: false,
+        stopped: false,
     };
 
     /// What a lamp a hand put to sleep is asked (#1362): as paused, it sees
@@ -1220,12 +1228,21 @@ impl Asked {
         someone: None,
         quiet: false,
         heard: false,
+        stopped: false,
     };
 }
 
 /// What a gesture dropped while the lamp keeps still ([`Asked::quiet`]) is
 /// said: nothing of why.
 pub const QUIET_HELD: &str = "held";
+
+/// What a gesture ended by a person's stop ([`Asked::stopped`]) is said:
+/// `robot/outcome` `cut`, why `stop`, by `person`.
+pub const STOPPED: &str = "ended: a person's stop";
+
+/// What a gesture still waiting, or asked, as a person's stop comes is
+/// said: `robot/outcome` `dropped`, why `stop`, by `person`.
+pub const STOP_DROPPED: &str = "dropped: a person's stop";
 
 /// What a fill of the lamp's own dropped while it answers is said
 /// ([`held_while_answering`]).
@@ -6007,6 +6024,7 @@ pub(crate) fn run_looking(
         someone: None,
         quiet: false,
         heard: false,
+        stopped: false,
     };
     run_alive(
         io, runtime, limits, home, standing, looking, news, asked, watch,
@@ -8537,8 +8555,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // idle life's gesture under way ends, eased out, said `held`.
         let quiet_began = asked_now.quiet && !was_quiet;
         was_quiet = asked_now.quiet;
+        // A person's stop (`gate/stop`): everything but safety's ends.
+        let stopped = asked_now.stopped;
         let ends = if in_hand_now {
             Some(crate::moves::ENDED_BY_HAND)
+        } else if stopped {
+            Some(STOPPED)
         } else if quiet_began {
             Some(QUIET_HELD)
         } else if let Some((at, ..)) = paused {
@@ -8609,7 +8631,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             paused = None;
             resumed = None;
             if let Some((old, _)) = playing.filter(|(old, _)| {
-                unprompted(old, playing_by.0) || (why == QUIET_HELD && stilled(old))
+                unprompted(old, playing_by.0)
+                    || (why == QUIET_HELD && stilled(old))
+                    || (why == STOPPED && playing_by.0 != Priority::Safety)
             }) {
                 gesture_fates.push_told(
                     (old.name, why),
@@ -8624,8 +8648,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             // One still waiting goes too, so it never begins after the ease
             // out only to end a step later under the same hand.
-            if let Some((old, _)) = pending.filter(|(old, _)| unprompted(old, pending_by.0)) {
-                let why = if !in_hand_now {
+            if let Some((old, _)) = pending.filter(|(old, _)| {
+                unprompted(old, pending_by.0) || (stopped && pending_by.0 != Priority::Safety)
+            }) {
+                let why = if stopped && !in_hand_now {
+                    STOP_DROPPED
+                } else if !in_hand_now {
                     crate::moves::busy(Priority::Conversation)
                 } else if limits.arbitration {
                     "dropped: held by a hand"
@@ -9399,6 +9427,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     },
                     None,
                 ))
+            } else if asked_now.stopped && asked_by != Priority::Safety {
+                // Asked in the very step a person said stop.
+                Some((STOP_DROPPED, None))
             } else if asked_now.quiet && (asked_now.lively || clip.name != "nod") {
                 // Kept still for someone (#7689): a plain nod only, whoever
                 // asks; the asker is told only `held`.

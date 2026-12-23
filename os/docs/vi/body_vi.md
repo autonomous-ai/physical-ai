@@ -70,7 +70,7 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 
 **Các động tác ghi sẵn của v1, theo tên của v1** (hợp đồng 0.65, piece Q; `crate::v1_moves`):
 - **Các tên:** `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy` và `stretching`, đúng như v1 đặt tên các bản ghi (`hal/recordings/NAME.csv`).
-- **Thêm `fall_asleep`** (hợp đồng 0.71): chỉ lấy phần chìm xuống của `sleepy`, 8,5 giây, rồi từ điểm thấp nhất gập hẳn xuống trong khoảng 4 giây, không bật lên lại (`fall_asleep.rs`). Đèn đang gập thì bỏ qua (`dropped: folded, as when asleep`). `pai-expression` yêu cầu động tác này khi đèn ngủ ([expression.md](../expression.md)).
+- **Thêm `fall_asleep`** (hợp đồng 0.74): chỉ lấy phần chìm xuống của `sleepy`, 8,5 giây, rồi từ điểm thấp nhất gập hẳn xuống trong khoảng 4 giây, không bật lên lại (`fall_asleep.rs`). Đèn đang gập thì bỏ qua (`dropped: folded, as when asleep`). `pai-expression` yêu cầu động tác này khi đèn ngủ ([expression.md](../expression.md)).
 - **Cái được chạy:** mỗi tên là clip của Body cắt từ bản ghi đó (`fear` là `scared`, `happy_wiggle` là `happy`, `sad` là `caring`, `shock` là `surprised`), ở `level` người yêu cầu chọn. Không có `level` thì chạy như bản ghi: mức 5, cả bản ghi với biên độ và nhịp gần như của v1 (`energy::livelier`).
 - **`robot/outcome`** báo theo đúng tên được yêu cầu (`move.fear`).
 - **Các giới hạn:** khi chạy, Body vẫn giữ mỗi động tác trong tốc độ của servo, tầm với và quy tắc chống đổ của V1. Từ tư thế đứng của bài kiểm thử, `greeting` và `scanning` như bản ghi bị quy tắc chống đổ từ chối nguyên vẹn; `level` thấp hơn thì chạy được.
@@ -186,6 +186,26 @@ nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn k
 `by` ghi nguồn của yêu cầu đó. Động tác từ socket, cử động lúc nghỉ, quay
 nhìn khi được gọi và nhường tay người dùng có mã cục bộ. Vòng điều khiển
 servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như cũ.
+
+## Khi người bảo dừng (`gate/stop`, hợp đồng 0.57)
+
+Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `pai-gate` báo việc này trên
+`gate/stop`, từ phán quyết loại `stop` của `pai-call` hoặc từ cú bấm. Body chỉ nhận nó từ
+`pai-gate.service`, qua datagram, không bao giờ từ giá trị đã lưu (`stop_in.rs`), và không chờ
+`pai-act`, Voice hay bộ chọn. Ngay trong bước nhận được (`Asked::stopped`):
+
+- **Cái đang chạy dừng ngay,** lui ra nhẹ nhàng, dù ai yêu cầu: của skill, của chính đèn, của cuộc
+  trò chuyện hay của chính người đó. Chỉ động tác an toàn chạy tiếp. `robot/outcome` của nó là
+  `cut`, lý do `stop`, do `person` (`body::STOPPED`).
+- **Cái đang chờ bị bỏ,** cử chỉ được yêu cầu đúng bước ấy cũng vậy: `dropped`, lý do `stop`, do
+  `person` (`body::STOP_DROPPED`).
+- **Không có cử động lúc nghỉ trong 3 s** sau đó (`GateStop::HOLDS`), vì `pai-gate` giữ các hành
+  động của chính đèn trong khoảng ấy. Hết 3 s, các cử động lúc nghỉ chạy lại.
+- **Đèn vẫn sống:** đầu trở về tư thế của nó, hơi thở vẫn tiếp tục, và đèn vẫn nhìn theo khuôn mặt.
+  Dừng không có nghĩa là đứng đơ.
+
+Mỗi lần dừng (theo `id`) chỉ được xử lý một lần. Body không có bus thì không nhận lệnh dừng nào và
+chạy như trước.
 
 ## Giữ yên khi đèn trả lời
 

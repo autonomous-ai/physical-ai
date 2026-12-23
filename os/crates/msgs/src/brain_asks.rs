@@ -69,6 +69,20 @@ pub struct MindHearRequest {
     pub who: Option<PersonSlot>,
     pub called: Called,
     pub start_us: u64,
+    /// The mind's answer that was cut last, and how much of it was heard, so
+    /// the mind can go on with it. Absent when none was, or from a voice
+    /// before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<CutHeard>,
+}
+
+/// How much of a cut answer was heard ([`MindHearRequest::cut`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CutHeard {
+    /// The line it answered.
+    pub line: String,
+    /// The characters of it played to their end, spaces left out.
+    pub heard: u32,
 }
 
 impl MindHearRequest {
@@ -96,6 +110,9 @@ impl MindHearRequest {
         self.called.check()?;
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
+        }
+        if let Some(cut) = &self.cut {
+            check_id("cut.line", &cut.line)?;
         }
         Ok(())
     }
@@ -488,7 +505,7 @@ impl BodyMoveRequest {
     /// something new, a listener's `tilt`, a `perk_up` when someone comes and a playful `bob`,
     /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
     /// played as recorded without a `level`; and `fall_asleep`, the lamp nodding off into its
-    /// fold (contract 0.71), which a folded lamp passes over. A body's own recorded moves may add more, but none
+    /// fold (contract 0.74), which a folded lamp passes over. A body's own recorded moves may add more, but none
     /// of these is refused for its name.
     pub const NAMED: [&str; 28] = [
         "nod",
@@ -520,7 +537,7 @@ impl BodyMoveRequest {
         "shy",
         "sleepy",
         "stretching",
-        // v1's `sleepy` sinking and staying down, into the fold (contract 0.71): the lamp falls asleep.
+        // v1's `sleepy` sinking and staying down, into the fold (contract 0.74): the lamp falls asleep.
         "fall_asleep",
     ];
 

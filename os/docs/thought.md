@@ -89,7 +89,7 @@ The conversation is the opening, then one exchange per step. Each step's request
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   mood, doing and the needs);
-- the `world/events` since the last whole step. Only seven kinds start a step (below); the rest are
+- the `world/events` since the last whole step. Only eight kinds start a step (below); the rest are
   told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
   every line in a busy room brings;
@@ -122,15 +122,27 @@ followed: `What people did just after your acts, in the last 10 minutes:`, then
 slows the lamp on them, which `pai-choice` did by rule (the PM's 13:35 on #12464). They start no
 step.
 
+**When nothing came** since the last whole step (no event, line or frame), the moment says so
+plainly: `Nothing new since your last step (4 s ago).`, so a quiet room reads as quiet. **The notes it
+wrote** in the last ten minutes are told too, each with its age: `Notes you wrote in the last 10
+minutes:`, then `  - 2 min ago: "he likes green tea"` (the `note` actions of its own published
+steps, `NOTES_KEEPS`, at most `NOTES_MOST` = 12), so it doesn't write the same note again (the
+PM's 13:46 on #12464: 98% of steps acted and 97 notes were written in 10 minutes in an empty
+room). A forget lets the notes go with its own lines; a wake keeps them.
+
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
 
 At most 12 of each are told; older ones are counted. After a step that did something (one action
 or more) the moment stays in the history as one line, without the picture, with the model's
-record. **A step that ends in rest leaves only a count** (the PM's 08:01, #12464 c7974271836):
-no exchange, and the next kept line begins "(N quiet steps since)". So the history grows with
-what happens, not with the clock: 300 quiet steps leave nothing but that count, and ask no
-summary.
+record. **A step that ends in rest is kept too, a run of them folded into one exchange**
+(`Conversation::keep_rest`): the newest rest's line, marked `(N quiet moments like this)`, and its
+own record (`actions: none`). An act ends the run and keeps its own exchange. The model copies the
+answers it sees, so rest has to be among them: kept as a count alone ("(N quiet steps since)", the
+PM's 08:01), every answer in view was an action, and on the desk in the lamp's exact moment shape
+the stream rested 4% of the time against 99% with the rests kept (tests-9674, #12464
+c7983432178). A long quiet still stays one exchange: 300 quiet steps around an arrival are three
+exchanges, under 2,000 characters, and ask no summary.
 
 **Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
 the next step starts as soon as the last one ends, about one a second, each carrying everything
@@ -138,11 +150,12 @@ new since. There is one way of stepping and no flag for another. A failed step w
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
-A step is a **change** when one of seven `world/events` kinds came since the last
-(`WorldEventKind::starts_a_step`, contract 0.46: `arrived`, `left`, `face_came`, `facing`,
-`touch`, `called`, its name heard, each time, and `laughed`), and its `cause_id` is the event's
-ref; otherwise it is the **clock**'s. A line heard, and every other event, is part of the moment,
-like a frame, and never makes a step a change.
+A step is a **change** when one of eight `world/events` kinds came since the last
+(`WorldEventKind::starts_a_step`, contract 0.47: `arrived`, `left`, `face_came`, `facing`,
+`touch`, `called`, its name heard, each time, `laughed`, and `faced_line`, a line said by someone
+turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
+id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
+moment, like a frame, and never makes a step a change.
 
 It runs only while awake (`stream::awake`): **the one sleep rule, and online**
 ([below](#awake-asleep-and-the-feeling-held)). It never runs in any of these cases:
@@ -271,6 +284,14 @@ newest 4 exchanges, starting from the previous summary. It's swapped in at a qui
 step running and no change waiting. A failed summary is asked again only once the history has
 grown by another exchange. After that, the opening is followed by "The day so far" and
 the 4 newest exchanges.
+
+## `thought/listening`
+
+For each line a `talk` of the step answers, `pai-thought` says on `thought/listening`
+(`pai_msgs::ThoughtListening`, contract 0.53) whether the line was said to the lamp: `{step, line,
+for_me, at_us}`, `for_me` true when the step's `listening` answer starts with `for me:`. It goes out
+just before the step's record, and `pai-call` calls the line on a yes. No words. A step that answers
+no line says nothing here.
 
 ## Awake, asleep, and the feeling held
 

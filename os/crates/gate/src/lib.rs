@@ -14,6 +14,18 @@
 //!   moments it would start itself. Never a person's ask or something owed,
 //!   so an alarm still rings and a person who speaks is still answered.
 //!
+//! - `gate/stop`: a person's stop, said once for each (contract 0.57): a
+//!   line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`), or a
+//!   press the controls read as one (`controls/state`'s `latest_stop`).
+//!   Every actor ends what it has under way, a person's own included, and
+//!   `pai-body` stops the motors on it without waiting for any other part.
+//!   For [`GateStop::HOLDS`] after it, `gate/hold` holds `all` (why `stop`),
+//!   so the lamp's own acts don't start straight back up.
+//! - A hearing that couldn't say "stop" from "wait" (`call/verdict`'s
+//!   `unsure`, contract 0.67) is no stop yet: `gate/hold` holds `move` (why
+//!   `maybe_stop`) until the line's words tell, for [`GateStop::HOLDS`] at
+//!   most, so the body is still already if it was one.
+//!
 //! The senses open only on a reading that says open, so the gate never says
 //! open where today's voice would stay muted (contract 0.2). A lamp built
 //! without a slide says open, with why `no_slide`. On a lamp whose controls
@@ -23,7 +35,10 @@
 //! A person's mute, and a person putting the lamp to sleep, shut the senses
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
-use pai_msgs::{ControlsState, GateHold, GateSenses, MoodState};
+use pai_msgs::{
+    CallKind, CallVerdict, ControlIntent, ControlsState, GateHold, GateScope, GateSenses, GateStop,
+    MoodState, StopBy,
+};
 
 pub mod mute;
 pub use mute::Mute;
@@ -83,6 +98,30 @@ pub struct Gate {
     fell_asleep: Option<u64>,
     /// A person's mute, as read at start and as asked since.
     mute: Option<Mute>,
+    /// The newest stop said, kept for the hold after it.
+    stop: Option<GateStop>,
+    /// The newest press the controls read as a stop, by its session and
+    /// sequence: `None` until the controls are first read. The press kept
+    /// in the first reading is an old one, never acted on.
+    touch_seen: Option<Option<(String, u64)>>,
+    /// Presses taken as stops since the gate started, for their ids.
+    touches: u64,
+    /// The newest stop said's id ([`said_id`]): its verdict read again is
+    /// no second stop, whatever came between.
+    stopped_line: Option<String>,
+    /// The pause that may be a stop, until its line's words tell.
+    maybe: Option<Maybe>,
+    /// The newest such hearing's id ([`said_id`]): read again, it holds
+    /// nothing anew.
+    maybe_id: Option<String>,
+}
+
+/// A hearing that may be a stop.
+#[derive(Debug)]
+struct Maybe {
+    /// Its line; empty until the line it was heard before has begun.
+    line: String,
+    at_us: u64,
 }
 
 impl Gate {
@@ -91,12 +130,81 @@ impl Gate {
     }
 
     /// A `controls/state` read at `now_us`.
-    pub fn controls(&mut self, state: &ControlsState, now_us: u64) {
+    /// A `controls/state` read at `now_us`; a new press read as a stop is
+    /// returned, to be said on `gate/stop`.
+    pub fn controls(&mut self, state: &ControlsState, now_us: u64) -> Option<GateStop> {
         let slide = slide_of(state);
         if matches!(slide, Slide::Read { .. }) {
             self.slide_seen = true;
         }
         self.slide = Some((slide, now_us));
+        let press = state
+            .latest_stop
+            .as_ref()
+            .filter(|press| state.enabled && press.enabled && press.intent == ControlIntent::Stop)
+            .map(|press| (press.session_id.clone(), press.stamp.sequence));
+        let first = self.touch_seen.is_none();
+        let seen = self.touch_seen.replace(press.clone()).flatten();
+        // A press on a lamp asleep or muted wakes it (the voice's): no stop.
+        let resting = self.mute != Some(Mute::Open)
+            || self.asleep.is_some_and(|(asleep, at_us)| {
+                asleep && now_us.saturating_sub(at_us) < REST_GONE_US
+            });
+        if first || press.is_none() || press == seen || resting {
+            return None;
+        }
+        self.touches += 1;
+        Some(self.stopped(format!("touch-{}", self.touches), StopBy::Touch, now_us))
+    }
+
+    /// A `call/verdict` read at `now_us`. A fresh verdict of kind `stop`
+    /// (contract 0.56) for a line not stopped for yet is returned, to be said
+    /// on `gate/stop`. The verdict is kept on the bus, so one read at start,
+    /// or read again, is never a second stop.
+    ///
+    /// One that is `unsure` (contract 0.67) may be a stop: kept for
+    /// [`Self::hold`] until a verdict on its line says what it was.
+    pub fn verdict(&mut self, verdict: &CallVerdict, now_us: u64) -> Option<GateStop> {
+        self.unsure(verdict, now_us);
+        if verdict.kind != Some(CallKind::Stop)
+            || now_us.saturating_sub(verdict.at_us) >= GateStop::FRESH.as_micros() as u64
+            || self.stopped_line.as_deref() == Some(said_id(verdict).as_str())
+        {
+            return None;
+        }
+        self.stopped_line = Some(said_id(verdict));
+        Some(self.stopped(said_id(verdict), StopBy::Said, now_us))
+    }
+
+    fn unsure(&mut self, verdict: &CallVerdict, now_us: u64) {
+        let fresh = now_us.saturating_sub(verdict.at_us) < GateStop::FRESH.as_micros() as u64;
+        if verdict.unsure && verdict.kind == Some(CallKind::Pause) {
+            let id = said_id(verdict);
+            if fresh && self.maybe_id.as_ref() != Some(&id) {
+                self.maybe = Some(Maybe {
+                    line: verdict.line.clone(),
+                    at_us: now_us,
+                });
+                self.maybe_id = Some(id);
+            }
+        } else if let Some(maybe) = self.maybe.as_mut() {
+            if verdict.unsure {
+                // The line it was heard before the start of.
+                maybe.line.clone_from(&verdict.line);
+            } else if verdict.kind == Some(CallKind::Stop) || maybe.line == verdict.line {
+                self.maybe = None;
+            }
+        }
+    }
+
+    fn stopped(&mut self, id: String, by: StopBy, now_us: u64) -> GateStop {
+        let stop = GateStop {
+            id,
+            by,
+            at_us: now_us,
+        };
+        self.stop = Some(stop.clone());
+        stop
     }
 
     /// A person's mute, as kept ([`mute::load`]) or as just asked: it shuts
@@ -162,23 +270,45 @@ impl Gate {
         }
     }
 
-    /// `gate/hold` at `now_us`.
+    /// `gate/hold` at `now_us`: `all` for a while after a stop, `move` while
+    /// a hearing may be one, and `own` while the lamp is asleep.
     pub fn hold(&self, now_us: u64) -> GateHold {
+        if let Some(stop) = &self.stop
+            && now_us.saturating_sub(stop.at_us) < GateStop::HOLDS.as_micros() as u64
+        {
+            return GateHold {
+                scopes: vec![GateScope::All.as_str().to_owned()],
+                why: Some(GateStop::WHY.to_owned()),
+            };
+        }
         let settled = self
             .fell_asleep
             .is_none_or(|since| now_us.saturating_sub(since) >= SETTLES_US);
-        match self.asleep {
-            Some((true, at_us)) if settled && now_us.saturating_sub(at_us) < REST_GONE_US => {
-                GateHold {
-                    scopes: vec![OWN.to_owned()],
-                    why: Some("asleep".to_owned()),
-                }
-            }
-            _ => GateHold {
-                scopes: Vec::new(),
-                why: None,
-            },
+        let (mut scopes, mut why) = (Vec::new(), None);
+        if let Some((true, at_us)) = self.asleep
+            && now_us.saturating_sub(at_us) < REST_GONE_US
+            && settled
+        {
+            scopes.push(OWN.to_owned());
+            why = Some("asleep".to_owned());
         }
+        if self.maybe.as_ref().is_some_and(|maybe| {
+            now_us.saturating_sub(maybe.at_us) < GateStop::HOLDS.as_micros() as u64
+        }) {
+            scopes.push(GateScope::Move.as_str().to_owned());
+            why = Some(GateHold::MAYBE_STOP.to_owned());
+        }
+        GateHold { scopes, why }
+    }
+}
+
+/// A stop said's id: its line's, or, before any line began, the verdict's
+/// own time (`said-<at_us>`), which is one for each verdict.
+fn said_id(verdict: &CallVerdict) -> String {
+    if verdict.line.is_empty() {
+        format!("said-{}", verdict.at_us)
+    } else {
+        verdict.line.clone()
     }
 }
 
