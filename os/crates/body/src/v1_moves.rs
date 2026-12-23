@@ -9,16 +9,24 @@
 //! it to the servo's speed, its reach and V1's anti-tip rule as it plays, as
 //! it does every clip.
 //!
-//! Not here: `idle`, which is the body's own shift at rest (`crate::idle`),
-//! played by itself between things, never asked; `goodbye`, `playful` and
-//! `thinking_deep`, which the generator never took (`thinking` is drawn); and
-//! the eight music dances, which are `skills/music-sway`'s.
+//! `goodbye` and `playful` are cut from their recordings as the others are but
+//! kept out of the mood socket's gestures (`clips::V1_ONLY`); `nod` and
+//! `headshake`, the conversation's own, take a level by these names too and
+//! without one play as they always have.
+//!
+//! `idle` is asked by name too (contract 0.86, the calm feeling's move). The
+//! body also shifts by it by itself at rest (`crate::idle`): the asked one is
+//! told apart by which clip it is ([`is_asked_idle`]), never by its name.
+//!
+//! Not here: `thinking_deep`, whose
+//! recording holds every joint still for 15 s; and the eight music dances,
+//! which are `skills/music-sway`'s.
 
 use crate::clips::Clip;
 use std::sync::OnceLock;
 
 /// Each v1 name, and the body's clip cut from that recording.
-pub const NAMES: [(&str, &str); 15] = [
+pub const NAMES: [(&str, &str); 20] = [
     ("acknowledge", "acknowledge"),
     ("confused", "confused"),
     ("curious", "curious"),
@@ -34,21 +42,53 @@ pub const NAMES: [(&str, &str); 15] = [
     ("shy", "shy"),
     ("sleepy", "sleepy"),
     ("stretching", "stretching"),
+    // Played only by these names (`clips::V1_ONLY`), never a mood-socket gesture (the PM's 14:05 backlog).
+    ("goodbye", "goodbye"),
+    ("playful", "playful"),
+    // Already contract names (0.39's eight): their v1 names take a `level` too, and without one play as
+    // the conversation's nod and headshake always have (`AS_THEY_WERE`).
+    ("nod", "nod"),
+    ("headshake", "headshake"),
+    // The calm feeling's move (contract 0.86). The body's own shift at rest is cut from the same
+    // recording under the same name; asked for, it is a move like the others ([`is_asked_idle`]).
+    ("idle", "idle"),
 ];
+
+/// The moves that, with no `level`, play as they did before v1's names came: the conversation's small
+/// nod and headshake (level 1), not their whole recording.
+const AS_THEY_WERE: [&str; 2] = ["nod", "headshake"];
 
 /// The level a v1 move plays at when its asker names none: as recorded.
 pub const AS_RECORDED: u8 = 5;
+
+/// Each move at each level, made once and kept.
+static MADE: [[OnceLock<Clip>; 5]; NAMES.len()] =
+    [const { [const { OnceLock::new() }; 5] }; NAMES.len()];
+
+/// Whether `clip` is v1's `idle` as somebody asked for it ([`played`]), and not the body's own shift at
+/// rest of the same name, which is told to nobody and gives way to anything.
+pub fn is_asked_idle(clip: &Clip) -> bool {
+    clip.name == "idle"
+        && MADE
+            .iter()
+            .flatten()
+            .filter_map(OnceLock::get)
+            .any(|made| std::ptr::eq(made, clip))
+}
 
 /// v1's move `name` at `level` (none: [`AS_RECORDED`]), under v1's name, so
 /// its `robot/outcome` names the move as it was asked (`move.fear`, not the
 /// clip's `move.scared`). None for any other name. Each made once and kept.
 pub fn played(name: &str, level: Option<u8>) -> Option<&'static Clip> {
-    static MADE: [[OnceLock<Clip>; 5]; NAMES.len()] =
-        [const { [const { OnceLock::new() }; 5] }; NAMES.len()];
     let index = NAMES.iter().position(|(v1, _)| *v1 == name)?;
     let (v1, own) = NAMES[index];
-    let clip = crate::clips::named(own)?;
-    let level = crate::energy::taken(level.unwrap_or(AS_RECORDED));
+    let clip = crate::clips::named(own).or_else(|| crate::clips::v1_only(own))?;
+    let unset = if AS_THEY_WERE.contains(&v1) {
+        1
+    } else {
+        AS_RECORDED
+    };
+    let level = crate::energy::taken(level.unwrap_or(unset));
     Some(MADE[index][usize::from(level) - 1].get_or_init(|| Clip {
         name: v1,
         ..*crate::energy::livelier(clip, level)
@@ -62,7 +102,9 @@ mod tests {
     #[test]
     fn every_v1_name_is_a_clip_cut_from_its_own_recording() {
         for (v1, own) in NAMES {
-            let clip = crate::clips::named(own).unwrap_or_else(|| panic!("{v1}: no clip {own}"));
+            let clip = crate::clips::named(own)
+                .or_else(|| crate::clips::v1_only(own))
+                .unwrap_or_else(|| panic!("{v1}: no clip {own}"));
             assert_eq!(clip.name, own);
             // Level 1 is the clip as cut; no level is v1's own pace and size;
             // each under v1's name.
@@ -71,13 +113,17 @@ mod tests {
                 (cut.name, cut.step_ms, cut.frames),
                 (v1, clip.step_ms, clip.frames)
             );
-            let recorded = played(v1, None).unwrap();
+            let recorded = played(v1, Some(5)).unwrap();
             let five = crate::energy::livelier(clip, 5);
             assert_eq!(
                 (recorded.name, recorded.step_ms, recorded.frames),
                 (v1, five.step_ms, five.frames)
             );
-            assert!(std::ptr::eq(recorded, played(v1, Some(5)).unwrap()), "{v1}");
+            let unset = if AS_THEY_WERE.contains(&v1) { 1 } else { 5 };
+            assert!(
+                std::ptr::eq(played(v1, None).unwrap(), played(v1, Some(unset)).unwrap()),
+                "{v1}"
+            );
             assert_eq!(recorded.frames.first(), Some(&[0; 5]), "{v1}");
             assert_eq!(recorded.frames.last(), Some(&[0; 5]), "{v1}");
         }

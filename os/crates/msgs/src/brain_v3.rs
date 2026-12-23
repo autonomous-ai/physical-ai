@@ -10,7 +10,7 @@
 //! space: a sentence cannot pass for one. No topic here carries text at all:
 //! an owed impulse says only whether its skill can say it plain (contract
 //! 0.3), and the skill keeps the words.
-use crate::{Decision, Invalid, invalid};
+use crate::{Decision, Invalid, StandAsked, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, time::Duration};
@@ -164,7 +164,7 @@ pub enum LeaseState {
 /// Whether a paired computer holds the body (`body/lease`, contract 0.59),
 /// written by `pai-body` alone from the lease `pai-control` takes by its
 /// socket (`docs/body.md`, the lease): on change, and once a second. Read by
-/// the action layer (not yet), which gives the brain's moves no turn on the
+/// the action layer (`pai-act`), which gives the brain's moves no turn on the
 /// body while it is held. A person's and safety's asks are the door's to
 /// weigh, as before. Only `pai-control` takes this lease: an SDK app through
 /// `pai-bridge` moves the body by `body/mood` and `body/gaze` and takes none,
@@ -214,6 +214,16 @@ impl BodyLease {
     }
 }
 
+/// The stand a person asked of the body (`body/stand_asked`, kept by the
+/// bus) as `body/posture` tells it: the share, 1 to 100 of the stand as
+/// made, and when the ask was said, in Unix milliseconds. An ask outlives a
+/// restart of the body, so its time is the wall clock's, not a boot's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskedStand {
+    pub share: u8,
+    pub at_unix_ms: u64,
+}
+
 /// Where the lamp's own body is (`body/posture`), from the joints' raw
 /// angles and the body's folded and standing poses. Written by
 /// `pai-posture`, read by `pai-world`.
@@ -226,6 +236,22 @@ pub struct BodyPosture {
     /// A joint is turning now.
     pub moving: bool,
     pub at_us: u64,
+    /// When `stand` became what it is, on the same clock as `at_us`
+    /// (contract 0.82): standing since then, folded since then. 0 from a
+    /// writer before 0.82.
+    #[serde(default)]
+    pub since_us: u64,
+    /// The stand a person asked, which the body holds in place of its own
+    /// (contract 0.82), or null when none is kept or it is 100, the stand as
+    /// made: why a lamp stands at 30%.
+    #[serde(default)]
+    pub asked: Option<AskedStand>,
+    /// A hand left it where it is (contract 0.82): the last move of the
+    /// stand or the aim came while the body felt a hand (`body/hand`
+    /// pushed). False once the body moves by itself. An arm let go at rest
+    /// and moved isn't felt by the body as a hand, so it isn't said here.
+    #[serde(default)]
+    pub by_hand: bool,
 }
 
 impl BodyPosture {
@@ -256,6 +282,17 @@ impl BodyPosture {
         }
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
+        }
+        if self.since_us > self.at_us {
+            return invalid(format!(
+                "since_us {} is after at_us {}",
+                self.since_us, self.at_us
+            ));
+        }
+        if let Some(asked) = self.asked
+            && !(StandAsked::LEAST..=StandAsked::MOST).contains(&asked.share)
+        {
+            return invalid(format!("asked share is {}: 1 to 100", asked.share));
         }
         Ok(())
     }

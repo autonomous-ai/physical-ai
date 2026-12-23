@@ -1935,13 +1935,25 @@ impl Ticket {
     /// are rendered in, for `voice/phrase`: none for a line with no mark.
     pub(crate) fn marked(&self) -> Option<Marked<'_>> {
         let (of, marks) = (self.line.ask.as_deref()?, self.line.marks.as_deref()?);
+        let words = self.words()?;
+        (!marks.is_empty()).then_some(Marked { of, marks, words })
+    }
+
+    /// An exact line's words, in the pieces they are rendered in.
+    fn words(&self) -> Option<Vec<String>> {
         let (text, _) = self.line.said.as_ref()?;
-        let words = if self.pieces.is_some() {
+        Some(if self.pieces.is_some() {
             tts_cache::as_written(text, &tts_cache::pieces(text))
         } else {
             vec![text.clone()]
-        };
-        (!marks.is_empty()).then_some(Marked { of, marks, words })
+        })
+    }
+
+    /// [`Self::words`] of a line the mind says of its own ([`MIND_SKILL`]).
+    /// No other asker's: a skill, an app or a computer is told its line was
+    /// dropped and may ask it again.
+    pub(crate) fn minds_words(&self) -> Option<Vec<String>> {
+        (self.skill == MIND_SKILL).then(|| self.words())?
     }
 
     /// The line this ticket plays, as `voice/line` tells it: an exact or

@@ -352,6 +352,60 @@ fn every_named_move_plays_and_reports_once() {
     );
 }
 
+/// v1's `idle` asked by name (contract 0.86) under the energy level, as the product runs: it is played
+/// as asked and told `did`, though the body's own shift at rest, which has
+/// the same name, is told to nobody.
+#[test]
+fn an_asked_idle_is_told_under_the_energy_level_and_the_bodys_own_shift_is_not() {
+    let limits = Limits {
+        energy: true,
+        ..gesture_limits()
+    };
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 25_000_000;
+    assert!(f.ask("calm", "idle", Priority::Conversation, boot, until));
+    let (clip, priority, source) = f.door.borrow().take().unwrap();
+    let (mut lamp, mut clock) = folded(Duration::from_secs(45));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let mut pending = Some(clip);
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        || {
+            let one = (time.get() >= Duration::from_secs(12))
+                .then(|| pending.take())
+                .flatten();
+            (
+                Asked {
+                    gesture: one,
+                    ..Asked::default()
+                },
+                priority,
+                one.map(|_| source),
+            )
+        },
+        |g| f.door.borrow_mut().step(g, &[]),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let end = f.next();
+    assert_eq!((end.ask.as_str(), end.what.as_str()), ("calm", "move.idle"));
+    assert_eq!((end.outcome, end.why), (Went::Did, None));
+    assert!(idle::is_move(&clips::IDLE));
+    for level in 1..=5 {
+        let asked = crate::v1_moves::played("idle", Some(level)).unwrap();
+        assert!(!idle::is_move(asked), "{level}");
+        assert!(idle::is_move(crate::energy::livelier(&clips::IDLE, level)));
+    }
+}
+
 /// A curious move (piece Q) plays at the level its asker chose: the body
 /// takes that level's clip of it (`crate::curious`), and no level is level 1.
 #[test]
@@ -376,6 +430,30 @@ fn a_curious_move_plays_at_the_level_asked() {
         let (clip, ..) = f.door.borrow().take().unwrap();
         let wanted = crate::curious::played("perk_up", level.unwrap_or(1)).unwrap();
         assert!(std::ptr::eq(clip, wanted), "{id}");
+    }
+}
+
+/// `nod` and `headshake` asked by name with no `level` play as the conversation's always have
+/// (Peter-actor on #12640): the door takes their own clips' frames and pace, not the whole
+/// recording, whatever list says so.
+#[test]
+fn a_nod_asked_with_no_level_plays_the_nod_it_always_did() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    for (name, own) in [("nod", &clips::NOD), ("headshake", &clips::HEADSHAKE)] {
+        let body = serde_json::json!({"id":name,"cause":"step-1","move":name,
+        "claim":{"source":"mind","priority":"conversation","clock_id":boot,
+            "until_us":pai_bus::monotonic_us() + 10_000_000}});
+        let reply: BodyMoveReply =
+            serde_json::from_value(f.client.call(name, &body, Duration::from_secs(2)).unwrap())
+                .unwrap();
+        assert!(reply.accepted, "{name}: {reply:?}");
+        let (clip, ..) = f.door.borrow().take().unwrap();
+        assert_eq!(
+            (clip.name, clip.step_ms, clip.frames),
+            (own.name, own.step_ms, own.frames),
+            "{name}"
+        );
     }
 }
 

@@ -663,7 +663,12 @@ one is chosen) and kept in the thread as the lamp's:
   mind is told how much of its own answer was heard, and nothing of a cut
   once the rest is said to its end. The rest carries no marks: their line
   was told cut. The journal: "a line with no words cut request N's answer
-  from the agent: the rest of it is said". This is not the retired
+  from the agent: the rest of it is said". A line the mind says of its own
+  (`voice/say`, its skill `mind`) has its rest said too, but once only: from
+  the start of the sentence it was cut in, placed by the length of its words
+  (`phrases::rest_of_line`). Its ask still ends `dropped`, as it was cut. No
+  other asker's line: a skill, an app or a computer told `dropped` may ask its
+  line again. None of this is the retired
   `PAI_CUT_IN_WORDLESS_RESUMES` (#10529): no bridge line, no counted run,
   no model asked to go on, only the words the route already sent.
   An answer from the agent (the mind) that no sound of had reached the

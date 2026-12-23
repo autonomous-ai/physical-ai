@@ -55,6 +55,8 @@ struct Held {
     /// it is kept back: a line with no words says that answer in its own
     /// place (`kept_round`), under the same `of`, and then it was no end.
     kept: Option<(VoicePhrase, u64)>,
+    /// The mind's own line a newer line cut, and its words not said whole.
+    cut_line: Option<(u64, Vec<String>)>,
 }
 
 impl Held {
@@ -118,6 +120,56 @@ fn spoken_whole(words: &str) -> u64 {
     spoken(words.trim_end_matches(last)) + 1
 }
 
+/// The sentences of a said line not played whole after `handed` samples of
+/// it: `words` are its pieces, `ends` where the sound of each one done ends
+/// and `put` how much has come ([`Phrases::laid`]). The one it was cut in is
+/// said from its start.
+pub fn rest_of_line(words: &[String], ends: &[u64], put: u64, handed: u64) -> Vec<String> {
+    let mut from = 0;
+    let mut pieces = Vec::new();
+    for (at, piece) in words.iter().enumerate() {
+        let whole = spoken_whole(piece);
+        let samples = match ends.get(at) {
+            Some(end) => end.saturating_sub(from),
+            // Not all here yet: as long as its words take, or as what has
+            // come of it, if that is more.
+            None => put.saturating_sub(from).max(whole * CHARACTER_SAMPLES),
+        };
+        from += samples;
+        let (mut said, mut told) = (String::new(), 0);
+        for sentence in sentences(piece) {
+            said.push_str(sentence);
+            let until = samples * spoken(&said).min(whole) / whole;
+            pieces.push(crate::said_as_heard::Piece {
+                words: Some(sentence.to_owned()),
+                samples: until - told,
+            });
+            told = until;
+        }
+        // Rounding, or a stop with no letters, leaves its end to its last.
+        if let Some(last) = pieces.last_mut() {
+            last.samples += samples - told;
+        }
+    }
+    crate::said_as_heard::unheard(&pieces, handed)
+}
+
+/// `words` cut after each stop that a space follows, every character kept.
+fn sentences(words: &str) -> Vec<&str> {
+    let mut all = Vec::new();
+    let mut from = 0;
+    let mut stopped = false;
+    for (at, c) in words.char_indices() {
+        if stopped && c.is_whitespace() {
+            all.push(&words[from..at]);
+            from = at;
+        }
+        stopped = matches!(c, '.' | '!' | '?');
+    }
+    all.push(&words[from..]);
+    all
+}
+
 impl Answer {
     /// Where in the answer's sound, in samples, the phrase after its first
     /// `at` characters starts; none while that isn't known.
@@ -131,11 +183,11 @@ impl Answer {
                 continue;
             }
             if piece.over && piece.samples == 0 {
-                // It could not be started, and is said with the next piece.
-                let later = self.pieces[index + 1..].iter();
+                // It has no sound of its own: it starts with the next piece
+                // of words that has some, and no wait sound is that.
+                let mut later = self.pieces[index + 1..].iter();
                 return later
-                    .map(|piece| piece.samples)
-                    .any(|samples| samples > 0)
+                    .any(|piece| piece.samples > 0 && !piece.words.is_empty())
                     .then_some(sound);
             }
             let ahead: String = piece.words.chars().take(before).collect();
@@ -200,6 +252,21 @@ impl Phrases {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// A newer line cut the mind's own line `request`: `rest` is what was not
+    /// said whole ([`rest_of_line`]).
+    pub fn line_cut(&self, request: u64, rest: Vec<String>) {
+        self.held().cut_line = (!rest.is_empty()).then_some((request, rest));
+    }
+
+    /// The rest of the mind's own line `request`, cut by a newer line.
+    pub fn rest_of(&self, request: u64) -> Option<Vec<String>> {
+        self.held()
+            .cut_line
+            .as_ref()
+            .filter(|(of, _)| *of == request)
+            .map(|(_, rest)| rest.clone())
+    }
+
     /// `request`'s answer, begun here if it is a new one: the one before it,
     /// never told over, was cut.
     fn with(&self, request: u64, change: impl FnOnce(&mut Answer)) {
@@ -259,13 +326,26 @@ impl Phrases {
     }
 
     /// A piece of it goes to the speaker: its words, none for a wait sound.
+    /// One before it that could not be started is said with it, as one piece
+    /// (#4338), so it is one here too.
     pub fn piece(&self, request: u64, words: Option<&str>) {
         self.with(request, |answer| {
             if let Some(last) = answer.pieces.last_mut() {
                 last.over = true;
             }
+            let mut said = String::new();
+            if let Some(words) = words {
+                answer.pieces.retain(|piece| {
+                    let unsaid = piece.samples == 0;
+                    if unsaid {
+                        said.push_str(&piece.words);
+                    }
+                    !unsaid
+                });
+                said.push_str(words);
+            }
             answer.pieces.push(Piece {
-                words: words.unwrap_or_default().to_owned(),
+                words: said,
                 ..Piece::default()
             });
         });
