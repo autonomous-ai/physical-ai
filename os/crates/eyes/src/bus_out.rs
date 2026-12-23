@@ -87,8 +87,6 @@ pub struct Ids {
     pub mouths: Option<speaking::Mouths>,
     /// The last look's ids, in the detector's order.
     last: Vec<u32>,
-    /// The last look's ids whose mouth read speaking.
-    talking: Vec<u32>,
     /// The last look's message: its faces, and those of them read speaking
     /// `yes`, whoever's guess (SPAN's from the voice too), as
     /// `humans/faces/tracked` says them: the activity read's call cue
@@ -322,7 +320,6 @@ fn message_observed(
     if let Some(mouths) = ids.mouths.as_mut() {
         mouths.set_alone(alone_near(found, &numbers, height));
     }
-    ids.talking.clear();
     let faces = found
         .iter()
         .zip(&boxes)
@@ -356,15 +353,6 @@ fn message_observed(
                     mouths.judge(id, &face.marks, turn, open, now_us)
                 }
             });
-            // A face seen talking. SPAN's guess from the voice
-            // (`SpeakingFrom::Heard`) is said on the bus as it is, but never
-            // counts as seen talking: a TV could be speaking instead.
-            if speaking.is_some_and(|speaking| {
-                speaking.state == pai_msgs::SpeakingState::Yes
-                    && speaking.from != Some(pai_msgs::SpeakingFrom::Heard)
-            }) {
-                ids.talking.push(id);
-            }
             Face {
                 pitch: None,
                 looking: ids.gaze.looking(id, now_us),
@@ -939,17 +927,6 @@ impl BusOut {
     pub fn speaking_id(&self, index: usize) -> Option<String> {
         self.ids.mouths.as_ref()?;
         self.ids.last.get(index).map(|id| format!("f{id}"))
-    }
-
-    /// The passing ids that read speaking in the last look (none unless
-    /// speaking is judged), and the detector's index of a passing id in it:
-    /// for turning to the one the lamp answers (`crate::answered`).
-    pub fn talking(&self) -> &[u32] {
-        &self.ids.talking
-    }
-
-    pub fn index_of(&self, id: u32) -> Option<usize> {
-        self.ids.index_of(id)
     }
 
     /// The last look's faces as said on `humans/faces/tracked`, and how
@@ -2166,7 +2143,7 @@ mod tests {
     }
 
     /// #9157: `set_alone` reaches SPAN through `message`, and its guess
-    /// is said as `heard` but never counted as a face seen talking.
+    /// is said as `heard`, never as a mouth seen talking.
     #[test]
     fn spans_guess_is_said_from_heard_and_never_seen_talking() {
         let mut ids = Ids {
@@ -2179,14 +2156,14 @@ mod tests {
             ids.mouths.as_mut().unwrap().set_line_heard(true);
             ids.mouths.as_mut().unwrap().set_span(Some(0));
             let open = if look % 2 == 0 { 0.003 } else { 0.006 };
-            last = Some(message(
-                &looks,
-                &[Some(open)],
-                PICTURE,
-                &mut ids,
-                look * 250_000,
-            ));
-            assert!(ids.talking.is_empty(), "{look}: {:?}", ids.talking);
+            let seen = message(&looks, &[Some(open)], PICTURE, &mut ids, look * 250_000);
+            let said = seen.faces[0].speaking.unwrap();
+            assert!(
+                said.state != pai_msgs::SpeakingState::Yes
+                    || said.from == Some(pai_msgs::SpeakingFrom::Heard),
+                "{look}: {said:?}"
+            );
+            last = Some(seen);
         }
         let said = last.unwrap().faces[0].speaking.unwrap();
         assert_eq!(said.state, pai_msgs::SpeakingState::Yes);
@@ -2216,7 +2193,7 @@ mod tests {
     }
 
     /// #9157: `BusOut::set_line_heard` reaches the speaking read: with HEARD,
-    /// a talking face is seen talking only while a line is heard.
+    /// a talking face reads speaking only while a line is heard.
     #[test]
     fn a_line_heard_reaches_the_speaking_read() {
         let root = std::path::PathBuf::from(format!("/tmp/lelh-{}", std::process::id()));
@@ -2236,7 +2213,7 @@ mod tests {
                     PICTURE,
                     look * 250_000,
                 );
-                seen_talking |= !output.talking().is_empty();
+                seen_talking |= output.said_speaking().1 > 0;
             }
             assert_eq!(seen_talking, heard, "a line heard: {heard}");
         }
@@ -2288,8 +2265,6 @@ mod tests {
         let mut off = Ids::default();
         let text = serde_json::to_string(&message(&looks, &[], PICTURE, &mut off, 0)).unwrap();
         assert!(!text.contains("speaking"), "{text}");
-        // Nobody reads speaking with it off, so nobody is turned to (#1810).
-        assert!(off.talking.is_empty());
         // A passing id is found where the detector put its face (#2270).
         let first = off.last[1];
         let moved = [looks[1], looks[0]];
@@ -2310,8 +2285,6 @@ mod tests {
             }
             let text = serde_json::to_string(&seen).unwrap();
             assert_eq!(text.matches("\"speaking\":").count(), 2, "{text}");
-            // `unknown` is not speaking.
-            assert!(on.talking.is_empty());
         }
     }
 

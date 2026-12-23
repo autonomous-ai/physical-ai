@@ -189,7 +189,8 @@ with other layers; these are calculated trajectory bounds, not measurements.
 **Current Body boundary.** Body ignores Expression offsets when settled at
 rest unless started with `--rest-glance on`, as the product's body unit is:
 then a lamp at rest takes the head's offsets, up to 50 counts of pitch and
-25 of roll, and never turns the base (`REST_GLANCE_REACH`). It also has a separate optional idle author. This task
+25 of roll, and, while it stands, the base's turn, up to 70
+(`body::rest_reach`; a folded lamp's base is never turned). It also has a separate optional idle author. This task
 therefore supplies a rest plan, not resting motion on the lamp. First must
 choose one author, decide how an eligible rest request reaches the final
 writer, and preserve Body's local safety and privacy rules. See
