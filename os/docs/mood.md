@@ -10,11 +10,13 @@ and every second, good for 2.5 s. It needs no model and no network.
 | No feeling | 1 | 0.30 | 0.60 | 1 |
 | `glad` | 1 | 0.40 | 0.63 | 1.06 |
 | `lively` | 1 | 0.50 | 0.60 | 1.13 |
-| `low` | 1 | 0.20 | 0.60 | 1 |
+| `low` | 1 | 0.30 | 0.60 | 1 |
 | Asleep | 0 | 0.30 | 0.60 | 0.7 |
 
 The numbers are authored, not fitted to a lamp. `felt` carries the feeling's
-name and when it ends. It never leaves the lamp.
+name and when it ends. It never leaves the lamp, and the numbers do, so `low`
+has the same numbers as no feeling: no program can read from them that someone
+is low.
 
 **Who reads it:** the head and the ring (sleep, the feeling and the one breath,
 [ring-choreography.md](ring-choreography.md#the-lamps-one-breath-1670)),

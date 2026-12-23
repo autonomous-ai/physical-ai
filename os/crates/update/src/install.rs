@@ -320,8 +320,8 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
-    // The lamp's own lean and look for company (Brain v3): Mood raises them
-    // on `mood/impulses`, and the choice alone starts them.
+    // The lamp's own lean and look for company (Brain v3): the stream
+    // asks for them by name.
     "company-lean",
     "company-look",
 ];

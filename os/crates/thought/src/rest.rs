@@ -23,12 +23,13 @@ pub const FELT_HOLD_US: u64 = 90_000_000;
 /// The least a feeling stays before another takes its place: the head comes into one and goes
 /// from it over about two seconds each, so names that change each step would leave it bobbing.
 pub const FELT_STAYS_US: u64 = 30_000_000;
-/// `energy` and `warmth` at rest, and as each feeling holds: glad's and low's are what a smile
-/// and someone low moved them by, and lively's goes half way to the quickest breath.
+/// `energy` and `warmth` at rest, and as each feeling holds: glad's are what a smile moved them
+/// by, and lively's goes half way to the quickest breath. They leave the lamp and `felt` doesn't,
+/// so low has calm's: no number may tell a program that someone here is low.
 const CALM: (f32, f32) = (0.30, 0.60);
 const GLAD: (f32, f32) = (0.40, 0.63);
 const LIVELY: (f32, f32) = (0.50, 0.60);
-const LOW: (f32, f32) = (0.20, 0.60);
+const LOW: (f32, f32) = CALM;
 /// The least sure `pai-name` is for its word to be the lamp's name.
 const NAME_SCORE: f32 = 0.9;
 const TICK: Duration = Duration::from_millis(50);
@@ -577,6 +578,14 @@ mod tests {
             assert_eq!(was.phase, now.phase, "{kind:?}");
             assert!((now.pace - pace).abs() < 1e-6, "{kind:?} {}", now.pace);
         }
+        let mut low = Rest::new(S);
+        low.named(FeltKind::Low, 2 * S);
+        let low = said(&mut low, 2 * S);
+        assert_eq!(
+            (low.awake, low.energy, low.warmth, low.breath),
+            (calm.awake, calm.energy, calm.warmth, calm.breath),
+            "low shows in `felt` alone, which stays on the lamp"
+        );
         rest.breathe(S + SLEEP_AFTER_US);
         rest.tick(S + SLEEP_AFTER_US, false);
         let slept = said(&mut rest, S + SLEEP_AFTER_US);
