@@ -102,6 +102,15 @@ pub fn owed(config: &Config, now_unix_ms: u64) -> bool {
         })
 }
 
+/// The owed file's `at_unix_ms`, while the first update is [`owed`]: for
+/// the loop a lamp not yet renamed runs (`serve`'s updater-only loop), which
+/// starts its try at once for each owed file, as [`First`] starts a round.
+pub fn owed_at(config: &Config, now_unix_ms: u64) -> Option<u64> {
+    owed(config, now_unix_ms)
+        .then(|| FirstUpdate::read(&file(config)).map(|file| file.at_unix_ms))
+        .flatten()
+}
+
 /// `serve`'s side of it: which file it started a round for, and whether
 /// the round under way is that round.
 pub struct First {
@@ -678,8 +687,11 @@ mod tests {
         fs::create_dir_all(old.parent().unwrap()).unwrap();
         assert_eq!(file(&lamp.config), old);
         assert!(!owed(&lamp.config, unix_ms()));
-        fs::write(&old, format!(r#"{{"at_unix_ms":{}}}"#, unix_ms())).unwrap();
+        let at = unix_ms();
+        fs::write(&old, format!(r#"{{"at_unix_ms":{at}}}"#)).unwrap();
         assert!(owed(&lamp.config, unix_ms()));
+        // The updater-only loop's try goes at once for this file.
+        assert_eq!(owed_at(&lamp.config, unix_ms()), Some(at));
         // The renamed name's file means nothing on the old product.
         fs::remove_file(&old).unwrap();
         lamp.owe(unix_ms());
