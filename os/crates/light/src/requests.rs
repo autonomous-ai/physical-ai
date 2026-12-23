@@ -272,9 +272,12 @@ impl Requests {
     }
 
     /// Its asker asked for another light in its place, unless it had lapsed
-    /// by then.
+    /// by then. A light the ring showed was done, as one given back is:
+    /// nobody cut it, its asker went on to its next. The stream asks one
+    /// about every second, and reads how each went.
     fn replaced(&mut self, held: &mut Held, now_us: u64) {
-        if held.request.claim.holds_at(&self.clock_id, now_us) {
+        let shown = held.reached && held.told.is_none() && !self.given_way(held);
+        if !shown && held.request.claim.holds_at(&self.clock_id, now_us) {
             let by = Some(held.request.claim.source.clone());
             self.say(held, Went::Cut, Some("replaced"), by);
         } else {
@@ -935,8 +938,42 @@ mod tests {
         assert_eq!(look(&mut requests, 40 * S), []);
     }
 
-    /// Another `id` from the same asker is a new ask: the one before it was
-    /// cut by that asker, and the new one is a claim of its own, so the
+    /// The stream's lights as the lamp plays them, a new ask about each second
+    /// for 10 s, the same light or another: each was shown until the next, so
+    /// each is done (23 Dec, 496 asked in ten minutes and 3 told `did`). One
+    /// that another's light is over when its asker goes on was not.
+    #[test]
+    fn a_light_that_was_shown_is_done_when_its_asker_asks_for_the_next() {
+        let mut requests = Requests::new(BOOT);
+        let mut went = Vec::new();
+        for n in 0..60 {
+            let at = n * S;
+            let colour = if n % 3 == 0 { "blue" } else { "warm" };
+            let asked = ask("pai-choice", &format!("s{n}-0"), at + 10 * S, colour);
+            let light = asked.light.clone();
+            assert!(requests.take(asked, at, false));
+            went.extend(look(&mut requests, at));
+            requests.reached("pai-choice", &light);
+        }
+        went.extend(look(&mut requests, 80 * S));
+        assert_eq!(went.len(), 60);
+        assert!(went.iter().all(|end| end.1 == Went::Did), "{went:?}");
+
+        let mut over = ask("skill:b", "b-1", 95 * S, "red");
+        over.claim.priority = Priority::Person;
+        requests.take(ask("pai-choice", "h-1", 95 * S, "blue"), 85 * S, false);
+        requests.reached("pai-choice", &Light::new(true, "blue", 3).unwrap());
+        requests.take(over, 86 * S, false);
+        requests.outranked(86 * S, |_, _| {});
+        requests.take(ask("pai-choice", "h-2", 96 * S, "warm"), 87 * S, false);
+        assert_eq!(
+            look(&mut requests, 87 * S),
+            told("h-1", Went::Cut, Some("replaced"), Some("pai-choice"))
+        );
+    }
+
+    /// Another `id` from the same asker is a new ask: the one before it, never
+    /// shown, was cut by that asker, and the new one is a claim of its own, so the
     /// person's earlier light is not over it.
     #[test]
     fn another_id_is_a_new_ask_and_cuts_the_one_before_it() {
