@@ -84,8 +84,10 @@ light and a paired computer's moves go as before.
   speaking), every
   move of the lamp's own minds is passed over as `leased`, turning to someone
   too. Only a stop, on its own path, goes through.
-- **A turn holds** until its act's `robot/outcome`, its refusal, or 10 s, the
-  claim's length.
+- **A turn holds** until its act's `robot/outcome`, its refusal, or its
+  claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
+  (`scanning` 11.3 s) play whole even from a fold, which stands first, and
+  10 s for the rest (`HOLDS_US`). `args.lasts_ms` shortens it, never past that.
 - **Not carried yet:** `task`, `note` and `timer` are let go until their
   parts' asks are agreed. An `intention` stays in the stream (`not_ours`).
 
