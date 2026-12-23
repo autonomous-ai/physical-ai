@@ -11,7 +11,8 @@ use std::collections::VecDeque;
 /// A phrase begun longer ago than this has passed: its move would land on
 /// other words.
 pub const LATE_US: u64 = 500_000;
-/// A speech the voice says nothing of for this long never came.
+/// A speech the voice says nothing more of for this long never came, or its
+/// voice went away before it was over.
 pub const SPEECH_WITHIN_US: u64 = 60_000_000;
 /// The most requests waiting at once; the phrases and speeches remembered.
 const WAITING_MOST: usize = 64;
@@ -33,6 +34,8 @@ pub struct Phrases {
     begun: VecDeque<(String, String, u64)>,
     /// The newest speeches that are over.
     over: VecDeque<String>,
+    /// When the voice last began a phrase of each speech, as read here.
+    heard: VecDeque<(String, u64)>,
 }
 
 impl Phrases {
@@ -52,6 +55,8 @@ impl Phrases {
     /// The voice begins the phrase `mark` of `of`; it sounds at `at_us`,
     /// which may be a moment ahead.
     pub fn begins(&mut self, of: &str, mark: &str, at_us: u64) {
+        self.heard.retain(|(speech, _)| speech != of);
+        remember(&mut self.heard, (of.to_owned(), at_us));
         self.begun
             .retain(|(speech, name, _)| (speech.as_str(), name.as_str()) != (of, mark));
         remember(&mut self.begun, (of.to_owned(), mark.to_owned(), at_us));
@@ -92,13 +97,22 @@ impl Phrases {
                 }
             } else if self.over.contains(&when.of) {
                 out.push(Out::Passed(request, "speech_over"));
-            } else if now_us.saturating_sub(since_us) >= SPEECH_WITHIN_US {
+            } else if now_us.saturating_sub(self.last_heard(&when.of).max(since_us))
+                >= SPEECH_WITHIN_US
+            {
                 out.push(Out::Passed(request, "no_speech"));
             } else {
                 self.waiting.push_back((request, since_us));
             }
         }
         out
+    }
+
+    fn last_heard(&self, of: &str) -> u64 {
+        self.heard
+            .iter()
+            .find(|(speech, _)| speech == of)
+            .map_or(0, |(_, at_us)| *at_us)
     }
 
     /// Everything still waiting, let go at once (a person's stop).
@@ -208,6 +222,22 @@ mod tests {
         assert_eq!(
             told(&phrases.poll(5 + SPEECH_WITHIN_US)),
             [("a3", "no_speech")]
+        );
+    }
+
+    /// In a long speech the wait counts from its last phrase, so a late mark
+    /// still plays; and a voice that goes away mid-speech leaves nothing
+    /// waiting for good.
+    #[test]
+    fn the_wait_counts_from_the_speechs_last_phrase() {
+        let mut phrases = Phrases::default();
+        phrases.wait(&marked("a1", "l-7", "m9"), 0);
+        phrases.begins("l-7", "m1", 50_000_000);
+        assert!(phrases.poll(SPEECH_WITHIN_US + 1).is_empty());
+        assert!(phrases.poll(49_999_999 + SPEECH_WITHIN_US).is_empty());
+        assert_eq!(
+            told(&phrases.poll(50_000_000 + SPEECH_WITHIN_US)),
+            [("a1", "no_speech")]
         );
     }
 

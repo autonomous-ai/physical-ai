@@ -96,8 +96,8 @@ light and a paired computer's moves go as before.
     `speech_over`. A phrase begun before the end keeps its move, so a mark at
     the very end plays; a speech that is `cut` keeps none. Asked more than
     0.5 s after its phrase began, it is `phrase_passed`; the two topics keep no
-    order, so one asked just after still goes. With nothing said of its speech
-    for 60 s it is `no_speech`, and past 64 waiting it is `too_many`.
+    order, so one asked just after still goes. With nothing more said of its
+    speech for 60 s it is `no_speech`, and past 64 waiting it is `too_many`.
 - **A talk's `args`** go to the talker as they came, in `mind/moment`'s
   `talk.args`: the package the stream hands over with what to say.
 - **A turn holds** until its act's `robot/outcome`, its refusal, or its

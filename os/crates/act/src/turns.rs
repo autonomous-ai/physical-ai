@@ -563,7 +563,14 @@ fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if request.from == ActFrom::App {
         return None;
     }
-    let act = ActFor::Own;
+    // A talk answering a line is that person's, and goes only on the line's
+    // own verdict: the line that ends the quiet after a stop is answered,
+    // though the gate may still hold `all` as it is read (#12765).
+    let act = if request.action.kind == ActionKind::Talk && request.action.answers.is_some() {
+        ActFor::Person
+    } else {
+        ActFor::Own
+    };
     let output = match request.action.kind {
         ActionKind::Light => Output::Light,
         ActionKind::Talk => Output::Speak,
@@ -945,6 +952,47 @@ mod tests {
         let mut glow = req("s4-1", "s4", "thought", "light", "warm");
         glow.action.args.insert("lasts_ms".into(), json!(60_000));
         assert_eq!(lasts_us(&glow), HOLDS_US);
+    }
+
+    /// The quiet after a stop holds what the lamp starts, never its answer to
+    /// the line that ends it. A mute or a closed slide still shuts both.
+    #[test]
+    fn a_called_line_is_answered_while_the_gate_still_holds_all() {
+        let quiet = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["all".into()],
+                why: Some("stop".into()),
+            }),
+            world_holds: vec!["all".into()],
+            ..open()
+        };
+        let answer = |id: &str, line: &str| {
+            let mut request = req(id, "s1", "thought", "talk", "tell him the time");
+            request.action.answers = Some(line.into());
+            request
+        };
+        let mut turns = Turns::new();
+        let own = req("t0", "s1", "thought", "talk", "greet him");
+        assert_eq!(
+            turns.request(&own, &quiet, &judged, 0),
+            Taken::Passed("held")
+        );
+        assert!(matches!(
+            turns.request(&answer("t1", "line-7"), &quiet, &judged, 0),
+            Taken::Given(Ask::Talk { .. })
+        ));
+        assert_eq!(
+            turns.request(&answer("t2", "line-8"), &quiet, &judged, 0),
+            Taken::Passed("not_for_lamp")
+        );
+        let shut = Gate {
+            senses_open: Some(false),
+            ..quiet
+        };
+        assert_eq!(
+            Turns::new().request(&answer("t3", "line-7"), &shut, &judged, 0),
+            Taken::Passed("shut")
+        );
     }
 
     /// A move marked in the lamp's words takes its turn as its phrase begins:
