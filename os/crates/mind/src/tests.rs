@@ -2816,7 +2816,11 @@ fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
     let reply = loop {
         match client.call("m-1", &ask, Duration::from_secs(3)) {
             Err(error)
-                if error.kind() == std::io::ErrorKind::NotConnected
+                // Not bound yet, or bound and its permissions not set yet.
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotConnected | std::io::ErrorKind::PermissionDenied
+                )
                     && started.elapsed() < Duration::from_secs(3) =>
             {
                 std::thread::sleep(Duration::from_millis(50));
