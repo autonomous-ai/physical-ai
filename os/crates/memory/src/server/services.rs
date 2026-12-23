@@ -281,10 +281,11 @@ impl Server {
             }
             return;
         }
-        // Whose a recall's entries are (the PM's 21:18 item 3, World's ask on
-        // #12464): every request is for one person, so all of an answer is
-        // the person the ask names (`this`), or the room's, `everyone`'s or
-        // every person's, whose speaker memory can't tell (`unknown`).
+        // Whose each of a recall's entries is (the PM's 21:18 item 3, World's
+        // ask on #12464): every request is for one person, so every entry of
+        // an answer is the person the ask names (`this`), or the room's,
+        // `everyone`'s or every person's, whose speaker memory can't tell
+        // (`unknown`). Said on each entry, where the mind reads it.
         let speaker = if op == Operation::Recall {
             match request.body.get("person").and_then(Value::as_str) {
                 Some(person) if person != crate::Person::EVERYONE => Some("this"),
@@ -306,8 +307,11 @@ impl Server {
                 op.result(&answer.line)
             })
             .map(|mut value| {
-                if let (Some(speaker), Some(object)) = (speaker, value.as_object_mut()) {
-                    object.insert("speaker".into(), speaker.into());
+                let entries = value.get_mut("entries").and_then(Value::as_array_mut);
+                if let (Some(speaker), Some(entries)) = (speaker, entries) {
+                    for entry in entries.iter_mut().filter_map(Value::as_object_mut) {
+                        entry.insert("speaker".into(), speaker.into());
+                    }
                 }
                 value
             });

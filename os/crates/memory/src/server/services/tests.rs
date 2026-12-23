@@ -307,9 +307,9 @@ fn the_mind_recalls_keeps_and_journals_and_never_forgets() {
     assert!(!callers.contains(&MIND));
 }
 
-/// What the mind journals is recalled by its words, said as the room's
-/// (`speaker: "unknown"`) when no person is named, and as the person's own
-/// (`"this"`) when one is: through the application's server loop, Days store
+/// What the mind journals is recalled by its words, each entry said as the
+/// room's (`speaker: "unknown"`) when no person is named, and as the person's
+/// own (`"this"`) when one is: through the application's server loop, Days store
 /// and bus, the mind as the caller.
 #[test]
 fn the_minds_lines_are_recalled_and_say_whose_they_are() {
@@ -357,15 +357,17 @@ fn the_minds_lines_are_recalled_and_say_whose_they_are() {
     let room = recall
         .call("read1", &json!({"query":"dog called"}), WAIT)
         .unwrap();
-    assert_eq!(room["speaker"], "unknown");
     let entries = room["entries"].as_array().unwrap();
     assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["speaker"], "unknown");
     assert_eq!(entries[0]["kind"], "exchange");
     assert_eq!(entries[0]["heard"], heard);
     let theirs = recall
         .call("read2", &json!({"person":PERSON,"query":"tea"}), WAIT)
         .unwrap();
-    assert_eq!(theirs["speaker"], "this");
+    let entries = theirs["entries"].as_array().unwrap();
+    assert!(!entries.is_empty());
+    assert!(entries.iter().all(|entry| entry["speaker"] == "this"));
     assert!(theirs.to_string().contains("tea with honey"));
     // A person's own is never the room's, nor the room's theirs.
     assert_eq!(

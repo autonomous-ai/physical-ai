@@ -252,6 +252,65 @@ async fn a_line_is_journalled_with_what_was_said_to_it() {
     assert!(stage.asked().is_empty(), "no actor is asked for it");
 }
 
+/// A program's note (an app's `voice/say` to be worded, a hello, a task's news) is answered but
+/// never journalled as something the person said; the person's own next line is.
+#[tokio::test]
+async fn a_programs_note_is_never_journalled_as_the_persons_words() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Your tea is ready!"]),
+        Turn::says(&["Lovely, enjoy it."]),
+    ]);
+    let stage = Stage::none();
+    let senses = Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(
+        model,
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let (told, _) = hear(&mind, note("l-1", "Tell the person their tea is ready.")).await;
+    assert!(told.said);
+    hear(&mind, line("l-2", "Thanks, I love tea")).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while stage.journalled.lock().unwrap().is_empty() {
+        assert!(std::time::Instant::now() < deadline, "never journalled");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let journalled = stage.journalled.lock().unwrap().clone();
+    assert_eq!(journalled.len(), 1, "{journalled:?}");
+    assert_eq!(journalled[0]["heard"], "Thanks, I love tea");
+}
+
+/// Why the voice took the line is kept from its ask: a note only for `computer`.
+#[test]
+fn only_a_computers_line_is_a_note() {
+    use pai_msgs::CalledWhy;
+    for (why, note) in [
+        (CalledWhy::Computer, true),
+        (CalledWhy::Name, false),
+        (CalledWhy::Window, false),
+        (CalledWhy::Touch, false),
+    ] {
+        let asked = pai_msgs::MindHearRequest {
+            line: "l-1".into(),
+            words: "hello".into(),
+            who: None,
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(why),
+            },
+            start_us: 1,
+            cut: None,
+        };
+        assert_eq!(Line::from(asked).is_note(), note, "{why:?}");
+    }
+}
+
 /// A lamp whose clock reads a known time: the world view and memory as [`lamp`]'s.
 struct Timed(String);
 
@@ -381,9 +440,18 @@ fn line(id: &str, words: &str) -> Line {
     Line {
         line: id.to_owned(),
         words: words.to_owned(),
+        why: None,
         who: None,
         start_us: 1,
         cut: None,
+    }
+}
+
+/// A note one of the lamp's programs wrote, as the voice hands it over.
+fn note(id: &str, words: &str) -> Line {
+    Line {
+        why: Some(pai_msgs::CalledWhy::Computer),
+        ..line(id, words)
     }
 }
 

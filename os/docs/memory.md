@@ -72,10 +72,11 @@ server. Socket requests and bus writes invalidate retained recall replies so
 a retry cannot recover text that was forgotten. A failed call returns an
 error code. The caller's unit and UID come from the kernel.
 
-**Whose a recall is** (the PM's 21:18 item 3 on #12464): a recall's reply on the bus also says
-`speaker`. Every request is for one person, so all of an answer is one person's: `"this"` when
-the ask names a person (every entry is theirs), `"unknown"` when it names none, `everyone` or
-every person (`null`), since the room's lines carry no speaker. The socket's answers are unchanged.
+**Whose a recall is** (the PM's 21:18 item 3 on #12464): each entry of a recall's reply on the
+bus also says `speaker`, where `pai-mind` reads it. Every request is for one person, so all of an
+answer is one person's: `"this"` when the ask names a person (every entry is theirs), `"unknown"`
+when it names none, `everyone` or every person (`null`), since the room's lines carry no speaker.
+Memory never says `"other"` yet. The socket's answers are unchanged.
 
 ### The owner's name
 
