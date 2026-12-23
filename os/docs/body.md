@@ -2586,6 +2586,28 @@ A glance does not begin until 2.5 s after the last talk, call or arrival (2026-1
 
 Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, any asked gesture but the voice's small fills (a nod is one of those). The lamp holds where it was asked to look and doesn't wander off from it at once. On the main test lamp on 23 Dec at 05:15, "look over here" turned it right, and two rest glances 9 and 13 s later read as a search (CLAUDE.md rule 8). Test: `after_an_asked_look_it_holds_there_before_any_rest_glance`.
 
+**At rest the lamp breathes with its arm** (`crate::breath`, the PM's 23:07 on #12464, 23 Dec):
+- **What it does:** standing at its full height with nothing to do, the arm sinks a little along its own way to the fold and rises again, never above the height asked for. One breath is 0.13 of that way (`SWING`), about 60 counts of the shoulder, or 5 degrees asked.
+- **Why the arm:** Expression's breath lifts the head by 1.7 degrees, where a standing head has almost no room. In 69 of 109 quiet stretches of one session its goal did not change. The arm's servos mostly ignore a slow move under 30 counts, and the shoulder makes over half of one of 45 to 70, with no jump.
+- **A feeling changes only its speed and the lamp's height** (`look`, from `mood/state`'s `felt`, `crate::felt_in`):
+
+| Feeling | Top of a breath, share of the way down | One breath |
+|---|---|---|
+| none, curious, confused | 0.08 | 5.2 s |
+| excited | 0 | 3.4 s |
+| surprised | 0 | 3.8 s |
+| happy, amused, playful | 0 | 4.4 s |
+| scared | 0.16 | 3.8 s |
+| shy | 0.16 | 6.0 s |
+| sad | 0.18 | 7.5 s |
+| sleepy | 0.20 | 9.0 s |
+
+- **In a talk, or under a move of the head alone (a nod), it stops swaying where it is,** and only the height follows what is felt, over about 1.5 s: the lamp stands taller for good news and lower for sad. No motor starts because someone talks. A talk that begins without a breath goes on without one until something is felt.
+- **It goes, over 2 s,** for a move of the arm, a sit-down, an app's hold, or a head held too far down to sink under. Each of those plays from the height asked for, and under an app's hold a feeling that changes moves nothing. It comes back after.
+- **It stays exactly where it is** for 3 s after a person's stop, while the lamp is kept still for someone, with a hand on the arm, and while an app's own move plays (`an_apps_own_move_plays_the_same_on_a_lamp_that_breathes`): the move has the same shape as on a lamp that does not breathe, and a feeling that changes meanwhile leaves the height as it is.
+- **Someone working under the lamp does not stop it.** A lamp asked to sit lower, a folded one, one without the bus and one with `--rest-glance off` do not breathe.
+- Tests: `a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels`, `in_a_talk_the_lamp_stands_as_tall_as_it_feels_and_does_not_sway`, `a_breath_goes_for_an_app_and_comes_back`, `a_breath_kept_still_stays_where_it_was_and_goes_on`.
+
 **With nobody in view, a line opened from rest is a call at most every 2 minutes** (`OPENED_ALONE_EVERY`):
 - **What it does:** a line the voice opens from rest within 2 minutes of the last such glance is no call at all: no glance, and no listening pose. A glance for the lamp's name still plays, and doesn't count. Expression's rest glances, breath and drift aren't touched.
 - **"Nobody in view"** means eyes that look (`Looking`) with no face in several looks running. A lamp with no eyes takes every such line as before.
@@ -2602,7 +2624,7 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
   The turn is laid on where the base was as it began and ends there, also
   when it is stopped partway: kept still for someone, someone arrives, or
   just after an asked move. A
-  folded lamp's base is never turned, and the arm never moves
+  folded lamp's base is never turned, and a glance never moves the arm
   (`a_sway_asked_at_rest_turns_the_base_of_a_lamp_that_stands_and_not_of_a_folded_one`).
 - **From where it rested.** Taken out of rest, the glance is laid on where
   the head and the base came to rest, not on home, and the head goes back
@@ -2868,7 +2890,10 @@ What the body does with the request:
   and never less than the gesture it replaces, and then three seconds
   more. Not stood up for, and dropped: a lamp paused (`robot/pause`), one
   a hand on the head put to sleep (`dropped: asleep`, "Asleep" below),
-  stopping, held by a hand where a joint gave way, or that let go under
+  stopping, held by a hand where a joint gave way (not a head that only
+  stopped short of its goal, never taken away from it and under its load
+  bound: it plays the move from where it is, no farther than where it
+  stopped until its two seconds of hold and that move are over, and no hand is said), or that let go under
   overload or a hand and lies where it slumped (until a mood or somebody
   in front of it stands it up), and one that may not stand. A gesture
   asked while another plays is dropped too, or, under `--arbitration on`,
@@ -4506,8 +4531,10 @@ So **the first move that would go past a kept stop tries it once**, the
 lamp's own or an app's. The head gets past, and the stop is forgotten; or it
 meets it again, the stop is kept at once for its five minutes, and no other
 move tries it. A real stop costs one push more, not one a move, and moves
-away from it (a nod) still play. Poses (the
-moods, a look, a pose an app holds) never try it. The journal says `gesture
+away from it (a nod) still play. The lamp's
+own poses (the moods, its own look) never try it. An app that holds the body
+tries it once with each new look or pose it asks, and not with one it goes on
+asking (`a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not`). Its look no longer counts once the lamp is ending its run: the head goes home with the fold. The journal says `gesture
 perk_up tries wrist_pitch once past the stop kept at 1736`
 (`a_move_gets_past_a_kept_stop_that_is_no_longer_there`,
 `a_kept_stop_that_is_real_is_tried_by_one_move_only`).
@@ -5145,9 +5172,14 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **Not here:** `idle`, the body's own shift at rest, which it plays between things by itself; `goodbye`, `playful` and `thinking_deep`, which the clip generator never took; and the dances, which are `skills/music-sway`'s.
 
 A claimed look takes precedence over a
-recording of the same name. A directional look turns the base up to 60 counts or pitches
-the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
-at nominal pace. The claimed `look_up` is separate from the idle shift.
+recording of the same name. `look_left`, `look_right` and `look_down` are looks at a thing on
+that side: the base turns up to 200 counts (about 18 degrees) or the head goes
+down up to 100 (about 9), stays there 1.2 seconds and comes back, 2.4 seconds
+in all (`clips::LOOKS_AT`), so someone in the room sees where the lamp looks
+and its eyes get a picture. **At `level` 1 each is a glance:** 60 counts of the
+base or 40 of the head, 1.2 seconds in all (`clips::LOOKS`), as `pai-act` asks
+for a `glance`. `look_up` is the glance's size at any level, since a standing
+head has no room above it. The claimed `look_up` is separate from the idle shift.
 The socket's list of gestures is unchanged.
 
 A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,

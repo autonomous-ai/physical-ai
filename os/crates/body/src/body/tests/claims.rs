@@ -167,6 +167,36 @@ fn the_named_lean_is_the_speaking_lean_on_the_arm_alone() {
     assert!(crate::blend::hand_over_at(&clips::LOOKS[0]).is_none());
 }
 
+/// A look at a thing is one someone in the room sees: farther than a glance
+/// and held over a second; level 1 is the glance (`pai-act`'s).
+#[test]
+fn a_look_to_a_side_is_a_real_one_and_level_1_a_glance() {
+    for (name, axis, far, near) in [
+        ("look_left", 2, -200, -60),
+        ("look_right", 2, 200, 60),
+        ("look_down", 0, 100, 40),
+        ("look_up", 0, -40, -40),
+    ] {
+        let most = |clip: &clips::Clip| {
+            let at = |frame: &&[i16; 5]| frame[axis].abs();
+            clip.frames.iter().max_by_key(at).unwrap()[axis]
+        };
+        let (look, glance) = (
+            clips::look(name, None).unwrap(),
+            clips::look(name, Some(1)).unwrap(),
+        );
+        assert_eq!((most(look), most(glance)), (far, near), "{name}");
+        assert_eq!((look.name, glance.name), (name, name));
+        assert_eq!(look.frames[0], [0; 5]);
+        assert_eq!(look.frames.last(), Some(&[0; 5]));
+        if far != near {
+            let there = look.frames.iter().filter(|frame| frame[axis] == far);
+            assert!(there.count() * 100 >= 1_200, "{name}");
+        }
+    }
+    assert!(clips::look("nod", None).is_none());
+}
+
 /// A lean asked through `body/move` is said done once it is in
 /// (`clips::LEAN_IN_STEPS`), so `pai-choice`'s next move follows over its
 /// way back. Its own end, when the look takes over, is not said again.
