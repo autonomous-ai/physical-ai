@@ -233,7 +233,14 @@ mod tests {
             terms,
             ["Stop", "plan my evening", "plan my night", "start round 2"]
         );
-        let url = super::super::stt::url(None, None, &terms, false).unwrap();
+        let url = super::super::stt::url(
+            None,
+            crate::second_config::SttModel::Nova,
+            None,
+            &terms,
+            false,
+        )
+        .unwrap();
         let sent: Vec<_> = url
             .query_pairs()
             .filter(|(k, _)| k == "keyterm")
