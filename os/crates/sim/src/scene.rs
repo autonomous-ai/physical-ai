@@ -42,6 +42,8 @@
 //!   (`ears/classes`, clear of the lamp's own voice), what `pai-world` takes
 //!   for a laugh in the room (`world/events` `laughed`, `world/state`
 //!   `heard`; the Dec 22 build, piece 16).
+//! - `knock`: a short sound out of the room's quiet, as the ears say it (`ears/sudden`): a knock, a clap, something
+//!   dropped.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
 //!   (`Face::facing` and its `yaw`, as the eyes say it). A face looks at the
 //!   lamp until it is told to look away.
@@ -86,7 +88,8 @@ use pai_msgs::{
     Activity, BodyLimits, CallKind, Called, CalledWhy, EyesNear, Face, Faces, JointLimits,
     JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, MutedBy,
     NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores,
-    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, VoiceMute,
+    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
+    VoiceMute,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -279,6 +282,8 @@ pub enum Act {
     Talk(Duration),
     /// Laughing until this scene time.
     Laugh(Duration),
+    /// A short sudden sound in the room.
+    Knock,
     Stand,
     Leave,
     /// Their face turned away from the lamp (true), or back to it.
@@ -329,6 +334,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 Some(until) if until > at => Act::Talk(until),
                 _ => return Err(bad("talk takes the time the talk ends, after its own")),
             },
+            ("knock", "") => Act::Knock,
             ("laugh", until) => match time_of(until) {
                 Some(until) if until > at => Act::Laugh(until),
                 _ => return Err(bad("laugh takes the time the laugh ends, after its own")),
@@ -443,6 +449,8 @@ struct Out {
     ears: Publisher,
     /// `stop/heard`, only for a scene with a `stop sound`.
     stop: Option<Publisher>,
+    /// `ears/sudden`, only for a scene with a `knock`.
+    sudden: Option<Publisher>,
     /// `voice/mute`, made at the first `mute` or `unmute`.
     mute: Option<Publisher>,
 }
@@ -480,6 +488,7 @@ impl Out {
             ))?,
             hearing: None,
             stop: None,
+            sudden: None,
             name: stamped(bus.publisher_declared(
                 NameHeard::TOPIC,
                 &NameHeard::declaration(),
@@ -843,6 +852,13 @@ pub fn play_with(
             "stop",
         ))?);
     }
+    if events.iter().any(|event| event.act == Act::Knock) {
+        out.sudden = Some(stamped(bus.publisher_declared(
+            SuddenSound::TOPIC,
+            &SuddenSound::declaration(),
+            "ears",
+        ))?);
+    }
     if options.mind.is_some() {
         out.hearing = Some(stamped(bus.publisher_declared(
             pai_msgs::HearingLine::TOPIC,
@@ -991,6 +1007,19 @@ pub fn play_with(
                 }
                 Act::Talk(until) => {
                     person.talking_until_us = Some(start_us + until.as_micros() as u64);
+                }
+                Act::Knock => {
+                    if let Some(sudden) = &mut out.sudden {
+                        // A short, clear sound, as in `pai-world`'s own test of one.
+                        let knock = SuddenSound {
+                            peak_db: -18.0,
+                            floor_db: -52.0,
+                            loud_ms: 60,
+                            short: true,
+                            ago_ms: 300,
+                        };
+                        sudden.publish_json(now_us, &knock)?;
+                    }
                 }
                 Act::Laugh(until) => {
                     person.laughing_until_us = Some(start_us + until.as_micros() as u64);
@@ -1783,6 +1812,31 @@ mod tests {
         // 0:05 to 0:07, a look at a time, and no speech.
         assert_eq!((played.laughing, played.talking), (10, 0));
         assert_eq!(scores, [(0.9, 0.0, OwnVoiceEvidence::Clear)]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A knock is one short `ears/sudden`, at its time.
+    #[test]
+    fn a_knock_is_said_as_the_ears_say_it() {
+        assert!(parse("0 knock loud").is_err());
+        let dir = folder("knock");
+        let events = parse("0 arrive\n0:02 knock\n0:04 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut sudden = bus
+            .subscribe_typed(SuddenSound::TOPIC, "check", SuddenSound::TYPE)
+            .unwrap();
+        let mut heard = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            while let Ok(Some(message)) = sudden.recv(Duration::ZERO) {
+                let sound = message.parse::<SuddenSound>().unwrap();
+                sound.check().unwrap();
+                heard.push((at.as_secs(), sound.short));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(heard, [(2, true)]);
         let _ = fs::remove_dir_all(&dir);
     }
 

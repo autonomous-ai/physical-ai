@@ -1345,6 +1345,31 @@ def thought_laugh_scene(laughs=(15.0,), heard=True, step_s=0.5, asked=("laughed"
     return r
 
 
+def thought_knock_scene(told=(20.0,), step_s=0.5, asked="sudden_sound", outcome="did"):
+    """A knock at 20 s and its rattle at 21 s; the stream steps on it, is told it, and peeks."""
+    r = Recording().world(4.0)
+    for at in (20.0, 21.0):
+        r.add(at, "ears/sudden", {"peak_db": -18.0, "floor_db": -52.0, "loud_ms": 60, "short": True, "ago_ms": 300}, source="ears")
+    for at in told:
+        r.add(at, "world/events", {"kind": "sudden_sound", "at_us": int(at * S)})
+    step(r, 20.0 + step_s, "s1")
+    r.add(20.0 + step_s, "act/request", {"id": "s1-0", "cause": "s1", "from": "thought", "action": {"kind": "body", "what": "peek"}})
+    r.outcome(21.5 + step_s, "s1-0", "s1", who="body", what="move.peek", outcome=outcome, took_ms=870)
+    r.files = {"thought.jsonl": stream_asked([ask(5.0, "arrived"), ask(20.2, asked)])}
+    return r
+
+
+def thought_knock_test():
+    run = lambda r: r.run("thought-knock", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-knock: passes", run(thought_knock_scene()), 0, "PASS moved-on-knock")
+    expect("thought-knock: its rattle told too fails", run(thought_knock_scene(told=(20.0, 21.0))), 1, "FAIL told-once")
+    expect("thought-knock: never told fails", run(thought_knock_scene(told=())), 1, "FAIL told-once")
+    expect("thought-knock: no knock in the recording fails", run(thought_knock_scene().without("ears/sudden")), 1, "FAIL knocked")
+    expect("thought-knock: a late step fails", run(thought_knock_scene(step_s=4.0)), 1, "FAIL step-on-knock")
+    expect("thought-knock: a stream never told fails", run(thought_knock_scene(asked="a moment")), 1, "FAIL stream-told-knock")
+    expect("thought-knock: a move dropped fails", run(thought_knock_scene(outcome="dropped")), 1, "FAIL moved-on-knock")
+
+
 def thought_laugh_test():
     run = lambda r: r.run("thought-laugh", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-laugh: passes", run(thought_laugh_scene()), 0, "PASS picture-heard")
@@ -1364,6 +1389,7 @@ def main():
     by_time_test()
     thought_test()
     thought_laugh_test()
+    thought_knock_test()
     note_test()
     first_minute_test()
     speed_test()

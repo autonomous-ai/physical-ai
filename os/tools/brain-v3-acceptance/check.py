@@ -36,7 +36,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
 # The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
 HELLO_SKILL = "welcome-back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
-SCENES += ("thought-said", "thought-curious", "thought-reply", "thought-reply-over",
+SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -1177,6 +1177,29 @@ def scene_thought_hey(messages, report, args, requests):
 
 def request_us(request):
     return request.get("scene_us") or request.get("at_us") or 0
+
+
+def scene_thought_knock(messages, report, args, requests):
+    """A sudden sound (contract 0.106): a knock and its rattle are told once on `world/events`, the stream steps at once on
+    it and is told it, and the move that step asks for plays."""
+    if not need(report, on(messages, "ears/sudden"), "knocked", "`ears/sudden`"):
+        return
+    told = events(messages, "sudden_sound")
+    report.check(len(told) == 1, "told-once", f"`world/events` sudden_sound {len(told)} time(s) for a knock and its rattle: {ns(told)}")
+    if not told:
+        return
+    step_on_change(messages, report, told[0], args.speed, "step-on-knock")
+    if args.thought_requests is not None:
+        after = [r for r in args.thought_requests if request_us(r) >= told[0].at_us]
+        say = [r for r in after if "sudden_sound" in request_text(r)]
+        report.check(bool(say), "stream-told-knock", f"{len(say)} of the stream's {len(after)} requests after the knock tell it" if say
+                     else f"none of the stream's {len(after)} requests after the knock says `sudden_sound`")
+    asks = {m.payload.get("id") for m in on(messages, "act/request") if m.at_us >= told[0].at_us
+            and m.payload.get("from") == "thought" and act_kind(m) == "body"}
+    did = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") in asks and m.payload.get("outcome") == "did"]
+    report.check(bool(did), "moved-on-knock", f"the step's move {did[0].payload.get('what')} did, "
+                 f"{(did[0].at_us - told[0].at_us) / 1000:.0f} ms after the knock" if did
+                 else f"none of the {len(asks)} move(s) the stream asked for after the knock did")
 
 
 def scene_thought_laugh(messages, report, args, requests):

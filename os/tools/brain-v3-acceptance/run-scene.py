@@ -88,6 +88,7 @@ YESTERDAY_LINE = "- 18:30 the window was left open all evening"
 FIRST_STOP = os.path.join(SCENE_FILES, "first-stop.model.json")
 SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 
+THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 
 # Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour), the speed it plays at (1 where the answer is timed or the host's own
@@ -116,6 +117,8 @@ SCENES = {
     "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=5, run=("--brain", "--thought-script", THOUGHT_SUMMARY)),
     "thought-talk": dict(file="thought-talk.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_TALK)),
+    # A sudden sound reaches the stream (contract 0.106).
+    "thought-knock": dict(file="thought-knock.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_KNOCK)),
     # A laugh in the room reaches the stream (the Dec 22 build, piece 16).
     "thought-laugh": dict(file="thought-laugh.scene", at="10:00", speed=1, run=("--brain",)),
     # A note's whole path (piece 13): memory beside the lamp (`--full`), yesterday's page put in its folder first.
