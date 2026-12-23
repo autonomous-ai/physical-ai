@@ -12771,6 +12771,13 @@ fn conversation_with_gate_inner(
                         last_speech_us,
                         last_capture,
                     ),
+                    heard_pause: heard_nothing_for(
+                        crate::say::ANSWER_PAUSE_US,
+                        at_us,
+                        reminder_cycle_started_us,
+                        last_speech_us,
+                        last_capture,
+                    ),
                     reply_owed: look_wanted.is_some() || look_parked.is_some(),
                     reminder_waiting,
                     since_turn_us: clock.saturating_sub(last_turn_us),
@@ -14441,6 +14448,8 @@ struct SoundGates<'a> {
     submission_draining: bool,
     /// [`reminder_quiet`]: a fresh capture, and nothing heard for 1 s.
     heard_quiet: bool,
+    /// The same for [`crate::say::ANSWER_PAUSE_US`].
+    heard_pause: bool,
     /// The head cue's: the lamp said it would look, and owes the answer.
     reply_owed: bool,
     reminder_waiting: bool,
@@ -14451,6 +14460,10 @@ struct SoundGates<'a> {
 /// reply or a candidate open, or anything still to play, is not rest.
 fn skill_sound_now(gates: SoundGates<'_>, says: &crate::say::Says) -> crate::say::SoundNow {
     let at = MonoTime::from_micros(gates.at_us);
+    let line_open = gates.admission.owns_stream()
+        || !gates.admission.idle_for_reminder()
+        || gates.submission_draining
+        || !gates.snapshot.listening_ready(at);
     crate::say::SoundNow {
         paused: gates.paused,
         muted: gates.snapshot.microphone_permission() != Permission::Allowed,
@@ -14458,11 +14471,8 @@ fn skill_sound_now(gates: SoundGates<'_>, says: &crate::say::Says) -> crate::say
             || !gates.provider_queue.is_empty()
             || gates.speaker_pending.is_some()
             || !gates.playback_mask.available(gates.at_us),
-        listening: gates.admission.owns_stream()
-            || !gates.admission.idle_for_reminder()
-            || gates.submission_draining
-            || !gates.snapshot.listening_ready(at)
-            || !gates.heard_quiet,
+        listening: line_open || !gates.heard_quiet,
+        talked_over: line_open || !gates.heard_pause,
         reply_owed: gates.reply_owed,
         reminder_waiting: gates.reminder_waiting,
         since_turn_us: gates.since_turn_us,
@@ -14827,6 +14837,11 @@ fn play_exact_line(
     let answers = says.exact_answers();
     let gate = crate::say::SoundNow {
         conversing: now_is.conversing && !answers,
+        listening: if says.mind_answers() {
+            now_is.talked_over
+        } else {
+            now_is.listening
+        },
         ..*now_is
     };
     let quiet = says.exact_quiet_us().or(answers.then_some(0));
@@ -15066,13 +15081,30 @@ fn reminder_quiet(
     last_speech_us: u64,
     last_capture_us: Option<u64>,
 ) -> bool {
+    heard_nothing_for(
+        1_000_000,
+        now_us,
+        cycle_started_us,
+        last_speech_us,
+        last_capture_us,
+    )
+}
+
+/// Whether the capture is fresh and nothing was heard for `quiet_us`.
+fn heard_nothing_for(
+    quiet_us: u64,
+    now_us: u64,
+    cycle_started_us: u64,
+    last_speech_us: u64,
+    last_capture_us: Option<u64>,
+) -> bool {
     last_capture_us.is_some_and(|captured| {
         now_us
             .checked_sub(captured)
             .is_some_and(|age| age <= INPUT_LEASE_US)
     }) && now_us
         .checked_sub(last_speech_us.max(cycle_started_us))
-        .is_some_and(|age| age >= 1_000_000)
+        .is_some_and(|age| age >= quiet_us)
 }
 
 /// What a due reminder or news waits for (#939, (c)). A skill's `from` ask
