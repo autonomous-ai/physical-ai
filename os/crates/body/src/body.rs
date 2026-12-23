@@ -1120,6 +1120,10 @@ pub struct Asked {
     /// is dropped while pai-control holds the body (`held`); every other
     /// gesture is taken under the lease as before.
     pub lively: bool,
+    /// The gesture asked was sent by `pai-bridge` for an app of the
+    /// PhysicalAI SDK, as the kernel names the sender. While it plays, a
+    /// change of height waits for it to end (blue's HOLD on #12740).
+    pub app: bool,
     /// The energy level the character keeps (`crate::energy`, #6893), 0 or
     /// 1 for today. Only with the energy level; taken only once the
     /// lamp is settled (no gesture, the pose and the arm still).
@@ -1187,6 +1191,7 @@ impl Asked {
         aim_from_home: false,
         replace: false,
         lively: false,
+        app: false,
         energy: 0,
         present: false,
         someone: None,
@@ -1223,6 +1228,7 @@ impl Asked {
         aim_from_home: false,
         replace: false,
         lively: false,
+        app: false,
         energy: 0,
         present: false,
         someone: None,
@@ -1987,6 +1993,11 @@ pub struct Glimpse {
     /// (`crate::travel`): the lamp played it and did not make it.
     #[serde(skip)]
     pub gesture_short: bool,
+    /// And the body's own bounds held it: no joint's written goal went half
+    /// as far as asked (the head's floor or window, the reach), so the fate
+    /// is `reach`, not `servo`.
+    #[serde(skip)]
+    pub gesture_held: bool,
     /// A name answered with attention, with no glance clip to report it.
     #[serde(skip)]
     pub answered_name: bool,
@@ -4598,6 +4609,7 @@ fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) 
         gesture_source: None,
         gesture_finished: false,
         gesture_short: false,
+        gesture_held: false,
         answered_name: false,
         gesture_fates: Fates::default(),
         handed_over: None,
@@ -6038,6 +6050,7 @@ pub(crate) fn run_looking(
         aim_from_home: false,
         replace: false,
         lively: false,
+        app: false,
         energy: 0,
         present: false,
         someone: None,
@@ -7801,6 +7814,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Keep the end until a successful sample reaches the observer.
     let mut gesture_finished = false;
     let mut gesture_short = false;
+    let mut gesture_held = false;
     // How far the joints went for the move that plays, and which that is.
     let mut travel = crate::travel::Travel::default();
     let mut travelling: Option<(&'static str, Option<Source>)> = None;
@@ -7906,6 +7920,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // A fold waiting for a head held far down (`far_head_holds_fold`): since when (`far_fold_since_after`). A step it holds also
     // takes the app's wide pitch off a holder's look so the head comes in.
     let mut far_fold_since = None;
+    // The asked share in force when `pai-control`'s lease began to hold the
+    // body, kept while it holds (`Asked::held`).
+    let mut held_share: Option<Option<f32>> = None;
+    // The gesture waiting to begin, and the one playing, were an app's
+    // (`Asked::app`).
+    let (mut pending_app, mut playing_app) = (false, false);
     // One that went on again: when, and the offsets it was held at, which
     // it eases from into its clip over `EASE_OUT` so it starts from still.
     let mut resumed: Option<(Duration, [f32; 5])> = None;
@@ -8103,6 +8123,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // What its eyes saw and a gesture asked of it, since the last step.
         let (mut asked_now, mut asked_by, mut asked_source) = asked();
+        // While an app holds the body, a change of height waits: by
+        // `pai-control`'s lease, or with its own move playing through
+        // `pai-bridge`, which takes no lease and ends by itself. The share
+        // asked when the hold began stays, and one asked since (the stream's,
+        // a person's "sit down") is taken once the hold ends. The SDK ranks
+        // above the brain's moves and only a stop cuts it (the PM's 20:58 on
+        // #12464, c7995310410, item 1; blue's HOLD on #12740).
+        let app_plays = playing_app && playing.is_some_and(|(clip, _)| from_outside(clip));
+        held_share =
+            (asked_now.held || app_plays).then(|| held_share.unwrap_or(asked_now.stand_share));
+        if let Some(share) = held_share {
+            asked_now.stand_share = share;
+        }
         let deadlines = asked_now.deadlines;
         if deadlines.expired(asked_source)
             && let Some(clip) = asked_now.gesture.take()
@@ -9744,6 +9777,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         .max(earlier.map_or(now, |(_, since)| since));
                     pending = Some((clip, begins));
                     pending_by = (asked_by, asked_source);
+                    pending_app = asked_now.app;
                     // It stays up for the whole of it: a window that ran
                     // out mid-clip, or `--awake-seconds` shorter than the
                     // rise, would fold it under the gesture.
@@ -9971,6 +10005,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 taken_over =
                     (blended.is_none() && gesture_now != [0.0; 5]).then_some((now, gesture_now));
                 playing_by = pending_by;
+                playing_app = std::mem::take(&mut pending_app);
                 pending = None;
                 carry = blended.map(|(fade, looked)| (fade, now, looked));
                 if let Some((fade, _, _)) = carry {
@@ -10282,14 +10317,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     gesture_finished = true;
                     let short = travel.short();
                     gesture_short = short.is_some();
+                    gesture_held = short.is_some_and(|short| short.bound);
                     if from_outside(clip)
-                        && let Some((joint, went, asked)) = short
+                        && let Some(short) = short
                     {
                         eprintln!(
-                            "pai-body: step {} gesture {} played and was not made: {} went {went:.0} of the {asked:.0} counts it asked",
+                            "pai-body: step {} gesture {} played and was not made: {} went {:.0} of the {:.0} counts it asked{}",
                             report.steps,
                             clip.name,
-                            joint.name()
+                            short.joint.name(),
+                            short.went,
+                            short.asked,
+                            if short.bound {
+                                format!(", its goal held to {:.0} by the body's bounds", short.sent)
+                            } else {
+                                String::new()
+                            }
                         );
                     }
                     playing = None;
@@ -11729,6 +11772,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         0.0
                     },
                 ],
+                // The goals as written, once every bound is kept.
+                [goals[0], goals[1], goals[2], arm_goals[0], arm_goals[1]],
                 crate::travel::ORDER.map(|joint| samples[joint.index()].position),
             );
         }
@@ -11800,6 +11845,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             gesture: playing.map(|(clip, _)| clip.name),
             gesture_finished: std::mem::take(&mut gesture_finished),
             gesture_short: std::mem::take(&mut gesture_short),
+            gesture_held: std::mem::take(&mut gesture_held),
             answered_name,
             gesture_source: playing
                 .filter(|(clip, _)| from_outside(clip))

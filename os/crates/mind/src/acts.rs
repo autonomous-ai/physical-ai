@@ -37,6 +37,10 @@ pub const SAY_SKILL: &str = "mind";
 pub const SAY_EXPIRES_MS: u64 = 10_000;
 /// The mind's words begin within this or not at all (`voice/say`'s `start_before_us`).
 pub const SAY_START_WITHIN_US: u64 = 3_000_000;
+/// An answer to a person's line waits longer for a pause in the room's talk: with 3 s, every
+/// answer asked while people talked on ran out unsaid (the main test lamp, 23 Dec, 16:36). Still
+/// within its claim ([`CLAIM_US`]).
+pub const ANSWER_START_WITHIN_US: u64 = 8_000_000;
 /// How long an actor has to take or refuse an ask.
 pub const ASK_LIMIT: Duration = Duration::from_millis(1_500);
 /// How long a claim holds: the act starts within it, or not at all.
@@ -252,7 +256,13 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
         ),
         function(
             SET_POSE,
-            "Change your height when someone asks: \"lower\" to get lower, \"sit\" to sit down              low, \"normal\" to stand up tall or go back to your usual height. \"Back to normal\"              is your height while you stand lower than usual (the world view's self.posture share              under 100); while you stand at your usual height it means what was changed last,              such as the light. You can't stand taller than your usual height: asked to, don't              call this; say so in words, \"This is as tall as I stand.\" Only when asked.",
+            "Set how tall you stand, when someone asks. \"normal\" is your full height: \"stand up\", \
+             \"stand up straight\", \"stand tall\", \"get up\" and \"back to your normal height\" \
+             all ask for it. \"lower\" is for \
+             \"get lower\", \"sit\" for \"sit down\". The world view's self.posture share says how \
+             tall you stand now: 100 is your full height, and as tall as you go. \"Back to normal\" \
+             asks for it while your share is under 100; at 100 it means what was changed last, such \
+             as the light.",
             json!({"type": "object", "properties": {"pose": {"type": "string", "enum": POSES}},
                    "required": ["pose"]}),
         ),
@@ -283,6 +293,12 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
 
 fn fixed(name: &str) -> bool {
     matches!(name, "move" | "run_skill" | "remember" | SET_POSE)
+}
+
+/// Whether a call only moves the body: a move or a height, harmless when it is asked twice, unlike
+/// a timer or a note.
+pub fn is_motion(name: &str) -> bool {
+    matches!(name, "move" | SET_POSE)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -568,7 +584,12 @@ impl Actors for BusActors {
         // Begun soon or not at all: words for a moment that has passed read as a machine's.
         // On the voice's own host clock, which the voice judges it by, whatever clock the mind
         // runs on.
-        let start_before_us = pai_bus::monotonic_us().saturating_add(SAY_START_WITHIN_US);
+        let start_within_us = if answers {
+            ANSWER_START_WITHIN_US
+        } else {
+            SAY_START_WITHIN_US
+        };
+        let start_before_us = pai_bus::monotonic_us().saturating_add(start_within_us);
         // An ask like every other (contract, "An ask, a claim, an outcome"): its cause, so the
         // voice ends it with one `robot/outcome` that names the decision, and a claim at `skill`,
         // the lamp's own line at an opening, on the host's clock as every claim.
