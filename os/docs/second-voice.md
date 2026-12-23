@@ -9691,8 +9691,9 @@ route's spoken turn:
   answer; Parakeet down, a line is Nova's from its start. Nothing waits on the model missing,
   and the journal says `<model> could not open: <other> hears it`.
 - **What it says:** each final `hearing/line` names the model that heard it from its start,
-  `sound.heard_by`, `nova` or `parakeet` (after a fallback, the one that did). A `parakeet` line
-  that is called is the one Nova re-reads, so the re-read needs no mark of its own.
+  `sound.heard_by`, `nova` or `parakeet` (after a fallback, the one that did).
 - **A tap and a typed line:** a line a tap calls began as Parakeet's, so it is re-read by Nova
   before it is answered; the line after a typed one's answer is in the reply window, so it is Nova's.
-- **Not yet:** `voice/stt`, when each model opens.
+- **When each model is open** (`voice/stt`): one message as it opens and one as it closes, with
+  the line's `request`. A re-read's say when its sound began (`from_us`), how long it took
+  (`took_ms`) and whether its words are the ones answered (`used`).

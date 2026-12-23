@@ -7,8 +7,10 @@ the person does in the ten seconds after it, and says one note for the act on
 "that went wrong" (the anterior cingulate row in [brain-v3.md](brain-v3.md)),
 and the [contract](brain-v3-contract.md) fixes the shapes.
 
-It reads `robot/outcome`, `hearing/line` and `world/events`. `pai-learn` reads
-only the lines said to the lamp, and never the words `hearing/line` carries.
+It reads `robot/outcome`, `hearing/line` and `world/events`. For the notes,
+`pai-learn` reads only the lines said to the lamp, and never the words
+`hearing/line` carries. Its second job, the list of what it has learned about
+the people (below, "The list"), reads the talk from `pai-memory`.
 
 ## The notes
 
@@ -32,8 +34,11 @@ told after the line that cut it.
 
 ## Running it
 
-The product unit `pai-learn.service` starts `pai-learn --bus-root /run/pai-bus`
-as `pai`, with `pai.target`, after `pai-world`. It reports on `diagnostics`
+The product unit `pai-learn.service` starts `pai-learn --bus-root /run/pai-bus
+--second-config /etc/pai/voice/second.json` as root, with `pai.target`, after
+`pai-world`. It runs as root, as `pai-thought` does, to read the voice's
+private settings and key for the list's model, with `/etc/pai/voice` read-only
+and the network allowed. Without `--second-config` it says the notes alone. It reports on `diagnostics`
 once a second as `learn`, with `received`, `unreadable`, `failing`, `noted`,
 `watching` and `let_go`, and it says that it stops on purpose on SIGTERM.
 
@@ -72,9 +77,42 @@ about the people it talks with, as a short list of plain sentences. Who the pers
 things, their days, and what they like and don't like from the lamp. Its whole contract is
 "read what's new, write the list", so another engine (Mem0, for one) can take its place.
 
-**Today it is the engine alone**, run once off the bus. Nothing on a lamp starts it yet, and
-nothing reads its list. Reading what's new from `pai-memory` while nobody talks, and keeping
-the list there, come next.
+**On the lamp** (contract 0.100), with `--second-config`, a thread of its own
+makes the list. It runs after 60 s with no line heard (any `hearing/line`), at
+most once every 5 minutes, and once at the start, so it never holds up a reply:
+- **What's new** is the room's talk `pai-memory` journalled after the last
+  exchange the last list read (`memory/recall`'s `exchanges_after`, 100 at a
+  time, at most 6,400), each line with its time where the lamp stands, and
+  today's page's notes not read yet (`memory/page`'s `today`, `- HH:MM what`
+  lines). The first list after a start reads only the newest 200 lines: the
+  ones before were read by the lists before it. With nothing new it asks no
+  model.
+- **A conversation at a time** (a pause of over 5 min ends one; at most 40
+  lines), since small pieces are learned better, oldest first, each asked with the list the one
+  before made and the notes with the last, so a busy day loses no line.
+- **The list as it is** is `memory/page`'s `learned` page, and the new one
+  replaces it by `memory/remember`'s `{op: "learned", from, list}`, written after
+  each conversation, so one that fails loses none before it
+  ([memory.md](memory.md), "The pages").
+- **A failure** (memory not answering, no key, the model's refusal, no list in
+  its answer or an entry that isn't text) leaves the list as it was and tries
+  again 5 minutes later, said once in the journal until it changes. **An empty
+  list never replaces one:** one bad answer must not empty it.
+- **A forget** that removed any talk (one thing, one person or everything)
+  removes the list in `pai-memory` itself, since it can't be told which entry
+  came from what was forgotten, and moves the list's mark on. `pai-learn` takes
+  the mark (`{op: "learned", begin: true}`) before it reads the talk and gives it
+  back with the list, so memory refuses a list made across a forget
+  (`forgotten`). When it finds the mark moved, or memory started again, it reads
+  the newest 200 lines again as at a start, so the list comes back from what's
+  left. Each list made is one journal line:
+  how many entries, from how many lines and notes, in how many ms; never a
+  word.
+- **Not yet:** a person's own lines (only the room's are read, as the mind
+  journals them), the lamp's feeling for each line, and the virtual lamp,
+  which passes no settings.
+
+**Off the lamp**, the engine runs once, off the bus:
 
 ```sh
 pai-learn list --second-config second.json [--model NAME] < new.json > list.json

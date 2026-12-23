@@ -297,6 +297,9 @@ pub use speaker_state::*;
 mod world;
 pub use world::*;
 
+/// `camera/glimpse`: the camera's newest picture, small, for the stream,
+/// the eyes' private service with `pai-thought` its one caller.
+pub mod camera_glimpse;
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
 /// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).

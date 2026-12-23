@@ -23,6 +23,7 @@ pub mod marks;
 pub mod model;
 pub mod moment;
 pub mod outcomes;
+pub mod own;
 pub mod repair;
 pub mod rules;
 pub mod search;
@@ -243,6 +244,11 @@ pub trait Senses: Send + Sync + 'static {
     /// What memory recalls for these words, one line each for the model; empty when memory is
     /// away or refuses.
     fn recall(&self, line: &str, words: &str) -> Vec<String>;
+    /// What `pai-learn` has learned about the people, one sentence each (`memory/page`'s
+    /// `learned`, contract 0.100): none by default, before there is a list, or when memory is away.
+    fn learned(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// The impulses standing now (`skills/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()
@@ -301,8 +307,8 @@ pub trait Senses: Send + Sync + 'static {
 /// After a newer line of the voice's ends with no verdict yet, how long an answer's acts still
 /// wait for one: a line with words gets its verdict after the voice's final (about 300 ms) and
 /// its wait for a name after the words (`OPEN_NAME_WITHIN`, 2.5 s, always on; up to 3 s where
-/// `PAI_NAME_WORDS` decides), Reviewer 1 on #12151. A line with no words gets none, so this is
-/// what its acts wait.
+/// `PAI_NAME_WORDS` decides), Reviewer 1 on #12151. A line with no words gets none: its acts go
+/// once its ended turn says so (`HearingTurn::words`), and wait this long only if it never does.
 pub const NEWER_LINE_WORDS_WITHIN: Duration = Duration::from_millis(4_000);
 /// The longest an answer's acts wait on newer lines of the voice's; then they are asked, as a
 /// line open this long is the room's sound (a television, a fan), not a person speaking over the
@@ -316,9 +322,10 @@ const NEWER_LINE_LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// Whether the voice has a line newer than `own`, handed over at `heard_us`, that may yet turn
 /// out to have words for the lamp, at `now_us`, with the voice's `verdict` on it if it said one.
-/// Judged held back: no. Judged answered: yes, until it reaches the mind or the voice lets this
-/// answer go. Else one open now (renewed, not ended), or one that ended after `heard_us` less than
-/// [`NEWER_LINE_WORDS_WITHIN`] ago. The line handed over is never it: by its id when the voice
+/// Ended with no words in it (contract 0.78), or judged held back: no. Judged answered: yes, until
+/// it reaches the mind or the voice lets this answer go. Else one open now
+/// (renewed, not ended), or one that ended after `heard_us` less than [`NEWER_LINE_WORDS_WITHIN`]
+/// ago. The line handed over is never it: by its id when the voice
 /// handed it over under the line's own (the bus door), and by its end otherwise, which came before
 /// it was handed over.
 pub fn newer_line_pending(
@@ -332,7 +339,7 @@ pub fn newer_line_pending(
         return false;
     };
     let ended = turn.state == pai_msgs::TurnState::Ended;
-    if ended && turn.since_us <= heard_us {
+    if ended && (turn.words == Some(false) || turn.since_us <= heard_us) {
         return false;
     }
     match verdict {
@@ -524,6 +531,28 @@ pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
     // A feeling alone is no awareness: the newest step that had some stays.
     let some = !aware.is_empty() || !seeing.is_empty();
     some.then(|| parts.join("\n"))
+}
+
+/// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
+/// #12464, 23 Dec: both brains always have the list). It comes after what memory recalled, and
+/// its heading is core-loop-m2's: with only old lines of a wrong name recalled, the talker used
+/// that name in 0 of 48 answers, and in 36 with a heading that didn't say the list is the newer
+/// (24 Dec). Nothing when there is no list.
+pub fn learned_note(learned: &[String]) -> String {
+    if learned.is_empty() {
+        return String::new();
+    }
+    let mut text = String::from(
+        "\n\nWhat you know of the person you live with, from talking with them, kept up to date. \
+Where an older memory says otherwise, even in your own words, this is right, and what it replaced \
+is gone. You bring one up when it fits what they just said. Someone who gives another name is a \
+guest:",
+    );
+    for line in learned {
+        text.push_str("\n- ");
+        text.push_str(line);
+    }
+    text
 }
 
 /// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
@@ -784,13 +813,14 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
-        let (world, time, recalled, offered, aware, own) = tokio::join!(
+        let (world, time, recalled, offered, aware, own, learned) = tokio::join!(
             timed(self.world()),
             timed(self.time()),
             timed(self.recall(&line.line, &line.words)),
             timed(async { tokio::join!(self.settings(), self.skills(), self.apps_running()) }),
             timed(self.aware()),
-            timed(self.last_lines(Some(&line.line)))
+            timed(self.last_lines(Some(&line.line))),
+            self.learned()
         );
         answer.reads = Some([world.1, time.1, recalled.1, offered.1, aware.1, own.1]);
         let (world, time, recalled, offered, aware) =
@@ -804,6 +834,7 @@ impl Mind {
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
         if let Some(aware) = aware {
             system.push_str(&aware_note(&aware));
@@ -1564,6 +1595,14 @@ impl Mind {
         said.sort_by_key(|line| std::cmp::Reverse(line.ago));
         said
     }
+    /// The learned list, inside its own short wait, beside the recall.
+    async fn learned(&self) -> Vec<String> {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.learned())
+            .await
+            .unwrap_or_default()
+    }
+
     async fn aware(&self) -> Option<String> {
         let senses = self.senses.clone();
         tokio::task::spawn_blocking(move || senses.aware())

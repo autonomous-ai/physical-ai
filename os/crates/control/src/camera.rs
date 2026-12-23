@@ -16,8 +16,10 @@
 //! Never while the lamp is private or muted: either ends every stream at
 //! once with a `camera.ended` event and refuses a snapshot, whatever the
 //! topic holds. The voice stops the eyes' camera when private too, so the
-//! frames stop, but the door doesn't wait on that. The ring's mark is asked
-//! while a computer looks; no picture waits for the ring to draw it.
+//! frames stop, but the door doesn't wait on that. No ring's mark is asked
+//! (the red dot removed, the product owner, 23 Dec, #12464): a computer's
+//! look says only that the camera is wanted ([`wanted_on`]), which opens a
+//! virtual lamp's on-demand camera and does nothing on a lamp.
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -173,8 +175,11 @@ pub fn binary_frame(header: &Value, jpeg: &[u8]) -> Vec<u8> {
     [&length[..], &header, jpeg].concat()
 }
 
-/// Asks the ring for its mark (`light/mark`, `pai_msgs::RingMark`) for a
-/// client: `blink` once for a snapshot, else held [`MARK_HOLDS`] ahead.
+/// Says that a client uses the camera, the microphone or the speaker:
+/// `blink` once for a snapshot, else renewed every [`MARK_EVERY`] while a
+/// stream runs. The ring is asked for no mark (#12464); its one use left is
+/// a virtual lamp's on-demand camera ([`wanted_on`]). The name stays until
+/// the mark's types go (`pai_msgs::RingMark`).
 pub type Mark = Arc<dyn Fn(&str, bool) + Send + Sync>;
 /// Whether the lamp is muted now (`voice/mute`).
 pub type Muted = crate::speaker::Muted;
@@ -190,31 +195,22 @@ fn shut(private: &Private, muted: &Muted) -> Option<(ErrorCode, &'static str)> {
     }
 }
 
-/// A stream's mark is asked again this often...
+/// A stream's use is said again this often: inside the virtual lamp's 1.5 s
+/// for a wanted file (`pai-sim`'s `eyes::kit_wants`).
 pub const MARK_EVERY: Duration = Duration::from_secs(1);
-/// ...to hold this far ahead, so one lost renewal leaves no gap.
-pub const MARK_HOLDS: Duration = Duration::from_secs(2);
 
-/// The mark asked for on the bus, `pai_msgs::RingMark` on `light/mark`, on
-/// the boot's monotonic clock `clock_id`, as `kind` (the camera's, or the
-/// microphone's), with `publish` sending it.
-pub fn mark_on(
-    clock_id: String,
-    kind: pai_msgs::MarkKind,
-    publish: impl Fn(&pai_msgs::RingMark) + Send + Sync + 'static,
-) -> Mark {
-    Arc::new(move |client: &str, blink: bool| {
-        let now_us = pai_ipc::monotonic_us();
-        publish(&pai_msgs::RingMark {
-            claim: pai_msgs::Claim {
-                source: format!("control:{client}"),
-                priority: pai_msgs::Priority::Skill,
-                clock_id: clock_id.clone(),
-                until_us: now_us + u64::try_from(MARK_HOLDS.as_micros()).unwrap_or(u64::MAX),
-            },
-            kind,
-            blink,
-        });
+/// The setting that names the file a virtual lamp's on-demand camera watches
+/// (`pai-sim` sets it): each use touches it, as the kit's bridge touches its
+/// own (`PAI_BRIDGE_CAMERA_WANTED`). Unset on a lamp, whose eyes are always on.
+pub const WANTED_ENVIRONMENT: &str = "PAI_CONTROL_CAMERA_WANTED_FILE";
+
+/// The camera's use, said by touching `file` (none: said nowhere). A file
+/// that can't be written is passed over: the camera only opens later.
+pub fn wanted_on(file: Option<std::path::PathBuf>) -> Mark {
+    Arc::new(move |_client: &str, _blink: bool| {
+        if let Some(file) = &file {
+            let _ = std::fs::write(file, b"");
+        }
     })
 }
 
@@ -297,16 +293,16 @@ pub struct Camera {
     /// the one that replaced it.
     streams: HashMap<String, (u64, Arc<AtomicBool>)>,
     turns: u64,
-    /// The ring's mark, asked while the camera is seen through; none, no
+    /// Its use, said while the camera is seen through ([`Mark`]); none, no
     /// camera at all.
     mark: Option<Mark>,
     rate: Arc<Rate>,
     /// Where the fast stream's binary frames go.
     fast: Option<Sink>,
     /// A camera that opens when asked (a desktop's, `--camera-opens-on-demand`):
-    /// the ring's mark is asked before a frame is looked for, and a closed
-    /// camera has [`OPENS_WITHIN`] to give its first frame. Off, as the eyes'
-    /// camera is: a closed camera is told at once, with no mark.
+    /// its use is said before a frame is looked for (which opens it), and a
+    /// closed camera has [`OPENS_WITHIN`] to give its first frame. Off, as the
+    /// eyes' camera is: a closed camera is told at once.
     on_demand: bool,
 }
 
@@ -352,8 +348,8 @@ impl Camera {
         self
     }
 
-    /// The ring's mark, asked while it is seen through; no picture waits
-    /// for the ring.
+    /// Its use, said while it is seen through ([`Mark`]); no picture waits
+    /// on it.
     pub fn marking(mut self, mark: Mark) -> Self {
         self.mark = Some(mark);
         self
@@ -368,7 +364,7 @@ impl Camera {
         })
     }
 
-    /// `camera.snapshot`: the ring blinks its mark as it is taken.
+    /// `camera.snapshot`: its use is said once as it is taken.
     pub fn snapshot(&self, client: &str) -> Result<Value, Error> {
         if let Some((code, why)) = shut(&self.private, &self.muted) {
             return Err(Error::new(code, why));
@@ -521,7 +517,7 @@ impl Camera {
 /// One stream with no binary sink, on its own thread: each new
 /// `camera/image` frame as it comes, at most `fps` a second, read as the
 /// camera made it ([`frame_of`]) and told as a `camera.frame` event,
-/// the mark asked before each. A frame the pace passes over is never read.
+/// its use said before each. A frame the pace passes over is never read.
 /// Ends when `running` is cleared, the lamp turns private, or no frame
 /// comes for [`GONE_AFTER`] (the camera closed); the subscription goes with
 /// it.
@@ -561,9 +557,8 @@ fn run(
                 if fresh_at.elapsed() >= GONE_AFTER {
                     return ended(CAMERA_CLOSED);
                 }
-                // No frame yet: ask the ring for the mark all the same, so
-                // that a camera which opens on demand (a desktop's) has been
-                // asked to.
+                // No frame yet: say its use all the same, so that a camera
+                // which opens on demand (a desktop's) has been asked to.
                 if on_demand {
                     marked(&mut marked_at);
                 }
@@ -573,7 +568,7 @@ fn run(
         };
         let now = std::time::Instant::now();
         fresh_at = now;
-        // The mark is asked with every frame said, so it is renewed
+        // Its use is said with every frame said, so it is renewed
         // whatever the pace (at `fps: 1` too).
         marked(&mut marked_at);
         if last == Some(said.stamp()) || !pace.ready(now) {
@@ -608,10 +603,10 @@ fn run(
 
 /// One fast stream, on its own thread: the newest `camera/image` frame as
 /// it comes, at most `fps` a second, read and sent as the camera made it,
-/// as a binary frame through `send`, the mark asked before each. A frame the pace passes over is never
+/// as a binary frame through `send`, its use said before each. A frame the pace passes over is never
 /// read. Ends when `running` is cleared, the lamp turns private, or no frame
 /// comes for [`GONE_AFTER`] (the camera closed); the subscription goes with
-/// it. A camera that opens on demand is asked for, by the mark, while no
+/// it. A camera that opens on demand is asked for, by its use, while no
 /// frame has come.
 #[allow(clippy::too_many_arguments)]
 fn run_fast(
@@ -657,7 +652,7 @@ fn run_fast(
         };
         let now = std::time::Instant::now();
         fresh_at = now;
-        // The mark is asked with every frame said, so it is renewed
+        // Its use is said with every frame said, so it is renewed
         // whatever the pace (at `fps: 1` too).
         marked(&mut marked_at);
         if last == Some(said.stamp()) || !pace.ready(now) {
@@ -1311,8 +1306,8 @@ mod tests {
 
     /// The fast path's own privacy and mark (the review of this change): a
     /// stream ends at once when the lamp turns private, though the eyes go
-    /// on saying frames, and one whose mark the ring never draws sends
-    /// nothing, opens no frame's file, and ends.
+    /// on saying frames: a muted one sends nothing, opens no frame's file,
+    /// and ends.
     #[test]
     fn a_fast_stream_ends_at_once_when_private_and_reads_nothing_muted() {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1611,7 +1606,7 @@ mod tests {
         let mut camera = eyes
             .camera(Arc::new(|| false))
             .muting(Arc::new(move || reads.load(Ordering::SeqCst)))
-            // No word from any ring: the mark is asked, never waited for.
+            // Its use is said, never waited for.
             .marking(Arc::new(|_, _| {}));
         assert!(camera.snapshot("c_1").is_ok());
         let seen: Arc<Mutex<Vec<Value>>> = Arc::default();

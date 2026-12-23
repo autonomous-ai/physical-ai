@@ -285,6 +285,40 @@ pub fn picture_at(
     }
 }
 
+/// The DCT scale's denominator for a picture whose longest side is at least
+/// `longest`: the largest of 8, 4 and 2 that leaves a frame this size so
+/// long, or 1 (`camera/glimpse`, [`rgb_at_least`]).
+pub fn denominator_at_least(width: usize, height: usize, longest: usize) -> u32 {
+    let side = width.max(height);
+    [8u32, 4, 2]
+        .into_iter()
+        .find(|d| side / *d as usize >= longest)
+        .unwrap_or(1)
+}
+
+/// Red, green and blue bytes of the whole of `jpeg` and their size, decoded
+/// at the largest DCT scale whose longest side is still at least `longest`
+/// ([`denominator_at_least`]): a 1280 by 960 frame at 1/2 for 640, a quarter
+/// of a whole decode's work. zune-jpeg's whole decode where libjpeg-turbo
+/// refuses the frame or gives fewer rows than it has. For `camera/glimpse`,
+/// asked every few seconds on a thread of its own, never by a look.
+pub fn rgb_at_least(jpeg: &[u8], longest: usize) -> Result<(Vec<u8>, usize, usize), String> {
+    let decoded = catch(|| {
+        turbo::decode(jpeg, |width, height| {
+            if width > MAX_SIDE || height > MAX_SIDE {
+                std::panic::resume_unwind(Box::new("a frame too large".to_owned()));
+            }
+            (denominator_at_least(width, height, longest), None)
+        })
+    });
+    match decoded {
+        Ok(rgb) if rgb.height > 0 && (rgb.width, rgb.height) == rgb.frame => {
+            Ok((rgb.rgb, rgb.width, rgb.height))
+        }
+        _ => Picture::from_jpeg_full(jpeg).map(|(_, frame)| (frame.rgb, frame.width, frame.height)),
+    }
+}
+
 /// The whole frame at its own size and the detector's picture shrunk from
 /// it, as [`Picture::from_jpeg_full`] gives them (what a look with the gaze
 /// on reads: the gaze's crop is cut from the frame at its own size), decoded
