@@ -233,7 +233,13 @@ pub fn feed(
     clock: Clock<'_>,
     counts: &mut Counts,
 ) {
-    let at = message.header.at_us;
+    // The body and the air sensor stamp by the time since they started
+    // (`docs/bus.md`: a stamp is its writer's own clock), which says nothing
+    // beside the others' times and `now_us`: theirs are taken as they come.
+    let at = match input {
+        Input::Gesture | Input::Hand | Input::Air => clock.now_us,
+        _ => message.header.at_us,
+    };
     // The first state of a voice begun again: the one before it is gone,
     // with the window it kept.
     if message.publisher_restarted && input == Input::VoiceState {
