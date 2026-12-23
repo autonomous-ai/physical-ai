@@ -87,6 +87,13 @@ của chính nó, kể cả mười hai tên theo hợp đồng. Động tác Bo
 các động tác nhận được riêng với socket, mỗi bên có giới hạn riêng (`MOST_MOVES`
 tên, `MOST_REPLACED_BYTES` cho các động tác đã đổi).
 
+**Đèn chạm vào chính nó hay vào mặt bàn** (piece Q, dòng 3 của backlog; theo các điều kiện của Peter-actor trên #12464; `crate::collide`): bản quét CAD của Brain Loop (#12648) thấy 4.142 trong 22.400 tư thế của một lưới phủ khoảng giới hạn của v1 mà ở đó đầu chạm mặt bàn, arm-1, khớp xoay hay vỏ đế. Lưới nằm ở `crates/body/data/grid_overlaps.json`.
+- **Xét cả tư thế, theo cái đang chạy:** mỗi khung của một cử chỉ được kiểm tra trên tư thế mà quy tắc 22 mm xét, đổi sang đơn vị của bản quét (độ URDF tính từ giữa mỗi khoảng, các điểm không lấy từ `lean-first-software.json`, như `units.py` của nghiên cứu).
+- **Biên an toàn:** lưới cách nhau khoảng 15° đến 18°, nên một tư thế bị tính là chạm nếu bất kỳ góc nào của ô lưới chứa nó chạm.
+- **Ngoài bản quét:** tư thế vượt khoảng đã quét ở một khớp không phải khớp xoay đế thì là "ngoài", không bao giờ được coi là an toàn. Khớp xoay đế quay tự do.
+- **Chỉ đếm, không từ chối gì**, trong `Tipping` của lượt chạy: `collides`, `outside_sweep` và lần gần nhất của mỗi loại. Việc từ chối sẽ đến khi các biên được đọc trên một chiếc đèn.
+- **Kiểm thử:** mỗi tư thế trong 4.142 tư thế của bản quét đều bị coi là chạm từ chính số đếm của nó, một tư thế nằm giữa một điểm chạm và một điểm an toàn bị coi là chạm, tư thế đứng của v2 an toàn, và vượt bản quét là ngoài.
+
 **Cái nhìn do luồng suy nghĩ yêu cầu, và việc dõi theo** (piece Q, PM lúc 12:25 trên #12464):
 - **Cái nhìn bắt đầu việc dõi theo.** `look_at_face` khi có khuôn mặt trong khung hình khiến ánh nhìn dõi theo khuôn mặt đó từ lúc ấy, bất kể tâm trạng, bằng những điều chỉnh nhỏ xen giữa các lúc đứng yên (`Gaze::look_asked`), như khi dõi theo người đang nói.
 - **Khi nào kết thúc:** khi không thấy khuôn mặt nào trong 1,5 giây (`FRESH_US`; một lần không thấy, như attention báo sau mỗi lần nhìn trượt, chưa tính là đã đi), hoặc khi có yêu cầu nhìn sang chỗ khác (một hướng, hay `peek`: `Gaze::look_away`). Sau đó đầu buông ra như sau khi nói chuyện.
