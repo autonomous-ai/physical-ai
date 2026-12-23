@@ -8,6 +8,7 @@ import base64
 import contextlib
 import io
 import json
+import math
 import os
 import sys
 import tempfile
@@ -447,20 +448,32 @@ def step(r, at_s, ident, cause="change", actions=()):
                                         "actions": [{"kind": k, "what": w, "args": {}} for k, w in actions]})
 
 
-def thought_step_scene(late_s=0.5, named=True, kinds=("body", "light"), bad_kind=False):
-    """A person arrives at 5 s; the stream steps on it, and each actor's act names the step."""
+def thought_step_scene(late_s=0.5, named=True, kinds=("body", "light"), bad_kind=False, shown=True, light_went="did",
+                       end_s=25.0, host_ahead_s=0.0):
+    """A person arrives at 5 s; the stream steps on it. The body's move ends within a second, naming the step; the light
+    shows the step's ask at once (`light/show`) and ends it with one outcome when its 10 s claim lapses."""
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "track": 1, "at_us": int(5 * S)})
     step(r, 2.0, "s1", cause="clock")
     acts = [(k, {"body": "move.look", "light": "light.warm"}[k]) for k in kinds]
     if bad_kind:
         acts.append(("dance", "spin"))
-    step(r, 5.0 + late_s, "s2", actions=acts)
+    at = 5.0 + late_s
+    step(r, at, "s2", actions=acts)
     for i, (kind, what) in enumerate(acts[:len(kinds)]):
-        r.outcome(5.0 + late_s + 0.5 + i * 0.1, f"s2-{i}" if named else f"x9-{i}", "s2" if named else "x9", who=kind,
-                  what=what, took_ms=100)
+        ident, cause = (f"s2-{i}", "s2") if named else (f"x9-{i}", "x9")
+        if kind == "body":
+            r.outcome(at + 0.5 + i * 0.1, ident, cause, who=kind, what=what, took_ms=100)
+            continue
+        if shown:
+            # Stamped on the host's clock, `host_ahead_s` off the scene's; the recorder took it at the scene's moment.
+            r.add(at + 0.3 + host_ahead_s, "light/show", {"request": {"id": ident, "cause": cause,
+                                                                      "light": {"on": True, "colour": "warm"}},
+                                                          "taken_at_us": int((at + 0.3) * S)}, recv_us=int((at + 0.3) * S))
+        if light_went:
+            r.outcome(at + 10.2, ident, cause, who=kind, what=what, took_ms=10_000, outcome=light_went)
+    r.world(end_s)
     return r
-
 
 def stream_asked(requests):
     return "".join(json.dumps(x) + "\n" for x in requests)
@@ -473,6 +486,18 @@ def ask(at_s, text, messages=2):
 
 def thought_test():
     expect("thought-step: passes", thought_step_scene().run("thought-step"), 0, "PASS light-reached")
+    expect("thought-step: light/show on the host's clock, 7 s off the scene's, is placed by its receipt",
+           thought_step_scene(host_ahead_s=7.0).run("thought-step"), 0, "PASS light-reached")
+    expect("thought-step: the light not shown within 3 s fails", thought_step_scene(shown=False).run("thought-step"), 1,
+           "FAIL light-reached")
+    expect("thought-step: the light's ask never ended fails", thought_step_scene(light_went=None).run("thought-step"), 1,
+           "FAIL light-ended")
+    expect("thought-step: the light's ask dropped fails", thought_step_scene(light_went="dropped").run("thought-step"), 1,
+           "FAIL light-ended")
+    expect("thought-step: cut by a newer light passes", thought_step_scene(light_went="cut").run("thought-step"), 0,
+           "PASS light-ended")
+    expect("thought-step: a recording that ends inside the claim only warns",
+           thought_step_scene(light_went=None, end_s=9.0).run("thought-step"), 0, "WARN light-ended")
     expect("thought-step: a late step fails", thought_step_scene(late_s=4.0).run("thought-step"), 1, "FAIL step-on-arrival")
     expect("thought-step: an outcome not naming the step fails", thought_step_scene(named=False).run("thought-step"), 1,
            "FAIL body-reached")
@@ -524,16 +549,35 @@ def thought_test():
 
 
 def first_minute_test():
-    def arrival(light_s=5.3, head_s=5.6):
+    def arrival(light_s=5.3, head_s=5.6, counts=40, names=("base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"),
+                breath=False, host_ahead_s=0.0):
+        """The body's own turn shows only on `body/joint_states`: yaw `counts` off from 2048 from `head_s` on. `breath`:
+        pitch follows the idle layer's breath throughout (a 0.03 rad dip every 5.2 s), with yaw flat."""
         r = Recording().world(4.0)
+        rad = lambda c: (c - 2048) * 2 * math.pi / 4096
+        def joints(yaw, pitch):
+            position = [rad(yaw), 0.0, 0.0, 0.0, pitch] if names[0].endswith("yaw") else [pitch, 0.0, rad(yaw), 0.0, 0.0]
+            return {"name": list(names), "position": position, "velocity": [0.0] * 5, "effort": [0.0] * 5}
+        t = 4.5
+        while t < 8.0:
+            moved = head_s is not None and t >= head_s
+            pitch = -0.015 * (1 - math.cos(2 * math.pi * t / 5.2)) if breath else 0.0
+            r.add(t + host_ahead_s, "body/joint_states", joints(2048 + (counts if moved else 0), pitch), recv_us=int(t * S))
+            t = round(t + 0.1, 3)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         if light_s is not None:
             r.outcome(light_s + 0.1, "l1", "s1", who="light", what="light.warm", took_ms=100)
-        if head_s is not None:
-            r.outcome(head_s + 0.1, "b1", "s1", who="body", what="move.look", took_ms=100)
         return r
     expect("first-arrival: light then head within 1 s passes", arrival().run("first-arrival"), 0, "PASS light-then-head")
+    expect("first-arrival: pai-body's joint order (pitch 0, yaw 2) passes",
+           arrival(names=("pitch", "roll", "yaw", "shoulder", "elbow")).run("first-arrival"), 0, "PASS head-within-1s")
+    expect("first-arrival: joint states on the host's clock, 7 s off, are placed by their receipt",
+           arrival(host_ahead_s=7.0).run("first-arrival"), 0, "PASS light-then-head")
     expect("first-arrival: a head at 1.5 s fails", arrival(head_s=6.5).run("first-arrival"), 1, "FAIL head-within-1s")
+    expect("first-arrival: breathing alone, yaw flat, isn't a turn",
+           arrival(head_s=None, breath=True).run("first-arrival"), 1, "FAIL head-within-1s")
+    expect("first-arrival: a turn while breathing passes", arrival(breath=True).run("first-arrival"), 0, "PASS head-within-1s")
+    expect("first-arrival: a 4-count twitch isn't a turn", arrival(counts=4).run("first-arrival"), 1, "FAIL head-within-1s")
     expect("first-arrival: the head before the light fails", arrival(light_s=5.7, head_s=5.2).run("first-arrival"), 1,
            "FAIL light-then-head")
     expect("first-arrival: no light fails", arrival(light_s=None).run("first-arrival"), 1, "FAIL light-within-1s")

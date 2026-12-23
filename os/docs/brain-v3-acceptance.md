@@ -236,6 +236,6 @@ Hear 2 writes them on the player, with hear-m2. A sketch, in the player's format
 0:32 leave
 6:40 arrive
 6:43 sit
-6:45 talk 6:55                          # not yet: item 2
+6:50 talk 7:00                          # not yet: item 2
 7:30 end
 ```
