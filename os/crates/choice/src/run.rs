@@ -176,6 +176,9 @@ pub fn run_on(
         pai_msgs::CallVerdict::WRITERS,
     )?;
     let mut lines = std::collections::VecDeque::<(String, bool)>::new();
+    // Steps read, in order, with when: one waits a moment for the verdict on
+    // the line it answers, and those after it wait their turn.
+    let mut read = std::collections::VecDeque::<(pai_msgs::ThoughtStep, u64)>::new();
     let mut decisions = bus.publisher_declared(
         ChoiceDecision::TOPIC,
         &pai_msgs::Decision::declaration(),
@@ -371,16 +374,20 @@ pub fn run_on(
             rule_holds_own: choice.opening().rule_holds_own,
         };
         while let Ok(Some(message)) = thought.recv(Duration::ZERO) {
-            let step = match message.parse::<pai_msgs::ThoughtStep>() {
-                Ok(step) if step.check().is_ok() => step,
+            match message.parse::<pai_msgs::ThoughtStep>() {
+                Ok(step) if step.check().is_ok() => read.push_back((step, now)),
                 Ok(_) => {
                     note("thought/step: a step out of its bounds, passed over".into());
-                    continue;
                 }
-                Err(error) => {
-                    note(format!("thought/step not read: {error}"));
-                    continue;
-                }
+                Err(error) => note(format!("thought/step not read: {error}")),
+            }
+        }
+        let judged = |line: &str| lines.iter().any(|(id, _)| id == line);
+        while read.front().is_some_and(|(step, read_us)| {
+            !crate::steps::awaits_verdict(step, &judged, *read_us, now)
+        }) {
+            let Some((step, _)) = read.pop_front() else {
+                break;
             };
             let gate = step_gate.clone();
             let for_lamp = |line: &str| lines.iter().any(|(id, open)| id == line && *open);

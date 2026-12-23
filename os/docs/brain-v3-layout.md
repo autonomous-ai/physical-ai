@@ -10,23 +10,24 @@ This page lists every topic, service and program that comes, goes or changes wri
 
 | Number | What it covers | Piece | Owner | PR | Merged |
 |---|---|---|---|---|---|
-| 0.49 | `thought/step` comes nonstop while awake: the next as soon as the last ends | B | Core Loop-140c | #12525 | no |
+| 0.49 | `thought/step` comes nonstop while awake: the next as soon as the last ends | B | Core Loop-140c | #12525 | yes, `429430c191` |
 | 0.50 | `stop/heard`, from `pai-stop`, the stop model as its own sense | E | Hear | | no |
-| 0.51 | the record's `timer` kind (`{kind: timer, what: label, args: {seconds}}`), sent on as a `schedule/call` set | B | core-loop-m2 | #12547 | no |
+| 0.51 | the record's `timer` kind (`{kind: timer, what: label, args: {seconds}}`), sent on as a `schedule/call` set | B | core-loop-m2 | #12547 | yes, `659358c09f` |
 | 0.52 | `pai-act`, the shared action, and its two topics: `act/request` (what the lamp's minds ask; stays on the lamp) and `act/turns` (each turn's `id`, `cause`, `from`, device, given, cut, busy or held, code and time, with no `what`, `args` or `answers`, so it may leave the lamp; PM 10:46 item 4); `pai-choice` goes | A | Quiet 2 (lead, #12573); Core Loop-140c (`pai-thought`'s side, #12568) | #12568, #12573 | no |
 | 0.53 | `thought/listening`, the brain's "for me" answer for a line | D | Hearing (Dec 22) | #12542 | no |
-| 0.54 | `thought/state`, awake or asleep, from `pai-thought`: **for a while only**, landing with #12537 and going with #12577 (PM 11:46) | B, C | Mood (Dec 22), Core Loop-140c | #12537 | no |
-| 0.55 | `thought/mood`, the feeling, from `pai-thought`: **for a while only**, as 0.54 | B, C | Mood (Dec 22), Core Loop-140c | #12537 | no |
+| 0.54 | `thought/state`, awake or asleep, from `pai-thought`: **for a while only**, landing with #12537 and going with #12577 (PM 11:46) | B, C | Mood (Dec 22), Core Loop-140c | #12537 | yes, `a473fd2aec` |
+| 0.55 | `thought/mood`, the feeling, from `pai-thought`: **for a while only**, as 0.54 | B, C | Mood (Dec 22), Core Loop-140c | #12537 | yes, `a473fd2aec` |
 | 0.56 | `call/verdict` gains `kind` (`start`, `stop`, `pause` or none), and `why: faced` becomes `for_me`. Builder 4 adds the field to `pai_msgs` with the gate; Hearing's `pai-call` writes it | D, G | Hearing (Dec 22), Builder 4 | #12542 | no |
 | 0.57 | `gate/hold` gains `stop: {line, at_us}`: a person's stop, said with `scopes: ["all"]` and `why: "stop"` for 3 s. Every output's act under way ends at once, a person's own included | G | Builder 4 | | no |
 | 0.58 | `memory/note`, a private service: `pai-memory` provides it, `pai-act` alone calls it, `{id: <step>-<n>, cause: <step>, what, about?}` gives `{taken}` or `{taken: false, why}`, onto today's page or the person's. Memory reads notes from `thought/step` until then, so nothing is lost or written twice | I | Builder 2b | #12563 | no |
 | 0.59 | `body/lease`, kept, on change and each second (good for 3 s), from `pai-body` alone: `{state: "free" \| "held" \| "suspended", why, since_us}`, the lease `lease.rs` already keeps. `pai-act` reads it: while the SDK holds the head, ranks 3 to 6 are `busy` for the head and a stop still goes through. The SDK's hold stays while someone talks to the lamp; only the voice's care hold suspends it (PM 10:46 item 3; #12566 closes into it) | H | Builder 4 | #12570 | no |
-| 0.60 | `search/ask`, served by `pai-search` (user `pai`), the mind's `web_search` (#12287, carried to the tip; its old draft number 0.34 goes back) | the B build | Builder 2b, Core Loop-140c | #12287 | no |
+| 0.60 | `search/ask`, served by `pai-search` (user `pai`), the mind's `web_search` (#12287, carried to the tip; its old draft number 0.34 goes back) | the B build | Builder 2b, Core Loop-140c | #12578 (carries #12287) | no |
 
 | 0.61 | **`mood/state` stays the one mood topic, now from `pai-thought`**, in the same shape (the feeling, `awake`, `energy`, `warmth`, `asleep` from the stream's own sleep rule), so the SDK's `mood_state` and `pai-expression` change nothing. `pai-mood`, the needs and `mood/impulses` go; `thought/state` and `thought/mood` come out (PM 11:46) | C, M | Mood (Dec 22), Core Loop-140c | #12577 | no |
 | 0.62 | `memory/routines`, a private service: `pai-memory` provides it, `pai-tasks` alone calls it. It writes a person's `## Routines` section whole, in the fixed form ("coffee, around 9:30, weekdays"; `pai_msgs::routines`, #12575): a fact for the moment, never a rule (PM 11:16) | I | Builder 2b | #12584 | no |
+| 0.63 | `mind/hear`'s `cut`: the answer the voice cut last and how much of it was heard, so the talker can go on after a pause | F | World | #12569 | no |
 
-The next free number is 0.63.
+The next free number is 0.64.
 
 ## New topics
 
@@ -53,7 +54,7 @@ The next free number is 0.63.
 | `body/gaze_command` | unchanged: the aim keeps flowing from `pai-attention`. Only the start of a turn to someone goes through `act/request`, at rank 2 (Peter-actor, 09:41) | H |
 | `gate/hold` | gains `stop` (0.57): `pai-gate` says it on a fresh `call/verdict` from `pai-call` alone with `kind: "stop"`, so a stop reaches the motors without waiting on `pai-act`. `pai-body` cuts the gesture under way and every `body/move` claim, and the head eases where it is. Breathing and the gaze go on (Builder 4, 09:46) | G |
 
-**The rank** (PM 10:05 item 2 and 10:23, on Peter-actor's 09:41): 1 stop and safety, 2 the SDK, a developer's program (the phone app's few controls sit here too, a nice-to-have), 3 turning to you, 4 speaking, 5 the brain's moves and a running skill, 6 breathing. `pai-act` learns that a computer holds the head from `pai-body`'s report of the lease. **No writer check in #12543, #12544 or #12545 may drop a people's-app writer.**
+**The rank** (PM 10:05 item 2 and 10:23, on Peter-actor's 09:41): 1 stop and safety, 2 the SDK, a developer's program (the phone app's few controls sit here too, a nice-to-have), 3 turning to you, 4 speaking, 5 the brain's moves and a running skill, 6 breathing. `pai-act` learns that a computer holds the head from `pai-body`'s report of the lease. **Every lease follows the rank, not only the body's** (PM 12:04, on eighth's question). The SDK (rank 2) keeps whatever it holds (the head, the light or the rest) while someone talks. Speaking (rank 4) takes only the voice. No rank below 2 takes a held device, and a stop still cuts everything. `pai-control` stops suspending every lease when the lamp speaks (eighth); `pai-body`'s half lands with it (Builder 4). **A hold is the same** (PM 13:35): a `gate/hold` on a hearing with no word named stills the lamp's own moves (ranks 3 to 6), and the head stops following a face too. A developer's program (rank 2) plays on, as the SDK's README promises, and only a real stop (`gate/stop`, rank 1) cuts it (#12617 for `pai-call` and `pai-gate`, #12619 for the body). **No writer check in #12543, #12544 or #12545 may drop a people's-app writer.**
 
 ## Topics and programs that go
 

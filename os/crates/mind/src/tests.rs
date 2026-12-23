@@ -70,6 +70,7 @@ struct Stage {
     said: Mutex<Vec<(String, String)>>,
     /// Each say's cause, in the order asked.
     said_causes: Mutex<Vec<String>>,
+    said_answers: Mutex<Vec<bool>>,
     /// The voice refuses, with this code.
     voice_refuses: Option<&'static str>,
     /// The voice takes this long to take words.
@@ -149,6 +150,7 @@ impl acts::Actors for Stage {
         call_id: &str,
         cause: &str,
         text: &str,
+        answers: bool,
         within: Duration,
     ) -> Result<String, String> {
         // An ask past its own deadline is never started by the voice: nothing said.
@@ -165,6 +167,7 @@ impl acts::Actors for Stage {
             .unwrap()
             .push((call_id.to_owned(), text.to_owned()));
         self.said_causes.lock().unwrap().push(cause.to_owned());
+        self.said_answers.lock().unwrap().push(answers);
         Ok(format!("goal-{call_id}"))
     }
     fn unsay(&self, _call_id: &str, goal: &str) {
@@ -328,6 +331,7 @@ fn line(id: &str, words: &str) -> Line {
         words: words.to_owned(),
         who: None,
         start_us: 1,
+        cut: None,
     }
 }
 
@@ -533,6 +537,28 @@ async fn a_slow_memory_is_not_waited_for_past_its_time() {
 /// Who the lamp is comes from the robot's own file, whole and first, and only from there. That
 /// file is the stream's too, but nothing in it asks for the stream's form: the voice says every
 /// word the talker writes.
+/// The talker's voice is a character with example moments, not rules (the PM's 11:54 and 12:21 on
+/// #12464): a curious kid in plain everyday words, shown by a few moments, with no list of
+/// "never" or "don't" in its prompt or its asks. The one boundary kept is advice and a person's
+/// health, body and looks, said once in the asks. Every line, moment and talk starts from
+/// `PERSONA`, so the voice holds for all three.
+#[test]
+fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
+    let speaking = PERSONA.strip_prefix(CHARACTER).unwrap();
+    assert!(speaking.contains("You talk like a curious kid: short, warm, everyday words"));
+    assert!(speaking.contains("How you sound, in a few moments:"));
+    assert!(speaking.contains("You: \"Is that coffee?\""));
+    for ask in [speaking, moment::TALK_ASK, moment::ASK] {
+        for rule in ["Never", "never", "Don't", "don't"] {
+            assert!(!ask.contains(rule), "{rule} in {ask}");
+        }
+    }
+    for ask in [moment::TALK_ASK, moment::ASK] {
+        assert!(ask.contains("plain everyday words"));
+        assert!(ask.contains("Leave advice, and the person's health, body and looks, out of it."));
+    }
+}
+
 #[test]
 fn the_talker_is_the_streams_one_character_without_the_streams_form() {
     assert!(CHARACTER.starts_with("You are Lamp: "));
@@ -2253,6 +2279,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         read_back: false,
         heard: false,
         stopped: None,
+        over: false,
+        before: None,
     };
     let ended = mind
         .answer(0, "d-1", &line("l-41", "dance"), &mut answer)
@@ -2668,13 +2696,13 @@ fn the_moment_takes_the_choice_and_its_own_user_only_where_no_unit_names_one() {
         (Some("1"), true),
     ] {
         let callers = moment::callers_in(container.map(OsStr::new));
-        assert_eq!(callers[0], moment::CHOICE, "{container:?}");
+        assert_eq!(callers[..2], [moment::CHOICE, moment::ACT], "{container:?}");
         assert_eq!(
             callers.contains(&Writer::same_user()),
             own_user,
             "{container:?}"
         );
-        assert_eq!(callers.len(), 1 + usize::from(own_user), "{container:?}");
+        assert_eq!(callers.len(), 2 + usize::from(own_user), "{container:?}");
     }
 }
 
@@ -3062,7 +3090,7 @@ async fn a_moment_words_each_impulse_by_its_skills_brief() {
         "{words}"
     );
     assert!(
-        words.contains("Never give advice") && words.contains("health"),
+        words.contains("Leave advice, and the person's health, body and looks, out of it."),
         "{words}"
     );
 }
@@ -4555,6 +4583,209 @@ async fn the_line_after_a_cut_in_is_told_of_it_once() {
     assert!(!asked[2].system.contains(repair::CUT_NOTE), "told once");
 }
 
+/// [`Given`]'s world with what `pai-call` judged last.
+#[derive(Default)]
+struct Called(crate::held::Calls);
+
+impl Senses for Called {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn judged(&self) -> Option<crate::held::Judged> {
+        self.0.last()
+    }
+}
+
+/// Piece F of #12464's plan: a "wait" over the answer is answered with nothing, the model not
+/// asked, and the next line is given what was heard and what was not, so the model can go on.
+/// What the line after that is given has nothing of it. A line judged a stop is answered with
+/// nothing too, whatever its words were written as, and holds nothing.
+#[tokio::test]
+async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
+    for (kind, words, why) in [
+        (pai_msgs::CallKind::Pause, "wait", quiet::PAUSED),
+        (pai_msgs::CallKind::Stop, "top", quiet::STOPPED),
+    ] {
+        let holds = kind == pai_msgs::CallKind::Pause;
+        let model = Scripted::new(vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["Then a ship came."]),
+            Turn::says(&["It's ten."]),
+            Turn::says(&["Yes."]),
+        ]);
+        let senses = Arc::new(Called::default());
+        let mind = Mind::new(
+            model.clone(),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        hear(&mind, line("l-1", "tell me a story")).await;
+        senses.0.keep(judged_as("l-2", false, Some(kind)));
+        let cut = Some(pai_msgs::CutHeard {
+            line: "l-1".into(),
+            heard: 14,
+        });
+        let after = |id: &str, words: &str| Line {
+            cut: cut.clone(),
+            ..line(id, words)
+        };
+        let (heard, out) = hear_how(&mind, after("l-2", words)).await;
+        assert_eq!(heard.ended, why);
+        assert_eq!(heard.decision.quiet.as_deref(), Some(why));
+        assert!(out.is_empty(), "{out:?}");
+        assert_eq!(model.asked().len(), 1, "the model isn't asked");
+        hear(&mind, after("l-3", "go on")).await;
+        hear(&mind, after("l-4", "what time is it")).await;
+        let asked = model.asked();
+        let note = "They heard: \"Once upon a time.\" They did not yet hear: \"Then a ship came.\"";
+        assert_eq!(asked[1].system.contains(note), holds, "{kind:?}");
+        assert!(!asked[2].system.contains("asked you to wait"), "once");
+    }
+}
+
+fn judged_as(line: &str, open: bool, kind: Option<pai_msgs::CallKind>) -> pai_msgs::CallVerdict {
+    pai_msgs::CallVerdict {
+        line: line.into(),
+        called: pai_msgs::Called {
+            open,
+            why: open.then_some(pai_msgs::CalledWhy::Window),
+        },
+        score: None,
+        waited_ms: 200,
+        at_us: 1,
+        kind,
+        unsure: false,
+    }
+}
+
+/// The verdict that comes after the line (Reviewers 1 and 4 on #12569): nothing is said for it, and
+/// what a "wait" cut is still held for the next line.
+#[tokio::test]
+async fn a_verdict_behind_its_line_still_ends_it_with_nothing_said() {
+    for (kind, why) in [
+        (pai_msgs::CallKind::Pause, quiet::PAUSED),
+        (pai_msgs::CallKind::Stop, quiet::STOPPED),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["What do you mean?"]),
+            Turn::says(&["Then a ship came."]),
+        ]);
+        let senses = Arc::new(Called::default());
+        let mind = Mind::new(
+            model.clone(),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let over = |id: &str, words: &str| Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+            }),
+            ..line(id, words)
+        };
+        let late = senses.clone();
+        let behind = tokio::spawn(async move {
+            tokio::time::sleep(held::JUDGED_WITHIN / 3).await;
+            late.0.keep(judged_as("l-2", false, Some(kind)));
+        });
+        let (heard, out) = hear_how(&mind, over("l-2", "top")).await;
+        behind.await.unwrap();
+        assert_eq!(heard.ended, why);
+        assert_eq!(heard.decision.quiet.as_deref(), Some(why));
+        assert!(out.is_empty(), "{out:?}");
+        hear(&mind, over("l-3", "go on")).await;
+        let asked = model.asked();
+        let held = asked[2]
+            .system
+            .contains("They heard: \"Once upon a time.\"");
+        assert_eq!(held, kind == pai_msgs::CallKind::Pause, "{kind:?}");
+    }
+}
+
+/// "Stop, what time is it?": the stop comes first, and the verdict that opens the line again a
+/// moment behind it. It is answered.
+#[tokio::test]
+async fn a_line_opened_again_behind_its_stop_is_answered() {
+    let senses = Arc::new(Called::default());
+    let mind = Mind::new(
+        Scripted::new(vec![Turn::says(&["It's ten."])]),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    senses
+        .0
+        .keep(judged_as("l-2", false, Some(pai_msgs::CallKind::Stop)));
+    let late = senses.clone();
+    let behind = tokio::spawn(async move {
+        tokio::time::sleep(held::JUDGED_WITHIN / 3).await;
+        late.0.keep(judged_as("l-2", true, None));
+    });
+    let (heard, out) = hear_how(&mind, line("l-2", "stop, what time is it?")).await;
+    behind.await.unwrap();
+    assert_eq!(heard.ended, ended::WHOLE);
+    assert_eq!(out.concat(), "It's ten.");
+}
+
+/// A stop that names no line, heard over this very answer, is of the person's next words: the
+/// answer is the voice's to cut, not taken for the stop itself.
+#[tokio::test]
+async fn a_verdict_that_names_no_line_never_ends_the_answer_under_way() {
+    let stop = judged_as("", false, Some(pai_msgs::CallKind::Stop));
+    let calls = crate::held::Calls::default();
+    calls.keep(stop);
+    let last = calls.last();
+    assert_eq!(held::Held::asks_after_all("l-1", last.as_ref()), None);
+}
+
+/// `call/verdict` reaches the mind off the bus.
+#[test]
+fn a_pause_on_the_bus_reaches_the_mind() {
+    let root = std::path::Path::new("/tmp").join(format!("mind-pause-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let senses = crate::bus_door::BusSenses::new(bus.clone());
+    let mut call = bus
+        .publisher_declared(
+            pai_msgs::CallVerdict::TOPIC,
+            &pai_msgs::CallVerdict::declaration(),
+            "call",
+        )
+        .unwrap();
+    assert!(senses.judged().is_none());
+    let verdict = pai_msgs::CallVerdict {
+        line: String::new(),
+        called: pai_msgs::Called {
+            open: false,
+            why: None,
+        },
+        score: None,
+        waited_ms: 0,
+        at_us: 1,
+        kind: Some(pai_msgs::CallKind::Pause),
+        unsure: false,
+    };
+    call.publish_json(pai_bus::monotonic_us(), &verdict)
+        .unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while senses.judged().is_none() && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        senses.judged().map(|j| j.kind),
+        Some(pai_msgs::CallKind::Pause)
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// A cut that is no person's cut-in on the mind's words tells the next line nothing: a higher
 /// claim's, words said whole, or another decision's words.
 #[tokio::test]
@@ -4612,6 +4843,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
             "d-1.ab-1-s1",
             "d-1.ab-1",
             "Nice to see you.",
+            true,
             Duration::from_secs(3),
         )
     });
@@ -4638,6 +4870,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         (body["skill"].as_str(), body["exact"].as_bool()),
         (Some(acts::SAY_SKILL), Some(true))
     );
+    assert_eq!(body["answers"], true);
     let id = voice.accept(goal).unwrap();
     assert_eq!(asked.join().unwrap(), Ok(id));
 }
@@ -5433,6 +5666,11 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         .map(|(_, t)| t.clone())
         .collect();
     assert_eq!(said, ["Your package came.", "It's by the door."]);
+    assert_eq!(
+        *stage.said_answers.lock().unwrap(),
+        [false, false],
+        "its own line answers nobody"
+    );
     let asked = model.asked();
     assert_eq!(asked.len(), 1, "one model call");
     assert!(asked[0].tools.is_empty());
@@ -5475,13 +5713,14 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
 /// the line, so `pai-world` links the reply to it as for a line answered by `mind/hear`.
 #[tokio::test]
 async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
+    let stage = Arc::new(Stage::default());
     let model = Scripted::new(vec![Turn::says(&["It's on the shelf."])]);
     let kept = Arc::new(Kept::default());
     let mind = Mind::new(
         model.clone(),
         Arc::new(Aware(None)),
         kept.clone(),
-        Arc::new(Stage::default()),
+        stage.clone(),
     );
     let talk = moment::Talk {
         id: "s-9-2".into(),
@@ -5495,6 +5734,8 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
     let decision = mind.talk_by(talk, by, |_| {}).await;
     let asked = model.asked();
     assert!(asked[0].words.contains("tell her where the keys are"));
+    // The voice is told so: the conversation the line is in doesn't hold its answer.
+    assert_eq!(*stage.said_answers.lock().unwrap(), [true]);
     assert!(asked[0].words.ends_with("\"have you seen my keys?\""));
     assert!(
         !asked[0].system.contains("stream of thought"),

@@ -1641,6 +1641,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
+    // The real pai-call: whether each heard line was for the lamp, and to start, stop or pause (kit_parts.rs `call`).
+    match pai_sim::kit_parts::call(&bin, &bus_root) {
+        Ok(part) => {
+            let mut args = part.args;
+            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+            let child = watched_group(part.program).args(args).spawn_part()?;
+            extras.push((part.name, child));
+        }
+        Err(line) => eprintln!("pai-sim: {line}"),
+    }
     // The real pai-learn, as every lamp runs it: it reads each act's outcome, the heard lines and the world's events and
     // says on `learn/notes` what the person did next (kit_parts.rs `learn`).
     match pai_sim::kit_parts::learn(&bin, &bus_root) {
@@ -1685,7 +1695,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             let model =
                 pai_sim::brain::thought_model(dir, script.as_deref(), scene_clock.as_deref())?;
             eprintln!("pai-sim: Brain v3: pai-thought's model is {}", model.told);
-            match pai_sim::brain::thought(&bin, &bus_root, &model.second_config) {
+            match pai_sim::brain::thought(&bin, &bus_root, &model) {
                 Ok(part) => {
                     let mut args = part.args;
                     pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
@@ -1695,7 +1705,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 Err(line) => eprintln!("pai-sim: {line}"),
             }
             _thought_model = Some(model);
-        } else if let Err(line) = pai_sim::brain::thought(&bin, &bus_root, Path::new("")) {
+        } else if let Some(line) = pai_sim::brain::thought_missing(&bin) {
             eprintln!("pai-sim: {line}");
         }
         // With no real voice the stand-in hands each heard line over and says the answer, in a process the mind takes as pai-voice.

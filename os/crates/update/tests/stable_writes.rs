@@ -770,6 +770,38 @@ const EDITED: &[(&str, &str, &str)] = &[
         "Environment=PAI_SKILLS_ASK=skip\n",
         "",
     ),
+    // Brain v3, piece Q (the PM's 10:10 and 10:17 on #12464, 23 Dec): the
+    // lively body. `--speed` 300 -> 800 and `--servo-acceleration` 60 -> 150,
+    // each `pai_body::body::Tuning`'s cap, so the pose moves at energy level
+    // 5's pace from level 1 (PASS on lamp-52e6, row-6893h), its roll still at
+    // `ROLL_SPEED`. A pai-body from before refuses 800 (its `SPEED_CAP` was
+    // 300) and stops at start, so this unit ships only with the body built
+    // with it, as every product unit and its binary do (one round).
+    // Piece Q's range: the head's pitch reach 150 up and 15 down -> 220 and
+    // 80, `Tuning::REACH_CAP`'s; the pitch window still holds every goal. An
+    // older pai-body refuses 220 at start, as it refuses `--speed 800`, so
+    // this ships in the same round.
+    (
+        "product/pai-body.service",
+        " --reach 150,15,1,250 ",
+        " --reach 220,80,1,250 ",
+    ),
+    (
+        "product/pai-body.service",
+        " --speed 300 --servo-speed 1000 --servo-acceleration 60 ",
+        " --speed 800 --servo-speed 1000 --servo-acceleration 150 ",
+    ),
+    (
+        "product/pai-body.service",
+        "# --speed 300, Tuning::SPEED_CAP (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
+        "# --reach 220,80,1,250 (piece Q, 23 Dec: the range): the head's pitch 220 up and 80 down, Tuning::REACH_CAP's (150 and 15\n\
+         # before); folded every pitch goal is still held to the lamp's --pitch-window, stood up to its servo's own range. Roll 1\n\
+         # (folded, lamp-4ace's head was blocked rolling, never looked into) and yaw 250 (every lamp's, the SDKs') unchanged.\n\
+         # --speed 800 and --servo-acceleration 150 (piece Q, 23 Dec: the lively body), each Tuning's cap: level 5's pace, PASS on\n\
+         # lamp-52e6 (row-6893h), the head's roll still at ROLL_SPEED 300; V1 ran its servos at acceleration 254, and a cap there made\n\
+         # its tracking worse (55 -> 71 degrees). Each servo still runs at the lower of 150 and its own EEPROM cap (#7946). Before:\n\
+         # --speed 300, Tuning::SPEED_CAP then (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.

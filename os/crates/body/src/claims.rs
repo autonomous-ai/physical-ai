@@ -194,6 +194,8 @@ fn admitted(
             .find(|clip| clip.name == ask.r#move)
             .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
+            .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
+            .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
             .or_else(|| clips::named(&ask.r#move))
             .or_else(|| moves.named(&ask.r#move))
             .ok_or(REFUSED)?,
@@ -238,7 +240,9 @@ struct End {
 }
 
 fn reason(why: &str) -> &'static str {
-    if why == "dropped: no face in view" {
+    if why == crate::body::STOPPED || why == crate::body::STOP_DROPPED {
+        "stop"
+    } else if why == "dropped: no face in view" {
         "no_face"
     } else if why == "dropped: waiting for a hand" {
         "waiting"
