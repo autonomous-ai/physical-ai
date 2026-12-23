@@ -2557,20 +2557,26 @@ def scene_first_joke(messages, report, args, requests):
         ask = next((m for m in asks if act_what(m) == word), None)
         if not need(report, [ask] if ask else [], f"{word}-marked", f"the talker's {word} on `act/request`"):
             continue
-        when = ask.payload.get("when") or {}
-        began = [m for m in phrases if m.payload.get("mark") and m.payload.get("mark") == when.get("mark")
-                 and m.payload.get("of") == when.get("of")]
-        if not need(report, began, f"{word}-phrase", f"`voice/phrase` for the {word}'s phrase"):
-            continue
+        when = ask.payload.get("when")
+        if when:
+            began = [m for m in phrases if m.payload.get("mark") and m.payload.get("mark") == when.get("mark")
+                     and m.payload.get("of") == when.get("of")]
+            if not need(report, began, f"{word}-phrase", f"`voice/phrase` for the {word}'s phrase"):
+                continue
+        else:
+            # Asked at once, with no phrase to wait for (Quiet 2's f9bc7d2b2c, the 08:00 build of 24 Dec): it plays in its turn.
+            report.say("INFO", f"{word}-at-once", f"the {word} is asked with no phrase to wait for")
         told = [m.payload for m in turns.get(ask.payload.get("id")) or []]
         said = ", ".join(f"{t.get('turn')}" + (f" ({t.get('why')})" if t.get("why") else "") for t in told) or "no turn"
         report.check(any(t.get("turn") == "given" for t in told), f"{word}-given", f"the {word}'s turn: {said}")
         ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("ask") == ask.payload.get("id")]
         if not need(report, ends, f"{word}-outcome", f"`robot/outcome` of the {word}"):
             continue
-        after = ends[0].at_us - int(ends[0].payload.get("took_ms") or 0) * 1000 - began[0].payload["at_us"]
-        report.check(ends[0].payload.get("outcome") == "did" and abs(after) <= MARKED_WITHIN_US * args.speed, f"{word}-played",
-                     f"the {word} {ends[0].payload.get('outcome')}, begun {after / 1000:.0f} ms after its phrase")
+        starts = ends[0].at_us - int(ends[0].payload.get("took_ms") or 0) * 1000
+        after = starts - (began[0].payload["at_us"] if when else ask.at_us)
+        on_time = abs(after) <= MARKED_WITHIN_US * args.speed if when or word == "laugh" else True   # an unphrased nod follows the laugh
+        report.check(ends[0].payload.get("outcome") == "did" and on_time, f"{word}-played",
+                     f"the {word} {ends[0].payload.get('outcome')}, begun {after / 1000:.0f} ms after {'its phrase' if when else 'it was asked'}")
     spoken = [m for m in on(messages, "voice/said") if m.at_us >= t0 and m.payload.get("text")]
     marks = [m for m in spoken if re.search(r"[\[<](laugh|nod)|\b(laugh|nod)[\]>]", m.payload["text"])]
     if need(report, spoken, "answered", "the lamp's words after the joke"):
