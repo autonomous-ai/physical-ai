@@ -35,6 +35,18 @@ use serde_json::{Map, Value};
 /// How long an act holds its output with no outcome: its claim's length. An
 /// outcome is an event and may be lost.
 pub const HOLDS_US: u64 = 10_000_000;
+/// The same for a named move, which the body ends where it is when its claim
+/// lapses: room to stand up first (6 s at most) and play the longest of them
+/// whole (`scanning`, 11.3 s). It holds nothing once the move's outcome comes.
+pub const MOVE_HOLDS_US: u64 = 20_000_000;
+
+/// How long an act on `output` holds it ([`HOLDS_US`], [`MOVE_HOLDS_US`]).
+fn holds_us(output: Output) -> u64 {
+    match output {
+        Output::Move => MOVE_HOLDS_US,
+        _ => HOLDS_US,
+    }
+}
 /// The pause between a move's end and the next move of its step, taken in
 /// turn: a beat, a little different from one time to the next.
 pub const PAUSES_US: [u64; 4] = [180_000, 260_000, 220_000, 320_000];
@@ -235,7 +247,7 @@ impl Steps {
         self.under_way.push((
             Output::Move,
             ask.id().to_owned(),
-            now_us.saturating_add(HOLDS_US),
+            now_us.saturating_add(MOVE_HOLDS_US),
         ));
         Some(ask)
     }
@@ -427,8 +439,11 @@ impl Steps {
                 continue;
             };
             if let Some(output) = output {
-                self.under_way
-                    .push((output, ask.id().to_owned(), now_us.saturating_add(HOLDS_US)));
+                self.under_way.push((
+                    output,
+                    ask.id().to_owned(),
+                    now_us.saturating_add(holds_us(output)),
+                ));
             }
             taken.push(Taken::Asked(ask));
         }
@@ -673,9 +688,27 @@ mod tests {
             &step("s4", json!([{"kind": "body", "what": "nod"}])),
             &open(),
             &no,
-            2_000 + HOLDS_US,
+            2_000 + MOVE_HOLDS_US,
         );
         assert_eq!(asked(&fourth).len(), 1);
+        // Not before: a long move of a lamp that had to stand up first is
+        // still playing at 10 s, while a light's hold is over by then.
+        let again = json!([{"kind": "body", "what": "nod"}, {"kind": "light", "what": "warm"}]);
+        let fifth = steps.step(
+            &step("s5", again.clone()),
+            &open(),
+            &no,
+            2_001 + MOVE_HOLDS_US,
+        );
+        assert_eq!(asked(&fifth).len(), 1);
+        let sixth = steps.step(
+            &step("s6", again),
+            &open(),
+            &no,
+            2_001 + MOVE_HOLDS_US + HOLDS_US,
+        );
+        assert_eq!(passed(&sixth), vec![("body", "busy")]);
+        assert_eq!(asked(&sixth).len(), 1, "the light's is over");
     }
 
     /// "Lean, then look": a step's later moves follow its first, in order,
@@ -1082,7 +1115,7 @@ mod tests {
                     &step(&format!("b{n}"), json!([{"kind": "body", "what": word}])),
                     &open(),
                     &no,
-                    n as u64 * HOLDS_US,
+                    n as u64 * MOVE_HOLDS_US,
                 );
                 match asked(&taken)[0] {
                     Ask::Move { name, .. } => name.clone(),
