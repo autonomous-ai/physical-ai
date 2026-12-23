@@ -72,6 +72,7 @@ pub struct Act {
     world: Subscriber,
     verdicts: Subscriber,
     outcomes: Subscriber,
+    lease: Subscriber,
     lights: pai_bus::Publisher,
     told: pai_bus::Publisher,
     parts: Sender<turns::Ask>,
@@ -79,6 +80,8 @@ pub struct Act {
     senses_at: Option<(u64, bool)>,
     hold_at: Option<(u64, Vec<String>)>,
     world_at: Option<(u64, Vec<String>)>,
+    /// `body/lease`, when last read: whether a paired computer holds the head.
+    lease_at: Option<(u64, bool)>,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
     lines: VecDeque<(String, bool)>,
 }
@@ -110,6 +113,9 @@ impl Act {
                 pai_msgs::CallVerdict::WRITERS,
             )?,
             outcomes: bus.subscribe(pai_msgs::RobotOutcome::TOPIC, BUS_NAME)?,
+            // The body's lease (`pai-body`): while a paired computer holds
+            // the head, the lamp's own minds wait for it.
+            lease: bus.subscribe("body/lease", BUS_NAME)?,
             lights: bus.publisher_declared(
                 pai_msgs::LightRequest::TOPIC,
                 &pai_msgs::LightRequest::declaration(),
@@ -121,6 +127,7 @@ impl Act {
             senses_at: None,
             hold_at: None,
             world_at: None,
+            lease_at: None,
             lines: VecDeque::new(),
         })
     }
@@ -144,26 +151,60 @@ impl Act {
                 }
             };
             let lines = &self.lines;
-            let for_lamp = |line: &str| lines.iter().any(|(id, open)| id == line && *open);
-            let taken = self.turns.request(&request, &gate, &for_lamp, now_us);
-            match taken {
-                turns::Taken::Given(ask) => {
-                    self.tell(&request, "given", None, now_us);
-                    self.send(ask, now_us);
-                }
-                turns::Taken::Follows => self.tell(&request, "follows", None, now_us),
-                turns::Taken::Passed(why) => {
-                    (self.note)(format!(
-                        "act/request {}: {:?} passed over ({why})",
-                        request.id, request.action.kind
-                    ));
-                    self.tell(&request, "passed", Some(why), now_us);
+            let verdict = |line: &str| {
+                lines
+                    .iter()
+                    .find(|(id, _)| id == line)
+                    .map(|(_, open)| *open)
+            };
+            let taken = self.turns.request(&request, &gate, &verdict, now_us);
+            self.taken(&request, taken, now_us);
+        }
+        let lines = &self.lines;
+        let verdict = |line: &str| {
+            lines
+                .iter()
+                .find(|(id, _)| id == line)
+                .map(|(_, open)| *open)
+        };
+        for (request, taken) in self.turns.poll(&gate, &verdict, now_us) {
+            match request {
+                Some(request) => self.taken(&request, taken, now_us),
+                None => {
+                    if let turns::Taken::Given(ask) = taken {
+                        (self.note)(format!("act/request {}: the next move goes", ask.id()));
+                        self.send(ask, now_us);
+                    }
                 }
             }
         }
-        if let Some(ask) = self.turns.poll(&gate, now_us) {
-            (self.note)(format!("act/request {}: the next move goes", ask.id()));
-            self.send(ask, now_us);
+    }
+
+    /// What became of a request: sent, told on `act/turns`, and journaled.
+    fn taken(&mut self, request: &ActRequest, taken: turns::Taken, now_us: u64) {
+        match taken {
+            turns::Taken::Given(ask) => {
+                self.tell(request, "given", None, now_us);
+                self.send(ask, now_us);
+            }
+            turns::Taken::Renewed(ask) => {
+                if let Some(ask) = ask {
+                    self.send(ask, now_us);
+                }
+            }
+            turns::Taken::Follows => self.tell(request, "follows", None, now_us),
+            turns::Taken::Waits => self.tell(request, "waits", None, now_us),
+            turns::Taken::Passed(why) => {
+                (self.note)(format!(
+                    "act/request {}: {:?} passed over ({why})",
+                    request.id, request.action.kind
+                ));
+                // Off the lamp, `act/turns` never says a line wasn't for
+                // the lamp: that would tell someone said something to
+                // someone else. The journal keeps the exact reason.
+                let told = if why == "not_for_lamp" { "held" } else { why };
+                self.tell(request, "passed", Some(told), now_us);
+            }
         }
     }
 
@@ -175,10 +216,20 @@ impl Act {
                 id,
                 cause,
                 light,
+                pattern,
+                fade_ms,
+                lasts_us,
                 back,
                 priority,
             } => {
-                if let Err(error) = light_request(&id, &cause, light, back, priority)
+                let shown = Shown {
+                    light,
+                    pattern,
+                    fade_ms,
+                    lasts_us,
+                    back,
+                };
+                if let Err(error) = light_request(&id, &cause, shown, priority)
                     .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
                 {
                     (self.note)(format!("act/request {id}: light not sent: {error}"));
@@ -206,6 +257,10 @@ impl Act {
             why: why.map(str::to_owned),
             at_us: now_us,
         };
+        if let Err(error) = told.check() {
+            (self.note)(format!("act/turns {}: not said: {}", told.id, error.0));
+            return;
+        }
         if let Err(error) = self.told.publish_json(now_us, &told) {
             (self.note)(format!("act/turns not written: {error}"));
         }
@@ -235,6 +290,10 @@ impl Act {
                 .filter(|(at, _)| fresh(*at))
                 .map(|(_, holds)| holds.clone())
                 .unwrap_or_default(),
+            head_leased: self
+                .lease_at
+                .as_ref()
+                .is_some_and(|(at, held)| fresh(*at) && *held),
         }
     }
 
@@ -254,6 +313,9 @@ impl Act {
         }
         if let Some(world) = newest::<Value>(&mut self.world, &*self.note) {
             self.world_at = Some((now_us, world_holds(&world)));
+        }
+        if let Some(lease) = newest::<Value>(&mut self.lease, &*self.note) {
+            self.lease_at = Some((now_us, lease["state"] == "held"));
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
@@ -355,24 +417,40 @@ fn claim(priority: Priority) -> pai_msgs::Claim {
     }
 }
 
+/// A light as the action layer asks it: what the ring shows, how it moves
+/// and fades, for how long, and whether it is given back.
+struct Shown {
+    light: serde_json::Map<String, Value>,
+    pattern: Option<Value>,
+    fade_ms: Option<u64>,
+    lasts_us: u64,
+    back: bool,
+}
+
 /// A light as `light/request`, checked as the ring checks it. One given
 /// `back` is asked again with its time already passed and no id of its own:
 /// it ends the light it gives back, and is never told as dropped.
 fn light_request(
     id: &str,
     cause: &str,
-    light: serde_json::Map<String, Value>,
-    back: bool,
+    shown: Shown,
     priority: Priority,
 ) -> io::Result<pai_msgs::LightRequest> {
     let bad = |error: String| io::Error::new(io::ErrorKind::InvalidData, error);
     let mut claim = claim(priority);
-    let asked = if back {
+    claim.until_us = pai_ipc::monotonic_us().saturating_add(shown.lasts_us);
+    let mut asked = if shown.back {
         claim.until_us = pai_ipc::monotonic_us();
-        json!({"claim": claim, "light": light})
+        json!({"claim": claim, "light": shown.light})
     } else {
-        json!({"claim": claim, "light": light, "id": id, "cause": cause})
+        json!({"claim": claim, "light": shown.light, "id": id, "cause": cause})
     };
+    if let Some(pattern) = shown.pattern {
+        asked["pattern"] = pattern;
+    }
+    if let Some(fade_ms) = shown.fade_ms {
+        asked["fade_ms"] = Value::from(fade_ms);
+    }
     let request: pai_msgs::LightRequest =
         serde_json::from_value(asked).map_err(|error| bad(error.to_string()))?;
     request.check().map_err(|error| bad(error.0))?;
@@ -534,16 +612,33 @@ mod tests {
     /// claim already lapsed, and is never told itself as dropped.
     #[test]
     fn a_settle_gives_the_light_back_with_no_id_of_its_own() {
-        let asked = light_request("s1-0", "s1", warm(), false, Priority::Skill).unwrap();
+        let shown = |back: bool, lasts_us: u64| Shown {
+            light: warm(),
+            pattern: None,
+            fade_ms: None,
+            lasts_us,
+            back,
+        };
+        let asked =
+            light_request("s1-0", "s1", shown(false, turns::HOLDS_US), Priority::Skill).unwrap();
         assert_eq!(asked.id.as_deref(), Some("s1-0"));
         assert_eq!(asked.cause.as_deref(), Some("s1"));
         assert_eq!(asked.claim.source, SOURCE);
         assert_eq!(asked.claim.priority, Priority::Skill);
         assert!(asked.claim.until_us > pai_ipc::monotonic_us());
-        let back = light_request("s2-0", "s2", warm(), true, Priority::Idle).unwrap();
+        let back =
+            light_request("s2-0", "s2", shown(true, turns::HOLDS_US), Priority::Idle).unwrap();
         assert_eq!(back.id, None);
         assert_eq!(back.cause, None);
         assert!(back.claim.until_us <= pai_ipc::monotonic_us());
+        // Its own length, movement and fade, as the ring checks them.
+        let mut notice = shown(false, 1_500_000);
+        notice.pattern = Some(json!({"kind": "breathe", "period_ms": 4000, "low": 1}));
+        notice.fade_ms = Some(1_000);
+        let asked = light_request("n1", "arrive", notice, Priority::Idle).unwrap();
+        assert!(asked.claim.until_us <= pai_ipc::monotonic_us() + 1_500_000);
+        assert!(asked.pattern.is_some());
+        assert_eq!(asked.fade_ms, Some(1_000));
     }
 
     /// The world's holds: `hold[]` by scope, and the mute and the slide as a

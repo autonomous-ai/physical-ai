@@ -7,13 +7,17 @@
 //!   claim is higher, so the part cuts the one before, as it does today. One
 //!   that doesn't is `busy`, except a step's later move, which follows its
 //!   move before it.
+//! - **The same id again renews** its turn and its claim: a reflex keeping
+//!   its light or its look while its reason holds.
 //! - **The light** takes every request: the ring keeps the newest of each
 //!   asker, by claim.
 //! - **Safety and privacy hold, nothing else:** an unheard or stale gate
 //!   holds the lamp's own acts, a `gate/hold` holds its scope, the voice's
-//!   mute and the slide hold its own speech, and a talk answering a line goes
-//!   only once `pai-call` says that line was for the lamp. No pace, no cap,
-//!   no kept rule: the brain decides when (the product owner, 23 Dec 2026).
+//!   mute and the slide hold its own speech, and while a paired computer
+//!   holds the head (`body/lease`) the lamp's own minds wait for it. A talk
+//!   answering a line waits for `pai-call`'s verdict on that line, and goes
+//!   only if it's for the lamp. No pace, no cap, no kept rule: the brain
+//!   decides when (the product owner, 23 Dec 2026).
 //! - **The stream's words become the parts' names:** the five body words at
 //!   the head of `what`, the light's words. That's the stream's own
 //!   vocabulary, not the meaning of the rest.
@@ -25,11 +29,16 @@ use std::collections::{HashMap, VecDeque};
 /// How long a turn holds its device with no outcome: its claim's length.
 /// An outcome is an event and may be lost.
 pub const HOLDS_US: u64 = 10_000_000;
+/// How long a talk answering a line waits for `pai-call`'s verdict on it:
+/// the stream's own judgement of a line reaches `pai-call` with the same
+/// step, so the verdict comes just after the request, and never later than
+/// this (`pai-call`'s own window).
+pub const VERDICT_WITHIN_US: u64 = 8_000_000;
 /// The level a light takes when the request names only its colour.
 pub const LEVEL: u8 = 3;
 /// The stream's body words, as its opening offers them, the longest first.
 pub const BODY_WORDS: [&str; 5] = ["turn away", "glance", "lean", "look", "nod"];
-/// Request ids remembered, so one said again is taken once.
+/// Request ids remembered, so one said again after its turn is taken once.
 const SEEN_MOST: usize = 256;
 
 /// The devices, each with one turn at a time.
@@ -69,7 +78,8 @@ pub fn priority_of(from: ActFrom) -> Priority {
     }
 }
 
-/// What the gate and the world say now: `None` is unheard or stale.
+/// What the gate, the world and the body say now: `None` is unheard or
+/// stale.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Gate {
     /// `gate/senses`' `open`.
@@ -78,6 +88,8 @@ pub struct Gate {
     pub hold: Option<GateHold>,
     /// `world/state`'s holds, by scope (the mute and the slide as `speak`).
     pub world_holds: Vec<String>,
+    /// `body/lease` says a paired computer holds the head.
+    pub head_leased: bool,
 }
 
 /// An ask for one part, with the request's id and cause.
@@ -90,11 +102,16 @@ pub enum Ask {
         priority: Priority,
     },
     /// `back`: the light given back to what the ring shows by itself (its
-    /// claim asked again, already lapsed, with no id).
+    /// claim asked again, already lapsed, with no id). `pattern` and
+    /// `fade_ms` as `light/request` takes them; `lasts_us` the claim's
+    /// length.
     Light {
         id: String,
         cause: String,
         light: Map<String, Value>,
+        pattern: Option<Value>,
+        fade_ms: Option<u64>,
+        lasts_us: u64,
         back: bool,
         priority: Priority,
     },
@@ -133,9 +150,14 @@ impl Ask {
 pub enum Taken {
     /// Given its device: asked of its part.
     Given(Ask),
+    /// The same id again, its turn renewed; `Some` when the part is asked
+    /// again too (a light, whose claim the ring renews by its id).
+    Renewed(Option<Ask>),
     /// A step's later move: it waits for the move before it.
     Follows,
-    /// Passed over, with a short code: `busy`, `held`, `shut`,
+    /// A talk answering a line: it waits for `pai-call`'s verdict.
+    Waits,
+    /// Passed over, with a short code: `busy`, `leased`, `held`, `shut`,
     /// `world_holds`, `not_for_lamp`, `unknown_move`, `empty`, `seen`,
     /// `not_ours`.
     Passed(&'static str),
@@ -156,6 +178,8 @@ pub struct Turns {
     held: HashMap<Device, Turn>,
     /// A step's later moves, in order, behind the move holding the head.
     following: VecDeque<ActRequest>,
+    /// Talks answering a line, waiting for its verdict, each since when.
+    waiting_verdict: VecDeque<(ActRequest, u64)>,
     seen: VecDeque<String>,
     /// The colour and level last asked: `dim` and `lift` go from it.
     shown: Option<(String, u8)>,
@@ -168,22 +192,15 @@ impl Turns {
         Self::default()
     }
 
-    /// One request at `now_us`, under `gate`. `for_lamp` says whether
-    /// `pai-call` called a line for the lamp.
+    /// One request at `now_us`, under `gate`. `verdict` is `pai-call`'s on a
+    /// line: `Some(called)` once it said, `None` before.
     pub fn request(
         &mut self,
         request: &ActRequest,
         gate: &Gate,
-        for_lamp: &dyn Fn(&str) -> bool,
+        verdict: &dyn Fn(&str) -> Option<bool>,
         now_us: u64,
     ) -> Taken {
-        if self.seen.contains(&request.id) {
-            return Taken::Passed("seen");
-        }
-        self.seen.push_back(request.id.clone());
-        while self.seen.len() > SEEN_MOST {
-            self.seen.pop_front();
-        }
         let action = &request.action;
         if action.kind == ActionKind::Intention {
             return Taken::Passed("not_ours");
@@ -191,11 +208,33 @@ impl Turns {
         if let Some(why) = held(request, gate) {
             return Taken::Passed(why);
         }
-        if let Some(line) = &action.answers
-            && !for_lamp(line)
-        {
-            return Taken::Passed("not_for_lamp");
+        if let Some(taken) = self.renew(request, now_us) {
+            return taken;
         }
+        if self.seen.contains(&request.id) {
+            return Taken::Passed("seen");
+        }
+        self.seen.push_back(request.id.clone());
+        while self.seen.len() > SEEN_MOST {
+            self.seen.pop_front();
+        }
+        if let Some(line) = &action.answers {
+            match verdict(line) {
+                Some(true) => {}
+                Some(false) => return Taken::Passed("not_for_lamp"),
+                None => {
+                    self.waiting_verdict.push_back((request.clone(), now_us));
+                    return Taken::Waits;
+                }
+            }
+        }
+        self.give(request, gate, now_us)
+    }
+
+    /// A request past its holds and its verdict: its device's turn, or why
+    /// not.
+    fn give(&mut self, request: &ActRequest, gate: &Gate, now_us: u64) -> Taken {
+        let action = &request.action;
         let Some(device) = device_of(action.kind) else {
             return match self.ask(request) {
                 Some(ask) => Taken::Given(ask),
@@ -208,6 +247,9 @@ impl Turns {
             } else {
                 "unknown_move"
             });
+        }
+        if device == Device::Head && gate.head_leased {
+            return Taken::Passed("leased");
         }
         self.lapse(now_us);
         if let Some(turn) = self.held.get(&device) {
@@ -235,10 +277,29 @@ impl Turns {
                 id: request.id.clone(),
                 cause: request.cause.clone(),
                 rank: rank(request.from),
-                until_us: now_us.saturating_add(HOLDS_US),
+                until_us: now_us.saturating_add(lasts_us(request)),
             },
         );
         Taken::Given(ask)
+    }
+
+    /// The same id again while its turn holds: the turn's claim renewed, and
+    /// a light asked again under that id, so the ring keeps one ask and cuts
+    /// nothing. None when it isn't a renewal.
+    fn renew(&mut self, request: &ActRequest, now_us: u64) -> Option<Taken> {
+        let kind = request.action.kind;
+        if kind == ActionKind::Light {
+            let seen = self.seen.contains(&request.id);
+            return seen.then(|| Taken::Renewed(self.ask(request)));
+        }
+        let device = device_of(kind)?;
+        let until = now_us.saturating_add(lasts_us(request));
+        let turn = self
+            .held
+            .get_mut(&device)
+            .filter(|turn| turn.id == request.id && turn.until_us > now_us)?;
+        turn.until_us = until;
+        Some(Taken::Renewed(None))
     }
 
     /// An act ended (`robot/outcome` names its id, and how it went), at
@@ -262,18 +323,45 @@ impl Turns {
         self.next_move(gate, now_us)
     }
 
-    /// The turns past their claim, at `now_us`, let go; the head's next
-    /// waiting move, if its turn lapsed, is returned to send.
-    pub fn poll(&mut self, gate: &Gate, now_us: u64) -> Option<Ask> {
+    /// At `now_us`: turns past their claim let go; each talk whose verdict
+    /// came, or whose wait ran out, decided; and the head's next waiting move
+    /// sent if its turn lapsed. Returns each, with the request it answers
+    /// when it was one that waited.
+    pub fn poll(
+        &mut self,
+        gate: &Gate,
+        verdict: &dyn Fn(&str) -> Option<bool>,
+        now_us: u64,
+    ) -> Vec<(Option<ActRequest>, Taken)> {
+        let mut done = Vec::new();
+        let waiting = std::mem::take(&mut self.waiting_verdict);
+        for (request, since) in waiting {
+            let line = request.action.answers.as_deref().unwrap_or_default();
+            let taken = match verdict(line) {
+                Some(true) => match held(&request, gate) {
+                    Some(why) => Taken::Passed(why),
+                    None => self.give(&request, gate, now_us),
+                },
+                Some(false) => Taken::Passed("not_for_lamp"),
+                None if now_us.saturating_sub(since) >= VERDICT_WITHIN_US => {
+                    Taken::Passed("not_for_lamp")
+                }
+                None => {
+                    self.waiting_verdict.push_back((request, since));
+                    continue;
+                }
+            };
+            done.push((Some(request), taken));
+        }
         let head_lapsed = self
             .held
             .get(&Device::Head)
             .is_some_and(|turn| turn.until_us <= now_us);
         self.lapse(now_us);
-        if head_lapsed {
-            return self.next_move(gate, now_us);
+        if head_lapsed && let Some(ask) = self.next_move(gate, now_us) {
+            done.push((None, Taken::Given(ask)));
         }
-        None
+        done
     }
 
     /// How many requests wait behind the head's turn.
@@ -285,10 +373,11 @@ impl Turns {
         self.held.retain(|_, turn| turn.until_us > now_us);
     }
 
-    /// The step's next move, given the head, unless the gate now holds it.
+    /// The step's next move, given the head, unless the gate, the world or
+    /// the lease now holds it.
     fn next_move(&mut self, gate: &Gate, now_us: u64) -> Option<Ask> {
         while let Some(request) = self.following.pop_front() {
-            if held(&request, gate).is_some() {
+            if held(&request, gate).is_some() || gate.head_leased {
                 self.following.clear();
                 return None;
             }
@@ -331,6 +420,9 @@ impl Turns {
                     id,
                     cause,
                     light,
+                    pattern: action.args.get("pattern").cloned(),
+                    fade_ms: action.args.get("fade_ms").and_then(Value::as_u64),
+                    lasts_us: lasts_us(request),
                     back,
                     priority,
                 })
@@ -419,6 +511,17 @@ impl Turns {
     }
 }
 
+/// How long a request's turn and claim last: `args.lasts_ms` when it says,
+/// at most [`HOLDS_US`], else [`HOLDS_US`].
+fn lasts_us(request: &ActRequest) -> u64 {
+    request
+        .action
+        .args
+        .get("lasts_ms")
+        .and_then(Value::as_u64)
+        .map_or(HOLDS_US, |ms| ms.saturating_mul(1_000).clamp(1, HOLDS_US))
+}
+
 /// Why the gate or the world holds a request now, if they do. Every sender
 /// on `act/request` is the lamp's own mind: a person's own asks keep their
 /// own paths, so nothing here is a person's.
@@ -497,15 +600,22 @@ mod tests {
                 why: None,
             }),
             world_holds: vec![],
+            head_leased: false,
         }
     }
 
-    fn no(_: &str) -> bool {
-        false
+    /// No verdict yet on any line.
+    fn unjudged(_: &str) -> Option<bool> {
+        None
     }
 
-    fn yes(line: &str) -> bool {
-        line == "line-7"
+    /// `line-7` called for the lamp, `line-8` not.
+    fn judged(line: &str) -> Option<bool> {
+        match line {
+            "line-7" => Some(true),
+            "line-8" => Some(false),
+            _ => None,
+        }
     }
 
     fn req(id: &str, cause: &str, from: &str, kind: &str, what: &str) -> ActRequest {
@@ -526,12 +636,8 @@ mod tests {
     #[test]
     fn each_kind_goes_to_its_part() {
         let mut turns = Turns::new();
-        let taken = turns.request(
-            &req("s1-0", "s1", "thought", "body", "nod"),
-            &open(),
-            &no,
-            0,
-        );
+        let no = &unjudged;
+        let taken = turns.request(&req("s1-0", "s1", "thought", "body", "nod"), &open(), no, 0);
         assert!(
             matches!(given(&taken), Ask::Move { name, id, cause, priority }
                 if name == "nod" && id == "s1-0" && cause == "s1" && *priority == Priority::Skill)
@@ -539,16 +645,17 @@ mod tests {
         let taken = turns.request(
             &req("s1-1", "s1", "thought", "light", "warm"),
             &open(),
-            &no,
+            no,
             0,
         );
         assert!(
-            matches!(given(&taken), Ask::Light { light, back: false, .. } if light["colour"] == "warm")
+            matches!(given(&taken), Ask::Light { light, back: false, lasts_us, .. }
+                if light["colour"] == "warm" && *lasts_us == HOLDS_US)
         );
         let taken = turns.request(
             &req("s1-2", "s1", "thought", "talk", "greet him"),
             &open(),
-            &no,
+            no,
             0,
         );
         assert!(
@@ -557,14 +664,14 @@ mod tests {
         let taken = turns.request(
             &req("s1-3", "s1", "thought", "skill", "timer"),
             &open(),
-            &no,
+            no,
             0,
         );
         assert!(matches!(given(&taken), Ask::Skill { skill, .. } if skill == "timer"));
         let taken = turns.request(
             &req("e1", "e1", "expression", "light", "warm"),
             &open(),
-            &no,
+            no,
             0,
         );
         assert!(matches!(
@@ -577,16 +684,17 @@ mod tests {
         let taken = turns.request(
             &req("a1", "f1", "attention", "body", "look"),
             &open(),
-            &no,
+            no,
             0,
         );
         assert!(
-            matches!(given(&taken), Ask::Move { name, priority: Priority::Conversation, .. } if name == "look_at_face")
+            matches!(given(&taken), Ask::Move { name, priority: Priority::Conversation, .. }
+                if name == "look_at_face")
         );
         let taken = turns.request(
             &req("s1-4", "s1", "thought", "intention", "ask later"),
             &open(),
-            &no,
+            no,
             0,
         );
         assert_eq!(taken, Taken::Passed("not_ours"));
@@ -597,55 +705,94 @@ mod tests {
     /// waits behind both. The outcome frees the device.
     #[test]
     fn the_rank_decides_who_goes_on_one_device() {
+        let no = &unjudged;
         let mut turns = Turns::new();
         let brain = req("s1-0", "s1", "thought", "body", "nod");
         assert!(matches!(
-            turns.request(&brain, &open(), &no, 0),
+            turns.request(&brain, &open(), no, 0),
             Taken::Given(_)
         ));
         let turn_to = req("a1", "f1", "attention", "body", "look");
         assert!(matches!(
-            turns.request(&turn_to, &open(), &no, 10),
+            turns.request(&turn_to, &open(), no, 10),
             Taken::Given(_)
         ));
         let breathe = req("e1", "e1", "expression", "body", "nod");
         assert_eq!(
-            turns.request(&breathe, &open(), &no, 20),
+            turns.request(&breathe, &open(), no, 20),
             Taken::Passed("busy")
         );
         let brain2 = req("s2-0", "s2", "thought", "body", "nod");
         assert_eq!(
-            turns.request(&brain2, &open(), &no, 30),
+            turns.request(&brain2, &open(), no, 30),
             Taken::Passed("busy")
         );
         assert_eq!(turns.outcome("a1", &Went::Did, &open(), 40), None);
         let brain3 = req("s3-0", "s3", "thought", "body", "nod");
         assert!(matches!(
-            turns.request(&brain3, &open(), &no, 50),
+            turns.request(&brain3, &open(), no, 50),
             Taken::Given(_)
         ));
         // No outcome: the turn lapses with its claim.
         let late = req("e2", "e2", "expression", "body", "nod");
         assert!(matches!(
-            turns.request(&late, &open(), &no, 50 + HOLDS_US),
+            turns.request(&late, &open(), no, 50 + HOLDS_US),
             Taken::Given(_)
         ));
+    }
+
+    /// While a paired computer holds the head, every move of the lamp's own
+    /// minds is `leased`, turning to someone too; the light still goes.
+    #[test]
+    fn a_leased_head_takes_no_move_of_the_lamps_own() {
+        let leased = Gate {
+            head_leased: true,
+            ..open()
+        };
+        let no = &unjudged;
+        for (id, from, what) in [
+            ("a1", "attention", "look"),
+            ("s1-0", "thought", "nod"),
+            ("e1", "expression", "nod"),
+        ] {
+            assert_eq!(
+                Turns::new().request(&req(id, id, from, "body", what), &leased, no, 0),
+                Taken::Passed("leased"),
+                "{from}"
+            );
+        }
+        let light = req("s1-1", "s1", "thought", "light", "warm");
+        assert!(matches!(
+            Turns::new().request(&light, &leased, no, 0),
+            Taken::Given(_)
+        ));
+        // What waited behind the head's turn is passed over once it's leased.
+        let mut turns = Turns::new();
+        turns.request(
+            &req("s2-0", "s2", "thought", "body", "lean"),
+            &open(),
+            no,
+            0,
+        );
+        turns.request(&req("s2-1", "s2", "thought", "body", "nod"), &open(), no, 0);
+        assert_eq!(turns.outcome("s2-0", &Went::Did, &leased, 1), None);
     }
 
     /// A step's later moves follow its first in order; a move cut, dropped
     /// or failed passes over what waits; a higher rank passes it over too.
     #[test]
     fn a_steps_moves_follow_one_another() {
+        let no = &unjudged;
         let mut turns = Turns::new();
         let lean = req("s1-0", "s1", "thought", "body", "lean");
         let look = req("s1-1", "s1", "thought", "body", "look");
         let nod = req("s1-2", "s1", "thought", "body", "nod");
         assert!(matches!(
-            turns.request(&lean, &open(), &no, 0),
+            turns.request(&lean, &open(), no, 0),
             Taken::Given(_)
         ));
-        assert_eq!(turns.request(&look, &open(), &no, 0), Taken::Follows);
-        assert_eq!(turns.request(&nod, &open(), &no, 0), Taken::Follows);
+        assert_eq!(turns.request(&look, &open(), no, 0), Taken::Follows);
+        assert_eq!(turns.request(&nod, &open(), no, 0), Taken::Follows);
         let next = turns.outcome("s1-0", &Went::Did, &open(), 1).unwrap();
         assert!(matches!(next, Ask::Move { ref name, .. } if name == "look_at_face"));
         let next = turns.outcome("s1-1", &Went::Did, &open(), 2).unwrap();
@@ -653,37 +800,148 @@ mod tests {
         assert_eq!(turns.outcome("s1-2", &Went::Did, &open(), 3), None);
         for went in [Went::Cut, Went::Dropped, Went::Failed] {
             let mut turns = Turns::new();
-            turns.request(&lean, &open(), &no, 0);
-            turns.request(&look, &open(), &no, 0);
+            turns.request(&lean, &open(), no, 0);
+            turns.request(&look, &open(), no, 0);
             assert_eq!(turns.outcome("s1-0", &went, &open(), 1), None, "{went:?}");
             assert_eq!(turns.waiting(), 0);
         }
         let mut turns = Turns::new();
-        turns.request(&lean, &open(), &no, 0);
-        turns.request(&look, &open(), &no, 0);
+        turns.request(&lean, &open(), no, 0);
+        turns.request(&look, &open(), no, 0);
         let turn_to = req("a1", "f1", "attention", "body", "look");
         assert!(matches!(
-            turns.request(&turn_to, &open(), &no, 1),
+            turns.request(&turn_to, &open(), no, 1),
             Taken::Given(_)
         ));
         assert_eq!(turns.waiting(), 0, "a higher rank passes the plan over");
         // A lost outcome: the next move goes once the turn lapses.
         let mut turns = Turns::new();
-        turns.request(&lean, &open(), &no, 0);
-        turns.request(&look, &open(), &no, 0);
-        assert_eq!(turns.poll(&open(), HOLDS_US - 1), None);
-        assert!(turns.poll(&open(), HOLDS_US).is_some());
+        turns.request(&lean, &open(), no, 0);
+        turns.request(&look, &open(), no, 0);
+        assert!(turns.poll(&open(), no, HOLDS_US - 1).is_empty());
+        assert_eq!(turns.poll(&open(), no, HOLDS_US).len(), 1);
     }
 
-    /// Safety and privacy hold the lamp's own acts; a talk answering a line
-    /// goes only once it was called for the lamp; a request said again is
-    /// taken once.
+    /// The same id again renews its turn and claim: a light is asked again
+    /// under that id; a look keeps the head past its first claim. Once its
+    /// turn is over, the same id is taken once.
+    #[test]
+    fn the_same_id_again_renews_its_turn() {
+        let no = &unjudged;
+        let mut turns = Turns::new();
+        let glow = req("e1", "feel", "expression", "light", "warm");
+        assert!(matches!(
+            turns.request(&glow, &open(), no, 0),
+            Taken::Given(_)
+        ));
+        assert!(matches!(
+            turns.request(&glow, &open(), no, 500_000),
+            Taken::Renewed(Some(Ask::Light { ref id, .. })) if id == "e1"
+        ));
+        let look = req("a1", "f1", "attention", "body", "look");
+        assert!(matches!(
+            turns.request(&look, &open(), no, 0),
+            Taken::Given(_)
+        ));
+        assert_eq!(
+            turns.request(&look, &open(), no, HOLDS_US - 1),
+            Taken::Renewed(None)
+        );
+        let brain = req("s1-0", "s1", "thought", "body", "nod");
+        assert_eq!(
+            turns.request(&brain, &open(), no, HOLDS_US + 1),
+            Taken::Passed("busy"),
+            "the renewed look still holds the head"
+        );
+        turns.outcome("a1", &Went::Did, &open(), HOLDS_US + 2);
+        assert_eq!(
+            turns.request(&look, &open(), no, HOLDS_US + 3),
+            Taken::Passed("seen")
+        );
+        // A light's own length and movement, as light/request takes them.
+        let mut notice: ActRequest = serde_json::from_value(json!({"id": "n1", "at_us": 1,
+            "cause": "arrive", "from": "expression", "action": {"kind": "light", "what": "warm",
+            "args": {"lasts_ms": 1500, "fade_ms": 800, "pattern": {"kind": "breathe"}}}}))
+        .unwrap();
+        assert!(matches!(
+            given(&Turns::new().request(&notice, &open(), no, 0)),
+            Ask::Light {
+                lasts_us: 1_500_000,
+                fade_ms: Some(800),
+                pattern: Some(_),
+                ..
+            }
+        ));
+        notice.action.args.insert("lasts_ms".into(), json!(60_000));
+        notice.id = "n2".into();
+        assert!(matches!(
+            given(&Turns::new().request(&notice, &open(), no, 0)),
+            Ask::Light {
+                lasts_us: HOLDS_US,
+                ..
+            }
+        ));
+    }
+
+    /// A talk answering a line waits for `pai-call`'s verdict: it goes once
+    /// the line is called for the lamp, and is passed over if it isn't, or if
+    /// no verdict comes within `VERDICT_WITHIN_US`.
+    #[test]
+    fn a_talk_answering_a_line_waits_for_its_verdict() {
+        let answering = |id: &str, line: &str| {
+            let mut talk = req(id, id, "thought", "talk", "answer him");
+            talk.action.answers = Some(line.into());
+            talk
+        };
+        let mut turns = Turns::new();
+        assert!(matches!(
+            turns.request(&answering("t1", "line-7"), &open(), &judged, 0),
+            Taken::Given(_)
+        ));
+        assert_eq!(
+            turns.request(&answering("t2", "line-8"), &open(), &judged, 0),
+            Taken::Passed("not_for_lamp")
+        );
+        // The verdict comes just after the request.
+        let mut turns = Turns::new();
+        assert_eq!(
+            turns.request(&answering("t3", "line-7"), &open(), &unjudged, 0),
+            Taken::Waits
+        );
+        assert!(turns.poll(&open(), &unjudged, 1).is_empty());
+        let done = turns.poll(&open(), &judged, 24_000);
+        assert!(
+            matches!(&done[..], [(Some(request), Taken::Given(Ask::Talk { .. }))] if request.id == "t3")
+        );
+        // Never judged: passed over once the wait runs out.
+        let mut turns = Turns::new();
+        turns.request(&answering("t4", "line-9"), &open(), &unjudged, 0);
+        assert!(
+            turns
+                .poll(&open(), &unjudged, VERDICT_WITHIN_US - 1)
+                .is_empty()
+        );
+        let done = turns.poll(&open(), &unjudged, VERDICT_WITHIN_US);
+        assert!(matches!(
+            &done[..],
+            [(Some(_), Taken::Passed("not_for_lamp"))]
+        ));
+        // Called, but the gate shut meanwhile: held.
+        let mut turns = Turns::new();
+        turns.request(&answering("t5", "line-7"), &open(), &unjudged, 0);
+        let done = turns.poll(&Gate::default(), &judged, 1);
+        assert!(matches!(&done[..], [(Some(_), Taken::Passed("held"))]));
+    }
+
+    /// Safety and privacy hold the lamp's own acts; a request said again
+    /// after its turn is taken once.
     #[test]
     fn safety_and_privacy_hold_and_nothing_else() {
+        let no = &unjudged;
         let nod = |id: &str, from: &str| req(id, id, from, "body", "nod");
         let talk = |id: &str| req(id, id, "thought", "talk", "say hi");
         assert_eq!(
-            Turns::new().request(&nod("1", "thought"), &Gate::default(), &no, 0),
+            Turns::new().request(&nod("1", "thought"), &Gate::default(), no, 0),
             Taken::Passed("held")
         );
         let asleep = Gate {
@@ -694,7 +952,7 @@ mod tests {
             ..open()
         };
         assert_eq!(
-            Turns::new().request(&nod("3", "attention"), &asleep, &no, 0),
+            Turns::new().request(&nod("3", "attention"), &asleep, no, 0),
             Taken::Passed("held")
         );
         let shut = Gate {
@@ -702,11 +960,11 @@ mod tests {
             ..open()
         };
         assert_eq!(
-            Turns::new().request(&talk("4"), &shut, &no, 0),
+            Turns::new().request(&talk("4"), &shut, no, 0),
             Taken::Passed("shut")
         );
         assert!(matches!(
-            Turns::new().request(&nod("5", "thought"), &shut, &no, 0),
+            Turns::new().request(&nod("5", "thought"), &shut, no, 0),
             Taken::Given(_)
         ));
         let muted = Gate {
@@ -714,27 +972,17 @@ mod tests {
             ..open()
         };
         assert_eq!(
-            Turns::new().request(&talk("6"), &muted, &no, 0),
+            Turns::new().request(&talk("6"), &muted, no, 0),
             Taken::Passed("world_holds")
         );
-        let mut answering = talk("7");
-        answering.action.answers = Some("line-7".into());
-        assert_eq!(
-            Turns::new().request(&answering, &open(), &no, 0),
-            Taken::Passed("not_for_lamp")
-        );
-        assert!(matches!(
-            Turns::new().request(&answering, &open(), &yes, 0),
-            Taken::Given(_)
-        ));
         let mut turns = Turns::new();
         assert!(matches!(
-            turns.request(&nod("8", "thought"), &open(), &no, 0),
+            turns.request(&nod("8", "thought"), &open(), no, 0),
             Taken::Given(_)
         ));
         turns.outcome("8", &Went::Did, &open(), 1);
         assert_eq!(
-            turns.request(&nod("8", "thought"), &open(), &no, 2),
+            turns.request(&nod("8", "thought"), &open(), no, 2),
             Taken::Passed("seen")
         );
     }
@@ -763,11 +1011,12 @@ mod tests {
         ] {
             assert_eq!(body_word(what).as_deref(), name, "{what}");
         }
+        let no = &unjudged;
         let mut turns = Turns::new();
         let mut moved = |n: u64, what: &str| match turns.request(
             &req(&format!("g{n}"), &format!("g{n}"), "thought", "body", what),
             &open(),
-            &no,
+            no,
             n * HOLDS_US,
         ) {
             Taken::Given(Ask::Move { name, .. }) => name,
@@ -784,7 +1033,7 @@ mod tests {
         let mut light = |n: u64, word: &str| match turns.request(
             &req(&format!("l{n}"), "l", "thought", "light", word),
             &open(),
-            &no,
+            no,
             n,
         ) {
             Taken::Given(Ask::Light { light, back, .. }) => Some((light["level"].clone(), back)),

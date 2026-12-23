@@ -2013,6 +2013,26 @@ fn the_action_layers_rank_is_one_fixed_order_and_act_turns_is_its_own() {
     for pair in order.windows(2) {
         assert!(rank(pair[0]) < rank(pair[1]), "{pair:?}");
     }
+    let turn = |turn: &str, why: Option<&str>| ActTurn {
+        id: "s1-0".into(),
+        cause: "s1".into(),
+        from: ActFrom::Thought,
+        kind: ActionKind::Body,
+        turn: turn.into(),
+        why: why.map(str::to_owned),
+        at_us: 1,
+    };
+    assert_eq!(turn("given", None).check(), Ok(()));
+    assert_eq!(turn("passed", Some("busy")).check(), Ok(()));
+    for bad in [
+        turn("passed", None),
+        turn("passed", Some("he said no")),
+        turn("passed", Some("not_for_lamp")),
+        turn("given", Some("busy")),
+        turn("maybe", None),
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
 }
 
 #[test]

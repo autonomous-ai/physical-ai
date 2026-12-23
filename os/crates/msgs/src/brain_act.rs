@@ -3,7 +3,8 @@
 //! [`crate::ActRequest`] (the design page's row 19, the Curious Lamp,
 //! 23 Dec 2026). `act/request` itself is beside the stream's step, in
 //! `brain_thought.rs`.
-use crate::{ActFrom, ActionKind};
+use crate::brain_v3::check_id;
+use crate::{ActFrom, ActionKind, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
@@ -30,12 +31,13 @@ pub struct ActTurn {
     pub cause: String,
     pub from: ActFrom,
     pub kind: ActionKind,
-    /// `given` (sent to its part), `follows` (waits for the move before it),
-    /// or `passed` (not sent; `why` says why).
+    /// One of [`ActTurn::TURNS`]: `given` (sent to its part), `follows`
+    /// (waits for the move before it), `waits` (a talk waiting for its
+    /// line's verdict), or `passed` (not sent; `why` says why).
     pub turn: String,
-    /// Why it was passed over, as a short code: `busy`, `held`, `shut`,
-    /// `world_holds`, `not_for_lamp`, `unknown_move`, `empty`, `seen`,
-    /// `not_ours`.
+    /// Why it was passed over, one of [`ActTurn::WHYS`]. A line not for the
+    /// lamp is said `held` here, as it may leave the lamp: the journal keeps
+    /// the exact reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     pub at_us: u64,
@@ -47,9 +49,46 @@ impl ActTurn {
     pub const TOPIC: &str = "act/turns";
     /// Its one writer, as the kernel names it.
     pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-act.service", "pai")];
+    /// What became of a request.
+    pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
+    /// Why one was passed over: codes only, never words, since this topic
+    /// may leave the lamp.
+    pub const WHYS: [&str; 10] = [
+        "busy",
+        "leased",
+        "held",
+        "shut",
+        "world_holds",
+        "unknown_move",
+        "empty",
+        "seen",
+        "not_ours",
+        "not_carried",
+    ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    /// Its own sense: ids, one of the turns, and a `why` from the fixed
+    /// codes exactly when it was passed over.
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("id", &self.id)?;
+        check_id("cause", &self.cause)?;
+        if !Self::TURNS.contains(&self.turn.as_str()) {
+            return invalid(format!(
+                "turn {:?} is not one of {:?}",
+                self.turn,
+                Self::TURNS
+            ));
+        }
+        match (&self.why, self.turn == "passed") {
+            (Some(why), true) if Self::WHYS.contains(&why.as_str()) => Ok(()),
+            (Some(why), true) => invalid(format!("why {why:?} is not one of {:?}", Self::WHYS)),
+            (None, true) => invalid("a request passed over says why".into()),
+            (Some(_), false) => invalid("only a request passed over says why".into()),
+            (None, false) => Ok(()),
+        }
     }
 }
 
