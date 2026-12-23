@@ -15,10 +15,10 @@ fn caller(unit: &str) -> service::Caller {
 }
 
 fn fixture(bus: &Bus) -> (Bridge, Mutex<Report>) {
-    fixture_for(bus, voice())
+    fixture_for(bus, voice(), &writers("confirm"))
 }
 
-fn fixture_for(bus: &Bus, who: service::Caller) -> (Bridge, Mutex<Report>) {
+fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, Mutex<Report>) {
     let server = service::Server::bind_private_for_test(
         bus,
         "tasks/status",
@@ -33,7 +33,7 @@ fn fixture_for(bus: &Bus, who: service::Caller) -> (Bridge, Mutex<Report>) {
         "tasks/run",
         "pai_msgs/TasksRun",
         "tasks",
-        &writers("confirm"),
+        allowed,
         who,
     )
     .unwrap();
@@ -317,14 +317,25 @@ fn each_run_ask_ends_with_one_outcome() {
     }
 }
 
-/// The stream's confirm starts work only on a person's yes, checked by pai-tasks itself
+/// The action layer's confirm starts work only on a person's yes, checked by pai-tasks itself
 /// (Reviewer 4's and Reviewer 1's HOLD on #12545): with none, the goal is refused and the owner
 /// is never asked; with a new line called for the lamp after the offer, it is confirmed and runs.
 #[test]
-fn the_streams_confirm_is_refused_without_a_yes_and_taken_with_one() {
+fn the_action_layers_confirm_is_refused_without_a_yes_and_taken_with_one() {
     let dir = tempfile::tempdir_in("/tmp").unwrap();
     let bus = Bus::new(dir.path()).unwrap();
-    let (mut bridge, current) = fixture_for(&bus, caller(THOUGHT));
+    // pai-act runs as `pai`, a user a developer's machine has none of: here it is root.
+    let allowed: Vec<Writer> = writers("confirm")
+        .into_iter()
+        .map(|w| {
+            if w == Writer::new(ACT, "pai") {
+                Writer::new(ACT, "root")
+            } else {
+                w
+            }
+        })
+        .collect();
+    let (mut bridge, current) = fixture_for(&bus, caller(ACT), &allowed);
     let (owner, rx) = mpsc::sync_channel(1);
     let goal = json!({"op":"confirm","id":4,"guard":{"store_id":"store","revision":2,"request_id":"r"},
         "prepared_digest":"d4","session_id":"sess","cause":"line-9"});
@@ -333,8 +344,7 @@ fn the_streams_confirm_is_refused_without_a_yes_and_taken_with_one() {
         let bus = Bus::new(dir.path()).unwrap();
         thread::spawn(move || {
             let mut run =
-                action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "thought")
-                    .unwrap();
+                action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "act").unwrap();
             run.goal("first", &goal, WAIT)
         })
     };
@@ -356,8 +366,7 @@ fn the_streams_confirm_is_refused_without_a_yes_and_taken_with_one() {
         let bus = Bus::new(dir.path()).unwrap();
         thread::spawn(move || {
             let mut run =
-                action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "thought")
-                    .unwrap();
+                action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "act").unwrap();
             let key = run.goal("second", &goal, WAIT).unwrap().unwrap();
             let result = run.result(WAIT).unwrap().unwrap();
             (key, result)

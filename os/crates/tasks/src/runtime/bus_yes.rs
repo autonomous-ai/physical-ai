@@ -1,14 +1,14 @@
-//! The person's yes, checked here for the stream (Reviewer 4's and Reviewer 1's HOLD on #12545).
-//! `pai-thought` steps nonstop on everything it hears and sees, so its model could confirm work in
-//! a step where nobody said yes. A confirm from `pai-thought.service` therefore starts work only
-//! when its `cause` is a person's line that:
+//! The person's yes, checked here for the action layer (Reviewer 4's and Reviewer 1's HOLD on
+//! #12545). `pai-act` carries the stream's actions, and `pai-thought` steps nonstop on everything
+//! it hears and sees, so its model could confirm work in a step where nobody said yes. A confirm
+//! from `pai-act.service` therefore starts work only when its `cause` is a person's line that:
 //!
 //! - is not the line the offer was prepared on (`same_line`), as the mind's `SAME_LINE`;
 //! - `pai-call` said was for the lamp on `call/verdict`, its one writer, after the offer was
 //!   prepared (`not_called`);
 //! - came within [`crate::engine::CONFIRM_MS`] of the offer (`lapsed`), as the mind's `LAPSED`;
 //!
-//! and the offer is one `pai-thought` prepared here (`not_offered`), and the confirm names a line
+//! and the offer is one `pai-act` prepared here (`not_offered`), and the confirm names a line
 //! at all (`no_yes`). The voice and the mind keep their own checks, as before.
 use super::*;
 use pai_bus::Subscriber;
@@ -18,12 +18,12 @@ use pai_msgs::CallVerdict;
 const NAME: &str = "tasks";
 /// The lines called for the lamp, newest kept.
 const CALLED_MOST: usize = 32;
-/// The stream's offers kept, newest kept.
+/// The action layer's offers kept, newest kept.
 const OFFERS_MOST: usize = 16;
 /// An offer counts this long, as the owner holds a prepared task.
 const OFFER_FOR: Duration = Duration::from_millis(crate::engine::CONFIRM_MS);
 
-/// A prepared offer of the stream's: the line it was prepared on, and when.
+/// A prepared offer of the action layer's: the line it was prepared on, and when.
 #[derive(Clone, Debug)]
 pub(super) struct Offer {
     pub(super) cause: Option<String>,
@@ -53,7 +53,7 @@ fn subscribe(bus: &Bus) -> io::Result<Subscriber> {
     bus.subscribe_typed(CallVerdict::TOPIC, NAME, CallVerdict::TYPE)
 }
 
-/// Why a confirm from the stream is refused, or `None` when its yes stands.
+/// Why a confirm from the action layer is refused, or `None` when its yes stands.
 pub(super) fn refusal(
     offer: Option<&Offer>,
     cause: Option<&str>,
@@ -124,7 +124,7 @@ impl Yeses {
         self.called.push_back((line, at));
     }
 
-    /// An offer the stream prepared, by its task id, with the line it was prepared on.
+    /// An offer the action layer prepared, by its task id, with the line it was prepared on.
     pub(super) fn prepared(&mut self, id: u64, cause: Option<String>, at: Instant) {
         self.offers
             .retain(|_, offer| at.saturating_duration_since(offer.at) <= OFFER_FOR);
@@ -140,7 +140,7 @@ impl Yeses {
         self.offers.insert(id, Offer { cause, at });
     }
 
-    /// The stream's confirm of `id` on `cause`: refused with a code, or taken, and then the
+    /// The action layer's confirm of `id` on `cause`: refused with a code, or taken, and then the
     /// offer is used up, so one yes starts it once.
     pub(super) fn confirm(
         &mut self,
@@ -161,10 +161,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_streams_yes_is_a_new_line_called_for_the_lamp_in_time() {
+    fn the_yes_is_a_new_line_called_for_the_lamp_in_time() {
         let t0 = Instant::now();
         let mut yeses = Yeses::none();
-        // Only an offer the stream prepared here.
+        // Only an offer the action layer prepared here.
         assert_eq!(yeses.confirm(4, Some("line-8"), t0), Err("not_offered"));
         yeses.prepared(4, Some("line-7".into()), t0);
         // A confirm that names no line: nobody said yes.
