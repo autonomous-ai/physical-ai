@@ -766,7 +766,8 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-skills.service",
         "Environment=PAI_SKILLS_ASK=skip\n",
         "",
-    ),    // Brain v3, piece Q (the PM's 10:10 and 10:17 on #12464, 23 Dec): the
+    ),
+    // Brain v3, piece Q (the PM's 10:10 and 10:17 on #12464, 23 Dec): the
     // lively body. `--speed` 300 -> 800 and `--servo-acceleration` 60 -> 150,
     // each `pai_body::body::Tuning`'s cap, so the pose moves at energy level
     // 5's pace from level 1 (PASS on lamp-52e6, row-6893h), its roll still at
