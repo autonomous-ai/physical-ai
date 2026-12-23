@@ -1648,9 +1648,15 @@ RANK = {"stop": 1, "sdk": 2, "app": 2, "attention": 3, "talk": 4, "thought": 5, 
 COLLIDE_US = 3_000_000
 
 
+def act_kind(request):
+    """The act's kind: #12568's nested `action.kind` (the record's own `StepAction`, PM 10:46), or a flat `kind`."""
+    p = request.payload
+    return (p.get("action") or {}).get("kind") or p.get("kind")
+
+
 def rank_of(request):
     p = request.payload
-    if p.get("kind") == "stop" or p.get("from") == "stop":
+    if act_kind(request) == "stop" or p.get("from") == "stop":
         return 1
     return RANK.get(p.get("from"), 9)
 
@@ -1672,7 +1678,7 @@ def scene_act_rank(messages, report, args, requests):
         return
     t0 = came[0].at_us
     asks = [m for m in on(messages, "act/request") if t0 - 1_000_000 <= m.at_us <= t0 + COLLIDE_US
-            and (m.payload.get("kind") == "body" or m.payload.get("from") == "attention")]
+            and (act_kind(m) == "body" or m.payload.get("from") == "attention")]
     froms = {m.payload.get("from") for m in asks}
     if not report.check({"attention", "thought"} <= froms, "collide",
                         f"`act/request` for the head from {sorted(f for f in froms if f)} within 3 s of the arrival "
@@ -1710,8 +1716,8 @@ def state_before(states, at_us):
 
 def scene_first_pause(messages, report, args, requests):
     """Pause holds and goes on: "wait" while the lamp speaks gives `call/verdict` kind `pause`; the voice stops within 1 s,
-    stays quiet while he's silent, and within 3 s of "go on" says the rest of the first answer (World's shape, c7977201027):
-    the talker isn't asked again."""
+    stays quiet while he's silent, and speaks again within 3 s of "go on". The next line for the lamp ends the pause and
+    the brain decides whether to carry on or turn to the new thing (PM 10:46), so what it says isn't checked here."""
     lines = heard_lines(messages)
     waits = [m for m in lines if re.fullmatch(r"\W*wait\W*", m.payload["text"].lower())]
     if not need(report, waits, "the-wait", "a heard \"wait\""):
@@ -1737,9 +1743,6 @@ def scene_first_pause(messages, report, args, requests):
              and m.payload.get("state") == "speaking"]
     report.check(bool(again), "goes-on", f"speaking again {(again[0].at_us - go[0].at_us) / 1000:.0f} ms after the go on" if again
                  else "not speaking within 3 s of the go on")
-    asked_again = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and m.at_us >= go[0].at_us - 500_000]
-    report.check(not asked_again, "the-rest", "the rest of the first answer, with no new turn asked" if not asked_again
-                 else f"a new turn was asked on the go on at {ns(asked_again)}, so the rest was dropped")
 
 
 def main(argv):

@@ -778,8 +778,8 @@ def first_minute_test():
         r = Recording().world(1.0)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         def req(at, ident, frm, what):
-            r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": ident.rsplit("-", 1)[0], "kind": "body",
-                                      "what": what, "args": {}, "from": frm})
+            r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": ident.rsplit("-", 1)[0], "from": frm,
+                                      "action": {"kind": "body", "what": what, "answers": None, "args": {}}})
         req(3.0, "e1-1", "expression", "breathe")
         if not no_attention:
             req(5.1, "a1-1", "attention", "look_at_face")
@@ -821,7 +821,7 @@ def first_minute_test():
     expect("first-pause: still speaking 2 s after wait fails", pause_scene(quiet_ms=2000), 1, "FAIL paused-within-1s")
     expect("first-pause: speaking during the pause fails", pause_scene(spoke_in_pause=True), 1, "FAIL holds")
     expect("first-pause: silent after go on fails", pause_scene(went_on_s=None), 1, "FAIL goes-on")
-    expect("first-pause: a new turn on the go on, not the rest, fails", pause_scene(asked_again=True), 1, "FAIL the-rest")
+    expect("first-pause: the brain turning to the go on line still passes (PM 10:46)", pause_scene(asked_again=True), 0, "PASS goes-on")
     expect("first-pause: not speaking at the wait doesn't make the case", pause_scene(speaking=False), 1, "FAIL speaking-at-the-wait")
 
     def sleep(slept_min=15.5, night=False, asleep_with_someone=False, step_asleep=False, back_s=None, woke_ms=800,
