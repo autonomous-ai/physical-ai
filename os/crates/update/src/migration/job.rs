@@ -110,12 +110,34 @@ fn own_pins_read_v2_slide(root: &Path) -> bool {
 /// customer lamp is never named by a gate grant, so it keeps its product. A
 /// release or grant that can't be read holds it. Nothing is recorded: this
 /// is the gate check's reading (`rollout::Purpose::GateCheck`), and the
-/// round's own grant check still follows.
-fn hatv2_held(config: &Config, pin: &str, channel: &mut dyn Channel, records: &Records) -> bool {
+/// round's own grant check still follows. `pin` is the manual job's
+/// reviewed release; the automatic round (`automatic::advance`) has none and
+/// reads the feed's release, which the grant names by its digest. The
+/// offline `precheck` reads no grant and holds every HAT v2 lamp.
+pub(super) fn hatv2_held(
+    config: &Config,
+    pin: Option<&str>,
+    channel: &mut dyn Channel,
+    records: &Records,
+) -> bool {
     if HATV2_MOVES || !hatv2_traces(&config.root) {
         return false;
     }
-    let Ok(bytes) = release(config, pin, channel) else {
+    let bytes = match pin {
+        Some(pin) => release(config, pin, channel),
+        None => {
+            let mut bytes = Vec::new();
+            channel
+                .fetch(
+                    &format!("{}{}", config.channel_url, manifest::ENVELOPE),
+                    manifest::MOST_ENVELOPE_BYTES,
+                    &mut bytes,
+                )
+                .map(|_| bytes)
+                .map_err(|_| String::new())
+        }
+    };
+    let Ok(bytes) = bytes else {
         return true;
     };
     rollout::authorize_for(
@@ -134,7 +156,7 @@ fn ready(root: &Path, records: &Records) -> Result<State, String> {
 
 /// [`ready`], with `hold` saying whether a HAT v2 lamp is held
 /// ([`hatv2_held`]).
-fn ready_for(root: &Path, records: &Records, hold: bool) -> Result<State, String> {
+pub(super) fn ready_for(root: &Path, records: &Records, hold: bool) -> Result<State, String> {
     admission::settled(root)?;
     let kept = root.join("var/lib/lamp-journal");
     if !absent(&root.join("var/lib/pai-journal"))
@@ -314,7 +336,7 @@ fn review(
     records: &Records,
     purpose: rollout::Purpose,
 ) -> Result<(State, manifest::Manifest, Vec<u8>), String> {
-    let hold = hatv2_held(config, pin, channel, records);
+    let hold = hatv2_held(config, Some(pin), channel, records);
     let state = ready_for(&config.root, records, hold)?;
     own::recovery_ready(&config.root, manager)?;
     let bytes = release(config, pin, channel)?;
