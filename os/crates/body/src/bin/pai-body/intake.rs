@@ -68,6 +68,9 @@ pub(super) struct MoodIntake {
     /// pai-control for a paired computer (`Asked::program`).
     pub program: bool,
     pub selection: Option<Selection>,
+    /// Sent by `pai-bridge`, for an app of the PhysicalAI SDK, as the kernel
+    /// names the sender (not as the payload says).
+    pub app: bool,
 }
 
 pub(super) enum GazeIntake {
@@ -190,6 +193,7 @@ impl Door {
                         asker: Asker::default(),
                         program: false,
                         selection: None,
+                        app: false,
                     });
                 }
             },
@@ -249,6 +253,7 @@ impl Door {
             asker,
             program,
             selection,
+            app: matches!(who, Some(Who::Part(Unit::Bridge))),
         })
     }
 

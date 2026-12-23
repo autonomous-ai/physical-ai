@@ -15,7 +15,7 @@ on its own.
   the zone; with neither, the people's time-of-day rules hold all day.
 - **On the bus** it keeps the name `policy`, as it had inside `pai-policy`,
   and the same topics and services as the contract names them:
-  - it reads `skills/impulses` (pai-skills), `mood/impulses` (pai-mood),
+  - it reads `skills/impulses` (pai-skills),
     `world/state` (pai-world), `gate/senses` and `gate/hold` (pai-gate),
     `robot/outcome` (every actor), `mind/decision` (pai-mind),
     `memory/rules` (the people's kept rules), `thought/step` (pai-thought)
@@ -26,7 +26,7 @@ on its own.
     which takes it from `pai-choice.service` as `pai` and takes only
     `pai-skills.service`'s answer).
 - **On the virtual lamp's scene clock** (`--clock-file FILE --boot-id ID`,
-  as `pai-posture`, `pai-mood`, `pai-world`, `pai-attention` and `pai-mind`
+  as `pai-posture`, `pai-world`, `pai-attention` and `pai-mind`
   take them; `pai-sim scene-clock` gives `DIR/scene-clock` and
   `pai-sim-scene`): its topics and its own times follow the file's
   `MONOTONIC_US WALL_MS`, read at each use, and what it publishes is stamped
@@ -103,7 +103,7 @@ and never let through: the stream decides when the lamp acts by itself, and
 its steps are carried out as above. What follows is the rule for what is
 let through.
 
-What the lamp would start by itself is raised as an impulse (`skills/impulses` from pai-skills, `mood/impulses` from pai-mood), and one function, `pai_choice::decide`, says go, wait or dropped on `policy/decisions` (today's `pai_msgs/Decision` with `about: "impulse"`, the contract's fields added: `impulse`, `verdict`, `why`, `to`, `opening`, `deadline_ms`, `skill`). It runs on its own thread in this process from its start, with no flag, and only listens while nothing is raised (`docs/brain-v3.md`, piece 5).
+What the lamp would start by itself is raised as an impulse (`skills/impulses` from pai-skills), and one function, `pai_choice::decide`, says go, wait or dropped on `policy/decisions` (today's `pai_msgs/Decision` with `about: "impulse"`, the contract's fields added: `impulse`, `verdict`, `why`, `to`, `opening`, `deadline_ms`, `skill`). It runs on its own thread in this process from its start, with no flag, and only listens while nothing is raised (`docs/brain-v3.md`, piece 5).
 
 - **The rule.** The hello (`moment`) goes when someone has arrived or is settled, waits through talk and pauses, and is dropped when they leave, and once an hour to each person. The lamp's own idea (`own`) goes only to someone settled. Something owed to a person (`owed`, a due reminder) goes at any quiet, never over someone talking to the lamp, and over others' talk only after 120 s.
 - **Holds hold their own scope.** `gate/hold` and `world/state.hold[]` are asked of `pai_msgs::GateHold::holds` (contract 0.9, "What a hold holds"), never weighed here. An impulse is the lamp's own act (the hello too) on one output: `speak` when it has words, a move when it has none. `own` and `all` hold it whatever its output, each other scope only its own output (a `light` hold holds no move), a scope this version doesn't know is passed over, and nothing holds what is owed. The voice's mute and the slide hold speaking. The gate starts shut: nothing of the lamp's own goes before `gate/senses` and `gate/hold` are heard. The people's kept rules (`memory/rules`, as `rules.rs` reads them) hold the hello and the lamp's own. **What a person asked for passes every hold** (the voice keeps its own mute for a reminder, as it always has).

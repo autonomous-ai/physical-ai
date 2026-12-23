@@ -47,7 +47,6 @@ cat >"$T/bin/systemctl" <<'SH'
 echo "$*" >>"$CALLS"
 case "$1" in
   cat) printf '# /etc/systemd/system/%s\n[Service]\nExecStart=/opt/pai/%s/current/%s --own-flag%s\n' "$2" "${2%.service}" "${2%.service}" "${OWN_EXTRA:-}" ;;
-  is-active) echo "${MOOD_WAS:-inactive}"; [ "${MOOD_WAS:-inactive}" = active ] ;;
 esac
 SH
 cat >"$T/bin/systemd-run" <<'SH'
@@ -69,12 +68,7 @@ mkdir -p "$T/run" "$T/dropins/pai-eyes.service.d"
 env_on "$SCRIPT" off 2>/dev/null
 check "off: no drop-in, no log, no folder left" \
   '[ -z "$(ls -A "$T/dropins")" ] && [ ! -e "$T/seems.log" ] && [ ! -e "$T/run" ]'
-check "off: Mood stopped, as it was" 'tail -2 "$T/calls" | grep -qx "stop pai-mood.service"'
-: >"$T/calls"
-mkdir -p "$T/run"
-echo active >"$T/run/mood-was"
-env_on env MOOD_WAS=active "$SCRIPT" off 2>/dev/null
-check "off: Mood running again, as it was" 'tail -1 "$T/calls" | grep -qx "restart pai-mood.service"'
+check "off: the eyes are restarted last, no other unit touched" 'tail -1 "$T/calls" | grep -qx "restart pai-eyes.service"'
 # An archived session recorded without FER+.
 mkdir -p "$T/run"
 : >"$T/run/no-fer-plus"
