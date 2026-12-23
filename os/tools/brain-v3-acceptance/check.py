@@ -1548,14 +1548,16 @@ WAKE_WITHIN_US = 3_000_000
 
 
 def moods(messages):
-    """(at_us, asleep), in time order: from `thought/state` (PM 09:08: `pai-thought` keeps the one sleep rule and says
-    awake or asleep), and from `mood/state` while a branch still has `pai-mood`."""
+    """(at_us, asleep), in time order, from `thought/state` alone (PM 09:08: `pai-thought` keeps the one sleep rule and
+    says awake or asleep). `mood/state` is read only in a recording with no `thought/state` at all (a branch from before
+    the rule moved): mixed in, `pai-mood`'s sleep would pass a `pai-thought` that never sleeps or never wakes."""
     found = []
     for m in on(messages, "thought/state"):
         said = m.payload.get("asleep") if isinstance(m.payload.get("asleep"), bool) else m.payload.get("state")
         if said in (True, False, "asleep", "awake"):
             found.append((m.at_us, said in (True, "asleep")))
-    found += [(m.at_us, m.payload["asleep"]) for m in on(messages, "mood/state") if isinstance(m.payload.get("asleep"), bool)]
+    if not found:
+        found = [(m.at_us, m.payload["asleep"]) for m in on(messages, "mood/state") if isinstance(m.payload.get("asleep"), bool)]
     return sorted(found)
 
 
@@ -1563,13 +1565,13 @@ def awake_while_there(messages, report, came, went):
     there = [(at, asleep) for at, asleep in moods(messages) if came.at_us + 2_000_000 <= at <= went.at_us]
     slept = [at for at, asleep in there if asleep]
     report.check(bool(there) and not slept, "awake-with-someone",
-                 f"{len(there)} `mood/state` while they were there, all awake" if there and not slept
-                 else "no `mood/state` while they were there" if not there
+                 f"{len(there)} `thought/state` while they were there, all awake" if there and not slept
+                 else "no `thought/state` while they were there" if not there
                  else f"asleep with someone there at {[round((at - came.at_us) / 1e6, 1) for at in slept[:4]]} s after the arrival")
 
 
 def fell_asleep(messages, report, went, until_us=None):
-    """The first `mood/state` asleep after `went`, checked 15 minutes later, give or take; its time, or None."""
+    """The first `thought/state` asleep after `went`, checked 15 minutes later, give or take; its time, or None."""
     after = [at for at, asleep in moods(messages) if asleep and at > went.at_us and (until_us is None or at < until_us)]
     if not after:
         report.check(False, "asleep-after-15min", "never asleep after they left")
@@ -1616,7 +1618,7 @@ def scene_sleep_wakes(messages, report, args, requests):
     no_thought_asleep(messages, report, slept + 1_000_000, back[0].at_us)
     woke = [at for at, asleep in moods(messages) if not asleep and back[0].at_us <= at <= back[0].at_us + WAKE_WITHIN_US]
     report.check(bool(woke), "wakes-within-3s", f"awake {(woke[0] - back[0].at_us) / 1e3:.0f} ms after the return" if woke
-                 else "no awake `mood/state` within 3 s of the return")
+                 else "no awake `thought/state` within 3 s of the return")
     stepped = [m for m in steps(messages) if back[0].at_us <= m.at_us <= back[0].at_us + WAKE_WITHIN_US]
     report.check(bool(stepped), "steps-on-wake", f"a step {(stepped[0].at_us - back[0].at_us) / 1e3:.0f} ms after the return"
                  if stepped else "no `thought/step` within 3 s of the return")
@@ -1671,8 +1673,8 @@ def spans(messages, who):
 
 
 def scene_act_rank(messages, report, args, requests):
-    """A call, a stream move and breathing collide on the head: `pai-act` gives the turn to the call's turn (rank 2),
-    the stream's nod (4) and the breathing (5) wait or are cut, and the head never runs two at once."""
+    """A call, a stream move and breathing collide on the head: `pai-act` gives the turn to him (attention, rank 3), the
+    stream's nod (thought, 5) and the breathing (expression, 6) wait or are cut, and the head never runs two at once."""
     came = events(messages, "arrived", "face_came")
     if not need(report, came, "arrived", "`world/events` arrival"):
         return

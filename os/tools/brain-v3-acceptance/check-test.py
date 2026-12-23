@@ -889,6 +889,19 @@ def first_minute_test():
     for at, asleep in ((10.0, False), (40.0, False), (70.0 + 15.5 * 60, True)):
         r.add(at, "thought/state", {"state": "asleep" if asleep else "awake", "since_us": int(at * S)})
     expect("sleep-afternoon: `thought/state` (no pai-mood) is read the same", r.run("sleep-afternoon"), 0, "PASS asleep-after-15min")
+    # Reviewer 4's HOLD (#12521): with any `thought/state`, `pai-mood`'s sleep is not read, so a stream that never sleeps fails.
+    r = sleep()
+    t = 10.0
+    while t < 70.0 + 16.5 * 60:
+        r.add(t, "thought/state", {"asleep": False, "at_us": int(t * S), "since_us": int(10 * S)})
+        t += 30.0
+    expect("sleep-afternoon: `thought/state` awake throughout fails, though `mood/state` sleeps at 15.5 min", r.run("sleep-afternoon"),
+           1, "FAIL asleep-after-15min")
+    r = sleep(back_s=1100.0)
+    for at in (10.0, 40.0, 70.0 + 15.5 * 60, 1100.0 + 30):
+        r.add(at, "thought/state", {"asleep": at >= 70.0 + 15.5 * 60, "at_us": int(at * S), "since_us": int(at * S)})
+    expect("sleep-wakes: `thought/state` still asleep at the return fails, though `mood/state` wakes", r.run("sleep-wakes"), 1,
+           "FAIL wakes-within-3s")
     expect("sleep-wakes: no step on the return fails", sleep(back_s=1100.0, step_back_ms=6000).run("sleep-wakes"), 1,
            "FAIL steps-on-wake")
 
