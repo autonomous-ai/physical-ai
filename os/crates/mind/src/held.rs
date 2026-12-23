@@ -201,10 +201,8 @@ fn note(words: &str, heard: Option<u32>) -> String {
         }
     };
     format!(
-        "(For you to know, not to answer: the person asked you to wait, and you paused your last \
-answer. {was} If what they say now asks you to go on, go on from where they stopped hearing you, \
-without repeating what they heard and without saying that you go on. If it is something else, \
-answer that, and let the rest go.)"
+        "(For you to know: the person asked you to wait while you were speaking, so you paused. \
+{was} What they say now may ask for the rest, or be about something new.)"
     )
 }
 
