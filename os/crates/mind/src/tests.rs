@@ -66,6 +66,8 @@ struct Stage {
     replies: Mutex<HashMap<&'static str, Result<Value, String>>>,
     asked: Mutex<Vec<(&'static str, String, Value)>>,
     settings: Vec<Value>,
+    /// `pai-skills`' `tools.json`.
+    skills: Value,
     /// What the voice was asked to say, by call id.
     said: Mutex<Vec<(String, String)>>,
     /// Each say's cause, in the order asked.
@@ -144,6 +146,9 @@ impl acts::Actors for Stage {
     }
     fn settings(&self) -> Vec<Value> {
         self.settings.clone()
+    }
+    fn skills(&self) -> Value {
+        self.skills.clone()
     }
     fn say(
         &self,
@@ -605,6 +610,40 @@ fn recalled_entries_become_lines_for_the_model() {
         ]
     );
     assert!(bus_door::recalled_lines(&json!({"ok": false}), None).is_empty());
+}
+
+/// A recalled line says whose it is when memory knows, so a name is taken from the person's own
+/// lines; an unknown or missing speaker, or a word that is neither, says nothing.
+#[test]
+fn a_recalled_line_says_whose_it_is_when_memory_knows() {
+    let entry = |speaker: Value| {
+        let reply = json!({"entries": [
+            {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "I'm Sam", "said": "Hi.",
+                "speaker": speaker},
+            {"kind": "kept", "id": 2, "at_unix_ms": 2, "text": "has a cat", "speaker": speaker},
+        ]});
+        bus_door::recalled_lines(&reply, None)
+    };
+    assert_eq!(
+        entry(json!("this")),
+        [
+            "earlier, from the person here now, heard: I'm Sam; said: Hi.",
+            "kept, from the person here now: has a cat"
+        ]
+    );
+    assert_eq!(
+        entry(json!("other")),
+        [
+            "earlier, from somebody else, heard: I'm Sam; said: Hi.",
+            "kept, from somebody else: has a cat"
+        ]
+    );
+    for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
+        assert_eq!(
+            entry(unknown),
+            ["earlier, heard: I'm Sam; said: Hi.", "kept: has a cat"]
+        );
+    }
 }
 
 /// With the lamp's zone and clock, a recalled exchange says the day it was said and the day
@@ -1551,6 +1590,129 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
     }
 }
 
+/// blue's ask on #12464: a developer's skill, whose name nobody told the model, is offered by what it
+/// is for, and runs by its own name with the choice made. The lamp's own function for a move and
+/// the stand stay the ones offered, and a function that runs no skill isn't offered.
+#[tokio::test]
+async fn an_installed_skill_is_offered_by_what_it_is_for_and_run_by_its_name() {
+    let tool = |name: &str, about: &str| json!({"name": name, "description": about});
+    let mut pep = tool("give_pep_talk", "When someone needs cheering on.");
+    pep["parameters"] = json!({"type": "object", "properties":
+        {"mood": {"type": "string", "enum": ["gentle", "loud"]}}});
+    let stage = Stage {
+        settings: vec![volume_down()],
+        skills: json!({
+            "tools": [pep, tool("move_lamp", "a move"), tool("set_pose", "the stand"),
+                      tool("volume_down", "a copy"), tool("wellbeing_nudges", "snooze them")],
+            "skills": {"give_pep_talk": "pep-talk", "move_lamp": "move", "set_pose": "pose",
+                       "volume_down": "quiet-now"},
+        }),
+        ..Stage::default()
+    }
+    .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(
+        vec![Turn::says(&["You've got this!"]).calling("give_pep_talk", json!({"mood": "loud"}))],
+        stage,
+    );
+    let (decision, _) = hear(&mind, line("l-70", "cheer me on")).await;
+    assert_eq!(
+        decision.acts,
+        [Act::new("skills", "run", Some("pep-talk".into()))]
+    );
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].2["skill"], "pep-talk");
+    assert_eq!(asked[0].2["args"], json!({"mood": "loud"}));
+    let asked = model.asked();
+    let offered: Vec<&str> = asked[0].tools.iter().map(String::as_str).collect();
+    assert_eq!(
+        offered
+            .iter()
+            .filter(|name| **name == "volume_down")
+            .count(),
+        1
+    );
+    assert_eq!(
+        offered.iter().filter(|name| **name == "set_pose").count(),
+        1
+    );
+    assert!(offered.contains(&"give_pep_talk"), "{offered:?}");
+    for left_out in ["move_lamp", "wellbeing_nudges", "run_skill"] {
+        assert!(!offered.contains(&left_out), "{left_out} in {offered:?}");
+    }
+}
+
+/// With nothing said before the call, the model words what came of it: it is told its own call
+/// back by the name it was offered.
+#[tokio::test]
+async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
+    let stage = Stage {
+        skills: json!({
+            "tools": [{"name": "give_pep_talk", "description": "When someone needs cheering on."}],
+            "skills": {"give_pep_talk": "pep-talk"},
+        }),
+        ..Stage::default()
+    }
+    .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let (mind, model, ..) = acting(
+        vec![
+            Turn::says(&[]).calling("give_pep_talk", json!({})),
+            Turn::says(&["Here goes."]),
+        ],
+        stage,
+    );
+    hear(&mind, line("l-71", "cheer me on")).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let told = asked[1]
+        .messages
+        .iter()
+        .find(|message| message["tool_calls"].is_array())
+        .unwrap();
+    assert_eq!(told["tool_calls"][0]["function"]["name"], "give_pep_talk");
+}
+
+/// The list is read from the folder given at the start, each time: a skill installed since is
+/// there on the next line. No file there, one too long or a link, and there is no list; and a
+/// path said on the bus is not followed.
+#[test]
+fn the_installed_skills_are_read_from_their_own_folder_alone() {
+    use acts::Actors;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("tools.json");
+    let actors = acts::BusActors::with_outcomes(bus.clone(), Arc::default())
+        .with_skills(folder.path().to_owned());
+    let list = |name: &str| json!({"tools": [{"name": name}], "skills": {name: name}});
+    let elsewhere = tempfile::tempdir().unwrap();
+    let other = elsewhere.path().join("tools.json");
+    std::fs::write(&other, list("not_ours").to_string()).unwrap();
+    bus.publisher_declared(
+        pai_msgs::SkillTools::TOPIC,
+        &pai_msgs::SkillTools::declaration(),
+        "skills",
+    )
+    .unwrap()
+    .publish_json(
+        1,
+        &pai_msgs::SkillTools {
+            file: other.to_string_lossy().into_owned(),
+        },
+    )
+    .unwrap();
+    assert_eq!(actors.skills(), Value::Null);
+    for name in ["dance", "give_pep_talk"] {
+        std::fs::write(&file, list(name).to_string()).unwrap();
+        assert_eq!(actors.skills(), list(name));
+    }
+    std::fs::write(&file, vec![b' '; 70_000]).unwrap();
+    assert_eq!(actors.skills(), Value::Null);
+    std::fs::remove_file(&file).unwrap();
+    std::os::unix::fs::symlink(&other, &file).unwrap();
+    assert_eq!(actors.skills(), Value::Null);
+}
+
 /// Words heard before a motion that is still under way at the bound were the answer: the move is
 /// not spoken of twice. One that failed is still worded.
 #[tokio::test]
@@ -1612,6 +1774,7 @@ impl Senses for Aware {
     fn own_lines(&self) -> Vec<Own> {
         vec![Own {
             ago: Duration::from_secs(5),
+            theirs: false,
             text: "What kind?".to_owned(),
             cut: false,
         }]
@@ -1630,7 +1793,10 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
         );
         hear(&mind, line("l-26", "morning")).await;
         let system = &model.asked()[0].system;
-        assert!(system.contains("\n- 5 s ago: \"What kind?\""), "{system}");
+        assert!(
+            system.contains("\n- 5 s ago, you said: \"What kind?\""),
+            "{system}"
+        );
         match aware {
             Some(aware) => {
                 let told =
@@ -1665,8 +1831,8 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let told = own_lines_note(&senses.own_lines());
     assert_eq!(
         told,
-        "\n\nWhat you said in the last 10 minutes, oldest first:\n\
-         - 2 min ago: \"What 'kind'?\"\n- 0 s ago: \"Oh, a long one\" (cut short)"
+        "\n\nWhat was said in the last 10 minutes, oldest first:\n\
+         - 2 min ago, you said: \"What 'kind'?\"\n- 0 s ago, you said: \"Oh, a long one\" (cut short)"
     );
     for n in 0..20 {
         say(&format!("line {n}"), false, 0);
@@ -1682,7 +1848,67 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
             .publish_json(crate::clock::now_us(), &json!({}))
             .unwrap();
         assert_eq!(senses.own_lines(), []);
+        assert!(senses.forgot_us() > 0);
     }
+}
+
+/// A lamp that asked "What kind?" 5 s before each line is answered, and what memory last forgot.
+struct AskedWhatKind(std::sync::atomic::AtomicU64);
+impl Senses for AskedWhatKind {
+    fn world(&self) -> Option<Value> {
+        None
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        Aware(None).own_lines()
+    }
+    fn forgot_us(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+/// "A big one" is an answer only beside what it answers: the lines said to the lamp before this
+/// one are told with the lamp's own, in order, this one only as the person's words, and a forget
+/// lets them go.
+#[tokio::test]
+async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Nice."]),
+        Turn::says(&["Wow."]),
+        Turn::says(&["Hello."]),
+    ]);
+    let senses = Arc::new(AskedWhatKind(0.into()));
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    hear(&mind, line("l-60", "I got a new plant")).await;
+    hear(&mind, line("l-61", "a big one")).await;
+    senses.0.store(crate::clock::now_us(), Ordering::SeqCst);
+    hear(&mind, line("l-62", "hi")).await;
+    let asked = model.asked();
+    assert!(
+        !asked[0].system.contains("they said"),
+        "{}",
+        asked[0].system
+    );
+    assert!(
+        asked[1].system.contains(
+            "\n- 5 s ago, you said: \"What kind?\"\n- 0 s ago, they said: \"I got a new plant\""
+        ),
+        "{}",
+        asked[1].system
+    );
+    assert!(!asked[1].system.contains("a big one"));
+    assert!(
+        !asked[2].system.contains("they said"),
+        "{}",
+        asked[2].system
+    );
 }
 
 /// A step as the contract has it (0.33), with this awareness.
@@ -1693,7 +1919,7 @@ fn step_aware(aware: &str) -> Value {
 /// [`step_aware`], begun at `at_us` on the host's monotonic clock.
 fn step_at(aware: &str, at_us: u64) -> Value {
     json!({"id": "t-7f3a.12", "at_us": at_us, "cause": "clock",
-        "answers": {"seeing": "A cup on the desk.", "listening": "", "people": "One person, near.",
+        "answers": {"seeing": "", "listening": "", "people": "One person, near.",
             "mood": "Calm.", "awareness": aware, "thought": "", "habits": "", "selection": "",
             "learning": ""},
         "actions": []})
@@ -1709,6 +1935,18 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
         Some("Sam is back.")
     );
     assert_eq!(awareness(&step("  ")), None);
+    // What it saw goes with it, or alone: the talker's only eyes.
+    let mut saw = step("Sam is back.");
+    saw.answers.seeing = " A vase of flowers on the desk. ".into();
+    assert_eq!(
+        awareness(&saw).as_deref(),
+        Some("Sam is back.\nWhat you see now: A vase of flowers on the desk.")
+    );
+    saw.answers.awareness.clear();
+    assert_eq!(
+        awareness(&saw).as_deref(),
+        Some("What you see now: A vase of flowers on the desk.")
+    );
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
     let note = aware_note(&long);
     assert!(note.ends_with(&format!("{} (cut)", "é".repeat(MOST_AWARE_CHARS))));
@@ -1781,7 +2019,7 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
         assert_eq!(asked[0].2["move"], name);
         assert_eq!(asked[0].2["claim"]["priority"], "person", "{name}");
     }
-    let tools = acts::tools(&[]);
+    let tools = acts::tools(&[], &[]);
     let told = tools[0]["function"]["description"].as_str().unwrap();
     assert!(told.contains("head and body"), "{told}");
     assert!(told.contains("someone asks you for a move"), "{told}");
@@ -1827,7 +2065,7 @@ async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
         [Act::new("body", "move", Some("look_at_face".into()))]
     );
     assert!(model.asked()[0].tools.iter().any(|name| name == "move"));
-    let tools = acts::tools(&[]);
+    let tools = acts::tools(&[], &[]);
     let tool = &tools[0]["function"];
     assert!(
         tool["description"]
@@ -1981,7 +2219,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             .collect()
     };
     assert_eq!(
-        names(acts::tools(&[])),
+        names(acts::tools(&[], &[])),
         ["move", "run_skill", "set_pose", "remember"]
     );
     let settings = [
@@ -1990,11 +2228,11 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
         json!({"description": "no name"}),
     ];
     assert_eq!(
-        names(acts::tools(&settings)),
+        names(acts::tools(&settings, &[])),
         ["move", "run_skill", "set_pose", "remember", "volume_down"]
     );
     assert_eq!(
-        acts::tools(&[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
+        acts::tools(&[], &[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
         json!(acts::MOVES)
     );
 }
@@ -3415,7 +3653,7 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
     assert_eq!(decision.acts[0].actor, "actions");
     assert_eq!(decision.acts[0].verb, "set_timer");
     assert!(model.asked()[0].tools.iter().any(|t| t == "set_timer"));
-    let skill = acts::tools(&[])
+    let skill = acts::tools(&[], &[])
         .into_iter()
         .find(|t| t["function"]["name"] == "run_skill")
         .unwrap();
@@ -4612,6 +4850,8 @@ async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
 async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
     for (words, pose) in [
         ("stand up tall", "normal"),
+        ("please stand up straight", "normal"),
+        ("go back to your normal height", "normal"),
         ("back to normal", "normal"),
         ("get a bit lower", "lower"),
         ("sit down", "sit"),
@@ -4704,7 +4944,10 @@ fn set_pose_is_the_pose_skills_function() {
         "{heights}"
     );
     assert_eq!(rules::output(acts::SET_POSE), rules::output("move"));
-    let tools = acts::tools(&[json!({"name": acts::SET_POSE, "description": "a copy"})]);
+    let tools = acts::tools(
+        &[json!({"name": acts::SET_POSE, "description": "a copy"})],
+        &[],
+    );
     assert_eq!(
         tools
             .iter()
@@ -5047,6 +5290,9 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         (Some(acts::SAY_SKILL), Some(true))
     );
     assert_eq!(body["answers"], true);
+    // An answer has longer to find a pause than the lamp's own words, within its claim.
+    let start_before = body["start_before_us"].as_u64().unwrap();
+    assert!(start_before > now + acts::SAY_START_WITHIN_US && start_before <= until);
     let id = voice.accept(goal).unwrap();
     assert_eq!(asked.join().unwrap(), Ok(id));
 }
