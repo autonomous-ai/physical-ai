@@ -13656,6 +13656,12 @@ async fn spoken(
         || quiet_run_stop
     {
         drop(prepared.take());
+        // Said to the lamp, so told as answered: without a verdict the line is
+        // over only 3 s later (`hearing::VERDICT_WAIT_US`), and `pai-call`'s
+        // stop with it (hear-m2, #12464, 24 Dec: 2.7 to 2.8 s in 7 of 7).
+        if let Some(told) = shared.verdicts.as_ref() {
+            told(request, pai_msgs::TurnVerdict::Answered);
+        }
         a_turn_for_the_forget_hold(&shared, request, &text, scope.as_ref());
         // A stop whose words decline the make under way ends it too, by
         // the model's no's path, and says so (#7912, First on #7570); a
