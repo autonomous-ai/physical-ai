@@ -5160,7 +5160,7 @@ fn a_test_speaker_recall_is_told_as_the_voice_told_lines_with_their_day() {
 
 /// TEST ONLY: an exchange's `next` and `changed_by` are told right after it, each with its said
 /// day, unless the search gives it as its own entry; each day says the day before and the day
-/// after it, across a month's and a year's end, a day after today told as today.
+/// after it, across a month's and a year's end; a line said today says no day after.
 #[test]
 fn a_test_speaker_recall_tells_next_and_changed_lines_with_the_day_before_and_after() {
     // 2026-12-22, a Tuesday, at noon UTC.
@@ -5185,12 +5185,13 @@ fn a_test_speaker_recall_tells_next_and_changed_lines_with_the_day_before_and_af
             "And we take the kayak (they said earlier on Tuesday 1 December; the day before was Monday 30 November; the day after was Wednesday 2 December)",
             "Scratch the lake, the river instead (they said earlier on Monday 21 December; the day before was Sunday 20 December; the day after was Tuesday 22 December)",
             "My sister came over yesterday (they said earlier on Thursday 1 January; the day before was Wednesday 31 December 2025; the day after was Friday 2 January)",
-            "She left this morning (they said earlier on Tuesday 22 December; the day before was Monday 21 December; the day after was Tuesday 22 December)",
+            "She left this morning (they said earlier on Tuesday 22 December; the day before was Monday 21 December)",
         ]
     );
 }
 
-/// TEST ONLY: a said day's day after crosses a month's and a year's end by date arithmetic.
+/// TEST ONLY: a said day's day after crosses a month's and a year's end by date arithmetic; a
+/// line said today, or on a day after today, says none.
 #[test]
 fn a_test_speaker_recall_tells_the_day_after_across_a_month_and_a_year_end() {
     // 2026-12-22, a Tuesday, at noon UTC.
@@ -5201,6 +5202,9 @@ fn a_test_speaker_recall_tells_the_day_after_across_a_month_and_a_year_end() {
     let reply = json!({"entries": [
         line(1, NOW - 22 * DAY, "The movers come tomorrow"),
         line(2, NOW - 356 * DAY, "Fireworks at midnight"),
+        // Said today, and on a day after today (a clock set back): no day after.
+        line(3, NOW, "The movers come tomorrow again"),
+        line(4, NOW + 2 * DAY, "Back tomorrow"),
     ]});
     let zone = pai_local_time::LocalTime::Offset(0);
     assert_eq!(
@@ -5208,6 +5212,8 @@ fn a_test_speaker_recall_tells_the_day_after_across_a_month_and_a_year_end() {
         [
             "The movers come tomorrow (they said earlier on Monday 30 November; the day before was Sunday 29 November; the day after was Tuesday 1 December)",
             "Fireworks at midnight (they said earlier on Wednesday 31 December 2025; the day before was Tuesday 30 December 2025; the day after was Thursday 1 January)",
+            "The movers come tomorrow again (they said earlier on Tuesday 22 December; the day before was Monday 21 December)",
+            "Back tomorrow (they said earlier on Tuesday 22 December; the day before was Monday 21 December)",
         ]
     );
 }

@@ -389,11 +389,11 @@ const HIT_CHARS: usize = 160;
 /// [`recalled_lines`] tells it. An exchange's `next` (`follow_ms`, the same person's next exchange)
 /// and `changed_by` (`changes`, its newest later change) are told right after it, alike, unless
 /// the search gives that exchange as its own entry or it was told already (by id). Each day
-/// also says the day before and the day after it, by date arithmetic (a day after today told as
-/// today, as [`said_on`] clamps it), so a time said in the line ("yesterday", "tomorrow") reads
-/// from the day it was said. Not copied: the voice's shared-word, private and secret
-/// checks, its marks, its order of a change before its line, and `PAI_TOLD_DATES`'s dates put
-/// in the text.
+/// also says the day before and the day after it, by date arithmetic, so a time said in the line
+/// ("yesterday", "tomorrow") reads from the day it was said; a line said today (or on a day
+/// after today, told as today) says no day after, as its "tomorrow" has not come. Not copied:
+/// the voice's shared-word, private and secret checks, its marks, its order of a change before
+/// its line, and `PAI_TOLD_DATES`'s dates put in the text.
 pub fn told_lines(
     reply: &Value,
     theirs: bool,
@@ -410,11 +410,16 @@ pub fn told_lines(
         let text: String = text.trim().chars().take(HIT_CHARS).collect();
         let day = local_day(at).min(today);
         (!text.is_empty()).then(|| {
+            // A line said today has no day after yet: its "tomorrow" is tomorrow.
+            let after = if day < today {
+                format!("; the day after was {}", said_on(today, day + 1))
+            } else {
+                String::new()
+            };
             format!(
-                "{text} ({who} earlier on {}; the day before was {}; the day after was {})",
+                "{text} ({who} earlier on {}; the day before was {}{after})",
                 said_on(today, day),
-                said_on(today, day - 1),
-                said_on(today, day + 1)
+                said_on(today, day - 1)
             )
         })
     };
