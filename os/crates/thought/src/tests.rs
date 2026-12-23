@@ -2486,3 +2486,24 @@ fn every_move_the_opening_names_is_a_move() {
         assert_eq!((record.actions.len(), record.dropped), (1, 0), "{name}");
     }
 }
+
+/// A step that speaks hands its move, its light and its feeling over in the talk's `args`, and
+/// asks none of them itself; a step with no talk keeps its acts (contract 0.97).
+#[test]
+fn a_talk_carries_the_steps_move_light_and_feeling() {
+    let spoken = record::parse(
+        "the mood: Happy\nactions:\n- body: happy wiggle\n- light: lift {\"level\": 4}\n\
+         - talk: ask what the news is\n- note: he has news\n",
+    )
+    .unwrap();
+    let packed = record::packaged(spoken);
+    let kinds: Vec<Kind> = packed.actions.iter().map(|act| act.kind).collect();
+    assert_eq!(kinds, [Kind::Talk, Kind::Note]);
+    assert_eq!(
+        serde_json::to_value(&packed.actions[0].args).unwrap(),
+        json!({"feeling": "happy", "moves": ["happy_wiggle"], "light": "lift", "level": 4})
+    );
+    assert!(packed.actions[0].check().is_ok());
+    let quiet = record::parse("the mood: calm\nactions:\n- body: lean\n- light: warm\n").unwrap();
+    assert_eq!(record::packaged(quiet.clone()), quiet);
+}

@@ -322,6 +322,10 @@ them back (`Your own notes, from your last step: "…"`). A step that writes no 
 as they were, `nothing` clears them, and a forget drops them. They are not `note` actions, which
 `pai-memory` keeps.
 
+**A step that speaks hands over a package** (`record::packaged`, contract 0.97): its move, light and
+feeling go in the talk's `args` as `moves`, `light`, `level` and `feeling`, and are no acts of
+their own, so nothing plays twice and `pai-talk` has the last say. With no talk they stay acts.
+
 The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
 else nothing.
 The routines come from the night's tidy (Builder 2b's `## Routines` section of a person's page, read

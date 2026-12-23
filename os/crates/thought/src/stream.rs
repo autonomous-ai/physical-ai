@@ -1472,6 +1472,7 @@ impl Stream {
                     self.taken(running.took);
                     match record::parse(&text).and_then(|record| {
                         answered(record, &running.line_ids, running.cause, &running.cause_id)
+                            .map(record::packaged)
                     }) {
                         Ok(record) => {
                             if record.dropped > 0 {

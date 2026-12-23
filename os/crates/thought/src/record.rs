@@ -202,6 +202,46 @@ pub fn empty(text: &str) -> bool {
     text.is_empty() || text.eq_ignore_ascii_case("none") || text.eq_ignore_ascii_case("nothing")
 }
 
+/// The package a talk hands `pai-talk` (contract 0.97; the PM's 22:46 on #12464, point 2): when
+/// a step speaks, its move, its light and its feeling go in the talk's own `args` (`moves`,
+/// `light`, `feeling`), and no longer as acts of their own, so nothing plays twice and
+/// `pai-talk` has the last say. A step with no talk keeps its acts as they are.
+pub fn packaged(mut record: Record) -> Record {
+    let Some(at) = record.actions.iter().position(|act| act.kind == Kind::Talk) else {
+        return record;
+    };
+    let feeling = record.answers.mood.trim().to_ascii_lowercase();
+    let mut moves = Vec::new();
+    let mut light = None;
+    for act in &record.actions {
+        match act.kind {
+            Kind::Body if moves.len() < MOVES_MOST => moves.push(Value::from(act.what.clone())),
+            Kind::Light => light = Some((act.what.clone(), act.args.get("level").cloned())),
+            _ => {}
+        }
+    }
+    let args = &mut record.actions[at].args;
+    if !feeling.is_empty() {
+        args.insert("feeling".to_owned(), Value::from(feeling));
+    }
+    if !moves.is_empty() {
+        args.insert("moves".to_owned(), Value::from(moves));
+    }
+    if let Some((what, level)) = light {
+        args.insert("light".to_owned(), Value::from(what));
+        if let Some(level) = level {
+            args.insert("level".to_owned(), level);
+        }
+    }
+    record
+        .actions
+        .retain(|act| !matches!(act.kind, Kind::Body | Kind::Light));
+    record
+}
+
+/// The most moves one talk's package names.
+pub const MOVES_MOST: usize = 3;
+
 /// Reads a step's record from the model's whole answer.
 pub fn parse(text: &str) -> Result<Record, Refused> {
     let mut record = Record::default();
