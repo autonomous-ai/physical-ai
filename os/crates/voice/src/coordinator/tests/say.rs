@@ -1853,6 +1853,47 @@ fn the_minds_answer_starts_in_a_pause_of_the_rooms_talk() {
     }
 }
 
+/// The PM's 05:42 on #12464, 24 Dec: the lamp starts things itself, but for
+/// 45 s after any exchange the voice held its own line for the conversation,
+/// and the line lives 3 s, so none was said. It now goes once nobody is heard
+/// and the lamp isn't speaking; another part's line still waits.
+#[test]
+fn the_minds_own_line_is_said_within_a_conversation() {
+    let mut owner = resting_owner();
+    let admission = InputAdmission::default();
+    for (skill, plays) in [(crate::say::MIND_SKILL, true), ("control", false)] {
+        let (mut says, answered) = crate::say::Says::exact_for_test(skill, vec![400; 480]);
+        let (mut reply, mut trace) = (None, SessionState::default());
+        let talking = crate::say::SoundNow {
+            conversing: true,
+            ..sound_now(&mut owner, &reply, &admission, &says)
+        };
+        for over in [
+            crate::say::SoundNow {
+                listening: true,
+                ..talking
+            },
+            crate::say::SoundNow {
+                speaking: true,
+                playing: true,
+                ..talking
+            },
+            crate::say::SoundNow {
+                reply_owed: true,
+                ..talking
+            },
+        ] {
+            assert!(!take_exact(
+                &mut says, &over, &mut owner, &mut reply, &mut trace
+            ));
+        }
+        let played = take_exact(&mut says, &talking, &mut owner, &mut reply, &mut trace);
+        assert_eq!(played, plays, "{skill}");
+        assert_eq!(answered.try_recv().is_ok(), plays, "{skill}");
+        cancel_reply(&mut owner, &mut reply, &mut trace, "test_over").unwrap();
+    }
+}
+
 #[test]
 fn a_pause_is_shorter_than_the_quiet_a_say_waits_for() {
     let heard = |ago_ms: u64, quiet_us| {

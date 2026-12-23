@@ -42,6 +42,9 @@ pub const SAY_START_WITHIN_US: u64 = 3_000_000;
 /// answer asked while people talked on ran out unsaid (the main test lamp, 23 Dec, 16:36). Still
 /// within its claim ([`CLAIM_US`]).
 pub const ANSWER_START_WITHIN_US: u64 = 8_000_000;
+/// The rest of what the lamp says of its own, asked while its first words still play: with 3 s it ran out whenever they
+/// lasted longer (24 Dec, #12464).
+pub const REST_START_WITHIN_US: u64 = ANSWER_START_WITHIN_US;
 /// How long an actor has to take or refuse an ask.
 pub const ASK_LIMIT: Duration = Duration::from_millis(1_500);
 /// How long a claim holds: the act starts within it, or not at all.
@@ -704,6 +707,9 @@ impl Actors for BusActors {
         // runs on.
         let start_within_us = if answers {
             ANSWER_START_WITHIN_US
+        } else if !call_id.ends_with("-s1") {
+            // The first words are `-s1`, the rest `-s2` (`Mind::say`).
+            REST_START_WITHIN_US
         } else {
             SAY_START_WITHIN_US
         };
