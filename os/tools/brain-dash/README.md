@@ -36,6 +36,8 @@ after the last one closes or hides. With nobody watching, nothing runs on the la
   sends, what it reads, at what rate and when it last spoke. See [The Programs view](#the-programs-view).
 - **Brain v3 links**: the design's programs in their lanes, every link the design draws, coloured by what the lamp does
   with it. See [The Brain v3 links view](#the-brain-v3-links-view).
+- **Stream**: the stream of thought (the Dec 22 design), live: its boxes lit as their topics carry messages, its
+  state, and each step with how it ended and how each action went. See [Stream](#stream).
 - **Turns**: one row per line the lamp heard, and one per start of its own. See [Turns](#turns).
 - **Machine**: every unit as a part in its lane, every topic as a pin on its publisher, a link to each part that
   reads it; a unit that runs the trial build carries the A/B badge.
@@ -45,6 +47,32 @@ after the last one closes or hides. With nobody watching, nothing runs on the la
 
 **1 dot = 1 real message**, shown about 2 s after the lamp's kernel stamped it. Faint dots are steady streams the
 lamp sends ten or more times a second (audio, animation, sensors), bright dots everything else.
+
+## Stream
+
+The stream of thought as it runs (the product owner's ask: "monitor and understand the streaming of thoughts").
+
+- **The boxes**, laid out like the Dec 22 design's picture 07: the senses, `pai-world`, `pai-thought`, `pai-choice`,
+  then the body, the light, the talker (`pai-mind`) and the voice, skills, tasks, memory and mood. A box lights
+  for 1.5 s when one of its topics carries a message (the listener's own times, as every view's dots), and
+  `pai-thought` lights at each step it ends. An arrow lights with the box it goes to; the dashed one is each
+  act's outcome going back to the world.
+- **Its state:** awake or asleep and the needs (`mood/state`, or `world/state`'s `self.needs` until that comes), the
+  feeling the newest step named (only when the step is read, below), and the last 30 minutes' steps: done, cut,
+  failed or refused, and their median time. A state not said for 10 s shows as not known, so a stopped lamp never
+  reads as awake; a feeling goes after 90 s, as `pai-mood` holds one, or when the lamp sleeps. Steps are kept for
+  30 minutes (at most 2,500), and the page draws the newest 80.
+- **The timeline**, the newest step at the top: when it ended, its cause (an event or the clock), how long it took,
+  how it ended (done; cut by a new moment; failed, with the relay's status; refused, by a fixed code), its
+  actions' count, and each action: what `pai-choice` did with it (passed over or refused, by code) and its
+  `robot/outcome` (did, dropped, failed or cut, why, by whom, how long), joined by the action's id (the step's id,
+  "-", its place in the step). A step with no action is a rest.
+- **Where it comes from:** `pai-thought`'s and `pai-choice`'s journals, cut to codes on the lamp by
+  `journal_filter.py` (they write "never the words"; a refused step's reason, which can quote the model, becomes a
+  fixed code or "other"), and `robot/outcome`. `thought/step` itself stays on the lamp
+  (`pai_msgs::STAYS_ON_THE_LAMP`), so each action's kind and name show only from its outcome, and the nine
+  answers are not shown. Nothing is saved: like the Turns rows, the steps live in the server's memory
+  (`stream.py`).
 
 ## Turns
 
@@ -186,15 +214,19 @@ no unit.
     `name/heard` (score), `voice/state`, `voice/timing`, `voice/turn`, `hearing/line` (its id, final, called and
     why, start; never `who`; from a recording only since contract 0.42, when it joined what stays on the lamp), `mind/decision` (ids, cause, acts as actor, verb and setting codes, said, quiet),
     `robot/outcome`, `world/events`, `learn/notes`, and every `<name>/done` receipt; and the kept values of the
+    why, start; never `who`), `mind/decision` (ids, cause, acts as actor, verb and setting codes, said, quiet),
+    `robot/outcome`, `world/events`, `learn/notes`, `mood/state` (`asleep` and the needs, never `felt`), and every
+    `<name>/done` receipt; and the kept values of the
     voice's state, mute and privacy, the build, the room, the light, the speaker, the voice link, `gate/hold`,
     `gate/senses`, `body/posture`, `hearing/turn`, `memory/ahead`, `skills/impulses` and `mood/impulses` (ids, skill
     names, codes, numbers, times). Each id, code and name must match `pai_msgs`'s own alphabets (no space, so a
     sentence cannot pass for one).
 - **`journal_filter.py`**, given to `python3 -c` as its own source text, as the login user: follows pai-voice's,
-  pai-name's, pai-policy's and pai-mind's journal and keeps, for known lines only, a time, numbers, ids and a fixed
+  pai-name's, pai-policy's, pai-mind's, pai-thought's and pai-choice's journal and keeps, for known lines only, a time, numbers, ids and a fixed
   code (the name's score, words heard as a count, the first answer audio in ms, the answered or held-back reason,
   the policy's decisions, and pai-mind's lines, which it writes "never the words": a line's id, how it ended, its
-  times and its model's rounds, its acts' count, a decision's ids). A line no rule knows is dropped on the lamp.
+  times and its model's rounds, its acts' count, a decision's ids; pai-thought's steps: an id, a cause, a count, a
+  time, and how a step ended as a fixed code; pai-choice's per action: an id, a kind and a code). A line no rule knows is dropped on the lamp.
 
 **Cost** (a lamp with about 300 topics, the loop listening on about 130 of them, about 200 messages a second): the
 loop about 1.7% of one core, the journal follower 0.02%, about 18 MB.

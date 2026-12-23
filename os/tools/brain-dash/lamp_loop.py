@@ -612,6 +612,10 @@ FIELDS = {
                       "acts": _list(8, _obj({"actor": _enum(*ACTORS), "verb": _name, "setting": _code})),
                       "said": _boolean, "quiet": _code},
     "robot/outcome": OUTCOME,
+    # The stream's state for the Stream view: asleep or awake, and the lamp's needs. Never `felt`, which stays on
+    # the lamp (pai_msgs::FIELDS_STAY_ON_THE_LAMP): only the fields named here leave it.
+    "mood/state": {"asleep": _boolean,
+                   "needs": _obj({"company": _number(0, 1), "rest": _number(0, 1), "curiosity": _number(0, 1)})},
     "world/events": {"kind": _enum(*WORLD_EVENTS), "at_us": _us},
     "learn/notes": {"after": _id, "what": _enum("repeated", "corrected", "cut_in", "left", "thanked", "went_on"),
                     "within_ms": _number(0, 10 ** 8, True)},
