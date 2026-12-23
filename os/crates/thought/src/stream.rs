@@ -1714,7 +1714,12 @@ pub const FOR_ME: &str = "for me:";
 /// What `step` says of each line a `talk` of its answers (`thought/listening`): whether it was for
 /// the lamp. Of an answered line alone, once each: nothing waits on the others.
 pub fn listening(step: &ThoughtStep, at_us: u64) -> Vec<ThoughtListening> {
-    let heard = step.answers.listening.trim_start();
+    // Less a quote mark the model puts before it: 21 of 30 questions said to the lamp read as not
+    // for it that way (tests-9674 on #12464, c8002692424).
+    let heard = step
+        .answers
+        .listening
+        .trim_start_matches(|c: char| c.is_whitespace() || "\"'`\u{201c}\u{2018}".contains(c));
     let for_me = heard
         .get(..FOR_ME.len())
         .is_some_and(|start| start.eq_ignore_ascii_case(FOR_ME));

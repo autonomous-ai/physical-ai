@@ -1307,6 +1307,10 @@ fn a_step_says_of_each_line_it_answers_whether_it_was_for_the_lamp() {
     let talk = json!([{"kind": "talk", "what": "tell him", "answers": "l-1"}]);
     for (heard, for_me) in [
         ("for me: he asks the time", true),
+        // In quote marks, as the model wrote it when the opening showed it so.
+        ("\"for me: he asks the time\"", true),
+        ("\u{201c}For me: he asks the time\u{201d}", true),
+        ("\"not for me: he reads aloud\"", false),
         (" For me: he asks the time", true),
         ("he asks the time", false),
         ("not for me: he is on a call", false),
