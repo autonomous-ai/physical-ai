@@ -153,6 +153,17 @@ They start with `--bus-root`.
   line is a bad request. Until `pai-act` carries notes, memory goes on taking them
   from `thought/step` as above; the switch that has `pai-act` carry them stops that
   reading, so no note is written twice.
+- **A person's routines** through the private ask `memory/routines` (contract
+  0.62), from `pai-tasks.service` as `pai` alone, for the night's tidy: at most 8
+  lines in one form, `- HH:MM DAYS: what` (`pai_msgs::routines`), written whole as
+  the person's page's `## Routines` section, just under its title, so the notes
+  after it are never part of it. A name is taken out as from a note, and an empty
+  list removes the section. A routine is a fact the stream reads, never a rule.
+  The tidy reads on the same ask, `{who, days}`: the person's page and their
+  last 1 to 14 days' pages, each cut to its newest whole lines (8 KiB, 2.5 KiB a
+  day), with memory's count of forgets, which the write hands back: a write after
+  any forget since the read is refused (`forgotten`). The tidy itself is `pai-tasks`' night run ([tasks.md](tasks.md), "The
+  night's tidy for routines").
 - **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service` as root alone:
   `yesterday` (the newest day before today with a page), `today`, `place`,
   `self`, or `person` with memory's id for them. The answer is the page as
@@ -161,8 +172,9 @@ They start with `--bus-root`.
   A forget of one person removes their own page and every day's page, since
   a day's page can't yet be told apart by person.
 - **Not yet:** the talk's lines (no program writes `mind/thread` yet), and
-  the night's tidy by `pai-tasks`, which rewrites a day's page and folds what
-  it learnt into the person, place and self pages through memory.
+  the rest of the night's tidy, which would rewrite a day's page and fold what
+  it learnt into the place and self pages through memory. Its routines part is
+  in `pai-tasks`.
 
 ## The process
 
