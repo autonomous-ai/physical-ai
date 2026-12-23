@@ -9,6 +9,7 @@ use crate::{DECISION_TOPIC, Decision, Decisions, HEAR_SERVICE, HEAR_TYPE, Line};
 use crate::{Mind, Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Request, Server, Writer};
 use pai_bus::{Bus, Publisher};
+use pai_local_time::LocalTime;
 use pai_msgs::{AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -210,9 +211,10 @@ impl BusSenses {
     }
 }
 
-/// A recall's entries as lines for the model, oldest first: an exchange's two sides, or a kept
-/// thing.
-pub fn recalled_lines(reply: &Value) -> Vec<String> {
+/// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
+/// they were said and the day before it ([`crate::time::said_day`]) when the lamp's zone and
+/// clock are known (`now`), or a kept thing.
+pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
     let Some(entries) = reply["entries"].as_array() else {
         return Vec::new();
     };
@@ -225,7 +227,13 @@ pub fn recalled_lines(reply: &Value) -> Vec<String> {
                 match (side("heard"), side("said")) {
                     (None, None) => None,
                     (heard, said) => Some(format!(
-                        "earlier, heard: {}; said: {}",
+                        "earlier{}, heard: {}; said: {}",
+                        now.zip(entry["at_unix_ms"].as_u64())
+                            .map(|((zone, now_ms), at)| format!(
+                                ", on {}",
+                                crate::time::said_day(zone, now_ms, at)
+                            ))
+                            .unwrap_or_default(),
                         heard.unwrap_or("-"),
                         said.unwrap_or("-")
                     )),
@@ -250,7 +258,7 @@ pub fn ahead_ask(line: &str) -> Value {
 /// What memory recalled ahead of the line (its `about_me` for the one
 /// known at the lamp) as lines for the model: who they are, then each kept,
 /// preference or profile line.
-pub fn ahead_lines(reply: &Value) -> Vec<String> {
+pub fn ahead_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
     let summary = reply["summary"]["text"]
         .as_str()
         .filter(|text| !text.is_empty())
@@ -263,7 +271,7 @@ pub fn ahead_lines(reply: &Value) -> Vec<String> {
         .filter_map(|entry| entry["text"].as_str().map(|text| format!("known: {text}")));
     summary
         .into_iter()
-        .chain(recalled_lines(reply))
+        .chain(recalled_lines(reply, now))
         .chain(facts)
         .collect()
 }
@@ -419,6 +427,9 @@ impl Senses for BusSenses {
             return Vec::new();
         };
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
+        // Each recalled line says the day it was said, in the lamp's zone.
+        let zone_now = crate::time::zone_now();
+        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
         // What memory recalled when this line opened, taken at once: no search
         // on the answer's path, asked by the line's own id. Left out of the call
         // for now ([`AHEAD_IN_THE_CALL`]).
@@ -427,7 +438,7 @@ impl Senses for BusSenses {
             && self.ahead_ready()
             && let Ok(reply) = client.call(&crate::new_id("ahead"), &ahead_ask(line), RECALL_LIMIT)
         {
-            lines = ahead_lines(&reply);
+            lines = ahead_lines(&reply, now);
         }
         let id = crate::new_id("recall");
         let ask = json!({
@@ -440,7 +451,7 @@ impl Senses for BusSenses {
         lines.extend(
             client
                 .call(&id, &ask, RECALL_LIMIT)
-                .map(|reply| recalled_lines(&reply))
+                .map(|reply| recalled_lines(&reply, now))
                 .unwrap_or_default(),
         );
         lines
