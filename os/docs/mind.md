@@ -179,6 +179,10 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
     and its wait for a name after the words (2.5 s, up to 3 s), as a line with no words (room
     sound) gets no verdict: then they are asked.
 
+  **A round of only moves and heights (`move`, `set_pose`) never waits**: asked twice, the body
+  plays one again and nothing is set twice (on 23 Dec a look asked for by voice came 14 s late,
+  behind an 11 s line of room sound).
+
   Still under way after 15 s (a television, a fan), they are asked, as a person speaking over the
   answer would have been heard long before. The voice reads an answer on past a line of room sound
   or one held back ([not-speech.md](not-speech.md)), so without this a person who says it again

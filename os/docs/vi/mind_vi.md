@@ -141,6 +141,12 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   dừng, chạm vào đèn), không hành động nào được nhờ nữa. Khi có câu mới hơn cũng vậy, trừ khi lời
   của câu trả lời đã được nghe trước đó và câu mới hơn không rút lại nó: khi đó
   các hành động mà lời ấy đã hứa vẫn được nhờ (bước 1).
+- **Một câu mới hơn đang nói thì giữ các hành động lại**, để người nói "đặt hẹn giờ" hai lần không
+  có hai hẹn giờ. Chúng được nhờ ngay khi giọng nói phán câu đó không phải nói với đèn
+  (`voice/turn`). Chưa có phán quyết thì chúng chờ khi câu còn mở và thêm 4 s sau khi nó kết thúc (một
+  câu không có lời nào, tiếng ồn trong phòng, không bao giờ có phán quyết); quá 15 s
+  thì vẫn được nhờ. **Một lượt chỉ có động tác và độ cao (`move`, `set_pose`) không bao giờ chờ**:
+  nhờ hai lần thì thân máy chỉ diễn lại, không có gì bị đặt hai lần.
 - **Lệnh giữ của cổng.** Mỗi hành động được hỏi cổng như hành động của một người (`GateHold::holds`
   với `person` và đầu ra của nó), đọc lại trước mỗi hành động. Mọi hành động trả lời một câu đều là
   của người đó, và không phạm vi nào giữ nó (hợp đồng 0.9, 0.10), nên lượt của một người không bao

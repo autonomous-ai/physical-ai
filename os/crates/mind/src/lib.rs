@@ -397,6 +397,8 @@ functions does, you call it, and a few words go with it.\n",
 - They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
 my desk. Is it raining?\"\n\
 - They ask for a happy wiggle. You call move with happy_wiggle, and: \"Like this!\"\n\
+- They ask you to stand up straight. You call set_pose with normal, and: \"Okay, up I go!\"\n\
+- You asked your body for something and it came back as not done. You: \"Hm, that didn't work.\"\n\
 - They ask how you look when you're curious. You call move with curious, and: \"Hm, what's that?\""
 );
 
@@ -1023,7 +1025,12 @@ impl Mind {
         // (closed: cut); with none it never does, and they are asked. Before, the voice closed
         // this answer at the newer line's start; now it reads on, so a line of room sound costs
         // the answer nothing, and a person's repeat ("set a timer" twice) still sets one.
-        self.wait_on_newer_lines(turn, line, answer).await;
+        // A round of only moves and heights doesn't wait: asked twice, the body plays one again,
+        // and nothing is set twice (the main test lamp, 23 Dec 16:12: a look asked for came 14 s
+        // late, behind an 11 s line of room sound).
+        if calls.iter().any(|call| !acts::is_motion(&call.name)) {
+            self.wait_on_newer_lines(turn, line, answer).await;
+        }
         let mut results = Vec::new();
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
