@@ -1776,7 +1776,9 @@ sau:
     của mỗi câu sau đó, khi chữ của câu đã chốt (`make_skill_local::LinesSince`):
     câu có bản cuối không chữ nhưng có lời dừng hay lời "có" cho câu đọc lại
     trên đường, lời dừng được báo trong lúc lệnh chốt chờ, hay chữ trên
-    đường của một câu được gọi tên đều tính là chữ của câu đó. Mỗi câu được
+    đường của một câu được gọi tên đều tính là chữ của câu đó, và chữ trên
+    đường bị bỏ đi cũng vậy (Lead, 23/12: không bao giờ nói đè lên một
+    người). Mỗi câu được
     giữ theo request riêng của nó cho tới khi biết chữ của nó, nên một câu
     mới đã nghe xong không bao giờ đứng thay cho một câu cũ hơn còn chưa
     nghe. Một câu viết, câu đầu tiên sau một lần dừng, câu mà âm thanh không

@@ -11695,10 +11695,15 @@ async fn spoken(
         text
     };
     // Its words settled: a stop or a yes on the way, or a called line's
-    // words, count as its own. That count alone tells a make cut by it
-    // whether to say its line (`make_skill_local::LinesSince`, 23 Dec,
-    // #10680, Lead).
-    crate::make_skill_local::lines_since().heard(request, text.split_whitespace().count());
+    // words, count as its own, and so do words on the way thrown away (the
+    // Lead's ruling, 23 Dec: never speak over a person). That count alone
+    // tells a make cut by it whether to say its line
+    // (`make_skill_local::LinesSince`, #10680).
+    let thrown_away = line_words.is_some() || interim.is_some();
+    crate::make_skill_local::lines_since().heard(
+        request,
+        text.split_whitespace().count() + usize::from(thrown_away),
+    );
     // What the agent is asked: the line's own words as settled here, its
     // words on the way among them when its final words came back empty (a
     // stop, a read-back's yes, a called line). Taken before they were, a

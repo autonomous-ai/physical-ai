@@ -34,6 +34,9 @@ async fn a_cut_make_is_told_each_lines_settled_words() {
     // A line with words.
     line(4, "What time is it?", &[], false).await;
     assert!(!lines.only_wordless_after(3, now), "words");
+    // Its final empty, its words on the way thrown away: still a person's.
+    line(5, "", &["Tell me"], true).await;
+    assert!(!lines.only_wordless_after(4, now), "words on the way");
 }
 
 /// A line begun whose words never came, given up for a newer line with

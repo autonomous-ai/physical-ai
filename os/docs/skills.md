@@ -5553,7 +5553,8 @@ gone ([switches.md](switches.md)). What happens:
     count alone, as the line's words are settled (`make_skill_local::LinesSince`):
     a final with no words but a stop or a read-back's yes on the way, a
     stop's words told while its commit waited, or a called line's words on
-    the way count as its words. Each line is kept by its own request until
+    the way count as its words, and so do words on the way thrown away
+    (the Lead, 23 Dec: never speak over a person). Each line is kept by its own request until
     its words are known, so a newer line heard never stands in for an older
     one still unheard. A written line, the first line after a stop, a line
     whose sound could not be sent or whose speech to text failed, a call
