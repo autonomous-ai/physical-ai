@@ -6950,6 +6950,82 @@ fn the_mapped_app_reach_keeps_todays_roll_and_yaw() {
     }
 }
 
+/// Piece Q: on a lamp given every lamp's yaw reach (250, the product's) whose base servo stores its
+/// range (75c9: 820..3,268), the body's own moves turn the base up to `YAW_WITHOUT_MAP` (480, the
+/// gaze's 42 degrees) either way: its sway of 450 plays whole and gets there. The same sway sent by
+/// an app or a skill (`moves::is_move`) keeps today's 250 and is dropped whole (blue on #12464,
+/// c7981455945: rc12's SDK leaves a joint's reach to the lamp). One of 1,000 is still dropped
+/// whole until the map covers the yaw.
+#[test]
+fn the_bodys_own_moves_turn_the_base_as_far_as_the_gaze_and_a_sent_move_does_not() {
+    let mapped = app_reach_mapped(&PAI_75C9_RANGES, None, None, 250);
+    assert_eq!((mapped.low[2], mapped.high[2]), (250, 250), "{mapped:?}");
+    assert_eq!(own_yaw_reach(&PAI_75C9_RANGES, None, None, 250), (480, 480));
+    // A lamp given less keeps its own; a yaw servo storing the whole turn keeps today's.
+    assert_eq!(own_yaw_reach(&PAI_75C9_RANGES, None, None, 150), (150, 150));
+    let mut whole_turn = PAI_75C9_RANGES;
+    whole_turn[Joint::BaseYaw.index()] = (0, 4_095);
+    assert_eq!(own_yaw_reach(&whole_turn, None, None, 250), (250, 250));
+    const FRAMES: [[i16; 5]; 6] = [
+        [0, 0, 0, 0, 0],
+        [0, 0, 225, 0, 0],
+        [0, 0, 450, 0, 0],
+        [0, 0, 450, 0, 0],
+        [0, 0, 225, 0, 0],
+        [0, 0, 0, 0, 0],
+    ];
+    static WIDE: Clip = Clip {
+        name: "wide",
+        step_ms: 500,
+        frames: &FRAMES,
+    };
+    let sent: &'static Clip = Box::leak(Box::new(Clip {
+        name: "wide-sent",
+        step_ms: 500,
+        frames: Box::leak(Box::new(FRAMES)),
+    }));
+    crate::moves::kept_for_test(sent);
+    let farthest = |steps: &[Step]| {
+        steps
+            .iter()
+            .map(|step| step.2[2].abs_diff(2_015))
+            .max()
+            .unwrap_or(0)
+    };
+    let run = |clip: &'static Clip| {
+        gesture_run_app(
+            clip,
+            Duration::from_secs(8),
+            16,
+            |_| {},
+            None,
+            Some(PAI_75C9_RANGES),
+        )
+    };
+    let (report, _, steps) = run(&WIDE);
+    assert_eq!(
+        (report.gestures, report.gestures_dropped),
+        (1, 0),
+        "{report:?}"
+    );
+    assert!(
+        farthest(&steps) >= 400,
+        "the base turned {}",
+        farthest(&steps)
+    );
+    let (report, _, steps) = run(sent);
+    assert_eq!(
+        (report.gestures, report.gestures_dropped),
+        (1, 1),
+        "{report:?}"
+    );
+    assert!(
+        farthest(&steps) <= 10,
+        "a sent move turned the base {}",
+        farthest(&steps)
+    );
+}
+
 /// Reviewer-three's P2 on #8983: on a lamp whose configured yaw reach is below 250 (150 here), the mapped app reach keeps
 /// the yaw at 150, and a smooth move of 200 counts on the base is dropped whole before any frame plays, not taken and then
 /// played cut to 150. One within the 150 still plays whole.
