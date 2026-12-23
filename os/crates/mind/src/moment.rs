@@ -246,6 +246,59 @@ impl Mind {
     }
 }
 
+/// How a line the talker heard by `mind/hear` came out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LineEnd {
+    /// The talker is at it, and has said nothing yet.
+    Answering,
+    /// It said something, did something, or meant to say nothing (a stop, a newer line).
+    Answered,
+    /// Its model failed or came back empty, or the line reached it with no words: the person got
+    /// no answer.
+    Silent,
+}
+
+/// Kept from a talk's deadline to word it in, when it waits to see whether the talker answers.
+/// `pai-act` gives a talk 3 s in all (`TALK_WITHIN_MS`), so the wait is 1 s at most.
+const TO_WORD_IT: Duration = Duration::from_secs(2);
+
+impl Mind {
+    /// `line` came out as `end`, or began.
+    pub(crate) fn line_is(&self, line: &str, end: LineEnd) {
+        if let Ok(mut ends) = self.line_ends.lock() {
+            ends.retain(|(id, _)| id != line);
+            ends.push_back((line.to_owned(), end));
+            while ends.len() > crate::LINES_KEPT {
+                ends.pop_front();
+            }
+        }
+        self.line_ended.notify_waiters();
+    }
+
+    /// Whether the talker has `line`: heard it and answered it, or is still at it when a talk due
+    /// by `by` can wait no longer. A line it never heard, or was left silent on, it has not.
+    async fn has_line(&self, line: &str, by: Instant) -> bool {
+        let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
+        loop {
+            // Listening before it looks, so no change between the two is missed.
+            let changed = self.line_ended.notified();
+            let end = self.line_ends.lock().ok().and_then(|ends| {
+                let mut ends = ends.iter();
+                ends.find(|(id, _)| id == line).map(|(_, end)| *end)
+            });
+            match end {
+                None | Some(LineEnd::Silent) => return false,
+                Some(LineEnd::Answered) => return true,
+                Some(LineEnd::Answering) => {}
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            if tokio::time::timeout(left, changed).await.is_err() {
+                return true;
+            }
+        }
+    }
+}
+
 /// What one moment or talk has to word and say, and by when.
 struct Wording<'a> {
     /// The decision's id.
@@ -433,11 +486,11 @@ impl Mind {
         // Said once by its id, and a line the talker heard by `mind/hear` was answered there: the
         // stream's talk answering it again would be a second answer to one line (one voice,
         // Quiet 2 on #12464). Both are answered taken, so the choice never asks again, and nothing
-        // is said.
-        let answered = talk
-            .answers
-            .as_ref()
-            .is_some_and(|answers| self.line_words(&answers.line).is_some());
+        // is said. A line it heard and was left silent on is still to be answered, by this talk.
+        let answered = match &talk.answers {
+            Some(answers) => self.has_line(&answers.line, by).await,
+            None => false,
+        };
         if answered || self.said_before(&talk.id) {
             let again = Taken {
                 taken: vec![talk.id.clone()],
