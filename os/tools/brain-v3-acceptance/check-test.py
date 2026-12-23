@@ -932,6 +932,9 @@ def first_minute_test():
     expect("thought-nonstop: a nod every 8 s is shown, not failed (no rule paces it)", nonstop_scene(act_every_s=8.0).run("thought-nonstop"),
            0, "INFO body-acts")
     expect("thought-nonstop: a 6 s gap between steps fails", nonstop_scene(gap_at=60.0).run("thought-nonstop"), 1, "FAIL nonstop")
+    late = nonstop_scene()
+    late.add(160.0, "robot/outcome", {"ask": "other", "who": "light", "what": "light.warm", "outcome": "did", "took_ms": 10})
+    expect("thought-nonstop: a last message on a clock 30 s ahead is not a gap", late.run("thought-nonstop"), 0, "PASS nonstop")
     expect("thought-nonstop: no light at all fails", nonstop_scene(light=False).run("thought-nonstop"), 1, "FAIL light-reached")
 
     def rank_scene(turn_at=5.3, nod_at=6.6, nod_went="did", breath_went="cut", overlap=False, no_attention=False):

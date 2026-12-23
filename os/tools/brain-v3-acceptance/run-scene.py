@@ -68,6 +68,7 @@ THOUGHT_MOOD = os.path.join(SCENE_FILES, "thought-mood.thought.json")
 FIRST_UNNAMED = os.path.join(SCENE_FILES, "first-unnamed.thought.json")
 THOUGHT_SAID = os.path.join(SCENE_FILES, "thought-said.model.json")
 THOUGHT_CURIOUS = os.path.join(SCENE_FILES, "thought-curious.thought.json")
+THOUGHT_SUMMARY = os.path.join(SCENE_FILES, "thought-summary.thought.json")
 THOUGHT_V1_MOVES = os.path.join(SCENE_FILES, "thought-v1-moves.thought.json")
 THOUGHT_SAW = os.path.join(SCENE_FILES, "thought-saw.thought.json")
 ACT_TURNS = os.path.join(SCENE_FILES, "act-turns.thought.json")
@@ -109,7 +110,7 @@ SCENES = {
     "thought-nonstop": dict(file="thought-nonstop.scene", at="10:00", speed=1,
                             run=("--brain", "--thought-script", THOUGHT_NONSTOP)),
     # Speed 5, not 10: at 10 a loaded 4-core runner misses `aim-each-look` (runs 3 and 5), not the stream.
-    "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=5, run=("--brain",)),
+    "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=5, run=("--brain", "--thought-script", THOUGHT_SUMMARY)),
     "thought-talk": dict(file="thought-talk.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_TALK)),
     # A laugh in the room reaches the stream (the Dec 22 build, piece 16).

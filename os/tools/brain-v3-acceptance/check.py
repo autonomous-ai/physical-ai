@@ -1236,7 +1236,9 @@ def scene_thought_nonstop(messages, report, args, requests):
     rule paces them (PM 09:54: no rates, no caps; the brain decides): the acts are shown, not counted against a number,
     with what would look robotic (the same move again at once, or a move at nobody) said for a person to judge."""
     steps_well_made(messages, report)
-    came, went = events(messages, "arrived", "face_came"), messages[-1:]
+    # The scene's own end: the recording's last message can carry the host's clock (the acts' asks, #12548), which runs on past it.
+    went = sorted((m for topic in ("world/state", "world/events", "thought/step") for m in on(messages, topic)), key=lambda m: m.at_us)[-1:]
+    came = events(messages, "arrived", "face_came")
     if not need(report, came, "arrived", "`world/events` arrival"):
         return
     start, end = came[0].at_us + 3_000_000, went[0].at_us
