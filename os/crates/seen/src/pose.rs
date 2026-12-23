@@ -3,8 +3,7 @@
 //! sitting, said on `humans/posture`.
 //!
 //! - **Only through the frames' rules**: [`Pose`] is a [`Sink`] behind the
-//!   ring's mark ([`crate::mark::Marked`]), so a frame reaches it only while
-//!   the gate is open and the ring drew the mark for it. It is ready for one
+//!   gate, so a frame reaches it only while the gate is open. It is ready for one
 //!   only every [`EVERY_US`] (V1's `POSE_SAMPLE_INTERVAL_S`), with no
 //!   request running and the retreat not holding it back; not ready,
 //!   no mark is asked and no frame is taken.

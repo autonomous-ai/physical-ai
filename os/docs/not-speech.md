@@ -463,7 +463,7 @@ as a person would:
 - **A stop or a wait alone** ("stop", "pause", "wait", "hold on", nothing
   else asked): only a short "Okay, I'll stop." in the conversation's
   language, and nothing more. On the second route a stop or "enough" over
-  its answer is already answered with `spoken_stop::LINE`
+  its answer already ends it, with nothing said
   (`PAI_SPOKEN_STOP_ENDS`) and never reaches the model, so there this part
   is told only for "wait", "pause" and "hold on". The second route leaves
   this part out for a line with a stop word and more asked ("Hold on, hey
@@ -529,7 +529,7 @@ know where the answer stopped:
   `thread::tests::an_answer_cut_is_kept_as_what_was_heard_of_it` (marked cut,
   and read back so).
 
-## A stop always gets one line, and a wordless cut-in a question (#4710)
+## A stop is met with quiet, and a wordless cut-in with a question (#4710)
 
 On the second route, two fixed lines answer a cut-in the model is never
 asked about, each said in the route's voice (in the owner's language when
@@ -539,7 +539,10 @@ one is chosen) and kept in the thread as the lamp's:
   that asks the lamp to stop ("Stop.", "Stop Lamp.", "Lamp, stop.", "That's
   enough."; never "Don't stop." or a longer line with "stop" in it) said
   over the lamp's answer, or begun within `spoken_stop::JUST_AFTER` (3 s) of
-  its last sound, is answered "Okay, I'll stop there." When a caller hold would
+  its last sound, ends it and nothing is said: the quiet is the answer (until
+  23 Dec it said "Okay, I'll stop there."; the product owner heard every stop
+  answered). So is a stop said again within 20 s, the lamp having said nothing
+  since (`spoken_stop::said_again`): it was answered as a follow-up. When a caller hold would
   suppress a stop over playback, a bare stop word or pair (`wait_words::only_a_stop`, including "Quiet."
   and "Hold on.") also ends the reply. The coordinator cuts playback
   before the caller check. `StopAnswered` lets it retire a reminder
@@ -561,11 +564,11 @@ one is chosen) and kept in the thread as the lamp's:
   "Stop that one." does not, since "that one" may be the lamp's story too.
   "Stop, I need to work", "Stop talking about work", "Stop the job talk"
   and "Stop the task talk now" don't: they stop the lamp's talk. With
-  no tasks part the check is never made, so the fixed line is
-  unchanged. On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within
+  no tasks part the check is never made, so it is a stop
+  like any other. On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within
   3 s of the lamp's answer got "Okay, I'll stop there." and the task kept
   working. With the switch off, or no work going, it is a stop like any
-  other, so the line is said, the conversation closed and an ask with the
+  other, so nothing is said, the conversation closed and an ask with the
   agent forgotten: "Stop the agent." said while the lamp asks its agent
   still ends that ask (the Reviewer-lead's P2 on #8996). Such a line is
   still a stop line for the said-to-me hold, so it is never held as the
@@ -674,8 +677,8 @@ one is chosen) and kept in the thread as the lamp's:
   within 20 s of its asking, and the agent is never asked again (it already
   did what its answer says: a timer it set is not set twice). A held line
   that says stop or never mind lets it go. An answer being
-  said in a line's place that a newer line cuts before any of its sound was
-  sent is kept again for that newer line, under the same rules (22 Dec
+  said in a line's place that a newer line cuts before a word of it was
+  heard is kept again for that newer line, under the same rules (22 Dec
   08:29: request 1005's answer, said in 1006's place, was cut by 1007 of no
   words before a sound, and nothing more was said; `kept_round::SaidInPlace`).
   A line the voice answers lets it go too, and is answered as before, and the journal says so ("request N's
@@ -687,7 +690,15 @@ one is chosen) and kept in the thread as the lamp's:
   who says it again gets one timer, not two. So does a stop, a forget, or
   any of the answer having been heard: then the agent hears its answer cut
   at the newer line's start, as before; nothing saves an answer partly
-  played. A turn that stopped reading its answer before any cut (held back
+  played. Heard is what was played, not what was sent: the newer line's
+  Start says how much of the answer it cut had been handed to the speaker,
+  and with no whole word of it played the answer is kept (the main test
+  lamp, 23 Dec 11:32: a story still being written was cut three times in
+  10 s by lines of no words, "0 of its answer's 4 words were played" each
+  time, and never said; `kept_round::answer_counted`; the journal: "request
+  N's answer from the agent was cut before a word of it was heard: kept for
+  this line"). A turn that ends with sound sent and no line begun within
+  1 s lets its answer go then. A turn that stopped reading its answer before any cut (held back
   after a camera revoke, or its speech failed) leaves nothing to be said
   later: the answer is marked stopped and its reading ends. One that sends
   nothing for 20 s while said in a line's place ends there
@@ -778,7 +789,7 @@ one is chosen) and kept in the thread as the lamp's:
   fixed line plays as soon as its turn is judged.
 - **Tests:** `second_provider::tests::the_stop_line_rendered_ahead_plays_at_once_though_the_voice_is_stuck`,
   `a_fixed_line_with_no_sound_is_asked_once_more`,
-  `a_stop_over_or_just_after_the_answer_gets_the_one_line`,
+  `a_stop_over_or_just_after_the_answer_is_silent`,
   `a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model`,
   `a_wordless_cut_in_that_ended_the_answer_asks_one_short_question`,
   `a_wordless_cut_in_asks_at_most_once_a_minute`,

@@ -21,7 +21,7 @@
 //!   person is forgiven; the second in a row ends it ([`FAR_IN_ROW`]).
 //!   Posture keeps its one frame every 30 s, even on a hot board
 //!   ([`crate::heat::Pace::holding`]), and activity its bursts, each
-//!   behind the ring's mark as ever; the opt-in, the said-back line, the
+//!   behind the gate as ever; the opt-in, the said-back line, the
 //!   privacy and sleep must still hold (a lease or a state not known closes
 //!   that step, and the hold stays).
 //! - **Ends** (the gate closed as today, then [`crate::keep`]'s 120 s keep

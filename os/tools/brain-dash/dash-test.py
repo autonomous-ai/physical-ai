@@ -9,6 +9,7 @@ import http.client
 import os
 import re
 import sys
+import json
 import tempfile
 import threading
 import unittest
@@ -21,6 +22,7 @@ import journal_filter  # noqa: E402
 import lamp_loop  # noqa: E402
 import serve  # noqa: E402
 import stream  # noqa: E402
+import debug  # noqa: E402
 import turns  # noqa: E402
 
 T0 = 1_766_300_000_000        # a lamp time, in ms
@@ -266,6 +268,74 @@ class StreamView(unittest.TestCase):
         late = s.snapshot(1766300000500 + 11000)["state"]
         self.assertEqual((late["asleep"], late["needs"]), (None, None))
 
+    def test_the_streams_own_sleep_wins_and_leaves_the_lamp_with_only_its_two_fields(self):
+        s = self.a_stream()
+        s.field("thought/state", 1766300000600, {"asleep": True, "since_us": 123})
+        self.assertEqual(s.snapshot(1766300000600 + 5000)["state"]["asleep"], True)
+        self.assertEqual(s.snapshot(1766300000600 + 11000)["state"]["asleep"], None)
+        kept = lamp_loop.allowed(lamp_loop.FIELDS["thought/state"], '{"asleep": true, "since_us": 9, "felt": "low"}')
+        self.assertEqual(kept, {"asleep": True, "since_us": 9})
+        self.assertNotIn("thought/mood", lamp_loop.FIELDS)
+
+    def test_the_curious_panel_takes_only_the_lamps_own_words(self):
+        step = json.dumps({"id": "s-7", "at_us": 1, "cause": "seen", "mood": "lively",
+                           "answers": {"seeing": "a new mug on the desk", "listening": "someone said hello",
+                                       "people": "one person typing", "habits": "coffee at ten", "thought": "x"},
+                           "actions": [{"kind": "note", "what": "the mug is blue", "args": {}},
+                                       {"kind": "talk", "what": "Is that a new mug?", "args": {}},
+                                       {"kind": "talk", "what": "Hello to you too", "answers": "h-3", "args": {}},
+                                       {"kind": "task", "what": "order more coffee", "args": {}},
+                                       {"kind": "body", "what": "lean", "args": {}}]})
+        kept = lamp_loop.allowed(lamp_loop.rules_for("thought/step", False), step)
+        self.assertEqual(kept, {"id": "s-7", "answers": {"seeing": "a new mug on the desk"},
+                                "actions": [{"kind": "note", "what": "the mug is blue"},
+                                            {"kind": "talk", "what": "Is that a new mug?"}]})
+        self.assertNotIn("thought/step", lamp_loop.FIELDS)
+        self.assertIsNone(lamp_loop.Listener.skip_reason(None, "thought/step", "", None))
+        lamp_loop.STAYS.add("thought/stepped")
+        self.assertEqual(lamp_loop.Listener.skip_reason(None, "thought/stepped", "", None), "stays_on_the_lamp")
+        lamp_loop.STAYS.discard("thought/stepped")
+        self.assertEqual(lamp_loop.Listener.skip_reason(None, "mind/thread", "", None), "private")
+        self.assertIsNone(lamp_loop._text("a" * 481))
+        self.assertEqual(lamp_loop._text("two\nlines"), "two lines")
+
+    def test_the_curious_panel_shows_what_it_noticed_asked_and_learned(self):
+        s = stream.Stream()
+        s.field("thought/step", 1000, {"id": "s-1", "answers": {"seeing": "a new mug"},
+                                       "actions": [{"kind": "talk", "what": "Is that a new mug?"}]})
+        s.field("thought/step", 2000, {"id": "s-2", "answers": {"seeing": "a new mug"},
+                                       "actions": [{"kind": "note", "what": "the mug is blue"},
+                                                   {"kind": "talk", "what": "I like blue."}]})
+        snap = s.snapshot(3000)
+        self.assertEqual([(c["kind"], c["text"]) for c in snap["curious"]],
+                         [("said", "I like blue."), ("learned", "the mug is blue"),
+                          ("asked", "Is that a new mug?"), ("noticed", "a new mug")])
+        self.assertEqual(snap["curious_30_min"], {"noticed": 1, "asked": 1, "learned": 1, "said": 1})
+        self.assertEqual(s.snapshot(3000 + stream.KEEP_MS + 2000)["curious_30_min"], {})
+        forgot = lamp_loop.allowed(lamp_loop.rules_for("memory/forgot", False), '{"person": "p-2"}')
+        self.assertEqual(forgot, {"forgot": True})
+        self.assertEqual(lamp_loop.allowed(lamp_loop.rules_for("memory/forgot", False), "{}"), {"forgot": True})
+        s.field("memory/forgot", 4000, forgot)
+        self.assertEqual(s.snapshot(4000)["curious"], [])
+        s.field("thought/step", 5000, {"id": "s-3", "answers": {"seeing": "a new mug"}})
+        self.assertEqual([c["text"] for c in s.snapshot(5000)["curious"]], ["a new mug"])
+
+    def test_the_curious_panel_is_never_saved(self):
+        with tempfile.TemporaryDirectory() as d:
+            hub = serve.Hub.__new__(serve.Hub)
+            hub.cond, hub.saved_at = threading.Condition(), 0
+            hub.snapshot = {"topics": [1], "stream": {"steps": [], "curious": [{"text": "the mug is blue"}]}}
+            old = serve.STATE, serve.REPLAY
+            serve.STATE, serve.REPLAY = d, None
+            try:
+                hub.save_last(force=True)
+            finally:
+                serve.STATE, serve.REPLAY = old
+            with open(os.path.join(d, "last.json")) as f:
+                saved = f.read()
+            self.assertNotIn("mug", saved)
+            self.assertIn("steps", saved)
+
     def test_mood_state_leaves_the_lamp_without_its_feeling(self):
         kept = lamp_loop.allowed(lamp_loop.FIELDS["mood/state"],
                                  '{"asleep": false, "felt": "glad", "needs": {"rest": 0.5}}')
@@ -352,6 +422,67 @@ class Reaching(unittest.TestCase):
                     self.assertEqual(serve.lock_state("lamp-XXXX"), state)
             finally:
                 serve.LOCK_SCRIPT = old
+
+
+class Debugger(unittest.TestCase):
+    def test_it_keeps_ten_minutes_in_memory_and_hands_out_only_what_is_newer(self):
+        d = debug.Debug()
+        t = 1766460000000
+        d.wire([["thought/step", t, {"id": "s-1"}, 7], ["bad"], ["x/y", "late", {}]], t)
+        d.journal({"k": "tstep", "at": t + 5, "id": "s-1", "ms": 700}, t + 5)
+        d.journal({"k": "no time"}, t + 5)
+        items, newest = d.since(0)
+        self.assertEqual([json.loads(x)[0] for _, x in items], ["m", "j"])
+        self.assertEqual(json.loads(items[0][1]), ["m", "thought/step", t, {"id": "s-1"}, 7])
+        self.assertEqual(d.since(newest)[0], [])
+        d.wire([["world/state", t + debug.WINDOW_MS + 10, {"people": []}, 8]], t + debug.WINDOW_MS + 10)
+        self.assertEqual([json.loads(x)[1] for _, x in d.since(0)[0]], ["world/state"])
+        d.wire([["memory/forgot", t + debug.WINDOW_MS + 20, {}, 9]], t + debug.WINDOW_MS + 20)
+        self.assertEqual([json.loads(x)[1] for _, x in d.since(0)[0]], ["memory/forgot"])
+
+    def test_the_thread_of_the_talk_is_never_read_even_in_debug(self):
+        old = lamp_loop.DEBUG
+        try:
+            lamp_loop.DEBUG = True
+            self.assertEqual(lamp_loop.Listener.skip_reason(None, "mind/thread", "", None), "private")
+            lamp_loop.STAYS.add("thought/stepped")
+            self.assertIsNone(lamp_loop.Listener.skip_reason(None, "thought/stepped", "", None))
+        finally:
+            lamp_loop.STAYS.discard("thought/stepped")
+            lamp_loop.DEBUG = old
+
+    def test_without_debug_the_lamp_only_topics_are_still_skipped_and_nothing_is_sent_whole(self):
+        self.assertFalse(lamp_loop.DEBUG)
+        self.assertEqual(lamp_loop.Listener.skip_reason(None, "mind/thread", "", None), "private")
+        lamp_loop.STAYS.add("thought/stepped")
+        self.assertEqual(lamp_loop.Listener.skip_reason(None, "thought/stepped", "", None), "stays_on_the_lamp")
+        lamp_loop.STAYS.discard("thought/stepped")
+        old = serve.STAYS, serve.DEBUG
+        try:
+            serve.STAYS, serve.DEBUG = ["a/b"], None
+            self.assertNotIn("--debug", serve.remote_command())
+            serve.DEBUG = debug.Debug()
+            self.assertTrue(serve.remote_command().endswith(" --stay a/b --debug"))
+        finally:
+            serve.STAYS, serve.DEBUG = old
+
+    def test_the_debug_page_is_served_only_with_debug(self):
+        server = serve.Server(("127.0.0.1", 0), serve.Handler)
+        serve.PORT = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        old = serve.DEBUG
+        try:
+            for mode, code in ((None, 404), (debug.Debug(), 200)):
+                serve.DEBUG = mode
+                for path in ("/debug", "/debug/kept.json"):
+                    c = http.client.HTTPConnection("127.0.0.1", serve.PORT, timeout=5)
+                    c.request("GET", path, headers={"Host": "127.0.0.1:%d" % serve.PORT})
+                    self.assertEqual(c.getresponse().status, code, (path, code))
+                    c.close()
+        finally:
+            serve.DEBUG = old
+            server.shutdown()
+            server.server_close()
 
 
 class Serving(unittest.TestCase):

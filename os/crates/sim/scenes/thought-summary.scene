@@ -1,0 +1,7 @@
+# The Dec 22 design, piece 5: a long run. The stream steps on the clock every 5 to 15 s while someone is at the desk; when its
+# history grows long a second call writes the day so far, and the session swaps to it at a quiet moment, then steps on.
+# Run it with `pai-sim run DIR --brain`, played at ten times: 30 minutes of the scene.
+0:05 arrive
+0:08 sit
+10:00 say Hey Lamp, what time is it?
+30:00 end

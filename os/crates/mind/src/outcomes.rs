@@ -86,14 +86,18 @@ impl Kept {
 }
 
 /// The actors whose outcomes are taken, as their units run (`deploy/product`): those the mind asks,
-/// pai-tasks among them (the run of an agent task), and the two that end its words. A writer left
-/// out has its outcomes refused by the bus here, unseen.
+/// pai-tasks among them (the run of an agent task), pai-light (how a light asked for went, contract
+/// 0.28), and the two that end its words. A writer left out has its outcomes refused by the bus
+/// here, unseen.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const ACTORS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-body.service", "pai"),
     pai_bus::Writer::new("pai-actions.service", "pai"),
     pai_bus::Writer::new("pai-skills.service", "pai"),
     pai_bus::Writer::new("pai-tasks.service", "pai"),
+    // How each light asked with an `id` went: the main test lamp's mind refused them all
+    // (23 Dec 06:47, Builder 3's journal read on #12464).
+    pai_bus::Writer::new("pai-light.service", "pai"),
     // The voice ends the mind's words it says, and pai-world a reply the voice said for a line.
     pai_bus::Writer::new("pai-voice.service", "root"),
     pai_bus::Writer::new("pai-world.service", "pai"),
@@ -189,6 +193,10 @@ mod tests {
             (
                 "pai-tasks",
                 include_str!("../../../deploy/product/pai-tasks.service"),
+            ),
+            (
+                "pai-light",
+                include_str!("../../../deploy/product/pai-light.service"),
             ),
             (
                 "pai-voice",

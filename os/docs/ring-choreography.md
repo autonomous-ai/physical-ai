@@ -584,7 +584,7 @@ looks; it fails if the slide's state isn't kept or isn't given to the face
 
 A dozing creature looks the same whichever way it fell asleep (CLAUDE.md
 rule 8). A hand's sleep mutes the voice, and its wait paints the asleep face
-(above). The night's sleep, Expression's own or the `night-sleep` skill's
+(above). The sleep `pai-thought` says
 ([alive.md](alive.md)), mutes nothing: the ring worker keeps the ring.
 It reads `expression/state` every 100 ms, twice as often as
 Expression says it, on a thread of its own (`ring_night::RingNight`). While
@@ -873,11 +873,15 @@ that takes the light (`crates/ring-loop/src/ring_light.rs`). Started with
   which one ([light.md](light.md), `crates/light/src/requests.rs`) and says
   it on `light/show`; while it says nothing the ring takes `light/command`
   itself and shows no request. Each asker (`claim.source`) has one request,
-  its newest. The one shown is the highest priority that holds on the host's boot clock
-  (`/proc/sys/kernel/random/boot_id`), the newest claim of equal priority
+  its newest. The one shown is the highest standing that holds on the host's boot clock
+  (`/proc/sys/kernel/random/boot_id`), the newest claim of equal standing
   (a renewal keeps its claim's place, so two skills renewing in turn never
   swap the light), and the person's light again once none does, with no
-  one giving it back. An
+  one giving it back. A standing is the claim's priority, but a paired
+  computer's light (`control:<client>`, the SDK) stands over every light
+  the lamp asks for itself below `safety`, and the person's preview from
+  the app (`cloud`) over the SDK's ([light.md](light.md), "Which light
+  wins"). An
   asker gives the light back early by asking with a time already passed.
   A claim holds 30 s at most, so a skill renews what it keeps. A
   `light/command` read gives way every request below `person` whose claim
@@ -1064,8 +1068,8 @@ While a paired computer streams the lamp's camera or its microphone, and for a m
 - **Who asks for it:** `pai-control` asks on `light/mark` (`pai_msgs::RingMark`). A stream renews it every second, 2 s ahead (`camera::MARK_EVERY`, `MARK_HOLDS`), from before its first picture or block of sound leaves. A snapshot asks for a blink, the dot for 600 ms (`ring_mark::BLINK_US`).
 - **When it goes:** once every claim has lapsed, so an asker that stops can't leave it lit. A claim more than 3 s ahead, or on another boot's clock, is none.
 - **Always on:** the ring takes it whenever it has the bus, behind no switch. pai-control gives no camera and no microphone at all where it can't ask for the mark.
-- **It says it drew it:** after each frame shown with the mark, the ring tells `light/mark_drawn` (`pai_msgs::RingMarkDrawn`) for each asker, at most every 250 ms each (`RingMarkDrawn::EVERY_US`). The asker is the computer (`control:<client>`), not its stream: one word covers the camera and the microphone of that computer, as they share one dot. pai-control sends a picture or a block of sound only within 1 s of that word, so a mark the ring doesn't draw stops the pictures and the sound.
-- **Where it isn't drawn:** never over the shutdown's warning, which the ring then shows alone, and not while the ring's own authority has lapsed, its ceiling is 0 or its marks never started. In each case the ring says nothing on `light/mark_drawn`, and the camera and the microphone stop. On a dark ring it is drawn, dim. Privacy ends every stream at once anyway (control.md, "The camera").
+- **It says it drew it:** after each frame shown with the mark, the ring tells `light/mark_drawn` (`pai_msgs::RingMarkDrawn`) for each asker, at most every 250 ms each (`RingMarkDrawn::EVERY_US`). The asker is the computer (`control:<client>`), not its stream: one word covers the camera and the microphone of that computer, as they share one dot. The kit's bridge and `pai-seen` read that word; pai-control does not wait for it: its camera, microphone and speaker are gated by the privacy slide and the mute (control.md, "The camera").
+- **Where it isn't drawn:** never over the shutdown's warning, which the ring then shows alone, and not while the ring's own authority has lapsed, its ceiling is 0 or its marks never started. In each case the ring says nothing on `light/mark_drawn`; a paired computer's camera and microphone go on, gated by the slide and the mute. On a dark ring it is drawn, dim. Privacy ends every stream at once anyway (control.md, "The camera").
 
 ## Explicit qualification option
 
