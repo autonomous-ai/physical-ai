@@ -315,8 +315,17 @@ def goes_fit_the_opening(messages, report):
             for i in m.payload.get("impulses") or []:
                 since = i.get("since_us")
                 impulses.setdefault(i.get("id"), (i.get("kind"), since if isinstance(since, int) else m.at_us))
+    # Since #12548, `pai-act` writes one decision per `act/request` turn, its `impulse` the request's id; the opening is
+    # kept for the record and decides nothing (Quiet 2 c7996703092). Such a go is matched to the turn instead.
+    turns = {m.payload.get("id"): m.payload.get("turn") for m in on(messages, "act/turns")}
+    asked = {m.payload.get("id") for m in on(messages, "act/request")}
     bad = []
     for go in goes:
+        if go.payload.get("impulse") in asked or go.payload.get("impulse") in turns:
+            turn = turns.get(go.payload.get("impulse"))
+            if turn != "given":
+                bad.append(f"n={go.n}: a go for `act/request` {go.payload.get('impulse')}, whose turn was {turn or 'not said'}")
+            continue
         kind, since = impulses.get(go.payload.get("impulse"), (None, None))
         opening = go.payload.get("opening")
         fits = opening in GO_AT.get(kind, ()) or (
@@ -325,7 +334,7 @@ def goes_fit_the_opening(messages, report):
             what = f"an impulse of kind {kind}" if kind else "an impulse on neither topic"
             bad.append(f"n={go.n}: {what}, at {opening}")
     report.check(not bad, "go-fits-the-opening",
-                 f"each of {len(goes)} go(es) came at an opening its kind may go at (contract 0.10)" if not bad
+                 f"each of {len(goes)} go(es) came at an opening its kind may go at (contract 0.10), or was a given turn" if not bad
                  else "a go the contract's table doesn't allow: " + "; ".join(bad))
 
 

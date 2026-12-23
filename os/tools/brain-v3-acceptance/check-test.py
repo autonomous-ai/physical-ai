@@ -1517,6 +1517,19 @@ def main():
             row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
     expect("reminder: a go over others' talk once it has waited 120 s fits", r.run("reminder"), 0,
            "PASS go-fits-the-opening")
+    def act_go(turn):
+        r = reminder_scene(go_open="paused")
+        go = next(json.loads(base64.b64decode(row["payload_b64"])) for row in r.rows[1:]
+                  if row["header"]["topic"] == "policy/decisions" and b'"go"' in base64.b64decode(row["payload_b64"]))
+        r.add(5.2, "policy/decisions", {**go, "impulse": "paisimsc-1-0", "opening": "to_me", "at_us": int(5.2 * S)})
+        r.add(5.0, "act/request", {"id": "paisimsc-1-0", "at_us": int(5.0 * S), "cause": None, "from": "thought",
+                                   "action": {"kind": "talk", "what": "remind him"}})
+        r.add(5.1, "act/turns", {"id": "paisimsc-1-0", "cause": None, "from": "thought", "kind": "talk", "turn": turn,
+                                 "why": None if turn == "given" else "busy", "at_us": int(5.1 * S)})
+        return r.run("reminder")
+    expect("reminder: pai-act's go for a given turn fits, whatever the opening (#12548)", act_go("given"), 0,
+           "PASS go-fits-the-opening")
+    expect("reminder: pai-act's go for a passed turn fails", act_go("passed"), 1, "FAIL go-fits-the-opening")
     expect("reminder: a go with no world view (the choice says away) fits", reminder_scene(go_open="away").run("reminder"), 0,
            "PASS go-fits-the-opening")
     expect("reminder: a go with no opening fails", reminder_scene(go_open=None).run("reminder"), 1,
