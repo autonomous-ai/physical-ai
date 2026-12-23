@@ -1501,6 +1501,9 @@ fn other_skills(installed: &Path, kept: &Path, name: &str) -> Others {
     others
 }
 
+/// What [`asks_plainly`] begins with, before the asks it quotes.
+const ASKS_SAID: &str = "you say ";
+
 /// A made skill's `asks` said back ([`said_plainly`]): "you say “send my
 /// test note”", or "… “a” or “b”", after a "when".
 fn asks_plainly(asks: &[String]) -> String {
@@ -1510,7 +1513,33 @@ fn asks_plainly(asks: &[String]) -> String {
         [one] => one.clone(),
         [rest @ .., last] => format!("{} or {last}", rest.join(", ")),
     };
-    format!("you say {said}")
+    format!("{ASKS_SAID}{said}")
+}
+
+/// The asks a made skill's `description` says back ([`asks_plainly`],
+/// "you say “urgent time”"), as it says them: its words that start it,
+/// for a line that says less than the whole description ([`tried_line`],
+/// 23 Dec, #10680). None when it says none. An ask is only letters,
+/// digits and apostrophes ([`made_asks`]), so no quote mark is in one.
+fn asks_said(description: &str) -> Option<&str> {
+    let start = description.find(ASKS_SAID)?;
+    let mut end = start + ASKS_SAID.len();
+    let mut said = None;
+    while let Some(quoted) = description[end..].strip_prefix('“') {
+        let Some(close) = quoted.find('”') else {
+            break;
+        };
+        end += '“'.len_utf8() + close + '”'.len_utf8();
+        said = Some(&description[start..end]);
+        match [", ", " or "]
+            .into_iter()
+            .find(|between| description[end..].starts_with(&format!("{between}“")))
+        {
+            Some(between) => end += between.len(),
+            None => break,
+        }
+    }
+    said
 }
 
 /// What is said of a made skill started by its words alone, in place of
@@ -12409,7 +12438,11 @@ fn note_tried(sha256: &str, first: Option<String>) {
 /// …, and I tried it. Say 'remove it' to undo." when it said nothing
 /// usable. With nothing beyond its voice, light and body, "Made it, and I
 /// tried it: …" with no uses (Heron's HOLD on #8180: no yes is asked, so
-/// this line is where the person learns what it uses);
+/// this line is where the person learns what it uses); then the words
+/// that start it, as its description says them ([`asks_said`]): "It
+/// starts when you say “urgent time”." (23 Dec, #10680: a one-word
+/// phrase kept as the lamp's two-word one is said back, Leo's ruling of
+/// 10 Dec on #10046, on this line too);
 /// `extra`, a sentence of its own when not empty, before the undo. None
 /// for a made skill that wasn't tried (no script). Journaled.
 pub fn tried_line(made: &Made, extra: &str) -> Option<String> {
@@ -12433,7 +12466,11 @@ pub fn tried_line(made: &Made, extra: &str) -> Option<String> {
     };
     let uses =
         uses_briefly(&made.uses).map_or_else(String::new, |uses| format!(". It uses {uses}"));
-    let line = format!("Made {what}{uses}, and I tried it{words}.{extra} Say 'remove it' to undo.");
+    let starts = asks_said(&made.description)
+        .map_or_else(String::new, |asks| format!(" It starts when {asks}."));
+    let line = format!(
+        "Made {what}{uses}, and I tried it{words}.{starts}{extra} Say 'remove it' to undo."
+    );
     // Never the try's words, which may be mail or what the camera saw
     // (the Reviewer-lead's P2 on #8180): only the line's length.
     eprintln!("{}", tried_journal(&line, !uses.is_empty()));
@@ -17476,6 +17513,63 @@ light = { colour = "green", level = 3, for = "20s" }
             one_word_asks_kept(&asks("\"sunrise\""), line, &no_other),
             asks("\"sunrise\"")
         );
+        set_asks_here(None);
+    }
+
+    /// 23 Dec, #10680: a skill with code of its own put on at once with a
+    /// tried run is said on by [`tried_line`], never [`on_line`]; its one
+    /// line says the phrase kept for the person's one word, as its
+    /// description says it back (Leo's ruling, 10 Dec, #10046), on the
+    /// voice's and the long make's paths alike.
+    #[test]
+    fn a_skill_tried_at_once_says_its_kept_two_word_phrase() {
+        set_asks_here(Some(true));
+        set_scripts_here(Some(true));
+        let line = "When I say urgent, read urgent emails.";
+        let kept = one_word_asks_kept(
+            "asks = [\"urgent\"]\nkind = \"installable\"\nversion = \"1.0.0\"\n\
+             grants = [\"net\"]\n[[do]]\n\
+             task = { task = \"read urgent emails\", run = \"scripts/main.py\" }\n",
+            line,
+            &|_| false,
+        );
+        let (_, uses) = capped_with(&kept, false).unwrap();
+        let made = Made {
+            name: "urgent-mail".into(),
+            version: "1.0.0".into(),
+            sha256: "7".repeat(64),
+            description: plainly(&kept).unwrap(),
+            uses,
+            package: PathBuf::from("/nowhere"),
+        };
+        note_tried_here(&made.sha256, Some("Two urgent emails.".into()));
+        let said = tried_line(&made, "").unwrap();
+        assert!(
+            said.contains(" It starts when you say “urgent time”. Say 'remove it' to undo."),
+            "{said}"
+        );
+        assert_eq!(crate::make_no_asks::made_line(&made, ""), said);
+        // Its asks as its description quotes them, one or more, a trigger
+        // first or none; none when it says none.
+        for (description, want) in [
+            (
+                "When you say “a b”, it runs its own code.",
+                Some("you say “a b”"),
+            ),
+            (
+                "When you say “a b”, “c d” or “e f”, it runs.",
+                Some("you say “a b”, “c d” or “e f”"),
+            ),
+            (
+                "At 8 am, or when you say “my mail now”, when you're alone with the lamp, it reads.",
+                Some("you say “my mail now”"),
+            ),
+            ("When you say “a b”, “c d", Some("you say “a b”")),
+            ("Says the tide.", None),
+        ] {
+            assert_eq!(asks_said(description), want, "{description}");
+        }
+        set_scripts_here(None);
         set_asks_here(None);
     }
 
