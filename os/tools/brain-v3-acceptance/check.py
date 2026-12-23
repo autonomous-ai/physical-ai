@@ -1207,9 +1207,14 @@ def began(m):
     return m.at_us - (m.payload.get("took_ms") or 0) * 1000
 
 
+# A `did`'s start is its stamp less `took_ms`, a whole number of milliseconds, so it can be up to 1 ms off either way: a
+# bound is met within this (World's run, 05:44: `first-look`'s light missed its second by 1 ms).
+ROUNDING_US = 2_000
+
+
 def first_did(messages, who, after_us, until_us=float("inf")):
     found = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who and m.payload.get("outcome") == "did"
-             and after_us <= began(m) < until_us]
+             and after_us - ROUNDING_US <= began(m) < until_us + ROUNDING_US]
     return min(found, key=began) if found else None
 
 
@@ -1261,6 +1266,8 @@ def head_turn_began(messages, after_us, until_us, yaw_only=False):
 # the turn begins about 0.5 s after the rise ends, so a turn begun within that plus a grace counts.
 OWED_US = 10_000_000
 OWED_GRACE_US = 2_000_000
+# A face this near the middle of the view (pai-attention's aim, `x` from -1 to 1) is already before the head.
+CENTRED = 0.1
 
 
 def posture_at(messages, at_us):
@@ -1273,6 +1280,8 @@ def scene_first_arrival(messages, report, args, requests, which=0):
     """The first second belongs to the body: on an arrival the light lifts within 1 s. At a lamp that is up, the head turns
     within 1 s too, after the light. At a folded lamp (ruling (a)), the head turns once the lamp has risen: the lamp is
     standing within 10 s of the arrival, and its yaw turns after that, within the owed 10 s and a grace.
+    No posture said at all fails: whether the turn was owed can't be told. A face already centred in pai-attention's aim
+    when the lamp stood owes no turn, so none is wanted.
     The light's start is its `did`'s start (`at_us - took_ms`); the head's is its first move on `body/joint_states`.
     `which`: the arrival to judge, by its place among the scene's arrivals (-1 the last)."""
     came = events(messages, "arrived", "face_came")
@@ -1285,6 +1294,10 @@ def scene_first_arrival(messages, report, args, requests, which=0):
     report.check(light is not None, "light-within-1s", f"the light's `did` begun {(began(light) - at) / 1000:.0f} ms after "
                  "the arrival" if light else "no light begun within 1 s of the arrival")
     stand = posture_at(messages, at)
+    if not report.check(stand is not None, "posture-known", f"`world/state.self.posture.stand` at the arrival: {stand}"
+                        if stand is not None else "`world/state` says no posture at the arrival, so whether the head was "
+                        "owed its turn can't be told (does `pai-posture` say `body/posture`?)"):
+        return
     if stand in ("folded", "folding"):
         report.say("INFO", "folded-at-the-arrival", f"the lamp was {stand}: its head is owed the turn until it rises")
         risen = next((m for m in on(messages, "world/state") if at < m.at_us <= at + OWED_US
@@ -1294,6 +1307,13 @@ def scene_first_arrival(messages, report, args, requests, which=0):
             return
         # The rise moves the arm and the head's pitch; the turn to the face is the yaw's, from where the rise left it.
         head = head_turn_began(messages, risen.recv_us, came[0].recv_us + OWED_US + OWED_GRACE_US, yaw_only=True)
+        aim = latest_before(messages, "body/gaze_command", risen.at_us + BODY_FIRST_US * args.speed)
+        face = (aim.payload.get("face") or {}) if aim else {}
+        if head is None and isinstance(face.get("x"), (int, float)) and abs(face["x"]) < CENTRED:
+            # The face was already before the risen head: no turn is owed, and none can be seen.
+            report.say("INFO", "head-after-the-rise", f"no turn to see: the face was at {face['x']:.2f} across when the lamp "
+                       f"stood (within {CENTRED}), already before it")
+            return
         report.check(head is not None, "head-after-the-rise", f"the head turned {(head.recv_us - came[0].recv_us) / 1000:.0f} "
                      f"ms after the arrival, {(head.recv_us - risen.recv_us) / 1000:.0f} ms after it stood (n={head.n})"
                      if head else f"no turn of {TURN_BEGUN_COUNTS}+ yaw counts after the rise, within the owed 10 s")

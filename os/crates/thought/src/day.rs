@@ -53,6 +53,8 @@ pub struct Day {
     pub person: String,
     /// Yesterday's page, with its day, empty for none.
     pub yesterday: Option<(String, String)>,
+    /// Whether memory answered at all: an empty page from memory is an answer, no reply is not.
+    pub answered: bool,
 }
 
 impl Day {
@@ -117,9 +119,11 @@ pub fn ask(bus: &Bus, source: &str, log: &mut dyn FnMut(&str)) -> Day {
 
 /// [`ask`] on a client already open: a test names its server.
 pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
+    let mut answered = false;
     let mut one = |page: Page, id: &str| -> Option<Answer> {
         match client.call(id, &page.ask(), WAIT) {
             Ok(answer) => {
+                answered = true;
                 let got = page_of(&page, &answer);
                 if got.is_none() {
                     log(&format!("memory/page gave no {} page", page.name()));
@@ -144,7 +148,71 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
     .unwrap_or_default();
     let yesterday = one(Page::Yesterday, &format!("opening-yesterday-{stamp}"))
         .and_then(|answer| answer.day.map(|day| (day, answer.text)));
-    Day { person, yesterday }
+    Day {
+        person,
+        yesterday,
+        answered,
+    }
+}
+
+/// Memory is asked again this often while it hasn't answered yet: at boot `pai-thought` may start
+/// before `pai-memory` answers, and the opening should not go a whole day without its pages.
+pub const RETRY_EVERY: Duration = Duration::from_secs(30);
+/// Once it has answered, memory is asked again this often, so yesterday's page follows the day's
+/// turn and a page memory changed reaches the opening.
+pub const REFRESH_EVERY: Duration = Duration::from_secs(60 * 60);
+
+/// When to ask memory for the day's parts again, and what the opening holds now.
+#[derive(Clone, Debug)]
+pub struct Refresh {
+    asked_at: std::time::Instant,
+    answered: bool,
+    told: Option<String>,
+}
+
+impl Refresh {
+    /// After the first ask, at `now`, which gave `day`.
+    pub fn new(day: &Day, now: std::time::Instant) -> Self {
+        Self {
+            asked_at: now,
+            answered: day.answered,
+            told: day.told(),
+        }
+    }
+
+    /// Whether memory is due to be asked again at `now`.
+    pub fn due(&self, now: std::time::Instant) -> bool {
+        let every = if self.answered {
+            REFRESH_EVERY
+        } else {
+            RETRY_EVERY
+        };
+        now.saturating_duration_since(self.asked_at) >= every
+    }
+
+    /// Memory's newer answer `day`, at `now`: the day's parts to put in the opening when they
+    /// changed. No answer changes nothing: a memory that is down for a moment never takes the
+    /// pages out of the opening.
+    pub fn took(&mut self, day: &Day, now: std::time::Instant) -> Option<Option<String>> {
+        self.asked_at = now;
+        if !day.answered {
+            return None;
+        }
+        self.answered = true;
+        let told = day.told();
+        (told != self.told).then(|| {
+            self.told = told.clone();
+            told
+        })
+    }
+
+    /// After a forget: what the opening holds now is `day`'s, answered or not, since the pages
+    /// held before are what was forgotten.
+    pub fn forgot(&mut self, day: &Day, now: std::time::Instant) {
+        self.asked_at = now;
+        self.answered = day.answered;
+        self.told = day.told();
+    }
 }
 
 #[cfg(test)]
@@ -161,6 +229,7 @@ mod tests {
                 "2026-12-21".into(),
                 "# 2026-12-21\n\n- 09:05 a note\n".into(),
             )),
+            answered: true,
         };
         let told = day.told().unwrap();
         assert_eq!(
@@ -180,6 +249,7 @@ mod tests {
         let empty = Day {
             person: " \n".into(),
             yesterday: Some(("2026-12-21".into(), String::new())),
+            answered: true,
         };
         assert_eq!(empty.told(), None);
         // An opening with no record line takes the parts at its end.
@@ -262,9 +332,52 @@ mod tests {
             Day {
                 person: "Mai.\n".into(),
                 yesterday: Some(("2026-12-21".into(), "- 09:05 a note\n".into())),
+                answered: true,
             }
         );
         assert!(logged.is_empty(), "{logged:?}");
+    }
+
+    #[test]
+    fn memory_is_asked_again_until_it_answers_then_each_hour_and_no_answer_keeps_the_pages() {
+        let start = std::time::Instant::now();
+        let none = Day::default();
+        let mut refresh = Refresh::new(&none, start);
+        // Not answered at start: asked again after 30 s, not before.
+        assert!(!refresh.due(start + RETRY_EVERY - Duration::from_secs(1)));
+        assert!(refresh.due(start + RETRY_EVERY));
+        // Still no answer: nothing changes, and the next try is 30 s on.
+        let later = start + RETRY_EVERY;
+        assert_eq!(refresh.took(&none, later), None);
+        assert!(refresh.due(later + RETRY_EVERY));
+        // Memory answers with pages: the opening takes them, then asks only each hour.
+        let pages = Day {
+            person: "Tea, not coffee.".into(),
+            yesterday: Some(("2026-12-22".into(), "- 09:05 a note".into())),
+            answered: true,
+        };
+        let at = later + RETRY_EVERY;
+        assert_eq!(refresh.took(&pages, at), Some(pages.told()));
+        assert!(!refresh.due(at + RETRY_EVERY));
+        assert!(refresh.due(at + REFRESH_EVERY));
+        // The same answer changes nothing; memory down for a moment never takes the pages out.
+        assert_eq!(refresh.took(&pages, at + REFRESH_EVERY), None);
+        assert_eq!(refresh.took(&none, at + 2 * REFRESH_EVERY), None);
+        // A new day: yesterday's page changed, and the opening takes it.
+        let next = Day {
+            yesterday: Some(("2026-12-23".into(), "- 10:00 another".into())),
+            ..pages.clone()
+        };
+        assert_eq!(
+            refresh.took(&next, at + 3 * REFRESH_EVERY),
+            Some(next.told())
+        );
+        // After a forget the opening holds what memory gave then, even no answer at all.
+        refresh.forgot(&none, at + 4 * REFRESH_EVERY);
+        assert_eq!(
+            refresh.took(&next, at + 5 * REFRESH_EVERY),
+            Some(next.told())
+        );
     }
 
     #[test]

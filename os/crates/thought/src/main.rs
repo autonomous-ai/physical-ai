@@ -1,4 +1,4 @@
-//! `pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--opening FILE]...
+//! `pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--model-base URL] [--opening FILE]...
 //! [--clock-file FILE --boot-id ID]`: the stream (`docs/thought.md`). It reads the world and the
 //! lines heard from the bus, steps with the model the settings file reaches, and
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
@@ -16,9 +16,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--model NAME] [--opening FILE]... [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]\n\
   --second-config  the voice's second.json: the relay's address and the key's file\n\
   --model          the stream's model (default qwen/qwen4-35b-a3b)\n\
+  --model-base     the model's OpenAI-compatible base, in place of the relay's route for it\n\
   --opening        a file of the conversation's opening, in order; none: the built-in one\n\
   --clock-file     with --boot-id: run on another clock, as the virtual lamp's scripted desk does";
 /// Its name on the bus, as a publisher and a subscriber (the bus takes `[a-z][a-z0-9_]`).
@@ -35,6 +36,7 @@ struct Args {
     bus_root: PathBuf,
     second_config: Option<PathBuf>,
     model: String,
+    model_base: Option<String>,
     openings: Vec<PathBuf>,
     clock: Option<(PathBuf, String)>,
 }
@@ -43,6 +45,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut bus_root = None;
     let mut second_config = None;
     let mut model = DEFAULT_MODEL.to_owned();
+    let mut model_base = None;
     let mut openings = Vec::new();
     let (mut clock_file, mut boot_id) = (None, None);
     while let Some(arg) = given.next() {
@@ -51,6 +54,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
             "--model" => model = value()?,
+            "--model-base" => model_base = Some(value()?),
             "--opening" => openings.push(PathBuf::from(value()?)),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
             "--boot-id" => boot_id = Some(value()?),
@@ -73,6 +77,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         bus_root,
         second_config,
         model,
+        model_base,
         openings,
         clock,
     })
@@ -94,8 +99,17 @@ fn opening(files: &[PathBuf]) -> Result<String, String> {
 
 /// `opening` with the day's parts memory gives now (piece 13), said in the journal by which
 /// parts it holds, never their words.
-fn opening_with_day(bus: &Bus, opening: &str) -> String {
+fn opening_with_day(bus: &Bus, opening: &str) -> (String, pai_thought::day::Day) {
     let day = pai_thought::day::ask(bus, SOURCE, &mut |line| eprintln!("pai-thought: {line}"));
+    told_day(&day);
+    (
+        pai_thought::day::with_day(opening, day.told().as_deref()),
+        day,
+    )
+}
+
+/// Which day's parts the opening holds, in the journal: never their words.
+fn told_day(day: &pai_thought::day::Day) {
     eprintln!(
         "pai-thought: the opening holds the person's page: {}; yesterday's page: {}",
         if day.person.trim().is_empty() {
@@ -105,7 +119,6 @@ fn opening_with_day(bus: &Bus, opening: &str) -> String {
         },
         day.yesterday.as_ref().map_or("no", |(day, _)| day.as_str()),
     );
-    pai_thought::day::with_day(opening, day.told().as_deref())
 }
 
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
@@ -276,6 +289,24 @@ fn main() -> ExitCode {
     }
 }
 
+/// The start's one-line chat: its whole answer, or why there was none.
+async fn first_chat(chat: &ChatModel) -> Result<(), String> {
+    let mut pieces = chat.ask(route::first_ask());
+    let ask = async {
+        while let Some(piece) = pieces.recv().await {
+            match piece {
+                pai_mind::model::Piece::Done => return Ok(()),
+                pai_mind::model::Piece::Failed(why) => return Err(why),
+                _ => {}
+            }
+        }
+        Err("cut".to_owned())
+    };
+    tokio::time::timeout(stream::STEP_WITHIN, ask)
+        .await
+        .unwrap_or_else(|_| Err("no whole answer in time".to_owned()))
+}
+
 fn run(args: Args) -> Result<(), String> {
     let opening = opening(&args.openings)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -285,8 +316,12 @@ fn run(args: Args) -> Result<(), String> {
     let mut chat: Option<ChatModel> = None;
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {
-            let made = route::chat(path, &args.model).map_err(|error| error.to_string())?;
-            eprintln!("pai-thought: the stream's model is {}", made.told());
+            let (made, path) = route::chat(path, &args.model, args.model_base.as_deref())
+                .map_err(|error| error.to_string())?;
+            eprintln!(
+                "pai-thought: the stream's model is {} on {path}",
+                made.told()
+            );
             chat = Some(made.clone());
             Arc::new(made)
         }
@@ -297,6 +332,9 @@ fn run(args: Args) -> Result<(), String> {
     };
     let stepping = chat.is_some();
     let mut bus = Bus::new(&args.bus_root).map_err(|error| format!("bus: {error}"))?;
+    // Asks stay on the host's clock, on a scene's clock too (the contract's "On a scene's clock"):
+    // `memory/page` is asked on this bus, never on `bus`, which may follow the scene.
+    let asks = bus.clone();
     // The skills' list (piece 12), asked on the host's clock as every ask is, before a scene's
     // clock is taken: it closes the opening, after the record, and a forget keeps it.
     let skills = skills_listed(&bus);
@@ -319,7 +357,12 @@ fn run(args: Args) -> Result<(), String> {
         Some(skills) => format!("{opening}\n\n{skills}"),
         None => opening,
     };
-    let opening = opening_with_day(&bus, &base_opening);
+    let (opening, first_day) = opening_with_day(&asks, &base_opening);
+    // Memory is asked again in the background: until it answers (it may start after this does),
+    // then each hour, so the opening gets its pages late rather than never, and yesterday's page
+    // follows the day's turn (`day::Refresh`).
+    let mut refresh = pai_thought::day::Refresh::new(&first_day, std::time::Instant::now());
+    let mut asking: Option<tokio::task::JoinHandle<pai_thought::day::Day>> = None;
     // A forget in memory (`memory/forgot`, from `pai-memory` alone): the pages are asked again,
     // which now finds none of what was forgotten, and the conversation starts afresh.
     let mut forgets = pai_thought::day::forgets(&bus, SOURCE)
@@ -348,11 +391,15 @@ fn run(args: Args) -> Result<(), String> {
     );
     runtime.block_on(async {
         if let Some(chat) = &chat {
-            match chat.reach().await {
-                Ok(status) if (200..300).contains(&status) => {
-                    eprintln!("pai-thought: its model answers (HTTP {status})");
-                }
-                Ok(status) => eprintln!("pai-thought: its model can't be reached: HTTP {status}"),
+            // A real chat on the stream's own route, not the service's model list: a route or
+            // a field it refuses shows here, before any step (#11876 c7968944048).
+            let began = std::time::Instant::now();
+            match first_chat(chat).await {
+                // The line the switch's check reads, as before, now said of a real chat.
+                Ok(()) => eprintln!(
+                    "pai-thought: its model answers (HTTP 200): a chat in {} ms",
+                    began.elapsed().as_millis()
+                ),
                 Err(why) => eprintln!("pai-thought: its model can't be reached: {why}"),
             }
         }
@@ -389,13 +436,36 @@ fn run(args: Args) -> Result<(), String> {
             }
             if !take(&mut forgets).is_empty() {
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
-                if let Some(Out::Cut(id)) = stream.afresh(opening_with_day(&bus, &base_opening)) {
+                let (opening, day) = opening_with_day(&asks, &base_opening);
+                refresh.forgot(&day, std::time::Instant::now());
+                // An ask under way began before the forget: its answer is never used.
+                if let Some(old) = asking.take() {
+                    old.abort();
+                }
+                if let Some(Out::Cut(id)) = stream.afresh(opening) {
                     eprintln!("pai-thought: step {id}: cut by a forget");
                 }
                 // What was said before the forget goes too: this look's, and what is still queued.
                 fresh = Fresh::default();
                 while !take(&mut events).is_empty() {}
                 while !take(&mut lines).is_empty() {}
+            }
+            let at = std::time::Instant::now();
+            if asking.is_none() && refresh.due(at) {
+                let on = asks.clone();
+                asking = Some(tokio::task::spawn_blocking(move || {
+                    pai_thought::day::ask(&on, SOURCE, &mut |line| eprintln!("pai-thought: {line}"))
+                }));
+            }
+            if asking.as_ref().is_some_and(|ask| ask.is_finished()) {
+                let finished = asking.take().expect("an ask was under way");
+                if let Ok(day) = finished.await
+                    && let Some(told) = refresh.took(&day, at)
+                {
+                    told_day(&day);
+                    stream.set_opening(pai_thought::day::with_day(&base_opening, told.as_deref()));
+                    eprintln!("pai-thought: the opening takes memory's newer pages");
+                }
             }
             let mut view = view(&bus);
             view.awake &= stepping;

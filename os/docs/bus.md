@@ -643,7 +643,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `skills/impulses` | latest | no period (each second while any stands), good for 3 s | `pai-skills` (merged, #11808 in Brain train 1). `pai-mood`'s needs say theirs, in the same type, on `mood/impulses` (merged on the branch), until the needs join this topic; `pai-choice` reads both | `pai-choice`, `pai-world` |
 | `policy/decisions` (grown) | event | as today | `pai-choice` (the choice's verdicts; the old decision model in `pai-policy` wrote there too until it was removed on 20 Dec 2026) | `pai-learn`, the why tool |
 | `mind/decision` | event | none | `pai-mind` (merged on the branch) | `pai-learn`, `pai-world` |
-| `thought/step` | event | none | `pai-thought` alone (contract 0.33; checked by the kernel, `ThoughtStep::WRITERS`) | `pai-choice` (its actions), `pai-call` (its listening answer), `pai-mind` (its awareness), `pai-learn` (its learning), `pai-memory` (its note actions). Carries words: it stays on the lamp and no skill reads it |
+| `thought/step` | event | none | `pai-thought` alone (contract 0.33; checked by the kernel, `ThoughtStep::WRITERS`) | `pai-choice` (its actions), `pai-call` (its listening answer), `pai-mind` (its awareness), `pai-learn` (its learning), `pai-memory` (its note actions), `pai-mood` (the feeling its mood answer names). Carries words: it stays on the lamp and no skill reads it |
 | `world/state` (grown) | latest | as today | `pai-world` (merged on the branch) | every program |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-learn`, `pai-thought` |
 | `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |
@@ -954,7 +954,9 @@ service's children too), except for a row marked `only` (pai-sim itself
 standing in for pai-tasks, every part being its child). The kernel still
 names the sender's pid on Linux, nobody is taken for being the same user,
 and a process pai-sim didn't start is in no row and is refused, as on a
-lamp. Off Linux the pid is the one the caller's reply socket names, and a
+lamp. A service's request says the unit the table names (`caller.unit`), so a
+server that judges an ask by its caller's unit, as `body/move` does, judges it
+as on a lamp. Off Linux the pid is the one the caller's reply socket names, and a
 reply is taken from a listed writer the table names as running, inside the
 off-Linux guess above: there any process of the same user can answer while
 that part runs, the same-user trust a developer's Mac already has, and no

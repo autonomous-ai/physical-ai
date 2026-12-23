@@ -5,12 +5,16 @@ smart_format, interim results, endpointing 300 ms, VAD events, and the lamp's na
 clip's last sample it sends `Finalize`, as the voice does at a line's end, takes the final words, then
 `CloseStream`. Python's own library only.
 
-    stt_arm_deepgram.py SET_DIR OUT.tsv --url WSS_URL --key-file PATH [--limit N] [--keyterm Lamp]
-                        [--auth Token]
+    stt_arm_deepgram.py SET_DIR OUT.tsv --url WSS_URL --key-file PATH [--key-var NAME] [--limit N]
+                        [--keyterm Lamp] [--auth Token]
 
 --url: the listen socket without its query: Deepgram's `wss://api.deepgram.com/v1/listen`, or through the
 company's relay its `<base>/ws/audio/transcriptions`, as the voice builds it. --key-file: the key is read from
-this file and sent as `Authorization: <auth> <key>`; it is never printed, logged or written.
+this file and sent as `Authorization: <auth> <key>`; it is never printed, logged or written. A file of one
+line is the key itself; an env file (`NAME=value` lines, such as a relay's key file) needs --key-var, the
+name whose value is the key. A key with a space or a line break in it is refused.
+
+A clip that fails ends the run, but the rows of the clips before it are written first.
 
 first_s: when the first reply with words came, from the stream's start; final_s: when the last final words
 came after `Finalize`. Both in audio time, as the clip is sent in real time from its first sample.
@@ -158,9 +162,9 @@ def stream(url, headers, pcm, rate=16000, clock=time.monotonic, sleep=time.sleep
                 finalized.set()
         done.set()
 
+    start[0] = clock()
     threading.Thread(target=reader, daemon=True).start()
     step = int(rate * FRAME_S) * 2
-    start[0] = clock()
     for i in range(0, len(pcm), step):
         due = start[0] + (i // 2) / rate
         wait = due - clock()
@@ -175,17 +179,37 @@ def stream(url, headers, pcm, rate=16000, clock=time.monotonic, sleep=time.sleep
     return " ".join(finals), first[0], last[0]
 
 
+def read_key(path, name=None):
+    """The key from `path`: the value of `name` in an env file, or a one-line file whole. Never shown, not
+    even in an error."""
+    text = Path(path).read_text(encoding="utf-8")
+    if name:
+        values = [line.split("=", 1)[1] for line in text.splitlines()
+                  if line.split("=", 1)[0].strip().removeprefix("export ").strip() == name and "=" in line]
+        if len(values) != 1:
+            raise SystemExit(f"--key-var {name}: found {len(values)} times in the key file (want once)")
+        key = values[0].strip().strip("'\"")
+    else:
+        key = text.strip()
+        if "=" in key or "\n" in key:
+            raise SystemExit("the key file has lines or a NAME=value: give --key-var, the name of the key's line")
+    if not key or any(c.isspace() for c in key):
+        raise SystemExit("the key is empty or has a space or a line break in it: refused")
+    return key
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("set_dir")
     p.add_argument("out")
     p.add_argument("--url", required=True)
     p.add_argument("--key-file", required=True)
+    p.add_argument("--key-var", help="the NAME of the key's line in an env file")
     p.add_argument("--auth", default="Token")
     p.add_argument("--keyterm", action="append", default=None)
     p.add_argument("--limit", type=int)
     a = p.parse_args(argv)
-    key = Path(a.key_file).read_text(encoding="utf-8").strip()
+    key = read_key(a.key_file, a.key_var)
     query = QUERY + [("keyterm", t) for t in (a.keyterm or ["Lamp"])]
     url = a.url + "?" + urllib.parse.urlencode(query)
     headers = {"Authorization": f"{a.auth} {key}"}
@@ -200,7 +224,8 @@ def main(argv=None):
         try:
             text, first, final = stream(url, headers, pcm)
         except (ConnectionError, OSError) as e:
-            # The error's own words only: never the key or the request.
+            # The clips done so far are kept; the error's own words only: never the key or the request.
+            stt_common.write(a.out, rows)
             raise SystemExit(f"{item['file']}: {type(e).__name__}: {str(e)[:120]}")
         took = time.monotonic() - t0
         rows.append((item["file"], text, stt_common.seconds(first), stt_common.seconds(final), f"{took:.3f}"))
