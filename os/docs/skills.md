@@ -5547,14 +5547,14 @@ gone ([switches.md](switches.md)). What happens:
     words, room noise and not a person cutting in, the kept line is said
     whole through the say service, its say-back's yes forced as a queued
     make's is (`worker::made_running`,
-    `make_skill_local::cut_only_by_wordless_lines`; the Lead, 23 Dec: on
+    `make_skill_local::cut_only_by_wordless_lines`; the Lead, harness message to skill-builder, Wed 23 Dec ~14:50 (GMT+7): on
     Finn a 108 s agent make was cut by a 0-word line and the skill was made
     and put on with nothing said). It is keyed on each later line's word
     count alone, as the line's words are settled (`make_skill_local::LinesSince`):
     a final with no words but a stop or a read-back's yes on the way, a
     stop's words told while its commit waited, or a called line's words on
     the way count as its words, and so do words on the way thrown away
-    (the Lead, 23 Dec: never speak over a person). Each line is kept by its own request until
+    (the Lead, harness message to skill-builder, Wed 23 Dec ~14:50 (GMT+7): never speak over a person). Each line is kept by its own request until
     its words are known, so a newer line heard never stands in for an older
     one still unheard. Past 64 open lines (`MOST_OPEN`) the oldest counts
     as worded. A written line, the first line after a stop, a line
@@ -5572,8 +5572,12 @@ gone ([switches.md](switches.md)). What happens:
     `made_line::a_make_cut_only_by_a_wordless_line_says_its_line_whole`,
     `made_line::a_cut_make_finishes_silently_and_releases_its_slot`,
     `made_line::only_lines_with_no_words_since_let_a_cut_makes_line_be_said`,
-    `cut_make_lines::a_cut_make_is_told_each_lines_settled_words` and
-    `cut_make_lines::a_line_given_up_unheard_keeps_a_cut_make_silent`.
+    `cut_make_lines::a_cut_make_is_told_each_lines_settled_words`,
+    `cut_make_lines::a_line_given_up_unheard_keeps_a_cut_make_silent` and
+    `cut_make_lines::a_make_cut_by_one_wordless_line_has_one_speaker` (one
+    speaker: the cut turn's round is the lamp's own model's, which keeps no
+    agent's answer for #12608's `kept_round::answer_counted`, so only the
+    make says a line).
     Explicitly queued work and separate remakes still use the say service
     (`worker::run_queued_with`). They have no voice turn waiting for a result.
     While the make is under way, or its line is still to be said

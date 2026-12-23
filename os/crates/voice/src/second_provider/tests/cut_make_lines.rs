@@ -63,3 +63,90 @@ async fn a_line_given_up_unheard_keeps_a_cut_make_silent() {
     // The newer line alone, after it, had no words.
     assert!(lines.only_wordless_after(2, Duration::ZERO));
 }
+
+/// The Reviewer-lead's P2 on #12659: one line with no words cuts a turn
+/// whose make runs on. Only the make may say a line for it: the cut turn's
+/// round is the lamp's own model's, which keeps no agent's answer, so
+/// #12608's `kept_round::answer_counted` has none to keep for the wordless
+/// line, and that line says nothing of the cut turn (an agent's answer is
+/// kept only by `agent_reply`, whose turns run no local make).
+#[tokio::test]
+async fn a_make_cut_by_one_wordless_line_has_one_speaker() {
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Make a skill: when I come back to my desk, nod at me.".to_owned()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [vec![
+                text("I'll make it."),
+                Ok(ChatEvent::ToolCalls(vec![call(
+                    "c1",
+                    crate::made_skill::MAKE,
+                    json!({"request": "when I come back to my desk, nod at me"}),
+                )])),
+                Ok(ChatEvent::Done),
+            ]]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (began, under_way) = std::sync::mpsc::channel();
+    let runner: ToolRunner = Arc::new(move |_, _, _, _| {
+        let _ = began.send(());
+        Box::pin(async {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            json!({"ok": true})
+        })
+    });
+    let now = Arc::new(Mutex::new(Instant::now()));
+    let clock = now.clone();
+    let mut engine = Engine::with_clock(
+        script,
+        Arc::new(|| "SYSTEM".to_owned().into()),
+        runner,
+        Arc::new(move || *clock.lock().unwrap()),
+    )
+    .announcing(false);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    let (mut calling, mut heard) = (false, false);
+    while !(calling && heard) {
+        calling |= under_way.try_recv().is_ok();
+        if let Ok(event) = tokio::time::timeout(Duration::from_millis(20), engine.next()).await {
+            heard |= matches!(event, ProviderOutput::Audio { .. });
+        }
+    }
+    engine.submit(start_marked(2, true, false, false));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    let mut said = Vec::new();
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
+            .await
+            .expect("line 2's turn ends");
+        match event {
+            ProviderOutput::Transcript {
+                request: Some(2),
+                text,
+                ..
+            } if !text.is_empty() => said.push(text),
+            ProviderOutput::TurnComplete { request: 2, .. } => break,
+            _ => {}
+        }
+    }
+    assert!(
+        engine.shared.kept_answer.lock().unwrap().is_none(),
+        "no kept answer for the wordless line to say"
+    );
+    assert!(said.is_empty(), "the wordless line said {said:?}");
+    assert!(
+        crate::make_skill_local::lines_since().only_wordless_after(1, Duration::ZERO),
+        "the make is the one that says its line"
+    );
+}
