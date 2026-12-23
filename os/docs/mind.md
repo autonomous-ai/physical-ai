@@ -57,6 +57,26 @@ claim names that claim, and is no cut-in. The next line within 20 s is given one
 person may not have heard the rest, what they say now comes first, and what was cut is repeated
 only if they ask, briefly.
 
+**A pause holds the answer** (`src/held.rs`, piece F of #12464's plan). "Wait" over the lamp's words is
+no stop: the person may want the rest.
+
+- `pai-call` judges the line (`call/verdict`, `kind: "pause"`), and the voice cuts the speech at once.
+  No word list here or in the voice decides it. On Linux the verdict is taken only from `pai-call`.
+- The "wait" itself, if it reaches the mind, is answered with nothing (`quiet`: `paused`), the model not
+  asked. A pause that names no line is the first line handed over within 2 s of it.
+- A line judged a stop is answered with nothing too (`stopped`), however its words were written: "stop"
+  heard as "top" is no question. A later verdict that calls the same line opens it again.
+- The verdict and the line come from the same words, and nothing orders them. So the verdict is looked at again
+  before each word and act of the answer, and a line that cut the lamp's words has nothing said for it in its
+  first 300 ms (`JUDGED_WITHIN`). The model is asked at once all the same.
+- The next line is given one note, once, in place of the cut-in's: what the person heard of the last
+  answer and what they did not (`mind/hear`'s `cut`; without it, only what was being said). The model
+  decides: go on from there, or answer the new thing and let the rest go.
+- Only an answer that was cut is held, and only by a pause judged after it began. A stop after it, any
+  other line, or 10 minutes lets it go. An answer cut while still being written has only what was
+  written: the note says there was more to say. A `mind/moment`'s words are not held yet.
+- The words stay in the mind's memory: on no topic, in no log.
+
 Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do; `pai-actions`
 doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only (#11841). Agents
 (`tasks/run`, the person's later yes first) are #11875's, not in the mind's list.
@@ -110,7 +130,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    build). A read, a search or a task's prepare has no outcome, so it is always worded.
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
-   `model_failed`, `model_empty`, `cut`, `superseded`, `acted`).
+   `model_failed`, `model_empty`, `cut`, `superseded`, `acted`, `paused`, `stopped`).
 
 ## Moments
 

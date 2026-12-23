@@ -5,7 +5,7 @@
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
     Called, CalledWhy, HearingLine, MemoryForgot, NameHeard, ScheduleDue, StepCause as Cause,
-    ThoughtState, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+    ThoughtListening, ThoughtState, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -74,9 +74,17 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     let root = root("thp");
     let bus = Bus::new(root.path()).unwrap();
     let files = tempfile::tempdir().unwrap();
+    // The start's own chat takes the first turn and the first step the next; the second step
+    // hears a line said to the lamp, and answers it.
+    let for_me = RECORD.replace("listening: nothing", "listening: for me: he asks the time")
+        + "- talk: tell him the time\n";
     let script = pai_model_standin::Script::parse(
         &serde_json::json!({
-            "turns": [{"again": true, "first_ms": 10, "every_ms": 1, "say": RECORD}]
+            "turns": [
+                {"first_ms": 10, "every_ms": 1, "say": RECORD},
+                {"first_ms": 10, "every_ms": 1, "say": RECORD},
+                {"again": true, "first_ms": 10, "every_ms": 1, "say": for_me},
+            ]
         })
         .to_string(),
     )
@@ -96,6 +104,9 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     );
     let mut steps = bus
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut listening = bus
+        .subscribe_typed(ThoughtListening::TOPIC, "test", ThoughtListening::TYPE)
         .unwrap();
     let mut world = bus
         .publisher_declared(
@@ -174,6 +185,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 },
                 who: None,
                 start_us: now - 1_000_000,
+                words: Some("what time is it".into()),
+                sound: None,
             },
         )
         .unwrap();
@@ -181,14 +194,27 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     call("line-7");
     let heard_at = Instant::now();
     // Nonstop: the step under way ends, and the next is the call's.
+    let mut since = Vec::new();
     let second = loop {
         let step = next_step(&mut steps, &mut program);
+        since.push(step.id.clone());
         if step.cause == Cause::Change {
             break step;
         }
     };
     // The change names what caused it: the event's ref, the line's id.
     assert_eq!(second.cause_id.as_deref(), Some("line-7"));
+    // Whether the line was for the lamp, on its own topic, out before the step's record. It is
+    // the answer of the step that told the line: nonstop, the call's or one just before it, never
+    // the first.
+    let said: ThoughtListening = listening
+        .recv(Duration::ZERO)
+        .unwrap()
+        .expect("its answer for the line")
+        .parse()
+        .unwrap();
+    assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
+    assert!(since.contains(&said.step), "{} of {since:?}", said.step);
     assert!(
         heard_at.elapsed() < Duration::from_secs(2),
         "{:?}",
@@ -219,6 +245,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             .to_owned();
         moment.contains("Heard since the last moment:\n  - {")
             && moment.contains("\"line\":\"line-7\"")
+            // The line's own words are in the moment (contract 0.42).
+            && moment.contains("\"words\":\"what time is it\"")
     }));
 
     // Memory forgets the person, with a line said just before it: the next step is asked with
@@ -239,6 +267,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             },
             who: None,
             start_us: now - 1_000_000,
+            words: Some(line.into()),
+            sound: None,
         };
         lines.publish_json(now, &said).unwrap();
     };
@@ -300,7 +330,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     );
     assert!(
         stderr.contains(&format!(
-            "pai-thought: step {}: change, 1 actions, ",
+            "pai-thought: step {}: change, 2 actions, ",
             second.id
         )),
         "{stderr}"
@@ -313,7 +343,9 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     assert!(stderr.contains("stopped on purpose"), "{stderr}");
     // No words of the moment or the answer in the journal.
     assert!(
-        !stderr.contains("line-7") && !stderr.contains("let him work"),
+        !stderr.contains("line-7")
+            && !stderr.contains("what time is it")
+            && !stderr.contains("let him work"),
         "{stderr}"
     );
 }
@@ -550,6 +582,8 @@ fn with_no_model_it_still_sleeps_after_fifteen_minutes_and_wakes_by_the_rule() {
                     },
                     who: None,
                     start_us: now - 1_000_000,
+                    words: None,
+                    sound: None,
                 };
                 lines.publish_json(now, &line).unwrap();
             }

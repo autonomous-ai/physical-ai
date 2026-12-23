@@ -151,6 +151,7 @@ fn line(request: u64, words: &str) -> AgentLine {
         request,
         words: words.into(),
         why: CalledWhy::Name,
+        cut: None,
     }
 }
 
@@ -183,6 +184,31 @@ async fn a_line_goes_to_the_mind_and_its_answer_comes_back_as_it_is_written() {
     let decided = lamp.kept.0.lock().unwrap().clone();
     assert_eq!(decided[0].cause_id, "world-line-3");
     assert!(decided.iter().any(|d| d.cause_id == "world-line-4"));
+}
+
+/// The answer cut last is named by the line it answered, as the mind knows it,
+/// with how much of it was heard; one the mind was never handed is not named.
+#[test]
+fn a_cut_answer_is_named_by_its_line() {
+    let lamp = Lamp::new(vec![]);
+    let ask = MindAsk::on(&lamp.root).unwrap();
+    let asked = |request, id: &str, cut| {
+        lamp.hearing(id, request);
+        let line = AgentLine {
+            cut,
+            ..line(request, "go on")
+        };
+        ask.request(&lamp.bus, &line).unwrap().cut
+    };
+    assert_eq!(asked(3, "world-line-3", None), None);
+    assert_eq!(
+        asked(4, "world-line-4", Some((3, 41))),
+        Some(pai_msgs::CutHeard {
+            line: "world-line-3".into(),
+            heard: 41
+        })
+    );
+    assert_eq!(asked(5, "world-line-5", Some((2, 7))), None);
 }
 
 /// A line typed at a computer, or one the person has already followed with
