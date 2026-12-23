@@ -639,8 +639,54 @@ def said_once_at_an_opening(messages, report, kind, pick, need_wait):
     return ident, goes, caused
 
 
+def held_spans(messages, topic, is_on):
+    """[(start, end)] by arrival (`recv_us`) while `is_on` holds of `topic`'s newest value: a reminder's topics are
+    stamped on two clocks on the virtual lamp."""
+    spans, start = [], None
+    for m in on(messages, topic):
+        if is_on(m.payload) and start is None:
+            start = m.recv_us
+        elif not is_on(m.payload) and start is not None:
+            spans.append((start, m.recv_us))
+            start = None
+    return spans + ([(start, float("inf"))] if start is not None else [])
+
+
+def due_said_once(messages, report):
+    """With `pai-choice` gone (#12548) a due reminder raises no impulse: the skill's own trigger runs it. What shows it is
+    `schedule/due`: `pending` rises when it falls due, and falls only once its words are confirmed said. Gives when the
+    person stopped talking and when the words began, or None."""
+    due = held_spans(messages, "schedule/due", lambda p: (p.get("pending") or 0) > 0 and p.get("oldest") is not None)
+    if not report.check(bool(due), "due", f"`schedule/due` had a reminder pending {len(due)} time(s)"):
+        return None
+    fell, cleared = due[0]
+    talk = held_spans(messages, "world/state", lambda p: any(x.get("speaking") for x in p["people"])
+                      if p.get("people") is not None else bool(p.get("someone_talking")))
+    over = [end for start, end in talk if start <= fell < end]
+    report.check(bool(over), "due-while-speaking", "it fell due while the person spoke" if over
+                 else "it fell due when nobody spoke: the scene doesn't make the case")
+    report.check(len(due) == 1 and cleared != float("inf"), "acknowledged",
+                 "its words were confirmed said, once, and it was not due again" if len(due) == 1 and cleared != float("inf")
+                 else f"due {len(due)} time(s), the last {'still pending' if due[-1][1] == float('inf') else 'cleared'} at the end")
+    said = [span for span in held_spans(messages, "voice/state", lambda p: p.get("state") == "speaking")
+            if fell <= span[0] and span[0] <= cleared]
+    report.check(len(said) == 1, "said-once", f"the lamp began to speak {len(said)} time(s) between its falling due and its clearing")
+    clash = [span for span in said if any(start < span[1] and span[0] < end for start, end in talk)]
+    report.check(bool(said) and not clash, "not-over-the-person", "nothing was said" if not said
+                 else "said while the person spoke" if clash else "not said over the person")
+    return (over[0], said[0][0]) if over and said else None
+
+
+def owed_impulse(messages):
+    """The old path, `pai-choice`'s: an `owed` impulse. Goes with it, once no build under test has it."""
+    return any(i.get("kind") == "owed" for m in on(messages, "skills/impulses") for i in m.payload.get("impulses") or [])
+
+
 def scene_reminder(messages, report, args, requests):
-    said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
+    if owed_impulse(messages):
+        said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
+    else:
+        due_said_once(messages, report)
 
 
 def plain_in_time(messages, report, goes, caused):
@@ -655,6 +701,13 @@ def plain_in_time(messages, report, goes, caused):
 
 def scene_reminder_stalled(messages, report, args, requests):
     """The mind never words a reminder (its words stay with its skill), so no model call is looked for."""
+    if not owed_impulse(messages):
+        times = due_said_once(messages, report)
+        if times:
+            ms = (times[1] - times[0]) / 1000
+            report.check(0 <= ms <= ANSWER_MS, "plain-in-time",
+                         f"the plain words began {ms:.0f} ms after the person stopped (at most {ANSWER_MS})")
+        return
     got = said_once_at_an_opening(messages, report, "owed", lambda i: bool(i.get("plain")), need_wait=True)
     if got:
         plain_in_time(messages, report, got[1], got[2])

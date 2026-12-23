@@ -106,6 +106,24 @@ def reminder_scene(say_at=6.0, took_ms=1000, twice=False, go_while_speaking=Fals
     return r
 
 
+def due_scene(say_at=7.0, twice=False, cleared=True, again=False, due_at=3, host_ahead_s=0):
+    """A reminder with no `pai-choice`: it falls due while the person talks (2 s to 5 s), its skill says it, and
+    `schedule/due` clears. The voice's topic is on the host's clock, `host_ahead_s` off the scene's."""
+    r = Recording().world(0.0, speaking=False).world(2.0, speaking=True).world(5.0, speaking=False)
+    oldest = {"id": 7, "delivery": 1, "due_unix_ms": 1, "late": False}
+    said = [(say_at, say_at + 1.2)] + ([(say_at + 2, say_at + 3)] if twice else [])
+    end = said[-1][1] + 0.3
+    for t in range(0, 14):
+        pending = due_at <= t and (not cleared or t < end or (again and t >= 12))
+        r.add(t, "schedule/due", {"pending": int(pending), "ready": True, "enabled": True, **({"oldest": oldest} if pending else {})})
+    for at, state in [(0.1, "resting")] + [x for a, b in said for x in ((a, "speaking"), (b, "resting"))]:
+        r.add(at + host_ahead_s, "voice/state", {"state": state}, recv_us=int(at * S))
+    r.rows[1:] = sorted(r.rows[1:], key=lambda row: row["recv_us"])
+    for n, row in enumerate(r.rows[1:], 1):
+        row["n"] = n
+    return r
+
+
 def aimed_scene(aim_at="f1", every=True, far=False, eyes_too=False, count=8, step=0.25):
     """A line scene with two faces in view, f1 the focus (speaking) and f2 the larger, and pai-attention's aim
     after each of `count` looks `step` seconds apart: at `aim_at`'s place, or none."""
@@ -1497,6 +1515,17 @@ def main():
     expect("reminder: kept after it was said fails", reminder_scene(renewed_after=True).run("reminder"), 1, "FAIL not-kept-after")
     expect("reminder: no wait fails", reminder_scene(wait=False).run("reminder"), 1, "FAIL waited")
     expect("reminder-stalled: in time passes", reminder_scene(say_at=7.5, took_ms=500).run("reminder-stalled"), 0)
+    expect("reminder, no choice: due while he talks, said after, passes", due_scene().run("reminder"), 0, "PASS acknowledged")
+    expect("reminder, no choice: the voice on the host's clock passes", due_scene(host_ahead_s=900).run("reminder"), 0,
+           "PASS not-over-the-person")
+    expect("reminder, no choice: never due fails", due_scene(due_at=99).run("reminder"), 1, "FAIL due:")
+    expect("reminder, no choice: due when nobody talks fails", due_scene(due_at=6).run("reminder"), 1, "FAIL due-while-speaking")
+    expect("reminder, no choice: said over him fails", due_scene(say_at=4.0).run("reminder"), 1, "FAIL not-over-the-person")
+    expect("reminder, no choice: said twice fails", due_scene(twice=True).run("reminder"), 1, "FAIL said-once")
+    expect("reminder, no choice: never confirmed said fails", due_scene(cleared=False).run("reminder"), 1, "FAIL acknowledged")
+    expect("reminder, no choice: due again after it was said fails", due_scene(again=True).run("reminder"), 1, "FAIL acknowledged")
+    expect("reminder-stalled, no choice: 2 s after he stops passes", due_scene().run("reminder-stalled"), 0, "PASS plain-in-time")
+    expect("reminder-stalled, no choice: past 3 s fails", due_scene(say_at=8.5).run("reminder-stalled"), 1, "FAIL plain-in-time")
     expect("reminder-stalled: past 3 s fails", reminder_scene(say_at=8.5, took_ms=500).run("reminder-stalled"), 1, "FAIL plain-in-time")
     expect("reminder-stalled: asked in time and begun late fails",
            said_plain(at_s=10, took_ms=4700, words_s=8.5).run("reminder-stalled"), 1, "FAIL plain-in-time: the plain words began 3300 ms")
