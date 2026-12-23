@@ -14,6 +14,8 @@
 
 **"Would a curious kid do something now?"** is the question at each step, in place of "take no action unless needed", and "take no action" replaces "rest" (the product owner's point 1, the PM's 22:30 on #12464, 23 Dec). `manners.md` has twelve moments the lamp started, each from a feeling (a new thing in view, the person leaning back, a sigh, a long quiet, someone arriving, music, a sound, looking about while he works), then seven a person started, and eight where it took no action. The last group keeps what earlier runs taught: once is enough, a call isn't for it, a person deep in work keeps its question waiting in its notes, and an empty room has nobody to talk to.
 
+`describe.md` isn't part of the opening. It's what a second call beside the steps is asked: to write down fully what a picture shows, for the day ([thought.md](../../../../docs/thought.md#what-it-saw-today)).
+
 Join the parts with one blank line, but `character.md` and `steps.md` with none: they are one part. The files don't change during the day, so the model server reads the opening once.
 
 ## The record
@@ -22,7 +24,7 @@ Ten lines, each `label: text`, in this order: `seeing`, `listening`, `the people
 
 The kinds are contract 0.33's seven: `body`, `light`, `skill`, `talk`, `task`, `note`, `intention`. The stream never words a line: a `talk` action says what to say ("greet them", "tell them the package came"), and `pai-mind` words it through `mind/moment`, so the lamp has one voice. A `talk` that answers a person's line goes only when `pai-call` says the line was for the lamp.
 
-A `note` about the person themselves is written `- note: about them: <one fact>`. The parser turns that into the contract's typed field, `{kind: "note", what: "<the fact>", args: {"about": "owner"}}`, and `pai-memory` puts it on the owner's page; any other note goes on today's page (the PM's 02:04, ruling 2). The model writes plain text, never JSON args, since a bad `{…}` would lose the whole record.
+A `note` about the person themselves is written `- note: about them: <one fact>`. The parser turns that into the contract's typed field, `{kind: "note", what: "<the fact>", args: {"about": "owner"}}`, and `pai-memory` puts it on the owner's page; any other note goes on today's page (the PM's 02:04, ruling 2). A moment to keep for good is `- note: to keep: <what happened>`, typed as `args: {"keep": true}`, and its picture goes to memory with it. The model writes plain text, never JSON args, since a bad `{…}` would lose the whole record.
 
 The body and light words are ones the lamp can carry out. Body `nod`, `glance`, `look`, `turn away`: `pai-choice` turns them into `body/move` names (`move_of` in `os/crates/choice/src/steps.rs`). `lean` passes through as it is, and the body plays it as its own named move (contract 0.39, the PM's 00:41); a body without one refuses it and the step goes on. Light `warm`, `dim`, `lift`, `settle`: `light_of`, in the same file. A word added here needs its branch there, and the other way round.
 

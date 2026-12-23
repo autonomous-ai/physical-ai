@@ -1067,99 +1067,6 @@ fn only_the_action_layer_may_write_a_note() {
     worker.join().unwrap();
 }
 
-/// The night's tidy writes a person's routines through `memory/routines`, from `pai-tasks` alone
-/// ("Routines"): the section is written whole, lines not in the form are a bad request, and the
-/// service names `pai-tasks` alone.
-#[test]
-fn the_tidys_routines_are_the_persons_section_and_only_tasks_may_write_them() {
-    let root = PathBuf::from(format!("/tmp/lmr{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
-    fs::create_dir(&root).unwrap();
-    let scratch = Scratch(root);
-    let store_dir = scratch.0.join("store");
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .create(&store_dir)
-        .unwrap();
-    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
-    let forgets = pages.forgets();
-    let ask = json!({"who": "owner", "routines": ["- 09:30 mon-fri: coffee", "- 07:00 daily: stretch"], "forgets": forgets});
-    assert_eq!(
-        take_routines(&ask, Some(&pages)),
-        Ok(json!({"taken": true}))
-    );
-    let page = fs::read_to_string(
-        store_dir
-            .join(crate::pages::DIR)
-            .join("people")
-            .join("owner.md"),
-    )
-    .unwrap();
-    assert_eq!(pai_msgs::routines::of_page(&page).len(), 2, "{page}");
-    let prose =
-        json!({"who": "owner", "routines": ["coffee around 9:30 on weekdays"], "forgets": forgets});
-    assert_eq!(
-        take_routines(&prose, Some(&pages)),
-        Err("bad_request".to_owned())
-    );
-    assert_eq!(
-        take_routines(&ask, None),
-        Ok(json!({"taken": false, "why": "none"}))
-    );
-    // The tidy's read on the same service: the person's page, with its routines, and no day yet.
-    let read = read_for_tidy(&json!({"who": "owner", "days": 14}), Some(&pages)).unwrap();
-    let read: pai_msgs::routines::Pages = serde_json::from_value(read).unwrap();
-    assert!(
-        read.person.contains("- 09:30 mon-fri: coffee"),
-        "{}",
-        read.person
-    );
-    assert!(read.days.is_empty());
-    for bad in [
-        json!({"who": "owner", "days": 0}),
-        json!({"who": "owner", "days": 15}),
-        json!({"who": "../owner", "days": 14}),
-        json!({"who": "owner", "days": 14, "more": 1}),
-    ] {
-        assert_eq!(
-            read_for_tidy(&bad, Some(&pages)),
-            Err("bad_request".to_owned()),
-            "{bad}"
-        );
-    }
-    assert_eq!(
-        read_for_tidy(&json!({"who": "owner", "days": 14}), None),
-        Err("none".to_owned())
-    );
-    // A forget between the tidy's read and its write: the write is refused, and the page the
-    // person had forgotten is not made again (Reviewer 1 on #12638).
-    let before = read.forgets;
-    pages.forget_person("owner").unwrap();
-    let late = json!({"who": "owner", "routines": ["- 09:30 mon-fri: coffee"], "forgets": before});
-    assert_eq!(
-        take_routines(&late, Some(&pages)),
-        Ok(json!({"taken": false, "why": "forgotten"}))
-    );
-    assert!(
-        !store_dir
-            .join(crate::pages::DIR)
-            .join("people")
-            .join("owner.md")
-            .exists()
-    );
-    let missing = json!({"who": "owner", "routines": []});
-    assert_eq!(
-        take_routines(&missing, Some(&pages)),
-        Err("bad_request".to_owned())
-    );
-    let (name, ty, callers) = Operation::Routines.descriptor();
-    assert_eq!(
-        (name, ty),
-        (pai_msgs::routines::SERVICE, pai_msgs::routines::TYPE)
-    );
-    assert_eq!(callers, &[TASKS]);
-}
-
 /// "Forget about the party" (contract 0.105): from the mind alone, what the room kept and said
 /// with all of the words goes, and the pages' lines about it; the rest stays, a known person's
 /// own things too; and `pai-learn` can't bring it back with a list it was already making.
@@ -1295,4 +1202,187 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     assert!(late.to_string().contains("forgotten"), "{late}");
     stop.stop();
     worker.join().unwrap();
+}
+
+/// The stream hands memory a moment with its picture attached (contract 0.103): both are kept,
+/// and told as a line of the `moments` page. It writes nothing else.
+#[test]
+fn the_stream_has_a_moment_kept_with_its_picture() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmk{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(THOUGHT.unit.into()),
+            };
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+        })
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    let kept_in = store_dir.join("Pages/moments");
+    let steps = Bus::new(scratch.0.join("b"))
+        .unwrap()
+        .subscribe_typed(
+            pai_msgs::ThoughtStep::TOPIC,
+            "memory",
+            pai_msgs::ThoughtStep::TYPE,
+        )
+        .unwrap();
+    server.keeping_pages_on(steps, pages, |_| {}).unwrap();
+    let stop = server.stopper();
+    let options = Options {
+        dir: store_dir,
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let mut remember = client(&bus, Operation::Remember);
+    let ask =
+        json!({"op":"moment","at_unix_ms":NOW,"feeling":"happy","text":"A birthday\nA cake."});
+    let mut jpeg = vec![0xff, 0xd8, 0xff];
+    jpeg.resize(200_000, 7);
+    let (answer, _) = remember
+        .call_attached("m1", &ask, Some(&jpeg), 0, WAIT)
+        .unwrap();
+    assert_eq!(answer, json!({"ok":true}));
+    assert_eq!(fs::read(kept_in.join(format!("{NOW}.jpg"))).unwrap(), jpeg);
+    let mut page = client(&bus, Operation::Page);
+    let told = page.call("p1", &json!({"page":"moments"}), WAIT).unwrap();
+    let told = told["text"].as_str().unwrap();
+    assert!(told.ends_with("A birthday (felt happy)\n"), "{told}");
+    // No picture, another write, or a field of its own: refused.
+    assert!(remember.call("m2", &ask, WAIT).is_err());
+    for (n, body) in [
+        json!({"op":"remember","text":"x"}),
+        json!({"op":"append","heard":"x","at_unix_ms":NOW}),
+        json!({"op":"learned","begin":true}),
+        json!({"op":"moment","at_unix_ms":NOW,"text":"x","person":PERSON}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(
+            remember
+                .call_attached(&format!("w{n}"), body, Some(&jpeg), 0, WAIT)
+                .is_err(),
+            "{body}"
+        );
+    }
+    stop.stop();
+    worker.join().unwrap();
+}
+
+/// The night's tidy writes a person's routines through `memory/routines`, from `pai-tasks` alone
+/// ("Routines"): the section is written whole, lines not in the form are a bad request, and the
+/// service names `pai-tasks` alone.
+#[test]
+fn the_tidys_routines_are_the_persons_section_and_only_tasks_may_write_them() {
+    let root = PathBuf::from(format!("/tmp/lmr{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    let forgets = pages.forgets();
+    let ask = json!({"who": "owner", "routines": ["- 09:30 mon-fri: coffee", "- 07:00 daily: stretch"], "forgets": forgets});
+    assert_eq!(
+        take_routines(&ask, Some(&pages)),
+        Ok(json!({"taken": true}))
+    );
+    let page = fs::read_to_string(
+        store_dir
+            .join(crate::pages::DIR)
+            .join("people")
+            .join("owner.md"),
+    )
+    .unwrap();
+    assert_eq!(pai_msgs::routines::of_page(&page).len(), 2, "{page}");
+    let prose =
+        json!({"who": "owner", "routines": ["coffee around 9:30 on weekdays"], "forgets": forgets});
+    assert_eq!(
+        take_routines(&prose, Some(&pages)),
+        Err("bad_request".to_owned())
+    );
+    assert_eq!(
+        take_routines(&ask, None),
+        Ok(json!({"taken": false, "why": "none"}))
+    );
+    // The tidy's read on the same service: the person's page, with its routines, and no day yet.
+    let read = read_for_tidy(&json!({"who": "owner", "days": 14}), Some(&pages)).unwrap();
+    let read: pai_msgs::routines::Pages = serde_json::from_value(read).unwrap();
+    assert!(
+        read.person.contains("- 09:30 mon-fri: coffee"),
+        "{}",
+        read.person
+    );
+    assert!(read.days.is_empty());
+    for bad in [
+        json!({"who": "owner", "days": 0}),
+        json!({"who": "owner", "days": 15}),
+        json!({"who": "../owner", "days": 14}),
+        json!({"who": "owner", "days": 14, "more": 1}),
+    ] {
+        assert_eq!(
+            read_for_tidy(&bad, Some(&pages)),
+            Err("bad_request".to_owned()),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        read_for_tidy(&json!({"who": "owner", "days": 14}), None),
+        Err("none".to_owned())
+    );
+    // A forget between the tidy's read and its write: the write is refused, and the page the
+    // person had forgotten is not made again (Reviewer 1 on #12638).
+    let before = read.forgets;
+    pages.forget_person("owner").unwrap();
+    let late = json!({"who": "owner", "routines": ["- 09:30 mon-fri: coffee"], "forgets": before});
+    assert_eq!(
+        take_routines(&late, Some(&pages)),
+        Ok(json!({"taken": false, "why": "forgotten"}))
+    );
+    assert!(
+        !store_dir
+            .join(crate::pages::DIR)
+            .join("people")
+            .join("owner.md")
+            .exists()
+    );
+    let missing = json!({"who": "owner", "routines": []});
+    assert_eq!(
+        take_routines(&missing, Some(&pages)),
+        Err("bad_request".to_owned())
+    );
+    let (name, ty, callers) = Operation::Routines.descriptor();
+    assert_eq!(
+        (name, ty),
+        (pai_msgs::routines::SERVICE, pai_msgs::routines::TYPE)
+    );
+    assert_eq!(callers, &[TASKS]);
 }
