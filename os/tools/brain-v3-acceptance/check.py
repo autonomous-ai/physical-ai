@@ -32,10 +32,15 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-silent", "first-hold-wait", "first-hold-stop", "thought-saw", "thought-feelings", "act-turns",
-          "split-hey", "split-tap", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
-          "split-typed", "split-deepgram-down", "split-parakeet-down", "split-conversation",
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "thought-saw", "thought-feelings", "act-turns",
+          "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
+          "split-conversation",
           "sleep-body", "sleep-folded", "sleep-wake-name")
+# Scenes whose checks are written but whose scene word the virtual lamp lacks yet: the hold scenes wait for #12618's
+# `stop sound`. Checked here (check-test reads them), not played: run-scene has no row for them until the word lands.
+WAITING = ("first-hold-silent", "first-hold-wait", "first-hold-stop",
+           # The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
+           "split-tap", "split-typed", "split-deepgram-down", "split-parakeet-down")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -2655,7 +2660,7 @@ def scene_thought_feelings(messages, report, args, requests):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("scene", choices=SCENES)
+    parser.add_argument("scene", choices=SCENES + WAITING)
     parser.add_argument("recording")
     parser.add_argument("--asked", help="the scripted model's model.asked.jsonl")
     parser.add_argument("--thought-asked", help="the stream's scripted model's thought.asked.jsonl")
