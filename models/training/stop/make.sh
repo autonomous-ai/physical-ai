@@ -89,7 +89,7 @@ mkdir -p "$cache/models"
 OMP_NUM_THREADS=3 sh run.sh train.py --talk 'talk-[0-9m]*' --words 'words-[0-9]*' --out "$cache/models/first.onnx"
 OMP_NUM_THREADS=3 sh run.sh train.py --device mps --hidden 128 --steps 24000 --against 6 --office 0.3 --over 0.6 --out "$cache/models/long.onnx"
 OMP_NUM_THREADS=3 sh run.sh train.py --device mps --hidden 128 --office 0.3 --over 0.6 --out "$cache/models/short.onnx"
-sh run.sh average.py "$here/../../stop/stop.onnx" --bar 0.82 \
+sh run.sh average.py "$here/../../stop/stop.onnx" --bar 0.906 \
   "0.34:$cache/models/first.onnx" "0.33:$cache/models/long.onnx" "0.33:$cache/models/short.onnx"
 # 6. Measure it on held-out speakers.
 # Two halves side by side, three threads each.
