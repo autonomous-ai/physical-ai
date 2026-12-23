@@ -27,7 +27,7 @@ import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
-          "thought-step", "thought-hey", "thought-cancel", "thought-summary", "thought-talk",
+          "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-summary", "thought-talk",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-rest")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
@@ -1146,28 +1146,72 @@ def request_us(request):
     return request.get("scene_us") or request.get("at_us") or 0
 
 
+def from_the_arrival(requests):
+    """The stream's asks from the arrival's own on: before it come the start's chat ("Say ok.") and the empty room's step
+    (World, #12448)."""
+    first = next((i for i, r in enumerate(requests) if "arrived" in newest_text(r)), len(requests))
+    return requests[first:]
+
+
+# The scene's slow answer, as `thought-cancel.thought.json` scripts it.
+SLOW_ANSWER_US = 8_000_000
+
+
 def scene_thought_cancel(messages, report, args, requests):
-    """A new moment while a step's answer is still coming: that answer is dropped (no step from it, ever), and the new
-    moment is stepped on. The scene's script answers the first moment slowly (its record says "cut record") and the
-    second fast."""
+    """A new moment during a step waits for the next one (the PM, 23 Dec 06:50, #12464 c7972389981). The arrival's record
+    comes slowly (8 s, "slow record"); a line heard 1 s into it doesn't cut it. That step ends with its whole record, the
+    next ask comes only after it, and its moment carries the line."""
     steps_well_made(messages, report)
-    # From the arrival's own ask on: before it the stream asks for "Say ok." as it starts, and for the empty room's step.
-    asked_all = args.thought_requests or []
-    arrival = next((i for i, r in enumerate(asked_all) if "arrived" in newest_text(r)), len(asked_all))
-    sent = asked_all[arrival:]
+    sent = from_the_arrival(args.thought_requests or [])
     if not report.check(len(sent) >= 2, "two-asks", f"the stream asked {len(sent)} time(s) from the arrival's ask on"):
         return
     first, second = sent[0], sent[1]
     timed = request_us(first) > 0 and request_us(second) > request_us(first)
     if not report.check(timed, "asks-timed", f"the two asks at {request_us(first)} and {request_us(second)} us"
-                        if timed else "the stand-in's asks carry no time in order, so the window can't be read"):
+                        if timed else "the stand-in's asks carry no time in order, so the wait can't be read"):
         return
-    # The cut answer would land about 8 s after the first ask, after the second: any step from it, anywhere, fails.
-    leaked = [m for m in steps(messages) if "cut record" in json.dumps(m.payload).lower()]
-    report.check(not leaked, "half-answer-dropped", "no step carries the cut record" if not leaked
-                 else f"{len(leaked)} step(s) carry the cut record ({ns(leaked)})")
-    after = [m for m in steps(messages) if m.at_us >= request_us(second) and m not in leaked]
-    need(report, after, "new-moment-stepped", "a step from the new moment's record")
+    gap = request_us(second) - request_us(first)
+    report.check(gap >= SLOW_ANSWER_US * 0.9, "not-cut", f"the next ask came {gap / 1e6:.1f} s after the arrival's, after its "
+                 f"{SLOW_ANSWER_US / 1e6:.0f} s answer" if gap >= SLOW_ANSWER_US * 0.9
+                 else f"the next ask came {gap / 1e6:.1f} s after the arrival's, inside its {SLOW_ANSWER_US / 1e6:.0f} s answer: "
+                 "the step was cut")
+    kept = [m for m in steps(messages) if "slow record" in json.dumps(m.payload).lower()]
+    report.check(len(kept) == 1, "slow-step-ended", f"one step carries the slow record ({ns(kept)})" if len(kept) == 1
+                 else f"{len(kept)} step(s) carry the slow record ({ns(kept)}): the step in flight didn't end")
+    report.check("back" in newest_text(second), "line-waited", "the next step's moment carries the line heard during the slow one"
+                 if "back" in newest_text(second) else "the next step's moment doesn't carry the line heard during the slow one")
+    after = [m for m in steps(messages) if m.at_us >= request_us(second) and m not in kept]
+    need(report, after, "next-stepped", "a step from the next moment's record")
+
+
+# A busy office (the PM, 06:50): a line every 1 to 3 s. The rhythm awake is 5 to 15 s (`stream.rs`, `PACE_*`).
+RHYTHM_FASTEST_US = 5_000_000
+RHYTHM_SLOWEST_US = 15_000_000
+
+
+def scene_thought_busy(messages, report, args, requests):
+    """In a busy office, steps still end and keep to the rhythm: a line not for the lamp every 2 s steps nobody at once,
+    each step's answer comes, and none is cut."""
+    steps_well_made(messages, report)
+    heard = on(messages, "hearing/line")
+    if not report.check(len(heard) >= 10, "lines-heard", f"`hearing/line` {len(heard)} time(s) (at least 10, so the room is busy)"):
+        return
+    start, end = heard[0].at_us, heard[-1].at_us
+    sent = from_the_arrival(args.thought_requests or [])
+    stepped = [m for m in steps(messages) if m.at_us >= (request_us(sent[0]) if sent else 0)]
+    report.check(bool(sent) and len(stepped) >= len(sent) - 1, "steps-end",
+                 f"{len(stepped)} step(s) for {len(sent)} ask(s) from the arrival on (each ends, but the last may be under way)")
+    during = sorted(m.at_us for m in stepped if start <= m.at_us <= end)
+    most = int((end - start) / RHYTHM_FASTEST_US) + 2
+    least = max(1, int((end - start) / RHYTHM_SLOWEST_US))
+    report.check(least <= len(during) <= most, "on-the-rhythm",
+                 f"{len(during)} step(s) in the {(end - start) / 1e6:.0f} s of talk, for {len(heard)} lines (want {least} to {most}, "
+                 "not one a line)")
+    gaps = [b - a for a, b in zip(during, during[1:])]
+    if gaps:
+        report.check(min(gaps) >= RHYTHM_FASTEST_US * 0.8, "no-step-on-a-line",
+                     f"the closest two steps in the talk are {min(gaps) / 1e6:.1f} s apart (at least {RHYTHM_FASTEST_US * 0.8 / 1e6:.0f})")
+
 
 SUMMARY_WORDS = ("the day so far", "lamp's page for today", "summar")
 
