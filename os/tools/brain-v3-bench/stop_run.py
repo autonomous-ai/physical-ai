@@ -113,7 +113,22 @@ def read_journal(rows):
     return sorted(out)
 
 
+LAMP = re.compile(r"^pai-stop: (heard a stop word|a stop word with no speech): .* lamp=(\w+)$")
 OWN_WAS = re.compile(r"^pai-stop: its own word: .* heard_s=([0-9.]+) due_s=([0-9.]+) pace_learnt=(true|false)$")
+
+
+def by_lamp(rows):
+    """What the lamp was doing at each word heard, or dropped for want of speech, as counts."""
+    out = {}
+    for raw in rows:
+        try:
+            was = LAMP.match(json.loads(raw)["MESSAGE"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        if was:
+            kind = out.setdefault(KINDS[was[1]], {})
+            kind[was[2]] = kind.get(was[2], 0) + 1
+    return out
 
 
 def own_offsets(rows):
@@ -251,6 +266,7 @@ def main(argv=None):
         else:
             out = count(journal, played)
         out["own_words_off"] = own_offsets(rows)
+        out["by_lamp"] = by_lamp(rows)
         print(json.dumps(out, indent=1))
     return 0
 

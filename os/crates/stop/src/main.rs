@@ -90,6 +90,18 @@ impl Voice {
         now_us <= self.listens_until_us || self.acting.moves(now_us).is_none()
     }
 
+    /// What the lamp was doing as it heard a word, for the log.
+    fn doing(&self, now_us: u64) -> &'static str {
+        let sounds = self.own.sounds_until_us().is_some_and(|us| now_us <= us);
+        match self.acting.moves(now_us) {
+            _ if self.speaking || sounds => "speaking",
+            Some(true) => "moving",
+            _ if self.acting.runs(now_us) => "skill",
+            None => "unknown",
+            Some(false) => "just_after",
+        }
+    }
+
     fn read(&mut self) {
         let speaking = &mut self.speaking;
         take(&mut self.state, |message| {
@@ -296,8 +308,9 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                 if bare.score(score.name, now) && !spoke {
                                     counts.bare += 1;
                                     log(&format!(
-                                        "a stop word with no speech: score={:.3}",
-                                        score.name
+                                        "a stop word with no speech: score={:.3} lamp={}",
+                                        score.name,
+                                        voice.doing(monotonic_us())
                                     ));
                                 }
                                 let with_speech = if spoke { score.name } else { 0.0 };
@@ -324,7 +337,10 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                         word: None,
                                     },
                                 );
-                                log(&format!("heard a stop word: score={score:.3}"));
+                                log(&format!(
+                                    "heard a stop word: score={score:.3} lamp={}",
+                                    voice.doing(monotonic_us())
+                                ));
                             }
                         }
                         Err(why) => {

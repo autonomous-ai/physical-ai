@@ -112,6 +112,14 @@ class StopRun(unittest.TestCase):
         self.assertEqual(stop_run.own_offsets(rows), [(True, 0.1, 1.0)])
         self.assertEqual([kind for _, kind, _ in stop_run.read_journal(rows)], ["own", "own", "heard"])
 
+    def test_what_the_lamp_was_doing_is_counted(self):
+        rows = [said(1, "heard a stop word: score=0.950 lamp=speaking"), said(2, "heard a stop word: score=0.910 lamp=moving"),
+                said(3, "a stop word with no speech: score=0.930 lamp=moving"), said(4, "heard a stop word: score=0.910"),
+                said(5, "heard a stop word: score=0.920 lamp=speaking"), "cut off"]
+        self.assertEqual(stop_run.by_lamp(rows), {"heard": {"speaking": 2, "moving": 1}, "no_speech": {"moving": 1}})
+        self.assertEqual([kind for _, kind, _ in stop_run.read_journal(rows)],
+                         ["heard", "heard", "no_speech", "heard", "heard"])
+
     def test_the_journals_words_are_the_programs(self):
         source = SOURCE.read_text("utf-8")
         for kind in stop_run.KINDS:
