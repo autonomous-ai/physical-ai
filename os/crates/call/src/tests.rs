@@ -271,6 +271,13 @@ fn a_line_with_no_name_is_called_once_the_stream_says_it_is_for_the_lamp() {
     let mut call = begun_and_ended();
     call.thought(&heard(true, "l-1"));
     assert_eq!(why(&mut call, 104 * S), Some(CalledWhy::ForMe));
+    // The step under way when its words came was a slow one, and so was its own:
+    // words 3 s after its end, then twice 4.9 s.
+    let mut call = begun_and_ended();
+    let yes_us = 102 * S + 3 * S + 2 * 4_900 * MS;
+    assert!(take(&mut call, yes_us).is_empty());
+    call.thought(&heard(true, "l-1"));
+    assert_eq!(why(&mut call, yes_us), Some(CalledWhy::ForMe));
     // Not for it, or another line: not called.
     for said in [heard(false, "l-1"), heard(true, "l-9")] {
         let mut call = begun_and_ended();
@@ -287,7 +294,7 @@ fn a_line_with_no_name_is_called_once_the_stream_says_it_is_for_the_lamp() {
 }
 
 #[test]
-fn a_line_nothing_calls_waits_for_the_stream_until_8_s_after_its_end() {
+fn a_line_nothing_calls_waits_for_the_stream_until_two_slow_steps_after_its_end() {
     let mut call = Call::new();
     begun(&mut call, "l-1", 100 * S);
     // Still being said: it waits, however long.
@@ -297,7 +304,7 @@ fn a_line_nothing_calls_waits_for_the_stream_until_8_s_after_its_end() {
     assert_eq!(why(&mut call, 121 * S + STREAM_WITHIN_US), None);
     // A step later than that changes nothing.
     call.thought(&heard(true, "l-1"));
-    assert!(take(&mut call, 131 * S).is_empty());
+    assert!(take(&mut call, 121 * S + STREAM_WITHIN_US + S).is_empty());
     // A line whose end is never said is given up.
     begun(&mut call, "l-2", 200 * S);
     assert_eq!(why(&mut call, 200 * S + LINE_LONGEST_US), None);

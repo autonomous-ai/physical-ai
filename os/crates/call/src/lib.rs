@@ -94,9 +94,12 @@ pub const TAP_FRESH_US: u64 = 2_000_000;
 /// A tap whose hand arrived no later than this after the lamp was last seen
 /// speaking stopped it, and is no call.
 pub const STOPPED_SPEECH_US: u64 = 40_000;
-/// A line waits this long after its end for the stream's step: a step's 5 s
-/// pace with one person there, and about 3 s for the step itself.
-pub const STREAM_WITHIN_US: u64 = 8_000_000;
+/// A line waits this long after its end for the stream's step. Its words come
+/// up to 3 s after its end, the step under way is never cut for them, and only
+/// the next one answers: with steps of 4.9 s (tests-9674, 24 Dec) that is
+/// 12.8 s. At 8 s its yes could come too late, and the answer was let go: the
+/// lamp said nothing.
+pub const STREAM_WITHIN_US: u64 = 14_000_000;
 /// A line begun no more than this before a stop the model heard is the line
 /// that said it.
 const HEARD_BEFORE_LINE_US: u64 = 1_500_000;
