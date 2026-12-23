@@ -28,6 +28,12 @@ button.on{background:var(--blue);border-color:var(--blue)}
 #scrub{flex:1;min-width:260px;accent-color:var(--blue)}
 #when{font:12px var(--mono);min-width:150px}
 main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px;padding:14px 16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px 0}
+.bar .chk{background:var(--card);border-radius:10px;padding:7px 10px;min-width:150px;flex:1}
+.bar .chk b{display:block;font:600 15px var(--mono)}
+.bar .chk span{font-size:11px;color:var(--grey)}
+.bar .chk.ok{box-shadow:0 0 0 1px var(--green) inset} .bar .chk.ok b{color:var(--green)}
+.bar .chk.bad{box-shadow:0 0 0 1px var(--red) inset} .bar .chk.bad b{color:var(--red)}
 aside{position:sticky;top:60px;align-self:start;max-height:calc(100vh - 70px);overflow:auto}
 .stage{background:var(--card);border-radius:12px;padding:10px 12px;transition:box-shadow .25s}
 .stage.lit{box-shadow:0 0 0 1px var(--green) inset}
@@ -94,6 +100,7 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
   <span id="when" class="q">—</span>
   <span id="hold" class="q"></span>
 </header>
+<section id="bar" class="bar"><span class="q">The done bar: waiting for the lamp…</span></section>
 <main>
   <div>
     <section class="stage"><h2><b>1</b> What it sees and hears, raw</h2>
@@ -152,6 +159,7 @@ const PILLED = new Set(Object.values(ARROWS).flatMap(a => a.topics));
 // -- what the page holds -------------------------------------------------------------------------------------
 const byTopic = new Map();     // topic -> [[at, body, pid], ...] in time order
 const journal = [];            // [at, ev] in time order
+const units = [];              // [at, {units, since, nr0}]: the lamp's services, from the session's snapshots
 let newest = 0, lastN = 0, cursor = null;   // cursor: null = live, else the time shown
 function insertSorted(arr, item){
   let i = arr.length;
@@ -170,11 +178,13 @@ function take(items){
       if (!byTopic.has(topic)) byTopic.set(topic, []);
       insertSorted(byTopic.get(topic), [at, body, pid]);
     } else if (kind === "j") insertSorted(journal, [at, body]);
+    else if (kind === "u") insertSorted(units, [at, body]);
     if (at > newest) newest = at;
   }
   const floor = newest - WINDOW_MS;
   for (const arr of byTopic.values()) while (arr.length && arr[0][0] < floor) arr.shift();
   while (journal.length && journal[0][0] < floor) journal.shift();
+  while (units.length > 1 && units[1][0] < floor) units.shift();   // keep one from before the window: the baseline
 }
 const now = () => cursor == null ? newest : cursor;
 function lastBefore(arr, t){         // the newest item at or before t
@@ -448,6 +458,101 @@ function renderRest(t){
   if ($("rest").dataset.h !== html){ $("rest").dataset.h = html; $("rest").innerHTML = html; $("rest").classList.remove("q"); }
 }
 
+// -- the done bar (plan #12464 c7976733406): each check over the last 10 minutes, from the real messages -------------
+const median = xs => { if (!xs.length) return null; const v = [...xs].sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+function chk(name, value, detail, good){
+  const cls = good == null ? "" : (good ? "ok" : "bad");
+  return `<div class="chk ${cls}"><span>${esc(name)}</span><b>${esc(value)}</b><span>${detail}</span></div>`;
+}
+// When the lamp began to answer after a call: pai-talk's turn given by pai-act, the voice's outcome less its time,
+// or the voice journal's first answer audio, whichever comes first.
+function answerAfter(t0, until){
+  const c = [];
+  for (const [at, b] of byTopic.get("act/turns") || []) if (at > t0 && at <= until && b.from === "talk" && b.turn === "given"){ c.push(at); break; }
+  for (const [at, b] of byTopic.get("robot/outcome") || []) if (at > t0 && at <= until && b.who === "voice"){ c.push(at - (b.took_ms || 0)); break; }
+  for (const [at, ev] of journal) if (at > t0 && at <= until && ev.k === "first"){ c.push(at); break; }
+  const ok = c.filter(x => x > t0);
+  return ok.length ? Math.min(...ok) : null;
+}
+function stopAfter(t0, until){
+  const c = [];
+  for (const [at, b] of byTopic.get("gate/hold") || []) if (at >= t0 && at <= until && (b.scopes || []).length){ c.push(at); break; }
+  for (const [at, b] of byTopic.get("robot/outcome") || []) if (at >= t0 && at <= until && b.outcome === "cut"){ c.push(at); break; }
+  return c.length ? Math.min(...c) : null;
+}
+function renderBar(t){
+  const from = t - WINDOW_MS, out = [];
+  // "Hey Lamp" answered within 3 s
+  const calls = (byTopic.get("name/heard") || []).filter(x => x[0] > from && x[0] <= t);
+  const callMs = [], missed = [];
+  let lastCall = -1e15;
+  for (const [at] of calls){
+    if (at - lastCall < 4000) continue;            // one call heard as several pieces
+    lastCall = at;
+    if (t - at < 3000) continue;                   // too new to judge
+    const a = answerAfter(at, at + 10000);
+    if (a == null) missed.push(at); else callMs.push(a - at);
+  }
+  const n = callMs.length + missed.length;
+  const in3 = callMs.filter(x => x <= 3000).length;
+  out.push(chk("\"Hey Lamp\" answered ≤ 3 s", n ? `${in3}/${n}` : "no call",
+    n ? `median ${median(callMs) != null ? (median(callMs) / 1000).toFixed(1) + " s" : "—"}${missed.length ? ` · ${missed.length} unanswered` : ""}` : "in the last 10 min",
+    n ? in3 === n : null));
+  // stop within 1 s
+  const stops = (byTopic.get("stop/heard") || []).filter(x => x[0] > from && x[0] <= t - 1000);
+  const stopMs = [];
+  let lastStop = -1e15, unstopped = 0;
+  for (const [at] of stops){
+    if (at - lastStop < 2000) continue;
+    lastStop = at;
+    const s2 = stopAfter(at, at + 5000);
+    if (s2 == null) unstopped++; else stopMs.push(s2 - at);
+  }
+  const ns = stopMs.length + unstopped, in1 = stopMs.filter(x => x <= 1000).length;
+  out.push(chk("Stop ≤ 1 s", ns ? `${in1}/${ns}` : "no stop",
+    ns ? `median ${median(stopMs) != null ? median(stopMs) + " ms" : "—"} to the gate's hold or a cut${unstopped ? ` · ${unstopped} with neither` : ""}` : "in the last 10 min",
+    ns ? in1 === ns : null));
+  // steps: rest share and cut share
+  const steps = (byTopic.get("thought/step") || []).filter(x => x[0] > from && x[0] <= t);
+  const rest = steps.filter(([, b]) => !(b.actions || []).length).length;
+  const restPct = steps.length ? Math.round(rest / steps.length * 100) : null;
+  out.push(chk("Rest when nothing is new ≥ 90%", restPct == null ? "no step" : restPct + "%",
+    `${rest} of ${steps.length} steps ended in rest`, restPct == null ? null : restPct >= 90));
+  const begun = journal.filter(([at, ev]) => at > from && at <= t && ev.k === "tstep").length;
+  const cut = journal.filter(([at, ev]) => at > from && at <= t && ev.k === "tend" && ev.how === "cut").length;
+  const ended = begun + cut;
+  const cutPct = ended ? Math.round(cut / ended * 100) : null;
+  out.push(chk("Steps cut < 10%", cutPct == null ? "no step" : cutPct + "%",
+    `${cut} cut of ${ended} (the journal's step ends)`, cutPct == null ? null : cutPct < 10));
+  // asleep: as pai-thought says it
+  const ms = latest("mood/state", t);
+  if (ms){
+    const asleep = !!ms[1].asleep;
+    out.push(chk("Awake or asleep", asleep ? "asleep" : "awake", `mood/state at ${esc(clock(ms[0]))}`, null));
+  }
+  // restarts: each service's count now against the first this server saw, and in the last 10 minutes
+  const u = lastBefore(units, t);
+  if (u){
+    const base = units[0][1], now2 = u[1];
+    const sinceStart = [], inWindow = [], down = [];
+    for (const [name, [a, , nr, pid]] of Object.entries(now2.units || {})){
+      const short = name.replace(/\.service$/, "");
+      if (isInteger(nr) && isInteger((now2.nr0 || {})[name]) && nr > now2.nr0[name]) sinceStart.push(`${short} ${nr - now2.nr0[name]}`);
+      const b0 = (base.units || {})[name];
+      // a restart: systemd's count went up, or the main process changed (a manual restart or a switch counts too)
+      if (b0 && ((isInteger(nr) && isInteger(b0[2]) && nr > b0[2]) || (pid && b0[3] && pid !== b0[3]))) inWindow.push(short);
+      if (a === "failed") down.push(short);
+    }
+    const mins = Math.round((t - (now2.since || t)) / 60000);
+    out.push(chk("Restarts", inWindow.length ? `${inWindow.length} in 10 min` : (sinceStart.length ? `${sinceStart.length} since` : "none"),
+      `${inWindow.length ? esc(inWindow.join(", ")) + " in 10 min · " : ""}${sinceStart.length ? esc(sinceStart.join(", ")) : "no automatic restart"} in ${mins} min watched${down.length ? ` · <b class="bad">failed: ${esc(down.join(", "))}</b>` : ""}`,
+      !inWindow.length && !down.length && !sinceStart.length));
+  }
+  const html = out.join("");
+  if ($("bar").dataset.h !== html){ $("bar").dataset.h = html; $("bar").innerHTML = html || `<span class="q">The done bar: nothing yet</span>`; }
+}
+const isInteger = Number.isInteger;
+
 function renderSteps(t){
   renderRest(t);
   const steps = (byTopic.get("thought/step") || []).filter(x => x[0] <= t).slice(-8).reverse();
@@ -518,6 +623,7 @@ function render(){
   else $("scrub").value = Math.max(0, Math.round((t - (newest - WINDOW_MS)) / WINDOW_MS * 1000));
   renderFlow(t);
   renderHold(t);
+  renderBar(t);
   renderSenses(t);
   renderReflexes(t);
   renderTalk(t);

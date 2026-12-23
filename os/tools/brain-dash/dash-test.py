@@ -195,5 +195,29 @@ class Serving(unittest.TestCase):
 
 
 
+
+class DoneBar(unittest.TestCase):
+    def test_the_services_are_kept_when_they_change_and_once_a_minute(self):
+        old = serve.DEBUG
+        serve.DEBUG = debug.Debug()
+        try:
+            hub = serve.Hub()
+            t0 = serve.now_ms() - 120000           # inside the 10 minutes kept
+            row = lambda nr, pid: [{"id": "pai-thought.service", "a": "active", "s": "running", "nr": nr, "pid": pid},
+                                   {"id": "pai.slice", "a": "active", "s": "active"}]
+            hub.line({"k": "s", "t": t0, "units": row(2, 10)})
+            hub.line({"k": "s", "t": t0 + 2000, "units": row(2, 10)})      # unchanged: not kept again
+            hub.line({"k": "s", "t": t0 + 4000, "units": row(3, 11)})      # a restart
+            hub.line({"k": "s", "t": t0 + 65000, "units": row(3, 11)})     # a minute on: kept again
+            items, _ = serve.DEBUG.since(0)
+            kept = [json.loads(t) for _, t in items]
+            self.assertEqual([k[0] for k in kept], ["u", "u", "u"])
+            self.assertEqual(kept[1][3]["units"], {"pai-thought.service": ["active", "running", 3, 11]})
+            self.assertEqual(kept[1][3]["nr0"], {"pai-thought.service": 2})   # the first count seen stays the base
+            self.assertEqual(kept[1][3]["since"], t0)
+        finally:
+            serve.DEBUG = old
+
+
 if __name__ == "__main__":
     unittest.main()

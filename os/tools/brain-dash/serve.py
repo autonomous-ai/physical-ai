@@ -191,6 +191,10 @@ class Hub:
         self.proc = None
         self.viewers = 0                 # open event streams
         self.watched_at = 0.0            # when a page last watched
+        self.units = None                # {name: [active, sub, restarts, pid]}, the lamp's services last seen
+        self.units_at = 0
+        self.units_since = None          # when this server first saw them, and each one's restart count then
+        self.nr0 = {}
 
     # -- who is watching ---------------------------------------------------------------------------------
     def watch(self, delta=0):
@@ -217,6 +221,22 @@ class Hub:
         if raw.get("k") == "m":
             if raw.get("w"):
                 DEBUG.wire(raw["w"], now_ms())
+        elif raw.get("k") == "s" and isinstance(raw.get("units"), list):
+            self.take_units(raw["units"], raw.get("t") if isinstance(raw.get("t"), int) else now_ms())
+
+    def take_units(self, rows, at):
+        """The done bar's restarts: each service's state, restart count and main pid, as an item when any
+        changes and once a minute (so the last 10 minutes always hold one)."""
+        units = {r["id"]: [r.get("a"), r.get("s"), r.get("nr"), r.get("pid")] for r in rows
+                 if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"].endswith(".service")}
+        if self.units_since is None:
+            self.units_since = at
+        for name, u in units.items():
+            if name not in self.nr0 and isinstance(u[2], int):
+                self.nr0[name] = u[2]
+        if units != self.units or at - self.units_at >= 60000:
+            self.units, self.units_at = units, at
+            DEBUG.units({"units": units, "since": self.units_since, "nr0": dict(self.nr0)}, at, now_ms())
 
     def journal_line(self, text):
         if text.startswith("J {") and text != "J {}":

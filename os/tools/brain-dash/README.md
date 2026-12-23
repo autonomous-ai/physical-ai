@@ -32,6 +32,19 @@ The owner's ask (the PM's 14:09 on #12464): one page that shows the lamp's inner
 hears to what it does, at one address. It replaces the earlier pages (the views, the Stream screen and the visual
 debugger), which are gone. Open `http://127.0.0.1:<port>/`.
 
+**The done bar** runs across the top (plan #12464 c7976733406), each check over the last 10 minutes from the real
+messages, green when it passes and red when it fails:
+- **"Hey Lamp" answered within 3 s:** from each `name/heard` (pieces within 4 s are one call) to the lamp's first
+  answer: `pai-talk`'s turn given (`act/turns`), the voice's `robot/outcome` less its time, or the voice journal's
+  first answer audio, whichever comes first. With none in 10 s it counts as unanswered.
+- **Stop within 1 s:** from each `stop/heard` to the gate's hold (`gate/hold` with a scope) or a cut outcome.
+- **Rest at 90% or more:** the steps (`thought/step`) that ended with no action.
+- **Steps cut under 10%:** the journal's step ends that say cut, out of all step ends.
+- **Awake or asleep**, as `mood/state` says.
+- **Restarts:** each service's restart count (systemd's `NRestarts`, from the session's snapshots) against the first
+  this server saw, and in the last 10 minutes any count that went up or main process that changed (a manual
+  restart or a switch counts too), plus any failed service.
+
 Top to bottom, in the lamp's own order:
 
 1. **What it sees and hears, raw:** the camera picture and the microphone, with the exact words heard
