@@ -2588,12 +2588,19 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
 - **What is taken.** The head's pitch and roll only, cut first to 50 and
   25 counts (`REST_GLANCE_REACH`, about four and two degrees) and then to
   each joint's own reach and bounds; the roll is held to the reach it has
-  folded or stood (one count on lamp-52e6). Never the base's turn, never
-  the arm.
+  folded or stood (one count on lamp-52e6). A lamp that stands takes the
+  base's turn too, up to the 70 counts it takes in any other mood
+  (`rest_reach`), so that a feeling shows at rest: a stood head is already
+  near the top of its reach, and joy's wiggle and a sway are in the base.
+  The turn is laid on where the base was as it began and ends there, also
+  when it is stopped partway: kept still for someone, someone arrives, or
+  just after an asked move. A
+  folded lamp's base is never turned, and the arm never moves
+  (`a_sway_asked_at_rest_turns_the_base_of_a_lamp_that_stands_and_not_of_a_folded_one`).
 - **From where it rested.** Taken out of rest, the glance is laid on where
   the head and the base came to rest, not on home, and the head goes back
   there when the requests run out, at the speed the pose follows at, and
-  rests again. The base is not written. Rising or folding, or a mood other
+  rests again. The base is written only for a turn asked of it. Rising or folding, or a mood other
   than rest, ends the glance and the lamp goes on as before. Where it
   rested is where it has rested for a second, or, as a glance begins,
   where a head already still at rest is held: the factory's self-test may

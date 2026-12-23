@@ -1329,9 +1329,24 @@ pub fn held_while_answering(
 pub const EXPRESSION_REACH: [f32; 3] = [60.0, 45.0, 70.0];
 
 /// The same for a lamp at rest under [`Limits::rest_glance`]: a smaller
-/// glance of the head (about four and two degrees), and the base never
-/// turns.
+/// glance of the head (about four and two degrees). The base turns only on
+/// a lamp that stands ([`rest_reach`]).
 pub const REST_GLANCE_REACH: [f32; 3] = [50.0, 25.0, 0.0];
+
+/// What a lamp at rest, `stand` of the way up, takes of
+/// [`Asked::expression`]. Stood, its base turns as far as in any other mood:
+/// a feeling shows there (joy's wiggle, a sway), since a stood head is
+/// already near the top of its reach, and a lamp rests most of the day.
+/// Folded or on its way, the base stays where it is.
+fn rest_reach(stand: f32) -> [f32; 3] {
+    let [pitch, roll, folded] = REST_GLANCE_REACH;
+    let yaw = if stand >= 1.0 {
+        EXPRESSION_REACH[2]
+    } else {
+        folded
+    };
+    [pitch, roll, yaw]
+}
 /// A head lifted from rest by a glance has its goal this far ahead of where
 /// it is asked to go, inside the same bounds: from below, lamp-52e6's head
 /// did not start for a goal 30 counts ahead, and lifted for one 40 to 80
@@ -8110,8 +8125,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut relaxed = false;
     // Under `--rest-glance`: where the head and the base rested when a
     // glance took the head out of rest. The glance is laid on that, and
-    // the head goes back to it; the base is left as it is.
+    // the head goes back to it; the base is left as it is, but for a turn
+    // Expression asks of a lamp that stands: laid on where the base was as
+    // that turn began, which it goes back to.
     let mut glance_from: Option<[f32; 3]> = None;
+    let mut turn_from: Option<f32> = None;
     // The reach-map shadow's memory (a reach map that only says): it speaks on a change.
     let mut reach_shadow = crate::reach_map::Shadow::default();
     // a holding reach map: the map held the pose on the last step, or its hold is still being let go (`reach_release`).
@@ -10874,7 +10892,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // starts and ends where the rest offsets have the head, with no dip
         // to plain rest, and half the breath goes on under it.
         let reach = if glance {
-            REST_GLANCE_REACH
+            rest_reach(if standing.is_some() { stand } else { 0.0 })
         } else {
             EXPRESSION_REACH
         };
@@ -11067,18 +11085,37 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 _ => (low[index], high[index]),
             };
             let glancing = glance_from.filter(|_| !(index == 2 && gesturing));
+            // Only while the glance goes on. Stopped partway (kept still for
+            // someone, someone arrives, just after an asked move), the base
+            // goes back to where the turn began, whatever is still asked.
+            let turn = if glance { extra[2] } else { 0.0 };
+            if index == 2 {
+                let back = turn == 0.0
+                    && velocity[2].abs() < 3.0
+                    && turn_from.is_none_or(|from| (commanded[2] - from).abs() < 1.0);
+                if glancing.is_none() || back {
+                    turn_from = None;
+                } else {
+                    turn_from.get_or_insert(commanded[2]);
+                }
+            }
             // A glance does not take the wander, nor the unplugged body.
             wander_awake[index] &= glancing.is_none() && !unplug_latched;
             let wanted = match glancing {
-                // The base is not turned for a glance.
-                Some(_) if index == 2 => continue,
+                // The base is not turned for a glance, only for a turn asked
+                // of it (`rest_reach`).
+                Some(_) if index == 2 && turn_from.is_none() => continue,
                 // From where it rested, by no more than the joint's own reach
                 // (a head that does not tilt folded does not tilt for it),
                 // and never farther out than its bounds or where it was.
                 Some(from) => {
                     let reach = if index == 1 { roll_reach } else { f32::MAX };
-                    (from[index] + extra[index].clamp(-reach, reach))
-                        .clamp(low[index].min(from[index]), high[index].max(from[index]))
+                    let (from, asked) = match turn_from {
+                        Some(base) if index == 2 => (base, turn),
+                        _ => (from[index], extra[index]),
+                    };
+                    (from + asked.clamp(-reach, reach))
+                        .clamp(low[index].min(from), high[index].max(from))
                 }
                 None => {
                     commanded[index] += carried[index];
