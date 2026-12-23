@@ -1183,9 +1183,8 @@ holds with it.
   over the lamp does: the yield's audio, the same that went to the
   speech-to-text, starts a new request, which the second route hears again
   with its own speech-to-text. That request is the stop: with
-  `PAI_SPOKEN_STOP_ENDS` it is answered "Okay, I'll stop there.", the model
-  not asked, and the person's line and that answer are kept in the thread as
-  any answered line is. The stop words' own text goes nowhere.
+  `PAI_SPOKEN_STOP_ENDS` nothing is said and the model is
+  not asked. The stop words' own text goes nowhere.
 
 Tests:
 - `stop_words::tests`: the phrases, and the driver: the held audio and each
