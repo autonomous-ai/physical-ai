@@ -22541,6 +22541,45 @@ fn product_unit_limits() -> Limits {
     .unwrap()
 }
 
+/// What people's apps meet stays the product unit's before piece Q (eighth and blue on #12600):
+/// `body/limits`, a paired computer's look and a held head's pace take `Limits::for_apps`, the head's
+/// pitch 150 up and 15 down and the pose at 300; the brain's own keep 220/80 and 800. A unit given
+/// less keeps its own.
+#[test]
+fn people_s_apps_meet_the_reach_and_pace_of_before_piece_q() {
+    let wide = Limits::folded_with(Tuning {
+        reach: [220, 80, 1, 250],
+        speed: 800,
+        servo_speed: 1_000,
+        servo_acceleration: 150,
+    })
+    .unwrap();
+    let apps = wide.for_apps();
+    assert_eq!(
+        (
+            apps.pitch_up,
+            apps.pitch_down,
+            apps.speed,
+            apps.acceleration
+        ),
+        (150.0, 15.0, 300.0, 1_800.0)
+    );
+    assert_eq!((apps.yaw, apps.roll), (wide.yaw, wide.roll));
+    let said = crate::bus_out::body_limits(&apps, None, [2_000, 2_044, 2_015], None);
+    let today = crate::bus_out::body_limits(&unit_limits(), None, [2_000, 2_044, 2_015], None);
+    assert_eq!(said.speed, today.speed);
+    assert_eq!(said.joints[4].min, today.joints[4].min);
+    assert_eq!(said.joints[4].max, today.joints[4].max);
+    let narrow = Limits::folded_with(Tuning {
+        reach: [100, 10, 1, 150],
+        speed: 120,
+        servo_speed: 1_000,
+        servo_acceleration: 60,
+    })
+    .unwrap();
+    assert_eq!(format!("{:?}", narrow.for_apps()), format!("{narrow:?}"));
+}
+
 /// Piece Q: `--speed` may be given level 5's pace and no more, the servo's
 /// acceleration its cap; the product unit runs both from level 1, so no
 /// level moves its pose faster or slower, and its roll keeps `ROLL_SPEED`.

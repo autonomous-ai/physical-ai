@@ -1653,6 +1653,13 @@ pub struct Limits {
     pub start_reach: u16,
 }
 
+/// The head's pitch reach up and down, counts, that people's apps meet (`Limits::for_apps`): the
+/// product unit's `--reach 150,15,…` before piece Q, what rc12's SDK was built against.
+pub const APP_PITCH: [f32; 2] = [150.0, 15.0];
+/// The pose's speed, counts a second, that a held head moves at and `body/limits` says
+/// (`Limits::for_apps`): the product unit's `--speed 300` before piece Q.
+pub const APP_SPEED: f32 = 300.0;
+
 /// What may be chosen at start, each inside a cap fixed here.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Tuning {
@@ -1717,6 +1724,22 @@ impl Limits {
             stand_roll: self
                 .stand_roll
                 .max(f32::from(crate::energy::of(level).stand_roll)),
+            ..self
+        }
+    }
+
+    /// These limits as people's apps meet them (eighth and blue on #12600, the PM's 13:07: rc12's
+    /// PhysicalAI SDK is frozen until 10 Jan): what `body/limits` says, how far a paired computer's
+    /// look or hold aims the head (the lease door's reach) and how fast a held head moves stay the
+    /// product unit's before piece Q, [`APP_PITCH`] and [`APP_SPEED`]; a unit given less keeps its
+    /// own. The brain's poses, moods and clips keep the wider reach and the lively pace.
+    pub fn for_apps(self) -> Self {
+        let speed = self.speed.min(APP_SPEED);
+        Self {
+            pitch_up: self.pitch_up.min(APP_PITCH[0]),
+            pitch_down: self.pitch_down.min(APP_PITCH[1]),
+            speed,
+            acceleration: self.acceleration.min(speed * 6.0),
             ..self
         }
     }
@@ -10795,6 +10818,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 asleep[index] = false;
             }
+            // Held by a paired computer: the pace of before piece Q at the level the
+            // body is at, as its SDK knows it (`Limits::for_apps`).
+            let pace = if asked_now.held {
+                let apps = base.for_apps().at(energy);
+                Limits {
+                    speed: limits.speed.min(apps.speed),
+                    acceleration: limits.acceleration.min(apps.acceleration),
+                    ..limits
+                }
+            } else {
+                limits
+            };
             velocity[index] = follow_step(
                 wanted - commanded[index],
                 velocity[index],
@@ -10802,9 +10837,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // The head's roll at level 1's pace whatever the level
                 // (`ROLL_SPEED`).
                 &if index == 1 {
-                    limits.for_roll(base)
+                    pace.for_roll(base)
                 } else {
-                    limits
+                    pace
                 },
                 step,
             );
