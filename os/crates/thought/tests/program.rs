@@ -144,8 +144,6 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             .arg(root.path())
             .arg("--second-config")
             .arg(&settings)
-            // The rhythm, so the call's step is the next after it; nonstop has its own test.
-            .args(["--pace", "rhythm"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -181,9 +179,13 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     thread::sleep(Duration::from_millis(100));
     call("line-7");
     let heard_at = Instant::now();
-    let second = next_step(&mut steps, &mut program);
-    assert!(second.id.ends_with("-2"), "{}", second.id);
-    assert_eq!(second.cause, Cause::Change);
+    // Nonstop: the step under way ends, and the next is the call's.
+    let second = loop {
+        let step = next_step(&mut steps, &mut program);
+        if step.cause == Cause::Change {
+            break step;
+        }
+    };
     // The change names what caused it: the event's ref, the line's id.
     assert_eq!(second.cause_id.as_deref(), Some("line-7"));
     assert!(
@@ -191,25 +193,32 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         "{:?}",
         heard_at.elapsed()
     );
-    // The stand-in was asked with the line in the moment, and the first step in the history.
+    // The stand-in was asked with the call in the moment, after the history.
     let asked = standin.asked();
-    let body = &asked.last().unwrap().body;
+    let body = asked
+        .iter()
+        .map(|asked| &asked.body)
+        .find(|body| {
+            let last = body["messages"].as_array().unwrap().last().unwrap()["content"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            last.contains("called (line-7)")
+        })
+        .expect("the call's step was asked");
     let messages = body["messages"].as_array().unwrap();
     assert_eq!(body["model"], "qwen/qwen4-35b-a3b");
-    assert_eq!(messages.len(), 4);
-    assert!(
-        messages[3]["content"]
+    assert!(messages.len() >= 4, "{messages:?}");
+    // The line itself was told in the first step to start after it came: nonstop, that may be
+    // the call's or one just before it.
+    assert!(asked.iter().any(|asked| {
+        let moment = asked.body["messages"].as_array().unwrap().last().unwrap()["content"]
             .as_str()
             .unwrap()
-            .contains("Heard since the last moment:\n  - {")
-    );
-
-    assert!(
-        messages[3]["content"]
-            .as_str()
-            .unwrap()
-            .contains("\"line\":\"line-7\"")
-    );
+            .to_owned();
+        moment.contains("Heard since the last moment:\n  - {")
+            && moment.contains("\"line\":\"line-7\"")
+    }));
 
     // Memory forgets the person, with a line said just before it: the next step is asked with
     // nothing from before the forget. Off Linux only: there the kernel names this test as the
@@ -245,9 +254,18 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         thread::sleep(Duration::from_millis(100));
         call(&after);
         while next_step(&mut steps, &mut program).cause_id.as_deref() != Some(after.as_str()) {}
+        // The step that told the line after the forget, and the history it was asked with,
+        // hold nothing from before it.
         let asked = standin.asked();
-        let messages = asked.last().unwrap().body["messages"].clone();
-        assert_eq!(messages.as_array().unwrap().len(), 2, "{round}: {messages}");
+        let messages = asked
+            .iter()
+            .map(|asked| asked.body["messages"].clone())
+            .rfind(|messages| {
+                messages
+                    .to_string()
+                    .contains(&format!("\\\"line\\\":\\\"{after}\\\""))
+            })
+            .expect("the step after the forget was asked");
         assert!(
             !messages.to_string().contains("before-"),
             "{round}: {messages}"

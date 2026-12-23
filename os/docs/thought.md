@@ -8,7 +8,7 @@ It moves nothing itself: `pai-choice` carries out a step's actions.
 ## Command line
 
 ```
-pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--model-base URL] [--pace nonstop|rhythm] [--opening FILE]... [--clock-file FILE --boot-id ID]
+pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]
 ```
 
 - `--second-config`: the voice's `second.json`. The stream reads its `llm_base_url` and
@@ -21,9 +21,6 @@ pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--model-base U
   the voice's and isn't used.
 - `--model-base`: the model's OpenAI-compatible base, taken as it is in place of the relay's
   route for it (https, or plain http on loopback).
-- `--pace`: `nonstop` (the default), the next step as soon as the last ends while awake; or
-  `rhythm`, at once on an event and otherwise every 5 to 15 s, for a lamp whose key can't take
-  a call a second.
 - `--opening`: the files of the conversation's opening, read once at start and joined in order.
   With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`
   and `steps.md` as one part, `manners.md`, `record.md`, a blank line between the parts), built
@@ -96,19 +93,17 @@ no exchange, and the next kept line begins "(N quiet steps since)". So the histo
 what happens, not with the clock: 300 quiet steps leave nothing but that count, and ask no
 summary.
 
-**Nonstop** (the default, the product owner's "streaming means nonstop", #12464 c7973776660):
-while awake, the next step starts as soon as the last one ends, about one a second, each carrying
-everything new since. A failed step waits 5 s before the next, doubling while failures run, up to
-60 s, so a relay that refuses or is down isn't asked once a second. A summary waiting is swapped
-in between two steps.
+**Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
+the next step starts as soon as the last one ends, about one a second, each carrying everything
+new since. There is one way of stepping and no flag for another. A failed step waits 5 s before
+the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
+once a second. A summary waiting is swapped in between two steps.
 
-**At the rhythm** (`--pace rhythm`), a step runs:
-- at once on one of seven `world/events` kinds (`WorldEventKind::starts_a_step`, contract 0.46):
-  `arrived`, `left`, `face_came`, `facing`, `touch`, `called` (its name heard, each time) and `laughed`. The
-  step's `cause_id` is the event's ref. A line heard never starts a step: it is part of the
-  moment, like a frame, and waits for the next one;
-- otherwise on the clock while awake: every 5 s with someone in view and no conversation open,
-  10 s while a conversation is open, and 15 s with nobody in view.
+A step is a **change** when one of seven `world/events` kinds came since the last
+(`WorldEventKind::starts_a_step`, contract 0.46: `arrived`, `left`, `face_came`, `facing`,
+`touch`, `called`, its name heard, each time, and `laughed`), and its `cause_id` is the event's
+ref; otherwise it is the **clock**'s. A line heard, and every other event, is part of the moment,
+like a frame, and never makes a step a change.
 
 It runs only while awake (`stream::awake`): **the mood's `asleep` alone, and online** (the
 product owner's one sleep rule, #12464 c7974470185: someone around, awake; nobody for 15
@@ -117,9 +112,14 @@ minutes, asleep). It never runs in any of these cases:
 - offline (`robot/online` says no);
 - there's no fresh `world/state` and fresh `mood/state`.
 
-A mute, the privacy slide, quiet hours and the gate's holds don't stop its thinking: they close
-the lamp's ears or eyes, or hold its own speech, as each already does (a muted voice tells no
-`hearing/line`). **Each wake starts a fresh conversation:** when `mood/state` says `asleep: false`
+**A mute doesn't stop its thinking** (the PM's ruling, 08:50 on #12464, c7975499673, on the
+product owner's one rule and his word that privacy comes last in development). A muted lamp
+with someone at it goes on stepping about once a second, and **each step still sends the
+picture to the model through the relay**: what the eyes see of the person and what they are
+doing. A mute still does what it does: no hearing (a muted voice tells no `hearing/line`, so no
+words go) and no speech of its own; the stream can still nod and light. The privacy slide, quiet
+hours and the gate's holds don't stop it either: each closes the lamp's ears or eyes, or holds
+its own speech, as it already does. **Each wake starts a fresh conversation:** when `mood/state` says `asleep: false`
 after it last said `true` (`stream::Waking`), `pai-thought` asks memory's pages again and starts
 afresh on them, as after a forget. A gap is no wake: offline, a state run out, or `pai-mood` or
 `pai-world` restarting pauses the steps but keeps the conversation (Mood's HOLD on #12525). The

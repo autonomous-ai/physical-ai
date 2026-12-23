@@ -8,12 +8,11 @@
 //! rest (no action) leaves only a count, which the next kept line carries ("(12 quiet steps
 //! since)"): the history grows with what happens, not with the clock.
 //!
-//! When to step ([`Pace`]): nonstop, by default, the next step as soon as the last ends while
-//! awake, each carrying all that is new (the product owner's "streaming means nonstop", 23 Dec,
-//! #12464); a failed step waits [`failed_wait`]. At the rhythm (`--pace rhythm`), at once on one
-//! of seven events of the world (`world/events`, the kinds that
-//! [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives, leaves or looks, a face comes
-//! into view, a touch, its name, a laugh), otherwise on the clock ([`pace`]). Either way a line
+//! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
+//! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
+//! waits [`failed_wait`]. A step is a change when one of seven events of the world started it
+//! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
+//! leaves or looks, a face comes into view, a touch, its name, a laugh), else the clock's. A line
 //! heard is part of the moment, like a frame, and never starts a step. Never while asleep (the
 //! mood's) or offline ([`awake`]). A step in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
@@ -34,13 +33,6 @@ use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-/// The clock's step with someone in view and no conversation open: the stream is busiest when
-/// the person is alone with the lamp.
-pub const PACE_ALONE: Duration = Duration::from_secs(5);
-/// While a conversation is open: the talker has the person; the stream keeps up.
-pub const PACE_TALKING: Duration = Duration::from_secs(10);
-/// With nobody in view.
-pub const PACE_EMPTY: Duration = Duration::from_secs(15);
 /// The most one step may take, request to its last word: past it, the stuck step is let go
 /// and the next starts. Qwen 4's whole record takes about 1 s (0.63 s median in desk trial 3).
 pub const STEP_WITHIN: Duration = Duration::from_secs(10);
@@ -85,17 +77,6 @@ pub fn cause_name(cause: Cause) -> &'static str {
     }
 }
 
-/// When the next step starts once the last has ended (`--pace`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Pace {
-    /// At once, while awake: the stream never stops thinking (the product owner's word, 23 Dec
-    /// 07:42, #12464 c7973776660), about a step a second, each carrying all that is new.
-    #[default]
-    Nonstop,
-    /// On the clock ([`pace`]): every 5 to 15 s, or at once on an event.
-    Rhythm,
-}
-
 /// A failed step's wait before the next, doubling while failures run, so a relay that refuses
 /// or is down isn't asked once a second.
 pub const FAILED_WAIT: Duration = Duration::from_secs(5);
@@ -134,17 +115,6 @@ impl Waking {
 /// How long the world's events said while the lamp isn't awake are kept for its wake: what woke
 /// it is told in the first step, even when it came just before the mood said so.
 pub const WAKE_KEEPS: Duration = Duration::from_secs(2);
-
-/// The clock's step for what is in view, at the rhythm's pace.
-pub fn pace(view: &View) -> Duration {
-    if view.people == 0 {
-        PACE_EMPTY
-    } else if view.conversation_open {
-        PACE_TALKING
-    } else {
-        PACE_ALONE
-    }
-}
 
 /// The lamp as the newest `world/state`, `mood/state` and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
@@ -404,8 +374,6 @@ pub struct Stream {
     due_us: Option<u64>,
     /// An event came while a step ran: the next step starts as soon as it ends.
     pending: bool,
-    /// When the next step starts.
-    pace: Pace,
     /// Failed steps in a row, for [`failed_wait`].
     failures: u32,
     /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
@@ -462,7 +430,6 @@ impl Stream {
             run: String::new(),
             due_us: None,
             pending: false,
-            pace: Pace::default(),
             failures: 0,
             quiet: 0,
             before_waking: Vec::new(),
@@ -486,12 +453,6 @@ impl Stream {
         self.let_go = 0;
         self.cause_id = None;
         self.pending = false;
-    }
-
-    /// Steps at `pace` from now on.
-    pub fn paced(mut self, pace: Pace) -> Self {
-        self.pace = pace;
-        self
     }
 
     /// Marks every step's id with `run` (this start's time), so ids stay unique across restarts.
@@ -731,10 +692,10 @@ impl Stream {
             self.failures = if failed { self.failures + 1 } else { 0 };
             self.due_us = Some(
                 now_us
-                    + match (failed, self.pace) {
-                        (true, _) => failed_wait(self.failures),
-                        (false, Pace::Nonstop) => Duration::ZERO,
-                        (false, Pace::Rhythm) => pace(view),
+                    + if failed {
+                        failed_wait(self.failures)
+                    } else {
+                        Duration::ZERO
                     }
                     .as_micros() as u64,
             );

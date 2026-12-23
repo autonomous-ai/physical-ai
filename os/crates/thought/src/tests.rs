@@ -2,8 +2,8 @@
 use crate::record::{self, Kind, Refused};
 use crate::route;
 use crate::stream::{
-    Cause, Conversation, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out, PACE_ALONE, PACE_EMPTY,
-    PACE_TALKING, Pace, Stream, View, awake as awake_for, pace, picture,
+    Cause, Conversation, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out, Stream, View, awake as awake_for,
+    picture,
 };
 use pai_mind::model::{End, Scripted, Settings, Turn};
 use serde_json::json;
@@ -213,16 +213,6 @@ fn the_route_is_the_relays_qwen_route_with_thinking_off_and_none_of_the_voices_e
 }
 
 #[test]
-fn the_clock_is_busiest_with_the_person_alone() {
-    let mut view = View::default();
-    assert_eq!(pace(&view), PACE_EMPTY);
-    view.people = 1;
-    assert_eq!(pace(&view), PACE_ALONE);
-    view.conversation_open = true;
-    assert_eq!(pace(&view), PACE_TALKING);
-}
-
-#[test]
 fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     let world = json!({
         "people_in_view": 1, "facing_lamp": 1, "seq": 9, "at_ms": 5,
@@ -323,7 +313,7 @@ async fn a_new_moment_never_cuts_a_step_and_waits_for_the_next() {
         Turn::says(&[RECORD]),
         Turn::says(&[RECORD]),
     ]);
-    let mut stream = Stream::new(model.clone(), "opening".into()).paced(Pace::Rhythm);
+    let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1_000, &awake(), Fresh::default());
     tokio::time::sleep(Duration::from_millis(120)).await;
     // A line every few tens of ms, as an office's: none cuts the step.
@@ -340,33 +330,25 @@ async fn a_new_moment_never_cuts_a_step_and_waits_for_the_next() {
         panic!("{out:?}");
     };
     assert_eq!((step.id.as_str(), step.cause), ("1", Cause::Clock));
-    // The lines start no step: the next comes on the clock's turn, and carries them all.
-    assert!(!stream.stepping());
-    assert!(stream.poll(4_000, &awake(), Fresh::default()).is_empty());
-    assert!(!stream.stepping());
-    stream.poll(
-        3_000 + PACE_ALONE.as_micros() as u64,
-        &awake(),
-        Fresh::default(),
-    );
+    // The lines start no step of their own: the next starts as this one ends, and carries them.
     assert!(stream.stepping());
     tokio::time::sleep(Duration::from_millis(120)).await;
-    // An event mid-step doesn't cut it either: it starts the next step once this one ends.
-    assert!(stream.poll(6_000_000, &awake(), called("lamp?")).is_empty());
-    let out = until_said(&mut stream, 6_000_001, &awake()).await;
+    // An event mid-step doesn't cut it either: the step after it is the event's.
+    assert!(stream.poll(3_001, &awake(), called("lamp?")).is_empty());
+    let out = until_said(&mut stream, 3_002, &awake()).await;
     let [Out::Step(step, _)] = out.as_slice() else {
         panic!("{out:?}");
     };
     assert_eq!((step.id.as_str(), step.cause), ("2", Cause::Clock));
     assert!(stream.stepping(), "the event's step starts at once");
-    let out = until_said(&mut stream, 6_000_002, &awake()).await;
+    let out = until_said(&mut stream, 3_003, &awake()).await;
     let [Out::Step(step, _)] = out.as_slice() else {
         panic!("{out:?}");
     };
     assert_eq!((step.id.as_str(), step.cause), ("3", Cause::Change));
     assert_eq!(step.cause_id.as_deref(), Some("line-3"));
     let asked = model.asked();
-    assert_eq!(asked.len(), 3);
+    assert!(asked.len() >= 3);
     assert_eq!(
         asked[1].words.matches("\"mm\"").count(),
         5,
@@ -458,23 +440,6 @@ async fn it_never_steps_asleep_and_never_tells_what_came_while_asleep() {
 }
 
 #[tokio::test]
-async fn the_clock_steps_only_when_its_turn_comes() {
-    let model = Scripted::new(vec![Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
-    let mut stream = Stream::new(model.clone(), "opening".into()).paced(Pace::Rhythm);
-    stream.poll(1, &awake(), Fresh::default());
-    until_said(&mut stream, 1_000, &awake()).await;
-    let pace_us = PACE_ALONE.as_micros() as u64;
-    assert!(
-        stream
-            .poll(1_000 + pace_us - 1, &awake(), Fresh::default())
-            .is_empty()
-    );
-    assert!(!stream.stepping());
-    stream.poll(1_000 + pace_us, &awake(), Fresh::default());
-    assert!(stream.stepping());
-}
-
-#[tokio::test]
 async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
     let model = Scripted::new(vec![
         Turn::says(&["Sure, here you go."]),
@@ -515,8 +480,25 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
     );
 }
 
+/// Polls at one instant until `done` holds of what was said, or 3 s pass; all that was said.
+async fn polled_until(stream: &mut Stream, done: impl Fn(&[Out]) -> bool) -> Vec<Out> {
+    let began = Instant::now();
+    let mut said = Vec::new();
+    while !done(&said) && began.elapsed() < Duration::from_secs(3) {
+        said.extend(stream.poll(2, &awake(), Fresh::default()));
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    said
+}
+
+fn summarised(said: &[Out]) -> bool {
+    said.iter().any(|out| matches!(out, Out::Summarised(_)))
+}
+
+/// Past its size the history is summarised, and the summary is swapped in between two steps:
+/// nonstop has no other quiet moment.
 #[tokio::test]
-async fn a_long_history_is_summarised_and_swapped_in_at_a_quiet_moment() {
+async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
     // Words before the record are passed over, and kept in the history whole.
     let long = format!("{}\n{RECORD}", "x".repeat(6_000));
     let steps = 5;
@@ -524,70 +506,69 @@ async fn a_long_history_is_summarised_and_swapped_in_at_a_quiet_moment() {
     turns.push(Turn::says(&["He worked all morning."]));
     turns.push(Turn::says(&[RECORD]));
     let model = Scripted::new(turns);
-    let mut stream = Stream::new(model.clone(), "opening".into()).paced(Pace::Rhythm);
-    let pace_us = PACE_ALONE.as_micros() as u64;
-    let mut now = 1;
-    for _ in 0..steps {
-        stream.poll(now, &awake(), Fresh::default());
-        let out = until_said(&mut stream, now + 1, &awake()).await;
-        assert!(matches!(out.as_slice(), [Out::Step(..)]), "{out:?}");
-        now += pace_us + 1;
-    }
-    // The fifth exchange took the history past its size: the summary is asked.
-    let out = until_said(&mut stream, now - pace_us, &awake()).await;
-    assert_eq!(out, [Out::Summarised(steps - KEEP_EXCHANGES)]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1, &awake(), Fresh::default());
+    let said = polled_until(&mut stream, summarised).await;
+    // The fifth exchange took the history past its size: the summary was asked beside the
+    // sixth step, and swapped in once it ended.
+    let stepped = said
+        .iter()
+        .filter(|out| matches!(out, Out::Step(..)))
+        .count();
+    assert_eq!(stepped, steps + 1, "{said:?}");
+    assert_eq!(said.last(), Some(&Out::Summarised(steps - KEEP_EXCHANGES)));
     assert_eq!(
         stream.conversation().summary(),
         Some("He worked all morning.")
     );
-    assert_eq!(stream.conversation().exchanges(), KEEP_EXCHANGES);
-    assert_eq!(model.asked().len(), steps + 1);
-    // The next step is asked with the day so far and the kept exchanges.
-    stream.poll(now, &awake(), Fresh::default());
-    until_said(&mut stream, now + 1, &awake()).await;
+    assert_eq!(stream.conversation().exchanges(), KEEP_EXCHANGES + 1);
+    // The next step is asked with the day so far and the kept exchanges. (Five long ones are
+    // still past the size, so a second summary is asked beside it.)
+    tokio::time::sleep(Duration::from_millis(20)).await;
     let asked = model.asked();
-    let last = asked.last().unwrap();
+    let last = asked
+        .iter()
+        .rfind(|ask| ask.system.starts_with("opening"))
+        .unwrap();
     assert!(
         last.system
             .ends_with("The day so far:\nHe worked all morning.")
     );
-    assert_eq!(last.messages.len(), 1 + 2 * KEEP_EXCHANGES + 1);
+    assert_eq!(last.messages.len(), 1 + 2 * (KEEP_EXCHANGES + 1) + 1);
 }
 
 #[tokio::test]
 async fn the_lamps_own_outcome_is_told_but_starts_and_cuts_no_step() {
     let slow = Turn::says(&["seeing: ", "a ", "desk"]).every(Duration::from_millis(100));
-    let model = Scripted::new(vec![Turn::says(&[RECORD]), slow, Turn::says(&[RECORD])]);
-    let mut stream = Stream::new(model.clone(), "opening".into()).paced(Pace::Rhythm);
+    let model = Scripted::new(vec![
+        Turn::says(&[RECORD]),
+        slow,
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1, &awake(), Fresh::default());
     until_said(&mut stream, 2, &awake()).await;
     let own = || Fresh {
         own: vec!["outcome (ask-1)".into()],
         ..Fresh::default()
     };
-    // Before the clock's turn, an outcome starts no step.
-    assert!(stream.poll(3, &awake(), own()).is_empty());
-    assert!(!stream.stepping());
-    // On the clock's turn a step starts; an outcome then doesn't cut it.
-    let turn = 2 + PACE_ALONE.as_micros() as u64;
-    stream.poll(turn, &awake(), Fresh::default());
+    // The second step runs; an outcome doesn't cut it.
     assert!(stream.stepping());
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(stream.poll(turn + 1, &awake(), own()).is_empty());
-    let out = until_said(&mut stream, turn + 2, &awake()).await;
+    assert!(stream.poll(3, &awake(), own()).is_empty());
+    let out = until_said(&mut stream, 4, &awake()).await;
     assert!(
-        matches!(out.as_slice(), [Out::Refused(..)] | [Out::Step(..)]),
+        matches!(out.as_slice(), [Out::Refused(2, _)] | [Out::Step(..)]),
         "{out:?}"
     );
-    // Both outcomes are told in the next moment.
-    stream.poll(
-        turn + 3 + PACE_ALONE.as_micros() as u64,
-        &awake(),
-        Fresh::default(),
-    );
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    let asked = model.asked();
-    assert!(asked.last().unwrap().words.contains("outcome (ask-1)"));
+    // Nor does it make the next step a change: that one is the clock's, and tells it.
+    let out = until_said(&mut stream, 5, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!((step.id.as_str(), step.cause), ("3", Cause::Clock));
+    assert!(model.asked()[2].words.contains("outcome (ask-1)"));
 }
 
 #[test]
@@ -609,7 +590,8 @@ fn a_step_the_contract_refuses_never_goes_out() {
 
 /// Awake is the mood's alone, and online (the product owner's one sleep rule, #12464
 /// c7974470185): mute, the slide, quiet hours and the gate's holds only close the lamp's ears,
-/// eyes or speech, and never stop its thinking.
+/// eyes or speech, and never stop its thinking. A muted lamp with someone at it keeps stepping,
+/// and its picture keeps going to the model (the PM's ruling on Reviewer 1's HOLD, c7975499673).
 #[test]
 fn awake_is_the_moods_alone_and_online() {
     let world = json!({"muted": false, "quiet_hours": false, "privacy": "open", "hold": []});
@@ -894,30 +876,29 @@ async fn a_failed_summary_is_not_asked_again_until_the_history_grows() {
     let long = format!("{}\n{RECORD}", "x".repeat(6_000));
     let steps = 5;
     let mut turns: Vec<Turn> = (0..steps).map(|_| Turn::says(&[long.as_str()])).collect();
-    turns.push(Turn::says(&["half"]).ending(End::Failed));
-    turns.push(Turn::says(&[long.as_str()]));
+    // The summary, asked beside the sixth step, fails at once, before that step ends.
+    turns.push(Turn::says(&[]).ending(End::Failed));
+    turns.push(Turn::says(&[long.as_str()]).every(Duration::from_millis(60)));
+    // Asked again once the sixth exchange is in, beside the seventh step, which has no turn left
+    // and fails, so the stream waits there.
     turns.push(Turn::says(&["He worked all morning."]));
     let model = Scripted::new(turns);
-    let mut stream = Stream::new(model.clone(), "opening".into()).paced(Pace::Rhythm);
-    let pace_us = PACE_ALONE.as_micros() as u64;
-    let mut now = 1;
-    for _ in 0..steps {
-        stream.poll(now, &awake(), Fresh::default());
-        until_said(&mut stream, now + 1, &awake()).await;
-        now += pace_us + 1;
-    }
-    // The summary is asked once and fails; polling on doesn't ask it again.
-    for _ in 0..40 {
-        stream.poll(now - pace_us, &awake(), Fresh::default());
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    assert_eq!(model.asked().len(), steps + 1);
-    // One more exchange, and it's asked again, and swapped in.
-    stream.poll(now, &awake(), Fresh::default());
-    until_said(&mut stream, now + 1, &awake()).await;
-    let out = until_said(&mut stream, now + 2, &awake()).await;
-    assert_eq!(out, [Out::Summarised(steps + 1 - KEEP_EXCHANGES)]);
-    assert_eq!(model.asked().len(), steps + 3);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1, &awake(), Fresh::default());
+    let said = polled_until(&mut stream, summarised).await;
+    assert_eq!(
+        said.last(),
+        Some(&Out::Summarised(steps + 1 - KEEP_EXCHANGES))
+    );
+    // Polling on asks nothing more: the summary twice in all, never each poll.
+    polled_until(&mut stream, |_| false).await;
+    let asked = model.asked();
+    let summaries = asked
+        .iter()
+        .filter(|ask| !ask.system.starts_with("opening"))
+        .count();
+    assert_eq!(summaries, 2);
+    assert_eq!(asked.len(), steps + 4);
 }
 
 #[tokio::test]
