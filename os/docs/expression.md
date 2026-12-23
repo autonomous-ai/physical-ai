@@ -758,8 +758,11 @@ from the task 18 host implementation:
   switched on, an input it lacks. What it notes about one turn, such as an
   answer that came at short notice so that the look back was shortened, is
   said in the report's message and in `expression/state`, and the lamp is
-  well. It also says in its journal which input it refused and why, for
-  the first five and then ever more seldom.
+  well. It also says in its journal which input it refused, on which topic,
+  and why, for the first five and then at each power of two (`refused an
+  input on camera/faces (64 so far): input observation is future or stale
+  at arrival`). The topic says whether a face or the world view at an
+  arrival was among them; the count alone doesn't.
 - **What a turn waits for in its ordinary course is not a warning**
   (`waits_within_a_turn` in `runtime.rs`). The report reads Ok, "planning;
   this turn waits for ...", when all that is missing is one of: scheduled

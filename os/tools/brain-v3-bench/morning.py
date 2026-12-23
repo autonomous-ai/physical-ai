@@ -133,7 +133,12 @@ def verdict(doc, sc, r, mac):
         n = r.get("said_after_due")
         if n != 1:
             return fail("came due, said %s times" % n)
+    elif act == "look" and r.get("act_done") is not True and r.get("look_no_face") and r.get("called_n"):
+        # Nobody in view: the call's glance toward the voice, let go, and no_face for the look (CLAUDE.md rule 8).
+        out["why"] = "nobody in view: the call's glance, and look_at_face no_face"
     elif act and r.get("act_done") is not True:
+        if act == "look" and r.get("look_no_face"):
+            return fail("nobody in view, and no call's glance")
         return fail("heard, the %s not done" % act)
     return out
 
@@ -195,10 +200,22 @@ def stop_reply(lamp):
     return quiet, SPEAK_WAIT_S * 1000 if reply is None else reply
 
 
+WARMEST = "orange"  # the light's scale is white, warm, orange (`WARMTH` in actions/src/light.rs)
+
+
+def light_colour(lamp):
+    """The lamp's light now, from `light/state`'s kept value, or None."""
+    _, out, _ = lamp.sh("sudo -n tail -1 /run/pai-bus/light/state/latest", timeout=15)
+    try:
+        return json.loads(out.strip().splitlines()[-1]).get("colour")
+    except (ValueError, IndexError, AttributeError):
+        return None
+
+
 def play_scenes(lamp, bench, player, scenes, call, tz_min):
     """Plays the scenes in order, with their waits. Returns (played, mac): what was played, on the
     lamp's clock, and what this Mac measured itself."""
-    played, mac, last_quiet = [], {}, time.time()
+    played, mac, last_quiet, restore = [], {}, time.time(), []
     for i, sc in enumerate(scenes):
         how = sc.get("how", "line")
         _, off = lamp.now_ms()
@@ -211,7 +228,16 @@ def play_scenes(lamp, bench, player, scenes, call, tz_min):
             continue
         if how == "unnamed":
             time.sleep(max(0.0, last_quiet + FOLLOW_S + FOLLOW_CLEAR_S - time.time()))
-        text = bench.with_call(sc["say"], call)
+        say = sc["say"]
+        if how == "light":
+            # An ask that can change the light: at the warmest, "a little warmer" changes nothing and
+            # is rightly done (Mood (Dec 22), #12464 c7971087662), so ask the other way.
+            m["light_from"] = light_colour(lamp)
+            if m["light_from"] == WARMEST and sc.get("say_other"):
+                say = sc["say_other"]
+            m["asked"] = "other" if say != sc["say"] else "say"
+            restore.append(sc["say_other"] if say == sc["say"] else sc["say"])
+        text = bench.with_call(say, call)
         if how == "followup":
             m["after_answer_s"] = round(time.time() - last_quiet, 1)
         s, e = player.play(text)
@@ -238,6 +264,11 @@ def play_scenes(lamp, bench, player, scenes, call, tz_min):
         nxt = scenes[i + 1] if i + 1 < len(scenes) else None
         if not (nxt and nxt.get("how") == "followup"):
             time.sleep(bench.GAP_S)
+    # The person's light asked back as it was, after every scene and outside their windows: not judged.
+    for line in restore:
+        player.play(bench.with_call(line, call))
+        bench.wait_done(lamp)
+        mac["light_restored"] = True
     return played, mac
 
 

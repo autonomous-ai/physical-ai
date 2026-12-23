@@ -714,7 +714,15 @@ The turn's told lines keep the memory's search rank: a noticed preference,
 promise or thread is told in its own ranked place, never put first (#10529;
 before, `PAI_MEMORY_NOTICED_IN_RANK` put them first once the first 6 ranked
 were taken, and without it a noticed thing ranked below the 6 took a place
-first).
+first). In their own search an active episode of theirs (an observation the
+nightly pass made, `nightly.kind` "episode") is told the same way, by a
+shared word, "noticed about them": a private one marked as theirs alone, a
+secret one never; the room's search tells none (#10672: a hand-off task older
+than the kept days lives only in its night episode, and the model learnt it
+only when it called `recall`; tested in
+`remember::tests::their_own_episode_is_told_and_the_rooms_is_not`). It was
+already in the search's answer, inside the same 20 entries and 8,192 bytes,
+so it takes no place another line had.
 
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:

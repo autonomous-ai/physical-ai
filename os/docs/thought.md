@@ -62,12 +62,23 @@ asks the pages again, which now finds none of what was forgotten, and starts the
 afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
 and the history, the day so far and what waited for the next moment all go.
 
+**The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
+`all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
+it does and, for one with several steps, their names. A forget keeps it. At a switch every
+program starts at once, so a list not given in those 5 s is asked again in the background every
+30 s, never on a step's path, until `pai-skills` answers (a list, or none). Then it takes its
+place at the opening's end, the day's parts and the conversation kept. The journal says "the
+skills' list not given yet" and, later, "the opening takes the skills' list, given late: N
+skills", never a skill's words.
+
 The conversation is the opening, then one exchange per step. Each step's request appends a new
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   mood, doing and the needs);
-- the `world/events` since the last whole step. The lamp's own `outcome` events (how its act went)
-  are told too, but they never start or cut a step, so a step's own nod doesn't start the next one;
+- the `world/events` since the last whole step. Only seven kinds start a step (below); the rest are
+  told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
+  step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
+  every line in a busy room brings;
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
   message.
@@ -75,30 +86,57 @@ moment, made of:
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
 
-At most 12 of each are told; older ones are counted. After its step the moment stays in the
-history as one line, without the picture.
+At most 12 of each are told; older ones are counted. After a step that did something (one action
+or more) the moment stays in the history as one line, without the picture, with the model's
+record. **A step that ends in rest leaves only a count** (the PM's 08:01, #12464 c7974271836):
+no exchange, and the next kept line begins "(N quiet steps since)". So the history grows with
+what happens, not with the clock: 300 quiet steps leave nothing but that count, and ask no
+summary.
 
-A step runs:
-- at once on a change: an event of the world or a line heard. The step's `cause_id` is the change's
-  id: the line's id, or the event's ref;
-- otherwise on the clock while awake: every 5 s with someone in view and no conversation open,
-  10 s while a conversation is open, and 15 s with nobody in view.
+**Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
+the next step starts as soon as the last one ends, about one a second, each carrying everything
+new since. There is one way of stepping and no flag for another. A failed step waits 5 s before
+the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
+once a second. A summary waiting is swapped in between two steps.
 
-It runs only while awake (`stream::awake`). It never runs in any of these cases:
-- muted, or in quiet hours;
-- the privacy slide isn't read `open` (closed or unknown);
-- the gate holds the lamp's own acts (a `world/state` hold with scope `own`, as while it sleeps);
+A step is a **change** when one of seven `world/events` kinds came since the last
+(`WorldEventKind::starts_a_step`, contract 0.46: `arrived`, `left`, `face_came`, `facing`,
+`touch`, `called`, its name heard, each time, and `laughed`), and its `cause_id` is the event's
+ref; otherwise it is the **clock**'s. A line heard, and every other event, is part of the moment,
+like a frame, and never makes a step a change.
+
+It runs only while awake (`stream::awake`): **the mood's `asleep` alone, and online** (the
+product owner's one sleep rule, #12464 c7974470185: someone around, awake; nobody for 15
+minutes, asleep). It never runs in any of these cases:
+- `mood/state` says `asleep`;
 - offline (`robot/online` says no);
-- `mood/state` says `asleep` (sleep is the mood's, by the clock);
 - there's no fresh `world/state` and fresh `mood/state`.
 
+**A mute doesn't stop its thinking** (the PM's ruling, 08:50 on #12464, c7975499673, on the
+product owner's one rule and his word that privacy comes last in development). A muted lamp
+with someone at it goes on stepping about once a second, and **each step still sends the
+picture to the model through the relay**: what the eyes see of the person and what they are
+doing. A mute still does what it does: no hearing (a muted voice tells no `hearing/line`, so no
+words go) and no speech of its own; the stream can still nod and light. The privacy slide, quiet
+hours and the gate's holds don't stop it either: each closes the lamp's ears or eyes, or holds
+its own speech, as it already does. **Each wake starts a fresh conversation:** when `mood/state` says `asleep: false`
+after it last said `true` (`stream::Waking`), `pai-thought` asks memory's pages again and starts
+afresh on them, as after a forget. A gap is no wake: offline, a state run out, or `pai-mood` or
+`pai-world` restarting pauses the steps but keeps the conversation (Mood's HOLD on #12525). The
+world's events of the last 2 s before the wake (`WAKE_KEEPS`; never a line or a frame) are told in
+the first step and start it, so what woke the lamp is said even when it came just before the
+mood's word.
+
 What arrives while it isn't awake is dropped, never told later. Falling asleep also forgets
-what was waiting for the next moment, so a line said just before a mute is never told after it. "Hey Lamp" and a tap stay
-`pai-mind`'s, so the lamp still answers them asleep. A change cuts a step that started less than 1.5 s ago. Its request is dropped, its half answer
-goes nowhere, and the next moment holds everything since the last whole step. A step older than
-that finishes, and the change starts the next step at once, so a lively room can't cut every
-step before it lands. A step has 20 s to finish. At most 48 of each (events, lines, frames) wait
-between whole steps; older ones are let go and counted in the next moment.
+what was waiting for the next moment, so nothing said before the lamp slept is told after it wakes. "Hey Lamp" and a tap stay
+`pai-mind`'s, so the lamp still answers them asleep. **A step in flight is never cut by a new
+moment** (the PM's design change, 23 Dec 06:50, #12464: on the main test lamp a line came every
+1 to 3 s, and every step was cut before it ended). What comes meanwhile waits for the next step,
+which carries all of it; an event that came meanwhile starts that step as soon as this one ends.
+Only falling asleep or a forget lets a running step go. **A stuck step is let go after 10 s**
+(`STEP_WITHIN`; Qwen 4's whole record takes about 1 s), journaled as failed, and the next one
+starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
+whole steps; older ones are let go and counted in the next moment.
 
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:
 its model can't be reached: why` at start. Then it gives one line per step:
@@ -106,7 +144,7 @@ its model can't be reached: why` at start. Then it gives one line per step:
 - `refused: why` when the answer was no record;
 - `failed: why` when the call failed, a refusal with the service's reason (`failed: status 400:
   type=... message=...`);
-- `cut by a new moment` when a change cut it.
+- `cut by falling asleep` or `cut by a forget` when one let it go.
 
 A cut, refused or failed step adds nothing to the history, so no request ever carries a half or
 empty turn. A step the service refuses (a 4xx but 408 and 429) lets its moment go, as a whole step
@@ -138,16 +176,35 @@ actions:
 (`pai_msgs::StepAnswers`, `StepAction`). It allows small slips: any case, a bullet or number before
 a line, `action_selection` or `selection`, a missing answer, and `actions: none` or `actions: nothing`. Each answer is cut
 to the contract's 480 bytes on a character's edge. It refuses the whole record for an action kind
-not on the contract's list (body, light, skill, talk, task, note, intention; a `talk` is what to say,
-and the talker words it), args that are no object, an action with nothing to do, an action the
+not on the contract's list (body, light, skill, talk, task, note, intention, timer; a `talk` is what
+to say, and the talker words it), args that are no object, an action with nothing to do, an action the
 contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
-checked by `ThoughtStep::check` before it goes out; one that fails is said as refused. A refused
+checked by `ThoughtStep::check` before it goes out. A `timer` (contract 0.51) is a short label and
+whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-actions`'
+`set_timer` (the writer that asks it lands with the switch after 10:00); one without seconds the contract takes is left out, and the rest of
+the record stands, as a loose body move is. A step that fails the check is said as refused. A refused
 answer isn't kept in the history.
+
+The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
+else nothing.
+The routines come from the night's tidy (Builder 2b's `## Routines` section of a person's page, read
+into the opening with the page), so the stream notices a routine's moment and decides in the same step
+whether to act on it (the PM's 08:37 on #12464).
 
 A `note` written `- note: about them: <one fact>` (any case) goes out typed: `what` is the fact, and
 `args.about` is `"owner"` unless the model gave its own `about`, so `pai-memory` puts it on the owner's
 page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
 action with nothing to do. On any other kind the words stay as written.
+
+A `body` action names a move of the body's: one of its own names exactly
+(`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's
+five moves at its start (`record::MOVES`: nod, glance, lean, look, turn away), in any case, with
+`turn_away` taken as `turn away`. What follows the move goes in `args.at` ("glance at the door" gives
+`what: glance`, `at: "at the door"`), unless the model gave its own `at`. `look` turns the head to the
+face in view, so it takes no aim but "at …": "look away" would turn it the opposite way. A body
+action that names no move ("shrug", "look away", or a move run into a word, "nodding") is left out,
+and the rest of the record stands; the journal says `step N: K body action(s) left out`. So
+`thought/step` carries only the body's own move names (the PM's 08:05 on #12464).
 
 A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says it only once
 `pai-call` took that line as for the lamp:
@@ -156,6 +213,12 @@ A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says
 - with none named, a talk answers the line that started its step, or else the newest line the
   moment told (a clock step after a failed one can tell a line again);
 - only a talk in a moment that told no line is the lamp's own and answers nobody.
+
+`tests/opening40.rs` reads forty answers Qwen 4 wrote with this opening, one for each of desk trial 3's
+synthetic cases (`tests/fixtures/opening40-qwen.jsonl`, written 23 Dec at the tip `4fcbcfb844`). It
+pins which ones `record::parse` refuses, and how many name their mood with one of the four words, so a
+change to the parser or the opening's form shows there. To refresh it, run the forty again and keep the
+first answer for each case.
 
 ## The day so far
 

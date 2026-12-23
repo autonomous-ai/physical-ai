@@ -2923,6 +2923,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .is_some_and(|presence| presence.present()),
                 someone: presence_in.as_mut().and_then(|presence| presence.someone()),
                 quiet: quiet_now(),
+                heard: name.as_mut().is_some_and(|name| name.heard_line()),
             };
             // Read all the same, so that nothing kept from before the pause
             // is acted on after it.
