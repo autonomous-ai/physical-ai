@@ -690,8 +690,9 @@ connection closed), `slumped` (the body gave way under load and let go). Ids are
 - **A talk keeps the body** (the SDK ranks above speaking, the PM, 23 Dec, #12464): a lease that holds `body`, alone or with other parts, is not suspended while someone talks to the lamp.
 - **Suspended** (`conversation`), a lease without `body` only, starts when the voice thinks or speaks (a bare `listening`, a turn opened by room noise with no words yet, does not suspend) and is held again when the talk ends or the voice goes back to `listening` for a follow-up, if it
   hasn't lapsed. While suspended, the lease is still the holder's, so nobody
-  else may take the part, and its clock runs. The holder waits for the lease's `held` event and doesn't take another; a
-  `lease.take` of the same part by the same computer says the same; only a
+  else may take the part, and its clock runs. The holder waits for the lease's `held` event and doesn't take another: an
+  act under it, or a `lease.take` of the same part by the same computer, is
+  refused `busy` as suspended; only a
   computer that never took one is told `no_lease`, and another computer's
   take says "another computer holds the <part>".
 - **Lost:** an act on a lost lease is refused with how it ended.
