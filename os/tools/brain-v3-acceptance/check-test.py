@@ -972,7 +972,7 @@ def first_minute_test():
         turn(20.3, "s2-1", "s2", "given")
         r.add(21.0, "name/heard", {"score": 0.9})
         r.outcome(21.2 if lean_went == "cut" else 23.2, "s2-1", "s2", who="body", what="move.lean", took_ms=900, outcome=lean_went)
-        r.outcome(22.0, "attends-1", None, who="body", what="look_at_face", took_ms=600)
+        r.outcome(22.0, "attention-paisimsc-1", None, who="body", what="look_at_face", took_ms=600)
         r.add(40.0, "world/events", {"kind": "facing_away", "at_us": int(40.0 * S), "ref": None})
         ask(40.3, "s3-1", "s3", "nod")
         ask(40.3, "s3-2", "s3", "lean")

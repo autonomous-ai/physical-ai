@@ -1781,7 +1781,7 @@ def act_what(request):
 def scene_act_turns(messages, report, args, requests):
     """The rank decides (the PM's 14:47, Quiet 2's #12651): a turn to someone takes the head from the stream's moves, and
     each move passed over says so on `act/turns`. (1) The stream's glance inside the turn to an arrival is passed `busy`.
-    (2) A call half a second into the stream's lean cuts it, and the turn to him (`attends-…`) gets its outcome. (3) A stop
+    (2) A call half a second into the stream's lean cuts it, and the turn to him (`attention-…`) gets its outcome. (3) A stop
     cuts the move under way, and what follows it in the same step is passed `before_ended`. Then the counts by rank."""
     asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"]
     turns = {}
@@ -1822,11 +1822,11 @@ def scene_act_turns(messages, report, args, requests):
                 report.check(cut, "lean-cut-by-call", f"the lean ({told(lean)}) cut {(out.at_us - call.at_us) / 1000:.0f} ms after "
                              "the call" if cut else f"the lean ({told(lean)}) ended "
                              + (f"`{out.payload.get('outcome')}` {(out.at_us - call.at_us) / 1000:.0f} ms after the call" if out else "with no outcome"))
-                attends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("ask", "")).startswith("attends")
+                attends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("ask", "")).startswith("attention-")
                            and m.at_us >= call.at_us]
                 report.check(bool(attends), "turned-to-him", f"the turn to him ended `{attends[0].payload.get('outcome')}` "
                              f"{(attends[0].at_us - call.at_us) / 1000:.0f} ms after the call" if attends
-                             else "no outcome for an `attends-…` ask after the call")
+                             else "no outcome for an `attention-…` ask after the call")
 
     # (3) The stop cuts the move under way and passes what follows.
     away = events(messages, "facing_away")
