@@ -1,9 +1,10 @@
 //! The feeling in the head (Brain v3, `docs/brain-v3.md`, the amygdala's
 //! row: "The feeling shows at once in the light and the head"). The
 //! stream names what the lamp feels, and `mood/state` holds it. Here that shows in how the head is held: glad lifts it a
-//! little and tilts it a touch, as a pet perks up; low lowers it a little.
-//! Lively already shows in how lively the idle moves are (`alive.rs`), so it
-//! adds no pose of its own.
+//! little and tilts it a touch, as a pet perks up; low lowers it; lively
+//! lifts it a hair. And in how deep the lamp's breath goes in it
+//! ([`Feeling::breath`]): deep and quick when lively, small when low (the
+//! PM's 13:35 on #12464: excited looked as calm does).
 //!
 //! It is small, slow and quiet. It comes in over [`IN_US`] and goes over
 //! [`OUT_US`] when the feeling ends. It shows only while the lamp rests or
@@ -36,15 +37,37 @@ pub const GLAD: BodyOffsets = BodyOffsets {
     head_roll: 0.03,
     head_pitch: -0.04,
 };
-/// Low: the head a little lower, at about 29 counts, less than the nod's
-/// 0.08 and the sleeping bow.
+/// Lively: the head a hair higher, at about 13 counts, straight: the deep
+/// breath over it ([`breath_of`]) is what shows.
+pub const LIVELY: BodyOffsets = BodyOffsets {
+    base_yaw: 0.0,
+    shoulder: 0.0,
+    elbow: 0.0,
+    head_roll: 0.0,
+    head_pitch: -0.02,
+};
+/// Low: the head lower, at about 36 counts, less than the nod's 0.08.
 pub const LOW: BodyOffsets = BodyOffsets {
     base_yaw: 0.0,
     shoulder: 0.0,
     elbow: 0.0,
     head_roll: 0.0,
-    head_pitch: 0.045,
+    head_pitch: 0.055,
 };
+/// The deepest breath any feeling asks: with the idle layer's own size at
+/// its most, still inside that layer's bounds (`alive::Breath::check`).
+pub const BREATH_DEEPEST: f64 = 1.5;
+/// How deep the lamp's breath goes in the head with each feeling, as a share
+/// of its own. Low's is small and keeps the plain pace: the pace leaves the
+/// lamp (`mood/state`'s `breath`), and nothing that does may say someone is
+/// low; this doesn't leave it.
+pub fn breath_of(kind: FeltKind) -> f64 {
+    match kind {
+        FeltKind::Lively => BREATH_DEEPEST,
+        FeltKind::Glad => 1.0,
+        FeltKind::Low => 0.5,
+    }
+}
 /// A feeling comes into the head over this, eased.
 pub const IN_US: u64 = 1_500_000;
 /// And goes over this when it ends, or when the lamp no longer rests or
@@ -58,6 +81,7 @@ pub const MOST_STEP_US: u64 = 100_000;
 
 /// The names it adds to `expression/state`'s behaviours while it shows.
 pub const GLAD_NAME: &str = "glad in the head";
+pub const LIVELY_NAME: &str = "lively in the head";
 pub const LOW_NAME: &str = "low in the head";
 
 /// What the lamp feels, and how far it shows now.
@@ -100,7 +124,6 @@ impl Feeling {
             .felt
             .filter(|felt| now_us < felt.until_us)
             .map(|felt| felt.kind)
-            .filter(|kind| *kind != FeltKind::Lively)
             .filter(|_| may_show && !behaviour);
         let since = since as f64;
         if wanted.is_some() && (wanted == self.shown || self.share == 0.0) {
@@ -119,13 +142,18 @@ impl Feeling {
     }
 
     /// Whether the head shows what is felt at `now_us`, so the ring may show
-    /// it too (`glow.rs`). Lively has no pose: its idle moves show it.
+    /// it too (`glow.rs`).
     pub fn shows(&self, now_us: u64) -> bool {
         self.felt
             .filter(|felt| now_us < felt.until_us)
-            .is_some_and(|felt| {
-                felt.kind == FeltKind::Lively || (self.shown == Some(felt.kind) && self.share > 0.0)
-            })
+            .is_some_and(|felt| self.shown == Some(felt.kind) && self.share > 0.0)
+    }
+
+    /// How deep the lamp's breath goes in the head now, as a share of its
+    /// own: it comes and goes with the pose, so it never jumps.
+    pub fn breath(&self) -> f64 {
+        let deep = self.shown.map_or(1.0, breath_of);
+        1.0 + (deep - 1.0) * crate::catalogue::ease(self.share)
     }
 
     /// The offsets and name for what shows now, at its share.
@@ -133,7 +161,8 @@ impl Feeling {
         let shape = match self.shown {
             Some(FeltKind::Glad) => (GLAD, GLAD_NAME),
             Some(FeltKind::Low) => (LOW, LOW_NAME),
-            Some(FeltKind::Lively) | None => return (BodyOffsets::ZERO, None),
+            Some(FeltKind::Lively) => (LIVELY, LIVELY_NAME),
+            None => return (BodyOffsets::ZERO, None),
         };
         let weight = crate::catalogue::ease(self.share);
         (
@@ -193,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn low_lowers_the_head_and_lively_adds_no_pose() {
+    fn low_lowers_the_head_with_a_small_breath_and_lively_lifts_it_with_a_deep_one() {
         let mut feeling = Feeling::default();
         feeling.set(Some(Felt {
             kind: FeltKind::Low,
@@ -203,6 +232,7 @@ mod tests {
             run(&mut feeling, 0, 3 * S, true, false),
             (LOW, Some(LOW_NAME))
         );
+        assert_eq!(feeling.breath(), breath_of(FeltKind::Low));
         let mut lively = Feeling::default();
         lively.set(Some(Felt {
             kind: FeltKind::Lively,
@@ -210,8 +240,19 @@ mod tests {
         }));
         assert_eq!(
             run(&mut lively, 0, 3 * S, true, false),
-            (BodyOffsets::ZERO, None)
+            (LIVELY, Some(LIVELY_NAME))
         );
+        assert_eq!(lively.breath(), BREATH_DEEPEST);
+        // The depth goes with the pose, a little at a time, back to its own.
+        let mut last = lively.breath();
+        lively.set(None);
+        for step in 1..=110 {
+            lively.step(3 * S + step * 20_000, true, false, false);
+            assert!((0.0..=0.02).contains(&(last - lively.breath())));
+            last = lively.breath();
+        }
+        assert_eq!(last, 1.0);
+        assert_eq!(Feeling::default().breath(), 1.0);
     }
 
     #[test]

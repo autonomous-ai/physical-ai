@@ -9,7 +9,7 @@ and every second, good for 2.5 s. It needs no model and no network.
 |---|---:|---:|---:|---:|
 | No feeling | 1 | 0.30 | 0.60 | 1 |
 | `glad` | 1 | 0.40 | 0.63 | 1.06 |
-| `lively` | 1 | 0.50 | 0.60 | 1.13 |
+| `lively` | 1 | 0.70 | 0.60 | 1.25 |
 | `low` | 1 | 0.30 | 0.60 | 1 |
 | Asleep | 0 | 0.30 | 0.60 | 0.7 |
 

@@ -224,8 +224,8 @@ fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
 | Felt | The head | Requested offset |
 |---|---|---|
 | `glad` | a little higher, tilted a touch, as a pet perks up (the shape of the lean into a hand) | `head_pitch` −0.04, `head_roll` +0.03 (about 26 and 20 counts) |
-| `low` | a little lower, less than the nod and the sleeping bow | `head_pitch` +0.045 (about 29 counts) |
-| `lively` | nothing of its own: the idle layer's liveliness already shows it | none |
+| `low` | lower, less than the nod, with a small breath: half its own depth, at the plain pace | `head_pitch` +0.055 (about 36 counts) |
+| `lively` | a hair higher, with a deep, quick breath: 1.5 times its depth (`feeling::breath_of`), on top of the idle layer's liveliness | `head_pitch` −0.02 (about 13 counts) |
 
 - It comes in over 1.5 s, eased, and goes over 2 s when the hold ends. A new feeling starts only
   once the old one has gone, so the head is never glad and low at once.
@@ -240,10 +240,21 @@ fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
   takes the head: the feeling gives way within 250 ms and never adds to it, so a nod is the nod as
   authored. It comes back slowly, from nothing, after.
 - A stalled loop never makes it jump: one step counts at most 100 ms of coming in.
-- While it shows, `expression/state`'s behaviours name it: `glad in the head` or `low in the head`.
+- While it shows, `expression/state`'s behaviours name it: `glad in the head`,
+  `lively in the head` or `low in the head`.
 - The sizes sit just over the body's 20-count deadband (a 0.035 radian look up was not noticed, #8635)
   and inside the catalogue's limits, which clamp the sum as for every layer. Authored, not yet looked at
   on a lamp: that is the lamp check for this piece.
+
+What each looks like in the head at rest, from the planner (`alive_engine::every_feeling_looks_like_itself_in_the_head`):
+
+| | One breath | The head, in counts (minus is up) |
+|---|---:|---|
+| Calm | 5.2 s | −20 to 0 |
+| Glad | 4.9 s | −47 to −26, tilted 20 |
+| Lively | 4.2 s | −51 to −13 |
+| Low | 5.2 s | 26 to 36 |
+| Asleep | 9 s | 5 to 15 |
 
 Tests: `feeling::tests` (coming in, holding, going, giving way, a stall, one feeling at a time, still
 while it speaks) and `alive_engine::what_the_lamp_feels_shows_in_the_head_while_it_rests`,

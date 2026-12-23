@@ -24,11 +24,11 @@ pub const FELT_HOLD_US: u64 = 90_000_000;
 /// from it over about two seconds each, so names that change each step would leave it bobbing.
 pub const FELT_STAYS_US: u64 = 30_000_000;
 /// `energy` and `warmth` at rest, and as each feeling holds: glad's are what a smile moved them
-/// by, and lively's goes half way to the quickest breath. They leave the lamp and `felt` doesn't,
+/// by, and lively's gives the quickest breath, to look excited beside calm. They leave the lamp and `felt` doesn't,
 /// so low has calm's: no number may tell a program that someone here is low.
 const CALM: (f32, f32) = (0.30, 0.60);
 const GLAD: (f32, f32) = (0.40, 0.63);
-const LIVELY: (f32, f32) = (0.50, 0.60);
+const LIVELY: (f32, f32) = (0.70, 0.60);
 const LOW: (f32, f32) = CALM;
 /// The least sure `pai-name` is for its word to be the lamp's name.
 const NAME_SCORE: f32 = 0.9;
@@ -565,7 +565,7 @@ mod tests {
         assert_eq!((calm.awake, calm.energy, calm.warmth), (1.0, 0.3, 0.6));
         assert!((calm.breath_at(2 * S).unwrap().0 - plain_breath_phase(2 * S)).abs() < 1e-6);
         for (kind, pace) in [
-            (FeltKind::Lively, 1.125),
+            (FeltKind::Lively, pai_msgs::MOOD_PACE_QUICKEST),
             (FeltKind::Glad, 1.0625),
             (FeltKind::Low, 1.0),
         ] {

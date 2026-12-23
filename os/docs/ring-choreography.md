@@ -256,8 +256,17 @@ muted keep their own faces.
 |---|---:|---:|---:|
 | No feeling, or low | 1 | 5.2 s | every 7 to 16 s |
 | Glad (energy 0.40) | 1.06 | 4.9 s | a little sooner |
-| Lively (energy 0.50) | 1.13 | 4.6 s | sooner |
+| Lively (energy 0.70) | 1.25 | 4.2 s | sooner |
 | Asleep | 0.7 | 7.4 s | every 10 to 23 s |
+
+**How deep it goes is the feeling's too** (the PM's 13:35 on #12464: excited
+looked as calm does). The ring reads `mood/state`'s `felt` (`Face::feels`):
+at rest a lively light breathes 1.6 times as deep and a low one 0.4 times,
+eased in as the head comes into the feeling. A deep breath goes further down
+and a small one less far up, so neither is brighter than the person's light.
+At level 1 there is no room under it: there lively shows in the ring by its
+pace alone. Low keeps the plain pace, since the pace leaves the lamp and
+`felt` doesn't. A light that is off keeps its ember, with no breath.
 
 The breath begins where the plain one is and moves on at the pace, so a
 change of pace never makes it jump. With no fresh state, both go back to the
