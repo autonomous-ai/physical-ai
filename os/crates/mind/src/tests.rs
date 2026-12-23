@@ -1580,6 +1580,13 @@ impl Senses for Aware {
     fn aware(&self) -> Option<String> {
         self.0.map(str::to_owned)
     }
+    fn own_lines(&self) -> Vec<Own> {
+        vec![Own {
+            ago: Duration::from_secs(5),
+            text: "What kind?".to_owned(),
+            cut: false,
+        }]
+    }
 }
 
 #[tokio::test]
@@ -1594,6 +1601,7 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
         );
         hear(&mind, line("l-26", "morning")).await;
         let system = &model.asked()[0].system;
+        assert!(system.contains("\n- 5 s ago: \"What kind?\""), "{system}");
         match aware {
             Some(aware) => {
                 let told =
@@ -1602,6 +1610,49 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             }
             None => assert!(!system.contains("stream of thought"), "{system}"),
         }
+    }
+}
+
+/// The lamp's own last lines, each with how long ago, reach the talker (the product owner heard
+/// one question four times, 23 Dec), and a forget in memory lets them go.
+#[test]
+fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
+    use pai_msgs::{MemoryForgot, SaidLine};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.own_lines(), []);
+    assert_eq!(own_lines_note(&[]), "");
+    let mut voice = bus
+        .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+        .unwrap();
+    let mut say = |text: &str, cut: bool, ago_s: u64| {
+        let line = json!({"text": text, "by": "lamp", "source": "reply", "cut": cut});
+        let at_us = crate::clock::now_us().saturating_sub(ago_s * 1_000_000);
+        voice.publish_json(at_us, &line).unwrap();
+    };
+    say("What \"kind\"?", false, 130);
+    say("Oh, a long one", true, 0);
+    let told = own_lines_note(&senses.own_lines());
+    assert_eq!(
+        told,
+        "\n\nWhat you said in the last 10 minutes, oldest first:\n\
+         - 2 min ago: \"What 'kind'?\"\n- 0 s ago: \"Oh, a long one\" (cut short)"
+    );
+    for n in 0..20 {
+        say(&format!("line {n}"), false, 0);
+    }
+    let kept = senses.own_lines();
+    assert_eq!((kept.len(), kept[11].text.as_str()), (OWN_MOST, "line 19"));
+    // A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
+    if cfg!(not(target_os = "linux")) {
+        let mut memory = bus
+            .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
+            .unwrap();
+        memory
+            .publish_json(crate::clock::now_us(), &json!({}))
+            .unwrap();
+        assert_eq!(senses.own_lines(), []);
     }
 }
 
@@ -2365,8 +2416,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     );
     assert_eq!(told_rounds(&[]), "");
     assert_eq!(
-        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(1)]),
-        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, stream 1 ms"
+        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(1), ms(3)]),
+        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, stream 1 ms, own lines 3 ms"
     );
 }
 
