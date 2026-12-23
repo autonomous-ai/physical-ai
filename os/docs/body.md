@@ -2570,7 +2570,9 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
   base's turn too, up to the 70 counts it takes in any other mood
   (`rest_reach`), so that a feeling shows at rest: a stood head is already
   near the top of its reach, and joy's wiggle and a sway are in the base.
-  The turn is laid on where the base was as it began and ends there. A
+  The turn is laid on where the base was as it began and ends there, also
+  when it is stopped partway: kept still for someone, someone arrives, or
+  just after an asked move. A
   folded lamp's base is never turned, and the arm never moves
   (`a_sway_asked_at_rest_turns_the_base_of_a_lamp_that_stands_and_not_of_a_folded_one`).
 - **From where it rested.** Taken out of rest, the glance is laid on where

@@ -4868,18 +4868,19 @@ fn expression_run_with(
     rest_glance: bool,
 ) -> (BodyReport, Vec<(Duration, [u16; 3])>) {
     let asked = move |at| (at >= from && at < until).then_some(offsets);
-    expression_stream(mood, asked, seconds, rest_glance, false)
+    expression_stream(mood, asked, seconds, rest_glance, false, None)
 }
 
 /// [`expression_run_with`], asked what `asked` says at each moment, on a
 /// lamp found standing (`found_up`) or folded, which a voice at rest leaves
-/// as it is.
+/// as it is, and kept still for someone from `quiet_from`.
 fn expression_stream(
     mood: Mood,
     asked: impl Fn(Duration) -> Option<[f32; 3]> + 'static,
     seconds: u64,
     rest_glance: bool,
     found_up: bool,
+    quiet_from: Option<Duration>,
 ) -> (BodyReport, Vec<(Duration, [u16; 3])>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
@@ -4943,7 +4944,7 @@ fn expression_stream(
             energy: 0,
             present: false,
             someone: None,
-            quiet: false,
+            quiet: quiet_from.is_some_and(|from| time.get() >= from),
             heard: false,
             stopped: false,
         },
@@ -5806,7 +5807,7 @@ fn a_sway_asked_at_rest_turns_the_base_of_a_lamp_that_stands_and_not_of_a_folded
         Some([0.0, 0.0, yaw])
     };
     for stands in [true, false] {
-        let (report, seen) = expression_stream(Mood::Resting, sway, 20, true, stands);
+        let (report, seen) = expression_stream(Mood::Resting, sway, 20, true, stands, None);
         assert_eq!(report.stop, Stop::Cancelled, "stands {stands}: {report:?}");
         let before = seen.iter().rfind(|step| step.0 < from).unwrap().1[2];
         let turns = |from: Duration, until: Duration| {
@@ -5827,6 +5828,49 @@ fn a_sway_asked_at_rest_turns_the_base_of_a_lamp_that_stands_and_not_of_a_folded
         assert!(
             after.iter().all(|off| off.abs() <= 1),
             "stands {stands}: it was left turned, {after:?}"
+        );
+    }
+}
+
+/// Kept still for someone halfway through a sway that Expression goes on
+/// asking, the base goes back to where it was and stays there; a folded
+/// lamp's never moves. Before, it went on swaying until it happened to be
+/// still, and stopped off to one side (Reviewer 1 on #12767).
+#[test]
+fn a_sway_stopped_partway_takes_the_base_back_and_never_moves_a_folded_one() {
+    let from = Duration::from_secs(8);
+    let sway = move |at: Duration| {
+        let yaw = if at >= from {
+            45.0 * ((at - from).as_secs_f32() * std::f32::consts::PI).sin()
+        } else {
+            0.0
+        };
+        Some([0.0, 0.0, yaw])
+    };
+    // As far to one side as it goes.
+    let quiet_from = Duration::from_millis(8_600);
+    for stands in [true, false] {
+        let (report, seen) =
+            expression_stream(Mood::Resting, sway, 20, true, stands, Some(quiet_from));
+        assert_eq!(report.stop, Stop::Cancelled, "stands {stands}: {report:?}");
+        let before = seen.iter().rfind(|step| step.0 < from).unwrap().1[2];
+        let farthest = |from: Duration, until: Duration| {
+            seen.iter()
+                .filter(|step| step.0 >= from && step.0 < until)
+                .map(|step| step.1[2].abs_diff(before))
+                .max()
+                .unwrap()
+        };
+        let swayed = farthest(from, quiet_from);
+        if stands {
+            assert!(swayed >= 10, "it had not begun to sway: {swayed}");
+        } else {
+            assert_eq!(farthest(from, Duration::from_secs(20)), 0, "folded");
+        }
+        let after = farthest(Duration::from_millis(10_600), Duration::from_secs(20));
+        assert!(
+            after <= 1,
+            "stands {stands}: {after} counts off, kept still"
         );
     }
 }

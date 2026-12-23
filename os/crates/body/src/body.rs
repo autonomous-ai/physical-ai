@@ -10992,8 +10992,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 _ => (low[index], high[index]),
             };
             let glancing = glance_from.filter(|_| !(index == 2 && gesturing));
+            // Only while the glance goes on. Stopped partway (kept still for
+            // someone, someone arrives, just after an asked move), the base
+            // goes back to where the turn began, whatever is still asked.
+            let turn = if glance { extra[2] } else { 0.0 };
             if index == 2 {
-                let back = extra[2] == 0.0
+                let back = turn == 0.0
                     && velocity[2].abs() < 3.0
                     && turn_from.is_none_or(|from| (commanded[2] - from).abs() < 1.0);
                 if glancing.is_none() || back {
@@ -11013,8 +11017,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // and never farther out than its bounds or where it was.
                 Some(from) => {
                     let reach = if index == 1 { roll_reach } else { f32::MAX };
-                    let from = turn_from.filter(|_| index == 2).unwrap_or(from[index]);
-                    (from + extra[index].clamp(-reach, reach))
+                    let (from, asked) = match turn_from {
+                        Some(base) if index == 2 => (base, turn),
+                        _ => (from[index], extra[index]),
+                    };
+                    (from + asked.clamp(-reach, reach))
                         .clamp(low[index].min(from), high[index].max(from))
                 }
                 None => {
