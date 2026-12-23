@@ -26,6 +26,9 @@ const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// `memory/page`'s one caller (piece 13), and, for its opening, a caller of
 /// `memory/recall` too. It reads and never writes.
 const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
+/// The shared action layer (the Dec 22 build, piece A): the one writer of each part's request, the
+/// stream's notes among them (`memory/note`).
+const ACT: Writer = Writer::new("pai-act.service", "pai");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
@@ -36,6 +39,8 @@ pub(super) enum Operation {
     Person,
     /// A page of what the lamp remembers, to the stream alone (piece 13).
     Page,
+    /// A note the stream keeps, from `pai-act` alone (piece I).
+    Note,
 }
 
 impl Operation {
@@ -53,6 +58,11 @@ impl Operation {
                 pai_msgs::memory_page::SERVICE,
                 pai_msgs::memory_page::TYPE,
                 &[THOUGHT],
+            ),
+            Self::Note => (
+                pai_msgs::memory_note::SERVICE,
+                pai_msgs::memory_note::TYPE,
+                &[ACT],
             ),
         }
     }
@@ -152,6 +162,7 @@ impl Server {
             Operation::Forget,
             Operation::Person,
             Operation::Page,
+            Operation::Note,
         ] {
             services.push((op, bind(op)?));
         }
@@ -251,6 +262,24 @@ impl Server {
             }
             return;
         }
+        // A note (piece I): only from `pai-act`, onto the pages, never the store. The unit is
+        // checked again here, as for a page, and never a uid of its own.
+        if op == Operation::Note {
+            let act = request.caller.unit.as_deref() == Some(ACT.unit);
+            let result = if act {
+                take_note(
+                    &request.body,
+                    self.pages.as_deref(),
+                    crate::pages::now_unix_ms(),
+                )
+            } else {
+                Err("not allowed".to_owned())
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
         // A recall asked `ahead`: what was kept for the line, never the store,
         // on the watcher's own clock (`crate::ahead::watch`).
         if op == Operation::Recall
@@ -324,3 +353,46 @@ impl Server {
 
 #[cfg(test)]
 mod tests;
+
+/// A `memory/note` ask from `pai-act` (piece I), onto the pages at `at_unix_ms`: today's page, or
+/// the person's page when it is `about` them. The answer is `{taken}`, or `{taken: false, why}`
+/// (`full`, `none`, `failed`); an ask that isn't a note is a bad request.
+pub(super) fn take_note(
+    body: &Value,
+    pages: Option<&crate::pages::Pages>,
+    at_unix_ms: u64,
+) -> Result<Value, String> {
+    use pai_msgs::memory_note::{Answer, Note};
+    let note = serde_json::from_value::<Note>(body.clone())
+        .ok()
+        .filter(|note| note.check().is_ok())
+        .ok_or_else(|| "bad_request".to_owned())?;
+    let answer = match pages {
+        None => Answer {
+            taken: false,
+            why: Some("none".to_owned()),
+        },
+        Some(pages) => {
+            let text = note.what.trim();
+            let written = match &note.about {
+                Some(who) => pages.note_about(who, at_unix_ms, text),
+                None => pages.note(at_unix_ms, text),
+            };
+            match written {
+                Ok(true) => Answer {
+                    taken: true,
+                    why: None,
+                },
+                Ok(false) => Answer {
+                    taken: false,
+                    why: Some("full".to_owned()),
+                },
+                Err(_) => Answer {
+                    taken: false,
+                    why: Some("failed".to_owned()),
+                },
+            }
+        }
+    };
+    serde_json::to_value(answer).map_err(|_| "failed".to_owned())
+}
