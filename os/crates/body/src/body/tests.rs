@@ -4253,6 +4253,85 @@ fn with_eyes_the_head_turns_to_the_face_while_it_listens_and_not_beyond_its_reac
     assert_eq!(lamp.servos[PITCH].goal, 2_000);
 }
 
+/// Held by pai-control's lease with no look asked (or only a pose), the
+/// head is the holder's: the gaze doesn't turn it to the face while the
+/// lamp listens, and says why; once the hold ends, it turns. The SDK ranks
+/// above turning to someone (the PM's 10:46 and 11:04 on #12464, eighth's
+/// read of #12557).
+#[test]
+fn held_with_no_look_asked_the_head_does_not_turn_to_the_face() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+    let looking = Looking::new([342, 200], [250, 120]).unwrap();
+    let limits = Limits::folded_with(Tuning {
+        reach: [100, 15, 30, 150],
+        speed: 120,
+        servo_speed: 300,
+        servo_acceleration: 60,
+    })
+    .unwrap();
+    let seen_from = Rc::new(Cell::new((f32::from(HOME[2]), f32::from(HOME[0]))));
+    let mut eyes = face_at(seen_from.clone(), &clock.time, (120.0, -60.0));
+    let time = clock.time.clone();
+    let news = {
+        let time = time.clone();
+        move || {
+            Some(if time.get() < Duration::from_secs(12) {
+                (Mood::Listening, 100)
+            } else {
+                (Mood::Resting, 0)
+            })
+        }
+    };
+    let held_until = Duration::from_secs(7);
+    let asked = move || {
+        // As the lease door asks it: held and still, and here no look.
+        let held = time.get() < held_until;
+        Asked {
+            seen: eyes(),
+            held,
+            still: held,
+            ..Asked::default()
+        }
+    };
+    let watched = clock.time.clone();
+    let mut steps: Vec<(Duration, f32, Option<&'static str>)> = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        None,
+        None,
+        Some(looking),
+        news,
+        asked,
+        |glimpse| {
+            seen_from.set((
+                f32::from(glimpse.positions[2]),
+                f32::from(glimpse.positions[0]),
+            ));
+            steps.push((watched.get(), glimpse.look[0], glimpse.looks_dropped));
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    type Step = (Duration, f32, Option<&'static str>);
+    let (held, let_go): (Vec<&Step>, Vec<&Step>) = steps
+        .iter()
+        .filter(|step| step.0 < Duration::from_secs(12))
+        .partition(|step| step.0 < held_until);
+    assert!(
+        held.iter().all(|step| step.1 == 0.0),
+        "the gaze turned a held head: {:?}",
+        held.iter().find(|step| step.1 != 0.0)
+    );
+    assert!(
+        held.iter()
+            .any(|step| step.2 == Some("held by pai-control")),
+        "{held:?}"
+    );
+    let turned = let_go.iter().map(|step| step.1).fold(f32::MIN, f32::max);
+    assert!((turned - 120.0).abs() < 342.0 * 0.15, "{turned}");
+}
+
 /// The eyes may send the face the lamp answers (#1810), but a hand on the
 /// base still wins: a base turning to that face meets the hand, is left
 /// where it is for the whole ease, and is not turned on to the face. This
@@ -11394,6 +11473,60 @@ fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
             .is_none_or(|second| *second >= Duration::from_secs(14)),
         "{began:?}"
     );
+}
+
+/// Asked to look at someone a moment after their face was last named, with
+/// an empty sight between: the face is still in view, and the lamp turns to
+/// it. `pai-attention` says an empty sight after any look that misses its
+/// focused face, and that dropped the stream's `look_at_face` as "no face in
+/// view" 17 times in 25 on the main test lamp (23 Dec 11:30, Pipeline's read
+/// on #12464).
+#[test]
+fn asked_to_look_just_after_an_empty_sight_it_turns_to_the_face() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let mut asked = false;
+    let (mut fates, mut played) = (Vec::new(), false);
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 3_600)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Thinking, 0)),
+        move || {
+            let now = time.get();
+            // A face to the right, named in every other quarter second, and
+            // an empty sight in the quarters between, as pai-attention says.
+            let face = (now.as_millis() / 250 % 2 == 0).then_some(crate::gaze::Sight {
+                x: 0.4,
+                y: 0.0,
+                size: 0.3,
+                turned: 0.0,
+            });
+            // The look is asked in a quarter that names no face.
+            let look = !asked && now >= Duration::from_millis(8_300);
+            asked |= look;
+            Asked {
+                seen: Some(Seen { face }),
+                gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                ..Default::default()
+            }
+        },
+        |glimpse| {
+            fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate));
+            played |= glimpse.gesture == Some("look_at_face");
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(
+        !fates.contains(&("look_at_face", "dropped: no face in view")),
+        "{fates:?}"
+    );
+    assert!(played, "{fates:?}");
 }
 
 /// Called with somebody in view: no glance; the gaze has them. Called
