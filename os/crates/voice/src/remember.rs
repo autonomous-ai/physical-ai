@@ -34689,11 +34689,8 @@ mod tests {
     #[test]
     fn the_told_lines_note_asks_recall_before_an_unstated_outcome() {
         let note = told_lines_note();
-        for words in [
-            "If none states the answer or they ask you to try harder, call recall before you say you don't remember or tell what happened or how something turned out: never guess it.",
-        ] {
-            assert!(note.contains(words), "{words}: {note}");
-        }
+        let words = "If none states the answer or they ask you to try harder, call recall before you say you don't remember or tell what happened or how something turned out: never guess it.";
+        assert!(note.contains(words), "{words}: {note}");
         assert!(!note.contains("call recall before you answer"), "{note}");
     }
 
