@@ -782,7 +782,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
         .map(|(n, action)| pai_msgs::ActRequest {
             id: format!("{}-{n}", step.id),
             at_us,
-            cause: step.id.clone(),
+            cause: Some(step.id.clone()),
             from: pai_msgs::ActFrom::Thought,
             action: action.clone(),
         })

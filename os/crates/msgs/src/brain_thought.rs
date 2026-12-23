@@ -264,6 +264,9 @@ pub enum ActFrom {
     Expression,
     /// The talker's words (`pai-talk`).
     Talk,
+    /// A person's own app or computer, once one sends here (the PM's 10:46 on #12464): until
+    /// then the apps keep their own paths, and nothing sends it.
+    App,
 }
 
 /// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
@@ -276,8 +279,10 @@ pub struct ActRequest {
     /// Unique across the writer's restarts: a step's act is `<step>-<n>`, `n` its place.
     pub id: String,
     pub at_us: u64,
-    /// What it is for: the step's id, or a reflex's own cause.
-    pub cause: String,
+    /// What it is for: the step's id, or a reflex's own cause; none for an act with no cause
+    /// to name (the PM's 10:46 on #12464).
+    #[serde(default)]
+    pub cause: Option<String>,
     pub from: ActFrom,
     /// The act, as a step's record gives it. Never an `intention`, which stays in the stream.
     pub action: StepAction,
@@ -299,7 +304,9 @@ impl ActRequest {
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }
-        check_id("cause", &self.cause)?;
+        if let Some(cause) = &self.cause {
+            check_id("cause", cause)?;
+        }
         if self.action.kind == ActionKind::Intention {
             return invalid("an intention stays in the stream".into());
         }
