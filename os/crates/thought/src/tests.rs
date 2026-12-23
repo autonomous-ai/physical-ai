@@ -1194,6 +1194,72 @@ fn only_the_seven_kinds_start_a_step() {
     }
 }
 
+/// A published step's acts go to `pai-act` on `act/request` (the design's row 19): one per
+/// action, in the record's order, each `<step>-<n>` with the step as its cause and `thought` as
+/// who asks. An intention stays in the stream; a rest asks nothing.
+#[test]
+fn a_steps_acts_go_to_pai_act_in_order() {
+    use crate::stream::act_requests;
+    use pai_msgs::{ActFrom, ActRequest, ActionKind, ThoughtStep};
+    let record = record::parse(
+        "thought: greet him\nactions:\n- body: nod\n- intention: ask about the trip later\n\
+         - talk: greet him, one word\n- light: warm\n",
+    )
+    .unwrap();
+    let step = ThoughtStep {
+        id: "r1-7".into(),
+        at_us: 5,
+        cause: Cause::Clock,
+        cause_id: None,
+        answers: record.answers,
+        actions: record.actions,
+    };
+    let acts = act_requests(&step, 9);
+    let kinds: Vec<ActionKind> = acts.iter().map(|act| act.action.kind).collect();
+    assert_eq!(
+        kinds,
+        [ActionKind::Body, ActionKind::Talk, ActionKind::Light]
+    );
+    // Each id is the action's place in the record, so the intention's place is skipped.
+    let ids: Vec<&str> = acts.iter().map(|act| act.id.as_str()).collect();
+    assert_eq!(ids, ["r1-7-0", "r1-7-2", "r1-7-3"]);
+    for act in &acts {
+        assert_eq!(
+            (act.cause.as_deref(), act.from, act.at_us),
+            (Some("r1-7"), ActFrom::Thought, 9)
+        );
+        act.check().unwrap();
+    }
+    assert_eq!(acts[1].action.what, "greet him, one word");
+    // The wire shape `pai-act` reads.
+    let wire = serde_json::to_value(&acts[0]).unwrap();
+    assert_eq!(wire["from"], "thought");
+    assert_eq!(wire["action"]["kind"], "body");
+    assert_eq!(wire["action"]["what"], "nod");
+    // A rest asks nothing.
+    let rest = ThoughtStep {
+        actions: Vec::new(),
+        ..step.clone()
+    };
+    assert!(act_requests(&rest, 9).is_empty());
+    // An intention is refused on the topic itself.
+    let mut intention = acts[0].clone();
+    intention.action.kind = ActionKind::Intention;
+    assert!(intention.check().is_err());
+    // A cause may be null, but a named one must be an id.
+    let mut no_cause = acts[0].clone();
+    no_cause.cause = None;
+    assert!(no_cause.check().is_ok());
+    no_cause.cause = Some(String::new());
+    assert!(no_cause.check().is_err());
+    // `app` is a sender to come, on the wire as such.
+    let mut app = acts[0].clone();
+    app.from = ActFrom::App;
+    assert_eq!(serde_json::to_value(&app).unwrap()["from"], "app");
+    assert_eq!(ActRequest::TOPIC, "act/request");
+    assert!(pai_msgs::STAYS_ON_THE_LAMP.contains(&ActRequest::TOPIC));
+}
+
 #[test]
 fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
     let record = record::parse(
@@ -1299,4 +1365,67 @@ async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
     until_said(&mut stream, 644_000_001, &awake()).await;
     let words = model.asked().last().unwrap().words.clone();
     assert!(!words.contains("What you said"), "{words}");
+}
+
+/// What the body and the light did in the last minute is told in every moment, with how long
+/// ago, so the stream knows it is already looking at him (the PM's 12:25 on #12464). It starts
+/// no step, and goes after its minute.
+#[tokio::test]
+async fn what_the_body_did_is_told_for_a_minute_and_starts_no_step() {
+    use crate::stream::{DID_MOST, Did};
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let did = |at_us: u64, what: &str, went: &str| Did {
+        at_us,
+        what: what.into(),
+        went: went.into(),
+    };
+    let two = Fresh {
+        did: vec![
+            did(10_000_000, "move.look_at_face", "did"),
+            did(38_000_000, "light.warm", "dropped"),
+        ],
+        ..Fresh::default()
+    };
+    stream.poll(40_000_000, &awake(), two);
+    let out = until_said(&mut stream, 75_000_000, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(step.cause, Cause::Clock);
+    let words = model.asked()[0].words.clone();
+    assert!(
+        words.contains("What your body and light did in the last minute, oldest first:"),
+        "{words}"
+    );
+    assert!(
+        words.contains("  - 30 s ago: move.look_at_face (did)\n"),
+        "{words}"
+    );
+    assert!(
+        words.contains("  - 2 s ago: light.warm (dropped)\n"),
+        "{words}"
+    );
+    // The next began at 75 s: the look, 65 s old, went; the light, 37 s old, stays.
+    until_said(&mut stream, 75_000_001, &awake()).await;
+    let words = model.asked()[1].words.clone();
+    assert!(
+        !words.contains("look_at_face") && words.contains("light.warm"),
+        "{words}"
+    );
+    // At most the newest twelve.
+    let many = Fresh {
+        did: (0..DID_MOST + 3)
+            .map(|n| did(76_000_000, &format!("move.n{n}"), "did"))
+            .collect(),
+        ..Fresh::default()
+    };
+    stream.poll(76_000_000, &awake(), many);
+    until_said(&mut stream, 77_000_000, &awake()).await;
+    until_said(&mut stream, 77_000_001, &awake()).await;
+    let words = model.asked()[3].words.clone();
+    assert!(
+        words.contains("move.n14 ") && !words.contains("move.n2 "),
+        "{words}"
+    );
 }

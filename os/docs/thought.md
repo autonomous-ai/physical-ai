@@ -94,6 +94,13 @@ say it again (the product owner at the desk, the PM's 11:53 on #12464). They sta
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
 conversation still knows what it said a minute ago.
 
+**What the body and the light did** in the last minute is told too, oldest first, each by name
+with how it went and how long ago: `What your body and light did in the last minute, oldest
+first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`, at most `DID_MOST`
+= 12). They come from `robot/outcome`, the body's and the light's alone, with no words, so the
+stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
+on #12464: 192 looks at one still face in 7 minutes). They start no step.
+
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
 
@@ -146,6 +153,13 @@ Only falling asleep or a forget lets a running step go. **A stuck step is let go
 (`STEP_WITHIN`; Qwen 4's whole record takes about 1 s), journaled as failed, and the next one
 starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
 whole steps; older ones are let go and counted in the next moment.
+
+**The acts go to `pai-act`** (`act/request`, contract 0.52; the design's row 19). After each
+published step, `pai-thought` sends one `act/request` for each action, in the record's order:
+`id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
+the record gives it (`stream::act_requests`). A rest sends none, and an `intention` stays in the
+stream. The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
+by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
 
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:
 its model can't be reached: why` at start. Then it gives one line per step:

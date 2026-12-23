@@ -348,6 +348,20 @@ fn nonstop_steps_back_to_back() {
     let mut steps = bus
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
+    let mut acts = bus
+        .subscribe_typed(
+            pai_msgs::ActRequest::TOPIC,
+            "test_acts",
+            pai_msgs::ActRequest::TYPE,
+        )
+        .unwrap();
+    let mut outcomes = bus
+        .publisher_declared(
+            pai_msgs::RobotOutcome::TOPIC,
+            &pai_msgs::RobotOutcome::declaration(),
+            "body",
+        )
+        .unwrap();
     let mut said = bus
         .publisher_declared(
             pai_msgs::SaidLine::TOPIC,
@@ -396,6 +410,19 @@ fn nonstop_steps_back_to_back() {
     }
     stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
     saying.join().unwrap();
+    // Each step's one act, the record's glance, went to `pai-act` on `act/request`.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let act = loop {
+        if let Some(message) = acts.recv(Duration::from_millis(50)).unwrap() {
+            assert_eq!(message.header.source, "thought");
+            break message.parse::<pai_msgs::ActRequest>().unwrap();
+        }
+        assert!(Instant::now() < deadline, "no act/request");
+    };
+    assert_eq!(act.id, format!("{}-0", act.cause.as_deref().unwrap()));
+    assert_eq!(act.from, pai_msgs::ActFrom::Thought);
+    assert_eq!(act.action.kind, pai_msgs::ActionKind::Body);
+    assert_eq!(act.action.what, "glance");
     // A line the lamp says is told in the moments after it, with how long ago.
     let line = serde_json::json!({"text": "Oh, you're back!", "by": "lamp", "source": "reply"});
     said.publish_json(monotonic_us(), &line).unwrap();
@@ -406,6 +433,19 @@ fn nonstop_steps_back_to_back() {
             .contains("ago: \\\"Oh, you're back!\\\"")
     }) {
         assert!(Instant::now() < deadline, "the lamp's own line never told");
+        thread::sleep(Duration::from_millis(50));
+    }
+    // What the body did is told in the moments after it.
+    let did = serde_json::json!({"ask": "a-1", "cause": null, "who": "body", "what": "move.look_at_face",
+        "outcome": "did", "at_us": monotonic_us(), "took_ms": 300});
+    outcomes.publish_json(monotonic_us(), &did).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !standin.asked().iter().any(|asked| {
+        asked.body["messages"]
+            .to_string()
+            .contains("ago: move.look_at_face (did)")
+    }) {
+        assert!(Instant::now() < deadline, "what the body did never told");
         thread::sleep(Duration::from_millis(50));
     }
     // Five more within a second or so: no 5 s clock between them.
