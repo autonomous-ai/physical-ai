@@ -1893,6 +1893,22 @@ calls nothing:
   `--stand`, so the tipping guard (`cog`, 16 mm held and 22 mm moving)
   bounds it as it bounds rising. No new pose needs its own proof, and none
   goes past the stand as made: "taller" than 100 % is never asked.
+- **While an app holds the body, a change of height waits** (the PM's 20:58
+  on #12464, c7995310410, item 1: the SDK ranks above the brain's moves, and
+  only a stop cuts it). The height in force when the hold began stays, and
+  one asked since, by the stream or a person's "sit down", is taken once the
+  hold ends. An app holds the body:
+  - **By `pai-control`'s lease** (`Asked::held`).
+  - **With its own move playing through `pai-bridge`**, which takes no lease
+    (`Asked::app`, from the sender the kernel names, not the payload). The
+    move plays to its end, then the height changes. Another's move is cut by
+    a new height, as before.
+  - **An app's own height is no hold:** the bridge never takes it back when
+    the app closes, so the newest ask wins whoever sent it (blue's HOLD on
+    #12740).
+  - Tests: `a_stand_asked_while_an_app_holds_the_body_waits_for_the_hold_to_end`,
+    `a_stand_asked_while_an_apps_move_plays_waits_for_the_move_to_end` and
+    `stand_in`'s `an_apps_height_is_replaced_by_the_next_ask_like_any_other`.
 - A share is 1 to 100. Never 0: a lamp that folds is resting, and a lamp
   asked low is still awake and still looks at people. Anything else kept on
   the topic, or nothing, is the stand as made.
