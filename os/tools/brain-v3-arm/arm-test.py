@@ -192,7 +192,7 @@ class Refused(unittest.TestCase):
 # A stand-in for systemd, as far as the script asks of it: units in etc/, B's units and drop-ins
 # in run/, drop-ins applied in name order, and a start that does nothing on an unmet condition.
 SYSTEMCTL = r"""#!/usr/bin/env python3
-import os, sys
+import os, subprocess, sys
 lamp = os.environ["LAMP"]
 etc, run, up = (os.path.join(lamp, d) for d in ("etc", "run", "up"))
 bad = []  # the starts refused, as at the start limit
@@ -220,6 +220,12 @@ def start(name):
         return
     if any(l.startswith("ConditionPathExists=") and not os.path.exists(l.split("=", 1)[1]) for l in unit.splitlines()):
         return
+    # An ExecCondition that exits 1 to 254 skips the start, as systemd does.
+    for l in unit.splitlines():
+        if l.startswith("ExecCondition="):
+            r = subprocess.run(l.split("=", 1)[1].lstrip("-@:+!|"), shell=True).returncode
+            if r not in (0, 255):
+                return
     line = [l for l in unit.splitlines() if l.startswith("ExecStart=/")][-1]
     open(flag(name), "w").write(line[len("ExecStart="):].split()[0])
 if verb == "cat":
@@ -419,6 +425,31 @@ class OnTheLamp(unittest.TestCase):
     def journal(self, *lines):
         with open(os.path.join(self.lamp, "journal"), "w") as f:
             f.write("".join(line + "\n" for line in lines))
+
+    def test_check_takes_a_swapped_unit_its_own_condition_holds_off(self):
+        """pai-bridge's unit has an ExecCondition (Connect SDK on), so with it off systemd skips its
+        start and it stays inactive: that is a good B, and check says so (blue's HOLD on #12533).
+        With the condition met, an inactive unit still fails the check."""
+        cond = os.path.join(self.lamp, "condition")
+        with open(cond, "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(cond, 0o755)
+        world = os.path.join(self.lamp, "etc", "pai-world.service")
+        with open(world) as f:
+            text = f.read()
+        with open(world, "w") as f:
+            f.write(text.replace("[Service]\n", "[Service]\nExecCondition=%s\n" % cond, 1))
+        self.assertEqual(self.run_script("on").returncode, 0)
+        self.assertNotIn("pai-world", self.running())
+        checked = self.run_script("check")
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertIn("pai-world      skipped: its ExecCondition says it is off on this lamp\n", checked.stdout)
+        with open(cond, "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        checked = self.run_script("check")
+        self.assertEqual(checked.returncode, 1)
+        self.assertIn("B is not fully on: pai-world is inactive, not active\n", checked.stderr)
+        self.assertEqual(self.run_script("back").returncode, 0)
 
     def test_check_says_why_it_fails(self):
         self.run_script("on", stop=("pai-policy",))
