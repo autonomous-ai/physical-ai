@@ -18,7 +18,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | asked by the line's own id, `memory/recall {ahead: LINE}`, never the newest line's | **not yet**: left out of the call (`AHEAD_IN_THE_CALL`) until memory confirms at hand-over that the line is its person's; the words recall goes in as before |
 | What the stream is aware of (`thought/step`, event) | `pai-thought` (contract 0.33), its one writer, checked by the kernel on a lamp | each line and each `talk`: the newest step's, while it is under 60 s old by its own `at_us` | yes: its `awareness` answer, at most 600 characters, as the lamp's own stream of thought |
 | What the lamp itself said (`voice/line`, event) | the voice | each line, each moment and each `talk`: the last 10 minutes' lines, the newest 12, each with how long ago and whether it was cut. A forget in memory (`memory/forgot`) lets them all go | yes: at most 300 characters of each, as the stream is told them, so it goes on from what it said and asked |
-| The impulses standing (`skills/impulses`, `mood/impulses`, kept) | `pai-skills`, `pai-mood` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
+| The impulses standing (`skills/impulses`, kept) | `pai-skills` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
 | The voice's newest line (`hearing/turn`, kept) and its verdict on it (`voice/turn`) | `pai-world` today, for `pai-voice`; `pai-voice` | before a round's acts, every 50 ms while a newer line is under way (contract 0.20) | no: the acts wait on them (rules below) |
 | How each act went (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-skills`, `pai-tasks`; and the end of the mind's own words: `pai-voice` (a say) and `pai-world` (a reply the voice said for a line) | after a round's acts, kept by ask (the newest 64) | yes: each act's `state` in the result the model is told; and, on the line after a cut-in, a note that the person cut in |
@@ -28,7 +28,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 
 | Ask | Of | For | Carries |
 |---|---|---|---|
-| `body/move` | `pai-body` | a named move: `nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down` | `{id, cause, claim, move}` |
+| `body/move` | `pai-body` | a named move, any of the contract's `BodyMoveRequest::NAMED` (the names every body plays, v1's recorded moves among them): when someone asks for a move, the one they name or the nearest to it | `{id, cause, claim, move}` |
 | `actions/call` (private) | `pai-actions` | the lamp's own settings: its volume, its light, its timers and reminders | `{op: call, name, args, id, cause, claim}` |
 | `skills/run` (private) | `pai-skills` | one of its skills by name; arguments are numbers, yes or no, and short names only. The model is offered the installed skills' own functions, each with what it is for (at most 32, read for each line from `pai-skills`' `tools.json`, in its own folder, `/run/pai-skills` or `--skills-dir`, at most 64 KB), so a developer's skill is started by what it is for. Left out: the Move and Pose skills' (`move` and `set_pose` are offered already), any whose name is already a function here, and the functions that run no skill (`wellbeing_nudges`, `stay_plugged_in`). With no list to be read, `run_skill` with a name is offered instead. A person's stand (`set_pose`: stand up tall, back to normal, lower, sit) is the Pose skill, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15). What a skill's function makes is made at once, never after a line: the mind's own words go beside it | `{id, cause, claim, skill, args}` |
 | `memory/remember` (private) | `pai-memory` | something the person asked it to keep | `{op: remember, at_unix_ms, text}` |
@@ -58,6 +58,26 @@ checklist test 161, `src/repair.rs`). The mind keeps the decisions whose words w
 claim names that claim, and is no cut-in. The next line within 20 s is given one note, once: the
 person may not have heard the rest, what they say now comes first, and what was cut is repeated
 only if they ask, briefly.
+
+**A pause holds the answer** (`src/held.rs`, piece F of #12464's plan). "Wait" over the lamp's words is
+no stop: the person may want the rest.
+
+- `pai-call` judges the line (`call/verdict`, `kind: "pause"`), and the voice cuts the speech at once.
+  No word list here or in the voice decides it. On Linux the verdict is taken only from `pai-call`.
+- The "wait" itself, if it reaches the mind, is answered with nothing (`quiet`: `paused`), the model not
+  asked. A pause that names no line is the first line handed over within 2 s of it.
+- A line judged a stop is answered with nothing too (`stopped`), however its words were written: "stop"
+  heard as "top" is no question. A later verdict that calls the same line opens it again.
+- The verdict and the line come from the same words, and nothing orders them. So the verdict is looked at again
+  before each word and act of the answer, and a line that cut the lamp's words has nothing said for it in its
+  first 300 ms (`JUDGED_WITHIN`). The model is asked at once all the same.
+- The next line is given one note, once, in place of the cut-in's: what the person heard of the last
+  answer and what they did not (`mind/hear`'s `cut`; without it, only what was being said). The model
+  decides: go on from there, or answer the new thing and let the rest go.
+- Only an answer that was cut is held, and only by a pause judged after it began. A stop after it, any
+  other line, or 10 minutes lets it go. An answer cut while still being written has only what was
+  written: the note says there was more to say. A `mind/moment`'s words are not held yet.
+- The words stay in the mind's memory: on no topic, in no log.
 
 Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do; `pai-actions`
 doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only (#11841). Agents
@@ -100,7 +120,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
    "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
    functions does, it calls it and a few words go with it; two of the example moments are a move
-   someone asks for ("a happy wiggle"). A moment's and a `talk`'s asks
+   someone asks for ("a happy wiggle"). What goes on out in the world it looks up, and when that
+   brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). A moment's and a `talk`'s asks
    say plain everyday words too, and keep one boundary: advice, and a person's health, body and
    looks, are left out.
 4. Its text goes out as it comes. Before the first words, the decision is published (`said: true`),
@@ -114,7 +135,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read, a search or a task's prepare has no outcome, so it is always worded.
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
-   `model_failed`, `model_empty`, `cut`, `superseded`, `acted`).
+   `model_failed`, `model_empty`, `cut`, `superseded`, `acted`, `paused`, `stopped`).
 
 ## Moments
 
@@ -128,7 +149,7 @@ choice's:** `deadline_ms` counts from the ask as the bus stamped it when the cho
 from when the mind reads it, so a moment read or begun late never has more time than the choice
 gave it. The first words are ready inside it less 150 ms, and the voice takes them inside it. One moment at a time: a newer one, or a person's line, stops the rest.
 
-**One impulse, at most one said decision.** The mind reserves a moment's impulses, all at once, just before their words go to the voice, and lets them go if the voice refuses them or takes them too late (with no answer from the voice it isn't known, so they stay reserved: at most a line not said, never two); it remembers the newest 256. A moment that would say one another moment said, or is saying now, says nothing and answers only those taken. A moment asked again for one it said is answered `{taken: [it], said: false}`, so the choice never has its skill say it plain, and nothing is said: its decision is `said: false`, `quiet: already_said`. A moment with some said and some new words only the new ones and answers both taken. The mind speaks a line of its own only on `mind/moment`: it reads `skills/impulses` and `mood/impulses` only to word the ids a moment hands it, never to speak by itself (the main test lamp's double hello, 21 Dec 14:20).
+**One impulse, at most one said decision.** The mind reserves a moment's impulses, all at once, just before their words go to the voice, and lets them go if the voice refuses them or takes them too late (with no answer from the voice it isn't known, so they stay reserved: at most a line not said, never two); it remembers the newest 256. A moment that would say one another moment said, or is saying now, says nothing and answers only those taken. A moment asked again for one it said is answered `{taken: [it], said: false}`, so the choice never has its skill say it plain, and nothing is said: its decision is `said: false`, `quiet: already_said`. A moment with some said and some new words only the new ones and answers both taken. The mind speaks a line of its own only on `mind/moment`: it reads `skills/impulses` only to word the ids a moment hands it, never to speak by itself (the main test lamp's double hello, 21 Dec 14:20).
 
 **The stream's talk** (contract 0.33, the Dec 22 build: the talker words every line, so the lamp has one voice). A `mind/moment` ask with a `talk` (`{id, what, answers}`, from `pai-choice` carrying out a step's `talk` action) has no impulses. `what` is what to say ("greet him"), never the words. The mind words it in one call with no tools, in the lamp's character, with the world view, the time, what memory recalls for `what`, and the stream's awareness. It says it through `voice/say` as a moment's words are said, begun inside the deadline or never, and answers `{taken: [talk.id], said}`. A `talk.id` is said once, as an impulse is, and a `talk` whose `answers` names a line the mind heard by `mind/hear` is answered taken with nothing said (`quiet: already_said`): that line had its answer there, and one line gets one answer. With `answers` it answers that person's line: `pai-choice` asks it only when `pai-call` said the line was for the lamp, the mind reads the line's words from the last 16 lines it heard by `mind/hear` (by id; one it never heard gets the instruction alone), and the decision is `cause: line` with the line's id. Without, it is the lamp's own line: `cause: moment`, named by `talk.id`.
 
