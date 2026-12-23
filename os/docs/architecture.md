@@ -537,7 +537,6 @@ flowchart LR
 | `ears/classes` (pai-ears, 2 a second) | pai-skills (music-sway) | it sways to music |
 | `room/activity` (pai-eyes), `humans/doing` (pai-seen) | pai-skills (sit-back), pai-expression, pai-voice's desk time (`PAI_DESK_TIME`) | a nudge to sit back, and the voice knows how long the person has been at the desk |
 | `air/state` (pai-air) | pai-voice (`PAI_AIR_FACTS`), pai-mood | the voice can say what the air is like when asked; the air-nudge skills are optional, installed by choice (#10573) |
-| `light/mark` (pai-seen) | pai-voice's ring | a dot on the ring before a camera frame goes out |
 | `voice/heard`, `controls/state`, `ears/sudden`, `schedule/due` and the gestures (several) | pai-mood | the lamp's mood (`mood/state`), which sets the ring's and the head's shared breath ([mood.md](mood.md)) |
 
 pai-skills reads only the topics its installed skills' triggers name, so its rows change with the skills; the rows above name the skills the product installs by default.
