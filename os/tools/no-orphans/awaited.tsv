@@ -11,3 +11,4 @@ act/request	reader	pai-act (Quiet 2, the PM's 10:05 on #12464)
 humans/seems	reader	none since pai-mood went (23 Dec 2026): the eyes' owner takes the read out, or pai-thought takes it (asked on #12464)
 light/mark_drawn	reader	none is coming: the red dot's removal (#12464); #12535 takes the publisher and this line out
 voice/stt	reader	tests-9674's split scenes: which model heard a line, and a re-read's time (#12779)
+light/mark	publisher	none is coming: the red dot's removal (#12464); #12535 takes the ring's reader and this line out
