@@ -2127,7 +2127,7 @@ person over its ring`), never offered again in that voice:
 - **"Stop." said on a product lamp** (the Reviewer-lead's P2 on #5351): it is
   a cut-in, which settles the ring as a fenced `Retire` for the 5 s retry,
   before its words are known. When the second route then answers the line as
-  a stop (`PAI_SPOKEN_STOP_ENDS`, "Okay, I'll stop there") it emits
+  a stop (`PAI_SPOKEN_STOP_ENDS`, nothing said) it emits
   `ProviderOutput::StopAnswered`. `Reminders::stop_said` sends
   `ToWorker::RingStopped` for the ring last cut by a line (a fenced `Retire`
   or an abandon with audio), if within `STOP_FOR_THE_CUT_US` (5 s), once. A

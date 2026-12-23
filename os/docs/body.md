@@ -3589,7 +3589,7 @@ four rows, "Without it" is what `off` leaves.
 | Option | Meaning | Without it | Cap |
 | --- | --- | --- | --- |
 | `--reach UP,DOWN,ROLL,YAW` | farthest a goal may be from home, in counts | 45,15,30,40 | 180,25,100,250 |
-| `--speed N` | fastest the commanded pose moves, counts a second | 50 | 300 |
+| `--speed N` | fastest the commanded pose moves, counts a second; the head's roll never past `ROLL_SPEED` (300) whatever this is | 50 | 800 (energy level 5's pace, piece Q; 300 before) |
 | `--servo-speed N` | goal speed written to the three servos | 150 | 1,000 |
 | `--servo-acceleration N` | acceleration written to them; each joint runs at the lower of this and its servo's own EEPROM cap (register 85, #7946), or of this and 50 when the cap can't be read, said once a start | 50 | 150 |
 | `--stand P,R,Y,S,E` with `--folded-arm S,E` | the pose it stands in and the arm's folded one, in counts | never stands | shoulder and elbow each at most 1,400 from folded; a pitch under 1,670 must be inside the head pitch servo's own limits less 20 |
@@ -4955,7 +4955,10 @@ own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 
 For `look_at_face`, Body uses the face already selected by the gaze feed,
 with the same camera calibration and six-second sight limit as the lease.
-An explicit empty sight clears it immediately. A sight taken while the head
+An explicit empty sight doesn't clear it: `pai-attention` says one after any
+look that misses its focused face, and that wiped a face seen a quarter of a
+second before (17 of 25 looks dropped on the main test lamp, 23 Dec). The face
+lapses at the sight limit instead. A sight taken while the head
 moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
 the aim taken while still either: that aim is where the face is, so a look
 asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or

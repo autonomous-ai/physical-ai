@@ -486,7 +486,7 @@ fn a_drawn_move_is_held_to_the_bodys_own_checks_and_to_who_may_draw() {
 }
 
 #[test]
-fn a_face_turn_uses_the_measured_camera_and_forgets_missing_or_old_faces() {
+fn a_face_turn_uses_the_measured_camera_and_forgets_old_faces() {
     let lens = Looking::new([342, 200], [250, 120]).unwrap();
     let mut target = crate::gaze::FaceTarget::default();
     let seen = Some(Seen {
@@ -514,7 +514,12 @@ fn a_face_turn_uses_the_measured_camera_and_forgets_missing_or_old_faces() {
             )
             .is_none()
     );
+    // An empty sight keeps it until its sight limit (pai-attention says one
+    // after any look that misses its focused face); a lamp with no lens
+    // keeps none.
     target.observe(now, Some(Seen { face: None }), Some(lens), [20., 0.]);
+    assert_eq!(target.turn(now, lens, [0.; 2]), Some([-151., 100.]));
+    target.observe(now, Some(Seen { face: None }), None, [20., 0.]);
     assert!(target.turn(now, lens, [0.; 2]).is_none());
 }
 

@@ -89,7 +89,10 @@ tên, `MOST_REPLACED_BYTES` cho các động tác đã đổi).
 
 Với `look_at_face`, Body dùng khuôn mặt đã được chọn trong luồng điều khiển
 hướng nhìn, với cùng hiệu chuẩn camera và giới hạn sáu giây như khi giữ
-quyền điều khiển. Nếu luồng báo không có mặt, Body bỏ ngay vị trí đã lưu.
+quyền điều khiển. Khi luồng báo không có mặt, Body không bỏ ngay vị trí đã lưu:
+`pai-attention` báo như vậy sau mỗi lần nhìn lỡ mất khuôn mặt đang theo, nên trước đây
+một khuôn mặt vừa thấy cách đó một phần tư giây đã bị bỏ (17 trên 25 lần nhìn bị bỏ
+trên đèn test chính, ngày 23/12). Vị trí chỉ hết hạn sau giới hạn sáu giây.
 Một lần nhìn thấy khi đầu đang chuyển động (lúc quay về phía người vừa đến,
 hay một cử chỉ) không tạo hướng mới, nhưng cũng không xóa hướng đã lấy khi
 đầu đứng yên: hướng đó là chỗ khuôn mặt, nên `look_at_face` lúc đang quay vẫn
