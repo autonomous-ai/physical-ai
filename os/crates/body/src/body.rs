@@ -10078,7 +10078,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.tipping.last_past_stop = Some((
                     clip.name,
                     frame.try_into().unwrap_or(u16::MAX),
-                    joint as u8,
+                    // `pai_lean::Joint` counts from 0 in bus order: the servo ID is one more.
+                    joint.index() as u8 + 1,
                     past as f32,
                 ));
             }

@@ -6672,6 +6672,42 @@ fn moods_sums_are_counted_for_a_gesture_and_refuse_nothing() {
     );
 }
 
+/// Reviewer 4 on #12663: a frame past a stop is counted with the joint's servo ID. From the stand's
+/// 1,900, a lift of the head 380 counts (inside 75c9's app reach of 398) goes past v1's head-pitch
+/// stop (1,553): counted against servo 5, the head's pitch, never the bus index 4 (the roll's).
+#[test]
+fn a_frame_past_a_stop_is_counted_with_its_servo_id() {
+    static PAST: Clip = Clip {
+        name: "past",
+        step_ms: 200,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [-190, 0, 0, 0, 0],
+            [-380, 0, 0, 0, 0],
+            [-380, 0, 0, 0, 0],
+            [-190, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let (report, _, _) = gesture_run_app(
+        &PAST,
+        Duration::from_secs(8),
+        16,
+        |_| {},
+        None,
+        Some(PAI_75C9_RANGES),
+    );
+    let tipping = report.tipping;
+    assert_eq!(tipping.past_stops, 1, "{tipping:?}");
+    let (name, _, joint, past) = tipping.last_past_stop.unwrap();
+    assert_eq!(
+        (name, joint),
+        ("past", Joint::WristPitch as u8),
+        "{tipping:?}"
+    );
+    assert!(past > 0.0, "{past}");
+}
+
 /// The head's pitch up: the floor (1,670, a lamp-4ace servo's own limit) held it to 230 counts from
 /// the standing pose's 1,900; with the app reach it is the servo's own stored limit (75c9: 1,457)
 /// less the margin: a lean of 380 up is played whole.
