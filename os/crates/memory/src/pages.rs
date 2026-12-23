@@ -71,6 +71,11 @@ pub struct Pages {
     /// at each note so that the name is never written on a page
     /// ([`Self::without_name`]).
     owner_file: Option<PathBuf>,
+    /// Held while a person's page is written: a note appended in place ([`Self::note_about`],
+    /// the steps' thread) and the routines written whole by a rename ([`Self::set_routines`], the
+    /// services' thread) never cross, so no note goes to a page about to be replaced (Reviewers 1
+    /// and 4 on #12584). A forget of a person takes it too.
+    people: std::sync::Mutex<()>,
 }
 
 impl Pages {
@@ -98,6 +103,7 @@ impl Pages {
             keep_days: keep_days.max(1),
             pruned: AtomicI64::new(i64::MIN),
             owner_file: None,
+            people: std::sync::Mutex::new(()),
         })
     }
 
@@ -199,6 +205,10 @@ impl Pages {
         if !memory_page::person_id(who) || at_unix_ms < CLOCK_SET_UNIX_MS {
             return Ok(false);
         }
+        let _people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let file = self.root.join("people").join(format!("{who}.md"));
         let new = match fs::symlink_metadata(&file) {
             Ok(metadata) if !metadata.is_file() => {
@@ -238,6 +248,11 @@ impl Pages {
         if !memory_page::person_id(who) {
             return Ok(false);
         }
+        // From the read to the rename, nothing else writes a person's page.
+        let _people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let file = self.root.join("people").join(format!("{who}.md"));
         let old = match fs::symlink_metadata(&file) {
             Ok(metadata) if !metadata.is_file() => {
@@ -380,6 +395,10 @@ impl Pages {
     /// day's page, since a day's page can't yet be told apart by person (no
     /// tidy strips one person's lines).
     pub fn forget_person(&self, who: &str) -> io::Result<()> {
+        let _people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if memory_page::person_id(who) {
             match fs::remove_file(self.root.join("people").join(format!("{who}.md"))) {
                 Ok(()) => {}

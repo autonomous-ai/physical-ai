@@ -119,7 +119,7 @@ pub fn of_page(page: &str) -> Vec<Routine> {
         .collect()
 }
 
-/// `memory/routines` (contract 0.61): the night's tidy hands `pai-memory` one person's routines,
+/// `memory/routines` (contract 0.62): the night's tidy hands `pai-memory` one person's routines,
 /// written whole as their page's section. Private: its one caller is `pai-tasks`, which runs the
 /// tidy, and the answer goes to it alone.
 pub const SERVICE: &str = "memory/routines";

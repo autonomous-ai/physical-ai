@@ -577,3 +577,41 @@ fn the_routines_section_moves_under_the_title_and_keeps_every_other_line() {
         "# owner\n\n## Routines\n- 09:30 mon-fri: coffee\n\n- Tue likes tea\n\n- Wed a note\n"
     );
 }
+
+/// Notes written while the routines are rewritten are all kept: the page's lock keeps a note's
+/// append and the routines' rename apart (Reviewers 1 and 4 on #12584).
+#[test]
+fn no_note_is_lost_while_the_routines_are_rewritten() {
+    let scratch = Scratch::new("routines-race");
+    let pages = std::sync::Arc::new(scratch.pages());
+    let at = CLOCK_SET_UNIX_MS + 86_400_000;
+    let coffee = routines::Routine::parse("- 09:30 mon-fri: coffee").unwrap();
+    let notes = {
+        let pages = pages.clone();
+        std::thread::spawn(move || {
+            for n in 0..60 {
+                assert!(
+                    pages
+                        .note_about("owner", at, &format!("note number {n}"))
+                        .unwrap()
+                );
+            }
+        })
+    };
+    for n in 0..60 {
+        let list = if n % 2 == 0 {
+            vec![coffee.clone()]
+        } else {
+            Vec::new()
+        };
+        assert!(pages.set_routines("owner", &list).unwrap());
+    }
+    notes.join().unwrap();
+    let page = fs::read_to_string(scratch.0.join(DIR).join("people").join("owner.md")).unwrap();
+    for n in 0..60 {
+        assert!(
+            page.contains(&format!("note number {n}\n")),
+            "note {n} lost:\n{page}"
+        );
+    }
+}
