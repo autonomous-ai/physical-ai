@@ -35,8 +35,17 @@
 //! over. Else no face; and no face once when the looks stop while it aims at
 //! someone ([`Attention::looks_stopped`]). A face is the eyes' passing id: the focus never carries
 //! a name.
+//!
+//! Turning to someone is asked of the shared action layer (`act/request`,
+//! `pai-act` its reader, rank 3): once each time the focus moves to a person
+//! who called, came, or speaks ([`Attention::ask`]): a `look` with that reason
+//! (`args.why`) and the turn's length (`args.lasts_ms`, [`TURN_MS`]), the shape
+//! `pai-act` takes (#12651). `pai-act` then holds the head for the turn against the
+//! stream's and the reflexes' moves, and cuts one under way.
 use pai_bus::{Declaration, Kind};
-use pai_msgs::{Bodies, Body, Face, Faces, SpeakingState};
+use pai_msgs::{
+    ActFrom, ActRequest, ActionKind, Bodies, Body, Face, Faces, SpeakingState, StepAction,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -79,6 +88,14 @@ const FORGET_US: u64 = 10 * GONE_US;
 /// the room: the head is not turned to them. The eyes' own aim drew the line
 /// here (`pai_eyes::sight::LEAST_SIZE`).
 pub const NEAR: f32 = 0.15;
+/// Every turn's cause: one, so that to `pai-act` a turn to a second person
+/// is the same plan as the first's and follows it, where another cause at the
+/// same rank would be passed over as `busy` (Reviewer 4's note 2 on #12671).
+/// The reason is in `args.why`.
+pub const TURN_CAUSE: &str = "attention";
+/// How long a turn to someone holds the head, as `pai-act` takes it
+/// (`args.lasts_ms`): the gaze's own turn, 2 s (Quiet 2's 14:48 on #12464).
+pub const TURN_MS: u64 = 2_000;
 /// A person's body read longer ago than this is not aimed at: a look's
 /// body comes with it, a few tens of ms apart.
 pub const PERSON_FRESH_US: u64 = 500_000;
@@ -260,6 +277,10 @@ pub struct Attention {
     looked_us: Option<u64>,
     /// Whether the last aim made was at someone ([`Self::aim`]).
     aimed_at_someone: bool,
+    /// The face the last turn was asked for, and why ([`Self::ask`]).
+    asked: Option<(String, Why)>,
+    /// How many turns have been asked since it started, for each ask's id.
+    asks: u64,
     /// Where the newest person's head must be ([`head_of`]), and when it
     /// was read: none when the newest run found nobody near.
     person: Option<(Sight, u64)>,
@@ -580,6 +601,73 @@ impl Attention {
         stopped
     }
 
+    /// Turning to someone, if it is to be asked at `now_us` (`act/request`):
+    /// when the focus moves to another person who called, came or speaks, or
+    /// the person it holds calls the lamp, also when their last call is over
+    /// (past [`CALLED_US`], no conversation open). Never for one who only faces
+    /// it (sitting there is no turn), and once: the same person kept for the
+    /// same reason asks nothing more, so a nod while they talk still plays. Nobody
+    /// in view forgets the last ask, so someone who comes back is turned to
+    /// again. The id is never made twice: `boot` (the kernel's boot id, or the
+    /// scene's) tells one boot from another, and `now_us` one start of this
+    /// program from the next, whose count begins again. `pai-act` passes over
+    /// an id it has seen.
+    pub fn ask(&mut self, now_us: u64, boot: &str) -> Option<ActRequest> {
+        self.settle(now_us);
+        let Some(held) = &self.held else {
+            self.asked = None;
+            return None;
+        };
+        // A call that is over is forgotten, whoever is held now, so that
+        // person's next call asks again. Forgetting it asks nothing itself.
+        if held.why != Why::Called
+            && let Some((_, why)) = &mut self.asked
+            && *why == Why::Called
+        {
+            *why = held.why;
+        }
+        if held.why == Why::Facing {
+            return None;
+        }
+        let new_person = self
+            .asked
+            .as_ref()
+            .is_none_or(|(track, _)| *track != held.track);
+        let called_now = held.why == Why::Called
+            && self
+                .asked
+                .as_ref()
+                .is_some_and(|(_, why)| *why != Why::Called);
+        if !new_person && !called_now {
+            return None;
+        }
+        self.asked = Some((held.track.clone(), held.why));
+        self.asks += 1;
+        let boot: String = boot
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .take(8)
+            .collect();
+        Some(ActRequest {
+            id: format!("attention-{boot}-{now_us}-{}", self.asks),
+            at_us: now_us,
+            cause: Some(TURN_CAUSE.to_owned()),
+            from: ActFrom::Attention,
+            action: StepAction {
+                kind: ActionKind::Body,
+                what: "look".to_owned(),
+                answers: None,
+                args: [
+                    ("why".to_owned(), held.why.code().into()),
+                    ("lasts_ms".to_owned(), TURN_MS.into()),
+                ]
+                .into_iter()
+                .collect(),
+            },
+            when: None,
+        })
+    }
+
     /// The focus, if it is to be said at `now_us`: at once when the face or
     /// the reason changes (at most each [`LEAST_GAP_US`]), and each
     /// [`HEARTBEAT_US`] when nothing does.
@@ -598,6 +686,18 @@ impl Attention {
         }
         self.said = Some((focus.track.clone(), focus.why, now_us));
         Some(focus)
+    }
+}
+
+impl Why {
+    /// As `attention/focus` says it, and as a turn's cause.
+    pub fn code(self) -> &'static str {
+        match self {
+            Why::Called => "called",
+            Why::Speaking => "speaking",
+            Why::Facing => "facing",
+            Why::Arrived => "arrived",
+        }
     }
 }
 

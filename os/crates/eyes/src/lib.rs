@@ -57,6 +57,7 @@ pub mod full_look;
 pub mod gaze;
 pub mod gaze_worker;
 pub mod gestures;
+pub mod glimpse;
 pub mod hands;
 pub mod hands_look;
 pub mod identity;

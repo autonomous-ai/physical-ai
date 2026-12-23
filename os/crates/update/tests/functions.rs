@@ -654,8 +654,10 @@ fn with_reports_on_dance_stays_at_the_bound() {
     // opening, `remember::recall_tool`, beside the span and `history`),
     // remember's 1,097 (`PAI_NEXT_WEEKDAY_NEXT_WEEK`'s
     // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`) and
-    // make_skill's 2,297 (with #10680's calm-down and timed-light make
-    // text). Restoring skill questions (#10529) removes the 93-byte
+    // make_skill's 2,772 (with #10680's calm-down and timed-light make
+    // text, and its watch-mark text in `STANDING_TOLD`: a mark that may
+    // have lost its spoken scale checked against the live price, 475
+    // bytes). Restoring skill questions (#10529) removes the 93-byte
     // immediate-action instruction and adds 23 bytes to explain script
     // consent. The full unit environment includes `PAI_MAKE_STANDING_TOLD`
     // (#10046), which the Live provider worker never receives. See
@@ -669,7 +671,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
         [
             format!("{} (1097 bytes described)", pai_voice::remember::REMEMBER),
             format!("{} (1056 bytes described)", pai_voice::remember::RECALL),
-            format!("{} (2297 bytes described)", pai_voice::made_skill::MAKE),
+            format!("{} (2772 bytes described)", pai_voice::made_skill::MAKE),
         ],
     );
     assert_eq!(declared.len(), pai_gemini::MAX_TOOLS - 3, "{declared:?}");
