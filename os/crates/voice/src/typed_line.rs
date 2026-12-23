@@ -108,6 +108,9 @@ impl Ask {
     }
 }
 
+/// The one user the lamp takes a typed line from.
+const ROOT: u32 = 0;
+
 static ASKS: Mutex<VecDeque<Ask>> = Mutex::new(VecDeque::new());
 
 /// The oldest typed line waiting, for the coordinator. One that waited past [`WAIT_FREE`] is
@@ -176,10 +179,11 @@ pub fn hand_over(text: String) -> Outcome {
 
 /// Binds [`SOCKET`] and answers it on a thread of its own, for as long as the voice runs.
 pub fn start() {
-    start_at(Path::new(SOCKET));
+    start_at(Path::new(SOCKET), ROOT);
 }
 
-pub fn start_at(path: &Path) {
+/// [`start`] at `path`, taking lines from the user `from` alone.
+fn start_at(path: &Path, from: u32) {
     let (listener, bound) = match crate::say::bind(path, None) {
         Ok(bound) => bound,
         Err(error) => {
@@ -192,7 +196,7 @@ pub fn start_at(path: &Path) {
         .spawn(move || {
             let _bound = bound;
             for stream in listener.incoming().flatten() {
-                serve(stream);
+                serve(stream, from);
             }
         });
     if let Err(error) = started {
@@ -200,9 +204,9 @@ pub fn start_at(path: &Path) {
     }
 }
 
-fn serve(stream: UnixStream) {
+fn serve(stream: UnixStream, from: u32) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let outcome = if !from_root(&stream) {
+    let outcome = if !is_from(&stream, from) {
         Outcome::refused("not_root")
     } else {
         let mut line = String::new();
@@ -235,16 +239,16 @@ fn serve(stream: UnixStream) {
     }
 }
 
-/// Whether the peer is root (Linux only; elsewhere, for a developer's machine, anyone who can
-/// open the socket, which is the voice's own user alone).
-fn from_root(stream: &UnixStream) -> bool {
+/// Whether the peer is the user `from` (Linux only; elsewhere, for a developer's machine, anyone
+/// who can open the socket, which is the voice's own user alone).
+fn is_from(stream: &UnixStream, from: u32) -> bool {
     #[cfg(target_os = "linux")]
     {
-        rustix::net::sockopt::socket_peercred(stream).is_ok_and(|peer| peer.uid.is_root())
+        rustix::net::sockopt::socket_peercred(stream).is_ok_and(|peer| peer.uid.as_raw() == from)
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = stream;
+        let _ = (stream, from);
         true
     }
 }
@@ -312,7 +316,20 @@ mod tests {
     fn a_typed_line_reaches_the_queue_and_its_answer_comes_back() {
         let dir = std::env::temp_dir().join(format!("pai-typed-{}", std::process::id()));
         let path = dir.join("typed.sock");
-        start_at(&path);
+        // The test's own user stands in for root, whoever runs it.
+        std::fs::create_dir_all(&dir).unwrap();
+        let me = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(&dir).unwrap());
+        start_at(&path, me);
+        #[cfg(target_os = "linux")]
+        {
+            let other = dir.join("other.sock");
+            start_at(&other, me + 1);
+            assert_eq!(
+                ask(&other, r#"{"text":"do a happy wiggle"}"#),
+                r#"{"accepted":false,"line":null,"why":"not_root"}"#,
+                "another user's line"
+            );
+        }
         let taker = std::thread::spawn(|| {
             let started = Instant::now();
             while started.elapsed() < Duration::from_secs(3) {
