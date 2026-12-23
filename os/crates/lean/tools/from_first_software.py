@@ -12,12 +12,18 @@ geo = v1.parse_urdf(open(urdf_path).read())
 # The first software's motor calibration as kept on lamp-4ace (dated 2026-08-21): zero degrees is the middle of each range.
 cal = {"base_yaw": (847, 3275), "base_pitch": (0, 4095), "elbow_pitch": (0, 4095), "wrist_roll": (621, 3254), "wrist_pitch": (1464, 3071)}
 name = {"base_yaw": "base_yaw", "base_pitch": "shoulder", "elbow_pitch": "elbow", "wrist_pitch": "head_pitch", "wrist_roll": "head_roll"}
+# robots/lamp/SAFETY.md motion.joint_limits on main: -100..100 of each calibrated range, whatever its comment says (use_degrees was False).
+stops = {"base_yaw": (-105, 105), "base_pitch": (-2, 67), "elbow_pitch": (-11, 77), "wrist_roll": (-60, 60), "wrist_pitch": (-89, 57)}
+def stop(j, v):
+    lo, hi = cal[j]
+    return round((lo + (max(-100, min(100, v)) + 100) / 200 * (hi - lo) - 2048) * math.tau / 4096, 6)
 mid = {j: (a + b) / 2 for j, (a, b) in cal.items()}
 R = 0.1; N = 32
 links = []
 for l in geo.chain:
     links.append({"joint": name[l.joint], "origin_m": list(l.offset), "rpy_rad": list(l.rpy), "axis": list(l.axis),
-                  "angle_zero_rad": round((mid[l.joint] - 2048) * math.tau / 4096, 9), "mass_kg": l.mass, "com_m": [0.0, 0.0, 0.0]})
+                  "angle_zero_rad": round((mid[l.joint] - 2048) * math.tau / 4096, 9), "mass_kg": l.mass, "com_m": [0.0, 0.0, 0.0],
+                  "stops_rad": [stop(l.joint, v) for v in stops[l.joint]]})
 g = {"schema_version": 1, "measurement": "stand_in",
      "label": "First lamp software's model (robots/lamp/urdf/lamp.urdf): joints from the maker's drawings; masses ESTIMATED, 1.49 kg against 7 kg on the spec; footprint a circle inside the spec's 200 mm square. Nothing weighed. Qualifies no motion. See docs/lean.md.",
      "footprint_m": [[round(R * math.cos(i * math.tau / N), 9) + 0.0, round(R * math.sin(i * math.tau / N), 9) + 0.0] for i in range(N)],

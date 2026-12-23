@@ -1,14 +1,16 @@
 //! pai-world (#9154, the core loop #9152, `docs/world.md`): the senses,
-//! merged into one snapshot of the moment, `world/state`. It decides nothing
-//! and moves nothing. Every input is read for counts, times and states only:
+//! merged into one snapshot of the moment, `world/state`, and each change in
+//! it, `world/events`. It decides nothing and moves nothing. Every input is read for counts, times and states only:
 //! a heard or said line's words are never kept, and no name, face id or
 //! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
+mod changes;
 pub mod contract;
 pub mod outcome;
 pub mod read;
 pub mod replay;
 mod view;
 
+pub use changes::{GONE_US, HELD_US, SLOW_US};
 pub use view::{
     AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE,
     TOUCH_US, ViewCadence, same_view,
@@ -17,7 +19,7 @@ pub use view::{
 /// The bus name pai-world publishes `world/state` and its diagnostics
 /// under. The bus takes `[a-z][a-z0-9_]{0,31}` and refuses a `-`:
 /// `pai-world` stopped it at its start (#9161).
-pub const PUBLISHER: &str = "lamp_world";
+pub const PUBLISHER: &str = pai_msgs::WorldState::SOURCE;
 /// The bus name it reads every sense's topic under.
 pub const SUBSCRIBER: &str = "world";
 /// Every name pai-world publishes under. A new one is added here, and a
@@ -31,9 +33,10 @@ pub const OUTCOMES: &str = "world_outcomes";
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 use pai_msgs::{
-    AgentState, Faces, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy, Room, RoomPresence,
-    RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech, SpokeKind, TalkingTo,
-    TaskStatus, TurnVerdict, Voice, VoiceMute, VoicePlayout, VoiceState, VoiceTurn, WorldState,
+    AgentState, Faces, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy, OwnVoiceEvidence,
+    Room, RoomPresence, RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech,
+    SpokeKind, TalkingTo, TaskStatus, TurnVerdict, Voice, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -60,6 +63,9 @@ pub const ANSWER_WAIT_US: u64 = 10_000_000;
 pub const DUE_US: u64 = 60_000_000;
 /// A speech score this high in a fresh window is someone talking.
 pub const SPEECH_SCORE: f32 = 0.6;
+/// The lamp's own sound is still in the room this long after its words:
+/// `pai-ears`' own half second, in which nothing is sudden.
+pub const OWN_VOICE_TAIL_US: u64 = 500_000;
 /// The voice says its state on each change and once a second
 /// (`VoiceState::declaration`): a state not said again in three periods is
 /// not known, and a voice last said to be speaking is not speaking still.
@@ -161,9 +167,10 @@ impl World {
     }
 
     /// pai-name heard its name: the call a line may be let out on, and
-    /// the start of its 15 s carry.
+    /// the start of its 15 s carry. Each is news, also in a conversation.
     pub fn name_heard(&mut self, at_us: u64) {
         self.called_at = Some(at_us);
+        self.grown.called(at_us);
     }
 
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
@@ -297,13 +304,38 @@ impl World {
         }
     }
 
-    /// The ears' speech score in a fresh window: someone talking.
+    /// The ears' speech score in a fresh window: someone talking. A window
+    /// with the lamp's own voice in it is the lamp, not someone: told as
+    /// news, its own words would make it think and speak again.
     pub fn sound(&mut self, sound: &SoundClasses, at_us: u64) {
-        if let SoundClasses::Scored { scores, .. } = sound
-            && scores.speech >= SPEECH_SCORE
+        if let SoundClasses::Scored {
+            scores,
+            own_voice,
+            window,
+            ..
+        } = sound
         {
-            self.speech_score_at = Some(at_us);
+            if scores.speech >= SPEECH_SCORE && *own_voice != OwnVoiceEvidence::Present {
+                self.speech_score_at = Some(at_us);
+            }
+            // Laughter too ([`view`]).
+            let length = window.end_us.saturating_sub(window.start_us);
+            let quiet = self.lamp_quiet_through(length, at_us);
+            self.laughter(scores.laughter, *own_voice, quiet, at_us);
         }
+    }
+
+    /// The lamp said nothing through a window `length_us` long that ended
+    /// by `at_us`, as far as this world knows: the voice's fresh state isn't
+    /// speaking, and its newest words ended at least [`OWN_VOICE_TAIL_US`]
+    /// before the window began. `pai-ears` marks a window the lamp spoke
+    /// into as its own, and any other as not known (`classes.rs`), so this
+    /// is what tells a quiet lamp.
+    fn lamp_quiet_through(&self, length_us: u64, at_us: u64) -> bool {
+        let began = at_us.saturating_sub(length_us + OWN_VOICE_TAIL_US);
+        self.voice.is_some_and(|(said, voice)| {
+            voice != Voice::Speaking && at_us.saturating_sub(said) <= VOICE_STATE_US
+        }) && self.words_end_at.is_none_or(|end| end < began)
     }
 
     /// The moment, as of `now_us` on the lamp's monotonic clock, with the

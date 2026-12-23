@@ -1899,8 +1899,8 @@ fn four_overdue_reminders_as_the_microphones_open_mid_talk_are_one_line_at_a_pau
     // The person is talking: it waits, and begins at a pause.
     let mut pause = TalkPause::default();
     let talked = monotonic_us();
-    assert!(!pause.may_begin(&offer, Some(talked), talked + 1_000_000));
-    assert!(pause.may_begin(&offer, Some(talked), talked + TALK_PAUSE_US));
+    assert!(!pause.may_begin(&offer, Some(talked), None, talked + 1_000_000));
+    assert!(pause.may_begin(&offer, Some(talked), None, talked + TALK_PAUSE_US));
     let given = commit_owed(&mut fixture, offer.clone());
     let ProviderInput::Reminder {
         text,

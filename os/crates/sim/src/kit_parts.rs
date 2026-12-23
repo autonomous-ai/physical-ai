@@ -238,6 +238,26 @@ pub fn choice(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
+/// The real pai-call's program name: was the lamp called, and to start, stop or pause (`docs/call.md`).
+pub const CALL_PROGRAM: &str = "pai-call";
+
+/// The real pai-call on the lamp's bus, as its unit starts it (`--bus-root`), when its binary is in `bin`; otherwise the
+/// line that says the lamp runs without it. It says `call/verdict`, which the gate stops on and the choice answers a line by.
+pub fn call(bin: &Path, bus_root: &Path) -> Result<Part, String> {
+    let program = bin.join(CALL_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {CALL_PROGRAM} beside pai-sim: no call/verdict, so no stop or pause by voice reaches the gate"
+        ));
+    }
+    Ok(Part {
+        name: CALL_PROGRAM,
+        program,
+        args: words(&["--bus-root", &bus_root.display().to_string()]),
+        env: &[],
+    })
+}
+
 /// The real pai-learn's program name: what happened next (`docs/learn.md`).
 pub const LEARN_PROGRAM: &str = "pai-learn";
 
@@ -329,6 +349,10 @@ pub fn parts(
     if !cfg!(target_os = "linux") {
         schedule.push("--trust-clock".to_owned());
     }
+    // On a scene's clock its topics follow the scene, as pai-skills' do, by the same pair (`--clock-file`,
+    // `--clock-boot-id`): every reader of `schedule/due` runs on that clock and passes over a value stamped on
+    // another boot, so a due reminder raised nothing. Its store, due times and `schedule/call` stay on the host's.
+    crate::brain::skills_on_scene_clock(&mut schedule, crate::brain::scene_clock(dir).as_deref());
     add(
         SCHEDULE_PROGRAM,
         "timers and reminders are",
@@ -446,6 +470,30 @@ mod tests {
         // `--controls` or a real voice already runs one.
         let (without, _) = parts(&dir, &dir.join("bus"), &dir, "boot", false).unwrap();
         assert_eq!(without.len(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// On a scene's clock the schedule's topics follow it (`schedule/due`, for the owed reminder), by the pair pai-skills
+    /// takes; on real time it is given none.
+    #[test]
+    fn the_schedule_s_topics_follow_a_scene_s_clock_when_the_lamp_has_one() {
+        let dir = folder("schedule-clock");
+        std::fs::write(dir.join("pai-schedule"), "#!/bin/sh\n").unwrap();
+        let schedule = |dir: &Path| {
+            let (all, _) = parts(dir, &dir.join("bus"), dir, "boot", false).unwrap();
+            all.into_iter()
+                .find(|part| part.name == "pai-schedule")
+                .unwrap()
+                .args
+        };
+        assert!(!schedule(&dir).iter().any(|arg| arg == "--clock-file"));
+        let clock = crate::scene::clock_path(&dir);
+        std::fs::write(&clock, "5000000 1797966000000\n").unwrap();
+        let args = schedule(&dir);
+        let at = args.iter().position(|arg| arg == "--clock-file").unwrap();
+        assert_eq!(args[at + 1], clock.display().to_string());
+        assert_eq!(args[at + 2], "--clock-boot-id");
+        assert_eq!(args[at + 3], crate::scene::BOOT_ID);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -611,6 +659,22 @@ mod tests {
             switches(unit).is_empty(),
             "pai-gate's unit has a switch now: give it to the part"
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// pai-call starts as its unit starts it, on the lamp's bus, and only when its binary is there.
+    #[test]
+    fn the_call_starts_as_its_unit_does_when_its_binary_is_there() {
+        let dir = folder("call");
+        let missing = call(&dir, &dir.join("bus")).unwrap_err();
+        assert!(missing.contains("no pai-call beside pai-sim"), "{missing}");
+        std::fs::write(dir.join(CALL_PROGRAM), "#!/bin/sh\n").unwrap();
+        let part = call(&dir, &dir.join("bus")).unwrap();
+        assert_eq!(part.program, dir.join("pai-call"));
+        let bus = dir.join("bus").display().to_string();
+        assert_eq!(part.args, ["--bus-root", bus.as_str()]);
+        let unit = include_str!("../../call/pai-call.service");
+        assert!(unit.contains("/pai-call --bus-root /run/pai-bus\n"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -884,7 +884,13 @@ impl Publishing {
                 .limits_said
                 .is_none_or(|said| now.duration_since(said) >= LIMITS_EVERY)
         {
-            let said = body_limits(limits, standing.as_ref(), home, glimpse.app_reach);
+            // What people's apps meet (`Limits::for_apps`): rc12's SDK reads it.
+            let said = body_limits(
+                &limits.for_apps(),
+                standing.as_ref(),
+                home,
+                glimpse.app_reach,
+            );
             let at_us = self.at_us();
             if self.limits.publish_json(at_us, &said).is_ok() {
                 self.limits_said = Some(now);

@@ -379,7 +379,7 @@ fn the_voices_thread_says_the_turn_and_the_line_under_its_own_name() {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || super::run(&bus, false, &stop))
+        std::thread::spawn(move || super::run(&bus, false, &Told::default(), &stop))
     };
     // The thread subscribes as it starts.
     let up_by = Instant::now() + Duration::from_secs(5);
@@ -632,7 +632,7 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
             let (bus, stop) = (bus.clone(), stop.clone());
-            std::thread::spawn(move || super::run(&bus, false, &stop))
+            std::thread::spawn(move || super::run(&bus, false, &Told::default(), &stop))
         };
         let up_by = Instant::now() + Duration::from_secs(5);
         while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
@@ -643,7 +643,15 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         // speaking (or neither), every 100 ms through 1.5 s of speech.
         let mut lines = Vec::new();
         let until = Instant::now() + Duration::from_millis(1_500);
+        let mut frames = 0;
         while Instant::now() < until {
+            // Read not speaking in one look of four, between two words.
+            frames += 1;
+            let state = if frames % 4 == 0 {
+                SpeakingState::No
+            } else {
+                state
+            };
             let now = pai_bus::monotonic_us();
             let mut said = activity(9, true, now);
             said.stamp.at_us = now;
@@ -687,10 +695,13 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         assert_eq!(placed(&last.line), who);
         match who {
             // Placed while open: said again, not final, before the end.
-            Some(_) => assert!(
-                lines.iter().any(|line| !line.r#final && line.who == who),
-                "{lines:?}"
-            ),
+            // And kept: the thread looks more often than the eyes do, and a
+            // look with nothing new from them is not a face gone.
+            Some(_) => {
+                let placed = lines.iter().skip_while(|line| line.who.is_none());
+                assert!(placed.clone().any(|line| !line.r#final), "{lines:?}");
+                assert!(placed.clone().all(|line| line.who == who), "{lines:?}");
+            }
             None => assert!(lines.iter().all(|line| line.who.is_none()), "{lines:?}"),
         }
     }
@@ -878,6 +889,131 @@ fn the_mute_the_slide_and_a_lease_gone_silent_shut_the_microphones() {
     assert!(microphones.shut(5 * S));
 }
 
+/// A thread held up past a mute's own 3 s reads it expired, then the unmute:
+/// a line said during it is told with no words, one after with them.
+#[test]
+fn a_mute_read_only_once_expired_still_stops_the_words() {
+    use pai_msgs::VoiceMute;
+    let root = std::path::PathBuf::from(format!("/tmp/vhx-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut mute = bus.subscribe(VoiceMute::TOPIC, "test_mute").unwrap();
+    let mut leases = bus
+        .subscribe(MicrophonePrivacy::TOPIC, "test_lease")
+        .unwrap();
+    // As the voice's own, but gone in 20 ms, not 3 s.
+    let brief =
+        pai_bus::Declaration::new(VoiceMute::TYPE, VoiceMute::VERSION, pai_bus::Kind::Latest)
+            .lasting(std::time::Duration::from_millis(20));
+    let mut mutes = bus
+        .publisher_declared(VoiceMute::TOPIC, &brief, "voice")
+        .unwrap();
+    let mut say = |muted: bool| {
+        let said = VoiceMute {
+            muted,
+            reason: None,
+            muted_by: None,
+            control: false,
+            hears_name: false,
+        };
+        mutes.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+    };
+    let mut hearing = Hearing::new("boot1");
+    let mut microphones = Microphones::default();
+    // The thread is listening before the mute.
+    say(false);
+    microphones.settle(&mut mute, &mut leases, &mut hearing);
+    say(true);
+    let secret_at = pai_bus::monotonic_us();
+    hearing.heard(&speech(72, "a secret", true), secret_at);
+    // Past its 20 ms and the bus's 50 ms of grace.
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    say(false);
+    let now = microphones.settle(&mut mute, &mut leases, &mut hearing);
+    let _ = std::fs::remove_dir_all(&root);
+    hearing.verdict(&told(72, TurnVerdict::HeldBack), now);
+    assert_eq!(mute.expired(), 1, "the mute came expired");
+    let lines = finals(&mut hearing);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].words, None);
+    assert!(microphones.shut_for(secret_at, now));
+    assert!(!microphones.shut_for(now + 1, now + 1));
+}
+
+/// The slide closed and open again before the thread's next look: a line of
+/// before is told with no words, one after with them. So too when the closed
+/// lease never came (the queue of a thread held up is short) and only the
+/// number of the open one tells.
+#[test]
+fn a_slide_shut_and_open_between_two_looks_still_stops_the_words() {
+    for closed_came in [true, false] {
+        let lease = |permitted: bool, microphone_generation: u64| MicrophonePrivacy {
+            stamp: ClockStamp {
+                clock_id: "boot".into(),
+                at_us: S,
+                sequence: 1,
+            },
+            session_id: "0".repeat(16),
+            controller_boot: "1".repeat(32),
+            microphone_generation,
+            observed_us: S,
+            expires_at_us: S + 50 * MS,
+            permitted,
+            physical_muted: Some(!permitted),
+            no_slide: false,
+        };
+        let root = std::path::PathBuf::from(format!("/tmp/vhs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let mut mute = bus
+            .subscribe(pai_msgs::VoiceMute::TOPIC, "test_mute")
+            .unwrap();
+        let mut leases = bus
+            .subscribe(MicrophonePrivacy::TOPIC, "test_lease")
+            .unwrap();
+        let mut slide = bus
+            .publisher_declared(
+                MicrophonePrivacy::TOPIC,
+                &MicrophonePrivacy::declaration(),
+                "voice",
+            )
+            .unwrap();
+        let mut hearing = Hearing::new("boot1");
+        let mut microphones = Microphones {
+            leased: true,
+            ..Microphones::default()
+        };
+        let start = pai_bus::monotonic_us() - 100 * MS;
+        slide.publish_json(start, &lease(true, 2)).unwrap();
+        microphones.settle(&mut mute, &mut leases, &mut hearing);
+        assert!(!microphones.shut_for(start + MS, start + MS));
+        // Renewed, nothing changed: what was said since it opened is told.
+        slide
+            .publish_json(start + 10 * MS, &lease(true, 2))
+            .unwrap();
+        microphones.settle(&mut mute, &mut leases, &mut hearing);
+        assert!(!microphones.shut_for(start + 5 * MS, start + 10 * MS));
+
+        hearing.heard(&speech(71, "a secret", true), start + 15 * MS);
+        if closed_came {
+            slide
+                .publish_json(start + 20 * MS, &lease(false, 3))
+                .unwrap();
+        }
+        slide
+            .publish_json(start + 40 * MS, &lease(true, 4))
+            .unwrap();
+        microphones.settle(&mut mute, &mut leases, &mut hearing);
+        let _ = std::fs::remove_dir_all(&root);
+        hearing.verdict(&told(71, TurnVerdict::HeldBack), start + 45 * MS);
+        let lines = finals(&mut hearing);
+        assert_eq!(lines.len(), 1, "closed came: {closed_came}");
+        assert_eq!(lines[0].words, None, "closed came: {closed_came}");
+        assert!(microphones.shut_for(start + 30 * MS, start + 50 * MS));
+        assert!(!microphones.shut_for(start + 45 * MS, start + 50 * MS));
+    }
+}
+
 /// A line made and not yet told when the microphones shut is told with no
 /// words.
 #[test]
@@ -892,7 +1028,9 @@ fn a_line_not_yet_told_as_the_microphones_shut_loses_its_words() {
 }
 
 /// The mute and a line back to back, with nothing between: whichever the
-/// thread's look meets, no words come after the mute. Fifty of each.
+/// thread's look meets, no words come after the mute. Fifty of each, every
+/// other one unmuted at once too, as a thread held up by a busy lamp finds a
+/// short mute: over by its next look, and the line with it.
 #[test]
 fn a_mute_and_a_line_back_to_back_never_let_its_words_out() {
     use pai_msgs::VoiceMute;
@@ -917,7 +1055,7 @@ fn a_mute_and_a_line_back_to_back_never_let_its_words_out() {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || super::run(&bus, false, &stop))
+        std::thread::spawn(move || super::run(&bus, false, &Told::default(), &stop))
     };
     let up_by = Instant::now() + Duration::from_secs(5);
     while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
@@ -945,7 +1083,9 @@ fn a_mute_and_a_line_back_to_back_never_let_its_words_out() {
         turns
             .publish_json(now, &told(request, TurnVerdict::HeldBack))
             .unwrap();
-        std::thread::sleep(Duration::from_millis(60));
+        if request % 2 == 0 {
+            std::thread::sleep(Duration::from_millis(60));
+        }
         mute(false);
         std::thread::sleep(Duration::from_millis(40));
     }
@@ -991,7 +1131,7 @@ fn the_voices_thread_says_every_line_and_none_while_muted() {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || super::run(&bus, false, &stop))
+        std::thread::spawn(move || super::run(&bus, false, &Told::default(), &stop))
     };
     let up_by = Instant::now() + Duration::from_secs(5);
     while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
@@ -1032,4 +1172,62 @@ fn the_voices_thread_says_every_line_and_none_while_muted() {
     }
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(words, ["pass the salt", "good night"]);
+}
+
+/// The next line began before this one's words were back (`voice/heard`
+/// numbers them by the input begun last): they are still this line's, with
+/// its own sound, and the next line keeps its own.
+#[test]
+fn words_back_after_the_next_line_began_are_their_own_lines() {
+    let mut hearing = Hearing::new("t");
+    hearing.activity(&activity(80, true, S), S);
+    hearing.activity(&activity(81, true, 2 * S), 2 * S);
+    hearing.words(80, "shall we eat?", true, 2 * S);
+    hearing.heard_on_the_bus(&speech(81, "shall we eat?", true), 2 * S);
+    hearing.verdict(&told(80, TurnVerdict::HeldBack), 2 * S);
+    hearing.words(81, "at eight.", true, 3 * S);
+    hearing.heard_on_the_bus(&speech(81, "at eight.", true), 3 * S);
+    hearing.verdict(&told(81, TurnVerdict::HeldBack), 3 * S);
+    let lines = finals(&mut hearing);
+    let said: Vec<_> = lines
+        .iter()
+        .map(|line| (line.start_us, line.words.as_deref()))
+        .collect();
+    assert_eq!(
+        said,
+        [(S, Some("shall we eat?")), (2 * S, Some("at eight."))]
+    );
+    assert!(lines.iter().all(|line| line.sound.is_some()), "{lines:?}");
+    // The Live route tells no words by number: the bus's are taken.
+    hearing.heard_on_the_bus(&speech(82, "at eight.", true), 4 * S);
+    hearing.verdict(&told(82, TurnVerdict::HeldBack), 4 * S);
+    assert_eq!(finals(&mut hearing).len(), 1);
+}
+
+/// A line whose turn was over before its words were in has no verdict to
+/// wait for: it is said as they come, and not while the microphones are shut.
+#[test]
+fn a_line_heard_out_is_said_as_its_words_come() {
+    let mut hearing = Hearing::new("t");
+    hearing.activity(&activity(83, true, S), S);
+    hearing.activity(&activity(84, true, 2 * S), 2 * S);
+    hearing.words(83, "pass the salt", false, 2 * S);
+    let lines = finals(&mut hearing);
+    assert_eq!(lines.len(), 1);
+    assert!(!lines[0].called.open);
+    assert_eq!(lines[0].words.as_deref(), Some("pass the salt"));
+    // The lamp's name in it still calls it: the next line is said by it.
+    hearing.activity(&activity(85, true, 2 * S), 2 * S);
+    hearing.name_heard(2 * S);
+    hearing.activity(&activity(84, true, 3 * S), 3 * S);
+    hearing.words(85, "Hey Lamp,", false, 3 * S);
+    let lines = finals(&mut hearing);
+    let of_85 = lines.iter().find(|line| line.words.is_some()).unwrap();
+    assert_eq!(of_85.called.why, Some(CalledWhy::Name));
+    hearing.shut(true, 3 * S);
+    let _ = hearing.take();
+    hearing.words(84, "a secret", false, 3 * S);
+    hearing.shut(false, 4 * S);
+    hearing.words(84, "a secret", false, 4 * S);
+    assert!(finals(&mut hearing).is_empty());
 }

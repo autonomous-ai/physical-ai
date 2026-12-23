@@ -61,6 +61,8 @@ pub const VERDICT_WAIT_US: u64 = 3_000_000;
 /// coordinator, so the verdict may be first: its line waits this long for
 /// them.
 pub const WORDS_WAIT_US: u64 = 500_000;
+/// `voice/heard`'s copy of words told by their own number comes within this.
+const TOLD_FOR_US: u64 = 3_000_000;
 /// At most this many lines wait for a verdict.
 pub const WAITING_MOST: usize = 8;
 
@@ -118,6 +120,10 @@ pub struct Hearing {
     /// The requests a mute or the slide came over: their words, if they come
     /// still, are not told.
     barred: VecDeque<u64>,
+    /// Words told by their line's own number ([`words`]) that `voice/heard`
+    /// says too, and when: its copy, numbered by the input begun last, is
+    /// not taken again.
+    told: VecDeque<(String, u64)>,
     turns: Vec<HearingTurn>,
     lines: Vec<HearingLine>,
 }
@@ -235,6 +241,44 @@ impl Hearing {
         self.waiting[at].worded = true;
         if let Some((called, _)) = self.waiting[at].judged {
             let waiting = self.waiting.remove(at).expect("found");
+            self.say_final(waiting, called);
+        }
+    }
+
+    /// What was heard, from the bus: not again when the line it is of was
+    /// told its words already ([`Self::words`]).
+    pub fn heard_on_the_bus(&mut self, speech: &Speech, at_us: u64) {
+        self.told
+            .retain(|(_, at)| at_us.saturating_sub(*at) < TOLD_FOR_US);
+        if speech.finished
+            && let Some(at) = self.told.iter().position(|(text, _)| *text == speech.text)
+        {
+            self.told.remove(at);
+            return;
+        }
+        self.heard(speech, at_us);
+    }
+
+    /// A line's words, whole, by its own number. With `on_the_bus`,
+    /// `voice/heard` says them too. Without, its turn was over before they
+    /// were in: no verdict comes, so the line is said now, called by its name or a
+    /// touch, or not.
+    pub fn words(&mut self, request: u64, text: &str, on_the_bus: bool, at_us: u64) {
+        if on_the_bus {
+            self.told.push_back((text.to_owned(), at_us));
+        }
+        let speech = Speech {
+            text: text.to_owned(),
+            finished: true,
+            locale: None,
+            request: Some(request),
+        };
+        self.heard(&speech, at_us);
+        if !on_the_bus && let Some(at) = self.waiting.iter().position(|w| w.request == request) {
+            let waiting = self.waiting.remove(at).expect("found");
+            let called = self
+                .called_between(waiting.start_us, waiting.ended_at)
+                .unwrap_or_else(not_called);
             self.say_final(waiting, called);
         }
     }
@@ -650,6 +694,54 @@ fn take_own_echo(request: u64) -> Option<Option<String>> {
     kept.remove(at).map(|(_, persons)| persons)
 }
 
+/// Lines' words by their own number, until the thread takes them: the
+/// request, its words, whether `voice/heard` says them too, and when they
+/// were told. Memory only.
+#[derive(Default)]
+pub struct Told(std::sync::Mutex<VecDeque<(u64, String, bool, u64)>>);
+
+impl Told {
+    fn tell(&self, request: u64, text: &str, on_the_bus: bool) {
+        let mut kept = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        kept.push_back((
+            request,
+            text.to_owned(),
+            on_the_bus,
+            pai_bus::monotonic_us(),
+        ));
+        while kept.len() > PLACED_MOST {
+            kept.pop_front();
+        }
+    }
+
+    fn give(&self, hearing: &mut Hearing, microphones: &Microphones, at_us: u64) {
+        let kept = std::mem::take(
+            &mut *self
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        for (request, text, on_the_bus, told_us) in kept {
+            hearing.shut(microphones.shut_for(told_us, at_us), at_us);
+            hearing.words(request, &text, on_the_bus, at_us);
+        }
+    }
+}
+
+static TOLD: Told = Told(std::sync::Mutex::new(VecDeque::new()));
+
+/// `request`'s words, whole, told by the voice's engine
+/// (`Engine::telling_every_line`) as they come back: `voice/heard` numbers
+/// them by the input begun last, which may be the next line by then.
+/// `on_the_bus`: it says them too; not those of a line the next one began
+/// before.
+pub fn words(request: u64, text: &str, on_the_bus: bool) {
+    TOLD.tell(request, text, on_the_bus);
+}
+
 /// Whether the microphones may be heard now, from the voice's own two
 /// topics: its mute (`voice/mute`) and its privacy lease (`voice/privacy`,
 /// the slide and the gate). A lease once seen and then silent for
@@ -660,6 +752,14 @@ struct Microphones {
     leased: bool,
     muted: bool,
     lease: Option<(bool, u64)>,
+    /// When they last opened again. What was said before is not told: a
+    /// thread held up reads a short mute only once it is over.
+    opened_us: u64,
+    /// The newest lease's `microphone_generation`: a new one at each close
+    /// and each opening, so it tells of a close whose lease was lost.
+    generation: Option<u64>,
+    /// How many of `voice/mute` had come too old to be read, so far.
+    mutes_expired: u64,
 }
 
 /// The lease is renewed every 10 ms: none for this long, and it is shut
@@ -669,6 +769,11 @@ const LEASE_GONE_US: u64 = 2_000_000;
 impl Microphones {
     fn lease(&mut self, lease: &MicrophonePrivacy, at_us: u64) {
         let open = lease.permitted && lease.physical_muted != Some(true);
+        let generation = self.generation.replace(lease.microphone_generation);
+        let changed = generation.is_some_and(|old| old != lease.microphone_generation);
+        if open && (changed || self.lease_shut(at_us)) {
+            self.opened_us = self.opened_us.max(at_us);
+        }
         self.lease = Some((open, at_us));
     }
 
@@ -678,8 +783,18 @@ impl Microphones {
             if !message.expired
                 && let Ok(value) = message.parse::<pai_msgs::VoiceMute>()
             {
+                // One lost between may have been a mute.
+                if (self.muted || message.gap != 0) && !value.muted {
+                    self.opened_us = self.opened_us.max(message.header.at_us);
+                }
                 self.muted = value.muted;
             }
+        }
+        // The bus only counts those it passed over as too old, and one may
+        // have been a mute: what was said until now is not told.
+        if mute.expired() != self.mutes_expired {
+            self.mutes_expired = mute.expired();
+            self.opened_us = self.opened_us.max(pai_bus::monotonic_us());
         }
         while let Ok(Some(message)) = lease.recv(std::time::Duration::ZERO) {
             // The lease lasts 50 ms, so one read late is still the newest
@@ -691,10 +806,37 @@ impl Microphones {
     }
 
     fn shut(&self, now_us: u64) -> bool {
-        self.muted
-            || self.lease.map_or(self.leased, |(open, at)| {
-                !open || now_us.saturating_sub(at) >= LEASE_GONE_US
-            })
+        self.muted || self.lease_shut(now_us)
+    }
+
+    fn lease_shut(&self, now_us: u64) -> bool {
+        self.lease.map_or(self.leased, |(open, at)| {
+            !open || now_us.saturating_sub(at) >= LEASE_GONE_US
+        })
+    }
+
+    /// Whether what was said at `said_us` is not to be told: they are shut
+    /// now, or have opened again since.
+    fn shut_for(&self, said_us: u64, now_us: u64) -> bool {
+        self.shut(now_us) || said_us <= self.opened_us
+    }
+
+    /// Reads the two topics and shuts or opens `hearing` by them: shut for a
+    /// moment too when they closed and opened again since the last look.
+    fn settle(
+        &mut self,
+        mute: &mut pai_bus::Subscriber,
+        lease: &mut pai_bus::Subscriber,
+        hearing: &mut Hearing,
+    ) -> u64 {
+        let opened_us = self.opened_us;
+        self.read(mute, lease);
+        let now = pai_bus::monotonic_us();
+        if self.opened_us != opened_us {
+            hearing.shut(true, now);
+        }
+        hearing.shut(self.shut(now), now);
+        now
     }
 }
 
@@ -716,9 +858,12 @@ pub fn start(bus_root: &std::path::Path) {
             .name("pai-voice-hearing".into())
             .spawn(move || match pai_bus::Bus::new(&root) {
                 Ok(bus) => {
-                    if let Err(error) =
-                        run(&bus, leased, &std::sync::atomic::AtomicBool::new(false))
-                    {
+                    if let Err(error) = run(
+                        &bus,
+                        leased,
+                        &TOLD,
+                        &std::sync::atomic::AtomicBool::new(false),
+                    ) {
                         eprintln!("pai-voice: hearing/turn is not said: {error}");
                     }
                 }
@@ -733,10 +878,12 @@ pub fn start(bus_root: &std::path::Path) {
 /// The thread's work on `bus` until `stop`: reads what the voice tells, and
 /// says the turn and the line as [`Hearing`] makes them, under the voice's
 /// name (`bus_out::SOURCE`). `leased`: this lamp's privacy route says a
-/// lease (`voice/privacy`), and nothing is told before it comes.
+/// lease (`voice/privacy`), and nothing is told before it comes. `told`:
+/// the lines' words by their own number ([`words`]).
 pub fn run(
     bus: &pai_bus::Bus,
     leased: bool,
+    told: &Told,
     stop: &std::sync::atomic::AtomicBool,
 ) -> std::io::Result<()> {
     use pai_msgs::{NameHeard, TouchEvent, VoiceMute};
@@ -770,31 +917,32 @@ pub fn run(
     // newest frame, which numbers its faces.
     let eyes = crate::speaking_faces::SpeakingFaces::default();
     let mut faces_now: Option<Faces> = None;
+    let mut faces_at: Option<std::time::Instant> = None;
     let mut microphones = Microphones {
         leased,
         ..Microphones::default()
     };
     eprintln!("pai-voice: hearing/turn and hearing/line said by the voice");
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-        let mut looked = false;
         // What shuts the microphones is read before what they heard, and
         // again before anything is told.
-        microphones.read(&mut mute, &mut lease);
-        let now = pai_bus::monotonic_us();
-        hearing.shut(microphones.shut(now), now);
+        let now = microphones.settle(&mut mute, &mut lease, &mut hearing);
+        told.give(&mut hearing, &microphones, now);
         for (at, ear) in ears.iter_mut().enumerate() {
             while let Ok(Some(message)) = ear.recv(std::time::Duration::ZERO) {
                 if message.expired {
                     continue;
                 }
                 let now = pai_bus::monotonic_us();
+                let shut = microphones.shut_for(message.header.at_us, now);
+                hearing.shut(shut, now);
                 match topics[at].0 {
                     Faces::TOPIC => {
                         if let Ok(faces) = message.parse::<Faces>() {
                             let frame = (message.header.boot.as_str(), message.header.seq);
                             eyes.look(std::time::Instant::now(), Some((frame, &faces)));
                             faces_now = Some(faces);
-                            looked = true;
+                            faces_at = Some(std::time::Instant::now());
                         }
                     }
                     RoomSound::TOPIC => {
@@ -830,7 +978,10 @@ pub fn run(
                     }
                     _ => {
                         if let Ok(value) = message.parse::<Speech>() {
-                            hearing.heard(&value, now);
+                            // Told before the bus is: taken before it too.
+                            told.give(&mut hearing, &microphones, now);
+                            hearing.shut(shut, now);
+                            hearing.heard_on_the_bus(&value, now);
                         }
                     }
                 }
@@ -838,9 +989,13 @@ pub fn run(
         }
         let now = pai_bus::monotonic_us();
         let instant = std::time::Instant::now();
-        if !looked {
-            // Nothing fresh from the eyes: counted as no face speaking, at
-            // most once each of their periods.
+        if faces_at.is_none_or(|at| {
+            instant.saturating_duration_since(at) >= crate::speaking_faces::IN_VIEW_BEFORE
+        }) {
+            // Nothing from the eyes for two of their slowest frames: counted
+            // as no face speaking, at most once each of their periods. Sooner
+            // is only between two frames: this thread looks far more often,
+            // and an empty look after each frame would be half of them all.
             eyes.look(instant, None);
         }
         if let Some(since) = hearing.open_since() {
@@ -850,9 +1005,7 @@ pub fn run(
             hearing.seen(who_said(&eyes.speakers(from, instant), faces_now.as_ref()));
         }
         hearing.tick(now);
-        microphones.read(&mut mute, &mut lease);
-        let now = pai_bus::monotonic_us();
-        hearing.shut(microphones.shut(now), now);
+        let now = microphones.settle(&mut mute, &mut lease, &mut hearing);
         let (said_turns, said_lines) = hearing.take();
         for turn in said_turns {
             let _ = turns.publish_json(now, &turn);

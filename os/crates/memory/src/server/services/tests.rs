@@ -6,7 +6,7 @@ use serde_json::json;
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
-    os::unix::net::UnixStream,
+    os::unix::{fs::DirBuilderExt, net::UnixStream},
     path::PathBuf,
     thread,
 };
@@ -591,4 +591,124 @@ fn the_owners_name_is_memorys_credential_and_only_skills_asks_it() {
     assert_eq!(server.owner_person().name, None, "setup's blank fallback");
     fs::write(&file, "Mai\nAn\n").unwrap();
     assert_eq!(server.owner_person().name, None, "two lines");
+}
+
+/// Piece 13: `memory/page` answers the stream (`pai-thought`) alone, from
+/// the pages, and a step's note published on the bus is on today's page
+/// when the stream next asks for it.
+#[test]
+fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
+    let _turn = one_store_at_a_time();
+    // The stream and the voice, as a lamp's kernel names them. The library itself refuses another
+    // uid for the stream; on the virtual lamp it admits the part pai-sim's table names (`sim-paths`).
+    for (unit, uid, answered) in [(THOUGHT.unit, 0, true), (VOICE.unit, 0, false)] {
+        let root = PathBuf::from(format!(
+            "/tmp/lmg{}{}{}",
+            std::process::id(),
+            u8::from(answered),
+            uid
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let scratch = Scratch(root);
+        let path = scratch.0.join("m");
+        let bus_root = scratch.0.join("b");
+        let bus = Bus::new(&bus_root).unwrap();
+        let store_dir = scratch.0.join("store");
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&store_dir)
+            .unwrap();
+        let mut server = Server::bind(&path).unwrap();
+        server
+            .bind_with(|op| {
+                let (name, ty, allowed) = op.descriptor();
+                let caller = Caller {
+                    pid: std::process::id(),
+                    uid,
+                    unit: Some(unit.into()),
+                };
+                service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+            })
+            .unwrap();
+        let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+        // The steps' sender named as the stream, as the kernel names it on a lamp.
+        let steps = Bus::new(&bus_root)
+            .unwrap()
+            .subscribe_from_naming(
+                pai_msgs::ThoughtStep::TOPIC,
+                "memory",
+                pai_msgs::ThoughtStep::TYPE,
+                pai_msgs::ThoughtStep::WRITERS,
+                Box::new(|_| {
+                    Some(pai_bus::caller::Caller {
+                        pid: std::process::id(),
+                        uid: 0,
+                        unit: Some("pai-thought.service".to_owned()),
+                    })
+                }),
+            )
+            .unwrap();
+        server.keeping_pages_on(steps, pages, |_| {}).unwrap();
+        let stop = server.stopper();
+        let options = Options {
+            dir: store_dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let worker = thread::spawn(move || {
+            let mut store = Days::open(options, NOW).unwrap();
+            server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+        });
+        let deadline = std::time::Instant::now() + 4 * WAIT;
+        while !scratch.0.join("ready").exists() {
+            assert!(!worker.is_finished(), "memory ended before it was ready");
+            assert!(std::time::Instant::now() < deadline, "memory never ready");
+            thread::sleep(Duration::from_millis(10));
+        }
+        let mut page = client(&bus, Operation::Page);
+        let today = json!({"page": "today"});
+        if answered {
+            let mut steps = bus
+                .publisher_declared(
+                    crate::pages::STEP,
+                    &pai_msgs::ThoughtStep::declaration(),
+                    "thought",
+                )
+                .unwrap();
+            let step = json!({
+                "id": "s-1", "at_us": 1, "cause": "clock",
+                "answers": {"seeing": "", "listening": "", "people": "", "mood": "",
+                    "awareness": "", "thought": "", "habits": "", "selection": "", "learning": ""},
+                "actions": [{"kind": "note", "what": "the window is open"}]
+            });
+            let mut text = String::new();
+            for n in 0..200 {
+                steps.publish_json(1, &step).unwrap();
+                thread::sleep(Duration::from_millis(25));
+                let answer = page.call(&format!("p{n}"), &today, WAIT).unwrap();
+                text = answer["text"].as_str().unwrap_or_default().to_owned();
+                if text.contains("the window is open") {
+                    assert_eq!(answer["page"], "today");
+                    assert!(answer["day"].as_str().is_some_and(|day| day.len() == 10));
+                    break;
+                }
+            }
+            assert!(text.contains(" the window is open\n"), "{text:?}");
+            // A bad ask is refused; no page yet is an empty text.
+            assert!(
+                page.call("bad", &json!({"page": "tomorrow"}), WAIT)
+                    .is_err()
+            );
+            let place = page.call("place", &json!({"page": "place"}), WAIT).unwrap();
+            assert_eq!(place["text"], "");
+        } else {
+            // Anyone but the stream is refused, with nothing said.
+            assert!(page.call("v1", &today, WAIT).is_err());
+        }
+        stop.stop();
+        worker.join().unwrap();
+    }
+    let (_, _, callers) = Operation::Page.descriptor();
+    assert_eq!(callers, &[THOUGHT]);
 }

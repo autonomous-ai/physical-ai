@@ -68,6 +68,19 @@ not random: a catalogue without an `alive` part plans exactly as before.
 nod and no rest clip. `--catalogue FILE` replaces it at startup after
 validation. Postures, offset bounds, face levels, freshness, clip weights,
 triggers, states, delays, cooldowns and keyframes are data.
+
+**The product's listening posture is large enough to be seen** (Builder 4,
+23 Dec, the PM's 17:34 plan, C3): a lift of 0.09 rad (5.2°) and a tilt of
+0.06 rad (3.4°), was 0.05 and 0.02. The head's servos hold a small proportional gain (pitch 32,
+roll 16, "How the head follows" in [body.md](body.md)), so they stop well short
+of a small goal. In the product owner's desk session (23 Dec 17:31, build
+`9f3ad8988b`), a head-pitch goal moved under 3° was followed at least halfway
+9 to 33% of the time, 3 to 4.5° about 86% of the time down, and 4.5° or more
+every time. The old 0.05 rad lift reached the servo as a 2 to 2.4° goal, and
+in most of his listening turns the head didn't move at all. It's the same
+lesson as the tap's look up (#8635: 0.035 wasn't noticed, now 0.06). The lift
+stays under thinking's 0.12, so listening and thinking still differ, and
+the tilt stays under the roll limit, 0.065.
 A clip using an existing trigger can be added without changing the engine.
 A new evidence source requires a new typed input and engine rule. There are
 at most 24 behaviors and 64 keyframes per behavior; catalogues are at most
@@ -216,10 +229,10 @@ A remark on `voice/remarked` no longer triggers motion. The normal sudden sound 
 ## The feeling in the head (Brain v3)
 
 What the lamp feels shows in how it holds its head (`crates/expression/src/feeling.rs`,
-[brain-v3.md](brain-v3.md), the amygdala's row). Mood names the feeling in `mood/state`'s optional
-`felt` (#3691, [mood.md](mood.md)): glad at a smile, a glad line or a kindly touch for 90 seconds, low
-beside someone low for a two-minute spell. Expression reads it from every fresh mood state it already
-reads for the breath (`runtime::felt_in`), whatever the catalogue.
+[brain-v3.md](brain-v3.md), the amygdala's row). The stream names the feeling, and
+`mood/state` holds it ([thought.md](thought.md#awake-asleep-and-the-feeling-held)): `glad`, `lively` or
+`low`, for 90 s after a step last named it. Expression reads it every 250 ms, and shows it only from a
+fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
 
 | Felt | The head | Requested offset |
 |---|---|---|
@@ -227,7 +240,7 @@ reads for the breath (`runtime::felt_in`), whatever the catalogue.
 | `low` | a little lower, less than the nod and the sleeping bow | `head_pitch` +0.045 (about 29 counts) |
 | `lively` | nothing of its own: the idle layer's liveliness already shows it | none |
 
-- It comes in over 1.5 s, eased, and goes over 2 s when Mood's hold ends. A new feeling starts only
+- It comes in over 1.5 s, eased, and goes over 2 s when the hold ends. A new feeling starts only
   once the old one has gone, so the head is never glad and low at once.
 - It shows only while the voice rests or listens, awake, with fresh joints, not held, not still for
   work and not cut in. Thinking, a held turn or sleep give the head back over 2 s.
@@ -286,10 +299,8 @@ drift that waits after a tap is meant. It is seen on `body/joint_states`, which 
 service already reads: a joint's goal going 0.04 rad/s or faster for 0.3 s
 (the breath and the drift go under 0.02, a shift 0.06 to 0.09; a goal that
 leaps once is not a move). The body keeps the same 30 s after a drift.
-The breath is the ring's: the boot clock over 5.2 s, and where Mood runs, the
-phase of the lamp's one breath in `mood/state`, which the service reads
-four times a second from the bus it already has; no switch of its own, and
-with no fresh mood nothing changes (#1670,
+The breath is the ring's: the boot clock over 5.2 s, and with a fresh
+`mood/state` the phase it keeps, which the service reads four times a second (#1670,
 [ring-choreography.md](ring-choreography.md#the-lamps-one-breath-1670)).
 
 ## Optional speaking: the lamp's own speech in its head (#933)
@@ -542,10 +553,10 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `voice/mute` / `VoiceMute` | With `serve --head-touch` or rest requests (so a sleep by hand is followed with the head animation off): asleep while the voice's mute says `sleep`, awake when it opens; muted (not `sleep`), a tap gets no look up, until it says open, however late; kept 3 s for sleep ([alive.md](alive.md), "The head"; #711) |
 | `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
-| `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md)) |
+| `mood/state` / `MoodState` | `pai-thought`, read (never subscribed) at most four times a second: `asleep`, by which the head sleeps and wakes ([alive.md](alive.md#one-sleep-rule)), the feeling the head shows, and the breath and liveliness it gives the rest ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
 | `gate/hold` / `GateHold` | Brain v3: `pai-gate`, read (never subscribed) at most ten times a second, asked of `GateHold::holds` for the lamp's own acts by output: `own` and `all` hold its own moves and light, `move` its moves, `light` its light. What a person does is never held, and the requests go on (below) |
-| `expression/rest_request`, `expression/sleep_claim` | A part's rest asked for, and the `night-sleep` skill's claim on the night (#940) |
+| `expression/rest_request` | A skill's rest asked for |
 | `body/unplug_request`, `body/unplug_state` | Only with `PAI_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 
 The existing `voice/state` does not carry the private BodyLink's pre-audio
@@ -758,8 +769,11 @@ from the task 18 host implementation:
   switched on, an input it lacks. What it notes about one turn, such as an
   answer that came at short notice so that the look back was shortened, is
   said in the report's message and in `expression/state`, and the lamp is
-  well. It also says in its journal which input it refused and why, for
-  the first five and then ever more seldom.
+  well. It also says in its journal which input it refused, on which topic,
+  and why, for the first five and then at each power of two (`refused an
+  input on camera/faces (64 so far): input observation is future or stale
+  at arrival`). The topic says whether a face or the world view at an
+  arrival was among them; the count alone doesn't.
 - **What a turn waits for in its ordinary course is not a warning**
   (`waits_within_a_turn` in `runtime.rs`). The report reads Ok, "planning;
   this turn waits for ...", when all that is missing is one of: scheduled
@@ -844,6 +858,21 @@ sent on change only; since 2026-10-14 it says the room again every second.
 Merely starting Expression does not make an old quiet-room observation
 fresh. The lasting light setting is the persistent
 exception.
+
+### On a virtual lamp's scene
+
+`pai-expression serve --clock-file FILE --boot-id ID` runs on a scene's clock
+(`pai-sim scene-clock`, the contract's "On a scene's clock"). Everything it
+reads and says follows the scene: the arrival, faces and presence its light
+answers come stamped on the scene's clock and boot, and a reader on the host's
+clock alone drops them as another boot's. It steps on the scene's monotonic
+and wall clocks both, since an input's age is judged by its wall stamp. Only
+the light's asks (`light/request`, the feeling's glow and the first answer to
+a person) stay on the host's clock and boot, their stamp and `until_us` taken
+over with the same time left, because `pai-light` reads `light/request` on the
+host's clock and refuses a claim on another. `pai-sim` gives it the pair on a
+scene (`SCENE_CLOCK_PARTS`). A skill's rest request on the host's clock isn't
+taken over yet. A lamp has no scene, and nothing changes there.
 
 ## Output contract and First's integration
 
@@ -1209,17 +1238,12 @@ checks, not physical latency or microphone-readiness measurements.
 
 ## Leased skill rest requests
 
-The live service takes generic skill-owned rest requests. While pai-skills claims the night
-(`expression/sleep_claim`, fresh for 180 s), Skills chooses routine timing
-and Expression stops its automatic night/absence sleep decision; with no
-fresh claim it sleeps by its own schedule, the fallback for one release
-(#940, [alive.md](alive.md#night-sleep-is-a-skill)); it is on in the
-product's `pai-expression.service`. The claimed skill's
-rest (`night-sleep`) is held as the built-in sleep is, through the voice
-listening, a new voice turn, a privacy mute or a held body, and the first
-face out of the night wakes it; every other skill's rest keeps the gate
-below. The existing renderer, name/touch/reminder/conversation reflexes,
-manual sleep and privacy behavior remain. `--enable` still independently
+The live service takes generic skill-owned rest requests. When the lamp
+sleeps is the sleep rule's (`mood/state`'s `asleep`,
+[alive.md](alive.md#one-sleep-rule)), so the `night-sleep` skill's rest is
+refused; every other skill's rest keeps the gate below. The existing
+renderer, name/touch/reminder/conversation reflexes, manual sleep and
+privacy behavior remain. `--enable` still independently
 controls actuator requests; the rest switch adds no writer or raw-joint
 interface. See [Bedtime and Morning](bedtime-morning.md) for the disabled
 core skill and its pending lamp comparison.
@@ -1264,8 +1288,7 @@ lease expiry or pause cancels it. A request-stream gap detected when the next
 valid request arrives also cancels it; silence or malformed traffic is bounded
 by the existing lease rather than a separate stream-gap notification. A failed retained privacy read also closes this gate: it refuses a new
 ordinary rest and cancels one in flight. A later valid open read allows a
-new episode; reopening alone does not revive the cancelled one. The claimed
-night-sleep exception remains unchanged. A successful read with no privacy
+new episode; reopening alone does not revive the cancelled one. A successful read with no privacy
 publisher retains the compatibility behavior of a lamp without this route.
 A routine cannot release hand
 or privacy sleep. Existing Body fold, pause, range and motor guards remain
@@ -1275,11 +1298,8 @@ When Expression ends an active rest itself, its journal says why once:
 `pai-expression: ended a skill's rest: <why>`, the first shut gate (the
 voice listening or in a turn, privacy, a pause, a held body, a stale voice),
 a changed Voice turn, a stronger reflex, rest no longer allowed, or the
-lease running out. The night's sleep (#940) is the exception to a lease
-running out: it is held down for 10 s past it (`SLEEP_HOLD_US`), and a
-newer episode or a new session's first rest of the claimed skill takes it
-over with no release; with no taker, the built-in sleep keeps it in place
-while its own conditions hold ([alive.md](alive.md#night-sleep-is-a-skill)).
+lease running out. Let go while Mood says
+the lamp sleeps, the head stays down ([alive.md](alive.md#one-sleep-rule)).
 A `cancel` the skill then sends for that already ended
 episode is a no-op: it is accepted with a `cancelled` receipt (unless
 another skill's rest is active, whose receipt is kept) and resumes nothing.

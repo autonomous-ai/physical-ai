@@ -97,14 +97,6 @@ pub enum Input {
         stamp: ClockStamp,
         value: ScheduleDue,
     },
-    /// The local time of day, in minutes since local midnight, at `stamp`.
-    /// Not a bus topic: the live service makes it from the wall clock and
-    /// its local time (`--zone`, or `--utc-offset-minutes`; #820), and an
-    /// import from the recording's.
-    DayTime {
-        stamp: ClockStamp,
-        minute: u16,
-    },
     /// The head's requests from `--touch` Controls (`controls/touch`, #711):
     /// a hand kept there leans the lamp into it, a hold puts it to sleep, a
     /// tap wakes it. Only with `serve --head-touch`.
@@ -134,9 +126,6 @@ pub enum Input {
     },
 }
 
-/// The name `Input::DayTime` goes by where a topic is asked for.
-pub const DAYTIME_TOPIC: &str = "expression/daytime";
-
 impl Input {
     pub fn stamp(&self) -> &ClockStamp {
         match self {
@@ -158,7 +147,6 @@ impl Input {
             | Self::Sudden { stamp, .. }
             | Self::Touch { stamp, .. }
             | Self::Due { stamp, .. }
-            | Self::DayTime { stamp, .. }
             | Self::HeadTouch { stamp, .. }
             | Self::HeadHand { stamp, .. }
             | Self::VoiceMute { stamp, .. }
@@ -186,7 +174,6 @@ impl Input {
             Self::Sudden { .. } => SuddenSound::TOPIC,
             Self::Touch { .. } => ControlGesture::TOPIC,
             Self::Due { .. } => ScheduleDue::TOPIC,
-            Self::DayTime { .. } => DAYTIME_TOPIC,
             Self::HeadTouch { .. } => TouchEvent::TOPIC,
             Self::HeadHand { .. } => TouchState::TOPIC,
             Self::VoiceMute { .. } => VoiceMute::TOPIC,
@@ -213,7 +200,6 @@ impl Input {
             Self::Sudden { .. } => 14,
             Self::Touch { .. } => 15,
             Self::Due { .. } => 16,
-            Self::DayTime { .. } => 17,
             Self::HeadTouch { .. } => 18,
             Self::HeadHand { .. } => 19,
             Self::VoiceMute { .. } => 20,
@@ -283,11 +269,6 @@ impl Input {
             Self::HeadHand { value, .. } => value.check()?,
             Self::VoiceMute { value, .. } => value.check()?,
             Self::Due { value, .. } => value.check()?,
-            Self::DayTime { minute, .. } => {
-                if *minute >= 1_440 {
-                    return Err(Error("a minute of the day is 0..1439".into()));
-                }
-            }
             Self::Heard { value, .. } | Self::Said { value, .. } => {
                 if value.text.len() > CONTEXT_BYTES
                     || value.locale.as_ref().is_some_and(|v| v.len() > 64)
@@ -411,9 +392,6 @@ pub struct Engine {
     /// The character's energy level (`pai_body::energy`, #6893), 0 or 1
     /// for today: a pause clip's cooldown is the catalogue's.
     energy: u8,
-    /// The skill that claims the night's sleep (#940), while its claim is
-    /// fresh: only with rest requests on.
-    sleep_claim: Option<String>,
 }
 
 /// One glance at a moment `heard` (a sudden sound), not yet
@@ -519,7 +497,6 @@ impl Engine {
             own_moves_held: false,
             own_light_held: false,
             energy: 0,
-            sleep_claim: None,
         })
     }
 
@@ -556,50 +533,14 @@ impl Engine {
         self
     }
 
-    /// Opt into leased skill scheduling; the default keeps autonomous sleep.
+    /// Also take skills' leased rests. When the lamp sleeps is the sleep rule's alone
+    /// ([`Self::set_rule_asleep`]) either way.
     pub fn with_rest_requests(mut self) -> Self {
         if self.routine.is_some() {
             return self;
         }
-        if let Some(life) = &mut self.life {
-            life.set_scheduling(alive::Scheduling::Skills, self.now.unwrap_or(0));
-        }
         self.routine = Some(rest::Rest::default());
         self
-    }
-
-    /// The skill's claim on the night's sleep (#940), fresh, or none. Only
-    /// with rest requests on: a claim gives the night to skills (`on` or
-    /// not: off is a person's choice that it not sleep), and the claimed
-    /// skill's rest is held as the built-in sleep is. With none, Expression
-    /// sleeps by its own schedule again.
-    ///
-    /// FALLBACK (#940, for one release): no claim, or a stale one, is a
-    /// pai-skills that is down or older than night-sleep, so the built-in
-    /// schedule runs as it did before skills held the night. The release
-    /// after removes it.
-    pub fn set_sleep_claim(&mut self, now_us: u64, claim: Option<&pai_msgs::ExpressionSleepClaim>) {
-        if self.routine.is_none() {
-            return;
-        }
-        let skill = claim.map(|claim| claim.skill.clone());
-        if skill.is_none()
-            && self.sleep_claim.is_some()
-            && let Some(routine) = &mut self.routine
-        {
-            routine.withdraw(now_us, "no skill claims the night any more", &mut self.life);
-        }
-        self.sleep_claim = skill;
-        if let Some(life) = &mut self.life {
-            life.set_scheduling(
-                if claim.is_some() {
-                    alive::Scheduling::Skills
-                } else {
-                    alive::Scheduling::Autonomous
-                },
-                now_us,
-            );
-        }
     }
 
     fn routine_gate(&self, now_us: u64) -> rest::Gate {
@@ -633,8 +574,6 @@ impl Engine {
         rest::Gate {
             eligible: why_not.is_none(),
             why_not,
-            off: (!self.enabled || self.fault.is_some()).then_some("Expression is off or faulted"),
-            sleep: self.sleep_claim.clone(),
             owner: voice.map(|voice| rest::Owner {
                 session: voice.session_id.clone(),
                 turn: voice.turn,
@@ -932,9 +871,16 @@ impl Engine {
         }
     }
 
-    /// What Mood's last fresh state says the lamp feels (`mood/state`'s
-    /// `felt`, #3691): shown in the head while it holds (`feeling.rs`).
-    pub fn set_mood_felt(&mut self, felt: Option<pai_msgs::Felt>) {
+    /// Whether the one sleep rule says the lamp sleeps (`mood/state`'s
+    /// `asleep`), or `None` with none: the head sleeps and wakes by it.
+    pub fn set_rule_asleep(&mut self, asleep: Option<bool>) {
+        if let Some(life) = &mut self.life {
+            life.set_rule_asleep(asleep);
+        }
+    }
+
+    /// What the stream says the lamp feels (`mood/state`): shown in the head while it holds (`feeling.rs`).
+    pub fn set_felt(&mut self, felt: Option<pai_msgs::Felt>) {
         self.feeling.set(felt);
     }
 
@@ -983,6 +929,25 @@ impl Engine {
         self.light.as_ref()
     }
 
+    /// The newest faces, with when they were read, for the light's first
+    /// answer to a person (`notice.rs`).
+    pub fn faces_seen(&self) -> Option<(u64, &Faces)> {
+        self.faces
+            .as_ref()
+            .map(|(stamp, faces)| (stamp.at_us, faces))
+    }
+
+    /// The least a detection must be to be a face here.
+    pub fn face_confidence(&self) -> f32 {
+        self.catalogue.gaze.minimum_confidence
+    }
+
+    /// Whether this planner asks the body and the light, or only plans
+    /// beside them (shadow).
+    pub fn asks(&self) -> bool {
+        self.enabled
+    }
+
     /// What the gate holds of the lamp's own acts, by output
     /// (`GateHold::holds(ActFor::Own, ..)`, contract 0.9): its moves, and its
     /// light. What a person does (a tap, a hand, a turn) is answered under
@@ -998,14 +963,6 @@ impl Engine {
     /// Whether it is looking up at a tap on the head (#711).
     pub fn looking_up(&self) -> bool {
         self.life.as_ref().is_some_and(|life| life.looking_up())
-    }
-
-    /// Forget the time of day given so far: the clock is not set (#830).
-    /// Without it the alive layer knows no night.
-    pub fn forget_daytime(&mut self) {
-        if let Some(life) = &mut self.life {
-            life.forget_daytime();
-        }
     }
 
     pub fn ingest(&mut self, now_us: u64, input: Input) -> Result<(), Error> {
@@ -1167,11 +1124,6 @@ impl Engine {
             Input::VoiceMute { stamp, value } => {
                 if let Some(life) = &mut self.life {
                     life.voice_mute(stamp.at_us, &value);
-                }
-            }
-            Input::DayTime { stamp, minute } => {
-                if let Some(life) = &mut self.life {
-                    life.daytime(stamp.at_us, minute);
                 }
             }
             // Only a short one (a knock, a clap, something dropped) is a

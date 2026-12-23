@@ -102,6 +102,27 @@ fn judged(
     verdict
 }
 
+/// With no detector hearing, no face and no window, "Hey, Hi or Hello Lamp"
+/// at the line's start is answered (the product owner's base rule); another
+/// spelling or place is held.
+#[test]
+fn hey_hi_or_hello_lamp_by_its_words_alone_is_answered() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for (heard, answered) in [
+        ("Hey Lamp, what time is it?", true),
+        ("Hi Lamp, what time is it?", true),
+        ("Hello, Lamp. What time is it?", true),
+        ("Hi Lamb, what time is it?", false),
+        ("Hello, what time is it?", false),
+        ("Tell her hello, Lamp.", false),
+    ] {
+        let mut heeding = heeding(true, None);
+        let nothing = signs(None, crate::room_told::Room::Unknown, vec![]);
+        let held = judged(&mut heeding, 1, monotonic_us(), heard, nothing);
+        assert_eq!(held.is_none(), answered, "{heard}: {held:?}");
+    }
+}
+
 #[test]
 fn simple_call_removes_the_decline_tool() {
     assert!(!decline_offered(true, true));
@@ -1741,5 +1762,31 @@ fn simple_call_uses_the_installed_robots_full_name_without_a_detector_score() {
             signs(None, crate::room_told::Room::Unknown, vec![]),
         );
         assert_eq!(verdict.is_none(), admitted, "{line}: {verdict:?}");
+    }
+}
+
+/// While `pai-call` runs, it says who is answered: a follow-up only it knows
+/// of is let out, and one only the voice's own window has is held.
+#[test]
+fn simple_call_follows_pai_calls_verdict() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    for (ended_ago_s, called, why) in [
+        (46, true, None),
+        (5, false, Some(crate::second_provider::SIMPLE_HELD)),
+    ] {
+        let mut heeding = heeding(true, Some(ended_ago_s));
+        let now = monotonic_us();
+        heeding.following_pai_call(Arc::new(Mutex::new(crate::call_in::Calls::for_test(
+            9,
+            now.saturating_sub(S),
+            called,
+        ))));
+        let none = signs(None, Room::Unknown, vec![]);
+        assert_eq!(
+            judged(&mut heeding, 9, now, "And tomorrow?", none),
+            why,
+            "{ended_ago_s} s"
+        );
     }
 }

@@ -84,6 +84,7 @@ refused (unknown fields are refused).
 | `stt_base_url` | no | the company's speech-to-text proxy; empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_LISTENING_BASE_URL` goes over it (#2882) |
 | `stt_credential_file` | no | its key; empty or absent: `llm_credential_file` |
 | `stt_language` | no | sent as `language`; absent: `en` |
+| `stt_model` | no | the relay's speech-to-text model: `nova` (Deepgram's, as V1), `parakeet` (ours, its socket `ws/parakeet/audio/transcriptions`, the same query and replies), or `split` (the product owner's speech split, below); absent: `nova`. Deepgram's own address has Nova alone |
 | `deepgram_credential_file` | no | when set, speech to text goes straight to Deepgram with this key, and the two `stt_*` above are not used |
 | `tts_base_url` | no | empty or absent: `llm_base_url`. The voice unit's `PAI_SECOND_SPEECH_BASE_URL` goes over it (#2882) |
 | `tts_credential_file` | no | empty or absent: `llm_credential_file` |
@@ -267,7 +268,7 @@ each line plays exactly as before.
 | No Wi-Fi, recovery hotspot | `language::WIFI_LOST`, `WIFI_RECOVERING` | the notices release's English file, asked by name through the say service | the same (`Recordings::samples`) |
 | The second route's own words before a look, and before a search with `PAI_SECOND_CHECKING_LINE` | `second_provider::LOOKING` ("Let me look."), `CHECKING` ("Let me check.") | said as the turn's text, in English | the owner's words (`language::fixed_in`), and the next round is told those words were said (Thirteen's P2 on #4707) |
 | The second route's down lines, and a look that never began | `second_provider::DOWN_LINE` ("Sorry, my thoughts are slow just now. Ask me again in a moment."), `DOWN_LINE_AGAIN`, `DOWN_LINE_CANNOT`, `DOWN_LINE_LIMIT` ("I've hit my usage limit."); `COULD_NOT_LOOK` ("I couldn't get a good look."); `STILL_LOOKING` ("Still looking.") | the down lines rendered by this route's voice after a turn and kept in memory (always on); the look's said as the turn's text (`PAI_SECOND_LOOK`, on), and the holding line once at 5 s with `PAI_LOOK_WAITS_LONGER` | rendered and said in the owner's words (`DownLine`'s language, read at start; `language::fixed_in`) |
-| The second route's answer to a stop said over it, or within 3 s after it, or said to it while it is quiet with a skill run under way (#8475) | `spoken_stop::LINE` ("Okay, I'll stop there.") | rendered by this route's voice as its worker starts, played at once as the lamp's words and kept in the thread (`PAI_SPOKEN_STOP_ENDS`, on; `FixedClips`, #4710); `ProviderOutput::StopAnswered` tells the coordinator first, so a reminder's ring the line cut is held, not rung once more (always, schedule.md) | the owner's words, rendered ahead and kept in the thread (`language::fixed_in`); the stop itself is still heard by its English words (`spoken_stop::is_stop_request`) |
+| The second route's answer to a stop said to it while it is quiet with a skill run under way (#8475); a stop said over its answer, or within 3 s after it, says nothing | `spoken_stop::LINE` ("Okay, I'll stop there.") | rendered by this route's voice as its worker starts, played at once as the lamp's words and kept in the thread (`PAI_SPOKEN_STOP_ENDS`, on; `FixedClips`, #4710); `ProviderOutput::StopAnswered` tells the coordinator first, so a reminder's ring the line cut is held, not rung once more (always, schedule.md) | the owner's words, rendered ahead and kept in the thread (`language::fixed_in`); the stop itself is still heard by its English words (`spoken_stop::is_stop_request`) |
 | The second route's question after a cut-in that ended its answer with no words | `cut_in_wordless::LINE` ("Um, excuse me, did anyone say something?") | rendered ahead as the stop line, quiet room only (`PAI_CUT_IN_WORDLESS_ASKS`, on in the product by the memory owner's call, 4 Nov; the lamp's own echo can still be asked, #4710, #4938) | the owner's words, rendered ahead (`language::fixed_in`) |
 | The second route's line when a line by name gets no words twice | `second_provider::NO_WORDS_LINE` ("Sorry, I lost my words there. Could you ask me again?") | said as the turn's text (`PAI_NO_WORDS_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
 | The second route's line when a reply claims again an action no call made | `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me again?") | said as the turn's text (the action-claim check, always on, #5215) | the owner's words (`language::fixed_in`) |
@@ -313,7 +314,7 @@ Tests: `language::tests::each_fixed_line_has_its_words_in_each_language`,
 `notices::loading_tests::the_owners_language_adds_no_notice_kind_and_keys_the_product_words`,
 `sleep_asked::tests::the_model_is_told_the_line_in_the_owners_language`,
 `second_provider::tests::the_down_lines_are_said_in_the_owners_language`,
-`a_stop_said_over_the_lamp_is_answered_in_the_owners_language`,
+`a_stop_that_ends_a_run_is_answered_in_the_owners_language`,
 `a_look_that_never_began_is_said_in_the_owners_language` and
 `no_words_twice_is_said_in_the_owners_language`. The route reads the
 language once, at start, into one field (`Shared::fixed`), which a test sets
@@ -2447,13 +2448,13 @@ order is kept. A written turn is the same from the chat on.
     call: it is asked as it is, without the note (lamp-4ace, 25 Oct: the
     name heard in "Nice. And what was my sister's name again?" was told
     as a call, and the model answered "May.").
-  - **A stop, or a cut-in with no words** (not-speech.md, "A stop always
-    gets one line"): a stop over the lamp's answer, or begun within
-    `spoken_stop::JUST_AFTER` (3 s) of its end, is answered
-    `spoken_stop::LINE` (`PAI_SPOKEN_STOP_ENDS`), and so, with no switch,
+  - **A stop, or a cut-in with no words** (not-speech.md, "A stop is met
+    with quiet"): a stop over the lamp's answer, or begun within
+    `spoken_stop::JUST_AFTER` (3 s) of its end, ends it and says nothing
+    (`PAI_SPOKEN_STOP_ENDS`). Answered `spoken_stop::LINE`, with no switch,
     is a stop said to the lamp while it is quiet with a skill run this
     worker asked under way (#8475, `made_run::quiet_stop_said_to_lamp`;
-    not-speech.md, "A stop always gets one line"), whose `StopAnswered`
+    not-speech.md, "A stop is met with quiet"), whose `StopAnswered`
     also ends that run; a cut-in that ended the
     answer and came back with no words, in a quiet room, is answered
     `cut_in_wordless::LINE` (`PAI_CUT_IN_WORDLESS_ASKS`), except while a
@@ -2473,9 +2474,9 @@ order is kept. A written turn is the same from the chat on.
     answer on lamp-74ff). A cut-in whose
     final words came back empty but had words on the way is taken as that
     stop when they are one. Other partial words permit a repeat question. Neither is asked
-    of the model; both are rendered ahead (`FixedClips`) and played at once
+    of the model; the question is rendered ahead (`FixedClips`) and played at once
     as the lamp's words, the journal saying "a stop said over (just after)
-    the lamp's answer: answered …" or "a cut-in with no words ended the
+    the lamp's answer: nothing said" or "a cut-in with no words ended the
     lamp's answer: answered …", then "first answer audio … its fixed
     line".
   - The journal says each: "it began over the lamp's answer, and the
@@ -5895,6 +5896,11 @@ after a take-over, but now for every turn:
     product's switches too), `with_hey_only_a_call_whose_greeting_speech_to_text_lost_is_kept`
     (lamp-74ff's switches), `with_hey_only_words_call_the_lamp_only_after_a_greeting`.
   - **One simple rule, with `PAI_SIMPLE_CALL=on`** (on in the product).
+    - **While `pai-call` runs, it says which lines are answered**
+      (`call_in.rs`; [call.md](call.md)): the window and the call's carry
+      below are then the voice's own copy, used only while `pai-call` is
+      silent for 3 s or can't tell of the line. "Hey Lamp" in the words calls
+      either way. The journal says when the two differ.
     - A detector wake at the start and an explicit “Hey Lamp” at the start of
       the transcript independently count as calls. A later mention, “Mom”,
       or a similar word cannot start a turn by text. A tap also opens an
@@ -5906,8 +5912,11 @@ after a take-over, but now for every turn:
       the end of the lamp's last words, measured to the line's start
       (`said_until_us`), is answered, whatever the camera, the room, the
       voices or its length. Every answer's words move that end on, the lamp's
-      own news's too, and so do the route's fixed lines (a stop's "Okay,
-      I'll stop there.", told to the rule as an answer's words are): every
+      own news's too, the lines `voice/say` asks (the lamp's unprompted
+      remarks, a skill's or a reminder's: the coordinator plays them itself
+      and tells the route when one was last heard, played out or cut, with
+      the next line, before its End, `ProviderInput::LampSaid`), and so do the route's fixed lines (told to the
+      rule as an answer's words are): every
       time the lamp speaks, the window renews. After a stop, the
       lamp's words end where the stop cut them, by the time it is told at the
       latest, so words sent ahead and never played count for nothing, and
@@ -9639,3 +9648,26 @@ after its first sound at the least.
 
 The brightness measurement is diagnostic only. No event from a hearing
 outside a line is published as a call or used to authorize a later line.
+
+## The speech split (`stt_model: "split"`)
+
+The product owner's split (the PM's 15:26 on #12464): Parakeet hears the room, and Deepgram's
+Nova takes over once a line is for the lamp. Chosen per line, at its start, in the second
+route's spoken turn:
+
+- **A line in a conversation is Nova's from its first sound:** one that takes the next line's
+  socket kept from the last, follows the lamp's words, cuts in, or begins over its voice.
+- **Any other line is Parakeet's,** opened by the voice-activity detection like every line,
+  and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll).
+- **A Parakeet line that is answered was called,** by its name heard partway or by the call
+  after it. Before it is answered, Nova reads its kept sound again, whole, and the mind is asked
+  with Nova's words. The re-read waits at most 2.5 s. If it hears nothing, or Nova is down or
+  late, Parakeet's words answer, so the line is never held up or dropped. The journal says
+  `re-read by nova: N words in T ms`, never the words.
+- **One model down** (rows 10 and 11): a line whose model won't open is heard by the other.
+  Nova down, a conversation's line is Parakeet's, and its re-read failing too, Parakeet's words
+  answer; Parakeet down, a line is Nova's from its start. Nothing waits on the model missing,
+  and the journal says `<model> could not open: <other> hears it`.
+- **Not yet:** `hearing/line`'s `heard_by` and `reread`, and `voice/stt`, wait for #12629's
+  `hearing/line` (Hearing's). A tap's and a typed line's conversation don't yet open Nova on
+  their next line.

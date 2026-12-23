@@ -216,7 +216,7 @@ pub(crate) struct PlaybackMask {
     /// only, off unless set.
     listen_gaps: Option<crate::listen_gaps::ListenGaps>,
     /// With onset fade (#5076), the gain the last reply
-    /// chunk ended at; with the duplex mask only, off unless set.
+    /// chunk ended at; every duplex mask's.
     onset_fade: Option<f32>,
 }
 impl PlaybackMask {
@@ -262,6 +262,9 @@ impl PlaybackMask {
                 yield_clear_db: Vec::new(),
                 under_asker_db: None,
             }),
+            // The yield fades (Dec 22 build, piece 11): from the first block
+            // heard over the reply, as #5076 measured, with no switch.
+            onset_fade: Some(1.0),
             ..Self::new(TurnTaking::V1Baseline)
         }
     }
@@ -282,21 +285,19 @@ impl PlaybackMask {
     pub fn listen_gaps(&mut self) -> Option<&mut crate::listen_gaps::ListenGaps> {
         self.listen_gaps.as_mut()
     }
-    /// The reply is lowered to [`ONSET_FADE_FLOOR`] from the first block
-    /// heard over it that could make a yield, until the yield is decided
-    /// (onset fade, #5076). A yield or a commit then stops the
-    /// speaker as before; a run that comes to nothing brings the reply back
-    /// over [`ONSET_FADE_RISE_CHUNKS`]. Only with ears.
+    /// A test that reads the reply's samples back one by one keeps them at
+    /// full level: the fade is every duplex mask's (Dec 22 build).
     #[cfg(test)]
-    pub fn fade_at_onset(&mut self) {
-        if self.duplex.is_some() {
-            self.onset_fade = Some(1.0);
-        }
+    pub fn without_onset_fade(&mut self) {
+        self.onset_fade = None;
     }
     /// `samples`, the reply's next chunk for the speaker, at the fade's
-    /// level ([`Self::fade_at_onset`]): ramped across the chunk from where
-    /// the last one ended, so the speaker never steps. As they are with the
-    /// switch off, or at full level.
+    /// level (onset fade, #5076, every duplex mask's since the Dec 22
+    /// build): lowered to [`ONSET_FADE_FLOOR`] from the first block heard
+    /// over the reply that could make a yield, until the yield is decided,
+    /// and back over [`ONSET_FADE_RISE_CHUNKS`] when the run comes to
+    /// nothing. Ramped across the chunk from where the last one ended, so the
+    /// speaker never steps. As they are without ears, or at full level.
     pub fn fade(&mut self, samples: &mut [i16]) {
         let (Some(gain), Some(duplex)) = (self.onset_fade.as_mut(), self.duplex.as_ref()) else {
             return;

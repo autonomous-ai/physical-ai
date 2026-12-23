@@ -17,11 +17,12 @@ on its own.
   and the same topics and services as the contract names them:
   - it reads `skills/impulses` (pai-skills), `mood/impulses` (pai-mood),
     `world/state` (pai-world), `gate/senses` and `gate/hold` (pai-gate),
-    `robot/outcome` (every actor), `mind/decision` (pai-mind) and
-    `memory/rules` (the people's kept rules);
-  - it publishes `policy/decisions`;
+    `robot/outcome` (every actor), `mind/decision` (pai-mind),
+    `memory/rules` (the people's kept rules), `thought/step` (pai-thought)
+    and `call/verdict` (pai-call);
+  - it publishes `policy/decisions`, and `light/request` for a step's light;
   - it asks `mind/moment` (pai-mind, which takes it from
-    `pai-choice.service` as `pai`) and `skills/run` (pai-skills, private,
+    `pai-choice.service` as `pai`), `body/move` (pai-body) and `skills/run` (pai-skills, private,
     which takes it from `pai-choice.service` as `pai` and takes only
     `pai-skills.service`'s answer).
 - **On the virtual lamp's scene clock** (`--clock-file FILE --boot-id ID`,
@@ -34,7 +35,73 @@ on its own.
 - It runs until SIGTERM or SIGINT. A loop that fails starts again after
   5 s, so the choice never stops for good while its process runs.
 
+## The stream's steps (contract 0.33)
+
+Since the Dec 22 design, the stream (`pai-thought`) decides when, and
+`pai-choice` carries out what each step asks (`crates/choice/src/steps.rs`,
+the bus side in `run.rs`). It reads `thought/step` and asks each action of
+its actor, the step as the act's cause and `<step id>-<n>` as its id:
+
+| Kind | Asked of | How |
+|---|---|---|
+| `body` | `pai-body`, `body/move` | by name. The stream's words map to the body's names: `look` is `look_at_face`, `glance` goes `look_left`, then `look_right` the next time, and `turn away` is `look_down`; `nod` and `lean` go as they are. The stream's word is taken as the action begins ("glance at the door" is `glance`), and one of the body's own names (`BodyMoveRequest::NAMED`) goes, with spaces or not ("look down" is `look_down`). `look` turns to the face in view, so it's taken bare or as "look at …" only: another aim after it ("look away", "look out of the window") is passed over, since the head would go the opposite way. Anything else is passed over as `unknown_move`, never asked of the body: it reads the stream's five words at the head of `what`, never the meaning of the rest |
+| `light` | `pai-light`, `light/request` | `warm` (level 3), `dim` and `lift` (one level down or up from the light last asked, 1 to 5), `settle` (the claim asked again, already lapsed and with no id, which gives the ring back and ends the light it gave back; no outcome of its own), `off`, or one of the ring's ten colours. Anything else is passed over |
+| `skill` | `pai-skills`, `skills/run` | `{skill, impulse: null, args}` |
+| `talk` | `pai-mind`, `mind/moment` | `{impulses: [], opening, deadline_ms: 3000, talk: {id, what, answers}}`. The talker words every line, so the lamp has one voice. One that answers a person's line goes only when `pai-call`'s `call/verdict` said that line was for the lamp; a step read before that verdict waits up to 150 ms for it, and the steps after it wait their turn |
+| `task` | not yet | passed over until a task's prepare and confirm with `pai-tasks` are agreed |
+| `note`, `intention` | nobody | `pai-memory` reads the step's notes itself, and the stream keeps its intentions in its own history |
+
+- **One at a time for each of the head, the light and the voice.** An act on
+  an output still under way, until its `robot/outcome`, its refusal or 10 s,
+  passes the next one over: the stream steps again soon and asks again if it
+  still wants it. A light is free once it's sent, since the ring keeps the
+  newest. A talk the mind didn't say frees the voice at once.
+- **A step's own moves follow one another** ("lean, then look"). A later
+  move of the step that is moving waits in the step's order (`follows` in the
+  journal). It goes once the move before it ended, after a beat that differs
+  from one time to the next (180, 260, 220 and 320 ms in turn,
+  `steps::PAUSES_US`), as a person's second move comes just after the first
+  and never on a metronome. The gate and the world view's holds are weighed
+  again as each goes; held, what still waits is passed over. Only a move
+  that ended `did` lets the next go: one `cut` (a person's stop), `dropped`
+  (its holder refused it) or `failed` passes over what waits after it, so
+  the lamp never carries on with its plan after being told to stop
+  (`the move went cut, the 2 after it passed over` in the journal). A person's kept
+  rules hold no move (they hold only what speaks on its own).
+  A newer step with moves of its own replaces what still waits; a move from
+  another step while the head moves is still passed over (`busy`).
+  A lean is said `did` once it is in (0.7 s, `pai-body`), so the look after it
+  goes a beat later, over the lean's way back, and not after its whole 2.9 s
+  (`body.md`, "A lean and the look after it overlap").
+- **Every hold kept, as the impulse path keeps them** (`decide`). Each act is
+  the lamp's own (`ActFor::Own`):
+  - a `gate/hold` of its output holds it, and a skill is held as a move
+    without words is;
+  - an unheard or stale `gate/hold` or `gate/senses` holds every act, a skill
+    included;
+  - a talk also waits while `gate/senses` is shut;
+  - `world/state`'s `hold[]` holds its scope;
+  - a person's kept rule (`memory/rules`: "don't say hello", "no news before
+    nine", quiet hours) is about the lamp speaking first. So it holds a talk
+    that answers nobody and a skill, which may speak. A nod, a light and a
+    talk answering a line said to the lamp still go. It reads only the
+    step's typed `kind` and `answers`: no word list reads the stream's text.
+- A step the stream says again asks nothing twice, and at most six actions a
+  step are taken. Each one passed over is a journal line with its short code
+  (`busy`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
+  `not_ours`, `unknown_move`, `empty`, `too_long`, `too_many`). No words are logged.
+- Its claims are `skill`, the lamp's own, from `pai-choice`, on the host's
+  clock, for 10 s; a named move's for 20 s, so a folded lamp can stand up and
+  play the longest one whole. The act's outcome frees its output sooner.
+
 ## What it decides
+
+**Since the Dec 22 design, only what is owed to a person goes this way**
+(`kind: owed`: a reminder, a timer, a task's news). The lamp's own impulses
+and the hello are still read, from `skills/impulses` and `mood/impulses`,
+and never let through: the stream decides when the lamp acts by itself, and
+its steps are carried out as above. What follows is the rule for what is
+let through.
 
 What the lamp would start by itself is raised as an impulse (`skills/impulses` from pai-skills, `mood/impulses` from pai-mood), and one function, `pai_choice::decide`, says go, wait or dropped on `policy/decisions` (today's `pai_msgs/Decision` with `about: "impulse"`, the contract's fields added: `impulse`, `verdict`, `why`, `to`, `opening`, `deadline_ms`, `skill`). It runs on its own thread in this process from its start, with no flag, and only listens while nothing is raised (`docs/brain-v3.md`, piece 5).
 

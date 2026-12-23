@@ -122,14 +122,22 @@ class Table(unittest.TestCase):
             self.assertEqual(runner.SCENES[name]["speed"], 1, name)
 
     def test_only_the_asleep_scene_is_made_at_night(self):
+        # The sleep scenes (PM 08:09, one rule, no clock) play the same rule at 14:00 and at 23:00 on purpose.
+        hours = {"hello-asleep": "23:30", "sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
+                 "sleep-muted": "14:00"}
         for name, spec in runner.SCENES.items():
-            self.assertEqual(spec["at"], "23:30" if name == "hello-asleep" else "10:00", name)
+            self.assertEqual(spec["at"], hours.get(name, "10:00"), name)
+
+    def test_a_scene_that_sets_a_reminder_plays_at_an_hour_that_has_come(self):
+        last = {name for name, spec in runner.SCENES.items()
+                if runner.clock_option(os.path.join(runner.SCENE_FILES, spec["file"])) == "--at-last"}
+        self.assertEqual(last, {"reminder", "reminder-stalled"})
 
     def test_the_build_always_carries_the_sim_paths_features(self):
         build, skills = runner.build_commands("/x/target/release")
         self.assertEqual(build[build.index("--features") + 1], "pai-bus/sim-paths,pai-sim/sim-paths")
         self.assertIn("--locked", build)
-        for program in ("pai-sim", "pai-mood", "pai-choice", "pai-schedule", "pai-update"):
+        for program in ("pai-sim", "pai-choice", "pai-schedule", "pai-update"):
             self.assertIn(program, build)
         self.assertEqual(skills[1], "product-skills")
         self.assertTrue(skills[-1].endswith("builtin-skills"))

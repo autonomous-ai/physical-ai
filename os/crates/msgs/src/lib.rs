@@ -110,7 +110,8 @@ pub use brain_thought::*;
 /// person's microphone, for the ring alone), and the stream's steps
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), and every line heard (`hearing/line`, contract 0.42: what each
-/// person in the room said, who and when).
+/// person in the room said, who and when), and whether each was said to the
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -125,6 +126,8 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
     HearingLine::TOPIC,
+    ThoughtListening::TOPIC,
+    CallVerdict::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -289,6 +292,9 @@ pub use world::*;
 
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// `memory/page`: the lamp's plain pages, memory's private service for the
+/// stream's opening (the Dec 22 build's piece 13).
+pub mod memory_page;
 /// `memory/person`: a person's name, memory's private service (#10709's A42).
 pub mod memory_person;
 
@@ -3328,7 +3334,9 @@ mod tests {
                 super::FacesGaze::TOPIC,
                 super::VoiceLevel::TOPIC,
                 super::ThoughtStep::TOPIC,
-                super::HearingLine::TOPIC
+                super::HearingLine::TOPIC,
+                super::ThoughtListening::TOPIC,
+                super::CallVerdict::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3337,6 +3345,8 @@ mod tests {
         assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
         assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
+        assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
+        assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state

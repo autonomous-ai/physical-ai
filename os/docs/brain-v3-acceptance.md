@@ -95,7 +95,7 @@ Make its clock at a waking hour. Made at night, `pai-mood` has the lamp asleep, 
 | `came-back` | `world/events` has `left`, then `arrived`. |
 | `impulse` | A `moment` impulse whose `skill` is `welcome-back`, by its name exactly. |
 | `one-go` and `go-at-an-opening` | Exactly one go, while nobody spoke. |
-| `hello-opening` | `world/state.open` at the go is `arrived` or `settled`. |
+| `hello-opening` | `world/state`'s facts at the go: someone is here, and nobody is talking. |
 | `said-once` and `not-over-the-person` | One hello, not begun while they spoke. |
 | `mind-worded` and `said-by-the-mind` | The mind worded it: one `mind/decision` for the hello, `said` with no `quiet`, and the hello said is that decision's. A plain hello, from the skill, is scene 9's case. Here it means the mind was never let word it: on a Mac, `mind/moment` was refused to the choice every time until #12053, and the scene still passed. |
 
@@ -107,7 +107,7 @@ The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The p
 |---|---|
 | `want` | An `own` impulse `company-lean` on `mood/impulses` (or `skills/impulses`). |
 | `one-lean` | Exactly one lean in the whole recording: after an unanswered look it rests 2 h. |
-| `lean-when-settled` | `world/state.open` was `settled` or `paused` when the lean was raised. |
+| `lean-when-settled` | `world/state`'s facts when the lean was raised: someone is here, and nobody is talking, or their line is pausing. |
 | `lean-let-through` | Exactly one `go` for the lean on `policy/decisions`. |
 | `leaned` | A `did` names the lean (`ask` or `cause`), on `robot/outcome` or in `self.last[]`. |
 | `then-a-look` | One `company-look` raised after the lean was done. |
@@ -209,6 +209,8 @@ Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. Thes
 11. **Scene 6: the lean and the look let through (Brain Choice, #11808).** The choice reads `mood/impulses`, and `skills/run` serves `company-lean` (a small lean) and `company-look` (the head up to the person). Each ends with a `robot/outcome` whose `cause` is the impulse's id.
 
 ## The scene files
+
+**The stream's scenes (Dec 22):** `thought-step`, `thought-talk`, `thought-hey`, `thought-cancel`, `thought-busy` and `thought-summary`, and the first minute: `first-arrival`, `first-arrival-awake`, `first-faced`, `first-look`, `first-hey`, `first-stop`, `first-unnamed` and `first-rest`, each in `crates/sim/scenes`. `run-scene.py` plays each with `--brain`, which starts `pai-thought` beside `pai-mind` when its binary is beside `pai-sim`. The stream's model is always a scripted one, never the voice's key: `--thought-script FILE`, else `crates/model-standin/scripts/stream.json`; its requests are in `DIR/brain/thought.asked.jsonl`, which `check.py` reads with `--thought-asked`.
 
 **Scenes 3 and 4 are here:** `crates/sim/scenes/reminder.scene` and `reminder-stalled.scene` (the same events; `reminder-stalled.model.json` is scene 4's model, every turn silent: pass it as `pai-sim run DIR --brain --mind-script crates/sim/scenes/reminder-stalled.model.json`). The reminder is set at 0:00 and falls due at 0:30; the person talks from 0:25 to 0:40; it plays at real time (`--speed 1`, since the schedule keeps the host's time), so a run takes a minute. A test (`the_reminder_scenes_fall_due_while_the_person_talks`) pins the times. **The player's `remind` is refused on Linux** (`pai-schedule`'s `schedule/call` takes the developer's own processes off Linux only, `crates/schedule/src/runtime.rs` `CALLERS`): `pai-sim scene` answers "not allowed" there, so these two scenes are played on a Mac until the schedule admits the virtual lamp's player on Linux too.
 

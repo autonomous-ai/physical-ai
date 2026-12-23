@@ -319,6 +319,35 @@ fn each_request_is_appended_to_its_record_as_a_json_line() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Two programs' requests at the same moment (the stream's step and its
+/// summary) each keep their own whole line in the record.
+#[test]
+fn requests_kept_at_the_same_moment_do_not_mix_their_lines() {
+    let dir = clock_folder("whole-lines");
+    let path = dir.join("asked.jsonl");
+    let messages: Vec<Value> = (0..40)
+        .map(|n| json!({"role": "user", "content": format!("line {n}")}))
+        .collect();
+    std::thread::scope(|scope| {
+        for writer in 0..4 {
+            let (path, messages) = (&path, &messages);
+            scope.spawn(move || {
+                for turn in 0..5 {
+                    let line = json!({"writer": writer, "turn": turn, "messages": messages});
+                    append(path, &line).unwrap();
+                }
+            });
+        }
+    });
+    let kept = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(kept.lines().count(), 20);
+    for line in kept.lines() {
+        let line: Value = serde_json::from_str(line).expect("a whole line");
+        assert_eq!(line["messages"].as_array().unwrap().len(), 40);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_script_that_cannot_be_played_is_refused_with_why() {
     for (text, why) in [

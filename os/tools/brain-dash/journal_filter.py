@@ -1,5 +1,6 @@
 # journal_filter.py: runs on the lamp beside lamp_loop.py, as the login user (in systemd-journal), over the
-# same SSH session. It follows pai-voice's, pai-name's, pai-policy's and pai-mind's journal and prints, for
+# same SSH session. It follows pai-voice's, pai-name's, pai-policy's, pai-mind's, pai-thought's and pai-choice's
+# journal and prints, for
 # the lines below only, a time, numbers, ids and a fixed code (the old Inside view's rules, and the lines
 # pai-mind writes for the journal "never the words": a line's id, how it ended, its times, its acts' count, a
 # decision's ids). The text of a line never leaves the lamp: a line no rule knows is dropped here, and a reason
@@ -64,6 +65,26 @@ ROUND_TIMES = re.compile(r"; model [0-9]{1,2}: asked at ([0-9]{1,8}) ms, (?:begu
                          r"(?:done at ([0-9]{1,8}) ms|not done)")
 MIND_DECISION = re.compile(r"pai-mind: decision ([A-Za-z0-9_.:@-]{1,64}) for ([A-Za-z0-9_.:@-]{1,64}): "
                            r"said (true|false), quiet ([a-z0-9_:.-]{1,64}|-)$")
+# The stream (Brain v3's Dec 22 design), for the Stream view. pai-thought writes a step's id, its cause, its
+# actions' count and its time, never the moment's or the answer's words (crates/thought main.rs); a cut,
+# failed or refused step's reason is mapped here to a fixed code, and a reason no rule knows is "other", since
+# a refused step's reason can quote what the model wrote. pai-choice writes codes per step and per action
+# (crates/choice run.rs): an action's id is its step's id and "-" and its place in the step.
+STEP_ID = r"([A-Za-z0-9_.:@-]{1,96})"
+THOUGHT_STEP = re.compile(r"pai-thought: step " + STEP_ID + r": ([a-z_]{1,24}), ([0-9]{1,3}) actions, ([0-9]{1,7}) ms$")
+THOUGHT_CUT = re.compile(r"pai-thought: step " + STEP_ID + r": cut by (a new moment|a forget)$")
+THOUGHT_FAILED = re.compile(r"pai-thought: step " + STEP_ID + r": failed: (.*)$")
+THOUGHT_REFUSED = re.compile(r"pai-thought: step " + STEP_ID + r": refused: (.*)$")
+FAILED_STATUS = re.compile(r"status ([0-9]{3})")
+REFUSED = [("kind_not_listed", r"^an action of a kind not on the list"), ("too_many", r"too many"),
+           ("too_long", r"too long"), ("not_parsed", r"pars|JSON|json")]
+REFUSED = [(c, re.compile(p)) for c, p in REFUSED]
+CHOICE_PASSED = re.compile(r"pai-choice: thought/step " + STEP_ID + r": ([a-z]{1,12}) passed over \(([a-z_]{1,32})\)$")
+CHOICE_REFUSED = re.compile(r"pai-choice: thought/step " + STEP_ID + r": refused \(([a-z_]{1,32})\)$")
+CHOICE_TASK = re.compile(r"pai-choice: thought/step " + STEP_ID + r": a task, not carried yet$")
+CHOICE_FOLLOWS = re.compile(r"pai-choice: thought/step " + STEP_ID + r": ([a-z]{1,12}) follows the step's move before it$")
+CHOICE_LIGHT = re.compile(r"pai-choice: thought/step " + STEP_ID + r": light not sent: ")
+UNITS = ["pai-voice", "pai-name", "pai-policy", "pai-mind", "pai-thought", "pai-choice"]
 
 
 def reduce(line):
@@ -110,6 +131,38 @@ def reduce(line):
     if m:
         return {"k": "mdecision", "at": at, "id": m.group(1), "for": m.group(2), "said": m.group(3) == "true",
                 "quiet": None if m.group(4) == "-" else m.group(4)}
+    m = THOUGHT_STEP.search(rest)
+    if m:
+        return {"k": "tstep", "at": at, "id": m.group(1), "cause": m.group(2), "actions": int(m.group(3)),
+                "ms": int(m.group(4))}
+    m = THOUGHT_CUT.search(rest)
+    if m:
+        return {"k": "tend", "at": at, "id": m.group(1), "how": "cut",
+                "why": "new_moment" if m.group(2) == "a new moment" else "forget"}
+    m = THOUGHT_FAILED.search(rest)
+    if m:
+        status = FAILED_STATUS.search(m.group(2))
+        why = "status_" + status.group(1) if status else ("timeout" if "timed out" in m.group(2) else "other")
+        return {"k": "tend", "at": at, "id": m.group(1), "how": "failed", "why": why}
+    m = THOUGHT_REFUSED.search(rest)
+    if m:
+        why = next((c for c, p in REFUSED if p.search(m.group(2))), "other")
+        return {"k": "tend", "at": at, "id": m.group(1), "how": "refused", "why": why}
+    m = CHOICE_PASSED.search(rest)
+    if m:
+        return {"k": "cact", "at": at, "id": m.group(1), "kind": m.group(2), "how": "passed_over", "code": m.group(3)}
+    m = CHOICE_REFUSED.search(rest)
+    if m:
+        return {"k": "cact", "at": at, "id": m.group(1), "how": "refused", "code": m.group(2)}
+    m = CHOICE_TASK.search(rest)
+    if m:
+        return {"k": "cact", "at": at, "id": m.group(1), "kind": "task", "how": "not_carried", "code": "no_task_path"}
+    m = CHOICE_FOLLOWS.search(rest)
+    if m:
+        return {"k": "cact", "at": at, "id": m.group(1), "kind": m.group(2), "how": "follows", "code": "after_the_move"}
+    m = CHOICE_LIGHT.search(rest)
+    if m:
+        return {"k": "cact", "at": at, "id": m.group(1), "kind": "light", "how": "not_sent", "code": "light_not_sent"}
     m = OUTCOME.search(rest)
     if m:
         num = lambda w: int(w) if w.isdigit() else None
@@ -139,8 +192,8 @@ def recent():
     """The last 15 minutes of the same lines, marked "back", so a page that opens after a talk still shows its
     last line step by step."""
     try:
-        out = subprocess.run(["journalctl", "-o", "short-unix", "--no-pager", "--since", "-15min",
-                              "-u", "pai-voice", "-u", "pai-name", "-u", "pai-policy", "-u", "pai-mind"],
+        out = subprocess.run(["journalctl", "-o", "short-unix", "--no-pager", "--since", "-15min"]
+                             + [arg for unit in UNITS for arg in ("-u", unit)],
                              capture_output=True, text=True, timeout=60).stdout
     except (OSError, subprocess.SubprocessError):
         return
@@ -159,8 +212,8 @@ def main():
         except ValueError:
             pass
     recent()
-    p = subprocess.Popen(["journalctl", "-f", "-n", "0", "-o", "short-unix", "--no-pager",
-                          "-u", "pai-voice", "-u", "pai-name", "-u", "pai-policy", "-u", "pai-mind"],
+    p = subprocess.Popen(["journalctl", "-f", "-n", "0", "-o", "short-unix", "--no-pager"]
+                         + [arg for unit in UNITS for arg in ("-u", unit)],
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
 
     def out(obj):

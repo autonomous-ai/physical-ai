@@ -43,6 +43,35 @@ pub const MOST_ACTS: usize = 4;
 /// The most bytes of a setting the decision names.
 const MOST_SETTING: usize = 32;
 
+/// Whether every act of a round did what was asked, so nothing in their results is left to word
+/// (the Dec 22 build, piece 14): each was taken (`ok`), its outcome says it did (`state: done`,
+/// [`crate::outcomes::told`]), and it changed something (not `already`). A read (a list, a
+/// search) or a task's prepare has no outcome, so it is never done here, and is worded; so is an
+/// act refused, failed, cut, dropped, still under way, or one that found it already so.
+pub fn all_did(results: &[Value]) -> bool {
+    !results.is_empty()
+        && results.iter().all(|result| {
+            result["ok"] == true && result["state"] == "done" && result["result"]["already"] != true
+        })
+}
+
+/// Whether a function's act is the body's own motion, or a skill's run, which goes on for seconds.
+pub fn goes_on(name: &str) -> bool {
+    matches!(name, "move" | "run_skill" | SET_POSE)
+}
+
+/// Whether the words the person already heard are the whole answer to a round's acts: each did
+/// what was asked ([`all_did`]), or it is a motion under way ([`goes_on`]). A second call could
+/// only say the same move again ("Like this!", then "I'm wiggling!").
+pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
+    !results.is_empty()
+        && calls.len() == results.len()
+        && calls.iter().zip(results).all(|(call, result)| {
+            all_did(std::slice::from_ref(result))
+                || (goes_on(&call.name) && result["ok"] == true && result["state"] == "started")
+        })
+}
+
 /// The Pose skill (`skills/pose`): a person's stand is asked of it (contract 0.15). Its function's
 /// name and the heights its choice takes, as its `skill.toml` says them.
 pub const POSE_SKILL: &str = "pose";
@@ -91,12 +120,14 @@ pub trait Actors: Send + Sync + 'static {
     fn settings(&self) -> Vec<Value>;
     /// Words said through the voice (`voice/say`), caused by `cause` (the decision's id): the
     /// goal's id once the voice has taken them, within `within` (the ask's own deadline: past it
-    /// the voice never starts them).
+    /// the voice never starts them). `answers`: they answer a person's line, so the conversation
+    /// that line is in doesn't hold them.
     fn say(
         &self,
         _call_id: &str,
         _cause: &str,
         _text: &str,
+        _answers: bool,
         _within: Duration,
     ) -> Result<String, String> {
         Err("not_there".to_owned())
@@ -134,16 +165,18 @@ pub fn tools(settings: &[Value]) -> Vec<Value> {
     let mut tools = vec![
         function(
             "move",
-            "Make one small move of your head: a nod for yes, a headshake for no, a look one way, \
-             or look_at_face to turn to the person when they ask you to look at them. Only when \
-             it fits what was said.",
+            "Make one move with your head and body, by its name. When someone asks you for a move, \
+             make the one they name or the nearest to it: \"do a happy wiggle\" is happy_wiggle, \
+             \"do a curious move\" is curious, \"look at me\" is look_at_face. On your own, make \
+             one when it fits what was said: a nod for yes, a headshake for no.",
             json!({"type": "object", "properties": {"move": {"type": "string", "enum": MOVES}},
                    "required": ["move"]}),
         ),
         function(
             "run_skill",
             "Start one of your skills by its name, when the person asks for it. Not for timers, \
-             reminders, the volume, the light or your height: those have their own functions.",
+             reminders, the volume, the light, your height or a move by its name: those have \
+             their own functions.",
             json!({"type": "object", "properties": {
                 "skill": {"type": "string"},
                 "args": {"type": "object", "description": "numbers, states and yes or no only"}},
@@ -434,6 +467,7 @@ impl Actors for BusActors {
         call_id: &str,
         cause: &str,
         text: &str,
+        answers: bool,
         within: Duration,
     ) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
@@ -462,7 +496,7 @@ impl Actors for BusActors {
             clock_id,
             until_us: now.saturating_add(CLAIM_US),
         };
-        let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true,
+        let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
         match client.goal(call_id, &asked, within) {

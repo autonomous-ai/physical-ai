@@ -318,11 +318,12 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
 
 /// Brain v3: `hearing/turn` is the voice's (`pai-voice`'s `hearing.rs`), and
 /// pai-world only reads it. A turn said under the voice's name that pauses
-/// makes the world view say `paused`, and pai-world says no turn or line of
+/// shows in the world view as it is, wakes a reader of `world/events` with
+/// the view already saying so, and pai-world says no turn or line of
 /// its own.
 #[test]
 fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
-    use pai_msgs::{HearingLine, HearingTurn, TurnState};
+    use pai_msgs::{HearingLine, HearingTurn, TurnState, WorldEvent, WorldEventKind};
     let root = root("wbh");
     let bus = Bus::new(root.path()).unwrap();
     let mut heard_turns = bus.subscribe(HearingTurn::TOPIC, "test_turn").unwrap();
@@ -351,10 +352,16 @@ fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
             world.stderr()
         );
     }
-    let mut opens = Vec::new();
+    let mut news = bus
+        .subscribe_typed(WorldEvent::TOPIC, "test_news", WorldEvent::TYPE)
+        .unwrap();
+    let mut paused = 0;
     let since = pai_bus::monotonic_us();
-    for (state, for_ms) in [(TurnState::Speaking, 400), (TurnState::Pausing, 800)] {
-        let until = Instant::now() + Duration::from_millis(for_ms);
+    // Ten pauses, and the kept state read the instant each event comes: said
+    // the other way round, one of them would find the old state.
+    for round in 0..20 {
+        let state = [TurnState::Speaking, TurnState::Pausing][round % 2];
+        let until = Instant::now() + Duration::from_millis(300);
         while Instant::now() < until {
             let turn = HearingTurn {
                 line: "voice-line-1".into(),
@@ -363,16 +370,18 @@ fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
                 request: Some(4),
             };
             voice.publish_json(pai_bus::monotonic_us(), &turn).unwrap();
-            thread::sleep(Duration::from_millis(100));
-            while let Some(message) = states.recv(Duration::ZERO).unwrap() {
-                let state: serde_json::Value = message.json().unwrap();
-                if let Some(open) = state["open"].as_str() {
-                    opens.push(open.to_owned());
+            while let Some(message) = news.recv(Duration::from_millis(60)).unwrap() {
+                if message.parse::<WorldEvent>().unwrap().kind != WorldEventKind::Paused {
+                    continue;
                 }
+                paused += 1;
+                let kept = bus.latest(WorldState::TOPIC).unwrap().unwrap();
+                let kept: serde_json::Value = kept.json().unwrap();
+                assert_eq!(kept["turn"]["state"], "pausing", "{kept}");
             }
         }
     }
-    assert!(opens.iter().any(|open| open == "paused"), "{opens:?}");
+    assert_eq!(paused, 10, "one change, one event");
     // Every turn heard is the voice's, and no line was said at all.
     while let Some(message) = heard_turns.recv(Duration::ZERO).unwrap() {
         assert_eq!(message.header.source, "voice");

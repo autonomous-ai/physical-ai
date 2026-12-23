@@ -191,8 +191,10 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// is the twentieth (contract 0.33): the stream's steps, in words, for the
 /// readers its row names alone. `hearing/line` is the twenty-first (contract
 /// 0.42): the words of every line heard in the room, said to the lamp or not,
-/// for the lamp's own thought.
-pub const NEVER_READ: [&str; 21] = [
+/// for the lamp's own thought. `thought/listening` and `call/verdict` are the
+/// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
+/// and whether it was to the lamp.
+pub const NEVER_READ: [&str; 23] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -214,6 +216,8 @@ pub const NEVER_READ: [&str; 21] = [
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
     pai_msgs::HearingLine::TOPIC,
+    pai_msgs::ThoughtListening::TOPIC,
+    pai_msgs::CallVerdict::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
@@ -5206,6 +5210,7 @@ fn manifest(
         Some(brief)
             if pai_msgs::SkillsBriefReply {
                 brief: Some(brief.clone()),
+                skills: Vec::new(),
             }
             .check()
             .is_err() =>
@@ -12494,6 +12499,13 @@ impl Engine {
     /// in words the lamp can say. Nothing is marked: once the run is made,
     /// [`Engine::ran_now`].
     pub fn run_now(&mut self, name: &str, now_us: u64) -> Result<Run, String> {
+        self.run_now_on(name, None, now_us)
+    }
+
+    /// [`Engine::run_now`], with `on` naming which of its steps (a trigger's name, as a
+    /// step's `on` calls it) for a skill with several: the stream's `skills/run` `args.on`
+    /// (contract 0.36). None: its one trigger's steps, or those that name none.
+    pub fn run_now_on(&mut self, name: &str, on: Option<&str>, now_us: u64) -> Result<Run, String> {
         let skill = self
             .skills
             .iter()
@@ -12502,10 +12514,27 @@ impl Engine {
         if self.stopped(name, now_us) {
             return Err("it is turned off or snoozed".into());
         }
-        let trigger = match skill.triggers.as_slice() {
-            [one] => Some(one),
-            _ => None,
+        let index = match (on, skill.triggers.as_slice()) {
+            (Some(on), triggers) => Some(
+                triggers
+                    .iter()
+                    .position(|trigger| trigger.name.as_deref() == Some(on))
+                    .ok_or("it has no step by that name")?,
+            ),
+            (None, [_]) => Some(0),
+            (None, _) => None,
         };
+        let trigger = index.and_then(|index| skill.triggers.get(index));
+        // Its moment holds now (its trigger's watch is open, as the trigger still notices it,
+        // starting nothing): a light held until it ends, asked, ends with it, as the watch's
+        // close sends its end.
+        let holds_now = (0..skill.triggers.len())
+            .filter(|at| index.is_none_or(|index| index == *at))
+            .any(|at| {
+                self.watches
+                    .get(&(skill.name.clone(), at))
+                    .is_some_and(|watch| watch.open)
+            });
         let calls = calls_with(
             seen!(self, skill),
             &self.picked,
@@ -12519,7 +12548,7 @@ impl Engine {
         if calls.is_empty() {
             return Err("it has nothing to do but at its own moment".into());
         }
-        if calls.iter().any(Call::held_until_ends) {
+        if calls.iter().any(Call::held_until_ends) && !holds_now {
             return Err("it lasts only while its moment holds, so it runs only then".into());
         }
         // Its own words answer the person who asked: said after a second
@@ -12667,6 +12696,7 @@ fn note_brief(steps: &[(Option<Only>, Step)]) -> Option<String> {
     }
     pai_msgs::SkillsBriefReply {
         brief: Some(note.clone()),
+        skills: Vec::new(),
     }
     .check()
     .ok()
@@ -13908,7 +13938,7 @@ mod tests {
         for path in ["felt", "felt.kind"] {
             assert!(reads("mood/state", path), "{path}");
         }
-        for path in ["self.mood.energy", "self.moods", "sel", "people", "open"] {
+        for path in ["self.mood.energy", "self.moods", "sel", "people", "here"] {
             assert!(!reads("world/state", path), "{path}");
         }
         assert!(!reads("mood/state", "energy"));

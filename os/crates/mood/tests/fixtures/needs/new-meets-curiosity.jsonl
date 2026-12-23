@@ -1,8 +1,0 @@
-{"scene":"Someone arriving and a touch are new: each meets some curiosity, and a touch some company.","start":{"company":0.5,"rest":0.2,"curiosity":0.9}}
-{"at_s":0,"world":{"open":"away","people":[],"privacy":"open"}}
-{"at_s":10,"world":{"open":"arrived","people":[{"facing":true,"near":true}],"privacy":"open"}}
-{"at_s":10,"expect":{"curiosity_min":0.4,"curiosity_max":0.41}}
-{"at_s":20,"world":{"open":"settled","touch":{"kind":"pet","ms_ago":100},"people":[{"facing":true,"near":true}],"privacy":"open"}}
-{"at_s":21,"expect":{"curiosity_max":0.11,"company_max":0.21}}
-{"at_s":22,"world":{"open":"settled","touch":{"kind":"pet","ms_ago":2100},"people":[{"facing":true,"near":true}],"privacy":"open"}}
-{"at_s":23,"expect":{"curiosity_max":0.11,"company_max":0.21}}

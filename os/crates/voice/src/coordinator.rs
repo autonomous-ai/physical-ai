@@ -4206,6 +4206,7 @@ fn flush_provider_input_with(
             | ProviderInput::StepCall { request, .. }
             | ProviderInput::SetupInput { request, .. }
             | ProviderInput::Onboarding { request, .. }
+            | ProviderInput::LampSaid { request, .. }
             | ProviderInput::TurnOpened { request, .. }
             | ProviderInput::LookHeld { request, .. }
             | ProviderInput::LookLetGo { request, .. }
@@ -5577,6 +5578,10 @@ thread_local! {
     /// place of the environment's (`body/hand`).
     pub(super) static TEST_HAND_IN: std::cell::RefCell<Option<crate::search_pushed::HandIn>> =
         const { std::cell::RefCell::new(None) };
+    /// The same for `pai-call`'s pauses (`call/verdict`) and the gate's
+    /// stops (`gate/stop`).
+    pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// Whether onboarding's `how_you_sound` waits for a call now (#3504), from
@@ -6143,6 +6148,10 @@ fn conversation_with_gate_inner(
     // played to its end, never one cut off (follows on, #829, the
     // first builder at 09:01 on 17 October).
     let mut lamp_words_ended_us: Option<u64> = None;
+    // When a line of its own that the coordinator plays (`voice/say`'s) was
+    // last heard, played to its end or cut: no provider knows of one, so it
+    // is told with the next lines ([`ProviderInput::LampSaid`]).
+    let mut own_line_us: Option<u64> = None;
     leases.keep(rig, owner, &mut stalls)?;
     // The first five minutes with a new person, led by the lamp
     // (`docs/onboarding.md`). Off unless `PAI_ONBOARDING=on`.
@@ -6455,6 +6464,13 @@ fn conversation_with_gate_inner(
         .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
         .flatten();
     leases.keep(rig, owner, &mut stalls)?;
+    // A pause said over the lamp, as `pai-call` judged it.
+    let mut pauses = crate::pause_in::PauseIn::from_environment();
+    #[cfg(test)]
+    if let Some(given) = TEST_PAUSES.with(|slot| slot.borrow_mut().take()) {
+        pauses = Some(given);
+    }
+    leases.keep(rig, owner, &mut stalls)?;
     // While an answer is awaited, the person it is for comes first
     // (`PAI_ASKER_FIRST=on`, #829); the lamp's name as it is said, by
     // anyone, still takes the turn. With `record` it is judged, not done.
@@ -6699,7 +6715,7 @@ fn conversation_with_gate_inner(
             "decide_after_still_blocks":Confirmation::EVALUATED.silence_blocks,
             "resume_deadline_blocks":Confirmation::EVALUATED.deadline_blocks,
             "plain_percent":Hearing::EVALUATED.plain_percent,
-            "onset_fade":null,
+            "onset_fade":json!({"floor":crate::turn_taking::ONSET_FADE_FLOOR,"rise_chunks":crate::turn_taking::ONSET_FADE_RISE_CHUNKS}),
             "keeps_listening":null,
             "decision_budget_us":hold.decision_budget_us,
             "first_words_kept_blocks":first_words.then_some(crate::activity::REACH_BACK_BLOCKS),
@@ -7380,7 +7396,18 @@ fn conversation_with_gate_inner(
         // though nothing said in the yield was admitted (the reviewer on
         // #1555).
         let stop_heard = playback_mask.take_stop_committed() && speaking;
-        let spoken_stop = heard_over || stop_heard;
+        // A pause `pai-call` judged, and a stop said, as the gate says it.
+        // Read on every pass, so one said while the lamp is quiet is never
+        // taken for its next words.
+        let asked = pauses
+            .as_mut()
+            .map_or_else(Default::default, |pauses| pauses.asked(monotonic_us()));
+        if asked.pause {
+            // Noted even when the person's first sound had already cut it.
+            crate::pause_in::judged_at(monotonic_us());
+        }
+        let spoken_stop = heard_over || stop_heard || asked.stop && speaking;
+        let spoken_pause = asked.pause && speaking && !spoken_stop;
         // A push on the body ends a skill's search for the voice too, as
         // pai-skills ends it for the body (#2904): its held look's picture
         // never goes to the model, and no note or walk step follows. The
@@ -7484,12 +7511,25 @@ fn conversation_with_gate_inner(
         }
         let control_ended = control_end.is_some();
         {
-            if stop || muted || gap_cut || head_stop || spoken_stop || body_pushed || control_ended
+            if stop
+                || muted
+                || gap_cut
+                || head_stop
+                || spoken_stop
+                || spoken_pause
+                || body_pushed
+                || control_ended
             {
                 // A gap alone keeps a make's thinking: it is the stall that
                 // cut the turn (#7418).
                 if make_held.cut(
-                    !(stop || muted || head_stop || spoken_stop || body_pushed || control_ended),
+                    !(stop
+                        || muted
+                        || head_stop
+                        || spoken_stop
+                        || spoken_pause
+                        || body_pushed
+                        || control_ended),
                 ) {
                     make_held_ended(trace, "stopped")?;
                 }
@@ -7569,6 +7609,7 @@ fn conversation_with_gate_inner(
                     && !stop
                     && !head_stop
                     && !spoken_stop
+                    && !spoken_pause
                     && !body_pushed
                     && !control_ended
                     && !muted
@@ -7620,7 +7661,7 @@ fn conversation_with_gate_inner(
                 busy_answer_since = None;
                 use crate::receipt_history::{
                     BODY_PUSHED, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP, HEAD_STOP,
-                    SOFTWARE_MUTED, SPOKEN_STOP,
+                    SOFTWARE_MUTED, SPOKEN_PAUSE, SPOKEN_STOP,
                 };
                 // Only a Stop that cut the lamp's speech: after an idle
                 // Stop, "Lamp?" or "Hi." is taken as always (Second on
@@ -7650,6 +7691,8 @@ fn conversation_with_gate_inner(
                     HEAD_STOP
                 } else if spoken_stop {
                     SPOKEN_STOP
+                } else if spoken_pause {
+                    SPOKEN_PAUSE
                 } else if body_pushed {
                     BODY_PUSHED
                 } else if control_ended {
@@ -10145,6 +10188,17 @@ fn conversation_with_gate_inner(
                         }) {
                             name_began_us = name_began_us.max(Some(at_us));
                         }
+                        // The rule measures it from the line's own start;
+                        // one long over is not worth telling.
+                        if let Some(until_us) = own_line_us.filter(|until_us| {
+                            at_us.saturating_sub(*until_us) <= 2 * crate::follows_on::WITHIN_US
+                        }) {
+                            provider_queue.push_back(ProviderInput::LampSaid {
+                                request,
+                                privacy_generation: snapshot.microphone_generation(),
+                                until_us,
+                            });
+                        }
                         if opened {
                             provider_queue.push_back(ProviderInput::TurnOpened {
                                 request,
@@ -10289,7 +10343,9 @@ fn conversation_with_gate_inner(
                             && !crate::not_speech::was_a_sound(
                                 speech_levels.len(),
                                 took_over_turn == Some(turn),
-                                last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
+                                last_spoke_us
+                                    .max(own_line_us)
+                                    .map(|at| monotonic_us().saturating_sub(at)),
                             )
                         {
                             let sent_at = monotonic_us();
@@ -10462,7 +10518,9 @@ fn conversation_with_gate_inner(
                         crate::not_speech::dropped(
                             speech_levels.len(),
                             took_over_turn == Some(current.owner.turn()),
-                            last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
+                            last_spoke_us
+                                .max(own_line_us)
+                                .map(|at| monotonic_us().saturating_sub(at)),
                             said_close(&speech_levels, &loud_blocks, &rise),
                             short_sounds || simple_call,
                             room.busy() && !simple_call,
@@ -10588,7 +10646,9 @@ fn conversation_with_gate_inner(
                         } else if crate::not_speech::was_a_sound(
                             speech_levels.len(),
                             took_over_turn == Some(current.owner.turn()),
-                            last_spoke_us.map(|at| monotonic_us().saturating_sub(at)),
+                            last_spoke_us
+                                .max(own_line_us)
+                                .map(|at| monotonic_us().saturating_sub(at)),
                         ) {
                             // Let through only for the model to judge
                             // (`PAI_SHORT_SOUNDS`): unanswered, it is no one
@@ -11241,7 +11301,7 @@ fn conversation_with_gate_inner(
                     .as_ref()
                     .filter(|current| current.playback.is_some())
                     .map(|_| clock)
-                    .or(last_spoke_us),
+                    .or(last_spoke_us.max(own_line_us)),
                 tapped_us,
             },
             clock,
@@ -11277,6 +11337,17 @@ fn conversation_with_gate_inner(
                 listen_first,
             );
             choreography.set_offline(offline || service_down || model_refusing.refusing());
+        }
+        // Its own line plays as a short sound does (`sound_now`), but its
+        // words are the lamp's: what is said after them may be the reply.
+        if reply.as_ref().is_some_and(|current| {
+            current.playback.is_some()
+                && current
+                    .say
+                    .as_ref()
+                    .is_some_and(crate::say::Ticket::has_words)
+        }) {
+            own_line_us = Some(monotonic_us());
         }
         if let Some(current) = reply
             .as_ref()
@@ -12068,14 +12139,20 @@ fn conversation_with_gate_inner(
                 reminder_now_us,
             );
         }
-        // A late one also waits for a pause in the talk, a few minutes at
-        // most: the person mid-conversation is not cut across by it.
+        // Every reminder also waits for a pause in the talk, a few minutes
+        // at most: the person mid-conversation is not cut across by it
+        // (one on time, the first pause; a late one or a repeat, a longer one).
         let overdue_may_begin = reminders
             .as_ref()
             .and_then(|reminders| reminders.offer(reminder_now_us))
             .is_none_or(|offer| {
                 overdue_wait.may_begin(&offer, someone_here)
-                    && talk_pause.may_begin(&offer, said_at_us, reminder_now_us)
+                    && talk_pause.may_begin(
+                        &offer,
+                        said_at_us,
+                        (last_speech_us > 0).then_some(last_speech_us),
+                        reminder_now_us,
+                    )
             });
         if !overdue_may_begin {
             reminder_held = None;
@@ -17318,7 +17395,8 @@ fn dispatch_speaker_chunk(
         .checked_add(1)
         .ok_or_else(|| io::Error::other("speaker counter exhausted"))?;
     let dispatch_at = monotonic_us();
-    // Lowered while someone is heard over the reply (#5076, off unless set).
+    // Lowered while someone is heard over the reply (#5076; every duplex
+    // reply since the Dec 22 build).
     if origin == SpeechOrigin::Provider {
         playback_mask.fade(&mut samples);
     }
