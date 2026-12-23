@@ -8785,7 +8785,12 @@ impl Engine {
                 if !self.begin(request, session) {
                     return;
                 }
-                kept_round::answer_counted(&self.shared, request, heard_of_cut);
+                kept_round::answer_counted(
+                    &self.shared,
+                    request,
+                    heard_of_cut,
+                    over_the_lamps_voice && !after_stop,
+                );
                 // The lines a make whose turn was cut reads, by their heard
                 // words (`make_skill_local::LinesSince`, 23 Dec, #10680,
                 // Lead): this one begun, its words not known yet; the first
@@ -9094,9 +9099,13 @@ impl Engine {
                         (said.0 == cut.request)
                             .then(|| crate::said_as_heard::heard_whole(&said.1, cut.samples))
                     })
+                    // The rest of an answer, said in another line's place, is
+                    // told as that answer's.
+                    && let (of, heard) = kept_round::heard_of(&self.shared, cut.request)
+                        .unwrap_or((cut.request, heard))
                     && let Ok(mut told) = self.shared.cut_heard.lock()
                 {
-                    *told = Some((cut.request, u32::try_from(heard).unwrap_or(u32::MAX)));
+                    *told = Some((of, u32::try_from(heard).unwrap_or(u32::MAX)));
                 }
                 let (audio, heard) = mpsc::channel(AUDIO_QUEUE);
                 let sound = Arc::new(AtomicBool::new(false));
@@ -13823,9 +13832,11 @@ async fn spoken(
             !says_stop(&text)
         };
         if says_kept {
-            match kept_round::take_answer(&shared, request) {
-                Ok((of, answer)) => {
-                    if agent_reply::say_kept(&shared, (request, of), answer).await {
+            // Heard in part, it is said on for a line of no words alone.
+            let wordless = empty && line_words.is_none();
+            match kept_round::take_answer(&shared, request, wordless) {
+                Ok(kept) => {
+                    if agent_reply::say_kept(&shared, request, kept).await {
                         return;
                     }
                 }
