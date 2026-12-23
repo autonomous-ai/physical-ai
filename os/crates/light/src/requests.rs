@@ -42,6 +42,22 @@ pub const MOST_SOURCES: usize = 16;
 /// cue a new pairing shows.
 pub const SDK: &str = "control:";
 
+/// The one system service a request may name a paired computer from
+/// ([`SDK`]), as the kernel names its sender: pai-control's. A request that
+/// names one from any other service is refused ([`sent_by_its_own`]).
+pub const SDK_UNIT: &str = "pai-control.service";
+
+/// Whether `request` may stand as the source it names, sent by `unit`: the
+/// system service the kernel named as its sender (`pai_bus::caller`). Only
+/// pai-control's may name a paired computer ([`SDK`]), which stands over the
+/// lamp's own lights ([`standing`]), so a skill or a part of the lamp that
+/// calls itself `control:…` is refused. With no service named (not Linux, a
+/// person's own shell, the virtual lamp's programs), a request is taken as
+/// it names itself, as every request was before.
+pub fn sent_by_its_own(request: &LightRequest, unit: Option<&str>) -> bool {
+    !request.claim.source.starts_with(SDK) || unit.is_none_or(|unit| unit == SDK_UNIT)
+}
+
 /// The person's own preview from the app while they drag its colour
 /// (`pai-cloud`'s `SOURCE`, at `conversation`): the person's, so over the
 /// SDK's light as their own light is.
@@ -311,6 +327,13 @@ impl Requests {
         } else {
             self.over(held);
         }
+    }
+
+    /// A request whose sender may not name its source
+    /// ([`sent_by_its_own`]): never taken, and one with an `id` is told
+    /// `dropped`, why `refused`. What its source holds stays as it was.
+    pub fn refuse_sender(&mut self, request: &LightRequest, now_us: u64) {
+        self.refuse(request, "refused", now_us);
     }
 
     /// An ask that was never taken.
@@ -616,6 +639,31 @@ mod tests {
         // The person's own light: everything below it gives way.
         requests.person_asked(13 * S);
         assert_eq!(colour(&requests, 14 * S), None, "the person's light");
+    }
+
+    #[test]
+    fn only_pai_controls_service_may_name_a_paired_computer() {
+        let from =
+            |source: &str, unit| sent_by_its_own(&request(source, Priority::Skill, S, "red"), unit);
+        assert!(from("control:c_1", Some(SDK_UNIT)));
+        assert!(from("control:pairing", Some(SDK_UNIT)));
+        for unit in [
+            "pai-skills.service",
+            "pai-choice.service",
+            "pai-act.service",
+            "pai-expression.service",
+            "pai-cloud.service",
+            "pai-bridge.service",
+        ] {
+            assert!(!from("control:c_1", Some(unit)), "{unit}");
+            // Its own source stays its own.
+            assert!(from("skill:glow", Some(unit)), "{unit}");
+        }
+        // With no service named, as the source says, as before.
+        assert!(from("control:c_1", None));
+        // pai-control's own may name another source; that one stands by its
+        // priority alone.
+        assert!(from("skill:glow", Some(SDK_UNIT)));
     }
 
     #[test]
