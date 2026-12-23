@@ -9,6 +9,8 @@ from pathlib import Path
 import pai
 
 ASKS = re.compile(r"\b(radio|drama|story|stories)\b", re.IGNORECASE)
+# "stop the radio", "pause", "turn it off", "enough": checked first, so "stop radio" stops it.
+STOPS = re.compile(r"\b(stop|pause|enough|quiet|turn (it |the radio )?off)\b", re.IGNORECASE)
 busy = threading.Lock()
 
 
@@ -44,6 +46,7 @@ def tonight():
         pai.publish("radio/now", {"state": "playing", "series": show["slug"], "episode": episode["id"],
                                   "title": episode["title"], "url": episode["url"]}, latest=True)
         pai.flush()
+        print(f"radio: playing {episode['title']}", flush=True)
     finally:
         busy.release()
 
@@ -53,8 +56,21 @@ def on_bell(ring):
         threading.Thread(target=tonight, daemon=True).start()
 
 
+def off():
+    pai.publish("radio/now", {"state": "stopped"}, latest=True)
+    pai.flush()
+    print("radio: stopped", flush=True)
+    pai.say("Okay, radio off.")
+
+
 def on_words(heard):
-    if heard.get("finished", True) and ASKS.search(heard.get("text") or ""):
+    text = heard.get("text") or ""
+    if not heard.get("finished", True) or not text.strip():
+        return
+    print(f"heard: {text}", flush=True)
+    if STOPS.search(text):
+        threading.Thread(target=off, daemon=True).start()
+    elif ASKS.search(text):
         threading.Thread(target=tonight, daemon=True).start()
 
 
