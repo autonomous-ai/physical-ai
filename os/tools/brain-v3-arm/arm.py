@@ -35,8 +35,11 @@ BIN = "/opt/pai-brain-trial/bin"
 # reaches the lamp; A's pai-control still asks for the dot.
 # pai-bridge and pai-seen are swapped for the switch after 10:00 on 23 Dec, so the red dot's drawing
 # goes with its last askers: the new bridge and the camera snapshot (the PM's 08:50, #12464 c7975499673).
+# pai-name is swapped so a build's own ears are tested: on 23 Dec a build with #12674 ran beside the
+# lamp's pai-name of 20 Dec, and its loudness test measured the old one (#12464).
 SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
-        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen"]
+        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
+        "pai-name"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
 # pai-call is the one writer of call/verdict (contract 0.17): without it every talk the stream asks that

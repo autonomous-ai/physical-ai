@@ -679,6 +679,16 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   is an audible recording). Any chat round that begins, or a refusal with
   another status, ends the run, and the next run's first line hears it
   again. Until the plain line is rendered the slow line is said as before.
+  A sentence the lamp's own voice refuses with that same word is not asked
+  once more.
+  What is made ahead (the wait's sounds, these lines, the fixed answers, the
+  care line) and fails waits before the voice is asked for it again
+  (`second_provider::ahead::Pause`): 10 s, then twice as long at each
+  failure, up to 10 min, and the fixed answers end a pass at their first
+  failure. An answer's first sound ends the wait, so a limit raised before
+  its reset is found at the next line. Before, every missing
+  one was asked for twice at every line heard (lamp-a63e, 23 Dec: 2,124
+  refused sentences in under half an hour).
   Its journal: `said it has hit its usage limit (429s for N s)`, `, with
   when it comes back` when timed, and `heard nothing: its usage limit was
   said earlier in this run (not named)` or `(named within 5 min of it)` for
@@ -754,7 +764,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   before its `TurnFailed`, and the coordinator then says no `turn_lost` over
   it (#4332, failure-notices.md): one failure line a turn. The four lines are
   rendered together, each until it is kept: one whose render failed is asked
-  again after the next turn, and until the short one is kept the long one is
+  again at the next line or turn after its wait (`ahead::Pause`, below), and until the short one is kept the long one is
   said in its place, never silence (Third's P2 on #3771). With an owner's
   language other than English they are rendered in its words ("The fixed
   lines", #4473), as is `COULD_NOT_LOOK`. The line is said once by this route's own voice as the first spoken line
@@ -767,7 +777,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   is never cut before "ask me again"; the old 4 s cut the English on
   lamp-c0a4 on 30 Oct, Reviewer-three's P2 on #4723), so it can still be said when the chat no
   longer answers. A render that fails is journaled (`the down line could
-  not be said`) and tried again after the next turn. A minute counts from
+  not be said`) and tried again after its wait. A minute counts from
   when it was played, not from a try that failed. It goes as audio only,
   like the wait's sound. A written turn, the lamp's own (a hello, a skill's
   say, the news), never says it: said unasked it reads as a broken machine
@@ -7947,8 +7957,9 @@ that voice's alone (`services::in_one_voice`). A provider chosen over the
 configured one takes its own default voice, since `tts_voice` names one of
 the configured provider's, and the chosen voice's model is
 `PAI_SECOND_SPEECH_MODEL`'s. No sentence goes to another voice: one the
-voice fails to start (a refusal, a quota, a broken connection, an answer
-with no sound, or no first sound within 4 s, `START_WITHIN`) is asked of it
+voice fails to start (a refusal, a broken connection, an answer
+with no sound, or no first sound within 4 s, `START_WITHIN`; not the
+service's named usage limit, which only refuses again) is asked of it
 once more, `pai-voice second: <voice> failed to start a sentence (…);
 asked once more`. For a piece of a turn's answer in the configured voice,
 the line adds `, on a connection of its own`: that second asking goes over
@@ -7957,7 +7968,7 @@ that may have held the first (`net::fresh_client`, `Tts::speak_fresh`), in
 the turn's model, so the answer keeps one voice. Failing again, the piece
 fails with `services::UNSAID` (`<voice> failed again (…); the sentence
 could not be started`), and the answer's player says it with the next
-piece, as one, in order (`a piece of the answer could not be started twice;
+piece, as one, in order (`a piece of the answer could not be started;
 it is said with the next piece`, then `the piece not said goes with the next
 one, as one piece (N words)`), so no sentence is silently dropped (#4338:
 on lamp-3e83 on 29 Oct ElevenLabs' first sound timed out at 14:15:13 and
@@ -7969,7 +7980,7 @@ It is asked as any piece is, twice, so its first sound can come up to 8 s
 after that, or it is carried on in turn. Speech
 outside an answer's pieces, such as the wait's sounds and the down line, has
 no next piece: a sentence not started twice is not said, as before. Only the answer's last piece has nothing to go with: it is not said,
-`the answer's last piece could not be started twice and was not said`, and
+`the answer's last piece could not be started and was not said`, and
 the turn ends as ever. Its words were already given as the lamp's (the
 turn's `Transcript`, `said_piece`), so the lamp's own record holds words
 the person never heard, as it did when a sentence was dropped before this. The announcement is never carried. Before #1844's C the

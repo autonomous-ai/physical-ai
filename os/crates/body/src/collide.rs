@@ -13,8 +13,9 @@
 //! base's turn (which spins freely, the study's "none within ±180") is outside what the sweep
 //! knows, and said so, never called clear.
 //!
-//! Counted only, refusing nothing, as Mood's sums are (#12663), until the margins are read on a
-//! lamp.
+//! In what plays, counted only, refusing nothing, as Mood's sums are (#12663). The whole-arm aim
+//! ([`crate::aim`]) keeps to the clear set: of the 396 aims Brain Loop checked on the CAD (#12717),
+//! this rule flags all 32 that collide.
 
 use crate::JOINT_COUNT;
 use pai_lean::{Geometry, Joint};
