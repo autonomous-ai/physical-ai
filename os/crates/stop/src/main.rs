@@ -13,7 +13,9 @@ use pai_name::{
     quiet::{LEAD, Quiet},
     said::GAP,
 };
-use pai_stop::{LEAST, LISTENS_ON_US, MODEL, Nears, Once, STEP_MS, own::Own};
+use pai_stop::{
+    LEAST, LISTENS_ON_US, MODEL, Nears, Once, STEP_MS, own::Own, speech::Speech as Speaks,
+};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -153,6 +155,8 @@ struct Counts {
     lost: u64,
     heard: u64,
     own: u64,
+    /// The model's words with nobody speaking.
+    bare: u64,
 }
 
 fn report(
@@ -177,6 +181,7 @@ fn report(
         .with("sound", if coming { "coming" } else { "none" })
         .with("heard", counts.heard)
         .with("its_own_words", counts.own)
+        .with("no_speech", counts.bare)
         .with("ms_a_step", format!("{each_ms:.1}"))
         .with("sound_lost", counts.lost)
 }
@@ -201,6 +206,8 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
         started.elapsed().as_millis()
     ));
     let mut once = Once::new(LEAST);
+    let mut bare = Once::new(LEAST);
+    let mut speaks = Speaks::new();
     let mut nears = Nears::default();
     let mut source = Source::default();
     let mut counts = Counts::default();
@@ -225,6 +232,8 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
             // What it held is of before the rest.
             hearer.forget();
             once.forget();
+            bare.forget();
+            speaks.forget();
             nears = Nears::default();
         }
         if reported.is_none_or(|at| now.duration_since(at) >= REPORT) {
@@ -259,6 +268,8 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                         counts.lost += u64::from(follows == Follows::Lost);
                         hearer.forget();
                         once.forget();
+                        bare.forget();
+                        speaks.forget();
                         nears = Nears::default();
                     }
                     last_sound = Some(now);
@@ -269,6 +280,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                         .chunks_exact(2)
                         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                         .collect();
+                    speaks.hear(&block);
                     match hearer.hear(&block) {
                         Ok(given) => {
                             counts.busy += now.elapsed();
@@ -278,7 +290,18 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                 if let Some(best) = nears.score(score.name) {
                                     log(&format!("near a stop word: score={best:.3}"));
                                 }
-                                if !once.score(score.name, now) {
+                                // A word counts from the step there is
+                                // speech with it, if its score is still up.
+                                let spoke = speaks.spoke();
+                                if bare.score(score.name, now) && !spoke {
+                                    counts.bare += 1;
+                                    log(&format!(
+                                        "a stop word with no speech: score={:.3}",
+                                        score.name
+                                    ));
+                                }
+                                let with_speech = if spoke { score.name } else { 0.0 };
+                                if !once.score(with_speech, now) {
                                     continue;
                                 }
                                 let score = score.name.clamp(0.0, 1.0);
