@@ -37,8 +37,8 @@ pub const HOLDS_US: u64 = 10_000_000;
 pub const MOVE_HOLDS_US: u64 = 20_000_000;
 /// How long a talk answering a line waits for `pai-call`'s verdict on it:
 /// the stream's own judgement of a line reaches `pai-call` with the same
-/// step, so the verdict comes just after the request, and never later than
-/// this (`pai-call`'s own window).
+/// step, so the verdict comes just after the request. `pai-call` waits longer
+/// (`STREAM_WITHIN_US`), but that is for the stream to judge the line at all.
 pub const VERDICT_WITHIN_US: u64 = 8_000_000;
 /// The level a light takes when the request names only its colour.
 pub const LEVEL: u8 = 3;
