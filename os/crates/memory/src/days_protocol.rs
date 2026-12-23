@@ -3212,10 +3212,20 @@ mod tests {
                     .map(|opening| format!("{opening}{ask}")),
             );
             // As many others on the same subject as a recall gives back, less one.
-            heard.push("My dad likes green tea.".into());
-            for day in ["The party", "The match", "The market", "The big clean"] {
-                heard.push(format!("{day} is on Sunday."));
-            }
+            let others = [
+                "My dad likes green tea.",
+                "I ran a race in the park last Sunday with Tom.",
+                "The market by the river opens early every Sunday morning.",
+                "Sunday lunch at my aunt's always takes hours.",
+                "We cleaned the whole garage one rainy Sunday.",
+                "My brother plays football with his friends each Sunday.",
+                "The library stays closed all Sunday.",
+                "The bakery sells green tea cake.",
+                "Green tea keeps me awake if I drink it late at night.",
+                "He spilled his green tea all over the new carpet.",
+                "They grow green tea on the hills near my old school.",
+            ];
+            heard.extend(others.map(str::to_owned));
             for line in &heard {
                 let kept = send(json!({"op":"append","at_unix_ms":NOW,"heard":line,"said":"Hmm."}));
                 assert_eq!(kept["ok"], true, "{kept}");
