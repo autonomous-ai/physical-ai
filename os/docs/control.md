@@ -616,7 +616,6 @@ pai-control sends them as a `light/request` with `pixels` (`pai_msgs::LightReque
 
 - **The conversation:** a turn's face draws over the pixels while the lamp listens or talks, and they come back at rest.
 - **The privacy and mute marks,** which the ring draws on their own path.
-- **The camera mark** (#4521, `ring_mark`): drawn over a computer's pixels and frames like over every frame, and kept apart from them (`ring_mark::marked_apart`). While the ring draws a computer's own colours and the mark is on, the mark keeps its own brightness, the two pixels beside it are dark, and every other pixel is at a third of what the computer drew, so the mark is the brightest red on the ring, alone at the top: no computer can hide it among red dots of its own. The mark's pixel, pixel 0, never shows a computer's red (its red is held to its green or blue), so no computer can draw a mark while the camera is off.
 - **The person's own light:** a change to it or a touch ends the computer's light, as for any `light`.
 - **The ring's channel ceiling.**
 
