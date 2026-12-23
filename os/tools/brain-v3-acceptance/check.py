@@ -2073,9 +2073,15 @@ def scene_thought_reply(messages, report, args, requests, over=False):
                  else f"no `mind/decision` with `said: true` on his line ({len(decided)} decision(s))")
     began = [at for m in voice_did(messages) for at in [words_began(messages, m)] if at is not None and reply.at_us < at < until]
     if report.check(bool(began), "spoken", "the answer was spoken" if began else "no answer spoken after his line"):
-        late_ms = (began[0] - reply.at_us) / 1000
-        report.check(late_ms <= ANSWER_MS + (8000 if over else 0), "in-time",
-                     f"the answer began {late_ms:.0f} ms after his line" + (" (over the lamp's line: after it ends)" if over else ""))
+        # Over the lamp's line, the answer waits for that line to end (its rest of words, not cut), so the three
+        # seconds run from when the lamp stopped speaking, not from his line.
+        base, since = reply.at_us, "his line"
+        if over:
+            ended = next((m for m in on(messages, "voice/state") if m.n > reply.n and m.payload.get("state") != "speaking"), None)
+            if ended is not None and ended.at_us > base:
+                base, since = ended.at_us, f"the lamp's line ended ({(ended.at_us - reply.at_us) / 1000:.0f} ms after his line)"
+        late_ms = (began[0] - base) / 1000
+        report.check(late_ms <= ANSWER_MS, "in-time", f"the answer began {late_ms:.0f} ms after {since}")
 
 
 def scene_thought_reply_over(messages, report, args, requests):
@@ -2106,7 +2112,9 @@ def unnamed_hearing(messages, report):
 
 
 def lifted_after(messages, held, after_us):
-    return next((m for m in on(messages, "gate/hold") if m.at_us >= max(after_us, held.at_us) and not holding_move(m)), None)
+    # By bus order after the hold (a message stamped the same instant as the hold, said before it, is no lift: the
+    # gate's heartbeat of the state before can share the hearing's microsecond).
+    return next((m for m in on(messages, "gate/hold") if m.n > held.n and m.at_us >= after_us and not holding_move(m)), None)
 
 
 def scene_first_hold_silent(messages, report, args, requests):

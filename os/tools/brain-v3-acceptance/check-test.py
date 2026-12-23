@@ -829,7 +829,7 @@ def first_minute_test():
                   "velocity": [0.0] * 5, "effort": [0.1] * 5, "commanded": [0.0] * 5})
         r.world(40.0)
         return r.run("thought-curious")
-    def reply_scene(over=False, why="window", answered=True):
+    def reply_scene(over=False, why="window", answered=True, late_s=0.0):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "answers": ANSWERS,
                                      "actions": [{"kind": "talk", "what": "greet him, one word"}]})
@@ -848,13 +848,15 @@ def first_minute_test():
             r.add(16.0, "robot/outcome", {"ask": "s1-1", "cause": "s1", "who": "voice", "what": "say", "outcome": "did",
                                           "why": None, "by": None, "at_us": int(16.0 * S), "took_ms": 9000})
         if answered:
-            r.outcome(heard_s + (8.0 if over else 2.5), "m2", "line", took_ms=1500)
+            r.outcome(heard_s + (8.0 if over else 2.5) + late_s, "m2", "line", took_ms=1500)
         r.world(40.0)
         return r.run("thought-reply-over" if over else "thought-reply")
     expect("thought-reply: called by the window and answered, passes", reply_scene(), 0, "PASS in-time")
     expect("thought-reply: not called (the bug) fails", reply_scene(why=None, answered=False), 1, "FAIL called-window")
     expect("thought-reply: called but not answered fails", reply_scene(answered=False), 1, "FAIL answered")
     expect("thought-reply-over: over its line, called and answered after it, passes", reply_scene(over=True), 0, "PASS over-its-line")
+    expect("thought-reply-over: answered 4 s after the lamp's long line ends fails", reply_scene(over=True, late_s=4.0), 1,
+           "FAIL in-time")
     expect("thought-reply-over: not called fails", reply_scene(over=True, why=None, answered=False), 1, "FAIL called-window")
 
     expect("thought-curious: all four did, one after another, passes", curious_scene(), 0, "PASS bob-did")
@@ -1047,7 +1049,7 @@ def first_minute_test():
     expect("first-pause: the cut stamped at the wait's own instant, after it on the bus, passes (World c7982069339)",
            pause_scene(quiet_ms=0), 0, "PASS speaking-at-the-wait")
 
-    def hold_scene(then=None, hold=True, lifts_s=3.1, unsure=True, gate=True, spoke=False, moved_in_hold=False):
+    def hold_scene(then=None, hold=True, lifts_s=3.1, unsure=True, gate=True, spoke=False, moved_in_hold=False, beat=False):
         """`stop sound` at 22 s over the lamp's answer; `then` is None (silent), "wait" (at 23 s, go on at 30 s) or "stop"."""
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
@@ -1056,6 +1058,8 @@ def first_minute_test():
         if unsure:
             r.add(22.1, "call/verdict", {"line": None, "called": {"open": True, "why": "window"}, "kind": "pause", "unsure": True,
                                          "waited_ms": 0, "at_us": int(22.1 * S)})
+        if beat:   # the gate's heartbeat of the state before, stamped the same instant as the hold and said before it
+            r.add(22.1, "gate/hold", {"scopes": [], "why": None})
         if hold:
             r.add(22.1, "gate/hold", {"scopes": ["move"], "why": "unsure"})
         r.add(22.2, "voice/state", {"state": "listening"})
@@ -1084,6 +1088,8 @@ def first_minute_test():
         r.world(45.0)
         return r.run({None: "first-hold-silent", "wait": "first-hold-wait", "stop": "first-hold-stop"}[then])
     expect("first-hold-silent: held at once, unsure pause, lifted by itself at 3.1 s, passes", hold_scene(), 0, "PASS lifts-alone")
+    expect("first-hold-silent: the gate's heartbeat at the hold's instant is no lift, passes", hold_scene(beat=True), 0,
+           "PASS lifts-alone")
     expect("first-hold-silent: no hold fails", hold_scene(hold=False), 1, "FAIL hold-at-sound")
     expect("first-hold-silent: no unsure pause fails", hold_scene(unsure=False), 1, "FAIL verdict-unsure")
     expect("first-hold-silent: never lifted fails", hold_scene(lifts_s=None), 1, "FAIL lifts-alone")

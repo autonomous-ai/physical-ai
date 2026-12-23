@@ -47,7 +47,8 @@ jobs:
   scenes:
     name: brain v3 — the stream's flows on the virtual lamp
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # 90: the build takes about 15 minutes and forty scenes about 70 (run 51265935903 was cut at 60 in the awake scenes).
+    timeout-minutes: 90
     # Not blocking until the PM calls the virtual lamp green (Reviewer 1, #12358): the flows need pieces 2, 3, 10, 11 and 14
     # together, and a red here would hold each of them back from the merge loop. The steps still show red. Remove this line
     # to make it blocking.
