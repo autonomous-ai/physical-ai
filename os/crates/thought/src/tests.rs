@@ -1,8 +1,8 @@
 //! The stream's tests: the record, the route, and the stream on a scripted model.
 use crate::record::{self, Kind, Refused};
 use crate::stream::{
-    Cause, Conversation, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out, Stream, View, awake as awake_for,
-    picture,
+    Cause, Conversation, Did, FRAME_MOST_BYTES, Frame, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out,
+    Stream, View, awake as awake_for, base64, picture,
 };
 use crate::{door, route};
 use pai_mind::model::{End, Scripted, Settings, Turn};
@@ -1121,7 +1121,10 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
     tokio::time::sleep(Duration::from_millis(80)).await;
     // Mid-step: a frame, a line, then a call. None cuts the step.
     let frame = Fresh {
-        frames: vec!["a frame: a man at the desk".into()],
+        frames: vec![Frame {
+            at_us: 2_000,
+            jpeg: b"jpeg".to_vec(),
+        }],
         ..heard("hello")
     };
     assert_eq!(stream.poll(2_000, &awake(), frame), []);
@@ -1159,24 +1162,34 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
             &["system", "user", "assistant", "user"]
         };
         assert_eq!(roles, want, "request {at}");
-        assert!(
-            messages
-                .iter()
-                .all(|m| !m["content"].as_str().unwrap().is_empty())
-        );
+        assert!(messages.iter().all(|m| !words_of(m).is_empty()));
         assert_eq!(request.body["reasoning_effort"], "none");
         assert_eq!(request.body["model"], "qwen/qwen4-35b-a3b");
     }
     let messages = |at: usize| asked[at].body["messages"].as_array().unwrap().clone();
-    let refused = messages(1)[3]["content"].as_str().unwrap().to_owned();
-    assert!(refused.contains("Frames:") && refused.contains("what time is it?"));
+    // The picture went with the refused moment, as an image after its words, and goes with it.
+    let refused = words_of(&messages(1)[3]);
+    assert!(refused.contains("newest picture is attached") && refused.contains("what time is it?"));
+    assert_eq!(messages(1)[3]["content"][1]["type"], "image_url");
     let next = messages(2)[3]["content"].as_str().unwrap().to_owned();
     assert!(
-        !next.contains("Frames:") && !next.contains("what time is it?"),
+        !next.contains("newest picture") && !next.contains("what time is it?"),
         "{next}"
     );
     // Only the whole steps are kept.
     assert_eq!(stream.conversation().exchanges(), 2);
+}
+
+/// A message's words: its content, or its text parts when it also holds pictures.
+fn words_of(message: &serde_json::Value) -> String {
+    match message["content"].as_array() {
+        Some(parts) => parts
+            .iter()
+            .filter_map(|part| part["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        None => message["content"].as_str().unwrap_or_default().to_owned(),
+    }
 }
 
 /// A step the service refuses (4xx) is let go with its moment; one that failed on the way keeps
@@ -1620,4 +1633,111 @@ fn a_rest_that_heard_something_is_never_folded_away() {
         ask.messages[5]["content"],
         "(2 quiet moments like this) A moment (clock)"
     );
+}
+
+/// The newest picture streams into the moments: every `PICTURE_EVERY` (3 s), at once after a
+/// finished look, an empty or oversized one never. It stays on the exchange it came with until a
+/// newer one takes its place, so the conversation holds one picture at most, and past
+/// `PICTURE_KEEPS` with none newer it goes (the product owner: pictures stream to Qwen 4 every
+/// few seconds; the PM's 15:17 on #12464).
+#[tokio::test]
+async fn the_newest_picture_streams_in_and_each_takes_the_place_of_the_last() {
+    let model = Scripted::new((0..7).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let frame = |at_us: u64, jpeg: &[u8]| Frame {
+        at_us,
+        jpeg: jpeg.to_vec(),
+    };
+    let pictures = |frames: Vec<Frame>| Fresh {
+        frames,
+        ..Fresh::default()
+    };
+    // The first step takes the newest good picture at once.
+    let first = pictures(vec![
+        frame(3_000_000, b"foo"),
+        frame(3_500_000, b""),
+        frame(3_600_000, &vec![0; FRAME_MOST_BYTES + 1]),
+        frame(4_000_000, b"bar"),
+    ]);
+    stream.poll(4_000_000, &awake(), first);
+    // A newer one 1 s later waits: not due yet.
+    stream.poll(
+        4_500_000,
+        &awake(),
+        pictures(vec![frame(4_500_000, b"fob")]),
+    );
+    until_said(&mut stream, 5_000_000, &awake()).await;
+    // Due again 3 s after the last: the waiting one goes in.
+    until_said(&mut stream, 8_000_000, &awake()).await;
+    // A finished look brings the next in at once, 1 s after.
+    let look = Fresh {
+        frames: vec![frame(8_500_000, b"baz")],
+        did: vec![Did {
+            at_us: 8_400_000,
+            ask: "a-1".into(),
+            what: "move.look_at_face".into(),
+            went: "did".into(),
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(8_500_000, &awake(), look);
+    until_said(&mut stream, 9_000_000, &awake()).await;
+    // Then nothing newer for 16 s: the picture goes.
+    until_said(&mut stream, 25_000_000, &awake()).await;
+    until_said(&mut stream, 25_000_001, &awake()).await;
+    let asked = model.asked();
+    let url = |jpeg: &[u8]| format!("data:image/jpeg;base64,{}", base64(jpeg));
+    // Each ask's pictures, in order, and on which message (1: the first exchange's line; the
+    // last: the moment).
+    let pictured = |at: usize| -> Vec<(usize, String)> {
+        asked[at]
+            .messages
+            .iter()
+            .enumerate()
+            .filter_map(|(n, message)| {
+                let parts = message["content"].as_array()?;
+                Some((n, parts.get(1)?["image_url"]["url"].as_str()?.to_owned()))
+            })
+            .collect()
+    };
+    // Step 1: "bar" with its moment, its words saying so.
+    let last = |at: usize| asked[at].messages.len() - 1;
+    assert_eq!(pictured(0), [(last(0), url(b"bar"))]);
+    assert!(
+        asked[0]
+            .words
+            .contains("Your camera's newest picture is attached (0 s ago).\n"),
+        "{}",
+        asked[0].words
+    );
+    // Step 2: none new, "bar" stays on step 1's exchange.
+    assert_eq!(pictured(1), [(1, url(b"bar"))]);
+    assert!(!asked[1].words.contains("newest picture"));
+    // Step 3: "fob" with its moment, and "bar" is left out: no ask carries two.
+    assert_eq!(pictured(2), [(last(2), url(b"fob"))]);
+    // Step 4: "baz" at once after the look, "fob" gone.
+    assert_eq!(pictured(3), [(last(3), url(b"baz"))]);
+    // Step 5, 16 s on with nothing newer: no picture anywhere.
+    assert_eq!(pictured(4), []);
+    assert!(!stream.conversation().sees());
+    // The lines still say a picture was there.
+    let history = serde_json::to_string(&asked[4].messages).unwrap();
+    assert!(history.contains("a picture"), "{history}");
+}
+
+/// The pictures' base64 is RFC 4648's, padding and all.
+#[test]
+fn base64_is_rfc_4648s() {
+    for (bytes, said) in [
+        ("", ""),
+        ("f", "Zg=="),
+        ("fo", "Zm8="),
+        ("foo", "Zm9v"),
+        ("foob", "Zm9vYg=="),
+        ("fooba", "Zm9vYmE="),
+        ("foobar", "Zm9vYmFy"),
+    ] {
+        assert_eq!(base64(bytes.as_bytes()), said);
+    }
+    assert_eq!(base64(&[0xff, 0xfe, 0x00]), "//4A");
 }
