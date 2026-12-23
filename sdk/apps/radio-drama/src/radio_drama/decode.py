@@ -1,6 +1,7 @@
 """An episode's sound, decoded on the lamp with the FFmpeg libraries its image already holds (libavformat 59,
 libavcodec 59, libavutil 57, libswresample 4 on Debian 12), through `ctypes`: no program, no package, no `ffmpeg`
-command. `pcm_chunks(url)` opens the play link over HTTPS, decodes its AAC and yields mono S16LE at `RATE`.
+command. `pcm_chunks(url)` opens the play link over HTTPS, decodes its sound (the episodes are MP3; any format
+libavformat knows, AAC in m4a too) and yields mono S16LE at `RATE`.
 
 Few struct fields are read, each one FFmpeg has kept in place for years: `AVFormatContext.streams` and `nb_streams`,
 `AVPacket.stream_index`, `AVFrame.extended_data` and `nb_samples`, `AVCodec.id`. The stream's `codecpar` is found
@@ -154,7 +155,7 @@ def pcm_chunks(url: str, rate: int = RATE, timeout_s: int = 15) -> Iterator[byte
         in_rate, channels = _opt_int(av, ctx.value, b"ar"), _opt_int(av, ctx.value, b"ac")
 
         def start_resampler() -> None:
-            # The decoder's sample format is known for sure only once it has made a frame (AAC decodes to planar
+            # The decoder's sample format is known for sure only once it has made a frame (MP3 and AAC decode to planar
             # float), so the resampler starts at the first one.
             swr.value = av.swr_alloc()
             for name, value in (

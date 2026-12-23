@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 
-# Sound decoded ahead of what plays: about 5 s at 24 kHz (a decoded AAC frame is ~560 samples).
+# Sound decoded ahead of what plays: about 5 s at 24 kHz (a decoded MP3 frame is ~630 samples, an AAC one ~560).
 AHEAD_CHUNKS = 220
 # How far ahead of its play time each write goes (the lamp holds 300 ms; `play_pcm` uses 200).
 LEAD_S = 0.2
