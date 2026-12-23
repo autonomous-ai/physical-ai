@@ -581,9 +581,10 @@ impl Attention {
 
     /// Turning to someone, if it is to be asked at `now_us` (`act/request`):
     /// when the focus moves to another person who called, came or speaks, or
-    /// the person it holds calls the lamp. Never for one who only faces it
-    /// (sitting there is no turn), and once: the same person kept for the same
-    /// reason asks nothing more, so a nod while they talk still plays. Nobody
+    /// the person it holds calls the lamp, also when their last call is over
+    /// (past [`CALLED_US`], no conversation open). Never for one who only faces
+    /// it (sitting there is no turn), and once: the same person kept for the
+    /// same reason asks nothing more, so a nod while they talk still plays. Nobody
     /// in view forgets the last ask, so someone who comes back is turned to
     /// again. The id is never made twice: `boot` (the kernel's boot id, or the
     /// scene's) tells one boot from another, and `now_us` one start of this
@@ -595,6 +596,14 @@ impl Attention {
             self.asked = None;
             return None;
         };
+        // A call that is over is forgotten, whoever is held now, so that
+        // person's next call asks again. Forgetting it asks nothing itself.
+        if held.why != Why::Called
+            && let Some((_, why)) = &mut self.asked
+            && *why == Why::Called
+        {
+            *why = held.why;
+        }
         if held.why == Why::Facing {
             return None;
         }

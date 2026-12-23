@@ -832,6 +832,41 @@ fn a_turn_is_asked_once_when_the_focus_moves_to_someone_who_came_speaks_or_calls
     assert_eq!(asked(&mut attention, T0 + 700 * MS), None);
 }
 
+/// Someone who never leaves is turned to at each call, not their first only
+/// (Reviewer 1 on #12786). The call being over asks nothing by itself.
+#[test]
+fn someone_who_stays_in_view_is_turned_to_at_their_next_call() {
+    let called = || Some(("called".to_owned(), "look".to_owned()));
+    // Alone, they are held for facing in between. With another person who
+    // faces the lamp, that one is the focus in between, and asks no turn.
+    for other in [false, true] {
+        let mut attention = Attention::new();
+        let faces = |caller: Value| {
+            let mut faces = vec![caller];
+            faces.extend(other.then(|| looking(face("f2", 0.8, 0.1))));
+            faces
+        };
+        look(&mut attention, T0, faces(looking(face("f1", 0.3, 0.3))));
+        attention.line_called("first", T0);
+        assert_eq!(asked(&mut attention, T0), called(), "other: {other}");
+        let over = T0 + CALLED_US + S;
+        let caller = face("f1", 0.3, 0.3);
+        look(
+            &mut attention,
+            over,
+            faces(if other { caller } else { looking(caller) }),
+        );
+        let held = if other { "f2" } else { "f1" };
+        assert_eq!(focus(&mut attention, over), on(held, Why::Facing));
+        assert_eq!(asked(&mut attention, over), None, "other: {other}");
+        let again = over + S;
+        look(&mut attention, again, faces(looking(face("f1", 0.3, 0.3))));
+        attention.line_called("second", again);
+        assert_eq!(asked(&mut attention, again), called(), "other: {other}");
+        assert_eq!(asked(&mut attention, again + 100 * MS), None);
+    }
+}
+
 /// Someone who only faces the lamp is the focus, but no turn: sitting there
 /// is no reason to hold the head against the stream's moves.
 #[test]

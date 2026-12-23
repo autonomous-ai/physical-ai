@@ -143,7 +143,9 @@ follows the first's, where a different cause at the same rank would be passed
 over as `busy` and B left with no claim against the stream's moves:
 
 - **When:** once, each time the focus moves to another person who called,
-  came or speaks, or the person it holds calls the lamp.
+  came or speaks, or the person it holds calls the lamp. A call is over 15 s
+  after it with no conversation open; the same person's next call then asks
+  again, though they never left.
 - **Never for `facing`:** someone simply sitting there is no turn, so a nod
   while they talk still plays.
 - **Not again** while the same person is held for the same reason. With
