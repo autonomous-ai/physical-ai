@@ -3092,7 +3092,7 @@ report counts. It is held to what the generator promises the clips:
   reach map read and holding,
   else one journal line at start and today's reach for every joint, and only for the
   joints the map holds, the shoulder, the elbow and the head's pitch, `body::app_reach_mapped`;
-  the head's roll and the base's yaw keep today's reach until the map covers them) a move may instead
+  the head's roll and the base's yaw keep today's reach until the map covers them; the body's own moves, never a sent one, turn the base up to 480 counts, 42°, the gaze's own turn, on a lamp given the product's 250 whose yaw servo stores its range: `own_yaw_reach`, `YAW_WITHOUT_MAP`, piece Q) a move may instead
   take each of those joints 90% of its hardware range from the pose, on each side
   (`moves::Reach::of_hardware`, `body::app_reach_of`): the head's pitch, roll
   and the base's yaw from the servos' stored ranges read at startup for a valid map, the shoulder and the elbow from the arm's
@@ -3573,6 +3573,62 @@ taken at all; it is not clamped to the seam, which is how an elbow goal of
 37,639 was written as 4,095 on lamp-4ace (above, "Every arm goal inside its
 window").
 
+## The whole-arm aim (`src/aim.rs`)
+
+`pai_body::aim::aim` says which five joint counts point the camera a given
+way: `across_deg` round from the lamp's front (its left positive, the way
+`look_left` turns) and `up_deg` above level. It moves every joint, not only
+the base's turn and the head's pitch, which is all a look moves today (the
+PM's 12:55 on #12464). It's a pure function: nothing in the body calls it
+yet, and a later change joins it where the body takes a look.
+
+- **The kinematics** are the anti-tip rule's own model
+  (`deploy/lamp-4ace/lean-first-software.json`, above): a count is an angle
+  about the servo's midpoint.
+- **The camera's axis** is the head's +x (Brain Loop's kinematics,
+  c7981887047). At this body's stand pose it then looks 15° up, so a
+  sitting person's face is in the 62.5°-tall picture, as the gaze finds
+  faces there. The roll alone pans the view with its height held to 3°, as
+  a device test saw ([vision-tracking.md](../../robots/lamp/docs/vision-tracking.md),
+  "Vertical centring"). V1's `desk` preset points it 41° down.
+- **The stops** are V1's, as counts by servo ID 1..5 (`aim::STOPS`): base
+  yaw its calibrated span, 847 to 3,275, and the rest V1's `SAFETY.md`
+  limits on its calibration: shoulder 2,007 to 3,419, elbow 1,823 to 3,624,
+  roll 1,148 to 2,727, head pitch 1,553 to 2,725. V1's numbers are shares of
+  each joint's calibrated span, not degrees (Mood's table, c7981443745, and
+  #12611's stops, which these match).
+- **The tipping:** a look is the lamp's own, so it leans back no farther
+  than 16 mm and sits no farther than 22 mm off the base's axis, with
+  0.25 mm to spare so the rounded counts stay inside.
+- **The shape:** of the postures within 2° of the best, the one nearest
+  V1's aim presets (`center`, `desk`, `wall`, `up`, `down`, `user`; its
+  `left` and `right` are left out, which V1 calls wrong) or the stand pose,
+  with the base turned toward the look and the head square to it. A look
+  ahead keeps the base and the roll at their middles. `close: true` takes
+  the lowest camera instead, to read a page, with the base kept near
+  square (a millimetre lower is worth 10 counts of its turn).
+- **The search:** a grid of the four arm joints with the base at its middle
+  (5,904 postures inside the stops and the tipping limits, made once), the
+  base turned toward the look, then damped least-squares steps that reach
+  it while the joints the look leaves free move toward the shape. A look
+  is about 6,000 turns of a vector and at most 3 × 60 steps of about 15
+  passes over the body model each; not yet timed on a lamp.
+
+What it reaches, by its tests:
+
+| Look | Reached | How |
+| --- | --- | --- |
+| Straight down at the desk (88° down) | within 0.1° | the camera 23 cm up |
+| The same, `close` | within 0.2° | the camera 16 cm over the desk: a picture about 25 × 19 cm, enough for handwriting |
+| Level ahead, 90° left or right | within 0.1° | the base turned, the head square |
+| 150° left, 143° right, level | within 0.1° | the base at its stop and the head's roll |
+| 30°, 60° and straight up (88°) | within 0.2° | standing; the ceiling straight above in the middle of the picture |
+| Behind, 28° up | within 2° | the base at its stop, 5° short of the ±105% V1's `SAFETY.md` allowed, and the head's roll and pitch |
+
+The millimetres are V1's anti-tip rule on V1's estimated masses: the safety
+study (Brain Loop, 16:00) replaces them, and its corrected ranges are the
+cases to test against then.
+
 ## Running it
 
 ```text
@@ -3588,8 +3644,8 @@ four rows, "Without it" is what `off` leaves.
 
 | Option | Meaning | Without it | Cap |
 | --- | --- | --- | --- |
-| `--reach UP,DOWN,ROLL,YAW` | farthest a goal may be from home, in counts | 45,15,30,40 | 180,25,100,250 |
-| `--speed N` | fastest the commanded pose moves, counts a second | 50 | 300 |
+| `--reach UP,DOWN,ROLL,YAW` | farthest a goal may be from home, in counts; the head's pitch is also held to `--pitch-window` folded and to its servo's own range stood up; what people's apps meet (`body/limits`, a paired computer's look) keeps the pitch at 150 up and 15 down (`Limits::for_apps`, `APP_PITCH`: rc12's SDK) | 45,15,30,40 | 220,80,100,250 (piece Q; the pitch's 180,25 before) |
+| `--speed N` | fastest the commanded pose moves, counts a second; the head's roll never past `ROLL_SPEED` (300) whatever this is; a head held by a paired computer, and `body/limits`, keep 300 at level 1 (`Limits::for_apps`, rc12's SDK) | 50 | 800 (energy level 5's pace, piece Q; 300 before) |
 | `--servo-speed N` | goal speed written to the three servos | 150 | 1,000 |
 | `--servo-acceleration N` | acceleration written to them; each joint runs at the lower of this and its servo's own EEPROM cap (register 85, #7946), or of this and 50 when the cap can't be read, said once a start | 50 | 150 |
 | `--stand P,R,Y,S,E` with `--folded-arm S,E` | the pose it stands in and the arm's folded one, in counts | never stands | shoulder and elbow each at most 1,400 from folded; a pitch under 1,670 must be inside the head pitch servo's own limits less 20 |
@@ -4902,8 +4958,8 @@ validation is claimed yet.
 
 When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
 alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
-The eight contract names are `nod`, `headshake`, `look_left`, `look_right`,
-`look_up`, `look_down`, `look_at_face` and `lean` (contract 0.39). `lean` is a
+The contract names are `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face`, `lean` (contract 0.39) and the curious moves below. `lean` is a
 small lean toward the person: the shoulder and the elbow take the posture the
 lamp leans into while it speaks (`body::LEAN`, -45 and -60 counts), eased in
 over 0.8 s, held a second and eased back over one, with the head and the base
@@ -4913,7 +4969,30 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **It hands over 60 % in** (`clips::LEAN_HANDS_OVER`, 4 of its 29 frames), the one built-in clip with a hand-over point (`blend::hand_over_at`), at the same share at any pace it's played. A newer move from there is laid over its way back, so the arm eases back while the head turns, the way a person leaning in turns their head as they lean.
 - **The same asker's next claim takes it over there.** A claimed move of the same rank and the same claim source (`pai-choice`'s look after its own lean) takes over a claimed move past its hand-over point. Another asker's stays `busy`, as before, and so does one asked before that point.
 - **A call ends a lean rather than pausing it**, as it does every gesture with a hand-over point.
-- Tests: `a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back`, `a_lean_is_said_done_once_in_and_its_end_is_not_said_again`. A claimed look takes precedence over a
+- Tests: `a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back`, `a_lean_is_said_done_once_in_and_its_end_is_not_said_again`.
+
+**The curious moves** (contract 0.64, piece Q, the PM's 10:10 on #12464): `peek`, `tilt`, `perk_up` and `bob` are contract names too, a curious kid's body language the stream asks for, each at the `level` it chooses (`crate::curious`). There's no timer: only an ask plays one.
+
+| move | at level 1 | |
+|---|---|---|
+| `peek` | the base 70 counts (about 6°) toward a side and the head 25 up, out over 0.3 s, held 0.2 s, back over 0.35 s | one side, then the other |
+| `tilt` | the head's roll 60 counts and 15 up, in over 0.4 s, held a second, back over 0.5 s | sides in turn; on a unit whose roll reach is 1 count (the product's) only the lift shows |
+| `perk_up` | the head 90 counts up, out over 0.4 s, held 0.6 s, back over 0.5 s | |
+| `bob` | two dips of the head, 35 counts, 0.3 s each | |
+
+- **The head and the base only.** The arm isn't asked to move, so a curious move never leans the lamp. Each is eased (smoothstep) at both ends.
+- **`level`, 1 to 5, sizes and paces it** the way the energy level does a built-in clip (`energy::TABLE`'s `clip_size` and `clip_pace`, #8153): level 5 is 1.6 times its size and 1.5 times as quick. No `level` means level 1. A `level` outside 1 to 5 is refused by the request's check.
+- **Bounds.** Every level stays inside the generator's bounds for the fastest a joint may be asked and the farthest from the pose. The body still holds each to its reach, speeds and V1's anti-tip rule as it plays.
+- Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (every contract name).
+
+**v1's recorded moves by v1's names** (contract 0.65, piece Q, the PM's 12:28 and 12:32 on #12464; `crate::v1_moves`):
+- **The names:** `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy` and `stretching`, as v1 named its recordings (`hal/recordings/NAME.csv`).
+- **What plays:** each is the body's own clip cut from that recording (`fear` is `scared`, `happy_wiggle` `happy`, `sad` `caring`, `shock` `surprised`), at the asker's `level`. Without a level it plays as recorded: level 5, the whole recording at about v1's swing and pace (`energy::livelier`). So an excited move is quick and big, and a sleepy one slow.
+- **Its outcome** is reported under the name asked (`move.fear`).
+- **The guards:** the body holds each to the servo's speed, its reach and V1's anti-tip rule as it plays. From the tests' stood-up pose, `greeting` and `scanning` as recorded are refused whole by the anti-tip rule; a lower `level` plays them.
+- **Not here:** `idle`, the body's own shift at rest, which it plays between things by itself; `goodbye`, `playful` and `thinking_deep`, which the clip generator never took; and the dances, which are `skills/music-sway`'s.
+
+A claimed look takes precedence over a
 recording of the same name. A directional look turns the base up to 60 counts or pitches
 the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
 at nominal pace. The claimed `look_up` is separate from the idle shift.
@@ -4923,16 +5002,25 @@ A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
 send one. It is held to what the mood socket holds one to: this lamp's reach,
 the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
-name the body plays itself, the eight above included, is refused. A drawn move
+name the body plays itself, the twelve contract names included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
 other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
 `body/move` keeps the moves sent to it beside the mood socket's, each with its
 own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 
+**A look the stream asks for, and following** (piece Q, the PM's 12:25 on #12464: "the body is moving a lot but it's not very natural"):
+- **The look starts the following.** A `look_at_face` with a face in view makes the gaze follow that face from then on, whatever the mood, in its small corrections with stillness between (`Gaze::look_asked`), as it follows someone talking.
+- **When it ends:** once no face has been seen for 1.5 s (`FRESH_US`; one empty sight, as attention says after any look that missed, isn't gone), or when a look is asked elsewhere (a direction or a `peek`: `Gaze::look_away`). The head then lets go as after talk.
+- **A look at a face the head is already on is no new move.** Within `ALREADY_LOOKING` (40 counts of yaw and 30 of pitch, about 3.5° and 2.6°), the look plays still and is said done as a look is, rather than turning out and back. A face farther off is turned to as before.
+- Tests: `at_rest_the_streams_look_is_followed_until_the_face_is_gone` and `asked_to_look_at_a_face_it_is_already_on_it_turns_nothing`. Without the change, the latter turns the base 20 counts out and back.
+
 For `look_at_face`, Body uses the face already selected by the gaze feed,
 with the same camera calibration and six-second sight limit as the lease.
-An explicit empty sight clears it immediately. A sight taken while the head
+An explicit empty sight doesn't clear it: `pai-attention` says one after any
+look that misses its focused face, and that wiped a face seen a quarter of a
+second before (17 of 25 looks dropped on the main test lamp, 23 Dec). The face
+lapses at the sight limit instead. A sight taken while the head
 moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
 the aim taken while still either: that aim is where the face is, so a look
 asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or

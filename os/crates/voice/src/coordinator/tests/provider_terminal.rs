@@ -639,6 +639,7 @@ fn run_with_notice_policy(
                                     | ProviderInput::Onboarding { .. }
                                     | ProviderInput::LongMakeHeard { .. }
                                     | ProviderInput::WalkUnderWay { .. }
+                                    | ProviderInput::LampSaid { .. }
                                     | ProviderInput::TurnOpened { .. }
                                     | ProviderInput::LookHeld { .. }
                                     | ProviderInput::LookLetGo { .. },
