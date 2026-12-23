@@ -2,7 +2,8 @@
 
 Every act the lamp does ends with one `robot/outcome`. `pai-learn` watches what
 the person does in the ten seconds after it, and says one note for the act on
-`learn/notes`. `pai-choice` reads the notes. This is Brain v3's
+`learn/notes`. The stream (`pai-thought`) reads the notes into each moment
+(`pai-choice` did until it was retired). This is Brain v3's
 "that went wrong" (the anterior cingulate row in [brain-v3.md](brain-v3.md)),
 and the [contract](brain-v3-contract.md) fixes the shapes.
 
