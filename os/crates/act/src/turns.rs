@@ -510,6 +510,16 @@ impl Turns {
         dropped
     }
 
+    /// The speech `of` was cut: a move marked in it that still waits goes no further, or the lamp would laugh after it was
+    /// interrupted.
+    pub fn speech_cut(&mut self, of: &str) {
+        let marked = |request: &ActRequest| request.when.as_ref().is_some_and(|when| when.of == of);
+        let (cut, kept): (Vec<_>, Vec<_>) = self.following.drain(..).partition(marked);
+        self.following = kept.into();
+        self.passed_over
+            .extend(cut.into_iter().map(|request| (request, "speech_over")));
+    }
+
     /// How many requests wait behind the head's turn.
     pub fn waiting(&self) -> usize {
         self.following.len()
@@ -1406,6 +1416,15 @@ mod tests {
         let mut turns = turned();
         assert_eq!(turns.stop(20).len(), 1);
         assert_eq!(turns.waiting(), 0);
+        // The person cuts the answer: no laugh after it. Another speech's end leaves it.
+        let mut turns = turned();
+        turns.speech_cut("l-6");
+        assert_eq!(turns.waiting(), 1);
+        turns.speech_cut("l-7");
+        assert_eq!(turns.waiting(), 0);
+        let told = turns.passed_over();
+        assert!(matches!(&told[..], [(laugh, "speech_over")] if laugh.id == "m1"));
+        assert_eq!(turns.outcome("t1-0", &Went::Did, &open(), 30), None);
     }
 
     /// The same id again renews its turn and claim: a light is asked again
