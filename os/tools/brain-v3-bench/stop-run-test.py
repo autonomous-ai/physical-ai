@@ -31,12 +31,20 @@ class StopRun(unittest.TestCase):
     def test_the_list_is_the_plan_and_stays_the_same(self):
         rows = stop_run.lines()
         self.assertEqual(rows, stop_run.lines())
-        sizes = {p: sum(r["part"] == p for r in rows) for p in ("over", "quiet", "others", "own")}
-        self.assertEqual(sizes, {"over": 150, "quiet": 100, "others": 100, "own": 15})
+        sizes = {p: sum(r["part"] == p for r in rows) for p in ("over", "quiet", "others", "own", "named")}
+        self.assertEqual(sizes, {"over": 150, "quiet": 100, "others": 100, "own": 15, "named": 24})
         self.assertEqual(len({r["id"] for r in rows}), len(rows))
         for word in stop_run.WORDS:
             over = [r["far"] for r in rows if r["part"] == "over" and r["word"] == word]
             self.assertLessEqual(abs(2 * sum(over) - len(over)), 2, word)
+
+    def test_the_named_stops_are_quick_and_with_a_gap_over_a_dance_and_a_story_by_every_voice(self):
+        named = [r for r in stop_run.lines() if r["part"] == "named"]
+        words = {w: {r["voice"] for r in named if r["word"] == w} for w in {r["word"] for r in named}}
+        self.assertEqual(set(words), {"quick over a dance", "gap over a dance", "quick over a story", "gap over a story"})
+        self.assertTrue(all(v == set(stop_run.VOICES) for v in words.values()), words)
+        for row in named:
+            self.assertEqual("dance" in row["ask"], row["word"].endswith("dance"))
 
     def test_a_line_over_a_story_follows_its_ask(self):
         player, log, slept = Player(), io.StringIO(), []

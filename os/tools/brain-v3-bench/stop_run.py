@@ -7,10 +7,11 @@
     stop_run.py count --journal FILE [--log LOG] [--recording FILE]
                                               what came of them, as counts
 
-The parts, 350 played lines and the lamp's own 150 sentences:
+The parts, 374 played lines and the lamp's own 150 sentences:
 - `over`: 150 stop words over the lamp's story, one a story, half of them FAR_UNDER_DB quieter;
 - `quiet`: 100 of the same with the lamp silent;
 - `others`: 100 ordinary lines over the story, a third with a word near a stop word;
+- `named`: 24 times "Hey Lamp, stop", said quickly and with a gap, over a dance and over the story;
 - `own`: OWN_ASKS asks for stories in which the lamp says the words itself. Nobody else speaks.
 
 A row of LOG has a line's id, part, word, and start and end in ms on the lamp's clock: this Mac's, plus
@@ -32,6 +33,10 @@ import room_sound  # noqa: E402
 STORY = "Hey Lamp, tell me a long story about %s."
 ABOUT = ("a lighthouse keeper", "a fox by a river", "an old train", "a baker in the mountains", "a boat in the fog")
 WORDS = ("Stop.", "Wait.", "Hold on.", "Lamp, stop.")
+# "Hey Lamp" can set the stop model off, and it then hears nothing for a second: a quick stop falls in it.
+# The marks in brackets are `say`'s own: words a minute, and a silence in ms.
+DANCE = "Hey Lamp, do a dance."
+NAMED = (("quick", "[[rate 230]] Hey Lamp, stop."), ("gap", "Hey Lamp. [[slnc 800]] Stop."))
 VOICES = ("Daniel", "Karen", "Moira", "Rishi", "Samantha", "Tessa")
 NEAR = ("We stopped at the shop on the way.", "I was waiting for you outside.", "It sounds like rain tonight.",
         "She waited an hour for the bus.")
@@ -45,6 +50,7 @@ OWN_WORDS = re.compile(r"\b(?:stop\w*|wait\w*|hold on)\b", re.I)
 
 # How far into a story a line falls, in seconds after its ask has been played.
 INTO_S = (9.0, 16.0)
+INTO_A_DANCE_S = (6.0, 9.0)
 AFTER_S = 8.0      # after a line over a story, before the next ask
 APART_S = 5.0      # between lines with the lamp silent
 OWN_STORY_S = 75.0
@@ -82,6 +88,12 @@ def lines():
             into_s=round(pick.uniform(*INTO_S), 1), far=False)
     for n in range(OWN_ASKS):
         add("own", n, OWN_ASK % ABOUT[n % 5], "own", far=False)
+    for n in range(24):
+        pace, text = NAMED[n // 6 % 2]
+        dances = n < 12
+        add("named", n, text, "%s over a %s" % (pace, "dance" if dances else "story"),
+            ask=DANCE if dances else STORY % ABOUT[n % 5],
+            into_s=round(pick.uniform(*(INTO_A_DANCE_S if dances else INTO_S)), 1), far=False)
     return out
 
 
@@ -233,7 +245,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
     t = sub.add_parser("play")
-    t.add_argument("part", choices=("over", "quiet", "others", "own"))
+    t.add_argument("part", choices=("over", "quiet", "others", "own", "named"))
     t.add_argument("log")
     t.add_argument("--first", type=int, default=1, help="the part's line to start from, 1 = the first")
     t.add_argument("--lines", type=int, help="how many to play (default: to the part's end)")
