@@ -42,6 +42,9 @@ use std::{
 
 /// How this program names itself in its asks' claims.
 pub const SOURCE: &str = "pai-thought";
+/// How it names itself on the bus, as a publisher and as a caller, as the
+/// rest of `pai-thought` does: a bus name is `[a-z][a-z0-9_]`.
+const PUBLISHER: &str = "thought";
 /// The talker's service and the skills', with the types they are declared as.
 pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
 pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
@@ -132,7 +135,7 @@ impl Carrier {
             lights: asks.publisher_declared(
                 pai_msgs::LightRequest::TOPIC,
                 &pai_msgs::LightRequest::declaration(),
-                SOURCE,
+                PUBLISHER,
             )?,
             actors: actor(asks.clone(), answers_in),
             answers,
@@ -457,7 +460,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: steps::Ask) -> (bool, String) {
         Ask::Move { id, cause, name } => {
             let asked = json!({"id": id, "cause": cause, "claim": own_claim(), "move": name});
             let reply = held(clients.body, || {
-                Client::new(bus, "body/move", "pai_msgs/BodyMove", SOURCE)
+                Client::new(bus, "body/move", "pai_msgs/BodyMove", PUBLISHER)
             })
             .and_then(|client| client.call(&id, &asked, ACT_WAIT));
             taken(reply, clients.body)
@@ -527,7 +530,7 @@ fn held(
 /// the one server bound.
 fn mind_client(bus: &Bus) -> io::Result<Client> {
     const MIND: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "root")];
-    pai_ipc::private_call::client(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, SOURCE, MIND)
+    pai_ipc::private_call::client(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, PUBLISHER, MIND)
 }
 
 /// `skills/run` is private: on a lamp only pai-skills' answer is taken, as
@@ -535,7 +538,7 @@ fn mind_client(bus: &Bus) -> io::Result<Client> {
 /// bound.
 fn skills_client(bus: &Bus) -> io::Result<Client> {
     const SKILLS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-skills.service", "pai")];
-    pai_ipc::private_call::client(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, SOURCE, SKILLS)
+    pai_ipc::private_call::client(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, PUBLISHER, SKILLS)
 }
 
 #[cfg(test)]
