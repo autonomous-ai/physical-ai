@@ -446,7 +446,10 @@ impl Turns {
                     .get("level")
                     .and_then(Value::as_u64)
                     .filter(|level| (1..=5).contains(level))
-                    .map(|level| level as u8);
+                    .map(|level| level as u8)
+                    // A glance is the body's look that way at level 1; a look
+                    // by its side, with none, goes far enough to see the thing.
+                    .or((word == "glance").then_some(1));
                 Some(Ask::Move {
                     id,
                     cause,
@@ -1211,15 +1214,23 @@ mod tests {
             no,
             n * MOVE_HOLDS_US,
         ) {
-            Taken::Given(Ask::Move { name, .. }) => name,
+            Taken::Given(Ask::Move { name, level, .. }) => (name, level),
             other => panic!("{other:?}"),
         };
         let first = moved(0, "glance");
         let second = moved(1, "glance");
         let third = moved(2, "turn away");
+        // A glance is the small look, level 1; a look by its side the real one.
+        let side = moved(3, "look left");
         assert_eq!(
-            [first, second, third],
-            ["look_left", "look_right", "look_down"]
+            [first, second, third, side],
+            [
+                ("look_left", Some(1)),
+                ("look_right", Some(1)),
+                ("look_down", None),
+                ("look_left", None),
+            ]
+            .map(|(name, level)| (name.to_owned(), level))
         );
         let mut turns = Turns::new();
         let mut light = |n: u64, word: &str| match turns.request(
