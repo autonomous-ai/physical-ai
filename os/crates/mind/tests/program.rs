@@ -63,12 +63,15 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
         .unwrap();
     let clock = root.path().join("scene-clock");
     let ahead = 600_000_000;
+    // Renamed into place: a running mind never reads it half written, which ends it.
+    let next = root.path().join("scene-clock.next");
     let set = || {
         std::fs::write(
-            &clock,
+            &next,
             format!("{} 1800000000000\n", pai_bus::monotonic_us() + ahead),
         )
         .unwrap();
+        std::fs::rename(&next, &clock).unwrap();
     };
     set();
     let reading = clock.clone();
