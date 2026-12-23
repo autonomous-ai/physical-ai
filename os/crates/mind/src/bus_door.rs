@@ -1015,12 +1015,11 @@ pub fn serve_on(
             answers.retain(|open| open.line != line.line);
             serial += 1;
             let (stop_tx, stop_rx) = oneshot::channel();
-            let marks = crate::WordMarks::default();
             answers.push(Open {
                 serial,
                 line: line.line.clone(),
                 pieces: Vec::new(),
-                marks: marks.clone(),
+                marks: crate::WordMarks::default(),
                 ended: None,
                 limit: None,
                 held: None,
@@ -1028,7 +1027,7 @@ pub fn serve_on(
                 _stop: stop_tx,
             });
             let news = news_tx.clone();
-            runtime.spawn(answer(mind.clone(), line, marks, serial, news, stop_rx));
+            runtime.spawn(answer(mind.clone(), line, serial, news, stop_rx));
         }
         if let Some(request) = asked {
             take_words(&mut words, request, &mut answers);
@@ -1056,13 +1055,15 @@ fn take_line(server: &mut Server, request: Request) -> Option<Line> {
 async fn answer(
     mind: Arc<Mind>,
     line: Line,
-    marks: crate::WordMarks,
     serial: u64,
     news: std::sync::mpsc::Sender<(u64, News)>,
     mut stop: oneshot::Receiver<()>,
 ) {
     let (tx, mut rx) = mpsc::channel::<String>(16);
-    let handler = tokio::spawn(async move { mind.hear_marked(line, tx, Some(marks)).await });
+    // No marks for the voice yet, so a marked move goes at once: the voice reads an answer in its
+    // second worker's process and tells `voice/phrase` from the coordinator's, and a mark does not
+    // cross between the two. Told to wait, none of 37 ever went (Quiet 2 on #12464, 24 Dec).
+    let handler = tokio::spawn(async move { mind.hear_marked(line, tx, None).await });
     loop {
         let piece = tokio::select! {
             piece = rx.recv() => piece,
