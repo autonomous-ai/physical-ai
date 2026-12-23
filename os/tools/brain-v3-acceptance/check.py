@@ -31,7 +31,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-u
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-silent", "first-hold-wait", "first-hold-stop")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word", "thought-said", "thought-curious", "thought-reply", "thought-reply-over", "thought-v1-moves", "first-hold-silent", "first-hold-wait", "first-hold-stop", "thought-saw")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -2174,6 +2174,35 @@ def scene_first_hold_stop(messages, report, args, requests):
              and m.payload.get("state") == "speaking"]
     report.check(not spoke, "stays-stopped", "nothing spoken from the sound to 10 s after the stop" if not spoke
                  else f"speaking at {ns(spoke)}")
+
+
+SAW_BLOCK = "what you saw when you last looked"   # #12612's block in the moment
+SAW_WITHIN_US = 10_000_000   # the head settles, a frame, the vision model's few lines
+
+
+def scene_thought_saw(messages, report, args, requests):
+    """What a look sees reaches the stream (#12612): the step's look is `did`, `eyes/saw` follows for that look's ask, and
+    the stream's next ask carries its words under "What you saw when you last looked", with how long ago. Prints no words."""
+    steps_well_made(messages, report)
+    ids = {m.payload.get("id") for m in steps(messages)}
+    looks = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("outcome") == "did"
+             and str(m.payload.get("what", "")).startswith("move.look") and m.payload.get("cause") in ids]
+    if not need(report, looks, "looked", "a look of the stream's step `did`"):
+        return
+    look = looks[0]
+    saw = [m for m in on(messages, "eyes/saw") if look.at_us <= m.at_us <= look.at_us + SAW_WITHIN_US]
+    if not report.check(bool(saw), "saw", f"`eyes/saw` {(saw[0].at_us - look.at_us) / 1000:.0f} ms after the look" if saw
+                        else f"no `eyes/saw` within {SAW_WITHIN_US // 1_000_000} s of the look"):
+        return
+    seen = saw[0]
+    report.check(seen.payload.get("ask") == look.payload.get("ask"), "saw-that-look",
+                 "for the look's own ask" if seen.payload.get("ask") == look.payload.get("ask")
+                 else "for another ask than the look's")
+    words = " ".join(str(seen.payload.get("text", "")).lower().split())[:60]
+    asks = [r for r in (args.thought_requests or []) if r.get("scene_us") is not None and r["scene_us"] > seen.at_us]
+    told = [r for r in asks if SAW_BLOCK in request_text(r) and words and words in " ".join(request_text(r).split())]
+    report.check(bool(told), "saw-in-moment", f"{len(told)} of {len(asks)} ask(s) after it carry what it saw" if told
+                 else f"none of {len(asks)} ask(s) after it carries what it saw under the block")
 
 
 def main(argv):

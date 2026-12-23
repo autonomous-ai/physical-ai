@@ -882,6 +882,23 @@ def first_minute_test():
     expect("thought-curious: the head inside its limits passes", curious_scene(), 0, "PASS within-limits")
     expect("thought-curious: the head pitched past its limit fails", curious_scene(past=True), 1, "FAIL within-limits")
 
+    def saw_scene(saw=True, for_ask="s1-1", told=True):
+        r = Recording().world(4.0)
+        r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [], "answers": ANSWERS})
+        r.outcome(7.0, "s1-1", "s1", who="body", what="move.look_down", took_ms=900)
+        if saw:
+            r.add(9.0, "eyes/saw", {"ask": for_ask, "what": "move.look_down", "at_unix_ms": 1, "text": "A desk with an open notebook."})
+        r.world(40.0)
+        moment = "a moment."
+        if told:
+            moment += "\nWhat you saw when you last looked (3 s ago):\n  A desk with an open notebook."
+        r.files = {"thought.jsonl": stream_asked([ask(5.0, "a moment"), ask(12.0, moment)])}
+        return r.run("thought-saw", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-saw: the look, what it saw, in the next ask, passes", saw_scene(), 0, "PASS saw-in-moment")
+    expect("thought-saw: nothing said after the look fails", saw_scene(saw=False), 1, "FAIL saw")
+    expect("thought-saw: for another ask fails", saw_scene(for_ask="s9-1"), 1, "FAIL saw-that-look")
+    expect("thought-saw: not in the next ask fails", saw_scene(told=False), 1, "FAIL saw-in-moment")
+
     expect("thought-said: the answer is in the next asks with its age, passes", said_scene(), 0, "PASS said-when")
     expect("thought-said: the answer missing from the asks fails", said_scene(block=False), 1, "FAIL said-in-moment")
     expect("thought-said: no age given fails", said_scene(ago=False), 1, "FAIL said-when")
