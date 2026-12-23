@@ -87,7 +87,7 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
     <section class="pane"><h2>The flow (picture 09), live: a box lights as data passes; click a topic for its newest message</h2>
       <div id="flow"></div>
     </section>
-    <section class="pane"><h2>Steps of the stream, newest first</h2><div id="steps" class="q">No step yet.</div></section>
+    <section class="pane"><h2>Steps of the stream, newest first</h2><div id="rest" class="kv q"></div><div id="steps" class="q">No step yet.</div></section>
   </div>
   <div>
     <section class="pane"><h2 id="msghead">A topic's newest message</h2><pre id="msg" class="q">Click a topic above.</pre></section>
@@ -354,7 +354,28 @@ function stepJournal(id){
   return out;
 }
 const TURN = {given: "ok", cut: "warn", busy: "warn"}, OUT = {did: "ok", dropped: "warn", failed: "bad", cut: "warn"};
+// The share of steps that end in rest (no action), and the actions asked with nobody in view: plain facts over
+// the last 10 minutes, for the done bar's "most steps rest when nothing is new".
+function renderRest(t){
+  const all = (byTopic.get("thought/step") || []).filter(x => x[0] <= t && x[0] > t - WINDOW_MS);
+  if (!all.length) return;
+  let rest = 0, alone = 0, aloneActs = {};
+  for (const [at, b] of all){
+    const acts = b.actions || [];
+    if (!acts.length){ rest++; continue; }
+    const ws = latest("world/state", at);
+    const nobody = ws && ws[1].state && ws[1].state.people_in_view === 0;
+    if (nobody){ alone++; for (const a of acts) aloneActs[a.kind] = (aloneActs[a.kind] || 0) + 1; }
+  }
+  const pct = Math.round(rest / all.length * 100);
+  const kinds = Object.entries(aloneActs).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${esc(k)}`).join(", ");
+  const html = `<span>last 10 min:</span> <b>${all.length}</b> steps, <b class="${pct >= 90 ? "ok" : "warn"}">${pct}%</b> ended in rest` +
+    ` · <span>steps that acted with nobody in view:</span> <b>${alone}</b>${kinds ? ` <span class="q">(${kinds})</span>` : ""}`;
+  if ($("rest").dataset.h !== html){ $("rest").dataset.h = html; $("rest").innerHTML = html; $("rest").classList.remove("q"); }
+}
+
 function renderSteps(t){
+  renderRest(t);
   const steps = (byTopic.get("thought/step") || []).filter(x => x[0] <= t).slice(-25).reverse();
   if (!steps.length) return;
   const cards = steps.map(([at, b], i) => {
