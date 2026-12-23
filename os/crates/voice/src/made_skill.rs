@@ -1501,9 +1501,6 @@ fn other_skills(installed: &Path, kept: &Path, name: &str) -> Others {
     others
 }
 
-/// What [`asks_plainly`] begins with, before the asks it quotes.
-const ASKS_SAID: &str = "you say ";
-
 /// A made skill's `asks` said back ([`said_plainly`]): "you say “send my
 /// test note”", or "… “a” or “b”", after a "when".
 fn asks_plainly(asks: &[String]) -> String {
@@ -1513,33 +1510,7 @@ fn asks_plainly(asks: &[String]) -> String {
         [one] => one.clone(),
         [rest @ .., last] => format!("{} or {last}", rest.join(", ")),
     };
-    format!("{ASKS_SAID}{said}")
-}
-
-/// The asks a made skill's `description` says back ([`asks_plainly`],
-/// "you say “urgent time”"), as it says them: its words that start it,
-/// for a line that says less than the whole description ([`tried_line`],
-/// 23 Dec, #10680). None when it says none. An ask is only letters,
-/// digits and apostrophes ([`made_asks`]), so no quote mark is in one.
-fn asks_said(description: &str) -> Option<&str> {
-    let start = description.find(ASKS_SAID)?;
-    let mut end = start + ASKS_SAID.len();
-    let mut said = None;
-    while let Some(quoted) = description[end..].strip_prefix('“') {
-        let Some(close) = quoted.find('”') else {
-            break;
-        };
-        end += '“'.len_utf8() + close + '”'.len_utf8();
-        said = Some(&description[start..end]);
-        match [", ", " or "]
-            .into_iter()
-            .find(|between| description[end..].starts_with(&format!("{between}“")))
-        {
-            Some(between) => end += between.len(),
-            None => break,
-        }
-    }
-    said
+    format!("you say {said}")
 }
 
 /// What is said of a made skill started by its words alone, in place of
@@ -11702,7 +11673,7 @@ fn packed_and_kept(
             .join(format!(".{name}-{version}-{}.tar.new", &sha256[..12]));
         fs::write(&new, &bytes).map_err(unkept)?;
         if let Some(first) = tried_first.take() {
-            note_tried(&sha256, first);
+            note_tried(&sha256, first, toml);
         }
         let made = Made {
             name,
@@ -12414,21 +12385,46 @@ pub const TRIED_SAID: &str = "I tried it once and it worked.";
 
 /// What each made skill's passed try said first, by its package's
 /// SHA-256 (#8180): `Some` its words, `None` a try that said nothing
-/// usable. A made skill with nothing tried has no entry.
-static TRIED_FIRST: std::sync::Mutex<std::collections::BTreeMap<String, Option<String>>> =
+/// usable; beside them, how its kept asks start it ([`starts_said`]). A
+/// made skill with nothing tried has no entry.
+type TriedFirst = std::collections::BTreeMap<String, (Option<String>, String)>;
+static TRIED_FIRST: std::sync::Mutex<TriedFirst> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 /// The most of a try's words said in [`tried_line`].
 pub const TRIED_WORDS_MOST: usize = 120;
 
 /// The package `sha256`'s passed try, what it said first kept for
-/// [`tried_line`]; at most 64 kept, the oldest first gone.
-fn note_tried(sha256: &str, first: Option<String>) {
+/// [`tried_line`] with how its kept skill `toml`'s asks start it; at most
+/// 64 kept, the oldest first gone.
+fn note_tried(sha256: &str, first: Option<String>, toml: &str) {
     let mut kept = TRIED_FIRST.lock().unwrap_or_else(|held| held.into_inner());
     if kept.len() >= 64 {
         kept.clear();
     }
-    kept.insert(sha256.to_owned(), first);
+    kept.insert(sha256.to_owned(), (first, starts_said(toml)));
+}
+
+/// How a kept skill's `toml` is started by its own words, said in
+/// [`tried_line`] (23 Dec, #10680): its asks as [`asks_plainly`] says them,
+/// so a one-word phrase kept as the lamp's two-word one is said back
+/// there too (Leo's ruling, 10 Dec, #10046). "It starts when you say
+/// “urgent time”." for one started by them alone; "You can also start it
+/// when you say …" beside a trigger; nothing with none.
+fn starts_said(toml: &str) -> String {
+    let Ok(table) = toml::from_str::<toml::Table>(toml) else {
+        return String::new();
+    };
+    let asks = if asks_on() {
+        made_asks(&table).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    match (asks.is_empty(), table.contains_key("trigger")) {
+        (true, _) => String::new(),
+        (false, false) => format!(" It starts when {}.", asks_plainly(&asks)),
+        (false, true) => format!(" You can also start it when {}.", asks_plainly(&asks)),
+    }
 }
 
 /// The one line said of a made skill on (#8180, the first builder's
@@ -12438,15 +12434,12 @@ fn note_tried(sha256: &str, first: Option<String>) {
 /// …, and I tried it. Say 'remove it' to undo." when it said nothing
 /// usable. With nothing beyond its voice, light and body, "Made it, and I
 /// tried it: …" with no uses (Heron's HOLD on #8180: no yes is asked, so
-/// this line is where the person learns what it uses); then the words
-/// that start it, as its description says them ([`asks_said`]): "It
-/// starts when you say “urgent time”." (23 Dec, #10680: a one-word
-/// phrase kept as the lamp's two-word one is said back, Leo's ruling of
-/// 10 Dec on #10046, on this line too);
+/// this line is where the person learns what it uses); then how its kept
+/// asks start it ([`starts_said`], 23 Dec, #10680);
 /// `extra`, a sentence of its own when not empty, before the undo. None
 /// for a made skill that wasn't tried (no script). Journaled.
 pub fn tried_line(made: &Made, extra: &str) -> Option<String> {
-    let first = TRIED_FIRST
+    let (first, starts) = TRIED_FIRST
         .lock()
         .unwrap_or_else(|held| held.into_inner())
         .get(&made.sha256)
@@ -12466,8 +12459,6 @@ pub fn tried_line(made: &Made, extra: &str) -> Option<String> {
     };
     let uses =
         uses_briefly(&made.uses).map_or_else(String::new, |uses| format!(". It uses {uses}"));
-    let starts = asks_said(&made.description)
-        .map_or_else(String::new, |asks| format!(" It starts when {asks}."));
     let line = format!(
         "Made {what}{uses}, and I tried it{words}.{starts}{extra} Say 'remove it' to undo."
     );
@@ -12543,8 +12534,8 @@ fn uses_briefly(uses: &Uses) -> Option<String> {
 
 /// [`note_tried`] for a test's package.
 #[cfg(test)]
-pub(crate) fn note_tried_here(sha256: &str, first: Option<String>) {
-    note_tried(sha256, first);
+pub(crate) fn note_tried_here(sha256: &str, first: Option<String>, toml: &str) {
+    note_tried(sha256, first, toml);
 }
 
 /// A made skill's tried run (#8157) as its keep takes it: passed, what it
@@ -17516,11 +17507,12 @@ light = { colour = "green", level = 3, for = "20s" }
         set_asks_here(None);
     }
 
-    /// 23 Dec, #10680: a skill with code of its own put on at once with a
-    /// tried run is said on by [`tried_line`], never [`on_line`]; its one
-    /// line says the phrase kept for the person's one word, as its
-    /// description says it back (Leo's ruling, 10 Dec, #10046), on the
-    /// voice's and the long make's paths alike.
+    /// 23 Dec, #10680: a tried skill's one line ([`tried_line`]) says the
+    /// two-word phrase kept for the person's one word, from its kept asks:
+    /// "It starts when …" with them alone, "You can also start it when …"
+    /// beside a trigger, nothing with none; the same in
+    /// `make_no_asks::made_line` and `make_skill_local::code_on_line`, its
+    /// code on or running nowhere yet.
     #[test]
     fn a_skill_tried_at_once_says_its_kept_two_word_phrase() {
         set_asks_here(Some(true));
@@ -17542,33 +17534,40 @@ light = { colour = "green", level = 3, for = "20s" }
             uses,
             package: PathBuf::from("/nowhere"),
         };
-        note_tried_here(&made.sha256, Some("Two urgent emails.".into()));
+        note_tried_here(&made.sha256, Some("Two urgent emails.".into()), &kept);
         let said = tried_line(&made, "").unwrap();
-        assert!(
-            said.contains(" It starts when you say “urgent time”. Say 'remove it' to undo."),
-            "{said}"
+        assert_eq!(
+            said,
+            "Made it. It uses the internet, and I tried it: Two urgent emails. It starts when \
+             you say “urgent time”. Say 'remove it' to undo."
         );
         assert_eq!(crate::make_no_asks::made_line(&made, ""), said);
-        // Its asks as its description quotes them, one or more, a trigger
-        // first or none; none when it says none.
-        for (description, want) in [
-            (
-                "When you say “a b”, it runs its own code.",
-                Some("you say “a b”"),
-            ),
-            (
-                "When you say “a b”, “c d” or “e f”, it runs.",
-                Some("you say “a b”, “c d” or “e f”"),
-            ),
-            (
-                "At 8 am, or when you say “my mail now”, when you're alone with the lamp, it reads.",
-                Some("you say “my mail now”"),
-            ),
-            ("When you say “a b”, “c d", Some("you say “a b”")),
-            ("Says the tide.", None),
-        ] {
-            assert_eq!(asks_said(description), want, "{description}");
-        }
+        assert_eq!(
+            crate::make_skill_local::code_on_line(&made, &Ok(true)),
+            said
+        );
+        assert!(
+            crate::make_skill_local::code_on_line(&made, &Ok(false)).ends_with(
+                "It starts when you say “urgent time”. But this lamp doesn't run its code yet. \
+                 Say 'remove it' to undo."
+            )
+        );
+        // Beside a trigger, its asks are said as another start.
+        let both = WRITE_TOML.replace(
+            "kind = \"installable\"",
+            "asks = [\"send my leaving note\", \"heading home now\"]\nkind = \"installable\"",
+        );
+        note_tried_here(&made.sha256, None, &both);
+        assert!(tried_line(&made, "").unwrap().ends_with(
+            "and I tried it. You can also start it when you say “send my leaving note” or \
+                 “heading home now”. Say 'remove it' to undo."
+        ));
+        // None kept, or the asks' switch off: nothing said of them.
+        note_tried_here(&made.sha256, None, WRITE_TOML);
+        assert!(!tried_line(&made, "").unwrap().contains("start"));
+        set_asks_here(Some(false));
+        note_tried_here(&made.sha256, None, &kept);
+        assert!(!tried_line(&made, "").unwrap().contains("start"));
         set_scripts_here(None);
         set_asks_here(None);
     }
@@ -23237,13 +23236,17 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             uses: Uses::default(),
             package: PathBuf::from("/nowhere"),
         };
-        note_tried_here(&"1".repeat(64), Some("  The tide is\nlow at six. ".into()));
+        note_tried_here(
+            &"1".repeat(64),
+            Some("  The tide is\nlow at six. ".into()),
+            "",
+        );
         assert_eq!(
             tried_line(&made(&"1".repeat(64)), "").as_deref(),
             Some("Made it, and I tried it: The tide is low at six. Say 'remove it' to undo.")
         );
         let long = "word ".repeat(60);
-        note_tried_here(&"2".repeat(64), Some(long));
+        note_tried_here(&"2".repeat(64), Some(long), "");
         let line = tried_line(&made(&"2".repeat(64)), "").unwrap();
         let words = line
             .strip_prefix("Made it, and I tried it: ")
@@ -23252,7 +23255,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         assert!(words.chars().count() <= TRIED_WORDS_MOST, "{line}");
         // Said nothing usable: the fallback, with its name.
         for nothing in [None, Some("  ".to_owned())] {
-            note_tried_here(&"3".repeat(64), nothing);
+            note_tried_here(&"3".repeat(64), nothing, "");
             assert_eq!(
                 tried_line(&made(&"3".repeat(64)), CODE_RUNS_NOWHERE_YET).as_deref(),
                 Some(
@@ -23297,8 +23300,8 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             grants: vec!["speak".into()],
             ..Uses::default()
         };
-        note_tried_here(&"5".repeat(64), Some("Clear skies tonight.".into()));
-        note_tried_here(&"6".repeat(64), None);
+        note_tried_here(&"5".repeat(64), Some("Clear skies tonight.".into()), "");
+        note_tried_here(&"6".repeat(64), None, "");
         assert_eq!(
             tried_line(&made(&"5".repeat(64), camera_net()), "").as_deref(),
             Some(

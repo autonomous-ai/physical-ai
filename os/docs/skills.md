@@ -9294,12 +9294,13 @@ forces one), a skill it makes is made whole, with everything a run needs:
   your phone, known faces and who is at the lamp. A skill with nothing
   beyond its voice, light and body says no uses: "Made it, and I tried
   it: <what it said>. Say 'remove it' to undo.", or "Made <name>, and I
-  tried it. Say 'remove it' to undo."; one started by its words says
-  them before the undo, as its description says them back
-  (`made_skill::asks_said`, 23 Dec, #10680): "… and I tried it: <what it
-  said>. It starts when you say “urgent time”. Say 'remove it' to undo.",
-  so a one-word phrase kept as the lamp's two-word one is said back on
-  this line too (Leo's ruling, 10 Dec, #10046); in
+  tried it. Say 'remove it' to undo."; one started by its own words
+  says its kept asks before the undo (`made_skill::starts_said`, 23 Dec,
+  #10680): "… and I tried it: <what it said>. It starts when you say
+  “urgent time”. Say 'remove it' to undo.", or "You can also start it
+  when you say …" beside a trigger, so a one-word phrase kept as the
+  lamp's two-word one is said back on this line too (Leo's ruling, 10
+  Dec, #10046); in
   `make_no_asks::made_line`, the long make's ready-and-on line
   (`long_make`) and `make_skill_local::code_on_line`, and journaled by
   its length alone, never the try's words, which may be mail or what the
