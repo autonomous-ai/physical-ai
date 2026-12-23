@@ -330,11 +330,6 @@ fn no_noise_calls_the_lamp_without_its_name() {
             &[("f1", true, "no", "mesh")],
         ),
         (
-            "their mouth is only guessed from the sound",
-            said,
-            &[("f1", true, "yes", "heard")],
-        ),
-        (
             "two people speak",
             said,
             &[("f1", true, "yes", "mesh"), ("f2", true, "yes", "mesh")],
@@ -443,4 +438,57 @@ fn a_short_line_is_not_taken_for_the_words_of_whoever_spoke_before_it() {
         right_after(300, &[100, 350, 600, 850]),
         Some(CalledWhy::Faced)
     );
+}
+
+/// A line of `ms` from one person alone at the lamp, turned to it, looked at
+/// every 250 ms: the eyes take them as speaking from the sound until
+/// `lips_ms` into it, when their lips are read not to match (none: they do).
+/// The line ends 0.75 s after its last sound. Why it was called.
+fn alone_at_the_lamp(ms: u64, lips_ms: Option<u64>) -> Option<CalledWhy> {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let end_ms = ms + 750;
+    for at_ms in (0..=end_ms + 500).step_by(250) {
+        // The eyes hold a line open 0.5 s past its last sound.
+        let speaks = at_ms <= ms + 500 && lips_ms.is_none_or(|lips_ms| at_ms < lips_ms);
+        let (state, from) = if speaks {
+            ("yes", "heard")
+        } else {
+            ("no", "mesh")
+        };
+        look(
+            &mut call,
+            100 * S + at_ms * MS,
+            &[("f1", true, state, from)],
+        );
+    }
+    call.turn("l-1", TurnState::Ended, 100 * S + end_ms * MS);
+    call.thought(&step("for me: he asks the time", "l-1"));
+    let verdicts = take(&mut call, 120 * S);
+    assert_eq!(verdicts.len(), 1, "{verdicts:?}");
+    verdicts[0].called.why
+}
+
+#[test]
+fn someone_alone_at_the_lamp_is_called_with_no_name() {
+    // As the product's eyes say it: always from the sound, with their lips
+    // matching it.
+    for ms in [500, 1000, 1500, 2500, 5000] {
+        assert_eq!(
+            alone_at_the_lamp(ms, None),
+            Some(CalledWhy::Faced),
+            "{ms} ms"
+        );
+    }
+}
+
+#[test]
+fn another_desks_voice_is_not_taken_for_the_one_alone_at_the_lamp() {
+    // Their lips are read not to match, 1.25 s or 1.75 s into the line.
+    for (ms, lips_ms) in [(2000, 1250), (2500, 1250), (3000, 1750), (6000, 1750)] {
+        assert_eq!(alone_at_the_lamp(ms, Some(lips_ms)), None, "{ms} ms");
+    }
+    // Lips that never matched, from the start: the line before's verdict,
+    // carried.
+    assert_eq!(alone_at_the_lamp(1000, Some(0)), None);
 }

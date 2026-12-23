@@ -69,9 +69,13 @@ A line is called, in this order:
      at least 2 of those looks and at least half of them. One of them must be
      this line's alone: not before it began, nor within 1 s of the end of
      the line before. Else a short line from someone out of view would be
-     taken for the words of whoever spoke just before. A mouth judged
-     only from the sound (`speaking.from: heard`) doesn't count: any voice
-     in the room reads the same.
+     taken for the words of whoever spoke just before. With one
+     face near the lamp the eyes say `speaking.from: heard`: speaking while
+     a line is heard, until the lips are read not to match the sound, 1 to
+     2 s in. That counts only when it held for at least half of the looks in
+     the line. **What this can't tell:** a short line from another desk,
+     while the one at the lamp sits silent and turned to it, is over before
+     their lips are read; only the stream's `for me:` stops that one.
 
    With the camera shut, or nobody seen, this rule calls nothing.
 
