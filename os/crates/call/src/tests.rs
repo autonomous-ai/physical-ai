@@ -491,4 +491,7 @@ fn another_desks_voice_is_not_taken_for_the_one_alone_at_the_lamp() {
     // Lips that never matched, from the start: the line before's verdict,
     // carried.
     assert_eq!(alone_at_the_lamp(1000, Some(0)), None);
+    // The rule's limit: a line up to about twice as long as the lips take
+    // to read still counts, and only the stream's `for me:` stops it.
+    assert_eq!(alone_at_the_lamp(2000, Some(1750)), Some(CalledWhy::Faced));
 }

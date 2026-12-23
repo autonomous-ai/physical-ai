@@ -73,9 +73,10 @@ A line is called, in this order:
      face near the lamp the eyes say `speaking.from: heard`: speaking while
      a line is heard, until the lips are read not to match the sound, 1 to
      2 s in. That counts only when it held for at least half of the looks in
-     the line. **What this can't tell:** a short line from another desk,
-     while the one at the lamp sits silent and turned to it, is over before
-     their lips are read; only the stream's `for me:` stops that one.
+     the line. **What this can't tell:** a line from another desk
+     up to about twice as long as the lips take to read (some 3 s at most),
+     while the one at the lamp sits silent and turned to it; only the
+     stream's `for me:` stops that one.
 
    With the camera shut, or nobody seen, this rule calls nothing.
 
