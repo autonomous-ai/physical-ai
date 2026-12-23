@@ -213,8 +213,11 @@ none.",
 }
 
 /// The model's ask for a `talk`: what to say, and the person's words when it answers them.
-/// `offered`: the work it offers, if any, is prepared and can start on a yes.
-pub fn talk_ask(talk: &Talk, offered: bool) -> String {
+/// `offered`: the work it offers, if any, is prepared and can start on a yes. `saying`: the lamp is
+/// still saying an answer, which the model is told. Told that this would come right after it, the
+/// model began the same story again in 1 of 48; with the answer told alone, in 24 (core-loop-m2 on
+/// #12464, 24 Dec).
+pub fn talk_ask(talk: &Talk, offered: bool, saying: bool) -> String {
     let what = match talk.what.trim() {
         pai_msgs::MindTalk::OFFER_TASK if !offered => "that you can't get to this right now",
         what => what,
@@ -239,6 +242,10 @@ a few words and ask if you should."
             text.push('"');
         }
         Some(_) => text.push_str("\nIt answers what the person just said to you."),
+        None if saying => text.push_str(
+            "\nYou are still in the middle of saying something, and this would come right after it. \
+If it is already in what you are saying, or is better left unsaid now, write only [quiet].",
+        ),
         // Its own remark, thought better of: a person keeps many of theirs.
         None => text.push_str("\nIf it is better left unsaid now, write only [quiet]."),
     }
@@ -563,14 +570,15 @@ impl Mind {
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own));
-        system.push_str(&self.saying_note(&own));
+        let saying = self.saying_note(&own);
+        system.push_str(&saying);
         if let Some(aware) = aware {
             system.push_str(&crate::aware_note(&aware));
         }
         let wording = Wording {
             id: &id,
             system,
-            ask: talk_ask(&talk, offer.is_some()),
+            ask: talk_ask(&talk, offer.is_some(), !saying.is_empty()),
             ids: vec![talk.id.clone()],
             before: Vec::new(),
             by,

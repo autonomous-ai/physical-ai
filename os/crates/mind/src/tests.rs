@@ -2326,6 +2326,9 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
     let still = "- now, you are still saying: \"Once a fox found a lamp.\"";
     assert!(!asked[0].system.contains("still saying"));
     assert!(asked[1].system.contains(still), "{}", asked[1].system);
+    let after_it = "this would come right after it";
+    assert!(asked[1].words.contains(after_it), "{}", asked[1].words);
+    assert!(!asked[2].words.contains(after_it), "{}", asked[2].words);
     assert!(!asked[2].system.contains("still saying"));
     assert_eq!(asked[2].system.matches("Once a fox found").count(), 1);
     // Forgotten while it is still being said: no longer told either.
@@ -7038,7 +7041,8 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     let unheard = mind.talk_of(&talk("h-9.9-9"));
     assert_eq!(unheard.answers.as_ref().unwrap().words, "");
     assert!(
-        moment::talk_ask(&unheard, false).ends_with("It answers what the person just said to you.")
+        moment::talk_ask(&unheard, false, false)
+            .ends_with("It answers what the person just said to you.")
     );
 }
 
