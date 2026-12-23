@@ -112,7 +112,8 @@ pub fn zone_now() -> Option<(LocalTime, u64)> {
 /// arithmetic in `zone`: "Thursday 17 December (the day before was Wednesday 16 December; the
 /// day after was Friday 18 December)", each with its year when not this one. So a time said in
 /// the line ("yesterday", "tomorrow") reads from the day it was said, never from today. A day
-/// after today (a clock set back, or the day after a line said today) is today.
+/// after today (a clock set back) is today, and a line said today says no day after: its
+/// "tomorrow" has not come.
 pub fn said_day(zone: &LocalTime, now_ms: u64, at_ms: u64) -> String {
     let today = zone.day(now_ms);
     let day = zone.day(at_ms).min(today);
@@ -129,11 +130,15 @@ pub fn said_day(zone: &LocalTime, now_ms: u64, at_ms: u64) -> String {
             format!("{named} {year}")
         }
     };
+    let after = if day < today {
+        format!("; the day after was {}", named(day + 1))
+    } else {
+        String::new()
+    };
     format!(
-        "{} (the day before was {}; the day after was {})",
+        "{} (the day before was {}{after})",
         named(day),
-        named(day - 1),
-        named((day + 1).min(today))
+        named(day - 1)
     )
 }
 
@@ -234,7 +239,7 @@ mod tests {
     }
 
     /// A said day names the day before and the day after it, across a month's and a year's
-    /// end, in the lamp's zone; a day after today is today.
+    /// end, in the lamp's zone; a day after today is today, and today's says no day after.
     #[test]
     fn a_said_day_names_the_day_before_and_after_it() {
         let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
@@ -272,13 +277,17 @@ mod tests {
         );
         assert_eq!(
             said_day(&zone, NOW, NOW + 2 * DAY),
-            "Sunday 20 December (the day before was Saturday 19 December; the day after was \
-             Sunday 20 December)"
+            "Sunday 20 December (the day before was Saturday 19 December)"
         );
-        // Said today: its day after is today too.
+        // Said today: no day after, as its "tomorrow" has not come.
         assert_eq!(
             said_day(&zone, NOW, NOW),
-            "Sunday 20 December (the day before was Saturday 19 December; the day after was \
+            "Sunday 20 December (the day before was Saturday 19 December)"
+        );
+        // Said yesterday: its day after is today.
+        assert_eq!(
+            said_day(&zone, NOW, NOW - DAY),
+            "Saturday 19 December (the day before was Friday 18 December; the day after was \
              Sunday 20 December)"
         );
     }
