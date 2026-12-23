@@ -32,7 +32,7 @@ class StopRun(unittest.TestCase):
         rows = stop_run.lines()
         self.assertEqual(rows, stop_run.lines())
         sizes = {p: sum(r["part"] == p for r in rows) for p in ("over", "quiet", "others", "own", "named")}
-        self.assertEqual(sizes, {"over": 150, "quiet": 100, "others": 100, "own": 15, "named": 24})
+        self.assertEqual(sizes, {"over": 150, "quiet": 100, "others": 100, "own": 15, "named": 36})
         self.assertEqual(len({r["id"] for r in rows}), len(rows))
         for word in stop_run.WORDS:
             over = [r["far"] for r in rows if r["part"] == "over" and r["word"] == word]
