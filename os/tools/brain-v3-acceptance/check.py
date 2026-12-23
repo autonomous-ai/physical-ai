@@ -1641,10 +1641,10 @@ def scene_sleep_muted(messages, report, args, requests):
                  f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at least {max(least, 1)})")
 
 
-# The shared action layer's fixed rank (PM 09:39, with 10:05's line for people's apps): lower number wins a device.
-# `act/request`'s `from` and `kind` give it: 1 stop and safety, 2 a person's own app or computer, 3 turning to you,
-# 4 speaking, 5 the brain's moves and a running skill, 6 breathing.
-RANK = {"stop": 1, "app": 2, "attention": 3, "talk": 4, "thought": 5, "skill": 5, "expression": 6}
+# The shared action layer's fixed rank (PM 09:39, 10:05 and 10:23): lower number wins a device. `act/request`'s
+# `from` and `kind` give it: 1 stop and safety, 2 the SDK (a developer's program; the phone app's few controls sit
+# here too), 3 turning to you, 4 speaking, 5 the brain's moves and a running skill, 6 breathing.
+RANK = {"stop": 1, "sdk": 2, "app": 2, "attention": 3, "talk": 4, "thought": 5, "skill": 5, "expression": 6}
 COLLIDE_US = 3_000_000
 
 
