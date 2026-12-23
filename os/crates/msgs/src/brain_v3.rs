@@ -384,6 +384,9 @@ pub enum CalledWhy {
     Touch,
     /// A paired computer opened it.
     Computer,
+    /// A person typed it on the lamp itself (Inside the lamp): it skips the name and the
+    /// words' hearing, and is called at once.
+    Typed,
 }
 
 /// Whether a line was meant for the lamp, and why.
@@ -435,6 +438,11 @@ impl HearingLine {
         self.called.check()?;
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
+        }
+        // Typed on the lamp itself, not heard (`called.why: typed`): its words are whole at
+        // once, so it is said once, final, and nobody was seen saying it.
+        if self.called.why == Some(CalledWhy::Typed) && (!self.r#final || self.who.is_some()) {
+            return invalid("a typed line is final at once and has no who".into());
         }
         Ok(())
     }

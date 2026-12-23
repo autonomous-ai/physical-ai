@@ -2933,6 +2933,9 @@ fn run_source(
     // not only once a run has opened the microphones (#3697).
     if lifetime.continuous() {
         crate::say::Says::start(notices.recordings());
+        // A line typed on the lamp itself (`crate::typed_line`): bound with the say service,
+        // and taken only when the lamp is free, as any written turn is.
+        crate::typed_line::start();
     }
     // A skill typed in the app, handed over and told aloud as the voice's
     // own (#2813): a socket for pai-cloud, made
@@ -12031,6 +12034,50 @@ fn conversation_with_gate_inner(
                 back_owed_since = None;
             }
         }
+        // A line typed on the lamp itself (`crate::typed_line`, the PM's 15:14 on #12464): a
+        // person's line, started as a written turn marked typed when the lamp is free, as the
+        // give-way line below is. Muted or paused, refused at once; still not free after
+        // `WAIT_FREE`, refused as busy. Never over a person or the lamp's own words.
+        if let Some(ask) = crate::typed_line::next() {
+            let muted =
+                paused || owner.snapshot(now())?.microphone_permission() != Permission::Allowed;
+            if muted {
+                ask.answer(crate::typed_line::Outcome::refused("muted"));
+            } else if reply.is_none()
+                && provider_queue.is_empty()
+                && speaker_pending.is_none()
+                && !admission.owns_stream()
+                && !submission_draining
+                && playback_mask.available(clock)
+                && snapshot.listening_ready(now())
+                && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
+            {
+                let line = crate::hearing::typed_line(monotonic_us());
+                snapshot = commit_written_turn(
+                    owner,
+                    reply,
+                    &mut provider_queue,
+                    &ask.text,
+                    false,
+                    crate::typed_line::BASIS,
+                    provider_session,
+                    rig.playout_start_now(),
+                    trace,
+                    |state| rig.publish(state),
+                )?;
+                last_publish = monotonic_us();
+                let request = reply.as_ref().map_or(0, |current| current.owner.turn());
+                record(
+                    trace,
+                    json!({"kind":"typed_line_taken","turn":request,"at_us":monotonic_us()}),
+                )?;
+                ask.answer(crate::typed_line::Outcome::taken(line, request));
+            } else if ask.expired() {
+                ask.answer(crate::typed_line::Outcome::refused("busy"));
+            } else {
+                crate::typed_line::put_back(ask);
+            }
+        }
         // The owner's Update now (#7517): once a round, to someone near, the
         // lamp says it is updating, in the owner's words, before lamp-update
         // restarts it. Nobody near: nothing. Auto update (#8769): by day to
@@ -16397,6 +16444,7 @@ fn commit_written_turn(
         quoted: false,
         // A task's news, its short line or the whole (#10162).
         news: basis == crate::task_news::BASIS,
+        typed: basis == crate::typed_line::BASIS,
     });
     let current = Reply {
         owner: turn,
@@ -22394,6 +22442,7 @@ mod tests {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         }]);
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
         assert!(queue.is_empty());

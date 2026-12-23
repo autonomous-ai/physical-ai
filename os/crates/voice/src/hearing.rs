@@ -366,6 +366,25 @@ impl Hearing {
         }
     }
 
+    /// A line typed on the lamp itself, begun at `at_us` (`crate::typed_line`): said once,
+    /// final, called for `typed` and with no `who`, since its words are whole and nobody was
+    /// heard. Its id, from the same count as a heard line's.
+    pub fn typed(&mut self, at_us: u64) -> String {
+        self.serial += 1;
+        let tag = if self.tag.is_empty() {
+            "world"
+        } else {
+            &self.tag
+        };
+        let line = format!("{tag}-typed-{}", self.serial);
+        let called = Called {
+            open: true,
+            why: Some(CalledWhy::Typed),
+        };
+        self.say_line(&line, true, called, None, at_us);
+        line
+    }
+
     fn say_line(
         &mut self,
         line: &str,
@@ -475,6 +494,22 @@ pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20)
 /// Says `hearing/turn` and `hearing/line` on `bus_root`, on a thread of the
 /// voice's own, once per process. A bus that can't be opened leaves them
 /// unsaid, with one journal line; the voice goes on.
+/// Typed lines waiting for the thread ([`typed_line`]): when each began, and where its id goes.
+static TYPED: std::sync::Mutex<Vec<(u64, std::sync::mpsc::Sender<String>)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// The longest a typed line waits for the thread to say it.
+pub const TYPED_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Says a line typed on the lamp itself, begun at `start_us`, on `hearing/line`
+/// ([`Hearing::typed`]), and gives its id; none when the thread doesn't say it in
+/// [`TYPED_WAIT`] (it isn't running).
+pub fn typed_line(start_us: u64) -> Option<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    TYPED.lock().ok()?.push((start_us, tx));
+    rx.recv_timeout(TYPED_WAIT).ok()
+}
+
 pub fn start(bus_root: &std::path::Path) {
     static STARTED: std::sync::Once = std::sync::Once::new();
     let root = bus_root.to_owned();
@@ -589,6 +624,11 @@ pub fn run(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::io:
             hearing.seen(who_said(&eyes.speakers(from, instant), faces_now.as_ref()));
         }
         hearing.tick(now);
+        if let Ok(mut typed) = TYPED.lock() {
+            for (start_us, id) in typed.drain(..) {
+                let _ = id.send(hearing.typed(start_us));
+            }
+        }
         let (said_turns, said_lines) = hearing.take();
         for turn in said_turns {
             let _ = turns.publish_json(now, &turn);

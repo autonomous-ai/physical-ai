@@ -689,3 +689,35 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         }
     }
 }
+
+/// A line typed on the lamp itself is said once, final, called for `typed`, with no `who`, from
+/// the same count as a heard line, and it passes the contract's check; a typed line that isn't
+/// final, or that names someone, doesn't.
+#[test]
+fn a_typed_line_is_said_once_final_and_called_for_typed() {
+    let mut hearing = Hearing::new("voice1");
+    let id = hearing.typed(5_000);
+    assert_eq!(id, "voice1-typed-1");
+    let (turns, lines) = hearing.take();
+    assert!(turns.is_empty(), "nobody spoke: no turn");
+    assert_eq!(lines.len(), 1);
+    let line = &lines[0];
+    assert_eq!(line.line, id);
+    assert!(line.r#final);
+    assert_eq!(
+        line.called,
+        Called {
+            open: true,
+            why: Some(CalledWhy::Typed)
+        }
+    );
+    assert_eq!(line.who, None);
+    assert!(line.check().is_ok());
+    assert_eq!(hearing.typed(6_000), "voice1-typed-2");
+    let mut open = line.clone();
+    open.r#final = false;
+    assert!(open.check().is_err());
+    let mut named = line.clone();
+    named.who = Some(1);
+    assert!(named.check().is_err());
+}

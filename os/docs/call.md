@@ -100,6 +100,10 @@ heard and the false calls over a day.
   `cargo test --locked -p pai-call` from `os/`. `call/verdict`'s shape is
   held by `pai-msgs`' contract test.
 
+## A typed line
+
+A line typed on the lamp itself comes on `hearing/line` already called (`why: "typed"`, final at once, the voice's `typed_line`): it skips the name, and `pai-call` calls it at once, as it does its name (Hearing's part).
+
 ## Not yet
 
 - No place in the product build or on the virtual lamp: on a lamp it runs

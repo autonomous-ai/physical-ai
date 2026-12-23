@@ -168,6 +168,7 @@ pub mod world_told;
 pub mod silent_capture;
 pub mod spoken_stop;
 pub mod turned_away;
+pub mod typed_line;
 pub mod untied_going_on;
 pub use pai_ipc::{log_relay, stalls};
 // The ring of light is a crate of its own; the voice runs its loop (`ring_link`) until `pai-light` does.
