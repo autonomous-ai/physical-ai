@@ -178,6 +178,9 @@ pub struct Steps {
     paused: usize,
     /// When the stream last asked the head for a move ([`MOVE_REST_US`]).
     moved_at: Option<u64>,
+    /// That move's ask, and the rest before it: a move refused or dropped
+    /// never moved the head, so it gives the rest before it back.
+    last_move: Option<(String, Option<u64>)>,
 }
 
 /// Whether the gate or the world view's holds hold the lamp's own move now.
@@ -212,6 +215,13 @@ impl Steps {
             .iter()
             .any(|(output, id, _)| *output == Output::Move && id == ask);
         self.under_way.retain(|(_, id, _)| id != ask);
+        if matches!(went, Went::Dropped)
+            && let Some((id, before)) = &self.last_move
+            && id == ask
+        {
+            self.moved_at = *before;
+            self.last_move = None;
+        }
         if !moved || matches!(went, Went::Did) {
             return 0;
         }
@@ -248,6 +258,7 @@ impl Steps {
             ask.id().to_owned(),
             now_us.saturating_add(HOLDS_US),
         ));
+        self.last_move = Some((ask.id().to_owned(), self.moved_at));
         self.moved_at = Some(now_us);
         Some(ask)
     }
@@ -258,7 +269,10 @@ impl Steps {
         self.under_way
             .iter()
             .any(|(output, ask, _)| *output == Output::Move && ask.starts_with(&prefix))
-            || !self.following.is_empty()
+            || self
+                .following
+                .iter()
+                .any(|ask| ask.id().starts_with(&prefix))
     }
 
     /// Whether `output` is free at `now_us`: no act under way, or its hold lapsed.
@@ -441,6 +455,7 @@ impl Steps {
                     .push((output, ask.id().to_owned(), now_us.saturating_add(HOLDS_US)));
             }
             if output == Some(Output::Move) {
+                self.last_move = Some((ask.id().to_owned(), self.moved_at));
                 self.moved_at = Some(now_us);
             }
             taken.push(Taken::Asked(ask));
@@ -891,6 +906,18 @@ mod tests {
             vec![("body", "resting")]
         );
         assert_eq!(asked(&steps.step(&nod("s6"), &open(), &no, at)).len(), 1);
+        // A move refused or dropped never moved the head: it gives the rest
+        // before it back, so the next goes once that rest is over.
+        steps.outcome("s6-0", &Went::Dropped);
+        assert_eq!(
+            asked(&steps.step(&nod("s7"), &open(), &no, at + 1)).len(),
+            1
+        );
+        steps.outcome("s7-0", &Went::Did);
+        assert_eq!(
+            passed(&steps.step(&nod("s8"), &open(), &no, at + 2)),
+            vec![("body", "resting")]
+        );
     }
 
     /// Every gate kept: a hold of an output holds its acts, an unheard gate

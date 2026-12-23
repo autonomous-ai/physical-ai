@@ -81,7 +81,8 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
     line `pai-call` said was for the lamp;
   - a step's later moves still follow its first.
 
-  The body's own moves (the call's glance, rest glances) aren't the
+  A move refused at the door or dropped never moved the head, so it starts
+  no rest. The body's own moves (the call's glance, rest glances) aren't the
   choice's, so they don't count. The stream steps every few seconds, and with
   one thought a second a move at each would read as a fidget (CLAUDE.md
   rule 8). Test: `the_head_rests_after_the_streams_move`.
