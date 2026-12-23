@@ -3611,7 +3611,11 @@ yet, and a later change joins it where the body takes a look.
   CAD check of the old aim (#12717) found 32 of 396 looks with the head in
   the base or the desk: every close look, and those 150° to 180° round from
   80° down to 20° up. The grid's rule flags all 32. A look whose clear
-  postures all point farther off is reached as near as they come.
+  postures all point farther off is reached as near as they come. `Aim`'s
+  `clear` says the sweep calls the pose clear. It's false only if the search
+  found no clear posture at all, and then whatever plays the aim logs it in
+  the journal or refuses it. Every look the tests try is clear, from 80°
+  down to 70° up.
 - **The shape:** of the postures within 2° of the best, the one nearest
   V1's aim presets (`center`, `desk`, `wall`, `up`, `down`, `user`; its
   `left` and `right` are left out, which V1 calls wrong) or the stand pose,

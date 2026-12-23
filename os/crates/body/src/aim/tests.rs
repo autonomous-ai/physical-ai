@@ -371,6 +371,12 @@ fn no_aim_ends_where_the_sweep_finds_the_lamp_meeting_itself_or_the_desk() {
             looks.push(looking(across, up));
         }
     }
+    // Higher, where the study found no collision: every 30° round.
+    for across in (-6..=6).map(|k| f64::from(k) * 30.0) {
+        for up in [30.0, 50.0, 70.0] {
+            looks.push(looking(across, up));
+        }
+    }
     for across in (-6..=6).map(|k| f64::from(k) * 30.0) {
         looks.push(Look {
             across_deg: across,
@@ -383,6 +389,11 @@ fn no_aim_ends_where_the_sweep_finds_the_lamp_meeting_itself_or_the_desk() {
     for look in &looks {
         let aim = aim(*look);
         let judged = crate::collide::judge(counts(&aim));
+        assert_eq!(
+            aim.clear,
+            judged == crate::collide::Sweep::Clear,
+            "{look:?}"
+        );
         if judged != crate::collide::Sweep::Clear {
             bad.push((look.across_deg, look.up_deg, look.close, judged, aim.counts));
         }

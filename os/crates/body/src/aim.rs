@@ -74,6 +74,11 @@ pub struct Aim {
     /// The camera's place, millimetres from the base's axis at the desk:
     /// forward, left, up.
     pub camera_mm: [f64; 3],
+    /// The sweep calls the pose clear ([`crate::collide::judge`]). False only
+    /// if no posture the search tried was: the aim then gives the nearest
+    /// one unchecked, and whoever plays it says so in the journal or refuses
+    /// it. Every look the tests try is clear on today's grid.
+    pub clear: bool,
 }
 
 /// V1's stops as encoder counts by servo ID 1..5, low then high, rounded
@@ -637,6 +642,7 @@ pub fn aim_inside(look: Look, spans: [[u16; 2]; JOINT_COUNT]) -> Aim {
         across_deg,
         up_deg,
         camera_mm: at.map(|metres| metres * 1000.0),
+        clear: clear(counts),
     }
 }
 
