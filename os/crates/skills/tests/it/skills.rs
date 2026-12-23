@@ -619,7 +619,8 @@ fn disabled_skills_enter_neither_tools_nor_body_metadata() {
     inventory.push(quiet);
     assert_eq!(
         tools_file(&inventory),
-        serde_json::json!({"tools":[{"name":"quiet_note","description":"A test."}]}),
+        serde_json::json!({"tools":[{"name":"quiet_note","description":"A test."}],
+            "skills":{"quiet_note":"quiet-tool"}}),
         "a catalogue with no enabled body tool keeps its original shape"
     );
     inventory.push(moving);
@@ -630,7 +631,8 @@ fn disabled_skills_enter_neither_tools_nor_body_metadata() {
                 {"name":"quiet_note","description":"A test."},
                 {"name":"small_stretch","description":"A test."}
             ],
-            "body":["small_stretch"]
+            "body":["small_stretch"],
+            "skills":{"quiet_note":"quiet-tool","small_stretch":"moving-tool"}
         }),
         "the enabled body tool remains identified for text refusal"
     );
@@ -1430,6 +1432,8 @@ fn the_tools_file_is_in_name_order_whatever_order_the_skills_come_in() {
     sorted.sort();
     assert_eq!(tools, sorted, "{file}");
     assert!(tools.contains(&"set_pose".to_owned()), "{file}");
+    // The talker runs a skill by its own name, which its function's needn't be.
+    assert_eq!(file["skills"]["set_pose"], "pose", "{file}");
     for key in ["body", "core"] {
         let listed = names(key);
         let mut sorted = listed.clone();
@@ -4854,7 +4858,7 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
         // A skill that asks for the body is named beside the tools: a text
         // never runs it (#1673).
         serde_json::json!({"tools":[{"name":"check_my_work","description":"A test."}],
-            "body":["check_my_work"]})
+            "body":["check_my_work"], "skills":{"check_my_work":"tutor"}})
     );
     // The voice's call, as it asks the actions part.
     let call = |name: &str| {
@@ -5592,7 +5596,7 @@ fn a_tools_choice_and_flag_are_told_to_the_model_and_checked_on_a_call() {
                 "style": {"type": "string", "enum": ["calm", "jazz"], "description": "The mood."},
                 "long": {"type": "boolean", "description": "Twice."},
             }},
-        }], "body": ["jig"]})
+        }], "body": ["jig"], "skills": {"jig": "jig"}})
     );
     let mut engine = Engine::new(vec![skill]);
     let mut gestures = |args: serde_json::Value| -> Vec<String> {
