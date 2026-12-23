@@ -10,13 +10,13 @@
 2. `steps.md`: its days in short steps, which only the stream has.
 3. `manners.md`: some moments from its days and what it did in each, the way an actor is briefed: its voice and rhythm shown, not a list of rules.
 4. The day's own parts, which `pai-thought` adds once pieces 12 and 13 give them: the person's file, yesterday's page and the skills list (from `skills/brief`).
-5. `record.md`: the record it answers with. Last, so the form is the nearest instruction to the moments that follow.
+5. `record.md`: the record it answers with. Last, so the form is the nearest instruction to the moments that follow. It ends in two whole examples: a step with actions (a nod and a word for someone arriving, with no note, since an arrival is no fact to keep) and a step where nothing is new, which rests. On the pace build, 98% of steps acted on an empty room and 97 notes were written in 10 minutes with nobody there (Pipeline, c7982624621); the only example then ended in a note of when someone came in, and none showed a quiet step. `manners.md` opens with three moments of an empty room (the PM's 13:46): resting step after step when nothing is new, looking up when something changes and resting again, and turning to a sound with no one there and saying nothing (tests-9674's "Is that a delivery?" to nobody, c7982880492).
 
 Join the parts with one blank line, but `character.md` and `steps.md` with none: they are one part. The files don't change during the day, so the model server reads the opening once.
 
 ## The record
 
-Nine lines, each `label: text`, in this order: `seeing`, `listening`, `the people`, `the mood`, `awareness`, `thought`, `habits`, `action selection`, `learning`. `the mood` is one word, `glad`, `lively`, `low` or `calm`: contract 0.41's closed answer, which `pai-mood` matches whole. `listening` starts with `for me:` only when a person said something whole to the lamp, never for a fragment, reading aloud or talking to themselves: `pai-call` matches that start whole, with who the eyes saw saying it, to call a line that has no name. Then `actions: none`, or `actions:` followed by one `- kind: what` line per action.
+Nine lines, each `label: text`, in this order: `seeing`, `listening`, `the people`, `the mood`, `awareness`, `thought`, `habits`, `action selection`, `learning`. `the mood` is one word, `glad`, `lively`, `low` or `calm`: contract 0.41's closed answer, which `pai-thought`'s `rest.rs` matches whole. `listening` starts with `for me:` only when a person said something whole to the lamp, never for a fragment, reading aloud or talking to themselves: `pai-call` matches that start whole, with who the eyes saw saying it, to call a line that has no name. Then `actions: none`, or `actions:` followed by one `- kind: what` line per action.
 
 The kinds are contract 0.33's seven: `body`, `light`, `skill`, `talk`, `task`, `note`, `intention`. The stream never words a line: a `talk` action says what to say ("greet them", "tell them the package came"), and `pai-mind` words it through `mind/moment`, so the lamp has one voice. A `talk` that answers a person's line goes only when `pai-call` says the line was for the lamp.
 

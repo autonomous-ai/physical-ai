@@ -2620,6 +2620,61 @@ fn a_standing_elbow_pushed_120_down_by_a_hand_is_not_eased() {
     assert_eq!(goals, [2_650, 2_600]);
 }
 
+/// The PM's 18:08 on #12464: a lamp pushed down by a hand should stand back
+/// up once the hand lets go, as a person straightens up. With the product's
+/// own limits (`--give-way return` and `--limp on`, `pai-body`'s defaults), a
+/// standing elbow held 120 down by a hand for half a minute goes back to its
+/// stand within 5 s of being let go, and stays: the stand goal is kept under
+/// the hand. Nothing new moves, so there is nothing for an SDK holder to
+/// stand aside from (the Lead's two cases, 18:14).
+#[test]
+fn a_standing_elbow_pushed_down_by_a_hand_stands_back_up_once_let_go() {
+    let ends = Duration::from_secs(90);
+    let (mut lamp, mut clock) = folded(ends);
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.strains = vec![(Duration::ZERO, Duration::from_secs(40), 2, 190)];
+    lamp.hand = Some((Duration::from_secs(8), Duration::from_secs(40), 2, 2_480.0));
+    let time = clock.time.clone();
+    let news = || Some((Mood::Listening, 100));
+    let (mut held, mut last) = (None, None);
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            limp: true,
+            ..Limits::FOLDED
+        },
+        Some(HOME),
+        Some(standing(100, 600)),
+        news,
+        |glimpse| {
+            let now = time.get();
+            if now > Duration::from_secs(35) && now < Duration::from_secs(40) {
+                held = Some((glimpse.stand, glimpse.arm_positions));
+            }
+            // Back up within 5 s of the hand's let-go, and so until the run
+            // ends (it folds down as it leaves, after `ends`).
+            if now > Duration::from_secs(45) && now < ends {
+                last = Some((glimpse.stand, glimpse.arm_goals, glimpse.arm_positions));
+                assert_eq!(
+                    (glimpse.stand, glimpse.arm_goals),
+                    (1.0, [2_650, 2_600]),
+                    "at {now:?}"
+                );
+            }
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let (_, held_at) = held.expect("under the hand");
+    assert!(held_at[1] <= 2_500, "the hand had it down: {held_at:?}");
+    let (stand, goals, at) = last.unwrap();
+    assert_eq!(stand, 1.0, "standing at the end: {report:?}");
+    assert_eq!(goals, [2_650, 2_600], "the stand goal is kept, at {at:?}");
+    assert!(at[1].abs_diff(2_600) <= 5, "back at its stand: {at:?}");
+}
+
 /// lamp-4ace, 20 to 24 Oct: three strains of the elbow in half an hour sat
 /// the lamp down for the rest of a five-day run, and it never stood again
 /// until restarted. Three inside `Standing::RETREAT_WINDOW` rest it
@@ -6642,6 +6697,83 @@ fn with_the_app_reach_a_roll_of_nine_hundred_counts_is_dropped_until_the_map_cov
     );
 }
 
+/// Mood's sums (#12611) are counted for each gesture that plays, on the pose the anti-tip rule
+/// judges it on, and refuse nothing: a greeting from the stand plays as before, and the report
+/// carries its least margin to tipping by speed and each joint's most load.
+#[test]
+fn moods_sums_are_counted_for_a_gesture_and_refuse_nothing() {
+    let (report, _, _) = gesture_run_app(
+        &crate::clips::NOD,
+        Duration::from_secs(8),
+        16,
+        |_| {},
+        None,
+        Some(PAI_75C9_RANGES),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(
+        (report.gestures, report.gestures_dropped),
+        (1, 0),
+        "{report:?}"
+    );
+    let tipping = report.tipping;
+    let (name, _, margin) = tipping.least_margin.expect("the sums ran");
+    assert_eq!(name, "nod");
+    assert!(margin.is_finite(), "{margin}");
+    assert!(
+        tipping.most_load_nm.iter().any(|load| *load > 0.0),
+        "{tipping:?}"
+    );
+    // Counted only: a nod from the stand is inside every stop and doesn't tip.
+    assert_eq!(
+        (tipping.moving_tips, tipping.past_stops),
+        (0, 0),
+        "{tipping:?}"
+    );
+    // And the sweep's collision grid (`collide`) finds it clear and inside what it covers.
+    assert_eq!(
+        (tipping.collides, tipping.outside_sweep),
+        (0, 0),
+        "{tipping:?}"
+    );
+}
+
+/// Reviewer 4 on #12663: a frame past a stop is counted with the joint's servo ID. From the stand's
+/// 1,900, a lift of the head 380 counts (inside 75c9's app reach of 398) goes past v1's head-pitch
+/// stop (1,553): counted against servo 5, the head's pitch, never the bus index 4 (the roll's).
+#[test]
+fn a_frame_past_a_stop_is_counted_with_its_servo_id() {
+    static PAST: Clip = Clip {
+        name: "past",
+        step_ms: 200,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [-190, 0, 0, 0, 0],
+            [-380, 0, 0, 0, 0],
+            [-380, 0, 0, 0, 0],
+            [-190, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let (report, _, _) = gesture_run_app(
+        &PAST,
+        Duration::from_secs(8),
+        16,
+        |_| {},
+        None,
+        Some(PAI_75C9_RANGES),
+    );
+    let tipping = report.tipping;
+    assert_eq!(tipping.past_stops, 1, "{tipping:?}");
+    let (name, _, joint, past) = tipping.last_past_stop.unwrap();
+    assert_eq!(
+        (name, joint),
+        ("past", Joint::WristPitch as u8),
+        "{tipping:?}"
+    );
+    assert!(past > 0.0, "{past}");
+}
+
 /// The head's pitch up: the floor (1,670, a lamp-4ace servo's own limit) held it to 230 counts from
 /// the standing pose's 1,900; with the app reach it is the servo's own stored limit (75c9: 1,457)
 /// less the margin: a lean of 380 up is played whole.
@@ -7273,7 +7405,15 @@ fn a_gesture_past_v1s_tip_over_line_is_refused_whole_and_one_inside_it_plays() {
     // One inside the line plays as before, and nothing is said of it.
     let (report, _, _) = gesture_run(&crate::clips::NOD, Duration::from_secs(8), 12, |_| {});
     assert_eq!(report.gestures, 1);
-    assert_eq!(report.tipping, Tipping::default());
+    // Nothing refused or close; Mood's sums (#12611) are counted, so they're left out here.
+    assert_eq!(
+        Tipping {
+            least_margin: None,
+            most_load_nm: [0.0; 5],
+            ..report.tipping
+        },
+        Tipping::default()
+    );
 }
 
 /// A skill's move, sent whole on the mood socket (`{"move":{...}}`),
@@ -7296,7 +7436,15 @@ fn a_skills_move_plays_as_a_kept_move_does_and_one_past_v1s_line_is_refused() {
     let (kept, _, kept_steps) = gesture_run(&crate::clips::NOD, Duration::from_secs(8), 12, |_| {});
     let (skills, _, skills_steps) = gesture_run(nod_again, Duration::from_secs(8), 12, |_| {});
     assert_eq!(skills.gestures, 1, "{skills:?}");
-    assert_eq!(skills.tipping, Tipping::default());
+    // Nothing refused or close; Mood's sums (#12611) are counted, so they're left out here.
+    assert_eq!(
+        Tipping {
+            least_margin: None,
+            most_load_nm: [0.0; 5],
+            ..skills.tipping
+        },
+        Tipping::default()
+    );
     let goals = |steps: &[Step]| -> Vec<_> { steps.iter().map(|s| (s.0, s.2, s.3)).collect() };
     // A move kept from a file (`--moves`) is a move as well, so it is led the same: its steps are the skill's, goal for goal.
     let kept_move: &'static Clip = Box::leak(Box::new(Clip {

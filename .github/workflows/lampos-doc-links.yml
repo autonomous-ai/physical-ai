@@ -2,8 +2,8 @@ name: lampOS documentation links
 
 on:
   pull_request:
-    # Brain v3's drafts too: a light check, so a break shows there and not at the merge to main.
-    branches: [lamp-voice, main, first/brain-v3]
+    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
+    branches: [lamp-voice, main]
     paths:
       - 'README.md'
       - '**/README.md'

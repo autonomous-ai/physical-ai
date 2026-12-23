@@ -58,7 +58,7 @@ pub enum Input {
     Outcome,
     /// Brain v3: `mind/decision`, the cause of the voice's next line.
     Decision,
-    /// Brain v3: `mood/state`, the feeling and the needs.
+    /// Brain v3: `mood/state`, the feeling.
     Mood,
     /// Brain v3: `robot/health`.
     Health,

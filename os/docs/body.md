@@ -3618,8 +3618,11 @@ yet, and a later change joins it where the body takes a look.
   each joint's calibrated span, not degrees (Mood's table, c7981443745, and
   #12611's stops, which these match).
 - **The tipping:** a look is the lamp's own, so it leans back no farther
-  than 16 mm and sits no farther than 22 mm off the base's axis, with
-  0.25 mm to spare so the rounded counts stay inside.
+  than 16 mm and sits no farther than 18.7 mm off the base's axis (85% of
+  V1's 22 mm, as the body's own clips keep), with 0.25 mm to spare. Every
+  frame of a whole-arm look then stays clear of the 22 mm at which the body
+  refuses a move as it plays, from the real stood-up pose too: held to a
+  gesture's reach, the desk look once ended at 21.7 mm and was refused.
 - **The shape:** of the postures within 2° of the best, the one nearest
   V1's aim presets (`center`, `desk`, `wall`, `up`, `down`, `user`; its
   `left` and `right` are left out, which V1 calls wrong) or the stand pose,
@@ -3658,6 +3661,24 @@ head's roll do the rest: with ±480 from 2,048, 60° and 90° to the left are
 reached within 0.1° and 0.5°, a look down to the side within 0.1°, and 150°
 to the left within 0.1°, leaning back over the base. A span past the stops is
 cut to them. `aim` is `aim_within` with the base's whole stops.
+
+**Every joint held, and the five looks as moves** (`aim::aim_inside(look,
+spans)`, `aim::frames(look, pose, spans)`): `aim_inside` holds every joint to a
+span of counts, the reach the body gives a move from its pose now, and starts
+from the grid's postures inside it. `aim_within` is `aim_inside` with only the
+base's span narrowed. `aim::MOVES` names five whole-arm looks shaped like V1's
+presets: `aim_desk` (88° down, from close), `aim_user` (15° up, at the
+person's face), `aim_wall` (25° up), `aim_left` and `aim_right` (45° to each
+side, level). `frames` makes one a move the body plays from `pose`: offsets
+from the pose at 100 ms steps, eased in (smooth at both ends, at least 1 s and
+at half each joint's fastest on average), held 3 s for the eyes to take a
+settled frame, then eased back. The way back may be taken over from its start.
+From the stand with every joint's stops, `aim_desk` takes 6.2 s, `aim_user`
+and `aim_wall` 5 s, and `aim_left` and `aim_right` 7 s. All five keep a drawn
+move's bounds. Held to today's move reach (yaw 480, shoulder and elbow 350,
+roll 200, pitch 220 up and 80 down), the desk look stops about 45° short and
+60° to the side about 5° short: the reach the run gives decides the desk. The
+names reach `body/move` with the run's side (the live span and the hold).
 
 ## Running it
 
@@ -5038,6 +5059,15 @@ other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
 `body/move` keeps the moves sent to it beside the mood socket's, each with its
 own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
+
+**The lamp meeting itself or the desk** (piece Q, the backlog's line 3; Peter-actor's terms on #12464; `crate::collide`): Brain Loop's CAD sweep (#12648) found 4,142 of a 22,400-pose grid over v1's clamp where the head meets the desk, arm-1, the swivel or the base shell. The grid is `crates/body/data/grid_overlaps.json`.
+- **Judged whole, on what plays:** each frame of a gesture is checked on the pose the 22 mm rule judges, turned into the sweep's units (URDF degrees from each span's middle, the zeros from `lean-first-software.json`, as the study's `units.py` does).
+- **The margin:** the grid steps about 15° to 18°, so a pose counts as colliding if any corner of its grid cell collides.
+- **Outside the sweep:** a pose past the swept range on a joint other than the base's turn is "outside", never called clear. The base spins freely.
+- **Counted, refusing nothing,** in the run's `Tipping`: `collides`, `outside_sweep` and the last of each. Refusing comes once the margins are read on a lamp.
+- **Tests:** every one of the sweep's 4,142 poses is judged colliding from its own counts, a pose between a colliding point and a clear one collides, v2's stand is clear, and past the sweep is outside.
+
+**A move the person asked for, asked again** (piece Q, the PM's 14:59 on #12464): the talker asks a move at the person's rank, only under the line it answers. A newer such ask from the same asker takes over the person's own older one still playing, which ends as cut, and the newer one plays at once (`claims::wins`, `by_the_person_again`). Before, it was dropped "busy, person": "do a curious move" said again while the 10 s one played was dropped 3 times in 5. Another asker's, and the brain's own moves at the conversation's rank, still give way as before. Test: `the_persons_newer_ask_takes_over_their_own_and_nothing_else`.
 
 **A look the stream asks for, and following** (piece Q, the PM's 12:25 on #12464: "the body is moving a lot but it's not very natural"):
 - **The look starts the following.** A `look_at_face` with a face in view makes the gaze follow that face from then on, whatever the mood, in its small corrections with stillness between (`Gaze::look_asked`), as it follows someone talking.

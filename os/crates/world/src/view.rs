@@ -21,6 +21,12 @@ use std::collections::VecDeque;
 
 /// Someone who comes again this soon after an arrival is the same arrival.
 pub const ARRIVED_US: u64 = 10_000_000;
+/// Someone not seen or heard is still here this long after the held
+/// presence says nobody (which itself holds 20 s): a face lost while they
+/// look down or the head turns is not a leaving, and coming back into view
+/// is not coming back (the product owner was told "you're back" at his desk,
+/// 23 Dec). A lone face found again within it is the same person's.
+pub const STAY_US: u64 = 60_000_000;
 /// A touch is told this long after it.
 pub const TOUCH_US: u64 = 60_000_000;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
@@ -87,6 +93,11 @@ pub(crate) struct Grown {
     /// Whether someone was at the lamp, by the newest presence, and since
     /// when it has said so.
     here: Option<WorldHere>,
+    /// While `here` says someone: since when nothing has shown them.
+    unseen_since: Option<u64>,
+    /// The face last in view alone: its track, since when, and when it was
+    /// last seen.
+    lone: Option<(String, u64, u64)>,
     arrived_at: Option<u64>,
     events: Vec<WorldEvent>,
     changes: Changes,
@@ -138,8 +149,14 @@ impl Grown {
         self.event(WorldEventKind::Arrived, at_us, None);
     }
 
+    /// A hand on the lamp or its name called: someone is there, seen or not.
+    fn shown(&mut self, at_us: u64) {
+        self.unseen_since = self.unseen_since.map(|_| at_us);
+    }
+
     /// Its name heard.
     pub(crate) fn called(&mut self, at_us: u64) {
+        self.shown(at_us);
         self.event(WorldEventKind::Called, at_us, None);
     }
 
@@ -192,15 +209,27 @@ impl Grown {
     }
 
     /// Whether someone is at the lamp, as presence says it now: a change
-    /// is an arrival or a leaving. The first reading is neither.
+    /// is an arrival or a leaving. The first reading is neither, and nobody
+    /// for less than [`STAY_US`] is no leaving: the stay goes on from when it
+    /// began.
     pub(crate) fn presence(&mut self, someone: bool, at_us: u64) {
         let was = self.here.map(|here| here.someone);
+        if someone {
+            self.unseen_since = None;
+        } else if was == Some(true) {
+            let since = *self.unseen_since.get_or_insert(at_us);
+            if at_us.saturating_sub(since) < STAY_US {
+                return;
+            }
+            // The next face is someone who comes.
+            self.lone = None;
+        }
         if was == Some(someone) {
             return;
         }
         self.here = Some(WorldHere {
             someone,
-            since_us: at_us,
+            since_us: self.unseen_since.take().unwrap_or(at_us),
         });
         match was {
             Some(false) => self.arrived(at_us),
@@ -213,6 +242,11 @@ impl Grown {
     /// follows another kept as that one, with when it came into view.
     pub(crate) fn faces(&mut self, faces: &Faces, at_us: u64) {
         let mut seen = Vec::with_capacity(faces.faces.len());
+        // Two in view: whoever comes next may be either's, so nobody's.
+        let alone = faces.faces.len() == 1 && self.here.is_some_and(|here| here.someone);
+        if faces.faces.len() > 1 {
+            self.lone = None;
+        }
         for face in &faces.faces {
             let Some(id) = to_code(&face.id) else {
                 continue;
@@ -226,12 +260,21 @@ impl Grown {
                         .and_then(to_code)
                         .and_then(|was| self.track_of(&was))
                 })
+                .or_else(|| {
+                    self.lone
+                        .clone()
+                        .filter(|(_, _, seen)| alone && at_us.saturating_sub(*seen) < STAY_US)
+                        .map(|(track, since, _)| (track, since))
+                })
                 .unwrap_or_else(|| (id.clone(), at_us));
             if held.is_none() {
                 self.tracks.push_back((id, track.clone(), since));
                 while self.tracks.len() > TRACKS_KEPT {
                     self.tracks.pop_front();
                 }
+            }
+            if alone {
+                self.lone = Some((track.clone(), since, at_us));
             }
             seen.push(FaceSeen {
                 track,
@@ -240,7 +283,8 @@ impl Grown {
                 speaking: face.speaking.map(|speaking| speaking.state),
             });
         }
-        // A face gone is someone to see as new when they come back.
+        // A face gone is someone to see as new when they come back, but for
+        // the lone one kept above.
         let ids: Vec<String> = faces
             .faces
             .iter()
@@ -289,7 +333,10 @@ impl World {
             _ => at_us,
         };
         match (was.map(|(pushed, _)| pushed), hand.pushed) {
-            (Some(false) | None, true) => self.grown.event(WorldEventKind::HandOn, at_us, None),
+            (Some(false) | None, true) => {
+                self.grown.shown(at_us);
+                self.grown.event(WorldEventKind::HandOn, at_us, None);
+            }
             (Some(true), false) => self.grown.event(WorldEventKind::HandOff, at_us, None),
             _ => {}
         }
@@ -303,6 +350,7 @@ impl World {
             return;
         }
         self.grown.touch = Some((at_us, touch.gesture));
+        self.grown.shown(at_us);
         self.grown.event(WorldEventKind::Touch, at_us, None);
     }
 
@@ -341,8 +389,8 @@ impl World {
         self.grown.air = Some((at_us, *air));
     }
 
-    /// `mood/state`: the feeling, and the needs once they are said. A
-    /// value outside 0 to 1 is not taken.
+    /// `mood/state`: the feeling's numbers. A value outside 0 to 1 is not
+    /// taken.
     pub fn mood(&mut self, mood: &MoodSeen, at_us: u64) {
         let unit = |value: f32| (0.0..=1.0).contains(&value);
         if unit(mood.awake) && unit(mood.energy) && unit(mood.warmth) {
@@ -573,9 +621,6 @@ impl World {
             .mood
             .as_ref()
             .filter(|(at, _)| fresh(*at, pai_msgs::MOOD_STATE_TTL_US));
-        let needs = mood
-            .and_then(|(_, mood)| mood.needs)
-            .filter(crate::contract::needs_sound);
         let mood = mood.map(|(_, mood)| SelfMood {
             awake: mood.awake,
             energy: mood.energy,
@@ -638,7 +683,6 @@ impl World {
                 doing: grown.outcomes.doing(),
                 last: grown.last.iter().cloned().collect(),
                 mood,
-                needs,
                 health,
                 posture,
                 waiting,

@@ -19,7 +19,7 @@ Without Docker, on a computer with Rust (Linux or macOS):
 ```sh
 cd os
 cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-controls -p pai-skills -p pai-actions -p pai-expression \
-  -p pai-world -p pai-posture -p pai-gate -p pai-attention -p pai-mind -p pai-mood -p pai-choice -p pai-memory -p lamp-bridge
+  -p pai-world -p pai-posture -p pai-gate -p pai-attention -p pai-mind -p pai-choice -p pai-memory -p lamp-bridge
 mkdir -p -m 700 ~/.lampsim
 target/debug/pai-sim run ~/.lampsim/brain --kit --full --brain
 ```
@@ -30,11 +30,10 @@ target/debug/pai-sim run ~/.lampsim/brain --kit --full --brain
 |---|---|---|
 | `pai-world` | The world view. It now holds the lamp itself: its posture, what it is doing and how its last act went | On every virtual lamp, `--brain` or not |
 | `pai-posture` | Turns the body's joint angles into folded or standing (`body/posture`) | On every virtual lamp, as its unit does |
-| `pai-choice`, the choice | Lets an impulse (a due reminder, the hello, the lamp's own needs from `pai-mood`) through at an opening | With `--full` (or in the container), as its unit does: `--zone system --bus-root BUS`, on the scene's clock on a scene. `--brain` without `--full` has no choice, so nothing the lamp would start by itself goes |
+| `pai-choice`, the choice | Lets an impulse (a due reminder, the hello) through at an opening | With `--full` (or in the container), as its unit does: `--zone system --bus-root BUS`, on the scene's clock on a scene. `--brain` without `--full` has no choice, so nothing the lamp would start by itself goes |
 | `pai-gate` | The hard stops: `gate/senses` shuts for a closed slide (or one it can't read), and `gate/hold` holds the lamp's own acts while it sleeps | On every virtual lamp, as its unit does |
 | `pai-attention` | One focus, where the lamp looks: `attention/focus`, from the faces, its name heard and the world view | On every virtual lamp, as its unit does |
 | `pai-mind` | Takes a heard line, reads the world view and memory, makes one model call and streams the answer back. Its rules are checked in code before each act: a stop or a newer line ends the acts, `gate/hold` holds them, and only the lamp's own settings are offered | Only with `--brain`: `--bus-root BUS --listen ADDR --second-config FILE`, as its unit does. ADDR is a free loopback port of this lamp's own, printed at start (or `--mind-listen`) |
-| `pai-mood` | Feelings and needs: `mood/state` with `needs: {company, rest, curiosity}`, and the lamp's own lean, look and line for company on `mood/impulses` | With `--brain`: `serve --zone system --bus-root BUS`, as its unit does, plus the sim's clock id |
 | `pai-expression` | The listening signs (it reads the person's turn, `hearing/turn`) and the feeling in the head: glad lifts it a little, low lowers it | With `--kit`, or with `--brain` alone. The container runs its own |
 
 Each program starts only if its binary is beside `pai-sim`. If one is missing, the start says so in one line and the lamp runs without it.
@@ -72,8 +71,7 @@ With the relay key, say each line to the page and start it with "Hey Lamp". With
 
 ## Also running: what you can see of it today
 
-- **Needs:** `pai-bus latest mood/state --root BUS` shows `needs`. `world/state`'s `self.needs` and `self.mood` show the same. Company builds over four waking hours and is met by a talk. A touch meets part of company and curiosity.
-- **The lamp's own lean, look and line for company:** `pai-mood` raises them on `mood/impulses` once company is at least 0.75 and someone has been settled for 30 s. They reach the lamp only through the choice: `pai-bus tap policy/decisions --root BUS` shows each one let through or not, and why.
+- **The mood:** `pai-bus latest mood/state --root BUS` shows awake or asleep and the feeling the stream last named, once `pai-thought` runs. `world/state`'s `self.mood` shows its numbers.
 - **The feeling in the head:** with `pai-expression` running, a glad mood lifts and tilts the head a little while it rests or listens. A low one lowers it. While the lamp speaks the head holds it still.
 - **The listening signs:** `pai-expression` reads `hearing/turn` and nods at your pause. The voice doesn't publish `hearing/turn` yet, so nothing shows until it does.
 - **The gate:** `pai-bus latest gate/senses --root BUS`. The virtual lamp has no slide, so with `pai-controls` running it says open (`no_slide`). Without it, it says shut (`unknown`), and the choice holds every impulse with words.

@@ -28,8 +28,6 @@ pub const SKILLS_RUN_SERVICE: &str = "skills/run";
 pub const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
 pub const MIND_MOMENT: (&str, &str) = (MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE);
 pub const SKILLS_RUN: (&str, &str) = (SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE);
-/// The lamp's own needs' impulses (pai-mood), beside the skills'.
-pub const MOOD_IMPULSES: &str = "mood/impulses";
 /// How this part names itself on the bus.
 const SOURCE: &str = "policy";
 /// A kept topic not renewed in this long is taken as gone.
@@ -148,15 +146,11 @@ pub fn run_on(
     // reminder.
     let mut rules_in = bus.subscribe(pai_msgs::Rules::TOPIC, "policy_choice")?;
     let mut kept = crate::rules::Kept::default();
-    // The skills' impulses and the lamp's own needs' (`mood/impulses`, the
-    // same type): each topic's set replaces only its own.
-    let mut sources = Vec::new();
-    for topic in [SkillImpulses::TOPIC, MOOD_IMPULSES] {
-        sources.push((
-            bus.subscribe(topic, "policy_choice")?,
-            None::<(u64, SkillImpulses)>,
-        ));
-    }
+    // The skills' impulses.
+    let mut sources = vec![(
+        bus.subscribe(SkillImpulses::TOPIC, "policy_choice")?,
+        None::<(u64, SkillImpulses)>,
+    )];
     let mut world = bus.subscribe("world/state", "policy_choice")?;
     // The gate (contract 0.2: it starts shut, so nothing goes until it is
     // heard; each is renewed every second and taken as unheard when stale).
@@ -549,13 +543,14 @@ fn one_writer(
 }
 
 /// A step's claim: the lamp's own act, at `skill`, on the host's clock as
-/// every actor judges a claim, for as long as [`crate::steps::HOLDS_US`].
-fn own_claim() -> pai_msgs::Claim {
+/// every actor judges a claim, for `holds_us`: [`crate::steps::HOLDS_US`], or a
+/// named move's [`crate::steps::MOVE_HOLDS_US`].
+fn own_claim(holds_us: u64) -> pai_msgs::Claim {
     pai_msgs::Claim {
         source: "pai-choice".into(),
         priority: pai_msgs::Priority::Skill,
         clock_id: pai_bus::kernel_boot_id().unwrap_or("host").to_owned(),
-        until_us: pai_ipc::monotonic_us() + crate::steps::HOLDS_US,
+        until_us: pai_ipc::monotonic_us() + holds_us,
     }
 }
 
@@ -569,7 +564,7 @@ fn light_request(
     back: bool,
 ) -> io::Result<pai_msgs::LightRequest> {
     let bad = |error: String| io::Error::new(io::ErrorKind::InvalidData, error);
-    let mut claim = own_claim();
+    let mut claim = own_claim(crate::steps::HOLDS_US);
     let asked = if back {
         // Given back with no id of its own (`pai-light`: "a light given back
         // without one ends the ask it gives back"): the light it ends says
@@ -641,7 +636,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: crate::steps::Ask, opening: &str) -
     use crate::steps::Ask;
     match ask {
         Ask::Move { id, cause, name } => {
-            let asked = json!({"id": id, "cause": cause, "claim": own_claim(), "move": name});
+            let asked = json!({"id": id, "cause": cause, "claim": own_claim(crate::steps::MOVE_HOLDS_US), "move": name});
             let reply = held(clients.body, || {
                 Client::new(bus, "body/move", "pai_msgs/BodyMove", SOURCE)
             })
@@ -654,7 +649,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: crate::steps::Ask, opening: &str) -
             skill,
             args,
         } => {
-            let asked = json!({"id": id, "cause": cause, "claim": own_claim(),
+            let asked = json!({"id": id, "cause": cause, "claim": own_claim(crate::steps::HOLDS_US),
                 "skill": skill, "impulse": null, "args": args});
             let reply = held(clients.skills, || skills_client(bus))
                 .and_then(|client| client.call(&id, &asked, ACT_WAIT));

@@ -8713,6 +8713,14 @@ impl Engine {
                     return;
                 }
                 kept_round::answer_counted(&self.shared, request, heard_of_cut);
+                // The lines a make whose turn was cut reads, by their heard
+                // words (`make_skill_local::LinesSince`, 23 Dec, #10680,
+                // Lead): this one begun, its words not known yet; the first
+                // after a stop is a person's, words or not.
+                crate::make_skill_local::lines_since().begun(request);
+                if after_stop {
+                    crate::make_skill_local::lines_since().worded(request);
+                }
                 // The first line after a stop: what was stopped is never
                 // asked again, in its place or joined to it.
                 if after_stop {
@@ -8942,6 +8950,21 @@ impl Engine {
                 // Its link: the line before's, when it begins with that
                 // line's sound or words, else its own.
                 let folded = carried.is_some() || before.is_some();
+                // An earlier line folded into this one, for a make whose turn
+                // was cut (`make_skill_local::LinesSince`, #10680): words of
+                // its own put before this line's are heard as its own;
+                // a call said by name is a person's; sound sent again is
+                // heard as this line's (below).
+                if let Some((of, words)) = heard_before
+                    .as_ref()
+                    .filter(|_| carried.is_none() && name_words.is_none() && before.is_some())
+                {
+                    crate::make_skill_local::lines_since()
+                        .heard(*of, words.split_whitespace().count());
+                }
+                if let Some(call) = &calls_sound {
+                    crate::make_skill_local::lines_since().worded(call.request);
+                }
                 // Folded into the line before: that is its host (#7267).
                 if folded
                     && let Some((host, _, _)) = before_link
@@ -8970,6 +8993,8 @@ impl Engine {
                     if let Ok(mut hosted) = self.shared.hosted.lock() {
                         *hosted = Some((request, of));
                     }
+                    crate::make_skill_local::lines_since()
+                        .heard(of, words.split_whitespace().count());
                     self.chain_heard(request, (of, words, before_began), before_link);
                     kept_round::answer_goes_on(&self.shared, of, request);
                 }
@@ -9053,6 +9078,14 @@ impl Engine {
                             .name_sounded
                             .as_ref()
                             .is_some_and(|heard| heard(kept.said_from));
+                        // Its sound not sent again, the name in it was said
+                        // to the lamp: a person's (#10680).
+                        if name_words.is_some() || (name_heard && wordless) {
+                            crate::make_skill_local::lines_since().worded(kept.request);
+                        } else {
+                            crate::make_skill_local::lines_since()
+                                .goes_on_in_a_newer_line(kept.request);
+                        }
                         if let Some(words) = &name_words {
                             eprintln!(
                                 "pai-voice second: request {request} goes on from request {}: its {} words, the lamp's name alone, begin it; its sound is not sent again",
@@ -9207,6 +9240,8 @@ impl Engine {
                     Err(mpsc::error::TrySendError::Closed(_)) => turn.audio = None,
                     Err(mpsc::error::TrySendError::Full(_)) => {
                         self.turn = None;
+                        // Given up unheard: a person's (#10680).
+                        crate::make_skill_local::lines_since().worded(request);
                         self.urgent.push_back(ProviderOutput::TurnFailed {
                             request,
                             stage: FailedStage::InputOpen,
@@ -9487,6 +9522,8 @@ impl Engine {
                 typed,
                 ..
             } => {
+                // A written line is a person's for a cut make (#10680).
+                crate::make_skill_local::lines_since().worded(request);
                 // A look turn sent on for a cut answer takes what that turn
                 // parked, only as that look's own turn and while it is
                 // fresh, and when its answer was first cut
@@ -11312,6 +11349,54 @@ async fn say_owed_care_line(shared: &Shared, request: u64, heard_at: Instant) {
     }
 }
 
+/// The most of a line's sound kept for its re-read: 12 s at 16 kHz, a long line and its start.
+pub const REREAD_MOST_SAMPLES: usize = 12 * 16_000;
+/// The split's other model, for a line the one chosen couldn't open.
+fn split_other(model: crate::second_config::SttModel) -> crate::second_config::SttModel {
+    use crate::second_config::SttModel;
+    match model {
+        SttModel::Parakeet => SttModel::Nova,
+        _ => SttModel::Parakeet,
+    }
+}
+
+/// The longest a re-read is waited for; past it, the line's own words answer.
+pub const REREAD_WITHIN: Duration = Duration::from_millis(2_500);
+
+/// The speech split's re-read (the PM's 15:26 on #12464): a line Parakeet heard that is about
+/// to be answered, so was called, read again whole by Nova from its kept `sound` (which starts
+/// with the line's pre-roll). Its words, or none, and then the line's own words answer: Nova
+/// down, late or hearing nothing never holds the answer up past [`REREAD_WITHIN`].
+async fn reread(shared: &Shared, request: u64, sound: &[i16]) -> Option<String> {
+    use crate::second_config::SttModel;
+    if sound.is_empty() {
+        return None;
+    }
+    let started = Instant::now();
+    let read = async {
+        let listener = shared.services.listen_as(SttModel::Nova).await.ok()?;
+        // 20 ms frames, at once: the sound is already heard.
+        for frame in sound.chunks(320) {
+            listener.send(frame).ok()?;
+        }
+        listener.finish(request).await.ok()
+    };
+    let words = tokio::time::timeout(REREAD_WITHIN, read)
+        .await
+        .ok()
+        .flatten();
+    let words = words.filter(|words| !words.trim().is_empty());
+    eprintln!(
+        "pai-voice second: request {request}: re-read by nova: {} in {} ms",
+        match &words {
+            Some(words) => format!("{} words", words.split_whitespace().count()),
+            None => "none, its own words answer".to_owned(),
+        },
+        started.elapsed().as_millis()
+    );
+    words
+}
+
 /// A spoken turn: listen until the queue closes, then answer the words.
 /// With `checked` (the sound mark, when sounds are checked), a short sound
 /// not heard as a short word is not answered; with a [`Heed`], words it
@@ -11365,16 +11450,52 @@ async fn spoken(
     } else {
         "opened"
     };
-    let connected = match kept {
-        Some(listener) => Ok(listener),
-        None => shared.services.listen().await,
+    // The speech split (`SttModel::Split`, the PM's 15:26 on #12464): a line in a conversation
+    // (the next line's socket kept from the last, after the lamp's words, cutting in or over
+    // its voice) is Nova's from its first sound; any other line is Parakeet's, re-read by Nova
+    // from its kept sound if it is answered ([`reread`]).
+    let heard_by = shared.services.splits().then(|| {
+        let conversation =
+            kept.is_some() || marks.follows_on || marks.cut_in || marks.over_the_lamps_voice;
+        if conversation {
+            crate::second_config::SttModel::Nova
+        } else {
+            crate::second_config::SttModel::Parakeet
+        }
+    });
+    let mut heard_by = heard_by;
+    let connected = match (kept, heard_by) {
+        (Some(listener), _) => Ok(listener),
+        (None, Some(model)) => match shared.services.listen_as(model).await {
+            Ok(listener) => Ok(listener),
+            // One model down (rows 10 and 11 of the split's table): the line is heard by the
+            // other, and nothing waits on the one missing. A line Nova couldn't open is
+            // Parakeet's, re-read if answered; one Parakeet couldn't is Nova's from its start.
+            Err(error) => {
+                let other = split_other(model);
+                eprintln!(
+                    "pai-voice second: request {request}: {} could not open ({}): {} hears it",
+                    model.name(),
+                    error,
+                    other.name()
+                );
+                heard_by = Some(other);
+                shared.services.listen_as(other).await.map_err(|_| error)
+            }
+        },
+        (None, None) => shared.services.listen().await,
     };
+    // A Parakeet line's sound, kept for its re-read, at most `REREAD_MOST_SAMPLES`.
+    let mut kept_sound: Vec<i16> = Vec::new();
+    let keep_sound = heard_by == Some(crate::second_config::SttModel::Parakeet);
     let mut listener = match connected {
         Ok(listener) => listener,
         Err(error) => {
             shared
                 .stages(request, &Times::new(begun, shared.measure_stages))
                 .await;
+            // Its words never heard: taken as a person's (#10680).
+            crate::make_skill_local::lines_since().worded(request);
             if marks.heard_out() {
                 return;
             }
@@ -11496,10 +11617,16 @@ async fn spoken(
                     }
                     if let Err(error) = listener.send(&samples) {
                         shared.stages(request, &Times::new(begun, shared.measure_stages)).await;
+                        // Its words never heard: taken as a person's (#10680).
+                        crate::make_skill_local::lines_since().worded(request);
                         if marks.heard_out() {
                             return;
                         }
                         return shared.fail(request, FailedStage::InputOpen, &error).await;
+                    }
+                    if keep_sound {
+                        let room = REREAD_MOST_SAMPLES.saturating_sub(kept_sound.len());
+                        kept_sound.extend_from_slice(&samples[..samples.len().min(room)]);
                     }
                 }
                 // Only time is lost if it can't go: the End asks anyway.
@@ -11650,6 +11777,17 @@ async fn spoken(
                 (Err(_), _) => "its speech to text failed".to_owned(),
             }
         );
+        // Its own words, however many, for a make whose turn was cut, words
+        // on the way thrown away among them, as at the settled point below;
+        // its speech to text failed, unknown, a person's (#10680).
+        let thrown_away = line_words.is_some() || interim.is_some();
+        match &finished {
+            Ok(words) => crate::make_skill_local::lines_since().heard(
+                request,
+                words.split_whitespace().count() + usize::from(thrown_away),
+            ),
+            Err(_) => crate::make_skill_local::lines_since().worded(request),
+        }
         // The call's verdict by its words (`PAI_CALL_WORDS_OVER_WAIT`,
         // #8073), as its own line's would be: words past the name are no
         // call for the line they go to.
@@ -11678,6 +11816,8 @@ async fn spoken(
         }
         Err(error) => {
             eprintln!("pai-voice second: request {request} speech to text failed: {error}");
+            // Its words unknown: taken as a person's (#10680).
+            crate::make_skill_local::lines_since().worded(request);
             crate::turn_ledger::failed_by(
                 request,
                 pai_msgs::doctor::CallKind::Stt,
@@ -11800,6 +11940,16 @@ async fn spoken(
     } else {
         text
     };
+    // Its words settled: a stop or a yes on the way, or a called line's
+    // words, count as its own, and so do words on the way thrown away (the
+    // Lead's ruling, 23 Dec: never speak over a person). That count alone
+    // tells a make cut by it whether to say its line
+    // (`make_skill_local::LinesSince`, #10680).
+    let thrown_away = line_words.is_some() || interim.is_some();
+    crate::make_skill_local::lines_since().heard(
+        request,
+        text.split_whitespace().count() + usize::from(thrown_away),
+    );
     // What the agent is asked: the line's own words as settled here, its
     // words on the way among them when its final words came back empty (a
     // stop, a read-back's yes, a called line). Taken before they were, a
@@ -13992,6 +14142,11 @@ async fn spoken(
         }
     }
     if let Some(words) = agent_words {
+        // A Parakeet line answered was called: Nova reads it again, whole, before it is.
+        let words = match keep_sound {
+            true => reread(&shared, request, &kept_sound).await.unwrap_or(words),
+            false => words,
+        };
         // Care and the exclusion from memory apply to every mind.
         // The regional line is delivered separately from the reply.
         if let Some(care) = &shared.care {
@@ -14728,6 +14883,11 @@ async fn spoken(
     }
     let lease = kept_cut.as_ref().and(scope.clone());
     let kept_times = kept_cut.as_ref().map(|_| times.clone());
+    // A Parakeet line answered was called: Nova reads it again, whole, before it is.
+    let text = match keep_sound {
+        true => reread(&shared, request, &kept_sound).await.unwrap_or(text),
+        false => text,
+    };
     answer(
         &shared,
         (request, scope),
@@ -18701,6 +18861,17 @@ impl Services for LettingGo {
     }
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.0.listen()
+    }
+
+    fn listen_as(
+        &self,
+        model: crate::second_config::SttModel,
+    ) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
+        self.0.listen_as(model)
+    }
+
+    fn splits(&self) -> bool {
+        self.0.splits()
     }
     fn chat(
         &self,

@@ -673,3 +673,113 @@ fn a_glance_over_while_the_lamp_speaks_gives_the_focus_back() {
     }
     assert_eq!(focus(&mut attention, T0 + 3 * S), on("a", Why::Facing));
 }
+
+/// One person's points as the eyes' body model says them: each named point
+/// at its place, sure, and every other point unsure.
+fn body(points: &[(usize, f32, f32)]) -> Bodies {
+    let mut keypoints = vec![json!({ "x": 0.5, "y": 0.5, "score": 0.05 }); 17];
+    for &(at, x, y) in points {
+        keypoints[at] = json!({ "x": x, "y": y, "score": 0.8 });
+    }
+    serde_json::from_value(json!({
+        "stamp": 1_766_000_000.0,
+        "bodies": [{ "score": 0.6, "keypoints": keypoints }],
+        "model": "movenet-lightning-i16-1",
+    }))
+    .unwrap()
+}
+
+const LEFT_SHOULDER: usize = 5;
+const RIGHT_SHOULDER: usize = 6;
+const NOSE: usize = 0;
+
+/// The product owner's case (#12464, 23 Dec 14:45): close to the lamp,
+/// leaning on the desk, the picture cut at the chin. No face, but the
+/// shoulders are near the top: the head is aimed at the picture's top edge
+/// above them, so it tilts up, and once the face is in the look it is the
+/// face that is aimed at.
+#[test]
+fn a_person_whose_face_is_above_the_picture_is_looked_up_at_until_the_face_is_in_it() {
+    let mut attention = Attention::new();
+    attention.bodies(
+        &body(&[(LEFT_SHOULDER, 0.75, 0.15), (RIGHT_SHOULDER, 0.3, 0.15)]),
+        T0,
+    );
+    look(&mut attention, T0 + 20 * MS, vec![]);
+    let sight = aimed(&mut attention, T0 + 20 * MS).unwrap();
+    assert!((sight.x - 0.05).abs() < 1e-5, "{sight:?}");
+    assert_eq!(sight.y, -1.0, "{sight:?}");
+    // The shoulders 0.45 of the width apart are 0.6 of the height: a face
+    // of about 0.3.
+    assert!((sight.size - 0.3).abs() < 1e-5, "{sight:?}");
+    assert_eq!(focus(&mut attention, T0 + 20 * MS), (None, None));
+    // The head has tilted up: the face is in the look, and it takes over.
+    attention.bodies(&body(&[(NOSE, 0.5, 0.35)]), T0 + 250 * MS);
+    look(&mut attention, T0 + 270 * MS, vec![face("f1", 0.5, 0.2)]);
+    let sight = aimed(&mut attention, T0 + 270 * MS).unwrap();
+    assert!(
+        sight.x.abs() < 1e-5 && (sight.y + 0.2).abs() < 1e-5,
+        "{sight:?}"
+    );
+}
+
+/// When the model is sure of the head's own points but no face was found
+/// (turned away, in shadow), the head is aimed at them.
+#[test]
+fn a_person_whose_head_the_body_model_sees_is_aimed_at_their_head() {
+    let mut attention = Attention::new();
+    attention.bodies(
+        &body(&[
+            (NOSE, 0.4, 0.1),
+            (LEFT_SHOULDER, 0.6, 0.4),
+            (RIGHT_SHOULDER, 0.2, 0.4),
+        ]),
+        T0,
+    );
+    look(&mut attention, T0 + 20 * MS, vec![]);
+    let sight = aimed(&mut attention, T0 + 20 * MS).unwrap();
+    assert!(
+        (sight.x + 0.2).abs() < 1e-5 && (sight.y + 0.8).abs() < 1e-5,
+        "{sight:?}"
+    );
+}
+
+/// No person aim when the person is across the room, when their body was
+/// read too long ago, when the look has a face in it (even one too far to
+/// turn to: faces decide then), or when nothing says where the head is.
+#[test]
+fn a_person_far_away_or_long_ago_or_beside_a_face_is_not_aimed_at() {
+    let mut attention = Attention::new();
+    // Shoulders 0.1 of the width apart: someone across the office.
+    attention.bodies(
+        &body(&[(LEFT_SHOULDER, 0.55, 0.5), (RIGHT_SHOULDER, 0.45, 0.5)]),
+        T0,
+    );
+    look(&mut attention, T0 + 20 * MS, vec![]);
+    assert_eq!(aimed(&mut attention, T0 + 20 * MS), None);
+    // Near, but read 600 ms before the look.
+    let near = body(&[(LEFT_SHOULDER, 0.75, 0.15), (RIGHT_SHOULDER, 0.25, 0.15)]);
+    attention.bodies(&near, T0 + S);
+    look(&mut attention, T0 + S + 600 * MS, vec![]);
+    assert_eq!(aimed(&mut attention, T0 + S + 600 * MS), None);
+    // Near and fresh, but a face across the room is in the look.
+    attention.bodies(&near, T0 + 2 * S);
+    look(
+        &mut attention,
+        T0 + 2 * S + 20 * MS,
+        vec![face("far", 0.5, 0.1)],
+    );
+    assert_eq!(aimed(&mut attention, T0 + 2 * S + 20 * MS), None);
+    // Only a hand: nothing says where the head is.
+    attention.bodies(&body(&[(9, 0.5, 0.5)]), T0 + 3 * S);
+    look(&mut attention, T0 + 3 * S + 20 * MS, vec![]);
+    assert_eq!(aimed(&mut attention, T0 + 3 * S + 20 * MS), None);
+    // Nobody in the run: none.
+    let nobody: Bodies = serde_json::from_value(
+        json!({ "stamp": 1_766_000_000.0, "bodies": [], "model": "movenet-lightning-i16-1" }),
+    )
+    .unwrap();
+    attention.bodies(&nobody, T0 + 4 * S);
+    look(&mut attention, T0 + 4 * S + 20 * MS, vec![]);
+    assert_eq!(aimed(&mut attention, T0 + 4 * S + 20 * MS), None);
+}
