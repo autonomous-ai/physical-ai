@@ -77,6 +77,14 @@ MARKERS = {"subs", "pubs", "latest", "declaration"}
 # names them, and a topic added there is left alone here at once); and the mind's thread of the talk, the one
 # Brain v3 topic with words. Without the list the loop does not run.
 STAYS = {sys.argv[i + 1] for i, a in enumerate(sys.argv[:-1]) if a == "--stay"} | {"mind/thread"}
+# --debug (serve.py --debug, the owner's visual debugger, PM 11:52 on #12464): every message of every topic but
+# the sound streams and private services' asks is also sent whole, up to WHOLE_MOST bytes, in the batch's "w";
+# the topics that stay on the lamp too, in this mode only. serve.py holds them in memory for 10 minutes, on
+# loopback, and never writes them down. Without --debug nothing here changes.
+DEBUG = "--debug" in sys.argv
+# The thread of the talk is private to pai-memory and pai-learn by name (the contract): never read, --debug too.
+PRIVATE_THREAD = "mind/thread"
+WHOLE_MOST = 16384
 SILENT_TYPES = ("/Audio",)   # sound streams: never listened to (the voice's real-time path)
 # a service's or an action's own topics: <name>/request, /reply, /done, and an action's goal, cancel, feedback,
 # result and status
@@ -637,7 +645,49 @@ def is_receipt(name, decl):
     return name.endswith("/done") and bool(decl) and same_type(decl.get("ty"), "pai_msgs/ServiceDone")
 
 
+# The Stream screen's curious panel (the PM's 10:35 on #12464): what the lamp noticed, asked and learned, in its
+# own words. `thought/step` stays on the lamp otherwise (STAYS_ON_THE_LAMP); this listener alone reads it, on the
+# lamp, and only these leave: the `seeing` answer, each `note` action's text, and each of the lamp's own talks (a
+# `talk` answering nobody). Never `listening`, `people` or `habits` (what it heard and whom it saw), never a talk
+# answering a person's line, a task (a person's ask), or anything else of the step. serve.py keeps none of it.
+CURIOUS_TOPIC = "thought/step"
+TEXT_MOST = 480
+
+
+def _text(v):
+    """The lamp's own short text: one line, at most TEXT_MOST bytes, control characters taken out."""
+    if not isinstance(v, str):
+        return None
+    v = re.sub(r"[\x00-\x1f\x7f]+", " ", v).strip()
+    if not v or len(v.encode()) > TEXT_MOST:
+        return None
+    return v
+
+
+def _own_action(v):
+    if not isinstance(v, dict):
+        return None
+    if v.get("kind") == "note":
+        what = _text(v.get("what"))
+        return {"kind": "note", "what": what} if what else None
+    if v.get("kind") == "talk" and not v.get("answers"):
+        what = _text(v.get("what"))
+        return {"kind": "talk", "what": what} if what else None
+    return None
+
+
+CURIOUS = {"id": _id, "answers": _obj({"seeing": _text}), "actions": _list(8, _own_action)}
+# A forget (`memory/forgot`, the contract's "every other part lets its own go too") clears the panel: only that it
+# came leaves, never whose (a forget of everyone has no field at all, so the fact itself is the message).
+FORGOT_TOPIC = "memory/forgot"
+FORGOT = {}
+
+
 def rules_for(topic, receipt):
+    if topic == CURIOUS_TOPIC:
+        return CURIOUS
+    if topic == FORGOT_TOPIC:
+        return FORGOT
     if topic in FIELDS:
         return FIELDS[topic]
     return RECEIPT if receipt else None
@@ -651,6 +701,8 @@ def allowed(rules, payload):
         return None
     if not isinstance(body, dict):
         return None
+    if rules is FORGOT:
+        return {"forgot": True}
     return pick(rules, body)
 
 
@@ -670,6 +722,8 @@ class Listener:
         self.sizes = {}          # topic -> bytes this batch
         self.senders = {}        # topic -> {pid: messages} this batch
         self.fields = []         # [topic, ms, {fields}, pid] this batch
+        self.wholes = []         # [topic, ms, {message}, pid] this batch, with --debug only
+        self.last_wholes = []    # the batch take() last handed over
         self.tiny = bytearray(1)
         self.whole = bytearray(wire_most() + 1)
         self.failed = {}         # topic -> why it could not be subscribed
@@ -678,7 +732,9 @@ class Listener:
         self.stopped = False
 
     def skip_reason(self, name, tpath, decl):
-        if name in STAYS:
+        if name == PRIVATE_THREAD:
+            return "private"                    # private to its two readers by name, in every mode
+        if name in STAYS and name != CURIOUS_TOPIC and not DEBUG:
             return "stays_on_the_lamp"
         if EXCLUDE and name.startswith(EXCLUDE):
             return "excluded"
@@ -808,7 +864,7 @@ class Listener:
                 if entry is None:
                     continue
                 topic, s, rules = entry
-                whole = rules is not None
+                whole = rules is not None or DEBUG
                 times = self.times.setdefault(topic, [])
                 senders = self.senders.setdefault(topic, {})
                 add = times.append
@@ -839,7 +895,14 @@ class Listener:
                     if whole and n <= len(self.whole):
                         raw = bytes(self.whole[:n])
                         cut = raw.find(b"\n")
-                        f = allowed(rules, raw[cut + 1:]) if cut >= 0 else None
+                        f = allowed(rules, raw[cut + 1:]) if cut >= 0 and rules is not None else None
+                        if DEBUG and cut >= 0 and n - cut - 1 <= WHOLE_MOST:
+                            try:
+                                body = json.loads(raw[cut + 1:])
+                            except ValueError:
+                                body = None
+                            if isinstance(body, dict):
+                                self.wholes.append([topic, ms, body, pid])
                         del raw
                         if f:
                             self.fields.append([topic, ms, f, pid])
@@ -851,6 +914,7 @@ class Listener:
         with self.lock:
             times, sizes, senders, fields = self.times, self.sizes, self.senders, self.fields
             self.times, self.sizes, self.senders, self.fields = {}, {}, {}, []
+            self.last_wholes, self.wholes = self.wholes, []
         return ({t: v for t, v in times.items() if v}, sizes,
                 {t: {str(p): n for p, n in v.items()} for t, v in senders.items() if v}, fields)
 
@@ -1223,9 +1287,12 @@ def main():
         times, sizes, senders, fields = listener.take()
         if times or fields:
             base = min(min(v) for v in times.values()) if times else int(time.time() * 1000)
-            emit({"k": "m", "t": int(time.time() * 1000), "b": base,
-                  "m": {t: [ms - base for ms in v] for t, v in times.items()},
-                  "z": sizes, "s": senders, "f": fields})
+            batch = {"k": "m", "t": int(time.time() * 1000), "b": base,
+                     "m": {t: [ms - base for ms in v] for t, v in times.items()},
+                     "z": sizes, "s": senders, "f": fields}
+            if DEBUG and listener.last_wholes:
+                batch["w"] = listener.last_wholes
+            emit(batch)
             now_m = time.monotonic()
             for v in senders.values():
                 for p in v:

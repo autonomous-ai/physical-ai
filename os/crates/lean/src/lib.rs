@@ -1,18 +1,21 @@
-//! Static balance arithmetic for five lamp joints. This library has no I/O,
-//! actuator, thread, environment switch, or default measured geometry.
+//! Balance and joint-load arithmetic for five lamp joints, standing and
+//! moving. This library has no I/O, actuator, thread, environment switch, or
+//! default measured geometry.
 //!
 //! Inputs are encoder-angle radians in increasing-count direction, ordered
 //! by servo IDs 1..5. The geometry gives their physical zero frames and axes.
-//! A result describes this model on a horizontal support plane, not dynamic
-//! stability, collision clearance, friction, or the mechanism's actual motion.
+//! A result describes this model on a horizontal support plane, not collision
+//! clearance, friction, or the mechanism's actual motion.
 
 mod data;
 mod footprint;
 mod model;
+mod moving;
 mod path;
 
 pub use data::{Angles, Base, Geometry, Joint, Link, Measurement};
 pub use model::{Model, PoseCheck};
+pub use moving::{GRAVITY_M_S2, MovingCheck};
 pub use path::{Clip, MovementCheck, OffsetFrame, PoseAt, Step, Verdict};
 
 /// A numerical reserve beyond the configured physical margin. It is not an

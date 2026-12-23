@@ -3,9 +3,14 @@
 //! and on the clock while awake; each step's record published on `thought/step`
 //! (`docs/thought.md`).
 pub mod day;
+pub mod door;
 pub mod record;
+pub mod rest;
 pub mod route;
 pub mod stream;
+
+/// Why the program can't go on, in words for its journal.
+pub type Failed = String;
 
 #[cfg(test)]
 mod tests;
