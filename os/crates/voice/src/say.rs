@@ -1942,6 +1942,11 @@ impl Ticket {
         })
     }
 
+    /// Whether it plays words of the lamp's own ([`Self::spoken_line`]).
+    pub(crate) fn has_words(&self) -> bool {
+        self.line.said.is_some()
+    }
+
     /// No bus I/O: a request-specific atomic deadline from the client worker.
     pub fn authority_valid(&self, now_us: u64) -> bool {
         self.guard.as_ref().is_none_or(|guard| guard.valid(now_us))
@@ -2456,6 +2461,24 @@ impl Says {
             ..line.request
         };
         (says, LineForTest { request, ..line }, answered)
+    }
+
+    /// [`Self::skill_line_for_test`] for an exact line rendered already,
+    /// with the words it was rendered from, or none for a sound.
+    #[cfg(test)]
+    pub(crate) fn exact_line_for_test(
+        skill: &str,
+        text: Option<&str>,
+        samples: Vec<i16>,
+    ) -> (Self, LineForTest, mpsc::Receiver<Answer>) {
+        let words = Words::ExactSound {
+            samples,
+            text: None,
+            pieces: None,
+        };
+        let (says, mut line, answered) = Self::skill_line_for_test(skill, words);
+        line.request.line.said = text.map(|text| (text.to_owned(), pai_msgs::LineSource::Exact));
+        (says, line, answered)
     }
 
     /// For a test of the voice's turn: one `from` ask for what `source`
