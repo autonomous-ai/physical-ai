@@ -4,8 +4,8 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, MemoryForgot, MoodState, StepCause as Cause, ThoughtListening,
-    ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+    Called, CalledWhy, HearingLine, MemoryForgot, MemoryForgotOne, MoodState, StepCause as Cause,
+    ThoughtListening, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -153,6 +153,16 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             }
         })
     };
+    // What it saw earlier today, from before this start.
+    let seen_dir = files.path().join("seen");
+    let seen_file = seen_dir.join("seen.jsonl");
+    std::fs::create_dir(&seen_dir).unwrap();
+    let wall_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let earlier = serde_json::json!({"at_ms": wall_ms - 60_000, "text": "He holds a cake."});
+    private(&seen_file, &format!("{earlier}\n"));
     let mut program = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-thought"))
             .env_clear()
@@ -162,6 +172,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             .arg(&settings)
             .arg("--models")
             .arg(&models)
+            .arg("--seen-dir")
+            .arg(&seen_dir)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -259,6 +271,37 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     // nothing from before the forget. Off Linux only: there the kernel names this test as the
     // sender, not `pai-memory.service`, so the program rightly refuses it.
     let forgets_taken = cfg!(not(target_os = "linux"));
+    // One thing forgotten first (contract 0.108): what it saw goes, the conversation doesn't.
+    if forgets_taken {
+        assert!(
+            std::fs::read_to_string(&seen_file)
+                .unwrap()
+                .contains("cake")
+        );
+        bus.publisher_declared(
+            MemoryForgotOne::TOPIC,
+            &MemoryForgotOne::declaration(),
+            "memory",
+        )
+        .unwrap()
+        .publish_json(monotonic_us(), &MemoryForgotOne {})
+        .unwrap();
+        let by = Instant::now() + Duration::from_secs(5);
+        while !std::fs::read_to_string(&seen_file).unwrap().is_empty() {
+            assert!(
+                Instant::now() < by,
+                "the day's descriptions are still there"
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+        next_step(&mut steps, &mut program);
+        next_step(&mut steps, &mut program);
+        let asked = standin.asked();
+        assert!(
+            asked.last().unwrap().body.to_string().contains("line-7"),
+            "the conversation goes on"
+        );
+    }
     let mut forgets = bus
         .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
         .unwrap();
