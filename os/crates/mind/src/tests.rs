@@ -5746,9 +5746,17 @@ impl Hearing {
                 state,
                 since_us: clock::now_us(),
                 request: Some(2),
+                words: None,
             },
             false,
         ));
+    }
+    /// The newer line ended, heard whole with no words in it (contract 0.78).
+    fn heard_none(&self) {
+        self.newer(pai_msgs::TurnState::Ended);
+        if let Some((turn, _)) = self.line.lock().unwrap().as_mut() {
+            turn.words = Some(false);
+        }
     }
     /// The voice's verdict on request 2.
     fn judged(&self, verdict: pai_msgs::TurnVerdict) {
@@ -5958,6 +5966,7 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
         state,
         since_us,
         request: Some(2),
+        words: None,
     };
     let within = NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
     let (heard, now) = (10_000_000, 12_000_000);
@@ -5976,6 +5985,26 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
     let soon = 11_000_000 + within - 1;
     assert!(newer_line_pending(Some(&just), None, "l", heard, soon));
     assert!(!newer_line_pending(Some(&just), held, "l", heard, soon));
+    // It had no words: over at once. It had some: as if not said.
+    let words = |words| {
+        let mut turn = just.0.clone();
+        turn.words = Some(words);
+        (turn, true)
+    };
+    assert!(!newer_line_pending(
+        Some(&words(false)),
+        None,
+        "l",
+        heard,
+        soon
+    ));
+    assert!(newer_line_pending(
+        Some(&words(true)),
+        None,
+        "l",
+        heard,
+        soon
+    ));
     let long_ago = (at("n", TurnState::Ended, 10_500_000), true);
     let (later, answered) = (10_500_000 + within, Some(TurnVerdict::Answered));
     assert!(!newer_line_pending(
@@ -6023,6 +6052,26 @@ async fn a_move_asked_for_never_waits_on_a_newer_line() {
         heard.decision.acts,
         [Act::new("body", "move", Some("nod".into()))]
     );
+    assert_eq!(stage.asked().len(), 1);
+}
+
+/// Any act goes as soon as the voice says the newer line had no words, not 4 s after its end.
+#[tokio::test]
+async fn an_answers_acts_are_asked_as_soon_as_a_newer_line_is_said_to_have_no_words() {
+    let (mind, hearing, stage) = acting_hearing(a_story_then(&["There you go."]));
+    hearing.newer(pai_msgs::TurnState::Speaking);
+    let (hearing_it, rx) = asked_for(&mind, "l-197").await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(stage.asked().is_empty());
+    hearing.heard_none();
+    let ended = std::time::Instant::now();
+    let (heard, _) = rest_of(hearing_it, rx).await;
+    assert!(
+        ended.elapsed() < NEWER_LINE_WORDS_WITHIN / 2,
+        "{:?}",
+        ended.elapsed()
+    );
+    assert_eq!(heard.ended, ended::WHOLE);
     assert_eq!(stage.asked().len(), 1);
 }
 
@@ -6177,6 +6226,126 @@ fn a_search_answer_is_told_in_three_or_says_why() {
         search::ask_of("weather in Hanoi"),
         json!({"query": "weather in Hanoi"})
     );
+}
+
+/// The search's client is lent out for each call: a second call while the first has it out
+/// makes its own at once and never waits, and one is kept after (core-loop-m2's and Reviewer 4's
+/// P3 on #12185). Run on every platform; the bus test below shows it end to end off Linux.
+#[test]
+fn a_client_lent_out_for_a_call_never_makes_another_call_wait() {
+    let slot: Arc<Mutex<Option<u32>>> = Arc::new(Mutex::new(Some(1)));
+    let made = Arc::new(std::sync::atomic::AtomicU32::new(1));
+    let out = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let call = |slot: Arc<Mutex<Option<u32>>>| {
+        let (made, out) = (Arc::clone(&made), Arc::clone(&out));
+        std::thread::spawn(move || {
+            bus_door::lent(
+                &slot,
+                || Ok(made.fetch_add(1, Ordering::SeqCst) + 1),
+                |client| {
+                    // Each call holds its client until the other has one out too, or 5 s: a call
+                    // that waited for the first to finish would leave the first alone.
+                    out.fetch_add(1, Ordering::SeqCst);
+                    let began = std::time::Instant::now();
+                    while out.load(Ordering::SeqCst) < 2 && began.elapsed() < Duration::from_secs(5)
+                    {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    (*client, out.load(Ordering::SeqCst) >= 2)
+                },
+            )
+        })
+    };
+    let (first, second) = (call(Arc::clone(&slot)), call(Arc::clone(&slot)));
+    let (first, second) = (
+        first.join().unwrap().unwrap(),
+        second.join().unwrap().unwrap(),
+    );
+    assert!(
+        first.1 && second.1,
+        "both out at once: {first:?} {second:?}"
+    );
+    let mut clients = [first.0, second.0];
+    clients.sort_unstable();
+    assert_eq!(
+        clients,
+        [1, 2],
+        "the kept one, and one made for the second call"
+    );
+    assert!(slot.lock().unwrap().is_some(), "one kept after");
+    // None made: none lent.
+    let empty: Mutex<Option<u32>> = Mutex::new(None);
+    assert_eq!(
+        bus_door::lent(&empty, || Err(std::io::Error::other("no bus")), |c| *c),
+        None
+    );
+}
+
+/// Two searches at once both reach `pai-search` on the bus. Off Linux only: there the client
+/// sends only to a socket `pai-search`'s user owns, which a test's server can't be.
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn a_second_search_is_asked_while_the_first_waits() {
+    use pai_bus::service::{Caller, Server};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut server = Server::bind_private_for_test(
+        &bus,
+        search::SERVICE,
+        search::TYPE,
+        "search",
+        &[pai_bus::Writer::new("pai-mind.service", "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-mind.service".into()),
+        },
+    )
+    .unwrap();
+    let senses = Arc::new(bus_door::BusSenses::new(bus.clone()));
+    let ask = |query: &'static str| {
+        let senses = Arc::clone(&senses);
+        std::thread::spawn(move || senses.web_search(query))
+    };
+    let first = ask("weather in Hanoi");
+    // Both asks are read before either is answered: a client held through the first call would
+    // keep the second from being sent until the first was answered.
+    let mut waiting = Vec::new();
+    let began = std::time::Instant::now();
+    while waiting.is_empty() && began.elapsed() < Duration::from_secs(5) {
+        waiting.extend(server.recv(Duration::from_millis(100)).unwrap());
+    }
+    let second = ask("weather in Hue");
+    while waiting.len() < 2 && began.elapsed() < Duration::from_secs(5) {
+        waiting.extend(server.recv(Duration::from_millis(100)).unwrap());
+    }
+    let queries: Vec<&str> = waiting
+        .iter()
+        .map(|request| request.body["query"].as_str().unwrap())
+        .collect();
+    assert_eq!(queries, ["weather in Hanoi", "weather in Hue"]);
+    for request in waiting {
+        let place = request.body["query"].as_str().unwrap().to_owned();
+        let answer =
+            json!({"results": [{"title": place, "url": "https://w.invalid", "text": "mild"}]});
+        server.reply(request, Ok(answer)).unwrap();
+    }
+    for (asked, place) in [(first, "weather in Hanoi"), (second, "weather in Hue")] {
+        let told = asked.join().unwrap().unwrap();
+        assert_eq!(told["results"][0]["title"], place);
+    }
+}
+
+/// The voice's price guidance comes with the tool: a price found may be out of date, and
+/// Autonomous's own only from its own page (lamp-29e7, 30 Oct, #3997; core-loop-m2 on #12185).
+#[test]
+fn the_search_tool_says_a_found_price_may_be_out_of_date() {
+    let description = search::tool()["function"]["description"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(description.contains("A price you find may be out of date"));
+    assert!(description.contains("autonomous.ai's own product page"));
 }
 
 /// One impulse, at most one said decision (the main test lamp's double hello, 21 Dec 14:20): the

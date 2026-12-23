@@ -57,6 +57,7 @@ pub mod requested_audio;
 pub mod routine;
 pub mod service_read;
 pub mod service_write;
+pub mod stops;
 pub mod task;
 pub mod task_sure;
 pub mod unplug;

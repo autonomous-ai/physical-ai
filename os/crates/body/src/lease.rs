@@ -1172,6 +1172,39 @@ mod tests {
         assert!(told.check().is_ok(), "{told:?}");
     }
 
+    /// The gate's hold on the lamp's own moves (`gate/hold`) leaves a paired
+    /// computer its lease: `body/lease` says `held` all through it (the laptop
+    /// team's read of #12619). Everything that can end or suspend a lease is
+    /// named here, and the gate's hold isn't among it: a new one has to be
+    /// weighed against this test.
+    #[test]
+    fn body_lease_stays_held_through_the_gates_hold() {
+        let Around {
+            conversation: false,
+            hand: false,
+            private: false,
+            paused: false,
+            asleep: false,
+            slumped: false,
+        } = Around::default()
+        else {
+            panic!("nothing is around a lamp left alone");
+        };
+        let (t0, ms) = (Instant::now(), Duration::from_millis);
+        let mut lease = Lease::default();
+        for at in (0..20_000).step_by(500) {
+            // Renewed as its holder does, and stepped with the lamp's own
+            // moves held still all the while: nothing is around it.
+            lease.ask(
+                br#"{"hold":{"for_ms":2000}}"#,
+                Around::default(),
+                t0 + ms(at),
+            );
+            lease.step(Around::default(), t0 + ms(at + 250));
+            assert_eq!(lease.state(t0 + ms(at + 499)), (LeaseState::Held, None));
+        }
+    }
+
     /// A look from home is not cut to the reach here, in the home frame: a
     /// standing lamp's pitch pose is about 228 counts up from home, past
     /// `REACH`'s 150 up, and a look at it must reach the body whole (Fifth's

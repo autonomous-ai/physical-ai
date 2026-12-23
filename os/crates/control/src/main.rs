@@ -338,41 +338,24 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             }
         );
     }
-    // The camera and the microphone are never seen or heard without the
-    // ring's mark (`light/mark`): no mark on the bus, neither.
-    let ring_mark = match &bus {
-        Some(bus) => match bus.publisher_declared(
-            pai_msgs::RingMark::TOPIC,
-            &pai_msgs::RingMark::declaration(),
-            "control",
-        ) {
-            Ok(publisher) => Some(Arc::new(Mutex::new(publisher))),
-            Err(error) => {
-                eprintln!(
-                    "pai-control: no camera or microphone, since the ring's mark can't be asked: {error}"
-                );
-                None
-            }
-        },
-        None => None,
-    };
-    let marked = |kind: pai_msgs::MarkKind| {
-        ring_mark.clone().map(|publisher| {
-            pai_control::camera::mark_on(clock_id.clone(), kind, move |mark| {
-                if let Ok(mut publisher) = publisher.lock()
-                    && let Err(error) = publisher.publish_json(pai_ipc::monotonic_us(), mark)
-                {
-                    eprintln!("pai-control: the ring's mark was not asked: {error}");
-                }
-            })
+    // No ring's mark is asked (the red dot removed, the product owner, 23 Dec,
+    // #12464): the camera, the microphone and the speaker go by the slide and
+    // the mute alone. The camera's use is still said where a virtual lamp's
+    // on-demand camera watches for it (`camera::WANTED_ENVIRONMENT`, set by
+    // pai-sim); the microphone's and the speaker's are said nowhere. With no
+    // bus there is none of them, as before.
+    let camera_wanted = pai_env::var_os(pai_control::camera::WANTED_ENVIRONMENT).map(PathBuf::from);
+    let marked = |camera: bool| {
+        bus.as_ref().map(|_| {
+            pai_control::camera::wanted_on(camera.then(|| camera_wanted.clone()).flatten())
         })
     };
-    let camera = camera.zip(marked(pai_msgs::MarkKind::Camera));
+    let camera = camera.zip(marked(true));
     // The microphone: the ears' `mic1/audio`, subscribed only while a
     // stream is on; shared only where they publish it (`PAI_BUS_AUDIO=on`).
     let hearing = bus
         .clone()
-        .zip(marked(pai_msgs::MarkKind::Microphone))
+        .zip(marked(false))
         .map(|(bus, marking)| (pai_control::microphone::on_bus(bus), marking));
     // The fast stream's frames go out once the server below has a way to
     // send them.
@@ -440,7 +423,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         }
     );
     // The speaker stream is off unless the owner switches it on, and needs the
-    // voice's say socket, the bus (`speaker/audio`) and the ring's mark: no
+    // voice's say socket and the bus (`speaker/audio`): no
     // unit sets it (docs/control.md, "The speaker").
     let speaker_switch = match option(arguments, "--speaker")
         .or_else(|| pai_env::var(SPEAKER_ENVIRONMENT).ok())
@@ -458,7 +441,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             "the speaker stream is off (--speaker)"
         }
     );
-    let speaker = match (&bus, &say, marked(pai_msgs::MarkKind::Speaker)) {
+    let speaker = match (&bus, &say, marked(false)) {
         (Some(bus), Some(say), Some(marking)) => match pai_control::speaker::on_bus(bus) {
             Ok(publish) => {
                 let (private, muted) = pai_control::speaker::gates(Some(watching.clone()));

@@ -35,7 +35,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | `apps/call`, answered on `apps/called` | a running app, through pai-control | one of the app's own tools ([app-tools.md](app-tools.md)), offered as `<app>_<tool>` while the app runs (`apps/tools`, read for each line) and called once its arguments fit the tool's schema. Left out: a tool that acts outside the lamp, an app told this line as its own phrase, and a name the lamp has. Its answer, waited for at most 5 s, is told as the app's data, tidied, and the round that words it can call nothing | `{call, app, name, args}` |
 | `memory/remember` (private) | `pai-memory` | something the person asked it to keep; and each line it heard, with what it said to it, once the answer ends (`journal`, off the answer's path, on a client of its own so a slow save never holds up the next line's asks; a line with no words isn't kept, nor a program's note, `called.why: computer`, which nobody said), the room's until a person is named | `{op: remember, at_unix_ms, text}`; `{op: append, at_unix_ms, heard, said}` |
 | `memory/recall` (private) | `pai-memory` | above | |
-| `search/ask` (private, `pai-search.service`'s replies only) | `pai-search` (voice-removals-b's, #11876 21 Dec 12:21) | `web_search`, which the model may call on a line for what it can't know itself (the weather, the news, a score): a read, not an act, so no act joins the decision and no outcome is waited for. At most 1.8 s; the model is told at most 3 results, each 500 characters, or a short code (`late`, `unavailable`, `failed`, `nothing_found`, `no_query`) and words that. Never an agent's task. The query is never logged | `{query}` (at most 256 characters); answered `{results: [{title, url, text}]}`. The mind's side of the rows until the contract's own land (`search.rs`) |
+| `search/ask` (private, `pai-search.service`'s replies only) | `pai-search` (voice-removals-b's, #11876 21 Dec 12:21) | `web_search`, which the model may call on a line for what it can't know itself (the weather, the news, a score): a read, not an act, so no act joins the decision and no outcome is waited for. At most 1.8 s; the model is told at most 3 results, each 500 characters, or a short code (`late`, `unavailable`, `failed`, `nothing_found`, `no_query`) and words that. As the voice's, the tool tells it a price found may be out of date, and Autonomous's own only from autonomous.ai's own page. A second search never waits behind a first: the client is taken out for each call. Never an agent's task. The query is never logged | `{query}` (at most 256 characters); answered `{results: [{title, url, text}]}`. The mind's side of the rows until the contract's own land (`search.rs`) |
 | `voice/say` (private action) | `pai-voice` | a moment's words, each piece an ask the voice ends with one `robot/outcome` naming the decision | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: now + 3 s, cause: the decision's id, claim}` (claim at `skill`, the lamp's own line at an opening; its `clock_id` is the kernel's boot id, or `host` where there is none, as on a Mac: the real voice refuses that one, `claim_other_clock`, and only the virtual lamp's stand-in voice takes it) |
 | the fast model | the relay | one round to answer and act, one more to word what the acts came to, unless the first round's words already said it; one round for a moment or a `talk` | see "The model" |
 
@@ -193,9 +193,10 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
     the answer in that line's place;
   - **judged answered**: they wait until that line reaches the mind and supersedes them, or the
     voice lets the answer go (a cut), so none is asked, however long the voice waited for a name;
+  - **ended with no words** (room sound; `hearing/turn`'s `words`, contract 0.78): they are asked at
+    once;
   - **no verdict yet**: they wait while the line is open, and 4 s past its end, the voice's final
-    and its wait for a name after the words (2.5 s, up to 3 s), as a line with no words (room
-    sound) gets no verdict: then they are asked.
+    and its wait for a name after the words (2.5 s, up to 3 s): then they are asked.
 
   **A round of only moves and heights (`move`, `set_pose`) never waits**: asked twice, the body
   plays one again and nothing is set twice (on 23 Dec a look asked for by voice came 14 s late,
@@ -262,9 +263,19 @@ the voice reads its private files (not a link, owned by this user or root, not o
 small); a file that doesn't parse is named by line and column, never with its contents. Plain
 `http` only to a loopback address, for the scripted model.
 
+**The person's own model first** (`--own-keys`, the unit gives `/etc/pai/voice/own`;
+[own-keys.md](own-keys.md)): with a model key from the app in that folder, every answer is asked of
+the person's model, with the fields the voice asked it with. The folder is looked at as each ask
+begins, so a key given or removed counts from the next line, with no restart. The lamp's own model
+answers when there is no key, when the files can't be read, and when the person's gives no first
+word: refused, down, an empty answer, or no answer's head in 4 s (`OWN_HEAD_WITHIN`). An answer
+already begun is never asked again. Its health is the part `mind-model`, a warning while it fails.
+The journal names the service and why, never the key, the
+address or a word. The stream (`pai-thought`) keeps the lamp's own model.
+
 ## Running it
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--skills-dir DIR]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--own-keys DIR] [--skills-dir DIR]
 
 Its unit, `deploy/product/pai-mind.service`, runs it as root (it reads `/etc/pai/voice`, like the
 voice), and stays beside the crate until the mind joins the product build. `pai-sim run DIR --brain`
@@ -278,3 +289,18 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
   voice doesn't say it on `robot/outcome`.
 - Settings need `pai-actions` to take the mind.
 - The line's person in its journal and its recall: both are the room's until the mind names who said it.
+
+## Quick web searches
+
+For current facts, only `pai-mind.service` and `pai-voice.service` (both root) may ask `pai-search.service` (pai) over the private
+`search/ask` service. The unit uses a search-only credential from `pai-cloud`. Requests go to
+`127.0.0.1:7741/v1/search/search` with a bearer header. The proxy owns the relay key, DeepSeek
+request, rate limits and fallback. The service logs neither questions nor results.
+
+One lookup runs at a time. A second gets `busy`. The lookup has 1.4 s inside the 1.5 s reply
+budget, shortened by the caller's deadline. The answer contains at most three short results
+or a reason. See the [service contract](brain-v3-contract.md).
+
+To replace the search backend, implement `Provider` in `pai-search` and select it at
+startup in the binary. The implementation returns SearXNG-shaped JSON and must cancel
+when dropped. The service enforces the deadline and filters results for both callers.

@@ -17,7 +17,8 @@
 //!
 //! The offline replay example can run `stop.onnx` (`models/stop/`, #828)
 //! on the same sixteen embeddings to score "stop", "wait" or "hold on"
-//! (`docs/stop-word.md`). The product does not load this model.
+//! (`docs/stop-word.md`). `pai-name` does not load this model; `pai-stop`
+//! runs it in the name's place ([`Hearer::load_stop`]).
 use std::{
     collections::VecDeque,
     path::Path,
@@ -54,7 +55,7 @@ pub const FILES: [&str; 3] = ["melspectrogram.onnx", "embedding_model.onnx", "na
 /// The stop model, installed beside them, and the SHA-256 it must have
 /// (`models/stop/SOURCE.md`): another file under its name is refused.
 pub const STOP_FILE: &str = "stop.onnx";
-pub const STOP_SHA256: &str = "5fe07569e3d7c5adcdf496770deb306701b057ab8adce1d03ce901db3ce72d41";
+pub const STOP_SHA256: &str = "4c5b9907b129f53d7b3c2953363fd46314e987ba6b7e2d4f254c3c09e96dd6c6";
 
 /// Whether `bytes` are the stop model: its pinned SHA-256.
 pub fn is_the_stop_model(bytes: &[u8]) -> Result<(), String> {
@@ -782,9 +783,23 @@ impl Hearer {
     /// Keep both front-end models in the bundle. An explicit classifier
     /// replaces only name.onnx and must pass the same startup check.
     pub fn load_with_name(directory: &Path, classifier: Option<&Path>) -> Result<Self, String> {
-        let [mel, embedding, name] = FILES;
-        let default_name = directory.join(name);
+        let default_name = directory.join(FILES[2]);
         let classifier = classifier.unwrap_or(&default_name);
+        Self::with_classifier(directory, load(classifier, &[1, CONTEXT, EMBEDDING])?)
+    }
+
+    /// The front end from `directory` with the stop model's own `bytes` in
+    /// the name's place, refused unless they are the pinned file: each
+    /// step's [`Score::name`] is then the stop word's (`pai-stop`).
+    pub fn load_stop(directory: &Path, bytes: &[u8]) -> Result<Self, String> {
+        is_the_stop_model(bytes).map_err(|why| format!("{STOP_FILE}: {why}"))?;
+        let stop = load_bytes(bytes, Path::new(STOP_FILE), &[1, CONTEXT, EMBEDDING])?;
+        Self::with_classifier(directory, stop)
+    }
+
+    fn with_classifier(directory: &Path, name: Plan) -> Result<Self, String> {
+        let [mel, embedding, _] = FILES;
+        let mel = load(&directory.join(mel), &[1, CHUNK])?;
         let embedding_path = directory.join(embedding);
         let embedding_bytes = std::fs::read(&embedding_path)
             .map_err(|error| format!("{}: {error}", embedding_path.display()))?;
@@ -796,9 +811,9 @@ impl Hearer {
             .map(Shared::new);
         let mut hearer = Self {
             models: Models {
-                mel: load(&directory.join(mel), &[1, CHUNK])?,
+                mel,
                 embedding,
-                name: load(classifier, &[1, CONTEXT, EMBEDDING])?,
+                name,
                 stop: None,
             },
             streams: vec![Stream::new(0)],

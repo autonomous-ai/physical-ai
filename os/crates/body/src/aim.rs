@@ -647,7 +647,7 @@ pub fn aim_inside(look: Look, spans: [[u16; 2]; JOINT_COUNT]) -> Aim {
 }
 
 /// The whole-arm looks every body plays by name on `body/move` (contract
-/// 0.69), shaped like V1's aim presets: down at a page on the desk from
+/// 0.71), shaped like V1's aim presets: down at a page on the desk from
 /// close, at the person's face, up at the wall ahead, and to either side.
 pub const MOVES: [(&str, Look); 5] = [
     (

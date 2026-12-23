@@ -87,20 +87,25 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   lines). The first list after a start reads only the newest 200 lines: the
   ones before were read by the lists before it. With nothing new it asks no
   model.
-- **In batches of 200 lines,** oldest first, each asked with the list the one
+- **A conversation at a time** (a pause of over 5 min ends one; at most 40
+  lines), since small pieces are learned better, oldest first, each asked with the list the one
   before made and the notes with the last, so a busy day loses no line.
 - **The list as it is** is `memory/page`'s `learned` page, and the new one
-  replaces it by `memory/remember`'s `{op: "learned", list}`
+  replaces it by `memory/remember`'s `{op: "learned", from, list}`, written after
+  each conversation, so one that fails loses none before it
   ([memory.md](memory.md), "The pages").
 - **A failure** (memory not answering, no key, the model's refusal, no list in
   its answer or an entry that isn't text) leaves the list as it was and tries
   again 5 minutes later, said once in the journal until it changes. **An empty
-  list never replaces one:** one bad answer must not empty it. A forget that
-  takes the list (of everything, or of any one person) removes the page in
-  `pai-memory` itself.
-- **A forget while it's made:** `pai-learn` counts each `memory/forgot` (from
-  memory alone, by the kernel's name on a lamp), and a list made across one is
-  not written; the next quiet makes it again from what's left. Each list made is one journal line:
+  list never replaces one:** one bad answer must not empty it.
+- **A forget** that removed any talk (one thing, one person or everything)
+  removes the list in `pai-memory` itself, since it can't be told which entry
+  came from what was forgotten, and moves the list's mark on. `pai-learn` takes
+  the mark (`{op: "learned", begin: true}`) before it reads the talk and gives it
+  back with the list, so memory refuses a list made across a forget
+  (`forgotten`). When it finds the mark moved, or memory started again, it reads
+  the newest 200 lines again as at a start, so the list comes back from what's
+  left. Each list made is one journal line:
   how many entries, from how many lines and notes, in how many ms; never a
   word.
 - **Not yet:** a person's own lines (only the room's are read, as the mind

@@ -311,13 +311,17 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind, the stream and the call verdict
         // move from their crates' folders into the product, as the B arm ran them.
         "product/pai-mind.service" => {
-            Some("ef5b2259e74304fec5a523a06468f23238444b6f07335e39e80a794db716af8b")
+            Some("40e8151efc8ddcbc8e91ac1c3ea8aaa3aa3c1aa0371279d1658f66d3ceeccc0b")
         }
         "product/pai-thought.service" => {
             Some("97b808538f4ae6b323efe4ff9b641391cb3e0bb54d9a3877a73dd8d2b00096e3")
         }
         "product/pai-call.service" => {
             Some("1bc90c6a0597e52312930d5e9646442941ba44c6fd962d08207ecd5ff46731f1")
+        }
+        // The mind's web look-ups, from its crate's folder (#12578).
+        "product/pai-search.service" => {
+            Some("43e3564a792178996eca469fde5982d2d2c43a5f7e0a553f0fb35b95039b0c03")
         }
         // #10709's A41: setup's one-shot that publishes the owner's
         // language on the bus at each start of the lamp, added as Brain
@@ -1330,7 +1334,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
     // `pai-mood.service` retired (#12577). `pai-mind`, `pai-thought` and
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
-    assert_eq!(install::PRODUCT.len(), 73);
+    // `pai-search` (#12578).
+    assert_eq!(install::PRODUCT.len(), 74);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1368,8 +1373,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // the product's and lamp-4ace's record's; and the owner's language one-shot
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
-    // ruling 1 of 23 Dec 2026 (`added_digest`).
-    assert_eq!(build.units.len(), 88);
+    // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
+    assert_eq!(build.units.len(), 89);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

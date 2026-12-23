@@ -236,6 +236,14 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
         serde_json::from_value::<HearingTurn>(json!({"line": "l", "state": state, "since_us": 1}))
             .unwrap();
     }
+    // Whether it had words is an ended line's alone (0.78), and never which.
+    for (state, fits) in [("ended", true), ("speaking", false), ("pausing", false)] {
+        let turn: HearingTurn = serde_json::from_value(
+            json!({"line": "l", "state": state, "since_us": 1, "words": false}),
+        )
+        .unwrap();
+        assert_eq!(turn.check().is_ok(), fits, "{state}");
+    }
     assert!(
         HearingTurn {
             since_us: 0,
@@ -262,6 +270,49 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
         (Kind::Latest, None, Some(500))
     );
     declared("hearing/turn", declaration);
+}
+
+#[test]
+fn a_models_use_says_when_it_opened_and_how_a_reread_ended() {
+    let needed = ["model", "open", "why", "request"];
+    let opened: SttUse = contract(
+        json!({"model": "parakeet", "open": true, "why": "line", "request": 4}),
+        &needed,
+    );
+    let reread: SttUse = contract(
+        json!({"model": "nova", "open": false, "why": "reread", "request": 4,
+               "from_us": 9, "took_ms": 480, "used": true}),
+        &needed,
+    );
+    assert_eq!((opened.check(), reread.check()), (Ok(()), Ok(())));
+    for wrong in [
+        SttUse {
+            took_ms: Some(1),
+            ..opened
+        },
+        SttUse {
+            used: Some(true),
+            ..opened
+        },
+        SttUse {
+            from_us: Some(1),
+            ..opened
+        },
+        SttUse {
+            took_ms: None,
+            ..reread
+        },
+        SttUse {
+            used: None,
+            ..reread
+        },
+    ] {
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    }
+    declared(
+        "voice/stt",
+        Declaration::new("pai_msgs/SttUse", 1, Kind::Event),
+    );
 }
 
 #[test]
@@ -665,7 +716,9 @@ fn view() -> Value {
                  "hand": {"pushed": true, "since_us": 5}},
         "touch": {"kind": "stroke", "ms_ago": 2000},
         "air": {"feel": "fine", "co2_ppm": 900},
-        "hold": [{"scope": "speak", "why": "quiet_hours"}]
+        "hold": [{"scope": "speak", "why": "quiet_hours"}],
+        "heard": {"laughed_ms_ago": 1500},
+        "seen": {"raised_hand_ms_ago": 900}
     });
     for (key, field) in more.as_object().unwrap() {
         value[key] = field.clone();
@@ -769,6 +822,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         "laughed",
         "called",
         "faced_line",
+        "hand_raised",
     ] {
         let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
         assert_eq!(
@@ -785,7 +839,8 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
                 "touch",
                 "called",
                 "laughed",
-                "faced_line"
+                "faced_line",
+                "hand_raised"
             ]
             .contains(&kind),
             "{kind}"

@@ -3,6 +3,7 @@
 //! ([`crate::list`]) with the list as it is, and the new list replaces the `learned` page. This
 //! module is the part with no bus and no model: when to learn ([`due`]), what's new, and the
 //! pages read back ([`listed`], [`noted`]).
+use pai_msgs::memory_page;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 
@@ -15,13 +16,21 @@ pub const EVERY_US: u64 = 300_000_000;
 pub const PAGE_LIMIT: u64 = 100;
 /// The most asks for exchanges in one list.
 pub const MOST_PAGES: usize = 64;
-/// The most lines of talk one list reads after the first: all that's new, in batches of
-/// [`crate::list::MOST_NEW`], each batch asked with the list the one before made (Reviewer 4 on
+/// The most lines of talk one list reads after the first: all that's new, a conversation
+/// at a time ([`Talk::batches`]), each asked with the list the one before made (Reviewer 4 on
 /// #12783: a busy day must not lose its oldest lines).
 pub const MOST_LINES: usize = MOST_PAGES * PAGE_LIMIT as usize;
 /// The most lines of talk the first list after a start reads: the newest. What came before was
 /// read by the lists made before the start, which the `learned` page holds.
 pub const FIRST_LINES: usize = crate::list::MOST_NEW;
+/// The scope the room's talk is journalled under, as memory names it.
+const ROOM: &str = "everyone";
+/// Two lines further apart than this are two conversations.
+pub const TALK_GAP_MS: u64 = 300_000;
+/// The most lines of one batch: a longer conversation goes in several. Small ones are learned
+/// better: in batches of about 60 lines the same evening gave 15 to 16 right answers of 23,
+/// against 19 to 20 with one conversation each (core-loop-m2 on #12464, 24 Dec, 01:0x).
+pub const MOST_BATCH: usize = 40;
 
 /// Whether to make the list now: quiet for [`QUIET_US`] since the last line heard (or none heard
 /// since the start), and [`EVERY_US`] since the last try (or none yet).
@@ -97,13 +106,22 @@ impl Talk {
         }
     }
 
-    /// The lines in batches the engine takes whole, oldest first.
+    /// The lines in batches, oldest first: one conversation each ([`TALK_GAP_MS`]), of at most
+    /// [`MOST_BATCH`] lines.
     pub fn batches(&self) -> Vec<Vec<Value>> {
-        let lines: Vec<Value> = self.lines.iter().cloned().collect();
-        lines
-            .chunks(crate::list::MOST_NEW)
-            .map(<[Value]>::to_vec)
-            .collect()
+        let mut batches: Vec<Vec<Value>> = Vec::new();
+        let mut before = None;
+        for line in &self.lines {
+            let at = line["at_unix_ms"].as_u64();
+            let apart =
+                matches!((before, at), (Some(before), Some(at)) if at > before + TALK_GAP_MS);
+            before = at.or(before);
+            match batches.last_mut() {
+                Some(batch) if !apart && batch.len() < MOST_BATCH => batch.push(line.clone()),
+                _ => batches.push(vec![line.clone()]),
+            }
+        }
+        batches
     }
 
     /// Takes one answer of `exchanges_after`: its exchanges, and whether there are more.
@@ -156,9 +174,247 @@ pub fn input(
     input
 }
 
+/// What a round reads and writes, given by the program: memory's three services and the engine.
+pub trait World {
+    /// `memory/recall`.
+    fn recall(&mut self, body: Value) -> Result<Value, String>;
+    /// `memory/remember`.
+    fn remember(&mut self, body: Value) -> Result<Value, String>;
+    /// `memory/page`.
+    fn page(&mut self, body: Value) -> Result<Value, String>;
+    /// The engine's list from `input` ([`crate::list`]).
+    fn engine(&mut self, input: &Value) -> Result<Vec<String>, String>;
+    /// Now, and an exchange's time, told where the lamp stands.
+    fn told(&self, at_unix_ms: Option<u64>) -> Option<String>;
+}
+
+/// What one round did.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Made {
+    pub entries: usize,
+    pub lines: usize,
+    pub notes: usize,
+}
+
+/// The learner between rounds: where it left off, and memory's mark of the list then.
+#[derive(Debug, Default)]
+pub struct Learner {
+    seen: Seen,
+    mark: Option<u64>,
+}
+
+impl Learner {
+    /// One round: what's new since the last, a conversation at a time, each list written before
+    /// the next conversation is read, so one that fails loses none before it. None when nothing
+    /// is new.
+    ///
+    /// Memory's mark of the list is taken first. Another than the last means something was
+    /// forgotten, and the list with it (or that memory started again): the talk that's left is
+    /// read as at a start. Memory refuses a list whose mark no longer stands.
+    pub fn round(&mut self, world: &mut impl World) -> Result<Option<Made>, String> {
+        let begun = world.remember(json!({"op": "learned", "begin": true}))?;
+        let mark = begun["from"].as_u64().ok_or("memory gave no mark")?;
+        if self.mark != Some(mark) {
+            self.mark = Some(mark);
+            self.seen = Seen::default();
+        }
+        let first = self.seen.after == 0;
+        let mut talk = if first {
+            // Near the newest, never through the whole store. An id may be a kept thing's and no
+            // line's, so more are asked than are kept.
+            let issued = world.recall(json!({"op": "history_issued"}))?;
+            let last = issued["issued"][ROOM].as_u64().unwrap_or(0);
+            Talk::after(last.saturating_sub(4 * FIRST_LINES as u64), FIRST_LINES)
+        } else {
+            Talk::after(self.seen.after, MOST_LINES)
+        };
+        for _ in 0..MOST_PAGES {
+            let answer = world.recall(json!({"op": "exchanges_after", "after": talk.newest,
+                                             "limit": PAGE_LIMIT}))?;
+            if !talk.take(&answer)? {
+                break;
+            }
+        }
+        let today = world.page(memory_page::Page::Today.ask())?;
+        let day = today["day"].as_str().unwrap_or_default().to_owned();
+        let notes = noted(&day, today["text"].as_str().unwrap_or_default());
+        let count = notes.len();
+        let mut new_notes = self.seen.new_notes(&day, notes);
+        if talk.lines.is_empty() && new_notes.is_empty() {
+            return Ok(None);
+        }
+        let learned = world.page(memory_page::Page::Learned.ask())?;
+        let mut list = listed(learned["text"].as_str().unwrap_or_default());
+        let mut made = Made {
+            entries: list.len(),
+            lines: talk.lines.len(),
+            notes: new_notes.len(),
+        };
+        // Each batch with the list the one before made; the notes with the last.
+        let mut batches = talk.batches();
+        if batches.is_empty() {
+            batches.push(Vec::new());
+        }
+        let last = batches.len() - 1;
+        for (n, batch) in batches.iter().enumerate() {
+            let input = input(
+                world.told(None),
+                &list,
+                batch,
+                |at| world.told(Some(at)),
+                if n == last {
+                    std::mem::take(&mut new_notes)
+                } else {
+                    Vec::new()
+                },
+            );
+            let new = world.engine(&input)?;
+            if !taken(&list, &new) {
+                return Err("the model gave an empty list: the list as it was is kept".into());
+            }
+            world.remember(json!({"op": "learned", "from": mark, "list": new}))?;
+            list = new;
+            made.entries = list.len();
+            if let Some(id) = batch.last().and_then(|line| line["id"].as_u64()) {
+                self.seen.after = id;
+            }
+        }
+        self.seen.day = Some(day);
+        self.seen.notes = count;
+        Ok(Some(made))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Memory and an engine of this test's own: the engine's list is every line's words.
+    #[derive(Default)]
+    struct Desk {
+        talk: Vec<(u64, &'static str)>,
+        list: Vec<String>,
+        mark: u64,
+        asked: usize,
+        read: Vec<u64>,
+        fails_on: Option<&'static str>,
+        forgets_on: Option<&'static str>,
+    }
+
+    impl Desk {
+        fn forget(&mut self, words: &str) {
+            self.talk.retain(|(_, line)| *line != words);
+            self.list.clear();
+            self.mark += 1;
+        }
+    }
+
+    impl World for Desk {
+        fn recall(&mut self, body: Value) -> Result<Value, String> {
+            if body["op"] == "history_issued" {
+                let last = self.talk.last().map_or(0, |(id, _)| *id);
+                return Ok(json!({"ok": true, "issued": {"everyone": last}}));
+            }
+            let after = body["after"].as_u64().unwrap();
+            self.read.push(after);
+            let exchanges: Vec<Value> = self
+                .talk
+                .iter()
+                .filter(|(id, _)| *id > after)
+                .map(|(id, heard)| {
+                    // Each line ten minutes on: a conversation of its own.
+                    json!({"id": id, "at_unix_ms": id * 600_000, "heard": heard, "said": ""})
+                })
+                .collect();
+            Ok(json!({"ok": true, "exchanges": exchanges, "more": false}))
+        }
+        fn remember(&mut self, body: Value) -> Result<Value, String> {
+            if body["begin"] == true {
+                return Ok(json!({"ok": true, "from": self.mark}));
+            }
+            if body["from"] != self.mark {
+                return Err("forgotten".into());
+            }
+            self.list = serde_json::from_value(body["list"].clone()).unwrap();
+            Ok(json!({"ok": true}))
+        }
+        fn page(&mut self, body: Value) -> Result<Value, String> {
+            Ok(match body["page"].as_str() {
+                Some("learned") => json!({"text": self.list.iter()
+                    .map(|entry| format!("- {entry}\n")).collect::<String>()}),
+                _ => json!({"day": "2026-12-24", "text": ""}),
+            })
+        }
+        fn engine(&mut self, input: &Value) -> Result<Vec<String>, String> {
+            self.asked += 1;
+            let mut list: Vec<String> = serde_json::from_value(input["list"].clone()).unwrap();
+            for line in input["talk"].as_array().unwrap() {
+                let heard = line["heard"].as_str().unwrap();
+                if self.fails_on == Some(heard) {
+                    return Err("no answer".into());
+                }
+                if self.forgets_on == Some(heard) {
+                    self.forgets_on = None;
+                    self.forget(heard);
+                }
+                list.push(heard.to_owned());
+            }
+            Ok(list)
+        }
+        fn told(&self, _: Option<u64>) -> Option<String> {
+            None
+        }
+    }
+
+    fn desk() -> Desk {
+        Desk {
+            talk: vec![(1, "dog"), (2, "job"), (3, "party")],
+            ..Desk::default()
+        }
+    }
+
+    #[test]
+    fn after_a_forget_the_list_is_made_again_from_the_talk_thats_left() {
+        let (mut desk, mut learner) = (desk(), Learner::default());
+        let made = learner.round(&mut desk).unwrap().unwrap();
+        assert_eq!((made.entries, made.lines), (3, 3));
+        assert_eq!(learner.round(&mut desk), Ok(None), "nothing new");
+        desk.forget("party");
+        learner.round(&mut desk).unwrap().unwrap();
+        assert_eq!(desk.list, ["dog", "job"], "all but what was forgotten");
+        assert_eq!(learner.round(&mut desk), Ok(None));
+    }
+
+    #[test]
+    fn a_list_made_across_a_forget_is_never_kept() {
+        let (mut desk, mut learner) = (desk(), Learner::default());
+        desk.forgets_on = Some("job");
+        assert_eq!(learner.round(&mut desk), Err("forgotten".into()));
+        assert!(desk.list.is_empty());
+        learner.round(&mut desk).unwrap().unwrap();
+        assert_eq!(desk.list, ["dog", "party"]);
+    }
+
+    #[test]
+    fn a_conversation_that_fails_loses_none_before_it() {
+        let (mut desk, mut learner) = (desk(), Learner::default());
+        desk.fails_on = Some("party");
+        assert!(learner.round(&mut desk).is_err());
+        assert_eq!(desk.list, ["dog", "job"]);
+        (desk.fails_on, desk.asked) = (None, 0);
+        learner.round(&mut desk).unwrap().unwrap();
+        assert_eq!(desk.list, ["dog", "job", "party"]);
+        assert_eq!(desk.asked, 1, "only the one that failed is asked again");
+    }
+
+    #[test]
+    fn the_first_round_begins_near_the_newest_line() {
+        let (mut desk, mut learner) = (desk(), Learner::default());
+        desk.talk.push((6_000, "today"));
+        learner.round(&mut desk).unwrap().unwrap();
+        assert_eq!(desk.read, [6_000 - 4 * FIRST_LINES as u64]);
+        assert_eq!(desk.list, ["today"]);
+    }
 
     #[test]
     fn it_learns_only_in_a_quiet_and_not_too_often() {
@@ -219,10 +475,23 @@ mod tests {
         let batches = talk.batches();
         assert_eq!(
             batches.iter().map(Vec::len).collect::<Vec<_>>(),
-            [200, 200, 50]
+            [[40; 11].as_slice(), &[10]].concat()
         );
         assert_eq!(batches[0][0]["id"], 1);
-        assert_eq!(batches[2][49]["id"], 450);
+        assert_eq!(batches[11][9]["id"], 450);
+    }
+
+    #[test]
+    fn each_conversation_is_a_batch_of_its_own() {
+        let mut talk = Talk::after(0, MOST_LINES);
+        // Three lines, a pause of exactly the gap, one more; then two over a minute past it.
+        let minutes = [0, 1, 2, 7, 13, 14];
+        let page = json!({"more": false, "exchanges": minutes.iter().enumerate()
+            .map(|(n, at)| json!({"id": n + 1, "at_unix_ms": at * 60_000, "heard": "h"}))
+            .collect::<Vec<_>>()});
+        talk.take(&page).unwrap();
+        let sizes: Vec<usize> = talk.batches().iter().map(Vec::len).collect();
+        assert_eq!(sizes, [4, 2]);
     }
 
     #[test]
@@ -243,17 +512,17 @@ mod tests {
         let input = input(
             Some("now".into()),
             &["The person is called Sam.".to_owned()],
-            &talk.batches()[0],
+            &talk.batches()[4],
             |at| (at == 250).then(|| "late".to_owned()),
             vec![json!({"text": "a note"})],
         );
         assert_eq!(input["now"], "now");
         assert_eq!(input["list"][0], "The person is called Sam.");
         assert_eq!(
-            input["talk"][199],
+            input["talk"][39],
             json!({"heard": "h250", "said": "", "at": "late"})
         );
-        assert_eq!(input["talk"][0], json!({"heard": "h51", "said": ""}));
+        assert_eq!(input["talk"][0], json!({"heard": "h211", "said": ""}));
         assert_eq!(input["notes"][0]["text"], "a note");
         // What it makes is what the engine takes.
         assert!(crate::list::ask(&input).is_ok());

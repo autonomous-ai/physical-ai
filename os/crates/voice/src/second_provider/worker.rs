@@ -5157,7 +5157,10 @@ pub fn serve(
             engine = engine.taking_simple_calls();
             if let Some(root) = files.bus_root.as_deref() {
                 match (crate::call_in::start(root), heeding.lock()) {
-                    (Ok(calls), Ok(mut heeding)) => heeding.following_pai_call(calls),
+                    (Ok(calls), Ok(mut heeding)) => {
+                        heeding.following_pai_call(calls);
+                        heeding.hearing_near();
+                    }
                     (Err(error), _) => {
                         eprintln!("pai-voice second: pai-call's verdicts can't be read: {error}");
                     }
@@ -9143,8 +9146,8 @@ impl Heeding {
         self.keep_spoken(request, &speakers, (room, true), false, likeness);
     }
 
-    /// `PAI_NAME_WORDS_SHADOW=on`: pai-name's near hearings (`name/near`) are read
-    /// for a line's first word ([`Self::near_name_within`]). Whether they can be.
+    /// pai-name's near hearings (`name/near`) are read for a line's first word
+    /// ([`Self::near_name_within`]). Whether they can be.
     pub(crate) fn hearing_near(&mut self) -> bool {
         if self.near.is_some() {
             return true;
@@ -9163,7 +9166,7 @@ impl Heeding {
             }
             Err(why) => {
                 eprintln!(
-                    "pai-voice second: pai-name's near hearings cannot be taken from the bus: {why} (PAI_NAME_WORDS_SHADOW)"
+                    "pai-voice second: pai-name's near hearings cannot be taken from the bus: {why}"
                 );
                 false
             }
@@ -11183,9 +11186,9 @@ impl Heeding {
                 .as_ref()
                 .and_then(|(bus, _)| crate::bus_out::faces_in_view(bus))
                 .is_some_and(|faces| faces <= 1);
-        // `PAI_NAME_WORDS_SHADOW`: pai-name's best near hearing at the
-        // line's start, read before the rule; only with the switch.
-        let shadow_near = if self.name_words_shadow && self.simple_call {
+        // pai-name's best near hearing at the line's start, read before the
+        // rule.
+        let near = if self.simple_call {
             let near = self.near_name_within(seen.began_us, crate::attention::HEY_AT_THE_START_US);
             #[cfg(test)]
             let near = near.or(self.name_words_near.take());
@@ -11193,6 +11196,7 @@ impl Heeding {
         } else {
             None
         };
+        let shadow_near = near.filter(|_| self.name_words_shadow);
         // The same caller: the line's likeness to its caller, read before
         // the rule holds the attention.
         let caller = if self.same_caller.is_some() {
@@ -11360,6 +11364,12 @@ impl Heeding {
                         attention.name_turned_down_by_the_words_rule();
                     }
                 }
+            } else if let Some(score) = near.filter(|&score| score >= crate::call_in::NEAR_SCORE)
+                && crate::call_in::nearly_opens(&seen.heard)
+            {
+                // Nearly heard and nearly written: `pai-call` takes it as a call by
+                // its name too, once it is told the words.
+                attention.named_by_the_words_rule(score);
             }
             let own = Self::simple_verdict(
                 attention,
@@ -13841,9 +13851,13 @@ fn save(file: Option<&Path>) {
 /// opens its own as its sound begins, by the lamp's own voice-activity
 /// detection, and closes it at its end, so a quiet room holds nothing open
 /// (the PM's 13:16 on #12464). The line's sound waits while it opens, and
-/// none is lost. Nova through the relay, and Deepgram's own address, keep
-/// one, as before.
+/// none is lost. Nor under the speech split, where a line's model is chosen as
+/// it begins. Nova through the relay, and Deepgram's own address, keep one, as
+/// before.
 fn keeps_a_listener(config: &crate::second_config::SecondConfig) -> bool {
+    if config.stt_model == crate::second_config::SttModel::Split {
+        return false;
+    }
     let parakeet = config.stt_model == crate::second_config::SttModel::Parakeet
         && matches!(config.stt, crate::second_config::Stt::Autonomous { .. });
     if parakeet {
@@ -25537,6 +25551,14 @@ mod tests {
             (
                 "reading_the_policy",
                 "reads the policy's verdicts from the bus",
+            ),
+            (
+                "following_pai_call",
+                "reads pai-call's verdicts from the bus",
+            ),
+            (
+                "hearing_near",
+                "reads pai-name's near hearings from the bus",
             ),
             ("words_back", "told of each line"),
             ("line_heard", "told of each line"),

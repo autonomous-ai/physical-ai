@@ -414,6 +414,10 @@ pub struct HearingTurn {
     /// carry it: by it the voice knows which line it is answering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<u64>,
+    /// Of an ended line only, once the voice has heard it whole: whether it
+    /// had any words (contract 0.78). Never the words. Room sound has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<bool>,
 }
 
 impl HearingTurn {
@@ -435,6 +439,9 @@ impl HearingTurn {
         check_id("line", &self.line)?;
         if self.since_us == 0 {
             return invalid("since_us is 0".into());
+        }
+        if self.words.is_some() && self.state != TurnState::Ended {
+            return invalid("only an ended line says whether it had words".into());
         }
         Ok(())
     }
@@ -485,6 +492,79 @@ pub struct HeardSound {
     /// (`ears/level`); absent when the ears said no level through it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub over_room_db: Option<u8>,
+    /// Under the speech split (`stt_model: "split"`), which model heard the
+    /// line from its start; absent otherwise. A line `nova` heard is one in a
+    /// conversation; one `parakeet` heard that is called is read again by
+    /// Nova, whole, before it is answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard_by: Option<HeardBy>,
+}
+
+/// The speech-to-text model that heard a line ([`HeardSound::heard_by`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HeardBy {
+    /// Deepgram's Nova.
+    Nova,
+    /// Parakeet, on our own GPUs.
+    Parakeet,
+}
+
+/// What a speech-to-text model was opened for ([`SttUse`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SttWhy {
+    /// A line, heard as it is said.
+    Line,
+    /// A called line's kept sound, read again whole before it is answered.
+    Reread,
+}
+
+/// A speech-to-text model opened or closed under the speech split
+/// (`voice/stt`), for one line. Written by `pai-voice`, once at each; no
+/// words. `request` ties it to its line, by `hearing/turn`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SttUse {
+    pub model: HeardBy,
+    /// Opened; false as it closes.
+    pub open: bool,
+    pub why: SttWhy,
+    /// The voice's own number for the line.
+    pub request: u64,
+    /// A re-read's: when the sound it reads began, the line's lead included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_us: Option<u64>,
+    /// How long it was open, in milliseconds, exactly as it closes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub took_ms: Option<u32>,
+    /// A re-read's, as it closes: its words are the ones answered. False when
+    /// it heard nothing, failed or was late, and the line's own words are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used: Option<bool>,
+}
+
+impl SttUse {
+    pub const TYPE: &str = "pai_msgs/SttUse";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "voice/stt";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.open == self.took_ms.is_some() {
+            return invalid("took_ms is given exactly as it closes".into());
+        }
+        let reread = self.why == SttWhy::Reread;
+        if self.used.is_some() != (reread && !self.open) {
+            return invalid("used is given exactly as a re-read closes".into());
+        }
+        if self.from_us.is_some() && !reread {
+            return invalid("from_us is a re-read's".into());
+        }
+        Ok(())
+    }
 }
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
@@ -1121,6 +1201,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
+        (SttUse::TOPIC, SttUse::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),
         (crate::VoicePhrase::TOPIC, crate::VoicePhrase::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),

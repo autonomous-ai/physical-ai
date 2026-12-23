@@ -31,10 +31,12 @@ the detector missed: the bridge.
 |---|---|
 | `hearing/turn` | a line's start: the first state seen of a line's id, at its `since_us`. A line first seen already ended is not judged. A called line's end starts the call's carry |
 | `name/heard` | the lamp's name, from `pai-name`: its score, and when it began (read time less `ago_ms`) |
+| `name/near` | a hearing of it under the bar, for a line whose words nearly open with the call |
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks: a line begun over its words goes on with them, and a tap while it speaks stops it |
+| `body/posture`, `skills/events` | whether it moves or runs a skill: a stop is for that too |
 | `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
-| `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). Its bar is the model's owner's. Nothing says it until `pai-stop` lands |
+| `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). From `pai-stop` alone, which holds its bar |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
 | `thought/listening` | whether the brain took a line as said to the lamp (`for_me`). From `pai-thought` alone, no words |
 
@@ -62,7 +64,12 @@ A line is called, in this order:
    than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
    Lamp." was heard 1.93 s in on 26 Nov). Or the line's words open with
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
-   the detector missed it. The verdict's `kind` is `start`.
+   the detector missed it. **Or both nearly have it:** a hearing of 0.8 or
+   more in the same place, and words that open with "hey", "hi" or "hello" and
+   then end, or go on with a word begun "la" ("Hey, Lap, what time is it?"). On lamp-dbda on 24 Dec, 4
+   of 16 "Hey Lamp"s scored 0.850 to 0.869 and waited 4.7 to 8.7 s, or got no
+   answer. "Hey man" and "Hello Max" are no call; "Hey, Lan" said beside the
+   lamp is one, if the name scores 0.8. The verdict's `kind` is `start`.
 
 4. **`for_me`**, any other line: the brain says so (`thought/listening`,
    `for_me`): a step's `listening` answer started with `for me:`, and its
@@ -87,7 +94,7 @@ those lines itself.
 the window is answered, and one it hasn't called is not, whatever the voice's
 own count of the window says. A line called `for_me` is answered by the
 stream's own talk, not by the voice. Three things stay the voice's: "Hey Lamp"
-in the transcribed words, because `pai-call` is handed a line's words only
+in the transcribed words, or nearly that and the name nearly heard, because `pai-call` is handed a line's words only
 after the voice has judged it; a line a stop or a pause was heard in, which its
 words settle; and every line while `pai-call` is not running (nothing from it
 on `diagnostics` for 3 s) or can't tell of it.
@@ -99,13 +106,19 @@ The voice also keeps its own stop by words until this one is shown on a lamp.
 The product owner's design (the PM on #12464, 23 Dec 09:34): each is heard
 by a model, with the words as backup, and `pai-call` decides.
 
-- **Only while the lamp speaks**, and a stop also while it is paused. At any
+- **While the lamp speaks**, and a stop also while it is paused. At any
   other time "stop" and "wait" are ordinary words. **"While it speaks" means the
   line began over its words,** not only that it speaks when the model hears the
   word: the voice cuts its words at the person's first sound, so by the end of
   "stop" it is listening already (the owner's first stop, 23 Dec 11:24).
   A line that is only "stop", begun within 20 s of its last words, counts
   too: it asks nothing (the owner's third).
+- **And while it moves or runs a skill without a word** (the PM's 15:46 on
+  #12464, 23 Dec): a line during which a joint turns (`body/posture`) or a
+  skill runs (`skills/events`), or begun up to 1 s after, takes a stop or a pause
+  the same way. It asks nothing of the voice: it opens no window, and a line
+  that only sounded like a stop is judged as any other, so talk beside a
+  moving lamp is not answered for it.
 - **By the model** (`stop/heard`): said at once, even before the voice is
   sure someone speaks. Its verdict then has no `line`, and the
   line it opened is not called.
@@ -143,6 +156,8 @@ From the line's start to its verdict:
   10 ms of rest in the loop.
 - **The name**: as soon as `pai-name`'s hearing is read, which comes as the
   name ends, plus at most 10 ms.
+- **A near hearing and the words**: with the line's words, which the voice
+  waits for before it answers any line, so it costs an answer no time.
 - **`for_me`**: as soon as the stream's answer is read, plus at most 10 ms. How
   long that takes is the stream's: its next step may be 5 s away.
 - **A stop or a pause**: as soon as `stop/heard` is read, plus at most 10 ms: 11
