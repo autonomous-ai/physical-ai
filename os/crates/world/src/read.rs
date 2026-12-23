@@ -298,7 +298,9 @@ pub fn feed(
         Input::HandRaised => message
             .parse::<HumanGesture>()
             .map(|v| world.gesture_seen(&v, at)),
-        Input::Sudden => message.parse::<SuddenSound>().map(|v| world.sudden(&v, at)),
+        Input::Sudden => message.parse::<SuddenSound>().map(|v| {
+            eprintln!("pai-world: a sudden sound: {}", world.sudden(&v, at));
+        }),
         // Said by the voice (`pai-voice`'s `hearing.rs`).
         Input::HearingTurn => message
             .parse::<HearingTurn>()
