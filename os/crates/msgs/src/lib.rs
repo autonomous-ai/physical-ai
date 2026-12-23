@@ -125,6 +125,8 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
     HearingLine::TOPIC,
+    ThoughtListening::TOPIC,
+    CallVerdict::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -3331,7 +3333,9 @@ mod tests {
                 super::FacesGaze::TOPIC,
                 super::VoiceLevel::TOPIC,
                 super::ThoughtStep::TOPIC,
-                super::HearingLine::TOPIC
+                super::HearingLine::TOPIC,
+                super::ThoughtListening::TOPIC,
+                super::CallVerdict::TOPIC
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3340,6 +3344,8 @@ mod tests {
         assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
         assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
+        assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
+        assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state

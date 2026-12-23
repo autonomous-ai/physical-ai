@@ -235,7 +235,12 @@ fn run(root: PathBuf) -> std::io::Result<()> {
                 .map_or_else(|| "none".to_owned(), |score| format!("{score:.3}"));
             eprintln!(
                 "pai-call: line {} {judged} after {} ms (best hearing {best})",
-                verdict.line, verdict.waited_ms
+                if verdict.line.is_empty() {
+                    "not begun yet:"
+                } else {
+                    &verdict.line
+                },
+                verdict.waited_ms
             );
             let _ = out.publish_json(now_us, &verdict);
         }

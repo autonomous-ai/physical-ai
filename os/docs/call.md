@@ -91,8 +91,8 @@ by a model, with the words as backup, and `pai-call` decides.
 - **Only while the lamp speaks**, and a stop also while it is paused. At any
   other time "stop" and "wait" are ordinary words.
 - **By the model** (`stop/heard`): said at once, even before the voice is
-  sure someone speaks. Its verdict then has an id of its own,
-  `heard-<time>`, and the line it opened is not called.
+  sure someone speaks. Its verdict then has no `line`, and the
+  line it opened is not called.
 - **By the words** (`src/asked.rs`): only when the whole line asks nothing
   else. "Lamp, stop." and "that is enough" stop; "wait" and "hold on a
   second" pause; "stop the timer" and "wait, is that it" are requests.

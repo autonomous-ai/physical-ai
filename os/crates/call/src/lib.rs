@@ -217,7 +217,7 @@ impl Call {
             Some(index) => self.ask(index, kind, now_us),
             None => {
                 self.before_a_line = Some((kind, now_us));
-                self.say(format!("heard-{now_us}"), now_us, kind, now_us);
+                self.say(String::new(), now_us, kind, now_us);
             }
         }
     }

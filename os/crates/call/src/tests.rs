@@ -454,7 +454,7 @@ fn a_stop_heard_before_its_line_has_begun_waits_for_no_line() {
     let first = said(&mut call, 100 * S);
     assert_eq!(
         first,
-        [("heard-100000000".into(), false, Some(CallKind::Stop))]
+        [(String::new(), false, Some(CallKind::Stop))]
     );
     // The line it opened is not answered, and stops nothing again.
     begun(&mut call, "l-1", 99 * S + 700 * MS);
