@@ -5693,6 +5693,48 @@ fn rest_glances_watched(
     (report, seen)
 }
 
+/// With eyes that look and nobody in view, a line opened from rest is a
+/// call at most every two minutes (`OPENED_ALONE_EVERY`): of lines opened at
+/// 3, 40 and 130 s in an empty office, the one at 40 s gets no glance. Its
+/// name at 150 s still gets one.
+#[test]
+fn alone_a_line_opened_from_rest_is_a_call_at_most_every_two_minutes() {
+    let opened = [3, 40, 130];
+    let moods = move |at: Duration| {
+        if opened
+            .iter()
+            .any(|from| (*from..*from + 3).contains(&at.as_secs()))
+        {
+            Mood::Listening
+        } else {
+            Mood::Resting
+        }
+    };
+    let heard = move |at: Duration| {
+        opened
+            .iter()
+            .any(|from| (from.saturating_sub(1)..*from + 3).contains(&at.as_secs()))
+    };
+    let (_, _, seen) = called_run_by(true, true, moods, heard, &[150], None);
+    // When each glance for a call began.
+    let began: Vec<u64> = seen
+        .windows(2)
+        .filter(|pair| pair[1].1 == Some("called") && pair[0].1 != Some("called"))
+        .map(|pair| pair[1].0.as_secs())
+        .collect();
+    let at = |from: u64, to: u64| {
+        began
+            .iter()
+            .filter(|secs| (from..to).contains(*secs))
+            .count()
+    };
+    assert_eq!(
+        (at(3, 15), at(40, 52), at(130, 142), at(150, 165)),
+        (1, 0, 1, 1),
+        "{began:?}"
+    );
+}
+
 /// After a look it was asked for (here `look_right` at 3 s), Expression's
 /// rest glance at 10 s is held (`ASKED_MOVE_REST`): the lamp stays where
 /// it was asked to look. One asked at 19 s, 16 s after the look, plays.
