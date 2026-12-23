@@ -28,7 +28,11 @@
 # pauses at 83 C, resumes at 78 C, and stops for good at 88 C (critical trip is
 # 110 C). The average, not one read: lampOS alone swings lamp-66a9's SoC 74 to
 # 85 C within 0.1 s, and single 89 C reads stopped the load twice in 2 min. SoC peak, time under load and a guard stop
-# are recorded (SERVO_STRESS_CPU); they never fail the test.
+# are recorded (SERVO_STRESS_CPU). From 23 Dec the CPU part has its own verdict (kyle-aus: "need test
+# fan, fan speed, cpu stress test, pass, before ship"), SERVO_STRESS_CPU_RESULT: FAIL when the load was
+# stopped at 88 C or was on less than SERVO_STRESS_CPU_MIN_PCT (80) % of the run; 0304 held 84 % and
+# 8b63 92 % of 25 min, 01c0 (its fan standing still) was stopped after 5 min. Exit 3: the arm passed,
+# the CPU did not.
 # SERVO_STRESS_CPU=0 runs the arm alone; --cpu-only SECONDS runs the CPU load
 # alone (no servo moves), to check it.
 # The head ring is lit at the same time (kyle-aus, 23 Dec: "rgb light 7 color
@@ -88,6 +92,7 @@ def record(**kv):
 
 
 CPU_PAUSE_C, CPU_RESUME_C, CPU_ABORT_C, CPU_GUARD_S = 83, 78, 88, 0.2
+CPU_MIN_PCT = float(os.environ.get("SERVO_STRESS_CPU_MIN_PCT", "80"))
 
 
 def soc_temp():
@@ -168,10 +173,25 @@ class CpuSoak:
             if self.state != "stopped":
                 self._end(); self.state = "done"
 
+    def loaded(self):
+        ran = ((self.t_off or time.time()) - self.t_on) if self.t_on else 0
+        return ran, (100 * (ran - self.paused) / ran if ran > 0 else 0)
+
+    def verdict(self):
+        ran, load = self.loaded()
+        if not self.procs or ran <= 0:
+            return "FAIL: the CPU load did not run"
+        if self.state == "stopped":
+            return (f"FAIL: SoC {CPU_ABORT_C} C on its 1 s average, load stopped for good after "
+                    f"{(self.t_off - self.t_on) / 60:.0f} min: check the fan and the heatsink")
+        if load < CPU_MIN_PCT:
+            return (f"FAIL: loaded {load:.0f} % of {ran / 60:.0f} min (needs {CPU_MIN_PCT:.0f} %): "
+                    f"the SoC kept reaching {CPU_PAUSE_C} C, check the fan and the heatsink")
+        return f"PASS: loaded {load:.0f} % of {ran / 60:.0f} min, SoC peak {'?' if self.peak is None else f'{self.peak:.0f}'} C"
+
     def summary(self):
         f = lambda t: "?" if t is None else f"{t:.0f}"
-        ran = ((self.t_off or time.time()) - self.t_on) if self.t_on else 0
-        load = 100 * (ran - self.paused) / ran if ran > 0 else 0
+        ran, load = self.loaded()
         return (f"{len(self.procs)} cores at nice 19, SoC {f(self.start_c)} to {f(self.peak)} C "
                 f"(1 s average; single reads to {f(self.raw_peak)} C), "
                 f"loaded {load:.0f} % of {ran / 60:.0f} min (held {CPU_RESUME_C}-{CPU_PAUSE_C} C)"
@@ -664,6 +684,8 @@ summary = (f"{cycles} cycles in {mins} min" + (f" ({MOVE_MIN:g} min cycling, the
 say(f"RESULT: {'FAIL ' + reason if reason else 'PASS'}; {summary}")
 record(**{"": f"{'FAIL ' + reason if reason else 'PASS'}; {summary} (asked {MINUTES:g} min)"})
 record(CPU=soak.summary() if CPU_ON else "off (SERVO_STRESS_CPU=0)")
+cpu = soak.verdict() if CPU_ON else "NOT RUN (SERVO_STRESS_CPU=0)"
+record(CPU_RESULT=cpu)
 ring.stop()
 record(RING=ring.summary() if RING_ON else "off (SERVO_STRESS_RING=0)")
-sys.exit(1 if reason else 0)
+sys.exit(1 if reason else 3 if cpu.startswith("FAIL") else 0)

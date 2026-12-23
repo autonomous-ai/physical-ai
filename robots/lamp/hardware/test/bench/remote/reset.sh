@@ -9,7 +9,11 @@ P(){ echo orangepi | sudo -S -p "" "$@"; }
 no(){ echo "RESET|refused|$*"; exit 1; }
 h=$(hostname); [ "$h" = "lamp-$ID" ] || no "wrong host $h, not lamp-$ID"
 case $MODE in
-  pass) P grep -q '^RESULT_UNSET=PASS' $E || no "factory record not PASS";;
+  # from 23 Dec (kyle-aus: "need test fan, fan speed, cpu stress test, pass, before ship") a PASS
+  # from before the CPU verdict, or a v2 one without the fan test, is not enough
+  pass) P grep -q '^RESULT_UNSET=PASS' $E || no "factory record not PASS"
+        P grep -q '^SERVO_STRESS_CPU_RESULT=PASS' $E || no "no CPU stress PASS in the record: run factory env again"
+        P grep -q '^HAT=v2' $E && { P grep -q '^FAN_TEST=PASS' $E || no "HAT v2 with no fan test PASS in the record: run factory env again"; };;
   ship) P grep -q '^RESULT_UNSET=PASS' $E || P grep -q '^SHIP_VERDICT=lead ships' $E || no "not PASS and no ship verdict";;
   any) ;;
   *) no "unknown mode '$MODE'";;

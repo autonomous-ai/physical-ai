@@ -13,6 +13,8 @@
 #                                (the arm stand), every input in one window
 #                                (input-check.py: head pads, button, reset,
 #                                privacy), step 3 (the key), 4d (--gaze),
+#                                4g the fan, HAT v2 (hatv2/fan-check.py: 100/50/0 % on
+#                                its tacho; pwm5 not live: overlays written, POWER CYCLE NEEDED),
 #                                4h the arm stress test (servo-stress.py,
 #                                SERVO_STRESS_MIN minutes, default 25;
 #                                0 records it as not run, never a pass;
@@ -360,6 +362,22 @@ HAT=$(sed -n 's/^HAT=\(v[12]\) .*/\1/p' <<<"$out" | head -1)
 [[ $rc == 0 && -n $HAT ]] || fail "the main board is neither v1 nor v2: $(tail -1 <<<"$out") (HAT=v1|v2 sets it)"
 export HAT
 rec "$(grep -m1 '^HAT=' <<<"$out")"
+
+# HAT v2: the fan test (4g) and the CPU stress (4h) need the fan, and the fan needs the pwm5 overlay,
+# read only at boot (kyle-aus, 23 Dec: "need test fan, fan speed, cpu stress test, pass, before
+# ship"; this round's lamps ran their stress with the fan off). A lamp without it live gets the
+# overlays written now and the run stops here, before any input, for one power cycle: the kit never
+# reboots a lamp.
+if [[ $HAT == v2 ]]; then
+  pwm_live=no; for p in /sys/class/pwm/pwmchip*; do [[ $(readlink -f "$p") == *2527000* ]] && pwm_live=yes; done
+  if [[ $pwm_live == no ]]; then
+    [[ -f $HOME_DIR/hatv2/overlays.sh ]] || fail "no $HOME_DIR/hatv2/overlays.sh: copy the kit again"
+    ov=$(bash "$HOME_DIR/hatv2/overlays.sh"); rc=$?; echo "$ov"
+    [[ $rc == 0 ]] || fail "HAT v2 overlays: ${ov#RECORD HATV2_SETUP=FAIL: }"
+    rec "${ov#RECORD }" "FAN_TEST=NOT RUN: pwm5 written now, live after a power cycle"
+    fail "POWER CYCLE NEEDED: the fan's pwm5 overlay was written now and is read only at boot; power the lamp off and on, then factory env again (nothing else was tested)"
+  fi
+fi
 
 # The speaker's hardware level, kept across boots (100%, kyle-aus 23 Nov, for
 # the new mass-production speaker, which is quieter than the old one: lamp-321f
@@ -711,6 +729,25 @@ grep -q -- "--gaze $GAZE" "$ENV_FILE" || fail "4d: --gaze $GAZE is not in lamp.e
   jq -e '(.head_pads | length) >= 2 and (.head_rest | length) == (.head_pads | length)' "$PINS" >/dev/null || fail "the pins file has no head pads"
 rec "$(grep ^BODY_POSES= "$ENV_FILE")" "FACTORY_4D=PASS $GAZE"
 
+# 4g the fan (HAT v2; kyle-aus, 23 Dec): it turns at 100 %, follows 50 % and stops at 0 %, read on
+# its tacho (hatv2/fan-check.py; lamp-01c0's fan stood still at full PWM). It then cools the CPU
+# stress below: lamp-fan's own curve when lamp-fan runs (a rerun), else 100 % held by hand until
+# hatv2-setup.sh starts lamp-fan at the end.
+if [[ $HAT == v2 ]]; then
+  status "RUNNING 4g fan"
+  [[ -f $HOME_DIR/hatv2/fan-check.py ]] || fail "no $HOME_DIR/hatv2/fan-check.py: copy the kit again (4g)"
+  out=$(python3 "$HOME_DIR/hatv2/fan-check.py" 2>&1); rc=$?; echo "$out"
+  r=$(sed -n 's/^FAN|//p' <<<"$out" | tail -1)
+  rec "FAN_TEST=${r/|/: }"
+  [[ $rc == 0 ]] || fail "fan (4g): ${r#*|}"
+  if systemctl is-active -q lamp-fan; then rec "FAN_DURING_STRESS=lamp-fan's curve"
+  else
+    out=$(python3 "$HOME_DIR/hatv2/fan-check.py" --full 2>&1) || fail "fan (4g): not held at 100 %: $out"
+    rec "FAN_DURING_STRESS=100 % by hand (lamp-fan not set up yet)"
+  fi
+  rec "FACTORY_4G=PASS"
+fi
+
 # 4h the arm stress test (kyle-aus 30 Nov): the arm stands, swings its base and
 # folds for SERVO_STRESS_MIN minutes on the measured poses, so a servo that
 # overheats, slips or sags shows here, not at a customer (lamp-74ff's elbow
@@ -734,7 +771,11 @@ else
   systemctl stop lamp-body 2>/dev/null; systemctl reset-failed lamp-body 2>/dev/null
   out=$(python3 "$HOME_DIR/servo-stress.py" "$SERVO_STRESS_MIN" 2>&1); rc=$?; echo "$out"
   mapfile -t ss < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${ss[@]}"
+  # exit 3: the arm passed, the CPU stress did not (kyle-aus, 23 Dec: it must pass before ship)
+  [[ $rc == 3 ]] && { speak factory_servo_stress_fail; fail "CPU stress (4h): $(sed -n 's/^RECORD SERVO_STRESS_CPU_RESULT=FAIL: //p' <<<"$out")"; }
   [[ $rc == 0 ]] || { speak factory_servo_stress_fail; fail "servo stress: $(sed -n 's/^RECORD SERVO_STRESS=//p' <<<"$out")"; }
+  grep -q '^RECORD SERVO_STRESS_CPU_RESULT=PASS' <<<"$out" ||
+    not_tested+=("the CPU stress (4h): $(sed -n 's/^RECORD SERVO_STRESS_CPU_RESULT=//p' <<<"$out")")
   rec "FACTORY_4H=PASS"
   # A shorter run says the arm moves well, not that it stays cool: the run ends PARTLY TESTED.
   (( SERVO_STRESS_MIN >= STRESS_FULL )) || not_tested+=("the full $STRESS_FULL min arm stress (4h): SERVO_STRESS_MIN=$SERVO_STRESS_MIN, passed")

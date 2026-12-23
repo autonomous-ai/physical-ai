@@ -74,20 +74,8 @@ else
 fi
 
 # 1. overlays
-WANT="spi3-cs0-cs1-spidev i2c0 uart7 pwm5"
-BAD="i2c1 uart8 uart2 spwm2 pwm0 pwm2 pwm3 pwm4 pwm6 pwm7 i2c2 i2c3"
-had=$(sed -n 's/^overlays=//p' "$BOOT_ENV")
-new=""
-for o in $had; do case " $BAD " in *" $o "*) ;; *) new="$new $o" ;; esac; done
-for o in $WANT; do case " $new " in *" $o "*) ;; *) new="$new $o" ;; esac; done
-new=$(echo $new)
-if [ "$new" != "$had" ]; then
-  cp -p "$BOOT_ENV" "$BOOT_ENV.before-hatv2-dev-$(date +%s)" || fail "$BOOT_ENV could not be kept"
-  if grep -q '^overlays=' "$BOOT_ENV"; then sed -i "s/^overlays=.*/overlays=$new/" "$BOOT_ENV"
-  else echo "overlays=$new" >> "$BOOT_ENV"; fi
-fi
-grep -qx "overlays=$new" "$BOOT_ENV" || fail "the overlays could not be written in $BOOT_ENV"
-echo "RECORD HATV2_OVERLAYS=$new"
+ov=$(BOOT_ENV=$BOOT_ENV bash "$HERE/overlays.sh") || fail "${ov#RECORD HATV2_SETUP=FAIL: }"   # hatv2/overlays.sh
+echo "$ov"
 
 # 2. files (nothing restarted yet)
 install -m 644 "$HERE/code/config/udev-90-lamp-hat.rules" /etc/udev/rules.d/90-lamp-hat.rules || fail "udev rule"
@@ -146,8 +134,10 @@ systemctl reset-failed lamp-controls 2>/dev/null; systemctl start lamp-controls 
 bash "$HERE/code/services/install_amp_auto.sh" >/dev/null 2>&1 || fail "lamp-amp-auto: install_amp_auto.sh failed"
 systemctl restart lamp-amp-auto || fail "lamp-amp-auto did not restart"   # a rerun: the drop-in's cards
 systemctl enable -q lamp-hatv2-reset.service && systemctl restart lamp-hatv2-reset.service || fail "lamp-hatv2-reset did not start"
+# pwm5 is live (factory-run.sh stops a run without it, 23 Dec), so lamp-fan must run now
+bash "$HERE/code/services/install_fan.sh" >/dev/null 2>&1 || fail "lamp-fan: install_fan.sh failed"
+sleep 3; systemctl is-active -q lamp-fan || fail "lamp-fan is not running: $(systemctl show -p Result --value lamp-fan)"
 fan=active
-bash "$HERE/code/services/install_fan.sh" >/dev/null 2>&1 || fan="from the next boot (pwm5 overlay)"
 # Each daemon-reload above has lampos-setup-done.path start what lampos.target wants again, on a
 # lamp set up from the app: lamp-voice was back on the speaker within a second (lamp-fd08, 10 Dec).
 systemctl stop lamp-voice
