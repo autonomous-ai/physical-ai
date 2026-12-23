@@ -548,6 +548,13 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     assert!(speaking.contains("You talk like a curious kid: short, warm, everyday words"));
     assert!(speaking.contains("How you sound, in a few moments:"));
     assert!(speaking.contains("You: \"Is that coffee?\""));
+    // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
+    // "show me how you look when you're curious" were answered in words and no move was asked).
+    assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
+    for name in ["happy_wiggle", "curious"] {
+        assert!(speaking.contains(&format!("You call move with {name}")));
+        assert!(acts::MOVES.contains(&name), "{name}");
+    }
     for ask in [speaking, moment::TALK_ASK, moment::ASK] {
         for rule in ["Never", "never", "Don't", "don't"] {
             assert!(!ask.contains(rule), "{rule} in {ask}");
@@ -2812,7 +2819,11 @@ fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
     let reply = loop {
         match client.call("m-1", &ask, Duration::from_secs(3)) {
             Err(error)
-                if error.kind() == std::io::ErrorKind::NotConnected
+                // Not bound yet, or bound and its permissions not set yet.
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotConnected | std::io::ErrorKind::PermissionDenied
+                )
                     && started.elapsed() < Duration::from_secs(3) =>
             {
                 std::thread::sleep(Duration::from_millis(50));
