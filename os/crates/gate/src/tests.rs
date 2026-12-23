@@ -7,7 +7,7 @@ fn read_unmuted() -> Gate {
     gate.muted(Mute::Open);
     gate
 }
-use pai_msgs::{ClockStamp, ControlFault, Familiarity, HoldTier, PrivacySwitch};
+use pai_msgs::{ClockStamp, ControlFault, HoldTier, PrivacySwitch};
 
 fn stamp(sequence: u64, at_us: u64) -> ClockStamp {
     ClockStamp {
@@ -56,19 +56,11 @@ fn controls(privacy: Option<PrivacySwitch>, no_privacy_slide: bool) -> ControlsS
     }
 }
 
-fn mood(asleep: bool) -> MoodState {
-    MoodState {
-        stamp: stamp(1, 10),
-        session_id: "mood".into(),
-        awake: if asleep { 0.0 } else { 0.8 },
-        energy: 0.3,
-        warmth: 0.6,
+fn rest(asleep: bool) -> ThoughtState {
+    ThoughtState {
+        at_us: 10,
         asleep,
-        attention: None,
-        familiarity: Familiarity::Unknown,
-        familiar: None,
-        breath: None,
-        felt: None,
+        since_us: 1,
     }
 }
 
@@ -146,21 +138,21 @@ fn asleep_holds_only_the_lamps_own_acts() {
     let mut gate = read_unmuted();
     let hold = gate.hold(0);
     assert!(hold.scopes.is_empty() && hold.check().is_ok());
-    gate.mood(&mood(true), S);
+    gate.rest(&rest(true), S);
     let hold = gate.hold(S);
     assert_eq!(hold.scopes, vec![OWN.to_owned()]);
     assert_eq!(hold.why.as_deref(), Some("asleep"));
     assert!(hold.check().is_ok());
-    gate.mood(&mood(false), 2 * S);
+    gate.rest(&rest(false), 2 * S);
     assert!(gate.hold(2 * S).scopes.is_empty());
 }
 
 #[test]
-fn a_silent_mood_holds_nothing() {
+fn a_silent_sleep_rule_holds_nothing() {
     let mut gate = read_unmuted();
-    gate.mood(&mood(true), S);
-    assert_eq!(gate.hold(S + MOOD_GONE_US - 1).scopes.len(), 1);
-    assert!(gate.hold(S + MOOD_GONE_US).scopes.is_empty());
+    gate.rest(&rest(true), S);
+    assert_eq!(gate.hold(S + REST_GONE_US - 1).scopes.len(), 1);
+    assert!(gate.hold(S + REST_GONE_US).scopes.is_empty());
 }
 
 /// Contract 0.19: until the mute is read, the senses stay shut (`unknown`),
@@ -570,13 +562,13 @@ fn only_a_fresh_verdict_of_kind_stop_stops() {
 #[test]
 fn after_a_stop_the_asleep_hold_comes_back() {
     let mut gate = read_unmuted();
-    gate.mood(&mood(true), 10 * S);
+    gate.rest(&rest(true), 10 * S);
     assert!(
         gate.verdict(&judged("line-1", Some(CallKind::Stop), 10 * S), 10 * S)
             .is_some()
     );
     assert_eq!(held(&gate, 11 * S).0, vec!["all".to_owned()]);
-    gate.mood(&mood(true), 13 * S);
+    gate.rest(&rest(true), 13 * S);
     assert_eq!(
         held(&gate, 13 * S),
         (vec!["own".to_owned()], Some("asleep".to_owned()))
@@ -609,9 +601,9 @@ fn a_new_press_read_as_a_stop_stops_but_the_one_kept_at_start_never() {
 fn a_press_on_a_lamp_asleep_or_muted_wakes_it_and_stops_nothing() {
     let mut gate = read_unmuted();
     assert_eq!(gate.controls(&pressed(1, true), S), None);
-    gate.mood(&mood(true), S);
+    gate.rest(&rest(true), S);
     assert_eq!(gate.controls(&pressed(2, true), 2 * S), None);
-    gate.mood(&mood(false), 3 * S);
+    gate.rest(&rest(false), 3 * S);
     gate.muted(Mute::Muted);
     assert_eq!(gate.controls(&pressed(3, true), 3 * S), None);
     gate.muted(Mute::Open);

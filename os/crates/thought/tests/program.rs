@@ -4,8 +4,8 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, MemoryForgot, MoodState, StepCause as Cause, ThoughtListening,
-    ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+    Called, CalledWhy, HearingLine, MemoryForgot, NameHeard, ScheduleDue, StepCause as Cause,
+    ThoughtListening, ThoughtState, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -109,16 +109,21 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .subscribe_typed(ThoughtListening::TOPIC, "test", ThoughtListening::TYPE)
         .unwrap();
     let mut world = bus
-        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
-        .unwrap();
-    let mut mood = bus
-        .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
         .unwrap();
     let mut lines = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
     let mut events = bus
-        .publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), "world")
+        .publisher_declared(
+            WorldEvent::TOPIC,
+            &WorldEvent::declaration(),
+            WorldState::SOURCE,
+        )
         .unwrap();
     // The world's event for a line: a call, its ref the line.
     let mut call = |line: &str| {
@@ -129,14 +134,11 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         };
         events.publish_json(event.at_us, &event).unwrap();
     };
-    // pai-world's picture and pai-mood's state, said again and again as they say them: kept
-    // states that run out. The stream steps only on a fresh mood that is awake.
+    // pai-world's picture, said again and again as it says it: a kept state that runs out.
     let picture = serde_json::json!({
         "people_in_view": 1, "muted": false, "quiet_hours": false, "privacy": "open"
     });
-    let awake = serde_json::json!({"asleep": false});
     world.publish_json(monotonic_us(), &picture).unwrap();
-    mood.publish_json(monotonic_us(), &awake).unwrap();
     let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let saying = {
         let stop = std::sync::Arc::clone(&stop_world);
@@ -144,7 +146,6 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(200));
                 let _ = world.publish_json(monotonic_us(), &picture);
-                let _ = mood.publish_json(monotonic_us(), &awake);
             }
         })
     };
@@ -380,22 +381,21 @@ fn nonstop_steps_back_to_back() {
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
     let mut world = bus
-        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
-        .unwrap();
-    let mut mood = bus
-        .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
         .unwrap();
     // Muted, with the slide unknown: thinking goes on, as the one sleep rule has it.
     let picture = serde_json::json!({"people_in_view": 1, "muted": true, "privacy": "unknown"});
-    let awake = serde_json::json!({"asleep": false});
-    // Said again and again, as pai-world and pai-mood say them: kept states that run out.
+    // Said again and again, as pai-world says it: a kept state that runs out.
     let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let saying = {
         let stop = std::sync::Arc::clone(&stop_world);
         thread::spawn(move || {
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                 let _ = world.publish_json(monotonic_us(), &picture);
-                let _ = mood.publish_json(monotonic_us(), &awake);
                 thread::sleep(Duration::from_millis(200));
             }
         })
@@ -436,4 +436,156 @@ fn nonstop_steps_back_to_back() {
         ),
         "{stderr}"
     );
+}
+
+/// The one sleep rule in the program itself, with no model and no network, on a scene's clock:
+/// 15 minutes of nobody and it says asleep; its name, a touch, an arrival and a reminder come
+/// due each wake it, and a voice alone doesn't.
+#[test]
+fn with_no_model_it_still_sleeps_after_fifteen_minutes_and_wakes_by_the_rule() {
+    let root = root("ths");
+    let files = tempfile::tempdir().unwrap();
+    let clock = files.path().join("scene-clock");
+    let set = |us: u64| {
+        let next = files.path().join("next");
+        std::fs::write(&next, format!("{us} {}", 1_766_500_000_000 + us / 1_000)).unwrap();
+        std::fs::rename(next, &clock).unwrap();
+    };
+    const START: u64 = 100_000_000;
+    set(START);
+    let reading = pai_mind::clock::Reading::attach(&clock).unwrap();
+    let (wall, monotonic) = (reading.clone(), reading);
+    let bus = Bus::new(root.path())
+        .unwrap()
+        .clocks(move || wall.now().1, move || monotonic.now().0)
+        .boot_id(Some("scene"));
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+        .unwrap();
+    let mut program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .args(["--boot-id", "scene", "--bus-root"])
+            .arg(root.path())
+            .arg("--clock-file")
+            .arg(&clock)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    // The newest state said at `now` or after, in the scene's time.
+    let mut said = |now: u64| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Some(message) = bus.latest(ThoughtState::TOPIC).unwrap()
+                && let Some(state) = ThoughtState::fresh_in(&message, now)
+                && state.at_us >= now
+            {
+                return state;
+            }
+            if let Some(status) = program.0.try_wait().unwrap() {
+                panic!("pai-thought ended, {status}: {}", program.stderr());
+            }
+            assert!(Instant::now() < deadline, "no thought/state at {now}");
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let quarter = 15 * 60 * 1_000_000;
+    assert!(!said(START).asleep);
+    set(START + quarter - 1);
+    assert!(!said(START + quarter - 1).asleep);
+    let slept = START + quarter + 1_000_000;
+    set(slept);
+    let state = said(slept);
+    assert!(state.asleep);
+    assert_eq!(state.since_us, slept);
+    let mut lines = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut events = bus
+        .publisher_declared(
+            WorldEvent::TOPIC,
+            &WorldEvent::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let mut due = bus
+        .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
+        .unwrap();
+    let mut now = slept;
+    for (what, wakes) in [
+        ("voice", false),
+        ("name", true),
+        ("touch", true),
+        ("arrival", true),
+        ("reminder", true),
+    ] {
+        now += quarter + 5_000_000;
+        set(now);
+        assert!(said(now).asleep, "before the {what}");
+        match what {
+            "voice" => {
+                let line = HearingLine {
+                    line: "line-1".into(),
+                    r#final: true,
+                    called: Called {
+                        open: false,
+                        why: None,
+                    },
+                    who: None,
+                    start_us: now - 1_000_000,
+                    words: None,
+                    sound: None,
+                };
+                lines.publish_json(now, &line).unwrap();
+            }
+            "name" => {
+                let name = NameHeard {
+                    score: 0.95,
+                    ago_ms: 0,
+                };
+                names.publish_json(now, &name).unwrap();
+            }
+            "touch" => {
+                let touch = WorldEvent {
+                    kind: WorldEventKind::Touch,
+                    at_us: now,
+                    r#ref: None,
+                };
+                events.publish_json(now, &touch).unwrap();
+            }
+            "arrival" => {
+                let picture = serde_json::json!({"people_in_view": 1});
+                world.publish_json(now, &picture).unwrap();
+            }
+            _ => {
+                let reminder = serde_json::json!({
+                    "stamp": {"clock_id": "scene", "at_us": now, "sequence": 1},
+                    "store_id": "0123456789abcdef0123456789abcdef",
+                    "revision": 1, "enabled": true, "ready": true,
+                    "pending": 1, "waiting_for_clock": 0,
+                    "oldest": {"id": 1, "delivery": 1, "due_unix_ms": 1_766_500_000_000_i64, "late": false}
+                });
+                due.publish_json(now, &reminder).unwrap();
+            }
+        }
+        // The scene's clock stands still: half a second of the host's is ten of its looks.
+        let deadline = Instant::now() + Duration::from_millis(if wakes { 10_000 } else { 500 });
+        let mut woke = false;
+        while !woke && Instant::now() < deadline {
+            woke = !said(now).asleep;
+        }
+        assert_eq!(woke, wakes, "{what}");
+        now += 1_000_000;
+        set(now);
+    }
 }
