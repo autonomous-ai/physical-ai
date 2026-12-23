@@ -29,7 +29,7 @@ label is an error's kind, from a fixed list.
 It listens on a private address only (`--listen`, default loopback): the proxy in front of it checks the key,
 as for every model. It keeps nothing: no audio and no words are written or logged, only counts and times.
 
-    stt_server.py [--listen 127.0.0.1:8765] [--device cuda] [--model nvidia/parakeet-tdt-0.6b-v2]
+    stt_server.py [--listen 127.0.0.1:8765] [--device cuda] [--model nvidia/parakeet-tdt-0.6b-v2] [--workers 1]
 
 Needs `nemo_toolkit[asr]` and torch for the model (`Parakeet`); everything else is the standard library, so
 the test (`stt-server-test.py`) runs it with a stand-in decoder and no GPU.
@@ -44,7 +44,11 @@ import hashlib
 import io
 import json
 import math
+import multiprocessing
+import multiprocessing.connection
+import operator
 import queue
+import signal
 import struct
 import sys
 import threading
@@ -122,40 +126,48 @@ class Metrics:
         "stt_batch_size": ("Clips in one pass of the model.", (1, 2, 4, 8, 16, 32))}
     KINDS = ("refused", "connection_lost", "failed")
 
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.counts = {name: 0 for name in self.COUNTERS if name != "stt_errors_total"}
-        self.errors = {kind: 0 for kind in self.KINDS}
-        self.open = 0
-        self.seen = {name: [[0] * len(bounds), 0.0, 0] for name, (_, bounds) in self.HISTOGRAMS.items()}
+    def __init__(self, workers=1):
+        # Every number in one flat array, so worker processes forked after this count into the same ones.
+        keys = [name for name in self.COUNTERS if name != "stt_errors_total"] + list(self.KINDS) + ["open"]
+        keys += [("waiting", i) for i in range(workers)]
+        for name, (_, bounds) in self.HISTOGRAMS.items():
+            keys += [(name, bound) for bound in bounds] + [(name, "sum"), (name, "count")]
+        self.at = {key: i for i, key in enumerate(keys)}
+        self.workers = workers
+        self.values = multiprocessing.get_context("fork").Array("d", len(keys))
+        self.lock = self.values.get_lock()
+
+    def _add(self, key, by):
+        self.values[self.at[key]] += by
 
     def add(self, name, by=1):
         with self.lock:
-            self.counts[name] += by
+            self._add(name, by)
 
     def error(self, kind):
+        self.add(kind)
+
+    def waiting(self, worker, clips):
         with self.lock:
-            self.errors[kind] += 1
+            self.values[self.at["waiting", worker]] = clips
 
     def observe(self, name, value):
         with self.lock:
-            held = self.seen[name]
-            for i, bound in enumerate(self.HISTOGRAMS[name][1]):
+            for bound in self.HISTOGRAMS[name][1]:
                 if value <= bound:
-                    held[0][i] += 1
-            held[1] += value
-            held[2] += 1
+                    self._add((name, bound), 1)
+            self._add((name, "sum"), value)
+            self._add((name, "count"), 1)
 
     @contextlib.contextmanager
     def call(self):
-        with self.lock:
-            self.open += 1
+        self.add("open")
         try:
             yield
         finally:
             with self.lock:
-                self.open -= 1
-                self.counts["stt_calls_total"] += 1
+                self._add("open", -1)
+                self._add("stt_calls_total", 1)
 
     @contextlib.contextmanager
     def errors_counted(self):
@@ -168,8 +180,12 @@ class Metrics:
             self.error("failed")
             raise
 
-    def text(self, waiting):
+    def text(self):
         lines = []
+
+        def number(key):
+            value = self.values[self.at[key]]
+            return int(value) if value == int(value) else round(value, 6)
 
         def head(name, help_, kind):
             lines.extend((f"# HELP {name} {help_}", f"# TYPE {name} {kind}"))
@@ -178,17 +194,18 @@ class Metrics:
             for name, help_ in self.COUNTERS.items():
                 head(name, help_, "counter")
                 if name == "stt_errors_total":
-                    lines.extend(f'{name}{{kind="{kind}"}} {n}' for kind, n in self.errors.items())
+                    lines.extend(f'{name}{{kind="{kind}"}} {number(kind)}' for kind in self.KINDS)
                 else:
-                    lines.append(f"{name} {round(self.counts[name], 3)}")
-            for name, value in (("stt_calls_open", self.open), ("stt_clips_waiting", waiting)):
+                    lines.append(f"{name} {number(name)}")
+            waiting = sum(number(("waiting", i)) for i in range(self.workers))
+            for name, value in (("stt_calls_open", number("open")), ("stt_clips_waiting", waiting)):
                 head(name, self.GAUGES[name], "gauge")
                 lines.append(f"{name} {value}")
             for name, (help_, bounds) in self.HISTOGRAMS.items():
                 head(name, help_, "histogram")
-                buckets, total, count = self.seen[name]
-                lines.extend(f'{name}_bucket{{le="{bound}"}} {n}' for bound, n in zip(bounds, buckets))
-                lines.extend((f'{name}_bucket{{le="+Inf"}} {count}', f"{name}_sum {round(total, 6)}",
+                lines.extend(f'{name}_bucket{{le="{bound}"}} {number((name, bound))}' for bound in bounds)
+                count = number((name, "count"))
+                lines.extend((f'{name}_bucket{{le="+Inf"}} {count}', f"{name}_sum {number((name, 'sum'))}",
                               f"{name}_count {count}"))
         return "\n".join(lines) + "\n"
 
@@ -196,22 +213,27 @@ class Metrics:
 class Batcher:
     """One thread runs the model: the decodes waiting when it comes free go in one pass, up to `most` of them
     and `most_s` seconds of audio once padded, so a long one does not pad many others to its length. Called
-    like a decoder, from any thread."""
+    like a decoder, from any thread; `submit` answers with a future instead."""
 
-    def __init__(self, many, most=32, gather_s=0.01, most_s=960.0, metrics=None):
-        self.many, self.most, self.gather_s, self.metrics = many, most, gather_s, metrics
+    def __init__(self, many, most=32, gather_s=0.01, most_s=960.0, metrics=None, worker=0):
+        self.many, self.most, self.gather_s, self.metrics, self.worker = many, most, gather_s, metrics, worker
         self.held = None  # the one that did not fit the last pass
         self.most_bytes = round(most_s * RATE) * 2
         self.waiting = queue.SimpleQueue()
         threading.Thread(target=self._run, daemon=True).start()
 
-    def __call__(self, samples):
+    def submit(self, samples):
         answer = concurrent.futures.Future()
         self.waiting.put((samples, answer))
-        return answer.result()
+        self._count()
+        return answer
 
-    def clips_waiting(self):
-        return self.waiting.qsize() + (self.held is not None)
+    def __call__(self, samples):
+        return self.submit(samples).result()
+
+    def _count(self):
+        if self.metrics:
+            self.metrics.waiting(self.worker, self.waiting.qsize() + (self.held is not None))
 
     def _run(self):
         while True:
@@ -228,12 +250,19 @@ class Batcher:
                     break
                 batch.append(asked)
                 longest = max(longest, len(asked[0]))
+            self._count()
+            # An asker that went away takes no part; one taken now can no longer be cancelled under us.
+            batch = [(samples, answer) for samples, answer in batch if answer.set_running_or_notify_cancel()]
+            if not batch:
+                continue
             try:
                 began = time.monotonic()
                 texts = self.many([samples for samples, _ in batch])
                 if self.metrics:  # before the answers, so an asker finds its own pass counted
                     self.metrics.observe("stt_decode_seconds", time.monotonic() - began)
                     self.metrics.observe("stt_batch_size", len(batch))
+                if len(texts) != len(batch):
+                    raise RuntimeError(f"{len(texts)} answers for {len(batch)} clips")
                 for (_, answer), text in zip(batch, texts):
                     answer.set_result(text)
             except Exception as error:  # each asker gets it, and the thread goes on
@@ -249,7 +278,7 @@ def level_db(frame):
         samples.byteswap()
     if not samples:
         return -120.0
-    power = sum(s * s for s in samples) / len(samples)
+    power = sum(map(operator.mul, samples, samples)) / len(samples)
     return 10 * math.log10(power / (32768.0 ** 2)) if power > 0 else -120.0
 
 
@@ -269,7 +298,10 @@ class Pauses:
 
 class Stream:
     """One socket's audio and what is said about it. `say` takes each message (a dict); `decode` is the
-    model, bytes of 16-bit audio in, words out. Times are audio time, seconds from the first sample."""
+    model, bytes of 16-bit audio in, words out. Times are audio time, seconds from the first sample.
+
+    `frames` and `ending` are the same work as `audio` and `finalize`, as steps: each yields the audio it needs
+    decoded and takes the words back, so a server can wait for the model without a thread of its own."""
 
     def __init__(self, decode, say, endpoint_s=0.3, every_s=0.48, longest_s=30.0, pauses=None, before_s=0.3):
         self.decode, self.say = decode, say
@@ -290,10 +322,27 @@ class Stream:
         self.speaking = False
 
     def audio(self, data):
+        self._run(self.frames(data))
+
+    def finalize(self):
+        self._run(self.ending())
+
+    def _run(self, steps):
+        try:
+            asked = next(steps)
+            while True:
+                asked = steps.send(self.decode(asked))
+        except StopIteration:
+            pass
+
+    def frames(self, data):
         self.pending += data
         while len(self.pending) >= FRAME * 2:
             frame, self.pending = self.pending[:FRAME * 2], self.pending[FRAME * 2:]
-            self._frame(frame)
+            yield from self._frame(frame)
+
+    def ending(self):
+        yield from self._final(from_finalize=True)
 
     def _frame(self, frame):
         at = self.heard
@@ -318,12 +367,12 @@ class Stream:
         length = len(self.open) // 2
         if not speech and self.quiet >= self.endpoint:
             self.speaking = False
-            self._final(speech_final=True)
+            yield from self._final(speech_final=True)
         elif length >= self.longest:
-            self._final(speech_final=False)
+            yield from self._final(speech_final=False)
         elif length - self.decoded_at >= self.every:
             self.decoded_at = length
-            self.text = self.decode(bytes(self.open))
+            self.text = yield bytes(self.open)
             if self.text:
                 self._results(self.text, is_final=False)
 
@@ -344,12 +393,9 @@ class Stream:
                           "is_final": True, "speech_final": False, "from_finalize": True,
                           "channel": {"alternatives": [{"transcript": "", "words": []}]}})
             return
-        text = self.decode(bytes(self.open)) or self.text
+        text = (yield bytes(self.open)) or self.text
         self._results(text, is_final=True, speech_final=speech_final, from_finalize=from_finalize)
         self.open_at, self.open, self.quiet, self.decoded_at, self.text = None, bytearray(), 0, 0, ""
-
-    def finalize(self):
-        self._final(from_finalize=True)
 
 
 def wav_samples(data):
@@ -367,6 +413,13 @@ def accept_key(key):
     return base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
 
 
+def unmask(data, mask):
+    """`data` XOR the 4-byte mask repeated, as one big number rather than byte by byte."""
+    n = len(data)
+    key = (mask * (n // 4 + 1))[:n]
+    return (int.from_bytes(data, "little") ^ int.from_bytes(key, "little")).to_bytes(n, "little")
+
+
 async def read_frame(reader):
     """(opcode, payload) of one client frame, unmasked; the client's frames are masked, as the protocol asks."""
     b0, b1 = await reader.readexactly(2)
@@ -380,7 +433,7 @@ async def read_frame(reader):
     mask = await reader.readexactly(4) if b1 & 0x80 else None
     data = await reader.readexactly(n)
     if mask:
-        data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+        data = unmask(data, mask)
     return b0 & 0x0F, b0 & 0x80, data
 
 
@@ -397,17 +450,15 @@ def frame(opcode, data):
 
 
 class Server:
-    """Each socket a `Stream`, run on a worker thread so the socket loop never waits on the model. Decodes
-    go through one `Batcher`, so those asked for together share a pass of the GPU, and each socket's audio is
+    """Each socket a `Stream`, its frames taken on the socket loop, which only waits on the model: decodes go
+    through one `Batcher` thread, so those asked for together share a pass of the GPU. Each socket's audio is
     taken in order."""
 
-    def __init__(self, decode, every_s=0.48, longest_s=30.0, log=sys.stderr, batch=32):
+    def __init__(self, decode, every_s=0.48, longest_s=30.0, log=sys.stderr, batch=32, metrics=None, worker=0):
         self.every_s, self.longest_s, self.log = every_s, longest_s, log
         many = getattr(decode, "many", lambda clips: [decode(c) for c in clips])
-        self.metrics = Metrics()
-        self.decode = Batcher(many, most=batch, metrics=self.metrics)
-        # A worker waits while its decode is in a pass, so there are more workers than a pass holds.
-        self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=4 * batch)
+        self.metrics = metrics or Metrics()
+        self.decode = Batcher(many, most=batch, metrics=self.metrics, worker=worker)
 
     async def handle(self, reader, writer):
         try:
@@ -443,11 +494,8 @@ class Server:
             self.metrics.error("refused")
             return await self._answer(writer, "400 Bad Request", {"error": "send a 16 kHz mono 16-bit WAV file"})
 
-        def decode():
-            return self.decode(samples) if samples else ""
-
         began = time.monotonic()
-        text = await asyncio.get_running_loop().run_in_executor(self.pool, decode)
+        text = await asyncio.wrap_future(self.decode.submit(samples)) if samples else ""
         seconds = len(samples) / 2 / RATE
         self.metrics.add("stt_uploads_total")
         self.metrics.add("stt_audio_seconds_total", seconds)
@@ -463,7 +511,7 @@ class Server:
                    for k, _, v in (line.partition(":") for line in lines[1:] if line)}
         target = urllib.parse.urlsplit(parts[1] if len(parts) > 1 else "")
         if parts[0] == "GET" and target.path == "/metrics":
-            body = self.metrics.text(self.decode.clips_waiting()).encode()
+            body = self.metrics.text().encode()
             writer.write(("HTTP/1.1 200 OK\r\nContent-Type: text/plain; version=0.0.4; charset=utf-8\r\n"
                           f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode() + body)
             return await writer.drain()
@@ -485,18 +533,20 @@ class Server:
 
     async def _call(self, reader, writer, endpoint_s):
         """One socket's call, after the handshake."""
-        loop = asyncio.get_running_loop()
         began, decodes, took, out = time.monotonic(), [0], [0.0], []
+        stream = Stream(None, out.append, endpoint_s=endpoint_s, every_s=self.every_s, longest_s=self.longest_s)
 
-        def decode(samples):
-            t0 = time.monotonic()
-            text = self.decode(samples)
-            took[0] += time.monotonic() - t0
-            decodes[0] += 1
-            return text
-
-        stream = Stream(decode, out.append, endpoint_s=endpoint_s, every_s=self.every_s,
-                        longest_s=self.longest_s)
+        async def drive(steps):
+            asked = next(steps, None)
+            while asked is not None:
+                t0 = time.monotonic()
+                text = await asyncio.wrap_future(self.decode.submit(asked))
+                took[0] += time.monotonic() - t0
+                decodes[0] += 1
+                try:
+                    asked = steps.send(text)
+                except StopIteration:
+                    break
         closing = False
         queued = asyncio.Queue(MOST_QUEUED)
 
@@ -517,14 +567,14 @@ class Server:
                 opcode, _, data = got
                 if opcode == 0x2:
                     self.metrics.add("stt_audio_seconds_total", len(data) / 2 / RATE)
-                    await loop.run_in_executor(self.pool, stream.audio, data)
+                    await drive(stream.frames(data))
                 elif opcode == 0x1:
                     try:
                         kind = json.loads(data).get("type")
                     except (ValueError, AttributeError):
                         kind = None
                     if kind in ("Finalize", "CloseStream"):
-                        await loop.run_in_executor(self.pool, stream.finalize)
+                        await drive(stream.ending())
                     closing = kind == "CloseStream"
                 elif opcode == 0x9:
                     writer.write(frame(0xA, data))
@@ -547,8 +597,8 @@ class Server:
               f"{took[0]:.2f} s, open {time.monotonic() - began:.1f} s", file=self.log, flush=True)
 
 
-async def serve(server, host, port):
-    listening = await asyncio.start_server(server.handle, host, port)
+async def serve(server, host, port, shared=False):
+    listening = await asyncio.start_server(server.handle, host, port, reuse_port=shared or None)
     async with listening:
         await listening.serve_forever()
 
@@ -561,12 +611,45 @@ def main(argv=None):
     p.add_argument("--every", type=float, default=0.48)
     p.add_argument("--longest", type=float, default=30.0)
     p.add_argument("--batch", type=int, default=32)
+    p.add_argument("--workers", type=int, default=1)
     a = p.parse_args(argv)
+    sys.exit(run(a.workers, lambda worker, metrics: work(a, worker, metrics)))
+
+
+def work(a, worker, metrics):
+    """One process's serving: its own copy of the model, its share of the connections."""
     host, _, port = a.listen.rpartition(":")
     decode = Parakeet(a.model, a.device)
     decode(b"\x00\x00" * RATE)  # the device's first-call cost, before any socket
-    print(f"stt_server: {a.model} on {a.device}, listening on {a.listen}", file=sys.stderr, flush=True)
-    asyncio.run(serve(Server(decode, a.every, a.longest, batch=a.batch), host, int(port)))
+    print(f"stt_server: {a.model} on {a.device}, listening on {a.listen} (worker {worker + 1} of {a.workers})",
+          file=sys.stderr, flush=True)
+    server = Server(decode, a.every, a.longest, batch=a.batch, metrics=metrics, worker=worker)
+    asyncio.run(serve(server, host, int(port), shared=a.workers > 1))
+
+
+def run(workers, work):
+    """`work(worker, metrics)` in `workers` processes sharing the port and the numbers, until one ends or a stop
+    is asked. One that ends takes the others with it, so whatever restarts the service restarts them all."""
+    metrics = Metrics(workers)
+    ctx = multiprocessing.get_context("fork")  # before torch is imported: each process loads its own
+    procs = [ctx.Process(target=work, args=(i, metrics), daemon=True) for i in range(workers)]
+    for proc in procs:
+        proc.start()
+    stopped = []
+
+    def stop(signum, frame):
+        stopped.append(signum)
+        for proc in procs:
+            proc.terminate()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    multiprocessing.connection.wait([proc.sentinel for proc in procs])
+    for proc in procs:
+        proc.terminate()
+    for proc in procs:
+        proc.join(10)
+    return 0 if stopped else 1
 
 
 if __name__ == "__main__":
