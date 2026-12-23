@@ -88,7 +88,7 @@ pub enum Bit {
 /// - `<…>` and `[…]` are, wherever they stand, and `<think>…</think>` with all inside it.
 /// - `*…*` is one where a sentence begins ("*tilts head* Hi!"). Inside a sentence its words are
 ///   stressed, or a title, and stay: "Please do *not touch* that". So do they where one begins and
-///   goes on from them ("*What* is that?"), or when a later word is a capital's too ("*Pride and
+///   goes on from them ("*What* is that?"), or when they are a title ("*Pride and
 ///   Prejudice* is long"). The stars always go.
 ///
 /// `(…)` stays: people speak in asides.
@@ -231,7 +231,16 @@ impl Marks {
         }
         if opener == '*' {
             let capital = |word: &str| word.starts_with(char::is_uppercase);
-            let title = capital(&inside) && inside.split_whitespace().skip(1).any(capital);
+            // A title's later words are capitals or short ("of", "the"), in one sentence: "*Tilts.
+            // Light. Body.*" and "*Leans toward Dee*" are directions.
+            let small = |word: &str| word.chars().count() < 5;
+            let title = capital(&inside)
+                && !inside.contains(['.', '!', '?', '…'])
+                && inside.split_whitespace().skip(1).any(capital)
+                && inside
+                    .split_whitespace()
+                    .skip(1)
+                    .all(|w| capital(w) || small(w));
             if title || !self.begins() {
                 inside.chars().for_each(|c| self.text(out, c));
                 return;
@@ -411,6 +420,9 @@ mod tests {
                 "Pride and Prejudice is by Jane Austen.",
             ),
             ("*Tilts head* Is it?", "Is it?"),
+            ("*Tilts. Light. Body.* Is that coffee?", "Is that coffee?"),
+            ("*Leans toward Dee* Hi!", "Hi!"),
+            ("*The Lord of the Rings*.", "The Lord of the Rings."),
             ("*Tilts head*, hm.", "hm."),
             ("<Think>So.</Think> Hi!", "Hi!"),
             ("<thinking>So <b>.</thinking>Hi!", "Hi!"),
