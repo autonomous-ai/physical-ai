@@ -32,7 +32,12 @@ NEW = {'acknowledge': ('acknowledge', None, 1.6), 'curious': ('curious', None, 3
 # mood socket's gestures, and the names an app's own move may not take, are rc12's and stay as they were (blue on
 # #12464). Only `body/move`'s v1 names reach them (`crate::v1_moves`), and the energy levels size them as ALL's.
 # (`thinking_deep.csv` holds every joint still for its 15 s, so there is nothing of it to play.)
-V1_ONLY = {'goodbye': ('goodbye', None, None), 'playful': ('playful', None, 4.0)}
+# The three music dances of v1's eight that ALL never had, so `body/move` has all eight by v1's names. Classical and
+# hiphop at a size of their own: fitted to FARTHEST, classical swings the elbow 503 counts, and hiphop leans the lamp
+# 18.9 mm off its base's axis, over a clip's 18.7; both were also slowed past 10 s.
+V1_ONLY = {'goodbye': ('goodbye', None, None), 'playful': ('playful', None, 4.0),
+           'dance_classical': ('music_classical', 0.36, 9.0), 'dance_hiphop': ('music_hiphop', 0.50, 8.0),
+           'dance_rock': ('music_rock', None, 8.0)}
 
 # Reworked on 16 Oct after a person judged every clip on lamp-06c1 (#995): these are not scaled as a whole.
 # Each joint gets its own gain, as large as its reach and its speed allow (GAIN_CAP at most), times the
