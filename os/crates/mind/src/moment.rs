@@ -32,6 +32,7 @@ use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
 
 /// The choice (pai-choice), until `pai-act` takes its place and it goes.
 pub const CHOICE: Writer = Writer::new("pai-choice.service", "pai");
@@ -66,6 +67,10 @@ pub const SURE_ENOUGH: f32 = 0.5;
 pub const SAID_KEPT: usize = 256;
 /// Kept back from the choice's deadline for the answer's way back.
 pub const MARGIN: Duration = Duration::from_millis(150);
+/// How long the rest of the words is waited for once the first are written, so the whole is said
+/// in one ask. It came 0.05 s after them, 0.1 s at most, in 96 remarks off the lamp; a rest asked
+/// apart waits for the first words to be played, and 12 were lost so (24 Dec, #12464).
+pub const WHOLE_WITHIN: Duration = Duration::from_millis(500);
 
 /// Short codes for a moment that said nothing.
 pub mod quiet {
@@ -244,6 +249,28 @@ pub(crate) enum LineEnd {
     /// Its model failed or came back empty, or the line reached it with no words: the person got
     /// no answer.
     Silent,
+}
+
+/// The rest of what the model writes, clause by clause into `rest`, until it ends. Given up on
+/// part way, what it had written stays in `rest` and in `clauses`, for the next call to go on from.
+async fn rest_of(
+    pieces: &mut mpsc::Receiver<Piece>,
+    directions: &mut marks::Marks,
+    clauses: &mut Clauses,
+    rest: &mut Vec<String>,
+) {
+    loop {
+        match pieces.recv().await {
+            Some(Piece::Text(text)) => rest.extend(clauses.push(&directions.cleaned(&text))),
+            Some(Piece::Done) => {
+                rest.extend(clauses.push(&directions.cleaned_end()));
+                rest.extend(clauses.finish());
+                return;
+            }
+            Some(Piece::Calls(_)) => {}
+            Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => return,
+        }
+    }
 }
 
 /// Kept from a talk's deadline to word it in, when it waits to see whether the talker answers.
@@ -514,9 +541,10 @@ impl Mind {
         self.say_moment(wording, current, decide, &mut reply).await
     }
 
-    /// What a moment or a talk has to say, worded in one call and said: the first words by the
-    /// deadline or nothing, its ids reserved as said just before, the rest once written, unless a
-    /// person's line or a newer moment came meanwhile. Answers taken (`ids` and `before`) once the
+    /// What a moment or a talk has to say, worded in one call and said: whole in one ask when the
+    /// rest is written within [`WHOLE_WITHIN`] of the first words, else those by the deadline or
+    /// nothing and the rest once written, unless a person's line or a newer moment came meanwhile.
+    /// Its ids are reserved as said just before. Answers taken (`ids` and `before`) once the
     /// voice took the first words.
     async fn say_moment(
         &self,
@@ -580,7 +608,7 @@ impl Mind {
                 }
             })
             .await;
-        let (first, mut rest) = match first {
+        let (mut first, mut rest) = match first {
             Ok(Ok(first)) => first,
             Ok(Err(why)) => {
                 return self.quiet(reply, nothing, decide(false, Some(why))).await;
@@ -591,6 +619,15 @@ impl Mind {
                     .await;
             }
         };
+        // The rest, waited for a moment and said with the first words. Not written by then, they go
+        // alone, and the rest follows them.
+        let soon = WHOLE_WITHIN.min(deadline.saturating_duration_since(Instant::now()));
+        let written = rest_of(&mut pieces, &mut directions, &mut clauses, &mut rest);
+        let whole = tokio::time::timeout(soon, written).await.is_ok();
+        if whole {
+            first.push_str(&rest.join(" "));
+            rest.clear();
+        }
         // A person's line, or a newer moment, came while the words were written: nothing said.
         if !current() {
             return self
@@ -656,18 +693,9 @@ impl Mind {
         });
         self.spoken.said(id);
         self.ask_marked_say(id, 1, &marked, true, &mut acts);
-        // The rest, said once the model has written it, unless a person has begun a line.
-        loop {
-            match pieces.recv().await {
-                Some(Piece::Text(text)) => rest.extend(clauses.push(&directions.cleaned(&text))),
-                Some(Piece::Done) => {
-                    rest.extend(clauses.push(&directions.cleaned_end()));
-                    rest.extend(clauses.finish());
-                    break;
-                }
-                Some(Piece::Calls(_)) => {}
-                Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => break,
-            }
+        // The rest that wasn't written soon, said once it is, unless a person has begun a line.
+        if !whole {
+            rest_of(&mut pieces, &mut directions, &mut clauses, &mut rest).await;
         }
         let (words, marked) = marks::split(&rest.join(" "));
         if current() {
