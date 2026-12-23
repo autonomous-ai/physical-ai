@@ -41,8 +41,8 @@ pub const MOVE_HOLDS_US: u64 = 20_000_000;
 /// (`STREAM_WITHIN_US`), but that is for the stream to judge the line at all.
 pub const VERDICT_WITHIN_US: u64 = 8_000_000;
 /// How long a move marked in the lamp's words waits for the lamp to finish turning to someone: the turn's own
-/// length (`pai-attention`'s `TURN_MS`). The turn is asked again as a line is called for the lamp, just before the
-/// answer, so the move on its first words met it and was lost (Mood's 05:04 on #12464, 24 Dec).
+/// length (`pai-attention`'s `TURN_MS`). The turn goes as the name is heard, or as someone comes into view, so an answer
+/// that begins within it lost the move on its first words (Mood's 05:04 on #12464, 24 Dec).
 pub const TURNING_US: u64 = 2_000_000;
 /// The level a light takes when the request names only its colour.
 pub const LEVEL: u8 = 3;
