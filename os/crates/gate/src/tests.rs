@@ -565,9 +565,14 @@ fn a_stop_holds_until_the_lamp_is_spoken_to() {
     gate.verdict(&called("line-2", None, 11 * S), 11 * S);
     assert_eq!(held(&gate, 11 * S), all);
     assert_eq!(held(&gate, 10 * S + HOLDS_US), (vec![], None));
-    // The stop's own line, a pause, and an old verdict end nothing.
+    // "Stop, what time is it?": the stop's own line asks more by its words.
     let mut gate = stopped();
-    gate.verdict(&called("line-1", start, 11 * S), 11 * S);
+    gate.verdict(&called("line-1", None, 12 * S), 12 * S);
+    assert_eq!(held(&gate, 12 * S), all);
+    assert_eq!(held(&gate, 10 * S + HOLDS_US), (vec![], None));
+    // A call before the stop, a pause, and an old verdict end nothing.
+    let mut gate = stopped();
+    gate.verdict(&called("line-1", start, 9 * S + 900_000), 10 * S + 1_000);
     gate.verdict(&called("line-2", Some(CallKind::Pause), 12 * S), 12 * S);
     gate.verdict(&called("line-3", start, 13 * S), 13 * S + FRESH_US);
     assert_eq!(held(&gate, 60 * S), all);
@@ -579,6 +584,47 @@ fn a_stop_holds_until_the_lamp_is_spoken_to() {
     let words = called("line-1", Some(CallKind::Stop), 12 * S);
     assert!(gate.verdict(&words, 12 * S).is_some());
     assert_eq!(held(&gate, 60 * S), all);
+}
+
+/// A hand on the lamp ends the quiet too, but never the press that made the
+/// stop, whichever of its two topics is read first.
+#[test]
+fn a_touch_after_a_stop_ends_its_hold_and_the_stops_own_press_does_not() {
+    let all = (vec!["all".to_owned()], Some("stop".to_owned()));
+    let touch = |began_us: u64, observed_us: u64, enabled: bool| -> TouchEvent {
+        serde_json::from_value(serde_json::json!({
+            "stamp": stamp(7, observed_us), "session_id": "controls",
+            "reader_session_id": "reader", "enabled": enabled, "source": "head",
+            "name": "head", "contact_id": 3, "gesture": "tap", "when_speaking": "stop",
+            "when_quiet": "attend", "when_asleep": null, "began_us": began_us,
+            "observed_us": observed_us, "released_us": observed_us, "active_mask": 0,
+            "active_names": [], "position": null, "toward_pad": null, "distance": 0.0,
+            "speed": 0.0,
+        }))
+        .unwrap()
+    };
+    let pressed_to_stop = || {
+        let mut gate = read_unmuted();
+        gate.controls(&pressed(1, true), 9 * S);
+        assert!(gate.controls(&pressed(2, true), 10 * S).is_some());
+        gate
+    };
+    // Its own press, read after the stop or before it.
+    let mut gate = pressed_to_stop();
+    gate.touched(&touch(9 * S + 900_000, 10 * S, true), 10 * S + 5_000);
+    assert_eq!(held(&gate, 60 * S), all);
+    let mut gate = read_unmuted();
+    gate.controls(&pressed(1, true), 9 * S);
+    gate.touched(&touch(9 * S + 900_000, 10 * S, true), 10 * S);
+    assert!(gate.controls(&pressed(2, true), 10 * S + 5_000).is_some());
+    assert_eq!(held(&gate, 60 * S), all);
+    // A later hand ends it; one read late, or with touch off, doesn't.
+    let mut gate = pressed_to_stop();
+    gate.touched(&touch(20 * S, 20 * S + 100_000, false), 20 * S + 200_000);
+    gate.touched(&touch(20 * S, 20 * S + 100_000, true), 22 * S);
+    assert_eq!(held(&gate, 22 * S), all);
+    gate.touched(&touch(30 * S, 30 * S + 100_000, true), 30 * S + 200_000);
+    assert_eq!(held(&gate, 30 * S + 200_000), (vec![], None));
 }
 
 #[test]

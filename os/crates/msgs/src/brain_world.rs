@@ -573,9 +573,10 @@ pub enum StopBy {
 
 /// A person's stop (`gate/stop`, contract 0.57), written by `pai-gate` alone:
 /// every output's act under way when it comes ends now, a person's own
-/// included, which no `gate/hold` scope ever holds. For [`GateStop::HOLDS`]
-/// after it the gate also holds `all` (why `stop`), so the lamp's own acts
-/// don't start straight back up. Kept, and said once for each stop: a reader
+/// included, which no `gate/hold` scope ever holds. After it the gate also
+/// holds `all` (why `stop`) until someone speaks to the lamp or touches it,
+/// and for [`GateStop::HOLDS`] at least, so the lamp's own acts don't start
+/// back up by themselves. Kept, and said once for each stop: a reader
 /// acts on each `id` once, and only on one read within [`GateStop::FRESH`] of
 /// `at_us`, so a reader that starts late never stops for an old one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -597,7 +598,7 @@ impl GateStop {
     /// acted on.
     pub const FRESH: Duration = Duration::from_secs(1);
     /// How long `gate/hold` holds `all` after a stop at the least: past it,
-    /// until someone speaks to the lamp.
+    /// until someone speaks to the lamp or touches it.
     pub const HOLDS: Duration = Duration::from_secs(3);
     /// `gate/hold`'s why while it holds after a stop.
     pub const WHY: &str = "stop";

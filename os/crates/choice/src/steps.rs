@@ -351,10 +351,17 @@ impl Steps {
             // move is, as the impulse path holds one without words, and its
             // own words, light and moves meet their actors' gates as well.
             let judged = output.unwrap_or(Output::Move);
+            // A talk answering a line said to the lamp is that person's, never
+            // held: the line that ends the quiet after a stop is answered,
+            // whether the gate's lifted hold or its verdict is read first.
+            let act = match &action.answers {
+                Some(line) if kind == "talk" && for_lamp(line) => ActFor::Person,
+                _ => ActFor::Own,
+            };
             // The gate unheard or stale holds everything the lamp starts by
             // itself, a skill too; so do its `own` and `all` scopes.
             let held = match (&gate.hold, gate.senses_open) {
-                (Some(hold), Some(_)) => hold.holds(ActFor::Own, judged),
+                (Some(hold), Some(_)) => hold.holds(act, judged),
                 _ => true,
             };
             if held {
@@ -369,7 +376,7 @@ impl Steps {
                 scopes: gate.world_holds.clone(),
                 why: None,
             };
-            if world.holds(ActFor::Own, judged) {
+            if world.holds(act, judged) {
                 taken.push(passed("world_holds"));
                 continue;
             }
@@ -1085,6 +1092,38 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The quiet after a stop holds what the lamp starts, never its answer to
+    /// the line that ends it, read while the gate still holds `all`.
+    #[test]
+    fn a_called_line_is_answered_while_the_gate_still_holds_all() {
+        let gate = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["all".into()],
+                why: Some("stop".into()),
+            }),
+            world_holds: vec!["all".into()],
+            ..open()
+        };
+        let talks = json!([{"kind": "talk", "what": "answer her", "answers": "line-7"},
+            {"kind": "talk", "what": "greet him"}, {"kind": "body", "what": "nod"}]);
+        let taken = Steps::new().step(&step("t1", talks.clone()), &gate, &yes, 0);
+        assert!(
+            matches!(asked(&taken)[..], [Ask::Talk { answers: Some(line), .. }] if line == "line-7")
+        );
+        assert_eq!(passed(&taken), vec![("talk", "held"), ("body", "held")]);
+        // Not called, it is held like the rest.
+        let taken = Steps::new().step(&step("t2", talks), &gate, &no, 0);
+        assert!(asked(&taken).is_empty());
+        // A shut gate is a mute or the slide: no answer goes past it.
+        let shut = Gate {
+            senses_open: Some(false),
+            ..gate
+        };
+        let answer = json!([{"kind": "talk", "what": "answer her", "answers": "line-7"}]);
+        let taken = Steps::new().step(&step("t3", answer), &shut, &yes, 0);
+        assert_eq!(passed(&taken), vec![("talk", "shut")]);
     }
 
     /// A talk that answers a person's line goes only when that line was for

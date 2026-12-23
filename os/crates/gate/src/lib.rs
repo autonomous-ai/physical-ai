@@ -20,8 +20,8 @@
 //!   Every actor ends what it has under way, a person's own included, and
 //!   `pai-body` stops the motors on it without waiting for any other part.
 //!   After it, `gate/hold` holds `all` (why `stop`) until someone speaks to
-//!   the lamp: a later line `pai-call` judges called, and never less than
-//!   [`GateStop::HOLDS`]. So a lamp told to stop stays quiet, and starts
+//!   the lamp (`pai-call` judges a line called) or touches it anew, and never
+//!   less than [`GateStop::HOLDS`]. So a lamp told to stop stays quiet, and starts
 //!   nothing of its own a few seconds on (the PM's 23:07 on #12464).
 //! - A hearing that couldn't say "stop" from "wait" (`call/verdict`'s
 //!   `unsure`, contract 0.67) is no stop yet: `gate/hold` holds `move` (why
@@ -39,7 +39,7 @@
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
     CallKind, CallVerdict, ControlIntent, ControlsState, GateHold, GateScope, GateSenses, GateStop,
-    MoodState, StopBy,
+    MoodState, StopBy, TouchEvent,
 };
 
 pub mod mute;
@@ -95,7 +95,7 @@ pub struct Gate {
     mute: Option<Mute>,
     /// The newest stop said, kept for the hold after it.
     stop: Option<GateStop>,
-    /// Someone has spoken to the lamp since that stop.
+    /// Someone has spoken to the lamp, or touched it, since that stop.
     called_since: bool,
     /// The newest press the controls read as a stop, by its session and
     /// sequence: `None` until the controls are first read. The press kept
@@ -176,7 +176,9 @@ impl Gate {
 
     /// A fresh verdict that a line was said to the lamp, and asks for no stop
     /// and no pause, ends the hold of a stop before it. The stop's own line
-    /// doesn't: "Hey Lamp, stop" is called too.
+    /// may say so too: "Stop, what time is it?" is heard as a stop first, and
+    /// then its words ask more, so it is answered. "Hey Lamp, stop" is called
+    /// before its stop, never after.
     fn called(&mut self, verdict: &CallVerdict, now_us: u64) {
         let fresh = now_us.saturating_sub(verdict.at_us) < GateStop::FRESH.as_micros() as u64;
         if let Some(stop) = &self.stop
@@ -184,8 +186,21 @@ impl Gate {
             && verdict.called.open
             && !verdict.unsure
             && matches!(verdict.kind, None | Some(CallKind::Start))
-            && verdict.line != stop.id
-            && verdict.at_us >= stop.at_us
+            && verdict.at_us > stop.at_us
+        {
+            self.called_since = true;
+        }
+    }
+
+    /// A `controls/touch` read at `now_us`: a hand that came to the lamp after
+    /// a stop ends its hold. The press that made the stop began before it, so
+    /// it never does.
+    pub fn touched(&mut self, touch: &TouchEvent, now_us: u64) {
+        let fresh = now_us.saturating_sub(touch.observed_us) < GateStop::FRESH.as_micros() as u64;
+        if let Some(stop) = &self.stop
+            && fresh
+            && touch.enabled
+            && touch.began_us > stop.at_us
         {
             self.called_since = true;
         }
@@ -282,7 +297,7 @@ impl Gate {
     }
 
     /// `gate/hold` at `now_us`: `all` after a stop, until the lamp is spoken
-    /// to and for [`GateStop::HOLDS`] at least, `move` while
+    /// to or touched and for [`GateStop::HOLDS`] at least, `move` while
     /// a hearing may be one, and `own` while the lamp is asleep.
     pub fn hold(&self, now_us: u64) -> GateHold {
         if let Some(stop) = &self.stop

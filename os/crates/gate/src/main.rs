@@ -8,7 +8,7 @@ use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_gate::Gate;
 use pai_msgs::{
     CallVerdict, ControlsState, Diagnostic, GateHold, GateSenses, GateStop, Level, MoodState,
-    VoiceMute,
+    TouchEvent, VoiceMute,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -142,6 +142,8 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         CallVerdict::TYPE,
         CallVerdict::WRITERS,
     )?;
+    // A hand on the lamp ends the quiet after a stop.
+    let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, NAME, TouchEvent::TYPE)?;
     let mut senses_out =
         bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), NAME)?;
     let mut hold_out = bus.publisher_declared(GateHold::TOPIC, &GateHold::declaration(), NAME)?;
@@ -238,6 +240,15 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 Ok(verdict) if verdict.check().is_ok() => {
                     let now = clock_now();
                     say_stop(gate.verdict(&verdict, now), now);
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut touches, &mut counts, |message| {
+            match message.parse::<TouchEvent>() {
+                Ok(touch) => {
+                    gate.touched(&touch, clock_now());
                     true
                 }
                 _ => false,
