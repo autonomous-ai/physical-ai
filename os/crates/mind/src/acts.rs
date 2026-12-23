@@ -148,16 +148,18 @@ pub fn tools(settings: &[Value]) -> Vec<Value> {
     let mut tools = vec![
         function(
             "move",
-            "Make one small move of your head: a nod for yes, a headshake for no, a look one way, \
-             or look_at_face to turn to the person when they ask you to look at them. Only when \
-             it fits what was said.",
+            "Make one move with your head and body, by its name. When someone asks you for a move, \
+             make the one they name or the nearest to it: \"do a happy wiggle\" is happy_wiggle, \
+             \"do a curious move\" is curious, \"look at me\" is look_at_face. On your own, make \
+             one when it fits what was said: a nod for yes, a headshake for no.",
             json!({"type": "object", "properties": {"move": {"type": "string", "enum": MOVES}},
                    "required": ["move"]}),
         ),
         function(
             "run_skill",
             "Start one of your skills by its name, when the person asks for it. Not for timers, \
-             reminders, the volume, the light or your height: those have their own functions.",
+             reminders, the volume, the light, your height or a move by its name: those have \
+             their own functions.",
             json!({"type": "object", "properties": {
                 "skill": {"type": "string"},
                 "args": {"type": "object", "description": "numbers, states and yes or no only"}},
