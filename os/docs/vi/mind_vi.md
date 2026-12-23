@@ -27,7 +27,7 @@ chỗ liên quan.
 
 | Yêu cầu | Nhờ ai | Để làm gì | Mang theo |
 |---|---|---|---|
-| `body/move` | `pai-body` | một động tác có tên: `nod`, `shake`, `look_left`, `look_right`, `look_up`, `look_down` | `{id, cause, claim, move}` |
+| `body/move` | `pai-body` | một động tác có tên, bất kỳ tên nào trong `BodyMoveRequest::NAMED` của hợp đồng (những tên mà mọi thân máy đều diễn được, trong đó có các động tác đã ghi của v1): khi ai đó yêu cầu một động tác, đó là động tác họ gọi tên, hoặc động tác gần nhất với nó | `{id, cause, claim, move}` |
 | `actions/call` (riêng tư) | `pai-actions` | cài đặt của chính đèn: âm lượng, đèn, hẹn giờ và lời nhắc | `{op: call, name, args}` |
 | `skills/run` (riêng tư) | `pai-skills` | một kỹ năng theo tên; đối số chỉ là số, có hay không, và tên ngắn. Tư thế đứng mà một người yêu cầu (`set_pose`: đứng thẳng lên, trở lại bình thường, thấp xuống, ngồi) là kỹ năng Pose, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15) | `{id, cause, claim, skill, args}` |
 | `memory/remember` (riêng tư) | `pai-memory` | điều người nhờ nó nhớ | `{op: remember, at_unix_ms, text}` |
