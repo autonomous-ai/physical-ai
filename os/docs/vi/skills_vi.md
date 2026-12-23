@@ -5222,7 +5222,13 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   known faces và who is at the lamp. Skill không dùng gì ngoài giọng, đèn
   và thân thì không nêu: "Made it, and I tried it: <what it said>. Say
   'remove it' to undo.", hoặc "Made <name>, and I tried it. Say 'remove
-  it' to undo."; trong
+  it' to undo."; skill bắt đầu bằng lời của chính nó thì nói các lời
+  (asks) đã giữ trước câu hoàn tác (`made_skill::starts_said`, 23/12,
+  #10680): "… and I tried it: <what it said>. It starts when you say
+  “urgent time”. Say 'remove it' to undo.", hoặc "You can also start it
+  when you say …" khi có cả trigger, nên cụm một từ được giữ thành cụm
+  hai từ của đèn cũng được nói lại ở câu này (phán quyết của Leo, 10/12,
+  #10046); trong
   `make_no_asks::made_line`, câu xong-và-bật của lần tạo dài (`long_make`)
   và `make_skill_local::code_on_line`, và chỉ ghi nhật ký độ dài của câu,
   không bao giờ ghi lời của lượt thử, vì đó có thể là thư hay điều camera
