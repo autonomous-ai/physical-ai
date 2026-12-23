@@ -29028,9 +29028,10 @@ fn a_head_that_stopped_short_of_its_goal_is_in_no_hand_and_plays_a_move() {
 
 /// What stopped the head may be a hand that only blocks it, which reads as
 /// the end of its travel does. A move asked then plays, but for the two
-/// seconds its hold would have lasted the head's goal never goes past where
-/// it stopped, so it does not push at that hand (blue on #12464,
-/// c8002890746).
+/// seconds its hold would have lasted, and to the end of that move, the
+/// head's goal never goes past where it stopped, so it does not push at that
+/// hand (blue on #12464, c8002890746), nor jump at it when the two seconds
+/// end inside the move.
 #[test]
 fn a_move_asked_of_a_head_that_stopped_short_does_not_push_past_where_it_stopped() {
     let ms = Duration::from_millis;
@@ -29039,26 +29040,43 @@ fn a_move_asked_of_a_head_that_stopped_short_does_not_push_past_where_it_stopped
     let blocked = Some(f32::from(stop));
     let (_, seen) = mood_at_a_stop(Mood::Listening, 30, blocked, 170);
     let gave = seen.iter().find(|step| step.3 == 1).expect("it stops").0;
-    let (report, seen) = moves_at_a_stop(
-        Mood::Listening,
-        30,
-        blocked,
-        170,
-        None,
-        false,
-        vec![(gave + ms(500), "reaches_up")],
-        |_| None,
-    );
-    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert_eq!(report.gestures, 1, "{report:?}");
-    let held = |step: &&AtStop| step.0 > gave + ms(100) && step.0 < gave + ms(1_900);
-    for step in seen.iter().filter(held) {
-        assert!(
-            step.1 + STALL_SLACK >= stop,
-            "at {:?} the goal {} is past the stop {stop}",
-            step.0,
-            step.1
+    // The move lasts two seconds: the second is at its highest when the hold
+    // would have ended.
+    for after in [500, 1_500] {
+        let (report, seen) = moves_at_a_stop(
+            Mood::Listening,
+            30,
+            blocked,
+            170,
+            None,
+            false,
+            vec![(gave + ms(after), "reaches_up")],
+            |_| None,
         );
+        assert_eq!(report.stop, Stop::Cancelled, "{after}: {report:?}");
+        assert_eq!(report.gestures, 1, "{after}: {report:?}");
+        let held: Vec<_> = seen
+            .iter()
+            .filter(|step| step.0 > gave + ms(100) && step.0 < gave + ms(after + 1_800))
+            .collect();
+        assert!(held.len() > 100, "{after}: {}", held.len());
+        for step in &held {
+            assert!(
+                step.1 + STALL_SLACK >= stop,
+                "{after}: at {:?} the goal {} is past the stop {stop}",
+                step.0,
+                step.1
+            );
+        }
+        for pair in held.windows(2) {
+            assert!(
+                f32::from(pair[1].1.abs_diff(pair[0].1)) <= GESTURE_STEP[0],
+                "{after}: at {:?} the goal jumps from {} to {}",
+                pair[1].0,
+                pair[0].1,
+                pair[1].1
+            );
+        }
     }
 }
 
@@ -29095,7 +29113,9 @@ fn a_firm_hand_that_blocks_a_joint_in_a_move_is_said_as_a_hand() {
         lamp.overload_clears = 1;
         // It is kept at home, where the move finds it.
         lamp.hand = Some((secs(11), secs(17), YAW, f32::from(HOME[2])));
-        lamp.strains = vec![(secs(12), secs(17), YAW, load)];
+        // Loaded from the start of the move: one that feels nothing in its
+        // way is given up on its tracking within a second.
+        lamp.strains = vec![(secs(11), secs(17), YAW, load)];
         let time = clock.time.clone();
         let mut turns = Some(&TURNS);
         let (mut said, mut played) = (false, false);
@@ -29115,8 +29135,10 @@ fn a_firm_hand_that_blocks_a_joint_in_a_move_is_said_as_a_hand() {
                 ..Asked::default()
             },
             |glimpse| {
-                played |= glimpse.gesture == Some("turns_far");
-                said |= glimpse.hand;
+                // While it plays: over its bound after it is a hand anyway.
+                let plays = glimpse.gesture == Some("turns_far");
+                played |= plays;
+                said |= plays && glimpse.hand;
             },
         );
         assert_eq!(report.stop, Stop::Cancelled, "{load}: {report:?}");
