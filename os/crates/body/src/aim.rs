@@ -219,15 +219,35 @@ fn unit(look: Look) -> Vec3 {
     [up.cos() * across.cos(), up.cos() * across.sin(), up.sin()]
 }
 
-fn within_stops(counts: [f32; JOINT_COUNT]) -> bool {
-    counts
-        .iter()
-        .zip(STOPS)
-        .all(|(count, [low, high])| (f32::from(low)..=f32::from(high)).contains(count))
+/// The base's span a look may turn it in: low and high counts.
+type Span = [f64; 2];
+
+/// The whole of the base's stops.
+fn full_span() -> Span {
+    STOPS[0].map(f64::from)
 }
 
-fn to_stops(counts: [f64; JOINT_COUNT]) -> [f64; JOINT_COUNT] {
-    std::array::from_fn(|i| counts[i].clamp(f64::from(STOPS[i][0]), f64::from(STOPS[i][1])))
+/// Joint `i`'s stops, the base's held to `base`.
+fn stops(i: usize, base: Span) -> Span {
+    if i == 0 {
+        base
+    } else {
+        STOPS[i].map(f64::from)
+    }
+}
+
+fn within_stops(counts: [f32; JOINT_COUNT], base: Span) -> bool {
+    counts.iter().enumerate().all(|(i, count)| {
+        let [low, high] = stops(i, base);
+        (low..=high).contains(&f64::from(*count))
+    })
+}
+
+fn to_stops(counts: [f64; JOINT_COUNT], base: Span) -> [f64; JOINT_COUNT] {
+    std::array::from_fn(|i| {
+        let [low, high] = stops(i, base);
+        counts[i].clamp(low, high)
+    })
 }
 
 fn f32s(counts: [f64; JOINT_COUNT]) -> [f32; JOINT_COUNT] {
@@ -235,9 +255,9 @@ fn f32s(counts: [f64; JOINT_COUNT]) -> [f32; JOINT_COUNT] {
 }
 
 /// Inside the stops and the tipping limits, with [`TIP_SPARE_MM`] to spare.
-fn allowed(counts: [f64; JOINT_COUNT]) -> bool {
+fn allowed(counts: [f64; JOINT_COUNT], base: Span) -> bool {
     let counts = f32s(counts);
-    within_stops(counts)
+    within_stops(counts, base)
         && cog::lean_back_mm(counts) <= cog::LOOK_MM - TIP_SPARE_MM
         && cog::off_axis_mm(counts) <= cog::CLIP_MM - TIP_SPARE_MM
 }
@@ -265,7 +285,7 @@ static GRID: LazyLock<Vec<([f64; JOINT_COUNT], Vec3)>> = LazyLock::new(|| {
             for roll in steps(3, 7, true) {
                 for pitch in steps(4, 12, false) {
                     let counts = [MIDDLE, shoulder, elbow, roll, pitch];
-                    if allowed(counts) {
+                    if allowed(counts, full_span()) {
                         grid.push((counts, pointing(counts)));
                     }
                 }
@@ -280,10 +300,10 @@ static GRID: LazyLock<Vec<([f64; JOINT_COUNT], Vec3)>> = LazyLock::new(|| {
 /// then points. The base's turn is the chain's first joint, about the
 /// vertical through its own origin: it turns the whole pointing about the
 /// vertical, fewer counts to the left.
-fn turned(direction: Vec3, target: Vec3) -> (f64, Vec3) {
+fn turned(direction: Vec3, target: Vec3, base: Span) -> (f64, Vec3) {
     let mut turn = target[1].atan2(target[0]) - direction[1].atan2(direction[0]);
     turn = (turn + std::f64::consts::PI).rem_euclid(TAU) - std::f64::consts::PI;
-    let [low, high] = STOPS[0].map(f64::from);
+    let [low, high] = base;
     let yaw = (MIDDLE - turn * 4096.0 / TAU).clamp(low, high);
     let angle = (MIDDLE - yaw) * TAU / 4096.0;
     let (sin, cos) = angle.sin_cos();
@@ -297,11 +317,11 @@ fn turned(direction: Vec3, target: Vec3) -> (f64, Vec3) {
 
 /// The base's count square to the look: turned to its heading, or at its
 /// middle for one straight up or down.
-fn square_yaw(target: Vec3) -> f64 {
+fn square_yaw(target: Vec3, base: Span) -> f64 {
+    let [low, high] = base;
     if target[2].abs() > STRAIGHT {
-        return MIDDLE;
+        return MIDDLE.clamp(low, high);
     }
-    let [low, high] = STOPS[0].map(f64::from);
     (MIDDLE - target[1].atan2(target[0]) * 4096.0 / TAU).clamp(low, high)
 }
 
@@ -322,15 +342,15 @@ fn nearest_shape(counts: [f64; JOINT_COUNT]) -> [f64; JOINT_COUNT] {
 /// preset, and the base from square to the look. A close look ranks by the
 /// camera's height instead, in tenths of a millimetre, with the base's turn
 /// from square: a millimetre lower is worth 10 counts of turn.
-fn unlikeness(counts: [f64; JOINT_COUNT], target: Vec3, close: bool) -> f64 {
+fn unlikeness(counts: [f64; JOINT_COUNT], target: Vec3, close: bool, base: Span) -> f64 {
     if close {
-        return camera(f32s(counts)).1[2] * 10_000.0 + (counts[0] - square_yaw(target)).abs();
+        return camera(f32s(counts)).1[2] * 10_000.0 + (counts[0] - square_yaw(target, base)).abs();
     }
     let shape = nearest_shape(counts);
     (1..JOINT_COUNT)
         .map(|i| (counts[i] - shape[i]).abs())
         .sum::<f64>()
-        + (counts[0] - square_yaw(target)).abs()
+        + (counts[0] - square_yaw(target, base)).abs()
 }
 
 fn inverse(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
@@ -362,7 +382,13 @@ fn inverse(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
 /// least squares, inside the stops and the tipping limits. With `pull`, the
 /// joints the look leaves free move toward the shape meanwhile (each step
 /// may lose 0.05° of aim for it); without, each step must point nearer.
-fn refine(start: [f64; JOINT_COUNT], target: Vec3, steps: usize, pull: f64) -> [f64; JOINT_COUNT] {
+fn refine(
+    start: [f64; JOINT_COUNT],
+    target: Vec3,
+    steps: usize,
+    pull: f64,
+    base: Span,
+) -> [f64; JOINT_COUNT] {
     const DAMPING: f64 = 1e-7;
     const NUDGE: f64 = 2.0;
     let mut counts = start;
@@ -396,7 +422,7 @@ fn refine(start: [f64; JOINT_COUNT], target: Vec3, steps: usize, pull: f64) -> [
         let shape = nearest_shape(counts);
         let toward: [f64; JOINT_COUNT] = std::array::from_fn(|joint| {
             let goal = if joint == 0 {
-                square_yaw(target)
+                square_yaw(target, base)
             } else {
                 shape[joint]
             };
@@ -415,8 +441,8 @@ fn refine(start: [f64; JOINT_COUNT], target: Vec3, steps: usize, pull: f64) -> [
         let mut share = 1.0;
         let mut moved = false;
         for _ in 0..8 {
-            let next = to_stops(std::array::from_fn(|j| counts[j] + share * step[j]));
-            if allowed(next) && apart(pointing(next), target) <= before + slack {
+            let next = to_stops(std::array::from_fn(|j| counts[j] + share * step[j]), base);
+            if allowed(next, base) && apart(pointing(next), target) <= before + slack {
                 counts = next;
                 moved = true;
                 break;
@@ -434,11 +460,24 @@ fn refine(start: [f64; JOINT_COUNT], target: Vec3, steps: usize, pull: f64) -> [
 /// stops and anti-tip rule let them, shaped like V1's aim presets. Pure: the
 /// same look gives the same counts.
 pub fn aim(look: Look) -> Aim {
+    aim_within(look, STOPS[0])
+}
+
+/// As [`aim`], with the base's turn held to `base` (low and high counts,
+/// inside its stops): the reach the body gives a look now, such as its own
+/// yaw reach either side of home while the lamp's reach map doesn't cover
+/// the turn (#12607). The arm and the head do the rest of the turn. A span
+/// outside the stops is cut to them; one wholly outside keeps the base at
+/// the nearer stop.
+pub fn aim_within(look: Look, base: [u16; 2]) -> Aim {
+    let [stop_low, stop_high] = STOPS[0];
+    let low = base[0].clamp(stop_low, stop_high);
+    let base = [f64::from(low), f64::from(base[1].clamp(low, stop_high))];
     let target = unit(look);
     let mut candidates: Vec<(f64, [f64; JOINT_COUNT])> = GRID
         .iter()
         .map(|(counts, direction)| {
-            let (yaw, pointed) = turned(*direction, target);
+            let (yaw, pointed) = turned(*direction, target, base);
             let mut counts = *counts;
             counts[0] = yaw;
             (apart(pointed, target), counts)
@@ -450,19 +489,20 @@ pub fn aim(look: Look) -> Aim {
         .fold(f64::INFINITY, f64::min);
     candidates.retain(|(off, _)| *off <= best + NEAR_DEG);
     candidates.sort_by(|(off_a, a), (off_b, b)| {
-        unlikeness(*a, target, look.close)
-            .total_cmp(&unlikeness(*b, target, look.close))
+        unlikeness(*a, target, look.close, base)
+            .total_cmp(&unlikeness(*b, target, look.close, base))
             .then(off_a.total_cmp(off_b))
     });
     let mut picks: Vec<(f64, f64, [f64; JOINT_COUNT])> = candidates
         .iter()
         .take(3)
         .map(|(_, start)| {
-            let shaped = refine(*start, target, 30, if look.close { 0.0 } else { 0.2 });
-            let counts = refine(shaped, target, 30, 0.0).map(f64::round);
+            let pull = if look.close { 0.0 } else { 0.2 };
+            let shaped = refine(*start, target, 30, pull, base);
+            let counts = refine(shaped, target, 30, 0.0, base).map(f64::round);
             (
                 apart(pointing(counts), target),
-                unlikeness(counts, target, look.close),
+                unlikeness(counts, target, look.close, base),
                 counts,
             )
         })
