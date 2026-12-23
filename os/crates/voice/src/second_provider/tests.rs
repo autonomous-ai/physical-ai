@@ -28730,13 +28730,19 @@ async fn agent_quoted_audio_at_the_limit_needs_clean_eof() {
     }
 }
 
-/// Reuse the engine suite's remote services at the coordinator boundary.
-pub(crate) fn whole_turn_engine(cut: bool, answer_samples: usize) -> (Engine, impl FnOnce(&[i16])) {
+/// Reuse the engine suite's remote services at the coordinator boundary. With `marked`, the mind answers
+/// and these are the marks of its first answer.
+pub(crate) fn whole_turn_engine(
+    cut: bool,
+    answer_samples: usize,
+    marked: Option<Vec<pai_msgs::WordMark>>,
+) -> (Engine, impl FnOnce(&[i16])) {
     let recording = Arc::new(Mutex::new(Vec::new()));
     let question = "What time is it?";
     let answer = "It is noon.";
     let mut script = Script {
         recording: Some(recording.clone()),
+        agent_route: marked.is_some(),
         lasting: Some((answer, answer_samples)),
         ..Script::default()
     };
@@ -28744,17 +28750,20 @@ pub(crate) fn whole_turn_engine(cut: bool, answer_samples: usize) -> (Engine, im
     if cut {
         lines.push(("Please stop talking.", "Okay."));
     }
+    let mut marks = marked.unwrap_or_default();
     for (words, reply) in &lines {
+        // The marks stand before the words they are in, as the mind gives them.
+        let mut events: Vec<_> = std::mem::take(&mut marks)
+            .into_iter()
+            .map(|mark| Ok(ChatEvent::Mark("line-1".into(), mark)))
+            .collect();
+        events.extend([text(reply), Ok(ChatEvent::Done)]);
         script
             .heard
             .get_mut()
             .unwrap()
             .push_back(Ok(words.to_string()));
-        script
-            .chats
-            .get_mut()
-            .unwrap()
-            .push_back(vec![text(reply), Ok(ChatEvent::Done)]);
+        script.chats.get_mut().unwrap().push_back(events);
     }
     let script = Arc::new(script);
     let engine = Engine::with_clock(
