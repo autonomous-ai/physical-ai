@@ -262,6 +262,7 @@ def step_numbers(steps):
 
 # Programs that run on a timer and end: a new start of one is its schedule, not a restart.
 PLANNED_RUNS = ("selftest",)
+OPENING_US = 5_000_000   # kept values reach a new recorder within its first seconds
 
 
 def done_bar(messages, steps, rows):
@@ -330,7 +331,21 @@ def done_bar(messages, steps, rows):
     planned = lambda r: (r["header"].get("source") or "") in PLANNED_RUNS
     runs = sum(1 for r in rows if r.get("restarted") and planned(r))
     rows = [r for r in rows if not planned(r)]
-    again = Counter(r["header"].get("source") or r["header"].get("topic") for r in rows if r.get("restarted"))
+    # A topic's kept value is handed to the recorder first, from whichever process wrote it last; if that process was
+    # replaced before the recording began, the next message comes "restarted" (Pipeline, `cdef0d4c1d`: `pai-eyes` one
+    # process since before the recording). A restart whose only earlier message is that opening kept value is no
+    # restart inside the recording.
+    ordered = sorted(rows, key=lambda r: r.get("n", 0))
+    began = min((r.get("recv_us") or 0 for r in ordered), default=0)
+    seen, opening, real = Counter(), {}, []
+    for r in ordered:
+        key = (r["header"].get("source"), r["header"].get("topic"))
+        after_kept = seen[key] == 1 and opening[key] - began <= OPENING_US
+        if r.get("restarted") and not after_kept:
+            real.append(r)
+        opening.setdefault(key, r.get("recv_us") or 0)
+        seen[key] += 1
+    again = Counter(r["header"].get("source") or r["header"].get("topic") for r in real)
     last, reboots, kept = {}, Counter(), {}
     for r in sorted(rows, key=lambda r: r.get("n", 0)):
         source, topic, boot = r["header"].get("source") or "?", r["header"].get("topic"), r["header"].get("boot")
