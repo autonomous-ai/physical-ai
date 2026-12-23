@@ -364,6 +364,13 @@ fn nonstop_steps_back_to_back() {
             "body",
         )
         .unwrap();
+    let mut notes = bus
+        .publisher_declared(
+            pai_msgs::LearnNote::TOPIC,
+            &pai_msgs::LearnNote::declaration(),
+            "learn",
+        )
+        .unwrap();
     let mut said = bus
         .publisher_declared(
             pai_msgs::SaidLine::TOPIC,
@@ -437,6 +444,21 @@ fn nonstop_steps_back_to_back() {
             .contains("ago: move.look_at_face (did)")
     }) {
         assert!(Instant::now() < deadline, "what the body did never told");
+        thread::sleep(Duration::from_millis(50));
+    }
+    // What he did just after that look is told by the act it followed.
+    let note = serde_json::json!({"after": "a-1", "what": "cut_in", "within_ms": 800});
+    notes.publish_json(monotonic_us(), &note).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !standin.asked().iter().any(|asked| {
+        asked.body["messages"]
+            .to_string()
+            .contains("ago: cut_in, 0.8 s after move.look_at_face")
+    }) {
+        assert!(
+            Instant::now() < deadline,
+            "what he did after its act never told"
+        );
         thread::sleep(Duration::from_millis(50));
     }
     // Five more within a second or so: no 5 s clock between them.

@@ -8,6 +8,8 @@
 //! - [`follows`]: whether a block of sound goes on from the last one.
 //! - [`hear`]: three small models run every 80 ms over what the
 //!   microphone hears, and give a score for "the name was just said".
+//! - [`embed`]: the second model's layers worked out once a frame for all
+//!   the grids of `--step-ms`, the same numbers at a fraction of the work.
 //! - [`quiet`]: leading silence for the models and loudness diagnostics.
 //! - [`said`]: when a run of scores is one hearing, and what is said of it.
 //!
@@ -18,6 +20,7 @@
 // Nothing in this library prints: the program does.
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]
 
+pub mod embed;
 pub mod follows;
 pub mod hear;
 pub mod quiet;

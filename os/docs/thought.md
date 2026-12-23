@@ -24,7 +24,7 @@ pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME]
 **The door** (the PM's 05:05 and 06:36 on #12464): which model each program asks, and where, one
 line a program, `PROGRAM MODEL [BASE]`. `#` starts a comment. The robot's own lines are
 `deploy/robots/lamp/models`, built into the binary; the stream's is `pai-thought
-qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/ai/v1/qwen/v1`, the relay's Qwen route,
+qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1`, the relay's Qwen route,
 where the desk trials asked it. The owner's file (`/etc/pai/models`, or `--models`) goes over the
 robot's line by line when it is there, so one line swaps the stream's model. A line with no base
 asks the settings' own `llm_base_url`, as it is. No rule about a model's name lives in the
@@ -113,15 +113,54 @@ first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`
 stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
 on #12464: 192 looks at one still face in 7 minutes). They start no step.
 
-The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
-place for them (`Fresh::frames`).
+**What people did just after its acts** in the last ten minutes is told too, each by the act it
+followed: `What people did just after your acts, in the last 10 minutes:`, then
+`  - 1 min ago: cut_in, 1.4 s after move.lean` (`stream::Learned`, `LEARNED_KEEPS`, at most
+`LEARNED_MOST` = 12). They come from `learn/notes` (`pai-learn`: `cut_in`, `corrected`, `left`,
+`thanked`, `repeated`, `went_on`), with no words, matched to the act by its ask id from
+`robot/outcome`. So the brain learns from being cut in on or thanked. Nothing in code holds or
+slows the lamp on them, which `pai-choice` did by rule (the PM's 13:35 on #12464). They start no
+step.
+
+**When nothing came** since the last whole step (no event, line or frame), the moment says so
+plainly: `Nothing new since your last step (4 s ago).`, so a quiet room reads as quiet. **The notes it
+wrote** in the last ten minutes are told too, each with its age: `Notes you wrote in the last 10
+minutes:`, then `  - 2 min ago: "he likes green tea"` (the `note` actions of its own published
+steps, `NOTES_KEEPS`, at most `NOTES_MOST` = 12), so it doesn't write the same note again (the
+PM's 13:46 on #12464: 98% of steps acted and 97 notes were written in 10 minutes in an empty
+room). A forget lets the notes go with its own lines; a wake keeps them.
+
+**Pictures stream to the model as images** (the product owner: "stream images directly to Qwen 4
+every few seconds... like human vision"; the PM's 15:15 and 15:17 on #12464). A `Frame` is a small
+JPEG (`Fresh::frames`); the newest good one waits for its moment (an empty one, or one over
+`FRAME_MOST_BYTES` = 256 KiB, never). **It goes into a moment every `PICTURE_EVERY` = 3 s while
+awake, and at once on a change or after a look the body reports done**, at the step's start. The
+moment's words say `Your camera's newest picture is attached (0 s ago).`, and the picture follows
+them in the same user message as an `image_url` part (`data:image/jpeg;base64,…`,
+`Conversation::ask_seeing`). **Each picture takes the place of the one before:** once its step is
+kept, it stays on that exchange (`Conversation::see`) and the older one leaves the history, so the
+conversation holds one picture at most and the words before it stay as they were sent. A moment
+with a new picture leaves the history's one out, so no ask carries two. Each line still says
+`a picture`. Past `PICTURE_KEEPS` = 10 s with none newer (a mute closed the eyes, the camera
+stopped) the picture goes, and the stream sees nothing; asleep, nothing is taken, and each wake or
+forget starts with none. **A picture alone is no news:** it never makes a rest keep its own
+exchange or stops a moment saying "Nothing new". A picture is never journaled or printed
+(`Frame`'s and the picture's `Debug` give its size or place alone). Nothing on the bus gives frames
+to the stream yet: `pai-eyes`' small JPEG on a lamp-only topic is core-loop-m2's (#12464).
 
 At most 12 of each are told; older ones are counted. After a step that did something (one action
 or more) the moment stays in the history as one line, without the picture, with the model's
-record. **A step that ends in rest leaves only a count** (the PM's 08:01, #12464 c7974271836):
-no exchange, and the next kept line begins "(N quiet steps since)". So the history grows with
-what happens, not with the clock: 300 quiet steps leave nothing but that count, and ask no
-summary.
+record. **A step that ends in rest is kept too, a run of plain ones folded into one exchange**
+(`Conversation::keep_rest`): the newest rest's line, marked `(N quiet moments like this)`, and its
+own record (`actions: none`). A plain rest is one whose moment held nothing new (no event, line
+heard or frame). A rest whose moment held something keeps its own exchange, so a muttered line or
+a buzz stays in view and the quiet after it starts a new run (tests-9674, #12641 c7983976973). An
+act ends the run and keeps its own exchange. The model copies the
+answers it sees, so rest has to be among them: kept as a count alone ("(N quiet steps since)", the
+PM's 08:01), every answer in view was an action, and on the desk in the lamp's exact moment shape
+the stream rested 4% of the time against 99% with the rests kept (tests-9674, #12464
+c7983432178). A long quiet still stays one exchange: 300 quiet steps around an arrival are three
+exchanges, under 2,000 characters, and ask no summary.
 
 **Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
 the next step starts as soon as the last one ends, about one a second, each carrying everything
