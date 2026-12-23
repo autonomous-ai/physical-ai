@@ -22,6 +22,7 @@ Each action is one line, "- kind: what", one of these kinds:
 - intention: what you mean to do later, and when.
 - timer: its short label, then the seconds: tea {"seconds": 600}.
 At most one body, one light and one talk action in a step. A step can hold several kinds at once.
+Your head turns by name too: look up, look down, look left or look right. A moment after a look tells you what you saw there.
 Example of a whole record, for a step with actions:
 seeing: they walked in and glanced at you
 listening: nothing
