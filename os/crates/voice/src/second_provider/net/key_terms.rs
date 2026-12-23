@@ -29,6 +29,29 @@ pub const MOST_CHARS: usize = 64;
 // own hints. Read the effective catalogs at connection time, including after a kit push/remove.
 static SKILLS: OnceLock<crate::tools::Settings> = OnceLock::new();
 
+/// How many key terms the last stream asked for beside the name, so the
+/// journal says the count once each time it changes (#12464: the main test
+/// lamp's "Hey Lamp" came back misheard, and nothing said how long the list
+/// that went with the name was). The count only, never a term.
+static TOLD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(usize::MAX);
+
+/// The journal's line for a stream asking `terms` beside the name, once
+/// each time their count changes from the one last `told`; none when it is
+/// the same.
+fn count_line(told: &std::sync::atomic::AtomicUsize, terms: &[String]) -> Option<String> {
+    let count = terms.len();
+    (told.swap(count, std::sync::atomic::Ordering::Relaxed) != count).then(|| {
+        format!("pai-voice: speech to text listens for its name and {count} more key terms")
+    })
+}
+
+/// [`count_line`] against the voice's own count, journaled.
+pub(super) fn tell_count(terms: &[String]) {
+    if let Some(line) = count_line(&TOLD, terms) {
+        eprintln!("{line}");
+    }
+}
+
 pub(super) async fn with_current_catalog(terms: Vec<String>) -> Vec<String> {
     let settings = SKILLS.get().filter(|_| crate::skill_named::speech_on());
     with_catalog(terms, settings.cloned()).await
@@ -165,6 +188,20 @@ fn plain(term: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The count of key terms is said once each time it changes, and never a
+    /// term (#12464).
+    #[test]
+    fn the_key_terms_count_is_said_once_each_time_it_changes() {
+        let told = std::sync::atomic::AtomicUsize::new(usize::MAX);
+        let terms = |n: usize| (0..n).map(|i| format!("term {i}")).collect::<Vec<_>>();
+        let first = count_line(&told, &terms(3)).expect("said the first time");
+        assert!(first.ends_with("its name and 3 more key terms"), "{first}");
+        assert!(!first.contains("term 0"), "{first}");
+        assert_eq!(count_line(&told, &terms(3)), None);
+        assert!(count_line(&told, &terms(0)).is_some_and(|line| line.contains("and 0 more")));
+        assert_eq!(count_line(&told, &terms(0)), None);
+    }
 
     #[tokio::test]
     async fn a_new_stream_gets_the_current_catalogs_declared_asks_only() {

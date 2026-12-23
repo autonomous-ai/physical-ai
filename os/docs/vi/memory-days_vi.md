@@ -2632,7 +2632,15 @@ Các dòng được kể của lượt giữ thứ hạng lần tìm của ký �
 thấy (sở thích, lời hứa, mạch chuyện) được kể ở đúng chỗ theo thứ hạng của nó,
 không bao giờ bị đưa lên trước (#10529; trước đây `PAI_MEMORY_NOTICED_IN_RANK`
 đưa chúng lên trước sau khi lấy 6 dòng đầu, còn khi tắt thì một điều xếp dưới
-mức 6 chiếm chỗ trước).
+mức 6 chiếm chỗ trước). Trong lần tìm của chính người hỏi, một episode còn hiệu
+lực của họ (một observation do lượt chạy ban đêm tạo, `nightly.kind` "episode")
+cũng được kể như vậy, khi chung một chữ, «noticed about them»: episode riêng tư
+được đánh dấu là của riêng họ, episode chứa bí mật thì không bao giờ; lần tìm
+của căn phòng không kể episode nào (#10672: một việc giao cho agent cũ hơn số
+ngày được giữ chỉ còn trong episode của đêm đó, và mô hình chỉ biết khi nó gọi
+`recall`; test `remember::tests::their_own_episode_is_told_and_the_rooms_is_not`).
+Episode vốn đã nằm trong câu trả lời của lần tìm, trong cùng giới hạn 20 mục và
+8.192 byte, nên không lấy chỗ của dòng nào khác.
 
 ## Một lời «có» nói lại sau khi đã xong (`PAI_MEMORY_DONE_YES_AGAIN`, #8570)
 
