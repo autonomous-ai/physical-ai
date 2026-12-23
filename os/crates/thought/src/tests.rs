@@ -1294,6 +1294,72 @@ fn only_the_eight_kinds_start_a_step() {
     }
 }
 
+/// A published step's acts go to `pai-act` on `act/request` (the design's row 19): one per
+/// action, in the record's order, each `<step>-<n>` with the step as its cause and `thought` as
+/// who asks. An intention stays in the stream; a rest asks nothing.
+#[test]
+fn a_steps_acts_go_to_pai_act_in_order() {
+    use crate::stream::act_requests;
+    use pai_msgs::{ActFrom, ActRequest, ActionKind, ThoughtStep};
+    let record = record::parse(
+        "thought: greet him\nactions:\n- body: nod\n- intention: ask about the trip later\n\
+         - talk: greet him, one word\n- light: warm\n",
+    )
+    .unwrap();
+    let step = ThoughtStep {
+        id: "r1-7".into(),
+        at_us: 5,
+        cause: Cause::Clock,
+        cause_id: None,
+        answers: record.answers,
+        actions: record.actions,
+    };
+    let acts = act_requests(&step, 9);
+    let kinds: Vec<ActionKind> = acts.iter().map(|act| act.action.kind).collect();
+    assert_eq!(
+        kinds,
+        [ActionKind::Body, ActionKind::Talk, ActionKind::Light]
+    );
+    // Each id is the action's place in the record, so the intention's place is skipped.
+    let ids: Vec<&str> = acts.iter().map(|act| act.id.as_str()).collect();
+    assert_eq!(ids, ["r1-7-0", "r1-7-2", "r1-7-3"]);
+    for act in &acts {
+        assert_eq!(
+            (act.cause.as_deref(), act.from, act.at_us),
+            (Some("r1-7"), ActFrom::Thought, 9)
+        );
+        act.check().unwrap();
+    }
+    assert_eq!(acts[1].action.what, "greet him, one word");
+    // The wire shape `pai-act` reads.
+    let wire = serde_json::to_value(&acts[0]).unwrap();
+    assert_eq!(wire["from"], "thought");
+    assert_eq!(wire["action"]["kind"], "body");
+    assert_eq!(wire["action"]["what"], "nod");
+    // A rest asks nothing.
+    let rest = ThoughtStep {
+        actions: Vec::new(),
+        ..step.clone()
+    };
+    assert!(act_requests(&rest, 9).is_empty());
+    // An intention is refused on the topic itself.
+    let mut intention = acts[0].clone();
+    intention.action.kind = ActionKind::Intention;
+    assert!(intention.check().is_err());
+    // A cause may be null, but a named one must be an id.
+    let mut no_cause = acts[0].clone();
+    no_cause.cause = None;
+    assert!(no_cause.check().is_ok());
+    no_cause.cause = Some(String::new());
+    assert!(no_cause.check().is_err());
+    // `app` is a sender to come, on the wire as such.
+    let mut app = acts[0].clone();
+    app.from = ActFrom::App;
+    assert_eq!(serde_json::to_value(&app).unwrap()["from"], "app");
+    assert_eq!(ActRequest::TOPIC, "act/request");
+    assert!(pai_msgs::STAYS_ON_THE_LAMP.contains(&ActRequest::TOPIC));
+}
+
 /// `thought/listening`: one answer for each line a talk of the step answers, a yes only when its
 /// `listening` starts `for me:`.
 #[test]
