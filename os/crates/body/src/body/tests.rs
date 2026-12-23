@@ -4871,9 +4871,34 @@ fn expression_run_with(
     seconds: u64,
     rest_glance: bool,
 ) -> (BodyReport, Vec<(Duration, [u16; 3])>) {
+    let asked = move |at| (at >= from && at < until).then_some(offsets);
+    expression_stream(mood, asked, seconds, rest_glance, false, None)
+}
+
+/// [`expression_run_with`], asked what `asked` says at each moment, on a
+/// lamp found standing (`found_up`) or folded, which a voice at rest leaves
+/// as it is, and kept still for someone from `quiet_from`.
+fn expression_stream(
+    mood: Mood,
+    asked: impl Fn(Duration) -> Option<[f32; 3]> + 'static,
+    seconds: u64,
+    rest_glance: bool,
+    found_up: bool,
+    quiet_from: Option<Duration>,
+) -> (BodyReport, Vec<(Duration, [u16; 3])>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
+    if found_up {
+        for (servo, at) in lamp
+            .servos
+            .iter_mut()
+            .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+        {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
+    }
     let limits = Limits::folded_with(Tuning {
         reach: [150, 15, 1, 250],
         speed: 120,
@@ -4901,7 +4926,7 @@ fn expression_run_with(
             toward: None,
             seen: None,
             gesture: None,
-            expression: (time.get() >= from && time.get() < until).then_some(offsets),
+            expression: asked(time.get()),
             called: false,
             still: false,
             paused: false,
@@ -4923,7 +4948,7 @@ fn expression_run_with(
             energy: 0,
             present: false,
             someone: None,
-            quiet: false,
+            quiet: quiet_from.is_some_and(|from| time.get() >= from),
             heard: false,
             stopped: false,
         },
@@ -5752,6 +5777,7 @@ fn a_resting_lamp_glances_with_the_switch_and_comes_back_to_rest() {
     let tilt = during.iter().map(|goals| goals[1]).max().unwrap() - before[1];
     // The roll's own reach here is one count, and it is kept to it.
     assert!(tilt <= 1, "tilted {tilt}");
+    // Folded, as it is here, the base stays where it is.
     assert!(during.iter().all(|goals| goals[2] == before[2]));
     let after = seen
         .iter()
@@ -5762,6 +5788,93 @@ fn a_resting_lamp_glances_with_the_switch_and_comes_back_to_rest() {
         assert!(
             after[index].abs_diff(before[index]) <= 6,
             "{after:?} against {before:?}"
+        );
+    }
+}
+
+/// A feeling's sway shows in the base of a lamp that stands at rest: to both
+/// sides, inside the most Expression may ask, and it ends where the base
+/// was. Folded, the base is not moved. Before, a stood lamp's base wasn't
+/// either, and joy's wiggle would have shown only while it listened or
+/// talked.
+#[test]
+fn a_sway_asked_at_rest_turns_the_base_of_a_lamp_that_stands_and_not_of_a_folded_one() {
+    let (from, until) = (Duration::from_secs(8), Duration::from_secs(14));
+    // Three sways of 2 s, 45 counts to each side, over a stream that is
+    // always there, as Expression's breath is.
+    let sway = move |at: Duration| {
+        let yaw = if at >= from && at < until {
+            45.0 * ((at - from).as_secs_f32() * std::f32::consts::PI).sin()
+        } else {
+            0.0
+        };
+        Some([0.0, 0.0, yaw])
+    };
+    for stands in [true, false] {
+        let (report, seen) = expression_stream(Mood::Resting, sway, 20, true, stands, None);
+        assert_eq!(report.stop, Stop::Cancelled, "stands {stands}: {report:?}");
+        let before = seen.iter().rfind(|step| step.0 < from).unwrap().1[2];
+        let turns = |from: Duration, until: Duration| {
+            seen.iter()
+                .filter(|step| step.0 >= from && step.0 < until)
+                .map(|step| i32::from(step.1[2]) - i32::from(before))
+                .collect::<Vec<_>>()
+        };
+        let during = turns(from, until);
+        let (least, most) = (*during.iter().min().unwrap(), *during.iter().max().unwrap());
+        if stands {
+            assert!((20..=70).contains(&most), "to one side {most}");
+            assert!((-70..=-20).contains(&least), "to the other {least}");
+        } else {
+            assert_eq!((least, most), (0, 0), "folded, its base turned");
+        }
+        let after = turns(Duration::from_secs(17), Duration::from_secs(19));
+        assert!(
+            after.iter().all(|off| off.abs() <= 1),
+            "stands {stands}: it was left turned, {after:?}"
+        );
+    }
+}
+
+/// Kept still for someone halfway through a sway that Expression goes on
+/// asking, the base goes back to where it was and stays there; a folded
+/// lamp's never moves. Before, it went on swaying until it happened to be
+/// still, and stopped off to one side (Reviewer 1 on #12767).
+#[test]
+fn a_sway_stopped_partway_takes_the_base_back_and_never_moves_a_folded_one() {
+    let from = Duration::from_secs(8);
+    let sway = move |at: Duration| {
+        let yaw = if at >= from {
+            45.0 * ((at - from).as_secs_f32() * std::f32::consts::PI).sin()
+        } else {
+            0.0
+        };
+        Some([0.0, 0.0, yaw])
+    };
+    // As far to one side as it goes.
+    let quiet_from = Duration::from_millis(8_600);
+    for stands in [true, false] {
+        let (report, seen) =
+            expression_stream(Mood::Resting, sway, 20, true, stands, Some(quiet_from));
+        assert_eq!(report.stop, Stop::Cancelled, "stands {stands}: {report:?}");
+        let before = seen.iter().rfind(|step| step.0 < from).unwrap().1[2];
+        let farthest = |from: Duration, until: Duration| {
+            seen.iter()
+                .filter(|step| step.0 >= from && step.0 < until)
+                .map(|step| step.1[2].abs_diff(before))
+                .max()
+                .unwrap()
+        };
+        let swayed = farthest(from, quiet_from);
+        if stands {
+            assert!(swayed >= 10, "it had not begun to sway: {swayed}");
+        } else {
+            assert_eq!(farthest(from, Duration::from_secs(20)), 0, "folded");
+        }
+        let after = farthest(Duration::from_millis(10_600), Duration::from_secs(20));
+        assert!(
+            after <= 1,
+            "stands {stands}: {after} counts off, kept still"
         );
     }
 }
@@ -6704,6 +6817,150 @@ fn with_the_app_reach_a_roll_of_nine_hundred_counts_is_dropped_until_the_map_cov
         over, 0,
         "the head rolled {over} under the app reach with no map over its roll"
     );
+}
+
+/// Piece Q, Peter-actor's hold on #12656: each whole-arm look played through the motor loop from
+/// the stand, on a lamp whose servos' ranges are read (75c9). The swap keeps it inside the reach it
+/// builds: the base within `own_yaw_reach` (480) of home, the head's pitch within a gesture's reach
+/// (`GESTURE_REACH`, or the app's wider) of the stand, the roll as the unit gives it (1 count).
+/// `aim_user` looks ahead, so the base and the roll don't move; `aim_left` turns the base the way
+/// `look_left` does, `aim_right` the other way.
+#[test]
+fn each_whole_arm_look_stays_inside_the_reach_the_swap_builds() {
+    let home_yaw = 2_015_i32;
+    let mut turned = std::collections::HashMap::new();
+    for (name, _) in crate::aim::MOVES {
+        let marker = crate::aim_run::marker(name).unwrap();
+        let (report, _, steps) = gesture_run_app(
+            marker,
+            Duration::from_secs(8),
+            24,
+            |_| {},
+            None,
+            Some(PAI_75C9_RANGES),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{name}: {report:?}");
+        let rested = steps
+            .iter()
+            .rfind(|step| step.0 < Duration::from_secs(8))
+            .unwrap();
+        // The steps the look itself plays (the speaking mood sways the base before and after).
+        let after: Vec<&Step> = steps.iter().filter(|step| step.1 == Some(name)).collect();
+        let span = |joint: usize| {
+            let at = after.iter().map(|step| i32::from(step.2[joint]));
+            (at.clone().min().unwrap(), at.max().unwrap())
+        };
+        let (yaw_least, yaw_most) = span(2);
+        let (roll_least, roll_most) = span(1);
+        let (pitch_least, pitch_most) = span(0);
+        eprintln!(
+            "{name}: played {}, yaw {yaw_least}..{yaw_most}, roll {roll_least}..{roll_most}, pitch {pitch_least}..{pitch_most} (rested at {:?})",
+            report.gestures - report.gestures_dropped,
+            rested.2
+        );
+        // The base never past the body's own span around home.
+        assert!(
+            (yaw_least - home_yaw).abs() <= 480 + 2 && (yaw_most - home_yaw).abs() <= 480 + 2,
+            "{name}: the base went {yaw_least}..{yaw_most}"
+        );
+        // The roll as the unit gives it, and the pitch within a gesture's reach of the stand.
+        let rest = rested.2.map(i32::from);
+        assert!(
+            roll_most - roll_least <= 4,
+            "{name}: the roll went {roll_least}..{roll_most}"
+        );
+        let reach = GESTURE_REACH[0].max(1_016.0) as i32;
+        assert!(
+            (pitch_least - rest[0]).abs() <= reach && (pitch_most - rest[0]).abs() <= reach,
+            "{name}: the pitch went {pitch_least}..{pitch_most}"
+        );
+        turned.insert(name, (yaw_least - rest[2], yaw_most - rest[2]));
+    }
+    // Ahead: the aim nudges the base a few degrees so the camera points dead ahead from the stand
+    // (35 counts here). Left the way `look_left` turns it, right the other way, ten times that.
+    let (least, most) = turned["aim_user"];
+    assert!(
+        least >= -50 && most <= 50,
+        "aim_user turned the base {least}..{most}"
+    );
+    let left_sign = crate::clips::LOOKS[0]
+        .frames
+        .iter()
+        .map(|f| f[2])
+        .sum::<i16>()
+        .signum();
+    let (left_least, left_most) = turned["aim_left"];
+    let (right_least, right_most) = turned["aim_right"];
+    if left_sign < 0 {
+        assert!(
+            left_least < -300 && left_most <= 50,
+            "aim_left {left_least}..{left_most}"
+        );
+        assert!(
+            right_most > 300 && right_least >= -50,
+            "aim_right {right_least}..{right_most}"
+        );
+    } else {
+        assert!(
+            left_most > 300 && left_least >= -50,
+            "aim_left {left_least}..{left_most}"
+        );
+        assert!(
+            right_least < -300 && right_most <= 50,
+            "aim_right {right_least}..{right_most}"
+        );
+    }
+}
+
+/// Reviewer 4's HOLD on #12656: a lamp whose own stand leans with the head low, where the sweep says
+/// the head may meet the lamp, asked for each whole-arm look: refused with its own reason, and
+/// nothing plays.
+#[test]
+fn a_whole_arm_look_with_no_clear_way_is_refused_and_nothing_plays() {
+    for (name, _) in crate::aim::MOVES {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let mut once = crate::aim_run::marker(name);
+        let (mut fates, mut played) = (Vec::new(), false);
+        let stand = Standing::new(
+            [2_050, 2_047],
+            [2_300, 2_044, 2_015, 2_900, 2_300],
+            100,
+            4,
+            60,
+            [950, 950],
+        )
+        .unwrap();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(stand),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || Asked {
+                gesture: (time.get() >= Duration::from_secs(12))
+                    .then(|| once.take())
+                    .flatten(),
+                ..Asked::default()
+            },
+            |glimpse| {
+                played |= glimpse.gesture == Some(name);
+                fates.extend(
+                    glimpse
+                        .gesture_fates
+                        .iter_told()
+                        .map(|((n, why), _)| (n, why)),
+                );
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert!(!played, "{name} played");
+        assert_eq!(fates, [(name, crate::aim_run::NOT_CLEAR)]);
+    }
 }
 
 /// Mood's sums (#12611) are counted for each gesture that plays, on the pose the anti-tip rule

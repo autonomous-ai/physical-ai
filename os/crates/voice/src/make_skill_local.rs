@@ -381,7 +381,7 @@ one: a lookup said each time it runs, a report at a time or every while whatever
 anything the lamp's own sensors tell. Answer only one line of JSON and nothing else: \
 {\"watch\": true or false}.";
 
-/// [`WATCH_JUDGE`] in three parts, for the reads of
+/// [`WATCH_JUDGE`] in parts, for the reads of
 /// [`WEB_JUDGED_ENVIRONMENT`] (#10046; #9798's `internet:` line asks it
 /// too with the switch on): asked of a failed draft while this was built, the
 /// one-word judge called "when someone comes in after ten pm, dim the
@@ -393,10 +393,13 @@ anything the lamp's own sensors tell. Answer only one line of JSON and nothing e
 /// `mark` is not. A mark is one however often it is checked (a two-part
 /// wording missed "Hourly, tell me if Aave drops under eighty"); a skill
 /// the person's words start never checks on its own (it called "when I say
-/// quake, tell me the latest big earthquake" one). The lamp
+/// quake, tell me the latest big earthquake" one). A fourth part,
+/// `service` (#10680), tells a value in the person's own account on a
+/// linked service from a public one; only [`unreaching_started_task`]'s
+/// rule reads it, and holds a watch only on its `false`. The lamp
 /// reads no word of the request for it.
 const WEB_WATCH_JUDGE: &str = "You judge, for a desk lamp, what a person asks a skill to do, by \
-what the request means, in any language. Answer three things. internet: whether what the skill \
+what the request means, in any language. Answer four things. internet: whether what the skill \
 checks is a value only the internet tells (a price, an exchange rate, the weather, a score, a web \
 page, a count on an online service); false for anything the lamp senses itself (someone coming, \
 sitting or leaving, a face, a sound, a touch, the room's light or air) or the time of day alone. \
@@ -407,15 +410,20 @@ quake, tell me the latest earthquake\"). mark: whether the person names a mark o
 (under ninety thousand, above two dollars, when it starts to rain), however often it is checked \
 (\"hourly, tell me if it drops under eighty\" names one); false when they want the value or the \
 news told each time whatever it is (\"at six pm, tell me the top post\", \"every morning, read me \
-the headline\"). Answer only one line of JSON and nothing else: {\"internet\": true or false, \
-\"own\": true or false, \"mark\": true or false}.";
+the headline\"). service: whether that value is in the person's own account on a service they \
+link (their mail, calendar, GitHub issues, tasks, a team's analytics); false for a public value \
+anyone can look up (a price, an exchange rate, the weather, a score). Answer only one line of JSON \
+and nothing else: {\"internet\": true or false, \"own\": true or false, \"mark\": true or \
+false, \"service\": true or false}.";
 
-/// [`WEB_WATCH_JUDGE`]'s three parts.
+/// [`WEB_WATCH_JUDGE`]'s parts: its three, and `service` (#10680), read
+/// only by [`unreaching_started_task`]'s rule, `None` when not answered.
 #[derive(Clone, Copy)]
 struct WebJudged {
     internet: bool,
     own: bool,
     mark: bool,
+    service: Option<bool>,
 }
 
 /// DeepSeek's [`WEB_WATCH_JUDGE`] of `request` from the make's own chat,
@@ -442,6 +450,7 @@ fn web_watch_judgement(
             internet: said("internet")?,
             own: said("own")?,
             mark: said("mark")?,
+            service: said("service"),
         })
     });
     (judged, began.elapsed().as_millis())
@@ -927,6 +936,41 @@ fn ungranted_asked_task(answer: &str) -> bool {
         .and_then(toml::Value::as_array)
         .is_some_and(|asks| !asks.is_empty());
     asks && table.get("trigger").is_none() && task && no_grants
+}
+
+/// Whether DeepSeek's `answer` is a task for the lamp's agent that a
+/// trigger starts ([`made_skill::trigger_starts`]) with no `net` grant: a
+/// `[[do]]` task that reaches the web only through a service's grant, if
+/// any. Its shape alone; whether the request is a public value on the web
+/// or one in a linked service is the judge's, by meaning
+/// ([`WEB_WATCH_JUDGE`]'s `service`), never a word of the request read.
+/// #10680, Nova lamp-74ff 20 Dec 16:34 (kit-10046c try f16): "Tell me if
+/// Avalanche goes above seven dollars." was answered on the clock (09:00 to
+/// 09:01) with `grants = ["amplitude-read"]`, a task "Check if Avalanche
+/// price is above seven dollars and tell the owner" and a script that
+/// neither fetched nor said its `internet:` line, so [`web_watch`] passed
+/// it by and it was kept as made: the agent could reach no price. Whether
+/// it is a watch is judged by the request's meaning; no word of it is read.
+fn unreaching_started_task(answer: &str) -> bool {
+    let Ok(files) = made_skill::files(answer) else {
+        return false;
+    };
+    let Ok(table) = files.toml.parse::<toml::Table>() else {
+        return false;
+    };
+    let task = table
+        .get("do")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|steps| steps.iter().any(|step| step.get("task").is_some()));
+    let net = table
+        .get("grants")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|grants| {
+            grants
+                .iter()
+                .any(|grant| grant.as_str() == Some(crate::skill_task_yes::NET.0))
+        });
+    made_skill::trigger_starts(&table) && task && !net
 }
 
 /// Whether DeepSeek's `answer` only says fixed words (#10046, Alex
@@ -5467,6 +5511,51 @@ fn made_and_journaled_by(
                             || (web_task_held.get() && web_task_for_agent(text, service_meant))
                             || asked_task
                             || hollow()));
+                // #10680 (Nova lamp-74ff 20 Dec 16:34, kit-10046c f16):
+                // with `PAI_MAKE_WEB_JUDGED` on, DeepSeek's task for the
+                // lamp's agent that a trigger starts with no `net`
+                // ([`unreaching_started_task`]: `amplitude-read` for an
+                // Avalanche price) for a request [`WEB_WATCH_JUDGE`] judges
+                // a watch on a public value (all three parts, `service`
+                // answered false) is held as its watch, so the middle form
+                // makes the clock watch granted `net`, told once while it
+                // holds; on any lamp, as #9798 keeps a watch the middle
+                // form's. A watch on a linked service's value, `service`
+                // not answered, no watch, unsure or late: kept as made, as
+                // before.
+                let started_task = !line
+                    && !watch
+                    && web_judged()
+                    && web_watch_held.get()
+                    && asked.made_with == made_skill::MadeWith::DeepSeek
+                    && unreaching_started_task(text)
+                    && {
+                        let (judged, ms) = judge_web();
+                        let watch = judged.map(|judged| {
+                            judged.internet
+                                && judged.own
+                                && judged.mark
+                                && judged.service == Some(false)
+                        });
+                        eprintln!(
+                            "pai-voice: a skill made here: DeepSeek's task for the lamp's agent \
+                             a trigger starts has no net: the request is {} (judged in {ms} ms) \
+                             (#10680)",
+                            match watch {
+                                Some(true) =>
+                                    "a watch on a public value on the web by its meaning: held \
+                                     as its watch for the middle form",
+                                Some(false) =>
+                                    "no watch on a public value on the web by its meaning: kept \
+                                     as made",
+                                None =>
+                                    "unsure or no answer, whether a watch on the web: kept as \
+                                     made",
+                            }
+                        );
+                        watch == Some(true)
+                    };
+                let line = line || started_task;
                 if !line && !watch && web_watch_held.get() {
                     eprintln!(
                         "pai-voice: a skill made here: {who} answer is no watch on the web \
@@ -5502,7 +5591,8 @@ fn made_and_journaled_by(
                 // the latest big earthquake", made a clock watch with no
                 // asks, fired on load). #10238's asked task keeps the
                 // one-word judge, switch on or off.
-                let watch = watch
+                let watch = started_task
+                    || watch
                     || (line
                         && !unwatched
                         && web_watch_held.get()
@@ -20423,6 +20513,135 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             let _ = std::fs::remove_dir_all(&root);
         }
         WEB_JUDGED_HERE.with(|here| here.set(None));
+        lamp_c0a4_here(None);
+    }
+
+    /// The ask Nova heard in kit-10046c try f16 (#10680, 20 Dec 16:34).
+    const AVAX_ABOVE_SEVEN: &str = "Tell me if Avalanche goes above seven dollars.";
+
+    /// DeepSeek's answer on Nova (lamp-74ff, Hermes) for
+    /// [`AVAX_ABOVE_SEVEN`], its skill.toml as journaled: on the clock
+    /// between 09:00 and 09:01, `grants = ["amplitude-read"]`, a `[[do]]`
+    /// task for the lamp's agent; its script not journaled (one line that
+    /// prints here, neither fetching nor saying its `internet:` line).
+    fn f16_deepseeks_answer() -> String {
+        "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\n\
+         grants = [\"amplitude-read\"]\n\n[permissions]\ntopics = [\"clock/local\"]\n\n\
+         [trigger]\ntopic = \"clock/local\"\nfield = \"known\"\nequals = true\n\
+         rearm = \"ends\"\nduring = { from = \"09:00\", to = \"09:01\" }\n\n\
+         [ask]\npolicy = \"nudge\"\n\n[[do]]\ntask = { task = \"Check if Avalanche price is \
+         above seven dollars and tell the owner\", run = \"scripts/main.py\" }\n\n\
+         [rest]\nafter_ignored = 2\n```\n\n\
+         ```SKILL.md\n---\nname: avalanche-price-alert\ndescription: Tells when Avalanche goes \
+         above seven dollars.\n---\n\n# Avalanche price alert\n```\n\n\
+         ```scripts/main.py\nprint(\"Avalanche price checked.\")\n```\n"
+            .to_owned()
+    }
+
+    /// #10680, Nova lamp-74ff 20 Dec 16:34, kit-10046c try f16: DeepSeek
+    /// answered a price watch as a task for the lamp's agent on the clock,
+    /// granted an unmeant `amplitude-read` and no `net`, and it was kept as
+    /// made ("no watch on the web (a trigger starts it: true, ... net
+    /// granted: false, a script that fetches: false, scripts: 1)", "made by
+    /// DeepSeek"; kit-10046c-jade out-10046-74ff-live-1220-162700 log.txt,
+    /// f16 try 3: "no clock run shown in 150s"): none could reach a price. Now,
+    /// judged a watch on a public value by the request's meaning
+    /// ([`unreaching_started_task`], [`WEB_WATCH_JUDGE`] with
+    /// `PAI_MAKE_WEB_JUDGED` on, the product), it is the middle form's
+    /// watch: clock known, every 90 minutes, `net`, told once while it
+    /// holds. Judged no mark, or a linked service's value, it is kept as
+    /// made, DeepSeek's.
+    #[test]
+    fn f16_a_clocked_task_reaching_nothing_judged_a_watch_is_the_middle_forms_watch() {
+        lamp_c0a4_here(Some(true));
+        // One service linked, as on Nova, the one DeepSeek granted: the
+        // judge's `service` decides, never the link.
+        LINKED_HERE.with(|here| here.replace(Some(Some(vec!["amplitude".to_owned()]))));
+        made_skill::set_agent_services_here(Some(true));
+        let answer = f16_deepseeks_answer();
+        assert_eq!(web_watch(&answer), None);
+        assert!(unreaching_started_task(&answer), "{answer}");
+        // `net` reaches what it asks.
+        let net = answer.replace("\"amplitude-read\"", "\"net\"");
+        assert!(!unreaching_started_task(&net), "{net}");
+        // A watch on a public value; no mark; a linked service's value;
+        // `service` not answered (never taken as public).
+        for (mark, service) in [
+            (true, Some(false)),
+            (false, Some(false)),
+            (true, Some(true)),
+            (true, None),
+        ] {
+            let judged = mark && service == Some(false);
+            WEB_JUDGED_HERE.with(|here| here.set(Some(true)));
+            let name = format!("f16-clocked-task-{mark}-{service:?}");
+            let (root, keeping, copy) = keeping_copied(&name);
+            let tasks = hermes_answering(None);
+            let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+            let judge = match service {
+                Some(service) => format!(
+                    "{{\"internet\": true, \"own\": true, \"mark\": {mark}, \"service\": \
+                     {service}}}"
+                ),
+                None => format!("{{\"internet\": true, \"own\": true, \"mark\": {mark}}}"),
+            };
+            let mut answers = vec![(200, answer.clone()), (200, judge)];
+            if judged {
+                answers.push((
+                    200,
+                    the_watch_answer().replace("bitcoin-watch", "avax-watch"),
+                ));
+            }
+            let (url, served) = service_sent(answers);
+            let told = make_with_by(
+                0,
+                None,
+                AVAX_ABOVE_SEVEN,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!(tasks.hand_overs(), 0, "{judged}: {told}");
+            assert!(
+                asks(&sent[1], WEB_WATCH_JUDGE),
+                "{judged}: judged by meaning: {sent:?}"
+            );
+            if judged {
+                assert_eq!(sent.len(), 3, "{told}");
+                assert!(
+                    sent[2].contains(crate::make_no_cannot::ON_ITS_OWN),
+                    "the middle form told it runs on its own: {}",
+                    sent[2]
+                );
+                assert_eq!(told["made"], "avax-watch", "{told}");
+                assert_eq!(made_with_of(&keeping, "avalanche-price-alert"), None);
+                let words = crate::make_no_cannot::task_words(AVAX_ABOVE_SEVEN);
+                let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+                let trigger = table["trigger"].as_table().unwrap();
+                assert_eq!(trigger["topic"].as_str(), Some("clock/local"), "{table:?}");
+                assert_eq!(trigger["cooldown"].as_str(), Some("90m"), "{table:?}");
+                assert_eq!(
+                    table["do"][0]["task"]["tell"].as_str(),
+                    Some(crate::make_no_cannot::TELL_ONCE),
+                    "{table:?}"
+                );
+                assert_eq!(table["grants"], toml::Value::from(vec!["net"]), "{table:?}");
+            } else {
+                assert_eq!(sent.len(), 2, "kept as made: {told}");
+                assert_eq!(
+                    made_with_of(&keeping, "avalanche-price-alert").as_deref(),
+                    Some("deepseek"),
+                    "kept as made, DeepSeek's: {told}"
+                );
+            }
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        WEB_JUDGED_HERE.with(|here| here.set(None));
+        LINKED_HERE.with(|here| here.replace(None));
+        made_skill::set_agent_services_here(None);
         lamp_c0a4_here(None);
     }
 

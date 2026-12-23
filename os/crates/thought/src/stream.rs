@@ -138,6 +138,50 @@ pub struct View {
     pub conversation_open: bool,
     /// The picture of now, as text (the world view, compact).
     pub picture: String,
+    /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
+    pub time: String,
+    /// The routines on the person's page due now (`day::due`), told after the time.
+    pub due: Vec<String>,
+}
+
+/// The first moment the lamp's clock can be trusted: 2025-01-01 UTC. Before it, the clock was
+/// never set (a lamp up before the network), and a time told would be wrong.
+const CLOCK_SET_MS: u64 = 1_735_689_600_000;
+
+const WEEKDAYS: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
+
+/// The lamp's local time at `unix_ms` in `zone`, as each moment tells it: "09:32 on Tuesday".
+/// Empty before the clock was set ([`CLOCK_SET_MS`]). The stream is never told the time
+/// otherwise, and a routine "around 9:30 on weekdays" needs both.
+pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
+    let Some((minute, weekday)) = clock(unix_ms, zone) else {
+        return String::new();
+    };
+    format!(
+        "{:02}:{:02} on {}",
+        minute / 60,
+        minute % 60,
+        WEEKDAYS[weekday]
+    )
+}
+
+/// The local minute of the day and the weekday (0 is Monday) at `unix_ms`; none before the clock
+/// was set ([`CLOCK_SET_MS`]).
+pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usize)> {
+    if unix_ms < CLOCK_SET_MS {
+        return None;
+    }
+    // 1970-01-01 was a Thursday.
+    let weekday = (zone.day(unix_ms) + 3).rem_euclid(7) as usize;
+    Some((zone.minute_of_day(unix_ms), weekday))
 }
 
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
@@ -157,6 +201,8 @@ pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
+        time: String::new(),
+        due: Vec::new(),
     }
 }
 
@@ -878,11 +924,14 @@ impl Stream {
 
     /// The whole moment the model is told.
     fn moment(&self, cause: Cause, view: &View, now_us: u64) -> String {
-        let mut text = format!(
-            "A new moment ({}).\nThe picture: {}\n",
-            cause_name(cause),
-            view.picture
-        );
+        let mut text = format!("A new moment ({}).\n", cause_name(cause));
+        if !view.time.is_empty() {
+            text.push_str(&format!("It is {}.\n", view.time));
+        }
+        for routine in &view.due {
+            text.push_str(&format!("A routine due now, from their page: {routine}\n"));
+        }
+        text.push_str(&format!("The picture: {}\n", view.picture));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
             text.push_str(&told(&self.events));
@@ -1329,6 +1378,25 @@ impl Stream {
             });
         }
     }
+}
+
+/// The acts a published step asks of `pai-act` (`act/request`): one per action, in the
+/// record's order, each `<step>-<n>` (`n` its place) with the step as its cause. A rest asks
+/// nothing, and an `intention` stays in the stream: the stream holds, rests and follows
+/// nothing itself, which is `pai-act`'s (the design's row 19).
+pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest> {
+    step.actions
+        .iter()
+        .enumerate()
+        .filter(|(_, action)| action.kind != pai_msgs::ActionKind::Intention)
+        .map(|(n, action)| pai_msgs::ActRequest {
+            id: format!("{}-{n}", step.id),
+            at_us,
+            cause: Some(step.id.clone()),
+            from: pai_msgs::ActFrom::Thought,
+            action: action.clone(),
+        })
+        .collect()
 }
 
 /// Whether a step's failure is the service refusing the request itself (`status 4xx`), not a

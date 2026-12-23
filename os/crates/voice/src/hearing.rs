@@ -39,7 +39,7 @@
 //! No names, and words only on the final line, never in the journal. A
 //! line's id is new across restarts: this process's start tag and a count.
 use pai_msgs::{
-    Called, CalledWhy, Faces, HeardSound, HearingLine, HearingTurn, MicrophonePrivacy,
+    Called, CalledWhy, Faces, HeardBy, HeardSound, HearingLine, HearingTurn, MicrophonePrivacy,
     PersonActivity, PersonSlot, RoomSound, Speech, TurnState, TurnVerdict, Voice, VoiceState,
     VoiceTurn, WorldView,
 };
@@ -497,6 +497,7 @@ impl Hearing {
             sound: Some(HeardSound {
                 for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
                 over_room_db: open.over_room_db,
+                heard_by: None,
             }),
             words: open.words,
             worded: false,
@@ -520,6 +521,11 @@ impl Hearing {
             None => waiting.words,
         };
         let words = words.trim();
+        let heard_by = take_heard_by(waiting.request);
+        let mut sound = waiting.sound;
+        if let Some(sound) = sound.as_mut() {
+            sound.heard_by = heard_by;
+        }
         let mut most = words.len().min(HearingLine::WORDS_MOST);
         while !words.is_char_boundary(most) {
             most -= 1;
@@ -531,7 +537,7 @@ impl Hearing {
             who: waiting.who,
             start_us: waiting.start_us.max(1),
             words: (most > 0).then(|| words[..most].to_owned()),
-            sound: waiting.sound,
+            sound,
         });
     }
 
@@ -684,6 +690,131 @@ pub fn own_echo(request: u64, persons: Option<&str>) {
     while kept.len() > PLACED_MOST {
         kept.pop_front();
     }
+}
+
+/// The most of [`SttUses`] kept, were the thread held up.
+const STT_USES_MOST: usize = 64;
+
+/// What was opened and closed for `voice/stt`, and when, until the thread
+/// says it. Memory only.
+#[derive(Default)]
+pub struct SttUses(std::sync::Mutex<VecDeque<(u64, pai_msgs::SttUse)>>);
+
+impl SttUses {
+    fn tell(&self, said: pai_msgs::SttUse) {
+        let mut kept = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        kept.push_back((pai_bus::monotonic_us(), said));
+        while kept.len() > STT_USES_MOST {
+            kept.pop_front();
+        }
+    }
+
+    fn take(&self) -> VecDeque<(u64, pai_msgs::SttUse)> {
+        std::mem::take(
+            &mut *self
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+    }
+}
+
+static STT_USES: SttUses = SttUses(std::sync::Mutex::new(VecDeque::new()));
+
+/// Those kept for `request`, for a test.
+#[cfg(test)]
+pub fn stt_uses_of(request: u64) -> Vec<pai_msgs::SttUse> {
+    STT_USES
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .map(|(_, said)| *said)
+        .filter(|said| said.request == request)
+        .collect()
+}
+
+/// A model open for a line under the speech split: `voice/stt` says so as it
+/// is made, and that it closed when it is dropped, however its use ended.
+pub struct SttOpen {
+    said: pai_msgs::SttUse,
+    since: std::time::Instant,
+}
+
+impl SttOpen {
+    /// `model` opened to hear `request`'s line.
+    pub fn line(request: u64, model: HeardBy) -> Self {
+        Self::new(request, model, pai_msgs::SttWhy::Line, None)
+    }
+
+    /// Nova opened to read `request`'s kept sound, which began at `from_us`.
+    pub fn reread(request: u64, from_us: Option<u64>) -> Self {
+        Self::new(request, HeardBy::Nova, pai_msgs::SttWhy::Reread, from_us)
+    }
+
+    fn new(request: u64, model: HeardBy, why: pai_msgs::SttWhy, from_us: Option<u64>) -> Self {
+        let said = pai_msgs::SttUse {
+            model,
+            open: true,
+            why,
+            request,
+            from_us,
+            took_ms: None,
+            used: None,
+        };
+        STT_USES.tell(said);
+        Self {
+            said: pai_msgs::SttUse {
+                open: false,
+                used: (why == pai_msgs::SttWhy::Reread).then_some(false),
+                ..said
+            },
+            since: std::time::Instant::now(),
+        }
+    }
+
+    /// Its re-read's words are the ones answered.
+    pub fn used(&mut self) {
+        self.said.used = Some(true);
+    }
+}
+
+impl Drop for SttOpen {
+    fn drop(&mut self) {
+        let took = self.since.elapsed().as_millis();
+        self.said.took_ms = Some(u32::try_from(took).unwrap_or(u32::MAX));
+        STT_USES.tell(self.said);
+    }
+}
+
+/// The model that heard each request's line under the speech split, until its
+/// line is said final. Memory only.
+static HEARD_BY: std::sync::Mutex<VecDeque<(u64, HeardBy)>> =
+    std::sync::Mutex::new(VecDeque::new());
+
+/// Under the speech split, `request`'s line is heard by `model` from its
+/// start (`second_provider`'s spoken turn): its final line says so in
+/// `sound.heard_by`.
+pub fn heard_by(request: u64, model: HeardBy) {
+    let mut kept = HEARD_BY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|(of, _)| *of != request);
+    kept.push_back((request, model));
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+fn take_heard_by(request: u64) -> Option<HeardBy> {
+    let mut kept = HEARD_BY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = kept.iter().position(|(of, _)| *of == request)?;
+    kept.remove(at).map(|(_, model)| model)
 }
 
 fn take_own_echo(request: u64) -> Option<Option<String>> {
@@ -862,6 +993,7 @@ pub fn start(bus_root: &std::path::Path) {
                         &bus,
                         leased,
                         &TOLD,
+                        &STT_USES,
                         &std::sync::atomic::AtomicBool::new(false),
                     ) {
                         eprintln!("pai-voice: hearing/turn is not said: {error}");
@@ -884,6 +1016,7 @@ pub fn run(
     bus: &pai_bus::Bus,
     leased: bool,
     told: &Told,
+    stt_uses: &SttUses,
     stop: &std::sync::atomic::AtomicBool,
 ) -> std::io::Result<()> {
     use pai_msgs::{NameHeard, TouchEvent, VoiceMute};
@@ -892,6 +1025,11 @@ pub fn run(
         bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), source)?;
     let mut lines =
         bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), source)?;
+    let mut stt = bus.publisher_declared(
+        pai_msgs::SttUse::TOPIC,
+        &pai_msgs::SttUse::declaration(),
+        source,
+    )?;
     let mut mute = bus.subscribe_typed(VoiceMute::TOPIC, SUBSCRIBER, VoiceMute::TYPE)?;
     let mut lease = bus.subscribe_typed(
         MicrophonePrivacy::TOPIC,
@@ -1009,6 +1147,9 @@ pub fn run(
         let (said_turns, said_lines) = hearing.take();
         for turn in said_turns {
             let _ = turns.publish_json(now, &turn);
+        }
+        for (at_us, said) in stt_uses.take() {
+            let _ = stt.publish_json(at_us, &said);
         }
         for line in said_lines {
             keep_placed(&line);

@@ -82,7 +82,7 @@ const MOST_KEY_BYTES: u64 = 4_096;
 
 /// A private file's bytes: refused if it is a link, owned by another user than this process's
 /// or root, has any of `refused_mode`'s bits, or is past `most` bytes.
-fn read_private(path: &Path, most: u64, refused_mode: u32) -> io::Result<Vec<u8>> {
+pub(crate) fn read_private(path: &Path, most: u64, refused_mode: u32) -> io::Result<Vec<u8>> {
     use std::io::Read;
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let refused = |why: &str| {
@@ -276,6 +276,8 @@ pub struct ChatModel {
     last_used: Arc<Mutex<Option<std::time::Instant>>>,
     /// Whether a refusal says the service's reason ([`refusal`]) after its status.
     refusals: bool,
+    /// The most the answer's head is waited for.
+    head_within: Duration,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -314,6 +316,7 @@ impl ChatModel {
             authorization: Arc::new(format!("Bearer {key}")),
             last_used: Arc::default(),
             refusals: false,
+            head_within: FIRST_WITHIN,
         })
     }
 
@@ -322,6 +325,17 @@ impl ChatModel {
     /// says it.
     pub fn telling_refusals(mut self) -> Self {
         self.refusals = true;
+        self
+    }
+
+    /// Whether `other` is this chat, one a clone of the other.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.route, &other.route)
+    }
+
+    /// The answer's head waited for at most `within`, for a model another one stands behind.
+    pub fn head_within(mut self, within: Duration) -> Self {
+        self.head_within = within;
         self
     }
 
@@ -546,7 +560,7 @@ impl Model for ChatModel {
                 .header("content-type", "application/json")
                 .header("authorization", model.authorization.as_str())
                 .body(body);
-            let response = match tokio::time::timeout(FIRST_WITHIN, request.send()).await {
+            let response = match tokio::time::timeout(model.head_within, request.send()).await {
                 Ok(Ok(response)) if response.status().is_success() => {
                     model.used();
                     response

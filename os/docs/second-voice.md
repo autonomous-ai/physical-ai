@@ -3487,6 +3487,12 @@ it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_CHAT=deepseek`, `PAI_SECOND_SEARCH=deepseek`,
 `PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo`, the down-line and the wait cue.
 Live stays a per-lamp setting: a drop-in with `PAI_VOICE_ROUTE=gemini`.
+**Since ruling 1 of 23 Dec 2026 the product unit's lines are answered by the mind:**
+`PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=bus:mind/hear`, as the B arm's
+drop-in set them before. The voice hands every line it would answer to `pai-mind`
+over the bus's private ask and speaks the mind's words; `pai-mind`, `pai-thought`
+and `pai-call` are product units beside it ([mind.md](mind.md)). The per-lamp units
+above keep `deepseek` until the voice's own chat is removed.
 
 **A product lamp needs nothing a person adds** (the first builder at 21:08
 and 21:14). Every service goes through the Autonomous relay with the one key
@@ -9670,8 +9676,9 @@ The product owner's split (the PM's 15:26 on #12464): Parakeet hears the room, a
 Nova takes over once a line is for the lamp. Chosen per line, at its start, in the second
 route's spoken turn:
 
-- **A line in a conversation is Nova's from its first sound:** one that takes the next line's
-  socket kept from the last, follows the lamp's words, cuts in, or begins over its voice.
+- **A line in a conversation is Nova's from its first sound:** one begun while the lamp speaks
+  or within 20 s of its last words (the reply window), or that cuts in. No socket is kept open
+  between lines, as a line's model is chosen when it begins; its sound waits while it opens.
 - **Any other line is Parakeet's,** opened by the voice-activity detection like every line,
   and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll).
 - **A Parakeet line that is answered was called,** by its name heard partway or by the call
@@ -9683,6 +9690,10 @@ route's spoken turn:
   Nova down, a conversation's line is Parakeet's, and its re-read failing too, Parakeet's words
   answer; Parakeet down, a line is Nova's from its start. Nothing waits on the model missing,
   and the journal says `<model> could not open: <other> hears it`.
-- **Not yet:** `hearing/line`'s `heard_by` and `reread`, and `voice/stt`, wait for #12629's
-  `hearing/line` (Hearing's). A tap's and a typed line's conversation don't yet open Nova on
-  their next line.
+- **What it says:** each final `hearing/line` names the model that heard it from its start,
+  `sound.heard_by`, `nova` or `parakeet` (after a fallback, the one that did).
+- **A tap and a typed line:** a line a tap calls began as Parakeet's, so it is re-read by Nova
+  before it is answered; the line after a typed one's answer is in the reply window, so it is Nova's.
+- **When each model is open** (`voice/stt`): one message as it opens and one as it closes, with
+  the line's `request`. A re-read's say when its sound began (`from_us`), how long it took
+  (`took_ms`) and whether its words are the ones answered (`used`).

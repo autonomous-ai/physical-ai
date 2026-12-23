@@ -1726,8 +1726,10 @@ sau:
    nói rõ như trên) và dùng gì ("đèn của nó và việc nó có đang nói hay
    không"), và được dặn nói một câu ngắn bằng ngôn ngữ của cuộc trò chuyện, đủ mọi
    phần, không bỏ sót (kỹ năng làm gì, khi nào, dùng hay đọc gì: P2 của
-   Thirteen và App Only trên #6032), giữ nguyên tên kỹ năng và tên dịch vụ,
-   không thêm gì
+   Thirteen và App Only trên #6032), giữ nguyên tên kỹ năng, tên dịch vụ và
+   các từ được trích để khởi động kỹ năng, đủ từng từ (#10680: trên lamp-74ff,
+   15/12, mô hình chỉ nói lại "party" của người dùng thay vì cụm được giữ
+   "party time"; chuyển từ #10968), không thêm gì
    (`made_skill::in_their_language`; chủ đèn, 10/11, "đồng bộ luôn": không
    còn "Say exactly" bằng tiếng Anh với người nói tiếng Việt), không hỏi gì
    về việc bật:
@@ -4115,7 +4117,20 @@ cả hai người viết.
   đèn ngay (#10680: trên 21434, đèn Hermes đặt nhắc việc 07:00 và đổi đèn
   ấm ngay cho "Every morning at seven, turn the light on warm.", không tạo
   skill; `repeat_reminder` sau khi được nói thêm vẫn trong 1.024 byte của
-  Live, 1.023). Luật tạo skill cũng nói quyền của tiếng ngân là `speak`,
+  Live, 1.023). `STANDING_TOLD` cũng nói khi mốc của một skill theo dõi có
+  thể là số nói bằng lời bị mất bậc (mốc nhỏ có xu, như "$2.20" được nghe
+  hoặc viết cho "two twenty"), model tra giá hiện tại của tài sản bằng
+  `web_search` trước khi gọi `make_skill`; khi mốc đã bị vượt sẵn hoặc xa
+  mọi mức giá hợp lý thì hỏi lại người đó họ muốn mốc nào, chỉ dùng cách
+  đọc khác khi lời họ nói đã rõ; mốc khác thì tạo ngay, không tìm trước, và
+  câu "call this for it now" của nó chỉ nêu ngoại lệ đó. Không áp dụng cho
+  lượt bị buộc gọi `make_skill` (`tools::make_skill_asked::force`, "Lamp,
+  make a skill: tell me if …"), vì lượt đó chỉ gọi được hàm này (#10680,
+  f18 trên lamp-74ff Nova, build 22438,
+  `kit-10046c-jade/out-10046-74ff-live-1220-162700`: "Tell me if Bitcoin Cash
+  goes over two twenty." thành skill theo dõi mốc $2.20, báo đã vượt ở 183
+  USD). Model quyết định; không có code nào đọc mốc. Luật tạo skill cũng
+  nói quyền của tiếng ngân là `speak`,
   không bao giờ là `sound`, và `asks` là danh sách chuỗi, dòng của nó không
   bao giờ nằm dưới bảng (#10680: trên 21434, đèn Codex, DeepSeek viết "When I say
   calm down, hum a soft tune." với `sound = true`, rồi asks thành bảng, và
@@ -4300,7 +4315,8 @@ cả hai người viết.
   **Với `PAI_MAKE_WEB_JUDGED` bật (#10046; tắt trừ khi được đặt, bật
   trong unit sản phẩm),** trên đèn mà agent viết make web thành code
   (`net_code_by`), dòng `internet:` trơn và web task của #7742 được đánh
-  giá bằng `WEB_WATCH_JUDGE` (ba phần: `internet`, `own`, `mark`), không
+  giá bằng `WEB_WATCH_JUDGE` (bốn phần: `internet`, `own`, `mark`, và
+  `service` của #10680, chỉ quy tắc bên dưới đọc), không
   còn bằng `WATCH_JUDGE` một từ: chỉ là việc theo dõi khi cả ba phần
   đúng. Trên Alex (lamp-9adf, 11/12, o05/o08) bộ đánh giá một từ đã coi
   "when I say quake, tell me the latest big earthquake" và "when I say
@@ -4331,7 +4347,33 @@ cả hai người viết.
   cố định ("every morning at eight, tell me the weather") cũng được giữ
   như đã tạo, vì bộ đánh giá không phân biệt được nó với lời nhắc kia;
   cần thêm một phần riêng trong bộ đánh giá. Mỗi make như vậy tốn một lần
-  gọi bộ đánh giá. Số liệu host eval trên #10046 đo ở e50f7dcbdd, trước
+  gọi bộ đánh giá. Khi đã dạy việc theo dõi của dạng giữa và `net` bật,
+  trên mọi đèn (#10680, Nova
+  lamp-74ff 20/12, kit-10046c f16: "Tell me if Avalanche goes above seven
+  dollars." được trả lời theo đồng hồ lúc 09:00 với `grants =
+  ["amplitude-read"]`, một task cho agent và một script không lấy gì từ
+  web cũng không nói dòng `internet:`, rồi được giữ như đã tạo: không
+  `net`, không chạy), task cho agent của DeepSeek do trigger bắt đầu mà
+  không cấp `net` (`unreaching_started_task`, chỉ theo hình dạng) hỏi
+  `WEB_WATCH_JUDGE`, có phần thứ tư `service` phân biệt giá trị trong tài
+  khoản riêng của người dùng trên một dịch vụ đã liên kết với giá trị công
+  khai: theo dõi một giá trị công khai (đủ ba phần, `service` sai) thì
+  được giữ là việc theo dõi, việc theo dõi theo đồng hồ của dạng giữa, cấp
+  `net`, báo một lần khi điều kiện còn đúng; giá trị của dịch vụ đã liên
+  kết, không trả lời `service`, không có mốc, không chắc hay trễ: giữ như
+  đã tạo. Chi phí: mỗi bản nháp như vậy của DeepSeek (có trigger, có task,
+  không `net`) hỏi bộ đánh giá một lần mỗi make, tối đa
+  `WATCH_JUDGE_WITHIN`, trừ khi make đó đã hỏi rồi. Mới chỉ có unit test
+  (`f16_a_clocked_task_reaching_nothing_judged_a_watch_is_the_middle_forms_watch`);
+  còn nợ một ROW: một bản nháp kiểu f16, một việc theo dõi dịch vụ đã
+  liên kết, một bản nháp do trigger presence bắt đầu, và một trong các
+  phép đọc khác (một make tin tức buổi sáng), vì ROW của các phép đọc khác
+  (art 1213b, e98f7d93bc) có trước phần thứ tư của bộ đánh giá, mà giờ
+  chúng cũng hỏi prompt đó. Giới hạn đã biết, như với bản nháp lỗi được giữ
+  là việc theo dõi: một bản nháp do presence bắt đầu ("when I sit down,
+  tell me if Bitcoin is over ninety thousand") được đánh giá là theo dõi
+  giá trị công khai sẽ thành việc theo dõi theo đồng hồ 90 phút, mất
+  trigger presence. Số liệu host eval trên #10046 đo ở e50f7dcbdd, trước
   hai quy tắc này; hai quy tắc này mới chỉ có unit test
   (`on_openclaw_deepseeks_bare_line_for_a_watch_is_the_middle_forms_watch`,
   `with_the_switch_on_openclaw_a_phrase_asks_bare_line_goes_to_it_as_code`,

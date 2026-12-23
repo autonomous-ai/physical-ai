@@ -145,6 +145,11 @@ pub trait Actors: Send + Sync + 'static {
     }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
+    /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`): on
+    /// the bus by [`BusActors`], nowhere by default. A refusal is the short code why.
+    fn journal(&self, _call_id: &str, _body: &Value) -> Result<(), String> {
+        Ok(())
+    }
     /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
     /// `until`: none by default, or when it hasn't.
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
@@ -552,6 +557,10 @@ impl Actors for BusActors {
         client
             .call(call_id, body, ASK_LIMIT)
             .map_err(|error| code(&error))
+    }
+
+    fn journal(&self, call_id: &str, body: &Value) -> Result<(), String> {
+        self.ask(MEMORY_REMEMBER, call_id, body).map(drop)
     }
 
     /// Every setting `pai-actions` can offer, from its own catalog as a library: no other
