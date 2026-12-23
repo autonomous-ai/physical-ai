@@ -1880,7 +1880,13 @@ pub(crate) const MEMORY_CALLS_TOLD_NOTE: &str = " When someone asks you to remem
 /// "what did we talk about earlier?" never recalled). Only for their own
 /// life, so a joke, a fact or the time asks nothing first; and what recall
 /// finds answers the question, never more (rule 8).
-pub(crate) const RECALL_BEFORE_NOT_KNOWING: &str = " Before you say you don't know or don't remember something about their own life (their plans, the people in it, their work, or what you talked about earlier), call recall first, and say you don't remember only if it finds nothing. Use what it finds only to answer what they asked.";
+///
+/// And before telling how something from earlier turned out (#10672: in
+/// the OpenClaw agent-task ROW on Jade, 24 Dec, 7 of 11 misses told a past
+/// task's outcome with no call, guessed, while memory held the right one;
+/// #10672 comment 8005727667; memory-builder kit-agenttasks-pai/out-at2-261224-002304-361f): the rule asked for recall only
+/// before a don't-know, so a guess passed it. Not measured on a lamp yet.
+pub(crate) const RECALL_BEFORE_NOT_KNOWING: &str = " Before you say you don't know or don't remember something about their own life (their plans, the people in it, their work, or what you talked about earlier), call recall first, and say you don't remember only if it finds nothing. Before you tell how something from an earlier conversation turned out, such as work handed over, call recall too, unless a line you were given states it: never guess it. Use what it finds only to answer what they asked.";
 
 /// Whether a light, volume or timer turn is answered at once with the
 /// acting part's own words (#2135): with no owner's language chosen. Those words are English
@@ -29015,6 +29021,9 @@ mod tests {
             "what you talked about earlier",
             "only if it finds nothing",
             "only to answer what they asked",
+            // #10672: an outcome from earlier is recalled, never guessed.
+            "how something from an earlier conversation turned out",
+            "never guess it",
         ] {
             assert!(super::RECALL_BEFORE_NOT_KNOWING.contains(words), "{words}");
         }
