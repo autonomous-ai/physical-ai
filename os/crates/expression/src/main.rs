@@ -22,7 +22,7 @@ use std::{
 
 const USAGE: &str = "pai-expression serve [--enable] [--bus-root PATH] [--clock-id ID] [--catalogue FILE] [--startle FILE] [--record FILE] [--seconds N] [--utc-offset-minutes N | --zone system|NAME] [--kernel-clock] [--head-touch] [--clock-file FILE --boot-id ID]\n\
 pai-expression replay --input FILE [--output FILE] --clock-id ID [--enable] [--catalogue FILE] [--startle FILE] [--until-us N] [--long]\n\
-pai-expression import --clock-id ID [--long] [--utc-offset-minutes N | --zone system|NAME] FILE...\n\
+pai-expression import --clock-id ID [--long] FILE...\n\
 pai-expression catalogue\n\
 pai-expression clock [--clock-id ID]\n\n\
 Default is shadow mode: no body or light command is published.\n\
@@ -32,9 +32,9 @@ Output files are created new, never overwritten. Live --record is bounded to 64 
 --long lets replay and import take an hour (docs/alive.md). --utc-offset-minutes is the\n\
 local time's minutes east of UTC (420 in Vietnam), the same all year; --zone system reads the\n\
 lamp's own time zone (or names one), follows its daylight saving and takes up a zone setup\n\
-changes without a restart. A catalogue with autonomous sleep needs one.\n\
-Skills' leased rest and wake requests are taken; the built-in night/presence schedule is the\n\
-fallback while no skill claims the night. Actuator output still needs --enable.\n\
+changes without a restart. The ring glows with a feeling only by day, so never without one.\n\
+The head sleeps and wakes by mood/state's asleep; skills' leased rest and wake requests are\n\
+taken too. Actuator output still needs --enable.\n\
 --kernel-clock gives the time of day only while the kernel says the clock is set.\n\
 --clock-file FILE --boot-id ID: a virtual lamp's scene clock (pai-sim scene-clock); what it reads\n\
 and says follows it, and the light's asks stay on the host's clock.\n\
@@ -123,8 +123,7 @@ fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Option<Arguments
                 "--long",
             ]
             .contains(&option.as_str()),
-            "import" => ["--clock-id", "--long", "--utc-offset-minutes", "--zone"]
-                .contains(&option.as_str()),
+            "import" => ["--clock-id", "--long"].contains(&option.as_str()),
             "clock" => option == "--clock-id",
             _ => false,
         };
@@ -292,10 +291,7 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if args.command == "import" {
-        let mut imported = replay::import_bus_bounded(&args.imports, &clock, bounds(args.long))?;
-        if let Some(local) = local_time(&args)? {
-            replay::add_local_daytime(&mut imported, &local)?;
-        }
+        let imported = replay::import_bus_bounded(&args.imports, &clock, bounds(args.long))?;
         let mut stdout = io::stdout().lock();
         for record in imported.records {
             serde_json::to_writer(&mut stdout, &record)?;
@@ -322,21 +318,6 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
             }
             Err(error) => eprintln!("pai-expression: no startle until a restart: {error}"),
         }
-    }
-    // With no skill claiming the night, the built-in schedule is the
-    // fallback (#940), and it needs the zone too.
-    if args.command == "serve"
-        && catalogue
-            .alive
-            .as_ref()
-            .is_some_and(|alive| alive.sleep.is_some())
-        && args.utc_offset_minutes.is_none()
-        && args.zone.is_none()
-    {
-        return Err(
-            "a catalogue with sleep needs --zone or --utc-offset-minutes, or it never knows it is night"
-                .into(),
-        );
     }
     if args.command == "replay" {
         let mut engine = Engine::new(catalogue, args.enabled, clock)?;
@@ -542,19 +523,14 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(replay.long);
-        let import = args("import --clock-id t --long --utc-offset-minutes -300 a b")
-            .unwrap()
-            .unwrap();
+        let import = args("import --clock-id t --long a b").unwrap().unwrap();
         assert!(import.long);
-        assert_eq!(import.utc_offset_minutes, Some(-300));
         assert_eq!(import.imports.len(), 2);
         // #820: a zone in place of the offset, followed across its clock changes.
         let zoned = args("serve --zone system").unwrap().unwrap();
         assert_eq!(zoned.zone.as_deref(), Some("system"));
         assert_eq!(zoned.utc_offset_minutes, None);
-        let named = args("import --clock-id t --zone America/New_York a")
-            .unwrap()
-            .unwrap();
+        let named = args("serve --zone America/New_York").unwrap().unwrap();
         assert!(matches!(
             local_time(&named).unwrap(),
             Some(pai_expression::local_time::LocalTime::Zone(_))

@@ -164,47 +164,7 @@ pub fn gate_held_in(message: Option<pai_bus::Message>) -> GateHeld {
 /// How often `gate/hold` is read: a hand on the head must stop the body soon.
 const GATE_READ_US: u64 = 100_000;
 
-/// The skill's claim on the night's sleep (#940), if `message` is a valid
-/// one from pai-skills said within [`pai_msgs::EXPRESSION_SLEEP_CLAIM_FRESH_US`]
-/// of `now_us` on this host's monotonic clock. Anything else is no claim.
-pub fn sleep_claim_in(
-    message: Option<pai_bus::Message>,
-    now_us: u64,
-) -> Option<pai_msgs::ExpressionSleepClaim> {
-    use pai_msgs::{EXPRESSION_SLEEP_CLAIM_FRESH_US, ExpressionSleepClaim};
-    let message = message?;
-    if message.header.source != ExpressionSleepClaim::SOURCE
-        || message.header.at_us > now_us.saturating_add(1_000_000)
-        || now_us.saturating_sub(message.header.at_us) >= EXPRESSION_SLEEP_CLAIM_FRESH_US
-    {
-        return None;
-    }
-    message
-        .parse::<ExpressionSleepClaim>()
-        .ok()
-        .filter(|claim| claim.check().is_ok())
-}
-
-/// The journal's line for the night's sleep as `claim` leaves it.
-pub fn sleep_claim_line(claim: Option<&pai_msgs::ExpressionSleepClaim>) -> String {
-    match claim {
-        // FALLBACK (#940, for one release): see `Engine::set_sleep_claim`.
-        None => "no skill claims the night's sleep: Expression sleeps by its own \
-                 schedule, the fallback kept for one release (#940)"
-            .into(),
-        Some(claim) => format!(
-            "{} claims the night's sleep ({}): Expression keeps no schedule of its own",
-            claim.skill,
-            if claim.on {
-                "on"
-            } else {
-                "off: a person chose that it not sleep at night"
-            }
-        ),
-    }
-}
-
-/// How often the live service tells the planner the local time of day.
+/// How often the live service reads the local time of day.
 pub const DAYTIME_EVERY_US: u64 = 60_000_000;
 const DRAIN_LIMIT: usize = 32;
 
@@ -442,6 +402,12 @@ pub fn felt_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<pai_ms
     pai_msgs::MoodState::fresh_in(message?, now_us)?.felt
 }
 
+/// Whether Mood says the lamp sleeps at `now_us` (`mood/state`'s `asleep`):
+/// `None` for no state, or one that [`mood_in`] would not take.
+pub fn asleep_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<bool> {
+    Some(pai_msgs::MoodState::fresh_in(message?, now_us)?.asleep)
+}
+
 /// The journal's line when the idle layer takes Mood's liveliness: only from
 /// a fresh state, so with Mood off it says nothing (`pai_msgs::MoodTaken`).
 pub fn liveliness_line(
@@ -605,13 +571,6 @@ pub struct Service {
     /// read as the body reads it.
     energy: Option<pai_body::energy_in::EnergyIn>,
     rest: Option<(Subscriber, Publisher)>,
-    /// With rest requests, `expression/sleep_claim` read once a second
-    /// (#940): when it was last read, and the claim last said in the journal.
-    sleep_claim: Option<(
-        Bus,
-        Option<u64>,
-        Option<Option<pai_msgs::ExpressionSleepClaim>>,
-    )>,
     /// The last rest refusal said in the journal, so a renewal refused for
     /// the same reason is not said again.
     rest_refusal_said: Option<String>,
@@ -702,7 +661,6 @@ impl Service {
             paused: false,
             energy: None,
             rest: None,
-            sleep_claim: None,
             rest_refusal_said: None,
             gate: None,
             glow: None,
@@ -750,7 +708,6 @@ impl Service {
             )?);
         }
         self.privacy = Some(bus.clone());
-        self.sleep_claim = Some((bus.clone(), None, None));
         self.engine = self.engine.with_rest_requests();
         Ok(self)
     }
@@ -823,9 +780,9 @@ impl Service {
         Ok(self)
     }
 
-    /// Tell the planner the local time of day, from the wall clock this many
-    /// minutes east of UTC, at once and every minute: sleep comes only at
-    /// night (docs/alive.md).
+    /// Read the local time of day, from the wall clock this many minutes east
+    /// of UTC, at once and every minute: the ring glows with a feeling only by
+    /// day (`glow::by_day`). Sleep is Mood's and has no hour.
     pub fn with_local_time(self, utc_offset_minutes: i32) -> Self {
         self.with_local(crate::local_time::LocalTime::Offset(utc_offset_minutes))
     }
@@ -848,8 +805,8 @@ impl Service {
     }
 
     /// Gives the time of day only while `set` says the clock is set. With
-    /// none given the lamp knows no night, so it does not fall asleep or
-    /// wake by a wrong clock (#830, `docs/offline.md`).
+    /// none given the ring does not glow, so it never glows at night by a
+    /// wrong clock (#830, `docs/offline.md`).
     pub fn with_clock_check(mut self, set: fn() -> Option<bool>) -> Self {
         self.clock_set = Some(set);
         self
@@ -875,22 +832,6 @@ impl Service {
                 self.engine.set_privacy_muted(read_privacy_muted(bus));
             }
         }
-        if let Some((bus, looked, said)) = self.sleep_claim.as_mut()
-            && looked.is_none_or(|at| began.saturating_sub(at) >= 1_000_000)
-        {
-            *looked = Some(began);
-            let claim = sleep_claim_in(
-                bus.latest(pai_msgs::ExpressionSleepClaim::TOPIC)
-                    .ok()
-                    .flatten(),
-                began,
-            );
-            if said.as_ref() != Some(&claim) {
-                eprintln!("pai-expression: {}", sleep_claim_line(claim.as_ref()));
-                *said = Some(claim.clone());
-            }
-            self.engine.set_sleep_claim(began, claim.as_ref());
-        }
         let mut felt = None;
         if let Some((bus, looked, state)) = self.mood.as_mut() {
             if looked.is_none_or(|at| began.saturating_sub(at) >= 250_000) {
@@ -904,6 +845,8 @@ impl Service {
             }
             self.engine.set_mood_breath(phase);
             self.engine.set_mood_liveliness(liveliness);
+            self.engine
+                .set_mood_asleep(asleep_in(state.as_ref(), began));
             felt = felt_in(state.as_ref(), began);
             self.engine.set_mood_felt(felt);
         }
@@ -918,9 +861,6 @@ impl Service {
             if set == self.clock_unset {
                 self.clock_unset = !set;
                 if !set {
-                    // The last time of day given is not to be carried on
-                    // for its two minutes of freshness either.
-                    self.engine.forget_daytime();
                     self.minute = None;
                 }
                 eprintln!(
@@ -928,7 +868,7 @@ impl Service {
                     if set {
                         "the clock is set: the time of day is known again"
                     } else {
-                        "the clock is not set: no time of day, so no night"
+                        "the clock is not set: no time of day, so the ring does not glow"
                     }
                 );
             }
@@ -937,24 +877,7 @@ impl Service {
             && !self.clock_unset
             && let Some(local) = &self.local
         {
-            self.sequence = self.sequence.saturating_add(1);
-            let minute = local.minute_of_day(wall_ms);
-            self.minute = Some(minute);
-            let daytime = Input::DayTime {
-                stamp: ClockStamp {
-                    clock_id: self.clock.clone(),
-                    at_us: began,
-                    sequence: self.sequence,
-                },
-                minute,
-            };
-            match self.engine.ingest(began, daytime) {
-                Ok(()) => self.counts.accepted += 1,
-                Err(why) => {
-                    self.counts.refused += 1;
-                    eprintln!("pai-expression: refused the time of day: {why}");
-                }
-            }
+            self.minute = Some(local.minute_of_day(wall_ms));
         }
         for input in &mut self.inputs {
             for _ in 0..DRAIN_LIMIT {

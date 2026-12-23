@@ -618,6 +618,25 @@ mod sleep_name {
         }
     }
 
+    /// The one sleep rule over the bus: the head bows by `mood/state`'s
+    /// `asleep` and lifts when it says awake; Mood gone quiet lifts nothing.
+    #[test]
+    fn the_head_follows_moods_sleep_on_the_bus() {
+        let mut lamp = SleepingService::new();
+        lamp.sleep();
+        lamp.state = Voice::Resting;
+        let spoke = lamp.mood.take();
+        for _ in 0..50 {
+            assert!(has(&lamp.step(), "asleep"), "Mood quiet for 10 s");
+        }
+        lamp.mood = spoke;
+        lamp.asleep = false;
+        assert!((0..3).any(|_| has(&lamp.step(), "waking")), "within 600 ms");
+        for _ in 0..50 {
+            assert!(!has(&lamp.step(), "asleep"));
+        }
+    }
+
     struct SleepingService {
         service: runtime::Service,
         voice: Publisher,
@@ -631,7 +650,11 @@ mod sleep_name {
         head: Option<(Publisher, Publisher)>,
         /// With the lamp's one breath read (#1670): Mood's state, said each
         /// step at this phase and this energy.
-        mood: Option<(Publisher, f32, f32)>,
+        mood_says: Publisher,
+        /// The breath's phase and Mood's energy, once it speaks.
+        mood: Option<(f32, f32)>,
+        /// What Mood says of its sleep.
+        asleep: bool,
         now_us: u64,
         /// The bus's wall clock, in ms since 1970: what every publish here
         /// is stamped with, and what the service is given. It moves only
@@ -680,20 +703,13 @@ mod sleep_name {
             let mut catalogue =
                 Catalogue::from_json(include_str!("../alive-behaviours.json")).unwrap();
             let sleep = catalogue.alive.as_mut().unwrap().sleep.as_mut().unwrap();
-            sleep.nobody_us = 60 * SECOND_US;
             sleep.name_requires_speech = true;
             catalogue.check().unwrap();
-            // Select a night-time offset without changing the bus's wall.
-            let offset = 23 * 60 + 30
-                - i32::from(runtime::minute_of_day(wall_ms.load(Ordering::Relaxed), 0));
             let mut service = runtime::Service::new(&bus, catalogue, true, "test")
                 .unwrap()
-                .with_local_time(offset);
+                .with_mood_breath(&bus);
             if head {
                 service = service.with_head_touch(&bus).unwrap();
-            }
-            if mood.is_some() {
-                service = service.with_mood_breath(&bus);
             }
             let service = change(service);
             bus.publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
@@ -744,18 +760,15 @@ mod sleep_name {
                         .unwrap(),
                     )
                 }),
-                mood: mood.map(|(phase, energy)| {
-                    (
-                        bus.publisher_declared(
-                            pai_msgs::MoodState::TOPIC,
-                            &pai_msgs::MoodState::declaration(),
-                            "mood",
-                        )
-                        .unwrap(),
-                        phase,
-                        energy,
+                mood_says: bus
+                    .publisher_declared(
+                        pai_msgs::MoodState::TOPIC,
+                        &pai_msgs::MoodState::declaration(),
+                        "mood",
                     )
-                }),
+                    .unwrap(),
+                mood,
+                asleep: false,
                 now_us: START_US,
                 wall_ms,
                 state: Voice::Resting,
@@ -883,7 +896,7 @@ mod sleep_name {
                     },
                 )
                 .unwrap();
-            if let Some((mood, phase, energy)) = self.mood.as_mut() {
+            if let Some((phase, energy)) = self.mood {
                 let state = pai_msgs::MoodState {
                     stamp: ClockStamp {
                         clock_id: "test".into(),
@@ -891,20 +904,20 @@ mod sleep_name {
                         sequence: self.now_us,
                     },
                     session_id: "mood-session".into(),
-                    awake: 0.7,
-                    energy: *energy,
+                    awake: if self.asleep { 0.1 } else { 0.7 },
+                    energy,
                     warmth: 0.6,
-                    asleep: false,
+                    asleep: self.asleep,
                     attention: None,
                     familiarity: pai_msgs::Familiarity::Unknown,
                     familiar: None,
                     felt: None,
                     breath: Some(pai_msgs::MoodBreath {
-                        phase: *phase,
-                        pace: pai_msgs::mood_pace(0.7, *energy, false),
+                        phase,
+                        pace: pai_msgs::mood_pace(0.7, energy, self.asleep),
                     }),
                 };
-                mood.publish_json(987_654_321, &state).unwrap();
+                self.mood_says.publish_json(987_654_321, &state).unwrap();
             }
             let now_us = self.now_us;
             let output = self.service.step(|| now_us, wall);
@@ -920,33 +933,19 @@ mod sleep_name {
                 .map_or(0.0, |body| body.offsets.head_pitch)
         }
 
+        /// Mood says it sleeps, and the head bows over its 4 s.
         fn sleep(&mut self) {
-            // Only the injected clock advances: no real minute is spent here.
-            for _ in 0..350 {
+            assert!(!has(&self.step(), "asleep"));
+            self.mood.get_or_insert((0.5, 0.3));
+            self.asleep = true;
+            for _ in 0..30 {
                 if has(&self.step(), "asleep") {
                     self.state = Voice::Listening;
                     assert!(has(&self.step(), "asleep"));
                     return;
                 }
             }
-            panic!("service never reached sleep within 70 logical seconds");
-        }
-
-        fn sleep_after_absence(&mut self) {
-            // The first fresh empty look establishes nobody_since. Only then
-            // cross the catalogue's minute of absence, publishing fresh bus
-            // inputs again rather than ageing the retained first look.
-            assert!(!has(&self.step(), "asleep"));
-            let mut output = self.step_by(60 * SECOND_US);
-            for _ in 0..50 {
-                if has(&output, "asleep") {
-                    self.state = Voice::Listening;
-                    assert!(has(&self.step(), "asleep"));
-                    return;
-                }
-                output = self.step();
-            }
-            panic!("service never reported sleep after the absence threshold");
+            panic!("the head did not follow Mood to sleep within 6 logical seconds");
         }
 
         fn name(&mut self) {
@@ -1127,40 +1126,6 @@ mod sleep_name {
         assert!(!has(&output, "asleep"));
     }
 
-    /// The reviewer's case on #884: the clock was set at the first look and
-    /// is found not set at the next. The time of day given at the first is
-    /// not carried on for its freshness: no night, so no sleep.
-    #[test]
-    fn a_clock_found_not_set_forgets_the_time_of_day_it_had() {
-        static LOOKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        fn set_only_first() -> Option<bool> {
-            Some(LOOKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0)
-        }
-        let mut lamp = SleepingService::with(|service| service.with_clock_check(set_only_first));
-        for _ in 0..350 {
-            assert!(!has(&lamp.step(), "asleep"));
-        }
-        assert!(
-            LOOKS.load(std::sync::atomic::Ordering::Relaxed) >= 2,
-            "looked again"
-        );
-    }
-
-    #[test]
-    fn a_clock_not_set_gives_no_night_and_a_set_one_does() {
-        // The same night-time hour: asleep with a set clock, never without.
-        SleepingService::with(|service| service.with_clock_check(|| Some(true))).sleep();
-        let unset = [
-            SleepingService::with(|service| service.with_clock_check(|| Some(false))),
-            SleepingService::with(|service| service.with_clock_check(|| None)),
-        ];
-        for mut lamp in unset {
-            for _ in 0..350 {
-                assert!(!has(&lamp.step(), "asleep"));
-            }
-        }
-    }
-
     struct JournalChild(Child);
 
     impl Drop for JournalChild {
@@ -1175,7 +1140,7 @@ mod sleep_name {
         const CHILD: &str = "PAI_EXPRESSION_SLEEP_NAME_JOURNAL_CHILD";
         if std::env::var_os(CHILD).is_some() {
             let mut lamp = SleepingService::new();
-            lamp.sleep_after_absence();
+            lamp.sleep();
             lamp.name();
             // Beyond the two-second source window and 300 ms delivery grace,
             // then several further ticks: one rejection must not repeat.
@@ -1217,7 +1182,10 @@ mod sleep_name {
         let lines = fs::read_to_string(&journal).unwrap();
         assert!(status.success(), "journal fixture failed: {lines}");
         assert_eq!(
-            lines.lines().collect::<Vec<_>>(),
+            lines
+                .lines()
+                .filter(|line| !line.contains("Mood's liveliness"))
+                .collect::<Vec<_>>(),
             ["pai-expression: ignored sleeping name (1): no validated person speech within +/-2 s"]
         );
     }
@@ -1830,6 +1798,24 @@ mod feeling_light {
             lamp.felt = Some(FeltKind::Glad);
             assert!(asked(&lamp.run(5)).is_empty(), "{why}");
         }
+    }
+
+    /// The clock set at the first look and found not set a minute later
+    /// (#884): the hour it had is forgotten, so no glow by a wrong clock.
+    #[test]
+    fn a_clock_found_not_set_ends_the_rings_glow() {
+        static LOOKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let mut lamp = Lamp::new(NOON);
+        lamp.service = lamp
+            .service
+            .with_clock_check(|| Some(LOOKS.fetch_add(1, Ordering::Relaxed) == 0));
+        lamp.run(1);
+        lamp.felt = Some(FeltKind::Glad);
+        assert!(!asked(&lamp.run(5)).is_empty(), "the clock is set");
+        lamp.felt = None;
+        lamp.run(60);
+        lamp.felt = Some(FeltKind::Glad);
+        assert!(asked(&lamp.run(5)).is_empty(), "and then it is not");
     }
 
     /// Low felt while glad still shows: the head goes back first, and the

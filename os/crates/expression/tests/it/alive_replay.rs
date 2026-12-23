@@ -2,7 +2,6 @@
 //! (task 36, #714): an hour replayed, touch and reminders imported, and the
 //! local time of day told.
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use pai_bus::Bus;
 use pai_expression::{Catalogue, Engine, Input, replay, runtime};
 use pai_msgs::{
     ClockStamp, ControlGesture, ControlIntent, ControlSource, Faces, Gesture, JointState, Light,
@@ -13,7 +12,6 @@ use std::{
     fs,
     io::{self, Cursor},
     path::PathBuf,
-    process::Command,
     sync::atomic::{AtomicU64, Ordering},
 };
 
@@ -293,7 +291,7 @@ fn an_import_takes_touch_and_reminders_and_can_be_told_the_time_of_day() {
             )],
         ),
     ];
-    let mut imported = replay::import_bus(&files, CLOCK).unwrap();
+    let imported = replay::import_bus(&files, CLOCK).unwrap();
     let kinds: Vec<&str> = imported
         .records
         .iter()
@@ -308,19 +306,6 @@ fn an_import_takes_touch_and_reminders_and_can_be_told_the_time_of_day() {
         ]
     );
     assert_eq!(imported.records[2].at_us, 5 * MINUTE + 150 * SECOND);
-    replay::add_daytime(&mut imported, 420).unwrap();
-    let days: Vec<(u64, u16)> = imported
-        .records
-        .iter()
-        .filter_map(|record| match &record.input {
-            Input::DayTime { stamp, minute } => Some((stamp.at_us, *minute)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        days,
-        [(5 * MINUTE, 420), (6 * MINUTE, 421), (7 * MINUTE, 422)]
-    );
     // In arrival order, every one accepted (this voice speaks the first
     // protocol, as the anchor of an older recording would).
     let mut first = catalogue();
@@ -337,63 +322,4 @@ fn the_minute_of_the_day_is_east_of_utc_and_wraps() {
     assert_eq!(runtime::minute_of_day(17 * 3_600_000 + 59_999, 420), 0);
     assert_eq!(runtime::minute_of_day(30 * 60_000, -60), 1_410);
     assert_eq!(runtime::minute_of_day(1_760_430_000_000, 0), 500);
-}
-
-#[test]
-fn the_live_service_tells_the_planner_the_time_of_day_every_minute() {
-    let folder = Folder::new();
-    let bus = Bus::new(folder.0.clone()).unwrap();
-    let mut service = runtime::Service::new(&bus, catalogue(), false, "test")
-        .unwrap()
-        .with_local_time(420);
-    let at = |us: u64| move || us;
-    service.step(at(10 * SECOND), 1_000);
-    assert_eq!((service.counts.accepted, service.counts.refused), (1, 0));
-    service.step(at(40 * SECOND), 31_000);
-    assert_eq!(service.counts.accepted, 1);
-    service.step(at(70 * SECOND), 61_000);
-    assert_eq!(service.counts.accepted, 2);
-    // Without it, no time of day is told.
-    drop(service);
-    let mut quiet = runtime::Service::new(&bus, catalogue(), false, "test").unwrap();
-    quiet.step(at(10 * SECOND), 1_000);
-    assert_eq!(quiet.counts.accepted, 0);
-}
-
-#[test]
-fn serving_a_catalogue_with_sleep_needs_the_local_time() {
-    let folder = Folder::new();
-    let catalogue = folder.0.join("alive.json");
-    fs::write(&catalogue, include_str!("../../alive-behaviours.json")).unwrap();
-    let bus = folder.0.join("b");
-    fs::create_dir(&bus).unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_pai-expression"))
-        .args([
-            "serve",
-            "--clock-id",
-            "test",
-            "--seconds",
-            "1",
-            "--bus-root",
-        ])
-        .arg(&bus)
-        .arg("--catalogue")
-        .arg(&catalogue)
-        .output()
-        .unwrap();
-    assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("--utc-offset-minutes"));
-    let result = Command::new(env!("CARGO_BIN_EXE_pai-expression"))
-        .args(["serve", "--clock-id", "test", "--seconds", "1"])
-        .args(["--utc-offset-minutes", "420", "--bus-root"])
-        .arg(&bus)
-        .arg("--catalogue")
-        .arg(&catalogue)
-        .output()
-        .unwrap();
-    assert!(
-        result.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr)
-    );
 }

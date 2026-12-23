@@ -542,10 +542,10 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `voice/mute` / `VoiceMute` | With `serve --head-touch` or rest requests (so a sleep by hand is followed with the head animation off): asleep while the voice's mute says `sleep`, awake when it opens; muted (not `sleep`), a tap gets no look up, until it says open, however late; kept 3 s for sleep ([alive.md](alive.md), "The head"; #711) |
 | `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
-| `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md)) |
+| `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest, and its `asleep`, by which the head sleeps and wakes ([mood.md](mood.md), [alive.md](alive.md#one-sleep-rule)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
 | `gate/hold` / `GateHold` | Brain v3: `pai-gate`, read (never subscribed) at most ten times a second, asked of `GateHold::holds` for the lamp's own acts by output: `own` and `all` hold its own moves and light, `move` its moves, `light` its light. What a person does is never held, and the requests go on (below) |
-| `expression/rest_request`, `expression/sleep_claim` | A part's rest asked for, and the `night-sleep` skill's claim on the night (#940) |
+| `expression/rest_request` | A skill's rest asked for |
 | `body/unplug_request`, `body/unplug_state` | Only with `PAI_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 
 The existing `voice/state` does not carry the private BodyLink's pre-audio
@@ -1227,17 +1227,12 @@ checks, not physical latency or microphone-readiness measurements.
 
 ## Leased skill rest requests
 
-The live service takes generic skill-owned rest requests. While pai-skills claims the night
-(`expression/sleep_claim`, fresh for 180 s), Skills chooses routine timing
-and Expression stops its automatic night/absence sleep decision; with no
-fresh claim it sleeps by its own schedule, the fallback for one release
-(#940, [alive.md](alive.md#night-sleep-is-a-skill)); it is on in the
-product's `pai-expression.service`. The claimed skill's
-rest (`night-sleep`) is held as the built-in sleep is, through the voice
-listening, a new voice turn, a privacy mute or a held body, and the first
-face out of the night wakes it; every other skill's rest keeps the gate
-below. The existing renderer, name/touch/reminder/conversation reflexes,
-manual sleep and privacy behavior remain. `--enable` still independently
+The live service takes generic skill-owned rest requests. When the lamp
+sleeps is Mood's (`mood/state`'s `asleep`,
+[alive.md](alive.md#one-sleep-rule)), so the `night-sleep` skill's rest is
+refused; every other skill's rest keeps the gate below. The existing
+renderer, name/touch/reminder/conversation reflexes, manual sleep and
+privacy behavior remain. `--enable` still independently
 controls actuator requests; the rest switch adds no writer or raw-joint
 interface. See [Bedtime and Morning](bedtime-morning.md) for the disabled
 core skill and its pending lamp comparison.
@@ -1282,8 +1277,7 @@ lease expiry or pause cancels it. A request-stream gap detected when the next
 valid request arrives also cancels it; silence or malformed traffic is bounded
 by the existing lease rather than a separate stream-gap notification. A failed retained privacy read also closes this gate: it refuses a new
 ordinary rest and cancels one in flight. A later valid open read allows a
-new episode; reopening alone does not revive the cancelled one. The claimed
-night-sleep exception remains unchanged. A successful read with no privacy
+new episode; reopening alone does not revive the cancelled one. A successful read with no privacy
 publisher retains the compatibility behavior of a lamp without this route.
 A routine cannot release hand
 or privacy sleep. Existing Body fold, pause, range and motor guards remain
@@ -1293,11 +1287,8 @@ When Expression ends an active rest itself, its journal says why once:
 `pai-expression: ended a skill's rest: <why>`, the first shut gate (the
 voice listening or in a turn, privacy, a pause, a held body, a stale voice),
 a changed Voice turn, a stronger reflex, rest no longer allowed, or the
-lease running out. The night's sleep (#940) is the exception to a lease
-running out: it is held down for 10 s past it (`SLEEP_HOLD_US`), and a
-newer episode or a new session's first rest of the claimed skill takes it
-over with no release; with no taker, the built-in sleep keeps it in place
-while its own conditions hold ([alive.md](alive.md#night-sleep-is-a-skill)).
+lease running out. Let go while Mood says
+the lamp sleeps, the head stays down ([alive.md](alive.md#one-sleep-rule)).
 A `cancel` the skill then sends for that already ended
 episode is a no-op: it is accepted with a `cancelled` receipt (unless
 another skill's rest is active, whose receipt is kept) and resumes nothing.

@@ -357,11 +357,6 @@
       }
     },
     "sleep": {
-      "night": [
-        1380,
-        360
-      ],
-      "nobody_us": 900000000,
       "settle_us": 4000000,
       "pose": {
         "base_yaw": 0.0,
