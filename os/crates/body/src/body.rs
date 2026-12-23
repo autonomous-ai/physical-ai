@@ -1668,9 +1668,15 @@ impl Tuning {
     /// The largest reach that may be chosen: about 16 degrees up, 2 down,
     /// 9 of roll and 22 of yaw.
     pub const REACH_CAP: [u16; 4] = [180, 25, 100, 250];
-    pub const SPEED_CAP: u16 = 300;
+    /// The fastest `--speed` (piece Q, 23 Dec 2026): level 5's pace of
+    /// `crate::energy`, the fastest this follower has been measured at on a
+    /// lamp (lamp-52e6, row-6893h, #6893: PASS), about 70 degrees a second.
+    /// It was 300 (12 Oct, `b62a7dd769`), a bound on the start flags with no
+    /// measurement behind it; V1 ran poses at up to 120 degrees a second. The
+    /// head's roll keeps [`ROLL_SPEED`] whatever this is ([`Limits::for_roll`]).
+    pub const SPEED_CAP: u16 = 800;
     /// The pose's top speed at any level of `crate::energy` (#6893): level
-    /// 5's. Only the energy table goes past `SPEED_CAP`; `--speed` does not.
+    /// 5's, which `--speed` may now be given too (`SPEED_CAP`).
     pub const ENERGY_SPEED_CAP: u16 = 800;
     pub const SERVO_SPEED_CAP: u16 = 1_000;
     pub const SERVO_ACCELERATION_CAP: u8 = 150;
@@ -1709,13 +1715,16 @@ impl Limits {
 
     /// What the head's roll follows at under these limits (`at`'s) for a
     /// body given `base`: never faster than [`ROLL_SPEED`], nor accelerating
-    /// more than six times it, unless `base` itself is faster. Level 1 (these
-    /// are `base`) is `base` exactly.
+    /// more than six times it, whatever the level or the unit's `--speed`
+    /// (at 800 the roll outran its servo on lamp-52e6, `ROLL_SPEED`). A
+    /// `base` at or under `ROLL_SPEED` is its own roll at level 1 exactly.
     pub fn for_roll(self, base: Self) -> Self {
-        let speed = self.speed.min(base.speed.max(ROLL_SPEED));
+        let speed = self.speed.min(ROLL_SPEED);
         Self {
             speed,
-            acceleration: self.acceleration.min(base.acceleration.max(speed * 6.0)),
+            acceleration: self
+                .acceleration
+                .min(base.acceleration.min(ROLL_SPEED * 6.0).max(speed * 6.0)),
             ..self
         }
     }
@@ -10378,6 +10387,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             Some("asleep")
         } else if !awake_now {
             Some("folded or folding")
+        } else if asked_now.held {
+            Some("held by pai-control")
         } else if !matches!(mood, Mood::Listening | Mood::Speaking)
             && !gaze
                 .as_ref()
@@ -10411,13 +10422,23 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             face = seen
                 .and_then(|seen| seen.face)
                 .map(|sight| [sight.x, sight.y, sight.size]);
-            look = gaze.step(
-                seen,
-                mood,
-                awake_now,
-                u64::from(still_steps) * TICK.as_micros() as u64,
-                now.as_micros().try_into().unwrap_or(u64::MAX),
-            );
+            // Held by pai-control's lease, the gaze's own turns stand back
+            // as the rest of the lamp's life does, a look asked or not: the
+            // head stays where it was until its holder says where it looks.
+            // The SDK ranks above turning to someone, and only a stop goes
+            // through (the PM's 10:46 and 11:04 on #12464, eighth's read of
+            // #12557). The gaze isn't stepped meanwhile: a head that doesn't
+            // follow its corrections would see the face where it was and
+            // add one after another, and turn past the face once let go.
+            if !asked_now.held {
+                look = gaze.step(
+                    seen,
+                    mood,
+                    awake_now,
+                    u64::from(still_steps) * TICK.as_micros() as u64,
+                    now.as_micros().try_into().unwrap_or(u64::MAX),
+                );
+            }
             // A turn of the gaze, or its going back, is the head's to make,
             // as a held look is (below): nothing of it rests, relaxed or
             // asleep. At rest that is a turn to someone arriving

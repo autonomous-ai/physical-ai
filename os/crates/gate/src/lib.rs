@@ -10,7 +10,7 @@
 //!   be read may be closed. Today's voice stays muted the same way while its
 //!   slide is unknown (`voice/src/physical_privacy.rs`).
 //! - `gate/hold`: what every actor and the choice must hold. While the lamp
-//!   is asleep (`mood/state`), its own acts (`own`): the idle life and the
+//!   is asleep (`thought/state`), its own acts (`own`): the idle life and the
 //!   moments it would start itself. Never a person's ask or something owed,
 //!   so an alarm still rings and a person who speaks is still answered.
 //!
@@ -23,7 +23,7 @@
 //! A person's mute, and a person putting the lamp to sleep, shut the senses
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
-use pai_msgs::{ControlsState, GateHold, GateSenses, MoodState};
+use pai_msgs::{ControlsState, GateHold, GateSenses, ThoughtState};
 
 pub mod mute;
 pub use mute::Mute;
@@ -31,9 +31,9 @@ pub use mute::Mute;
 /// `controls/state` comes ten times a second. Silent this long after a slide
 /// was seen, it is gone, and the slide with it.
 pub const CONTROLS_GONE_US: u64 = 1_000_000;
-/// `mood/state` comes each second. Silent this long, the lamp is not taken
+/// `thought/state` comes each second. Silent this long, the lamp is not taken
 /// to be asleep.
-pub const MOOD_GONE_US: u64 = 3_000_000;
+pub const REST_GONE_US: u64 = 3_000_000;
 /// The scope held while the lamp is asleep: what it would start itself.
 pub const OWN: &str = "own";
 
@@ -98,8 +98,8 @@ impl Gate {
         self.mute = Some(mute);
     }
 
-    /// A `mood/state` read at `now_us`.
-    pub fn mood(&mut self, state: &MoodState, now_us: u64) {
+    /// A `thought/state` read at `now_us`: the one sleep rule.
+    pub fn rest(&mut self, state: &ThoughtState, now_us: u64) {
         self.asleep = Some((state.asleep, now_us));
     }
 
@@ -153,7 +153,7 @@ impl Gate {
     /// `gate/hold` at `now_us`.
     pub fn hold(&self, now_us: u64) -> GateHold {
         match self.asleep {
-            Some((true, at_us)) if now_us.saturating_sub(at_us) < MOOD_GONE_US => GateHold {
+            Some((true, at_us)) if now_us.saturating_sub(at_us) < REST_GONE_US => GateHold {
                 scopes: vec![OWN.to_owned()],
                 why: Some("asleep".to_owned()),
             },
