@@ -271,17 +271,17 @@ mod tests {
         let input = input(
             Some("now".into()),
             &["The person is called Sam.".to_owned()],
-            &talk.batches()[0],
+            &talk.batches()[4],
             |at| (at == 250).then(|| "late".to_owned()),
             vec![json!({"text": "a note"})],
         );
         assert_eq!(input["now"], "now");
         assert_eq!(input["list"][0], "The person is called Sam.");
         assert_eq!(
-            input["talk"][199],
+            input["talk"][39],
             json!({"heard": "h250", "said": "", "at": "late"})
         );
-        assert_eq!(input["talk"][0], json!({"heard": "h51", "said": ""}));
+        assert_eq!(input["talk"][0], json!({"heard": "h211", "said": ""}));
         assert_eq!(input["notes"][0]["text"], "a note");
         // What it makes is what the engine takes.
         assert!(crate::list::ask(&input).is_ok());
