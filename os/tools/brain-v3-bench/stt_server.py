@@ -30,6 +30,7 @@ It listens on a private address only (`--listen`, default loopback): the proxy i
 as for every model. It keeps nothing: no audio and no words are written or logged, only counts and times.
 
     stt_server.py [--listen 127.0.0.1:8765] [--device cuda] [--model nvidia/parakeet-tdt-0.6b-v2] [--workers 1]
+                  [--boost "Lamp" --boost "Hey Lamp"] [--boost-weight 1.0]
 
 Needs `nemo_toolkit[asr]` and torch for the model (`Parakeet`); everything else is the standard library, so
 the test (`stt-server-test.py`) runs it with a stand-in decoder and no GPU.
@@ -72,9 +73,10 @@ MOST_QUEUED = 256
 
 class Parakeet:
     """`nvidia/parakeet-tdt-0.6b-v2`, from its official release: the model's own features, encoder and greedy
-    decoding over the audio given, as `transcribe` runs them, without its data loader."""
+    decoding over the audio given, as `transcribe` runs them, without its data loader. `boost` is phrases the
+    decoding leans towards, the server's key terms, by `weight`."""
 
-    def __init__(self, name, device):
+    def __init__(self, name, device, boost=(), weight=1.0):
         import torch  # noqa: F401
         import nemo.collections.asr as nemo_asr
         self.torch = torch
@@ -83,6 +85,13 @@ class Parakeet:
         self.model.preprocessor.featurizer.dither = 0.0
         self.model.preprocessor.featurizer.pad_to = 0
         self.device = device
+        if boost:
+            from omegaconf import open_dict
+            decoding = self.model.cfg.decoding.copy()
+            with open_dict(decoding):
+                decoding.greedy.boosting_tree = {"key_phrases_list": list(boost)}
+                decoding.greedy.boosting_tree_alpha = weight
+            self.model.change_decoding_strategy(decoding, verbose=False)
 
     def __call__(self, samples):
         return self.many([samples])[0]
@@ -287,7 +296,7 @@ class Pauses:
     The floor starts at `start` dBFS, falls at once to a quieter frame and rises slowly (1 dB a second), so a
     line begun with the stream is still speech, and speech never lifts the floor to itself."""
 
-    def __init__(self, over=12.0, least=-50.0, start=-70.0):
+    def __init__(self, over=12.0, least=-65.0, start=-70.0):
         self.over, self.least, self.floor = over, least, start
 
     def speech(self, frame):
@@ -612,6 +621,8 @@ def main(argv=None):
     p.add_argument("--longest", type=float, default=30.0)
     p.add_argument("--batch", type=int, default=32)
     p.add_argument("--workers", type=int, default=1)
+    p.add_argument("--boost", action="append", default=[], metavar="PHRASE", help="a key term; may be repeated")
+    p.add_argument("--boost-weight", type=float, default=1.0)
     a = p.parse_args(argv)
     sys.exit(run(a.workers, lambda worker, metrics: work(a, worker, metrics)))
 
@@ -619,7 +630,7 @@ def main(argv=None):
 def work(a, worker, metrics):
     """One process's serving: its own copy of the model, its share of the connections."""
     host, _, port = a.listen.rpartition(":")
-    decode = Parakeet(a.model, a.device)
+    decode = Parakeet(a.model, a.device, a.boost, a.boost_weight)
     decode(b"\x00\x00" * RATE)  # the device's first-call cost, before any socket
     print(f"stt_server: {a.model} on {a.device}, listening on {a.listen} (worker {worker + 1} of {a.workers})",
           file=sys.stderr, flush=True)
