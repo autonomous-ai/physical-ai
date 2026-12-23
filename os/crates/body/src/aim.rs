@@ -1,0 +1,534 @@
+//! The whole-arm aim (the PM's 12:55 on #12464): the five joint counts that
+//! point the camera a given way, from every joint and not only the base's
+//! turn and the head's pitch. A pure function of the way to look, inside V1's
+//! stops and past V1's anti-tip rule, shaped like V1's aim presets.
+//!
+//! - **The kinematics** are V1's body model, the one the anti-tip rule reads
+//!   (`deploy/lamp-4ace/lean-first-software.json`, [`crate::cog`]): each
+//!   count is an angle about the servo's midpoint, and each joint turns about
+//!   its link's axis from the maker's drawings (`robots/lamp/urdf/lamp.urdf`).
+//! - **The camera looks along the head's +x** ([`CAMERA`], Brain Loop's
+//!   kinematics, #12464 c7981887047). At this body's stand pose it then looks
+//!   15° up, so a sitting person's face is in its 62.5°-tall picture, as the
+//!   gaze finds faces there every day. The roll alone pans the view with its
+//!   height held to 3°, as a device test saw
+//!   (`robots/lamp/docs/vision-tracking.md`, "Vertical centring").
+//! - **The stops** are V1's ([`STOPS`]): its calibrated span for the base's
+//!   turn and its `SAFETY.md` limits for the rest, as encoder counts (Mood's
+//!   table, #12464 c7981443745, and #12611). A V1 number is a share of the
+//!   joint's calibrated span, not degrees.
+//! - **The tipping**: a look is the lamp's own, so it leans back no farther
+//!   than [`crate::cog::LOOK_MM`] and sits off the base's axis no farther
+//!   than [`crate::cog::CLIP_MM`].
+//! - **The shape**: of the postures that point the camera within 2° of the
+//!   best, the one nearest V1's aim presets or the stand pose, with the base
+//!   turned toward where it looks and the head square to it. A close look
+//!   (to read a page) takes the lowest camera instead, the base kept near
+//!   square.
+//!
+//! The search: a coarse grid of the four arm joints with the base at its
+//! middle, filtered once by the stops and the tipping (neither depends on
+//! the base's turn), then the base turned toward the look, then a damped
+//! least-squares step that reaches the look with every joint while the
+//! joints it does not need move toward the shape: about 6,000 turns of a
+//! vector and at most 3 × 60 steps of about 15 passes over the body model
+//! each, and the grid made once at first use. Not yet timed on a lamp: the
+//! change that joins it to a look runs it off the motor loop's step.
+
+use crate::{JOINT_COUNT, cog};
+use pai_lean::Geometry;
+use std::f64::consts::TAU;
+use std::sync::LazyLock;
+
+/// A way to look, from the lamp's base: `across_deg` round from its front
+/// (its left positive, as `look_left` turns), `up_deg` above level (below,
+/// negative). `close`: as near as it can come, to read a page on the desk.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub across_deg: f64,
+    pub up_deg: f64,
+    pub close: bool,
+}
+
+/// The joints that point the camera nearest the look asked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Aim {
+    /// Encoder counts by servo ID 1..5: base yaw, shoulder, elbow, head
+    /// roll, head pitch.
+    pub counts: [u16; JOINT_COUNT],
+    /// How far the camera points from the look asked, in degrees: 0 within
+    /// rounding when the look is in reach.
+    pub off_deg: f64,
+    /// Where the camera's axis points, as a [`Look`] would say it.
+    pub across_deg: f64,
+    pub up_deg: f64,
+    /// The camera's place, millimetres from the base's axis at the desk:
+    /// forward, left, up.
+    pub camera_mm: [f64; 3],
+}
+
+/// V1's stops as encoder counts by servo ID 1..5, low then high, rounded
+/// inward: the base's turn its calibrated span (847 to 3,275, ±100%; V1's
+/// `SAFETY.md` ±105% lies past what the servo itself stops at), the rest V1's
+/// `SAFETY.md` `joint_limits` on its calibration
+/// (`hal/calibration/robots/hal_follower/hal.json` on `v1-final`): shoulder
+/// −2 to 67%, elbow −11 to 77%, roll ±60%, head pitch −89 to 57%. In degrees
+/// from each span's middle: ±107, −4 to 121, −20 to 139, ±69, −63 to 40.
+pub const STOPS: [[u16; 2]; JOINT_COUNT] = [
+    [847, 3275],
+    [2007, 3419],
+    [1823, 3624],
+    [1148, 2727],
+    [1553, 2725],
+];
+
+/// The postures a look is shaped like, by servo ID 1..5: V1's aim presets
+/// (`hal/presets.py` on `v1-final`, its shares on its calibration; `left`
+/// and `right` left out, which V1 calls "known to be wrong") and this body's
+/// stand pose ([`crate::poses`]).
+pub const SHAPES: [(&str, [u16; JOINT_COUNT]); 7] = [
+    ("stand", [2048, 2657, 2602, 2048, 1772]),
+    ("center", [2061, 2559, 2928, 2069, 2509]),
+    ("desk", [2068, 2887, 2926, 2059, 2507]),
+    ("wall", [2068, 2437, 2926, 1938, 2219]),
+    ("up", [2056, 2846, 3378, 2055, 2492]),
+    ("down", [2061, 2211, 2355, 2003, 2203]),
+    ("user", [2061, 2580, 2723, 2069, 1962]),
+];
+
+/// The middle count, an angle of 0 in the body model.
+const MIDDLE: f64 = 2048.0;
+/// Postures within this many degrees of the best are judged by their shape.
+const NEAR_DEG: f64 = 2.0;
+/// When no posture reaches the look, the most natural within this many
+/// degrees of the nearest is taken, not one folded or turned for the last
+/// few degrees.
+const OUT_OF_REACH_DEG: f64 = 3.0;
+/// Kept this far inside the tipping limits, so the counts once rounded
+/// stay inside them.
+const TIP_SPARE_MM: f64 = 0.25;
+/// Straighter up or down than this, the look has no heading of its own:
+/// the base stays square.
+const STRAIGHT: f64 = 0.985;
+
+type Vec3 = [f64; 3];
+type Quat = [f64; 4];
+
+fn mul(a: Quat, b: Quat) -> Quat {
+    let [w1, x1, y1, z1] = a;
+    let [w2, x2, y2, z2] = b;
+    [
+        w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+        w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+        w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+        w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+    ]
+}
+
+fn about(axis: Vec3, angle: f64) -> Quat {
+    let length = dot(axis, axis).sqrt();
+    let (sin, cos) = (angle / 2.0).sin_cos();
+    [
+        cos,
+        axis[0] / length * sin,
+        axis[1] / length * sin,
+        axis[2] / length * sin,
+    ]
+}
+
+fn rotate(q: Quat, v: Vec3) -> Vec3 {
+    let p = mul(mul(q, [0.0, v[0], v[1], v[2]]), [q[0], -q[1], -q[2], -q[3]]);
+    [p[1], p[2], p[3]]
+}
+
+fn dot(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// Degrees between two unit vectors.
+fn apart(a: Vec3, b: Vec3) -> f64 {
+    dot(a, b).clamp(-1.0, 1.0).acos().to_degrees()
+}
+
+struct Part {
+    index: usize,
+    origin: Vec3,
+    fixed: Quat,
+    axis: Vec3,
+    zero: f64,
+}
+
+/// The camera's axis in the head's frame: its +x.
+pub const CAMERA: [f64; 3] = [1.0, 0.0, 0.0];
+
+static CHAIN: LazyLock<Vec<Part>> = LazyLock::new(|| {
+    let geometry = Geometry::from_json(include_str!(
+        "../../../deploy/lamp-4ace/lean-first-software.json"
+    ))
+    .expect("V1's body model parses");
+    geometry
+        .links
+        .iter()
+        .map(|link| {
+            let [roll, pitch, yaw] = link.rpy_rad;
+            Part {
+                index: link.joint.index(),
+                origin: link.origin_m,
+                fixed: mul(
+                    mul(about([0.0, 0.0, 1.0], yaw), about([0.0, 1.0, 0.0], pitch)),
+                    about([1.0, 0.0, 0.0], roll),
+                ),
+                axis: link.axis,
+                zero: link.angle_zero_rad,
+            }
+        })
+        .collect()
+});
+
+/// Where the camera points (a unit vector: forward, left, up) and where it
+/// is (metres from the base's axis at the desk), at `counts` by servo ID.
+pub fn camera(counts: [f32; JOINT_COUNT]) -> (Vec3, Vec3) {
+    let angles = counts.map(|count| (f64::from(count) - MIDDLE) * TAU / 4096.0);
+    let mut rotation: Quat = [1.0, 0.0, 0.0, 0.0];
+    let mut origin: Vec3 = [0.0; 3];
+    for part in CHAIN.iter() {
+        let moved = rotate(rotation, part.origin);
+        origin = [
+            origin[0] + moved[0],
+            origin[1] + moved[1],
+            origin[2] + moved[2],
+        ];
+        rotation = mul(
+            mul(rotation, part.fixed),
+            about(part.axis, angles[part.index] - part.zero),
+        );
+    }
+    (rotate(rotation, CAMERA), origin)
+}
+
+/// A unit vector's way as a [`Look`] says it: across, then up, in degrees.
+fn way(direction: Vec3) -> (f64, f64) {
+    (
+        direction[1].atan2(direction[0]).to_degrees(),
+        direction[2].clamp(-1.0, 1.0).asin().to_degrees(),
+    )
+}
+
+fn unit(look: Look) -> Vec3 {
+    let (across, up) = (look.across_deg.to_radians(), look.up_deg.to_radians());
+    [up.cos() * across.cos(), up.cos() * across.sin(), up.sin()]
+}
+
+/// The base's span a look may turn it in: low and high counts.
+type Span = [f64; 2];
+
+/// The whole of the base's stops.
+fn full_span() -> Span {
+    STOPS[0].map(f64::from)
+}
+
+/// Joint `i`'s stops, the base's held to `base`.
+fn stops(i: usize, base: Span) -> Span {
+    if i == 0 {
+        base
+    } else {
+        STOPS[i].map(f64::from)
+    }
+}
+
+fn within_stops(counts: [f32; JOINT_COUNT], base: Span) -> bool {
+    counts.iter().enumerate().all(|(i, count)| {
+        let [low, high] = stops(i, base);
+        (low..=high).contains(&f64::from(*count))
+    })
+}
+
+fn to_stops(counts: [f64; JOINT_COUNT], base: Span) -> [f64; JOINT_COUNT] {
+    std::array::from_fn(|i| {
+        let [low, high] = stops(i, base);
+        counts[i].clamp(low, high)
+    })
+}
+
+fn f32s(counts: [f64; JOINT_COUNT]) -> [f32; JOINT_COUNT] {
+    counts.map(|count| count as f32)
+}
+
+/// Inside the stops and the tipping limits, with [`TIP_SPARE_MM`] to spare.
+fn allowed(counts: [f64; JOINT_COUNT], base: Span) -> bool {
+    let counts = f32s(counts);
+    within_stops(counts, base)
+        && cog::lean_back_mm(counts) <= cog::LOOK_MM - TIP_SPARE_MM
+        && cog::off_axis_mm(counts) <= cog::CLIP_MM - TIP_SPARE_MM
+}
+
+fn pointing(counts: [f64; JOINT_COUNT]) -> Vec3 {
+    camera(f32s(counts)).0
+}
+
+/// The grid's postures inside the stops and the tipping limits, the base at
+/// its middle, with where each points the camera.
+static GRID: LazyLock<Vec<([f64; JOINT_COUNT], Vec3)>> = LazyLock::new(|| {
+    let steps = |joint: usize, count: usize, middle: bool| -> Vec<f64> {
+        let [low, high] = STOPS[joint].map(f64::from);
+        let mut steps: Vec<f64> = (0..count)
+            .map(|k| low + (high - low) * k as f64 / (count - 1) as f64)
+            .collect();
+        if middle {
+            steps.push(MIDDLE);
+        }
+        steps
+    };
+    let mut grid = Vec::new();
+    for shoulder in steps(1, 12, false) {
+        for elbow in steps(2, 12, false) {
+            for roll in steps(3, 7, true) {
+                for pitch in steps(4, 12, false) {
+                    let counts = [MIDDLE, shoulder, elbow, roll, pitch];
+                    if allowed(counts, full_span()) {
+                        grid.push((counts, pointing(counts)));
+                    }
+                }
+            }
+        }
+    }
+    grid
+});
+
+/// The base's count that turns `direction` (pointed with the base at its
+/// middle) toward `target`'s heading, held to its stops, and where the camera
+/// then points. The base's turn is the chain's first joint, about the
+/// vertical through its own origin: it turns the whole pointing about the
+/// vertical, fewer counts to the left.
+fn turned(direction: Vec3, target: Vec3, base: Span) -> (f64, Vec3) {
+    let mut turn = target[1].atan2(target[0]) - direction[1].atan2(direction[0]);
+    turn = (turn + std::f64::consts::PI).rem_euclid(TAU) - std::f64::consts::PI;
+    let [low, high] = base;
+    let yaw = (MIDDLE - turn * 4096.0 / TAU).clamp(low, high);
+    let angle = (MIDDLE - yaw) * TAU / 4096.0;
+    let (sin, cos) = angle.sin_cos();
+    let pointed = [
+        direction[0] * cos - direction[1] * sin,
+        direction[0] * sin + direction[1] * cos,
+        direction[2],
+    ];
+    (yaw, pointed)
+}
+
+/// The base's count square to the look: turned to its heading, or at its
+/// middle for one straight up or down.
+fn square_yaw(target: Vec3, base: Span) -> f64 {
+    let [low, high] = base;
+    if target[2].abs() > STRAIGHT {
+        return MIDDLE.clamp(low, high);
+    }
+    (MIDDLE - target[1].atan2(target[0]) * 4096.0 / TAU).clamp(low, high)
+}
+
+fn nearest_shape(counts: [f64; JOINT_COUNT]) -> [f64; JOINT_COUNT] {
+    let arm = |shape: &[u16; JOINT_COUNT]| -> f64 {
+        (1..JOINT_COUNT)
+            .map(|i| (counts[i] - f64::from(shape[i])).abs())
+            .sum()
+    };
+    let (_, shape) = SHAPES
+        .iter()
+        .min_by(|(_, a), (_, b)| arm(a).total_cmp(&arm(b)))
+        .expect("there are shapes");
+    shape.map(f64::from)
+}
+
+/// How far a posture is from its shape, in counts: the arm from the nearest
+/// preset, and the base from square to the look. A close look ranks by the
+/// camera's height instead, in tenths of a millimetre, with the base's turn
+/// from square: a millimetre lower is worth 10 counts of turn.
+fn unlikeness(counts: [f64; JOINT_COUNT], target: Vec3, close: bool, base: Span) -> f64 {
+    if close {
+        return camera(f32s(counts)).1[2] * 10_000.0 + (counts[0] - square_yaw(target, base)).abs();
+    }
+    let shape = nearest_shape(counts);
+    (1..JOINT_COUNT)
+        .map(|i| (counts[i] - shape[i]).abs())
+        .sum::<f64>()
+        + (counts[0] - square_yaw(target, base)).abs()
+}
+
+fn inverse(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
+    let [[a, b, c], [d, e, f], [g, h, i]] = m;
+    let det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    if det.abs() < 1e-30 {
+        return None;
+    }
+    Some([
+        [
+            (e * i - f * h) / det,
+            (c * h - b * i) / det,
+            (b * f - c * e) / det,
+        ],
+        [
+            (f * g - d * i) / det,
+            (a * i - c * g) / det,
+            (c * d - a * f) / det,
+        ],
+        [
+            (d * h - e * g) / det,
+            (b * g - a * h) / det,
+            (a * e - b * d) / det,
+        ],
+    ])
+}
+
+/// Steps from `start` toward pointing at `target` with every joint, damped
+/// least squares, inside the stops and the tipping limits. With `pull`, the
+/// joints the look leaves free move toward the shape meanwhile (each step
+/// may lose 0.05° of aim for it); without, each step must point nearer.
+fn refine(
+    start: [f64; JOINT_COUNT],
+    target: Vec3,
+    steps: usize,
+    pull: f64,
+    base: Span,
+) -> [f64; JOINT_COUNT] {
+    const DAMPING: f64 = 1e-7;
+    const NUDGE: f64 = 2.0;
+    let mut counts = start;
+    for _ in 0..steps {
+        let pointed = pointing(counts);
+        let error: Vec3 = std::array::from_fn(|i| target[i] - pointed[i]);
+        let mut jacobian = [[0.0; JOINT_COUNT]; 3];
+        for joint in 0..JOINT_COUNT {
+            let mut nudged = counts;
+            nudged[joint] += NUDGE;
+            let moved = pointing(nudged);
+            for (row, (after, before)) in jacobian.iter_mut().zip(moved.iter().zip(pointed)) {
+                row[joint] = (after - before) / NUDGE;
+            }
+        }
+        let square: [[f64; 3]; 3] = std::array::from_fn(|a| {
+            std::array::from_fn(|b| {
+                (0..JOINT_COUNT)
+                    .map(|m| jacobian[a][m] * jacobian[b][m])
+                    .sum::<f64>()
+                    + if a == b { DAMPING } else { 0.0 }
+            })
+        });
+        let Some(weights) = inverse(square) else {
+            break;
+        };
+        // The pseudo-inverse, joint by error component.
+        let pseudo: [[f64; 3]; JOINT_COUNT] = std::array::from_fn(|joint| {
+            std::array::from_fn(|b| (0..3).map(|a| jacobian[a][joint] * weights[a][b]).sum())
+        });
+        let shape = nearest_shape(counts);
+        let toward: [f64; JOINT_COUNT] = std::array::from_fn(|joint| {
+            let goal = if joint == 0 {
+                square_yaw(target, base)
+            } else {
+                shape[joint]
+            };
+            pull * (goal - counts[joint])
+        });
+        let toward_moves: Vec3 =
+            std::array::from_fn(|i| (0..JOINT_COUNT).map(|j| jacobian[i][j] * toward[j]).sum());
+        let step: [f64; JOINT_COUNT] = std::array::from_fn(|joint| {
+            (0..3)
+                .map(|i| pseudo[joint][i] * (error[i] - toward_moves[i]))
+                .sum::<f64>()
+                + toward[joint]
+        });
+        let before = apart(pointed, target);
+        let slack = if pull > 0.0 { 0.05 } else { -1e-9 };
+        let mut share = 1.0;
+        let mut moved = false;
+        for _ in 0..8 {
+            let next = to_stops(std::array::from_fn(|j| counts[j] + share * step[j]), base);
+            if allowed(next, base) && apart(pointing(next), target) <= before + slack {
+                counts = next;
+                moved = true;
+                break;
+            }
+            share /= 2.0;
+        }
+        if !moved {
+            break;
+        }
+    }
+    counts
+}
+
+/// The joints that point the camera the way `look` asks, or as near as V1's
+/// stops and anti-tip rule let them, shaped like V1's aim presets. Pure: the
+/// same look gives the same counts.
+pub fn aim(look: Look) -> Aim {
+    aim_within(look, STOPS[0])
+}
+
+/// As [`aim`], with the base's turn held to `base` (low and high counts,
+/// inside its stops): the reach the body gives a look now, such as its own
+/// yaw reach either side of home while the lamp's reach map doesn't cover
+/// the turn (#12607). The arm and the head do the rest of the turn. A span
+/// outside the stops is cut to them; one wholly outside keeps the base at
+/// the nearer stop.
+pub fn aim_within(look: Look, base: [u16; 2]) -> Aim {
+    let [stop_low, stop_high] = STOPS[0];
+    let low = base[0].clamp(stop_low, stop_high);
+    let base = [f64::from(low), f64::from(base[1].clamp(low, stop_high))];
+    let target = unit(look);
+    let mut candidates: Vec<(f64, [f64; JOINT_COUNT])> = GRID
+        .iter()
+        .map(|(counts, direction)| {
+            let (yaw, pointed) = turned(*direction, target, base);
+            let mut counts = *counts;
+            counts[0] = yaw;
+            (apart(pointed, target), counts)
+        })
+        .collect();
+    let best = candidates
+        .iter()
+        .map(|(off, _)| *off)
+        .fold(f64::INFINITY, f64::min);
+    candidates.retain(|(off, _)| *off <= best + NEAR_DEG);
+    candidates.sort_by(|(off_a, a), (off_b, b)| {
+        unlikeness(*a, target, look.close, base)
+            .total_cmp(&unlikeness(*b, target, look.close, base))
+            .then(off_a.total_cmp(off_b))
+    });
+    let mut picks: Vec<(f64, f64, [f64; JOINT_COUNT])> = candidates
+        .iter()
+        .take(3)
+        .map(|(_, start)| {
+            let pull = if look.close { 0.0 } else { 0.2 };
+            let shaped = refine(*start, target, 30, pull, base);
+            let counts = refine(shaped, target, 30, 0.0, base).map(f64::round);
+            (
+                apart(pointing(counts), target),
+                unlikeness(counts, target, look.close, base),
+                counts,
+            )
+        })
+        .collect();
+    let nearest = picks
+        .iter()
+        .map(|(off, _, _)| *off)
+        .fold(f64::INFINITY, f64::min);
+    let reach = if nearest <= NEAR_DEG {
+        NEAR_DEG
+    } else {
+        OUT_OF_REACH_DEG
+    };
+    picks.retain(|(off, _, _)| *off <= nearest + reach);
+    picks.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.total_cmp(&b.0)));
+    let (off_deg, _, counts) = picks[0];
+    let (pointed, at) = camera(f32s(counts));
+    let (across_deg, up_deg) = way(pointed);
+    Aim {
+        counts: counts.map(|count| count as u16),
+        off_deg,
+        across_deg,
+        up_deg,
+        camera_mm: at.map(|metres| metres * 1000.0),
+    }
+}
+
+#[cfg(test)]
+mod tests;
