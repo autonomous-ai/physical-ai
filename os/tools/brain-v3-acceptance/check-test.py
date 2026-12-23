@@ -6,6 +6,7 @@ and fails on one that breaks it. Synthetic recordings in record-all's format.
 """
 import base64
 import contextlib
+import datetime
 import io
 import json
 import math
@@ -410,6 +411,74 @@ def ask(at_s, text, messages=2):
                                                 + [{"role": "user", "content": text}]}}
 
 
+def note_scene(about_arg=True):
+    """A person arrives at 5 s; the stream's step keeps a note of the day and one about the owner."""
+    r = Recording().world(4.0)
+    r.add(5.0, "world/events", {"kind": "arrived", "track": 1, "at_us": int(5 * S)})
+    about = {"about": "owner"} if about_arg else {}
+    r.add(5.5, "thought/step", {"id": "s2", "at_us": int(5.5 * S), "cause": "change", "answers": ANSWERS,
+                                "actions": [{"kind": "note", "what": "he came back at ten", "args": {}},
+                                            {"kind": "note", "what": "he takes tea without sugar", "args": about}]})
+    r.world(25.0)
+    return r
+
+
+def note_pages(folder, day_lines=("- 10:00 he came back at ten",), owner_lines=("- 2026-12-23 he takes tea without sugar",)):
+    """Memory's pages folder as the run leaves it: today's page and the owner's."""
+    today = datetime.date.today().isoformat()
+    for sub in ("days", "people"):
+        os.makedirs(os.path.join(folder, sub), exist_ok=True)
+    if day_lines is not None:
+        with open(os.path.join(folder, "days", f"{today}.md"), "w") as out:
+            out.write(f"# {today}\n\n" + "".join(line + "\n" for line in day_lines))
+    if owner_lines is not None:
+        with open(os.path.join(folder, "people", "owner.md"), "w") as out:
+            out.write("# owner\n\n" + "".join(line + "\n" for line in owner_lines))
+    return folder
+
+
+def note_test():
+    opening = ask(5.6, "your page for yesterday, 2026-12-22:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
+    plain = ask(5.6, "no day's parts here")
+
+    def run(scene, pages=None, asked=(opening,)):
+        scene.files = {"thought.asked.jsonl": stream_asked(list(asked))}
+        more = ["--thought-asked", "{dir}/thought.asked.jsonl"]
+        if pages is not None:
+            more += ["--pages", pages]
+        return scene.run("thought-note", *more)
+
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: passes", run(note_scene(), note_pages(folder)), 0, "PASS opening-yesterday")
+    with tempfile.TemporaryDirectory() as folder:
+        start = {"scene_us": int(0.4 * S), "body": {"messages": check.START_CHAT}}
+        expect("thought-note: the start's one-line chat before the first step is not the step's opening",
+               run(note_scene(), note_pages(folder), asked=(start, opening)), 0, "PASS opening-yesterday")
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: a note of the day missing from today's page fails",
+               run(note_scene(), note_pages(folder, day_lines=())), 1, "FAIL note-on-todays-page")
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: no owner's page fails", run(note_scene(), note_pages(folder, owner_lines=None)), 1,
+               "FAIL about-on-owners-page")
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: the note about the owner on today's page too fails",
+               run(note_scene(), note_pages(folder, day_lines=("- 10:00 he came back at ten",
+                                                               "- 10:00 he takes tea without sugar"))), 1,
+               "FAIL about-not-on-todays-page")
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: a note with no about fails", run(note_scene(about_arg=False), note_pages(folder)), 1,
+               "FAIL notes-typed")
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: an opening without yesterday's page fails", run(note_scene(), note_pages(folder),
+                                                                               asked=(plain,)), 1,
+               "FAIL opening-yesterday")
+    expect("thought-note: no --pages only warns on the pages", run(note_scene()), 0, "WARN pages")
+    # run-scene.py puts the same line on yesterday's page that the check looks for.
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-scene.py"), encoding="utf-8") as source:
+        expect("thought-note: run-scene's yesterday line is the check's",
+               (0, "same" if f'YESTERDAY_LINE = "{check.YESTERDAY_LINE}"' in source.read() else "differs"), 0, "same")
+
+
 def thought_test():
     expect("thought-step: passes", thought_step_scene().run("thought-step"), 0, "PASS light-reached")
     expect("thought-step: light/show on the host's clock, 7 s off the scene's, is placed by its receipt",
@@ -713,6 +782,7 @@ def main():
     by_time_test()
     thought_test()
     thought_laugh_test()
+    note_test()
     first_minute_test()
     speed_test()
     step_test()
