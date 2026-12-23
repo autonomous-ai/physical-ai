@@ -36,11 +36,28 @@ The owner's ask (the PM's 14:09 on #12464): one page that shows the lamp's inner
 hears to what it does, at one address, when the server runs with `--debug`. It replaces the earlier pages (the views, the Stream screen and the visual
 debugger), which are gone. Open `http://127.0.0.1:<port>/`.
 
+**The done bar** runs across the top (plan #12464 c7976733406), each check over the last 10 minutes from the real
+messages, green when it passes and red when it fails:
+- **"Hey Lamp" answered within 3 s:** from each `name/heard` (pieces within 4 s are one call) to the lamp's first
+  answer: `pai-talk`'s turn given (`act/turns`), the voice's `robot/outcome` less its time, or the voice journal's
+  first answer audio, whichever comes first. With none in 10 s it counts as unanswered.
+- **Stop within 1 s:** from each `stop/heard` to the gate's hold (`gate/hold` with a scope) or a cut outcome.
+- **Rest at 90% or more:** the steps (`thought/step`) that ended with no action.
+- **Steps cut under 10%:** the journal's step ends that say cut, out of all step ends.
+- **Awake or asleep**, as `mood/state` says.
+- **Restarts:** each service's restart count (systemd's `NRestarts`, from the session's snapshots) against the first
+  this server saw, and in the last 10 minutes any count that went up or main process that changed (a manual
+  restart or a switch counts too), plus any failed service.
+
 Top to bottom, in the lamp's own order:
 
 1. **What it sees and hears, raw:** the camera picture and the microphone, with the exact words heard
    (`media.py`'s two panes, `/media?pane=camera` and `?pane=audio`).
-2. **What the senses make of it:** each sense topic's newest message (faces, sounds, heard lines, the name and stop
+2. **What the senses make of it:** first, **what it follows**: the eyes' newest picture with each face
+   (`humans/faces/tracked`), the person's points and box (`humans/bodies/tracked`), the face `pai-attention` attends
+   to (`attention/focus`) and where the head is told to look (`body/gaze_command`), and in words why it follows or
+   doesn't (no face in the picture, a face too small, nobody). The picture is always the newest; stepping back moves
+   the marks. Then each sense topic's newest message (faces, sounds, heard lines, the name and stop
    scores, touch, air, posture, `eyes/saw`).
 3. **The shared world, now:** `world/state`'s people and the rest, and the last minute's `world/events`.
 4. **How it thinks:**
@@ -50,7 +67,16 @@ Top to bottom, in the lamp's own order:
      (`robot/outcome`) and what the person did next (`learn/notes`), plus the step's time from the journal.
    - **The rest share** above the cards: over 10 minutes, the steps, the share that ended in rest (green from 90%),
      and how many acted with nobody in view (`world/state`'s `people_in_view` 0), by kind.
-   - **Beside them:** the reflexes (`act/request` from `attention` and `expression`, and the gate's hold), the
+   - **The conversation**, beside them: the words heard and said (`voice/heard`, `voice/said`, as the media
+     session keeps them, `/media/state.json`), each line's call (`hearing/line`: for the lamp or not, typed, and with the speech split which model heard it, `heard_by`, and any re-read of the kept sound, `reread`), the
+     call's verdict, and each act that answers (everything but the reflexes) with `pai-act`'s turn and the part's
+     outcome ("curious: did", "peek: passed busy"). **A text box types to the lamp:** the line goes over the page's
+     own lamp session to `pai-voice` on the lamp (`SAY_COMMAND` in `serve.py`: `pai-voice type`, #12673), which puts it on
+     `hearing/line` called at once with `why: typed` and its words on `voice/heard`, and it is answered out loud; muted
+     or busy, it says so and the box shows why. Only with `--debug`, only from this page
+     (its Origin and a header no other site can send), one line at a time, never while a test holds the lamp; the
+     words stay out of the log.
+   - **Also beside them:** the reflexes (`act/request` from `attention` and `expression`, and the gate's hold), the
      conversation (`call/verdict`; the words both ways are in the audio pane), and **Curious** (what it noticed,
      asked and learned).
 5. **What it does:**

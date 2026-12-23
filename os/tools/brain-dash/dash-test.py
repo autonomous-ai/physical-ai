@@ -8,6 +8,8 @@ in memory (debug.py).
 import http.client
 import os
 import re
+import shutil
+import subprocess
 import sys
 import json
 import tempfile
@@ -204,6 +206,126 @@ class Serving(unittest.TestCase):
         self.assertFalse(hasattr(serve.Hub, "save_last"))
         self.assertFalse(hasattr(serve.Hub, "load_last"))
 
+
+
+
+class DoneBar(unittest.TestCase):
+    def test_the_services_are_kept_when_they_change_and_once_a_minute(self):
+        old = serve.DEBUG
+        serve.DEBUG = debug.Debug()
+        try:
+            hub = serve.Hub()
+            t0 = serve.now_ms() - 120000           # inside the 10 minutes kept
+            row = lambda nr, pid: [{"id": "pai-thought.service", "a": "active", "s": "running", "nr": nr, "pid": pid},
+                                   {"id": "pai.slice", "a": "active", "s": "active"}]
+            hub.line({"k": "s", "t": t0, "units": row(2, 10)})
+            hub.line({"k": "s", "t": t0 + 2000, "units": row(2, 10)})      # unchanged: not kept again
+            hub.line({"k": "s", "t": t0 + 4000, "units": row(3, 11)})      # a restart
+            hub.line({"k": "s", "t": t0 + 65000, "units": row(3, 11)})     # a minute on: kept again
+            items, _ = serve.DEBUG.since(0)
+            kept = [json.loads(t) for _, t in items]
+            self.assertEqual([k[0] for k in kept], ["u", "u", "u"])
+            self.assertEqual(kept[1][3]["units"], {"pai-thought.service": ["active", "running", 3, 11]})
+            self.assertEqual(kept[1][3]["nr0"], {"pai-thought.service": 2})   # the first count seen stays the base
+            self.assertEqual(kept[1][3]["since"], t0)
+        finally:
+            serve.DEBUG = old
+
+
+
+class TypeToTheLamp(unittest.TestCase):
+    def setUp(self):
+        self.server = serve.Server(("127.0.0.1", 0), serve.Handler)
+        serve.PORT = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.old = serve.DEBUG, serve.REPLAY, serve.SSH, serve.LAMP, serve.BESIDE_LOCK, serve.lock_state, serve.log
+        serve.DEBUG, serve.REPLAY, serve.LAMP, serve.BESIDE_LOCK = debug.Debug(), None, "lamp-test", False
+        serve.lock_state = lambda lamp: "free"
+        self.logged = []
+        serve.log = self.logged.append
+        # a stand-in for ssh: pai-voice's answer
+        serve.SSH = [sys.executable, "-c", "print('{\"accepted\":true,\"line\":\"h-9\",\"request\":41}')"]
+
+    def tearDown(self):
+        serve.DEBUG, serve.REPLAY, serve.SSH, serve.LAMP, serve.BESIDE_LOCK, serve.lock_state, serve.log = self.old
+        self.server.shutdown()
+        self.server.server_close()
+
+    def post(self, body, origin=True, header=True, host=None, path="/say"):
+        c = http.client.HTTPConnection("127.0.0.1", serve.PORT, timeout=10)
+        h = {"Host": host or "127.0.0.1:%d" % serve.PORT, "Content-Type": "application/json"}
+        if origin:
+            h["Origin"] = "http://127.0.0.1:%d" % serve.PORT
+        if header:
+            h["X-Inside-The-Lamp"] = "1"
+        c.request("POST", path, body=json.dumps(body), headers=h)
+        r = c.getresponse()
+        out = r.status, r.read()
+        c.close()
+        return out
+
+    def test_only_with_debug_and_only_from_this_page(self):
+        serve.DEBUG = None
+        self.assertEqual(self.post({"text": "hi"})[0], 404)
+        serve.DEBUG = debug.Debug()
+        self.assertEqual(self.post({"text": "hi"}, origin=False)[0], 403)          # a form on another site
+        self.assertEqual(self.post({"text": "hi"}, header=False)[0], 403)
+        self.assertEqual(self.post({"text": "hi"}, host="rebound.example:%d" % serve.PORT)[0], 403)
+        self.assertEqual(self.post({"text": "hi"}, path="/try")[0], 404)
+
+    def test_one_line_of_words(self):
+        for bad in ({"text": ""}, {"text": "   "}, {"text": "x" * 301}, {"text": "two\nlines"}, {}, {"text": 5}):
+            self.assertEqual(self.post(bad)[0], 400, bad)
+
+    def test_the_line_goes_to_pai_voice_as_one_quoted_word_and_stays_out_of_the_log(self):
+        seen = []
+        real = serve.subprocess.run
+        def run(argv, **kw):
+            seen.append(argv[-1])
+            return real(argv, **kw)
+        serve.subprocess.run = run
+        try:
+            code, body = self.post({"text": "do a happy wiggle; it's fine"})
+        finally:
+            serve.subprocess.run = real
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body), {"accepted": True, "line": "h-9", "request": 41})
+        self.assertEqual(seen[0], serve.SAY_COMMAND + " " + serve.shlex.quote('{"text":"do a happy wiggle; it\'s fine"}'))
+        self.assertFalse(any("wiggle" in line for line in self.logged), self.logged)
+
+    def test_never_while_a_test_holds_the_lamp(self):
+        serve.lock_state = lambda lamp: "held"
+        code, body = self.post({"text": "hi"})
+        self.assertEqual(code, 502)
+        self.assertIn(b"lamp-lock", body)
+
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class TheWordsAndAForget(unittest.TestCase):
+    """inside.html's words block, run alone in node: a forget, then a poll that still carries a line from before it
+    (the media session clears its copy a few seconds later), leaves no word; a line after the forget is kept."""
+
+    def test_a_forget_holds_against_a_late_poll(self):
+        with open(os.path.join(HERE, "inside.html")) as f:
+            page = f.read()
+        block = page[page.index("// -- the words: begin"):page.index("// -- the words: end")]
+        script = """
+let newest = 100000, skew = 5000;              // this computer's clock is 5 s ahead of the bus's
+const WINDOW_MS = 600000;
+function insertSorted(arr, item){ arr.push(item); arr.sort((a, b) => a[0] - b[0]); }
+""" + block + """
+const line = (t, text) => ({topic: "voice/heard", t: t, f: {text: text, finished: true, request: 1}});
+wordsSeen([line(95000 + 5000, "my name is Sam")]);           // heard at 95 000 on the bus
+if (words.length !== 1) throw new Error("not kept: " + JSON.stringify(words));
+wordsForget(99000);                                         // the forget, at 99 000
+wordsSeen([line(95000 + 5000, "my name is Sam")]);           // a late poll still carries it
+if (words.length !== 0) throw new Error("came back after the forget: " + JSON.stringify(words));
+wordsSeen([line(99500 + 5000, "hello again")]);              // after the forget
+if (words.length !== 1 || words[0][2] !== "hello again") throw new Error("a new line lost: " + JSON.stringify(words));
+"""
+        p = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
 
 
 if __name__ == "__main__":

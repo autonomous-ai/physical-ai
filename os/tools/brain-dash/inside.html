@@ -28,12 +28,32 @@ button.on{background:var(--blue);border-color:var(--blue)}
 #scrub{flex:1;min-width:260px;accent-color:var(--blue)}
 #when{font:12px var(--mono);min-width:150px}
 main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px;padding:14px 16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px 0}
+.bar .chk{background:var(--card);border-radius:10px;padding:7px 10px;min-width:150px;flex:1}
+.bar .chk b{display:block;font:600 15px var(--mono)}
+.bar .chk span{font-size:11px;color:var(--grey)}
+.bar .chk.ok{box-shadow:0 0 0 1px var(--green) inset} .bar .chk.ok b{color:var(--green)}
+.bar .chk.bad{box-shadow:0 0 0 1px var(--red) inset} .bar .chk.bad b{color:var(--red)}
 aside{position:sticky;top:60px;align-self:start;max-height:calc(100vh - 70px);overflow:auto}
 .stage{background:var(--card);border-radius:12px;padding:10px 12px;transition:box-shadow .25s}
 .stage.lit{box-shadow:0 0 0 1px var(--green) inset}
 .stage>h2{margin:0 0 8px;font:600 13px var(--sans)}
 .stage>h2 b{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:var(--sep2);margin-right:6px;font-size:11px}
 .stage h3{margin:10px 0 4px;font:600 10.5px var(--sans);letter-spacing:.05em;text-transform:uppercase;color:var(--grey)}
+.follow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:start}
+.follow canvas{width:100%;background:#000;border-radius:8px}
+.follow .key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.chat{max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.chat .c{padding:5px 8px;border-radius:9px;max-width:92%;font-size:12.5px}
+.chat .heard{background:var(--sep2);align-self:flex-start}
+.chat .typed{background:#1d3a5f;align-self:flex-end}
+.chat .said{background:#1e3b26;align-self:flex-start}
+.chat .act{align-self:flex-start;font-size:11.5px;color:var(--grey);padding:1px 8px}
+.chat .c .w{display:block;font-size:10.5px;color:var(--grey)}
+.say{display:flex;gap:6px;margin-top:8px}
+.say input{flex:1;background:var(--sep2);color:inherit;border:0;border-radius:8px;padding:7px 10px;font:inherit}
+.say button{background:var(--blue);color:#fff;border:0;border-radius:8px;padding:7px 12px;font-weight:600}
+.say button:disabled{opacity:.5}
 .think{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
 .arrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;margin:6px 0;color:var(--faint);font-size:11px}
 .arrow .down{font-size:14px;margin-right:4px}
@@ -94,13 +114,17 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
   <span id="when" class="q">—</span>
   <span id="hold" class="q"></span>
 </header>
+<section id="bar" class="bar"><span class="q">The done bar: waiting for the lamp…</span></section>
 <main>
   <div>
     <section class="stage"><h2><b>1</b> What it sees and hears, raw</h2>
       <div class="media" id="media"><div class="q">Loading the camera and the microphone…</div></div>
     </section>
     <div class="arrow" data-a="senses"></div>
-    <section class="stage"><h2><b>2</b> What the senses make of it</h2><div id="senses" class="q">Nothing from the senses yet.</div></section>
+    <section class="stage"><h2><b>2</b> What the senses make of it</h2>
+      <h3>What it follows: the faces and the person it sees, and where the head is trying to look</h3>
+      <div class="follow"><canvas id="followc" width="640" height="480"></canvas><div id="followt" class="q">No face, person or aim yet.</div></div>
+      <h3>Each sense, newest</h3><div id="senses" class="q">Nothing from the senses yet.</div></section>
     <div class="arrow" data-a="world"></div>
     <section class="stage"><h2><b>3</b> The shared world, now</h2><div id="world" class="q">Nothing from pai-world yet.</div></section>
     <div class="arrow" data-a="think"></div>
@@ -109,7 +133,11 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
         <div><h3>The stream, each step: what went in, what it thought, what it chose</h3><div id="rest" class="kv q"></div><div id="steps" class="q">No step yet.</div></div>
         <div>
           <h3>Reflexes</h3><div id="reflexes" class="q">No reflex yet.</div>
-          <h3>Conversation</h3><div id="talk" class="q">No call yet.</div>
+          <h3>Conversation: what it heard, what it said, what it did</h3>
+          <div id="talk" class="chat q">Nothing heard yet.</div>
+          <form id="sayform" class="say"><input id="saytext" maxlength="300" autocomplete="off" placeholder="Type to the lamp: no wake word, answered out loud">
+            <button id="saysend">Send</button></form>
+          <div id="sayout" class="q"></div>
           <h3>Curious</h3><div id="curious" class="q">Nothing yet.</div>
         </div>
       </div>
@@ -139,12 +167,12 @@ const clock = ms => new Date(ms).toLocaleTimeString([], {hour:"2-digit", minute:
 // The arrows between the stages: the topics that carry each step of the lamp's flow. A pill flashes as a message
 // crosses; click it for the raw message. A stage lights while a topic into it carries one.
 const ARROWS = {
-  senses: {to: 1, label: "the senses' features", topics: ["humans/faces/tracked", "ears/classes", "ears/level", "hearing/line",
+  senses: {to: 1, label: "the senses' features", topics: ["humans/faces/tracked", "humans/bodies/tracked", "ears/classes", "ears/level", "hearing/line",
     "name/heard", "stop/heard", "controls/touch", "controls/state", "air/state", "body/posture", "eyes/saw"]},
   world: {to: 2, label: "into one picture of now", topics: ["world/state", "world/events"]},
   think: {to: 3, label: "what the stream, the reflexes and the conversation read and say",
     topics: ["thought/step", "mood/state", "gate/hold", "call/verdict"]},
-  act: {to: 4, label: "every wish to act, to the shared action", topics: ["act/request", "act/turns"]},
+  act: {to: 4, label: "every wish to act, to the shared action, and the head's aim", topics: ["act/request", "act/turns", "attention/focus", "body/gaze_command"]},
   back: {to: 4, label: "what each part did, back to the stream", topics: ["body/joint_states", "light/state", "robot/outcome", "learn/notes"]},
 };
 const PILLED = new Set(Object.values(ARROWS).flatMap(a => a.topics));
@@ -152,7 +180,9 @@ const PILLED = new Set(Object.values(ARROWS).flatMap(a => a.topics));
 // -- what the page holds -------------------------------------------------------------------------------------
 const byTopic = new Map();     // topic -> [[at, body, pid], ...] in time order
 const journal = [];            // [at, ev] in time order
+const units = [];              // [at, {units, since, nr0}]: the lamp's services, from the session's snapshots
 let newest = 0, lastN = 0, cursor = null;   // cursor: null = live, else the time shown
+let skew = 0;                   // this computer's clock less the bus's, from the stream's newest message
 function insertSorted(arr, item){
   let i = arr.length;
   while (i > 0 && arr[i - 1][0] > item[0]) i--;
@@ -165,16 +195,19 @@ function take(items){
     if (kind === "m" && topic === "memory/forgot"){   // a forget: what this page holds goes too
       byTopic.clear();
       journal.length = 0;
+      wordsForget(at);
     }
     if (kind === "m"){
       if (!byTopic.has(topic)) byTopic.set(topic, []);
       insertSorted(byTopic.get(topic), [at, body, pid]);
     } else if (kind === "j") insertSorted(journal, [at, body]);
-    if (at > newest) newest = at;
+    else if (kind === "u") insertSorted(units, [at, body]);
+    if (at > newest){ newest = at; skew = Date.now() - at; }
   }
   const floor = newest - WINDOW_MS;
   for (const arr of byTopic.values()) while (arr.length && arr[0][0] < floor) arr.shift();
   while (journal.length && journal[0][0] < floor) journal.shift();
+  while (units.length > 1 && units[1][0] < floor) units.shift();   // keep one from before the window: the baseline
 }
 const now = () => cursor == null ? newest : cursor;
 function lastBefore(arr, t){         // the newest item at or before t
@@ -247,6 +280,96 @@ function renderSenses(t){
       `<td class="mono q">${esc(clock(at))}</td><td class="mono">${brief(b)}</td></tr>`).join("") + `</tbody></table>`);
 }
 
+// -- 2: what it follows (the PM's 14:47: "is it seeing my face?" answers itself) ----------------------------------
+// The eyes' newest picture (/media/frame.jpg, with --debug), and on it, as the bus says at the time shown: each face
+// (humans/faces/tracked, 0 to 1 of the picture), the person's points and their box (humans/bodies/tracked), the face
+// pai-attention attends to (attention/focus), and where the head is told to look (body/gaze_command's face, -1 to 1
+// from the middle). The picture is always the newest: stepping back moves the marks, not the picture.
+const frame = new Image();
+let frameAt = 0, frameOk = false;
+frame.onload = () => { frameOk = true; render(); };
+frame.onerror = () => { frameOk = false; };
+function fetchFrame(){
+  if (cursor != null || document.hidden) return;          // paused: the picture stays as it was
+  frame.src = "/media/frame.jpg?t=" + Date.now();
+  frameAt = Date.now();
+}
+const FRESH_MS = 1500;          // a mark older than this at the time shown is not drawn (the person has gone)
+function renderFollow(t){
+  const cv = $("followc"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  if (frameOk && frame.naturalWidth) g.drawImage(frame, 0, 0, W, H);
+  else { g.fillStyle = "#555"; g.font = "13px sans-serif"; g.fillText("no picture (the camera pane needs --debug and the eyes' frame)", 14, 24); }
+  const fresh = topic => { const x = latest(topic, t); return x && t - x[0] <= FRESH_MS ? x : null; };
+  const faces = fresh("humans/faces/tracked"), bodies = fresh("humans/bodies/tracked");
+  const focus = fresh("attention/focus"), gaze = fresh("body/gaze_command");
+  const track = focus && focus[1].track;
+  const lines = [];
+  // the person: its points and a box around them, and the head's place (nose, eyes, ears) or the box's top
+  let headSeen = false, personSeen = false;
+  for (const b of (bodies && bodies[1].bodies) || []){
+    const pts = (b.keypoints || []).map((p, i) => [p, i]).filter(([p]) => p && p.score >= 0.2);
+    if (!pts.length) continue;
+    personSeen = true;
+    const xs = pts.map(([p]) => p.x), ys = pts.map(([p]) => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    g.strokeStyle = "#0a84ff"; g.setLineDash([6, 4]); g.lineWidth = 2;
+    g.strokeRect(x0 * W, y0 * H, (x1 - x0) * W, (y1 - y0) * H); g.setLineDash([]);
+    g.fillStyle = "#0a84ff";
+    for (const [p] of pts){ g.beginPath(); g.arc(p.x * W, p.y * H, 3, 0, 7); g.fill(); }
+    headSeen = pts.some(([, i]) => i <= 4);           // COCO: nose, eyes, ears
+    lines.push(`a person, ${pts.length} of 17 points, ${headSeen ? "the head's points in the picture" : "<b class=\"warn\">no head point: the head is above or out of the picture</b>"}`);
+  }
+  // the faces; the one attended to in green
+  const fs = (faces && faces[1].faces) || [];
+  for (const f of fs){
+    const on = f.id === track;
+    g.strokeStyle = on ? "#34c759" : "#8e8e93"; g.lineWidth = on ? 3 : 1.5;
+    g.strokeRect(f.xmin * W, f.ymin * H, (f.xmax - f.xmin) * W, (f.ymax - f.ymin) * H);
+    g.fillStyle = on ? "#34c759" : "#8e8e93"; g.font = "12px sans-serif";
+    g.fillText(`${f.id}${f.facing ? " facing" : ""}${on ? " · attended" : ""}`, f.xmin * W + 3, Math.max(12, f.ymin * H - 4));
+  }
+  // where pai-attention says the face is (the focus), and where the head is told to look (the aim)
+  if (focus && focus[1].aim){
+    const ax = focus[1].aim.x * W, ay = focus[1].aim.y * H;
+    g.strokeStyle = "#34c759"; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(ax - 10, ay); g.lineTo(ax + 10, ay); g.moveTo(ax, ay - 10); g.lineTo(ax, ay + 10); g.stroke();
+  }
+  // the aim: body/gaze_command's face today; any other target it carries (a person's head, Builder 4's aim) the same way
+  const aimKey = gaze ? (gaze[1].face ? "face" : Object.keys(gaze[1]).find(k => gaze[1][k] && typeof gaze[1][k].x === "number" && typeof gaze[1][k].y === "number")) : null;
+  const aim = aimKey ? gaze[1][aimKey] : null;
+  if (aim){
+    const gx = (aim.x + 1) / 2 * W, gy = (aim.y + 1) / 2 * H;
+    g.strokeStyle = "#ff9f0a"; g.lineWidth = 3;
+    g.beginPath(); g.arc(gx, gy, 14, 0, 7); g.stroke();
+    g.beginPath(); g.moveTo(W / 2, H / 2); g.lineTo(gx, gy); g.setLineDash([3, 4]); g.stroke(); g.setLineDash([]);
+  }
+  g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1;          // the picture's middle: where the head points now
+  g.beginPath(); g.moveTo(W / 2 - 6, H / 2); g.lineTo(W / 2 + 6, H / 2); g.moveTo(W / 2, H / 2 - 6); g.lineTo(W / 2, H / 2 + 6); g.stroke();
+  // the answer in words
+  const why = focus && focus[1].why;
+  let verdict;
+  // #12664: with no face in the look, pai-attention aims the same field at a near person's head (the head's points,
+  // or above the shoulders): say so, never "a face"
+  const nearFace = fs.some(f => f.ymax - f.ymin >= 0.15);
+  if (aim && aimKey === "face" && !nearFace && personSeen) verdict = `<b class="ok">Following the person</b>: no face in the picture, so the head is told to look where their head must be${headSeen ? " (the head's points)" : " (above the shoulders)"}.`;
+  else if (aim) verdict = `<b class="ok">Following ${aimKey === "face" ? esc(track || "a face") : "the " + esc(aimKey)}</b>${why ? ` (${esc(why)})` : ""}: the head is told to look ${Math.abs(aim.x) < 0.1 && Math.abs(aim.y) < 0.1 ? "where it already points" : `${aim.x < -0.1 ? "left" : aim.x > 0.1 ? "right" : ""}${aim.y < -0.1 ? " up" : aim.y > 0.1 ? " down" : ""}`.trim()}.`;
+  else if (fs.length && !fs.some(f => f.ymax - f.ymin >= 0.15)) verdict = `<b class="warn">Not following:</b> ${fs.length} face${fs.length > 1 ? "s" : ""} in view, each too small (across the room): the head is turned only to a near face.`;
+  else if (fs.length) verdict = `<b class="warn">Not following:</b> a face is in view, but no aim was sent with it at this moment.`;
+  else if (personSeen) verdict = `<b class="warn">Not following: no face in the picture.</b> A person is in view${headSeen ? "" : ", their head above or out of the frame"}, and the head follows faces only, so it stays put.`;
+  else verdict = gaze ? `<span class="q">Nobody in view: the head has no aim.</span>` : `<span class="q">No aim from pai-attention at this time.</span>`;
+  const key = `<div class="key q" style="margin-top:8px"><i style="background:#34c759"></i>the face attended to, and its middle ` +
+    `<i style="background:#8e8e93;margin-left:8px"></i>other faces <i style="background:#0a84ff;margin-left:8px"></i>the person's points ` +
+    `<i style="background:#ff9f0a;margin-left:8px"></i>where the head is told to look · the white cross: where it points now</div>`;
+  const ages = [["faces", faces], ["person", bodies], ["focus", focus], ["aim", gaze]]
+    .map(([n, x]) => `${n} ${x ? Math.round((t - x[0]) / 100) / 10 + " s ago" : "—"}`).join(" · ");
+  setHtml("followt", `<div style="font-size:14px;margin-bottom:6px">${verdict}</div>` +
+    lines.map(l => `<div class="kv">${l}</div>`).join("") +
+    `<div class="kv q">${fs.length} face${fs.length === 1 ? "" : "s"} in view · ${ages}</div>` +
+    `<div class="kv q">the picture: ${frameOk ? "the newest, " + Math.round((Date.now() - frameAt) / 1000) + " s ago" + (cursor != null ? " (the marks are of the time shown)" : "") : "none"}</div>` + key);
+}
+setInterval(fetchFrame, 700);
+
 // -- 4, beside the stream: the reflexes and the conversation ----------------------------------------------------------
 function renderReflexes(t){
   const asks = (byTopic.get("act/request") || []).filter(x => x[0] <= t && ["attention", "expression"].includes(x[1].from)).slice(-8).reverse();
@@ -255,14 +378,106 @@ function renderReflexes(t){
   if (!asks.length && !hold) return;
   setHtml("reflexes", hold + asks.map(([at, b]) => `<div class="citem"><span class="mono q">${esc(clock(at))}</span> <b>${esc(b.from)}</b> ${esc(b.kind)} ${esc(b.what)}</div>`).join(""));
 }
-function renderTalk(t){
-  const verdicts = (byTopic.get("call/verdict") || []).filter(x => x[0] <= t).map(x => [x[0], "verdict", x[1]]);
-  const items = verdicts.slice(-12).reverse();
-  if (!items.length) return;
-  // the words both ways (heard, and what the lamp said) are in section 1's audio pane, from pai-voice
-  setHtml("talk", `<div class="q" style="margin-bottom:4px">pai-call's verdicts; the words both ways are in the audio pane above</div>` +
-    items.map(([at, , b]) => `<div class="citem"><span class="mono q">${esc(clock(at))}</span> call: <b>${esc(b.kind || "start")}</b> <span class="q">${brief(b)}</span></div>`).join(""));
+// -- 4: the conversation (the PM's 15:14): the words heard and said (pai-voice's voice/heard and voice/said, kept by
+// the media session, /media/state.json, #12636), each line's call (hearing/line: called, typed), the lines typed here,
+// and the talker's and the stream's acts with their turn and outcome. The words keep in this page for 10 minutes and
+// go on a forget, as everything here does.
+// -- the words: begin (dash-test.py runs this block alone, so it uses nothing from outside but insertSorted, newest,
+// skew and WINDOW_MS, which the test gives it)
+const words = [];               // [at (the bus's clock), "heard"|"said", text, request]
+const typedHere = [];           // [at, text, line id, why, request]: lines typed on this page
+let forgotAt = -Infinity;       // the newest forget's time: no word from before it comes back
+// A forget (memory/forgot): every word kept goes, and so does any older word a later poll still carries, since the
+// media session lets go of its own copy a few seconds after this page hears the forget.
+function wordsForget(at){
+  words.length = 0;
+  typedHere.length = 0;
+  forgotAt = Math.max(forgotAt, at);
 }
+function wordsSeen(evs){
+  for (const e of evs || []){
+    if (!["voice/heard", "voice/said"].includes(e.topic) || !e.f || !e.f.text) continue;
+    const at = e.t - skew, kind = e.topic === "voice/heard" ? "heard" : "said";
+    if (at <= forgotAt) continue;
+    const same = words.find(w => w[1] === kind && Math.abs(w[0] - at) < 1500 && (w[3] == null || w[3] === e.f.request));
+    if (same){ same[2] = e.f.text; same[3] = e.f.request; } else insertSorted(words, [at, kind, e.f.text, e.f.request]);
+  }
+  const floor = newest - WINDOW_MS;
+  while (words.length && words[0][0] < floor) words.shift();
+  while (typedHere.length && typedHere[0][0] < floor) typedHere.shift();
+}
+// -- the words: end
+async function pollWords(){
+  if (cursor != null || document.hidden) return;
+  try {
+    const r = await fetch("/media/state.json");
+    if (r.ok){
+      const st = await r.json(), before = JSON.stringify(words.slice(-3));
+      wordsSeen(st.events);
+      if (JSON.stringify(words.slice(-3)) !== before) render();      // words come between the bus's messages
+    }
+  } catch (e) { /* no media: the words wait */ }
+}
+setInterval(pollWords, 1000);
+const REFLEX = new Set(["attention", "expression"]);   // their asks are under Reflexes
+function renderTalk(t){
+  const from = t - WINDOW_MS, items = [];
+  const typedReq = new Set(typedHere.map(x => x[4]).filter(x => x != null));
+  for (const [at, kind, text, req] of words) if (at > from && at <= t && !(kind === "heard" && typedReq.has(req)))
+    items.push([at, kind, `“${esc(text)}”`, ""]);
+  for (const [at, text, line, why] of typedHere) if (at > from && at <= t)
+    items.push([at, "typed", `“${esc(text)}”`, line ? `typed · ${esc(line)}` : `typed · <span class="bad">not sent: ${esc(why || "?")}</span>`]);
+  // each line's call, once per line: its newest hearing/line
+  const lines = new Map();
+  for (const [at, b] of byTopic.get("hearing/line") || []) if (at > from && at <= t && b.line) lines.set(b.line, [at, b]);
+  for (const [line, [at, b]] of lines){
+    if (typedHere.some(x => x[2] === line)) continue;
+    const call = b.called && b.called.open ? `<span class="ok">for the lamp</span>${b.called.why ? " (" + esc(b.called.why) + ")" : ""}` : `<span class="q">not for the lamp</span>`;
+    const typed = b.typed || (b.called && b.called.why === "typed");    // #12673 marks a typed line by its reason
+    // the speech split (Builder 2b, PM 15:26): which model's words the line carries, and a re-read of the kept sound
+    const by = b.heard_by ? ` · heard by <b>${esc(b.heard_by)}</b>` : "";
+    const rr = b.reread && b.reread.by ? ` · re-read by ${esc(b.reread.by)}${b.reread.took_ms != null ? " in " + esc(b.reread.took_ms) + " ms" : ""}` : "";
+    items.push([at, "act", `a line ${typed ? "typed" : "heard"} · ${esc(line)} · ${call}${by}${rr}${b.who ? " · " + esc(b.who) : ""}`, ""]);
+  }
+  for (const [at, b] of byTopic.get("call/verdict") || []) if (at > from && at <= t)
+    items.push([at, "act", `the call: <b>${esc(b.kind || "start")}</b>`, ""]);
+  // the acts that answer: everything but the reflexes, with pai-act's turn and the part's outcome
+  const turns = byTopic.get("act/turns") || [], outs = byTopic.get("robot/outcome") || [];
+  for (const [at, b] of byTopic.get("act/request") || []){
+    if (at <= from || at > t || REFLEX.has(b.from)) continue;
+    const turn = turns.filter(x => x[1].id === b.id).pop(), o = outs.filter(x => x[1].ask === b.id).pop();
+    const state = o ? `<span class="${OUT[o[1].outcome] || ""}">${esc(o[1].outcome)}</span>${o[1].why ? " " + esc(o[1].why) : ""}`
+      : turn ? `<span class="${TURN[turn[1].turn] || ""}">${esc(turn[1].turn)}</span>${turn[1].why ? " " + esc(turn[1].why) : ""}` : `<span class="q">asked</span>`;
+    items.push([at, "act", `${esc(b.from)} → <b>${esc(b.kind)}</b> ${esc(b.what || "")}: ${state}`, ""]);
+  }
+  items.sort((x, y) => x[0] - y[0]);
+  const html = items.slice(-60).map(([at, kind, body, sub]) => kind === "act"
+    ? `<div class="c act"><span class="mono">${esc(clock(at))}</span> ${body}</div>`
+    : `<div class="c ${kind}">${body}<span class="w">${kind === "said" ? "the lamp said" : kind === "typed" ? sub : "heard"} · ${esc(clock(at))}</span></div>`).join("");
+  const el = $("talk");
+  if (!items.length) return;
+  const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
+  setHtml("talk", html);
+  if (atEnd) el.scrollTop = el.scrollHeight;
+}
+$("sayform").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = $("saytext").value.trim();
+  if (!text) return;
+  $("saysend").disabled = true;
+  $("sayout").className = "q"; $("sayout").textContent = "sending…";
+  let out = {};
+  try {
+    const r = await fetch("/say", {method: "POST", headers: {"Content-Type": "application/json", "X-Inside-The-Lamp": "1"}, body: JSON.stringify({text})});
+    out = await r.json();
+  } catch (err) { out = {error: "no answer from this server"}; }
+  $("saysend").disabled = false;
+  const at = newest || (Date.now() - skew);
+  if (out.accepted){ typedHere.push([at, text, out.line || "sent", null, out.request != null ? out.request : null]); $("saytext").value = ""; $("sayout").textContent = ""; }
+  else { typedHere.push([at, text, null, out.why || out.error]); $("sayout").className = "bad"; $("sayout").textContent = "not sent: " + (out.why || out.error || "?"); }
+  if (cursor != null) cursor = null;
+  render();
+});
 
 // -- 5: each act, its turn and what the part did --------------------------------------------------------------------
 function renderDoes(t){
@@ -448,6 +663,101 @@ function renderRest(t){
   if ($("rest").dataset.h !== html){ $("rest").dataset.h = html; $("rest").innerHTML = html; $("rest").classList.remove("q"); }
 }
 
+// -- the done bar (plan #12464 c7976733406): each check over the last 10 minutes, from the real messages -------------
+const median = xs => { if (!xs.length) return null; const v = [...xs].sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+function chk(name, value, detail, good){
+  const cls = good == null ? "" : (good ? "ok" : "bad");
+  return `<div class="chk ${cls}"><span>${esc(name)}</span><b>${esc(value)}</b><span>${detail}</span></div>`;
+}
+// When the lamp began to answer after a call: pai-talk's turn given by pai-act, the voice's outcome less its time,
+// or the voice journal's first answer audio, whichever comes first.
+function answerAfter(t0, until){
+  const c = [];
+  for (const [at, b] of byTopic.get("act/turns") || []) if (at > t0 && at <= until && b.from === "talk" && b.turn === "given"){ c.push(at); break; }
+  for (const [at, b] of byTopic.get("robot/outcome") || []) if (at > t0 && at <= until && b.who === "voice"){ c.push(at - (b.took_ms || 0)); break; }
+  for (const [at, ev] of journal) if (at > t0 && at <= until && ev.k === "first"){ c.push(at); break; }
+  const ok = c.filter(x => x > t0);
+  return ok.length ? Math.min(...ok) : null;
+}
+function stopAfter(t0, until){
+  const c = [];
+  for (const [at, b] of byTopic.get("gate/hold") || []) if (at >= t0 && at <= until && (b.scopes || []).length){ c.push(at); break; }
+  for (const [at, b] of byTopic.get("robot/outcome") || []) if (at >= t0 && at <= until && b.outcome === "cut"){ c.push(at); break; }
+  return c.length ? Math.min(...c) : null;
+}
+function renderBar(t){
+  const from = t - WINDOW_MS, out = [];
+  // "Hey Lamp" answered within 3 s
+  const calls = (byTopic.get("name/heard") || []).filter(x => x[0] > from && x[0] <= t);
+  const callMs = [], missed = [];
+  let lastCall = -1e15;
+  for (const [at] of calls){
+    if (at - lastCall < 4000) continue;            // one call heard as several pieces
+    lastCall = at;
+    if (t - at < 3000) continue;                   // too new to judge
+    const a = answerAfter(at, at + 10000);
+    if (a == null) missed.push(at); else callMs.push(a - at);
+  }
+  const n = callMs.length + missed.length;
+  const in3 = callMs.filter(x => x <= 3000).length;
+  out.push(chk("\"Hey Lamp\" answered ≤ 3 s", n ? `${in3}/${n}` : "no call",
+    n ? `median ${median(callMs) != null ? (median(callMs) / 1000).toFixed(1) + " s" : "—"}${missed.length ? ` · ${missed.length} unanswered` : ""}` : "in the last 10 min",
+    n ? in3 === n : null));
+  // stop within 1 s
+  const stops = (byTopic.get("stop/heard") || []).filter(x => x[0] > from && x[0] <= t - 1000);
+  const stopMs = [];
+  let lastStop = -1e15, unstopped = 0;
+  for (const [at] of stops){
+    if (at - lastStop < 2000) continue;
+    lastStop = at;
+    const s2 = stopAfter(at, at + 5000);
+    if (s2 == null) unstopped++; else stopMs.push(s2 - at);
+  }
+  const ns = stopMs.length + unstopped, in1 = stopMs.filter(x => x <= 1000).length;
+  out.push(chk("Stop ≤ 1 s", ns ? `${in1}/${ns}` : "no stop",
+    ns ? `median ${median(stopMs) != null ? median(stopMs) + " ms" : "—"} to the gate's hold or a cut${unstopped ? ` · ${unstopped} with neither` : ""}` : "in the last 10 min",
+    ns ? in1 === ns : null));
+  // steps: rest share and cut share
+  const steps = (byTopic.get("thought/step") || []).filter(x => x[0] > from && x[0] <= t);
+  const rest = steps.filter(([, b]) => !(b.actions || []).length).length;
+  const restPct = steps.length ? Math.round(rest / steps.length * 100) : null;
+  out.push(chk("Rest when nothing is new ≥ 90%", restPct == null ? "no step" : restPct + "%",
+    `${rest} of ${steps.length} steps ended in rest`, restPct == null ? null : restPct >= 90));
+  const begun = journal.filter(([at, ev]) => at > from && at <= t && ev.k === "tstep").length;
+  const cut = journal.filter(([at, ev]) => at > from && at <= t && ev.k === "tend" && ev.how === "cut").length;
+  const ended = begun + cut;
+  const cutPct = ended ? Math.round(cut / ended * 100) : null;
+  out.push(chk("Steps cut < 10%", cutPct == null ? "no step" : cutPct + "%",
+    `${cut} cut of ${ended} (the journal's step ends)`, cutPct == null ? null : cutPct < 10));
+  // asleep: as pai-thought says it
+  const ms = latest("mood/state", t);
+  if (ms){
+    const asleep = !!ms[1].asleep;
+    out.push(chk("Awake or asleep", asleep ? "asleep" : "awake", `mood/state at ${esc(clock(ms[0]))}`, null));
+  }
+  // restarts: each service's count now against the first this server saw, and in the last 10 minutes
+  const u = lastBefore(units, t);
+  if (u){
+    const base = units[0][1], now2 = u[1];
+    const sinceStart = [], inWindow = [], down = [];
+    for (const [name, [a, , nr, pid]] of Object.entries(now2.units || {})){
+      const short = name.replace(/\.service$/, "");
+      if (isInteger(nr) && isInteger((now2.nr0 || {})[name]) && nr > now2.nr0[name]) sinceStart.push(`${short} ${nr - now2.nr0[name]}`);
+      const b0 = (base.units || {})[name];
+      // a restart: systemd's count went up, or the main process changed (a manual restart or a switch counts too)
+      if (b0 && ((isInteger(nr) && isInteger(b0[2]) && nr > b0[2]) || (pid && b0[3] && pid !== b0[3]))) inWindow.push(short);
+      if (a === "failed") down.push(short);
+    }
+    const mins = Math.round((t - (now2.since || t)) / 60000);
+    out.push(chk("Restarts", inWindow.length ? `${inWindow.length} in 10 min` : (sinceStart.length ? `${sinceStart.length} since` : "none"),
+      `${inWindow.length ? esc(inWindow.join(", ")) + " in 10 min · " : ""}${sinceStart.length ? esc(sinceStart.join(", ")) : "no automatic restart"} in ${mins} min watched${down.length ? ` · <b class="bad">failed: ${esc(down.join(", "))}</b>` : ""}`,
+      !inWindow.length && !down.length && !sinceStart.length));
+  }
+  const html = out.join("");
+  if ($("bar").dataset.h !== html){ $("bar").dataset.h = html; $("bar").innerHTML = html || `<span class="q">The done bar: nothing yet</span>`; }
+}
+const isInteger = Number.isInteger;
+
 function renderSteps(t){
   renderRest(t);
   const steps = (byTopic.get("thought/step") || []).filter(x => x[0] <= t).slice(-8).reverse();
@@ -518,6 +828,8 @@ function render(){
   else $("scrub").value = Math.max(0, Math.round((t - (newest - WINDOW_MS)) / WINDOW_MS * 1000));
   renderFlow(t);
   renderHold(t);
+  renderBar(t);
+  renderFollow(t);
   renderSenses(t);
   renderReflexes(t);
   renderTalk(t);

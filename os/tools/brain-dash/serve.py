@@ -56,6 +56,13 @@ STALL_S = 20            # no line for this long: the session is taken for dead
 # 30 turns each way, so they are judged by their publisher entries instead (README: "The listener").
 EXCLUDE = ("voice/", "mic2/")
 A_LAMP = r"^lamp-[0-9a-z]+$"
+# Typing to the lamp (the PM's 15:14 on #12464): a typed line handed to pai-voice on the lamp itself, which puts it
+# on hearing/line marked typed (Builder 2b's side). Only with --debug, only from this page (Handler.from_this_page),
+# one at a time. The command ends with the line as JSON; it prints one line, pai-voice's answer.
+SAY_COMMAND = "sudo -n /opt/pai/voice/current/pai-voice type"     # #12673; it answers {accepted, line, request, why}
+SAY_MOST = 300
+SAY_TIMEOUT_S = 15
+SAY_LOCK = threading.Lock()
 DEFAULT_SSH = "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=5 -o ServerAliveCountMax=3"
 
 STATE = None            # this lamp's folder of kept files (--state)
@@ -192,6 +199,10 @@ class Hub:
         self.proc = None
         self.viewers = 0                 # open event streams
         self.watched_at = 0.0            # when a page last watched
+        self.units = None                # {name: [active, sub, restarts, pid]}, the lamp's services last seen
+        self.units_at = 0
+        self.units_since = None          # when this server first saw them, and each one's restart count then
+        self.nr0 = {}
 
     # -- who is watching ---------------------------------------------------------------------------------
     def watch(self, delta=0):
@@ -218,6 +229,22 @@ class Hub:
         if raw.get("k") == "m":
             if DEBUG and raw.get("w"):
                 DEBUG.wire(raw["w"], now_ms())
+        elif DEBUG and raw.get("k") == "s" and isinstance(raw.get("units"), list):
+            self.take_units(raw["units"], raw.get("t") if isinstance(raw.get("t"), int) else now_ms())
+
+    def take_units(self, rows, at):
+        """The done bar's restarts: each service's state, restart count and main pid, as an item when any
+        changes and once a minute (so the last 10 minutes always hold one)."""
+        units = {r["id"]: [r.get("a"), r.get("s"), r.get("nr"), r.get("pid")] for r in rows
+                 if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"].endswith(".service")}
+        if self.units_since is None:
+            self.units_since = at
+        for name, u in units.items():
+            if name not in self.nr0 and isinstance(u[2], int):
+                self.nr0[name] = u[2]
+        if units != self.units or at - self.units_at >= 60000:
+            self.units, self.units_at = units, at
+            DEBUG.units({"units": units, "since": self.units_since, "nr0": dict(self.nr0)}, at, now_ms())
 
     def journal_line(self, text):
         if text.startswith("J {") and text != "J {}":
@@ -436,6 +463,65 @@ class Handler(http.server.BaseHTTPRequestHandler):
                            ("[" + ",".join("[%d,%s]" % (k, t) for k, t in items) + "]").encode())
         else:
             self.send_body(404, "text/plain", b"not found")
+
+    # -- typing to the lamp ----------------------------------------------------------------------------------
+    def from_this_page(self):
+        """A POST from Inside the lamp itself: our own Origin, and a header a plain form or a page elsewhere can't
+        send without the browser asking first (which this server never answers), so no other site can type."""
+        origins = ("http://127.0.0.1:%d" % PORT, "http://localhost:%d" % PORT)
+        return self.headers.get("Origin") in origins and self.headers.get("X-Inside-The-Lamp") == "1" \
+            and (self.headers.get("Content-Type") or "").startswith("application/json")
+
+    def say(self, text):
+        """pai-voice's typed line, run once over SSH; its one line back, as a dict. In a replay: a made-up answer."""
+        if REPLAY:
+            return {"accepted": True, "line": "typed-%d" % now_ms(), "why": None, "replay": True}
+        if not BESIDE_LOCK and lock_state(LAMP) == "held":
+            return {"error": "the lamp is held under lamp-lock.sh: a test is measuring"}
+        cmd = SAY_COMMAND + " " + shlex.quote(json.dumps({"text": text}, ensure_ascii=False, separators=(",", ":")))
+        try:
+            p = subprocess.run(SSH + [cmd], capture_output=True, timeout=SAY_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            return {"error": "no answer in %d s" % SAY_TIMEOUT_S}
+        lines = [x for x in p.stdout.decode("utf-8", "replace").splitlines() if x.startswith("{")]
+        if p.returncode != 0 or not lines:
+            err = p.stderr.decode("utf-8", "replace").strip().splitlines()
+            return {"error": redact((err[-1] if err else "exit %d" % p.returncode)[:200])}
+        try:
+            out = json.loads(lines[-1])
+        except ValueError:
+            return {"error": "an answer that isn't JSON"}
+        return out if isinstance(out, dict) else {"error": "an answer that isn't an object"}
+
+    def do_POST(self):
+        if self.headers.get("Host") not in ("127.0.0.1:%d" % PORT, "localhost:%d" % PORT):
+            self.send_body(403, "text/plain", b"only http://127.0.0.1:%d/ or http://localhost:%d/" % (PORT, PORT))
+            return
+        if self.path.split("?", 1)[0] != "/say" or not DEBUG:
+            self.send_body(404, "text/plain", b"not found")
+            return
+        if not self.from_this_page():
+            self.send_body(403, "text/plain", b"only from Inside the lamp")
+            return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            ask = json.loads(self.rfile.read(min(n, 4096)) or b"{}")
+        except ValueError:
+            ask = None
+        text = ask.get("text").strip() if isinstance(ask, dict) and isinstance(ask.get("text"), str) else ""
+        if not text or len(text) > SAY_MOST or any(ord(c) < 32 for c in text):
+            self.send_body(400, "application/json", b'{"error":"one line of words, at most 300 characters"}')
+            return
+        if not SAY_LOCK.acquire(blocking=False):
+            self.send_body(429, "application/json", b'{"error":"one line at a time: the last one is still being sent"}')
+            return
+        try:
+            out = self.say(text)
+            # the words stay out of the log, as every word does; only that a line was typed, and the answer
+            log("a typed line: %s" % ("accepted" if out.get("accepted") else (out.get("why") or out.get("error"))))
+        finally:
+            SAY_LOCK.release()
+        self.send_body(200 if "error" not in out else 502, "application/json", json.dumps(out).encode())
 
     def debug_stream(self):
         """The debugger's stream: everything kept (the last 10 minutes) at once, then each newer item; each event
