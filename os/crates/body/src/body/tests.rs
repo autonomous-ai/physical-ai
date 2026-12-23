@@ -4867,6 +4867,19 @@ fn expression_run_with(
     seconds: u64,
     rest_glance: bool,
 ) -> (BodyReport, Vec<(Duration, [u16; 3])>) {
+    let asked = move |at| (at >= from && at < until).then_some(offsets);
+    expression_stream(mood, asked, seconds, rest_glance, true)
+}
+
+/// [`expression_run_with`], asked what `asked` says at each moment, on a
+/// lamp that `stands` or stays folded.
+fn expression_stream(
+    mood: Mood,
+    asked: impl Fn(Duration) -> Option<[f32; 3]> + 'static,
+    seconds: u64,
+    rest_glance: bool,
+    stands: bool,
+) -> (BodyReport, Vec<(Duration, [u16; 3])>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -4889,7 +4902,7 @@ fn expression_run_with(
         &mut clock,
         limits,
         Some(HOME),
-        Some(standing(100, 60)),
+        stands.then(|| standing(100, 60)),
         None,
         move || Some((mood, 60)),
         move || Asked {
@@ -4897,7 +4910,7 @@ fn expression_run_with(
             toward: None,
             seen: None,
             gesture: None,
-            expression: (time.get() >= from && time.get() < until).then_some(offsets),
+            expression: asked(time.get()),
             called: false,
             still: false,
             paused: false,
@@ -5727,8 +5740,8 @@ fn without_the_switch_a_resting_lamp_writes_exactly_as_when_nothing_is_asked() {
 }
 
 /// With `rest_glance`, a lamp at rest lifts its head for as long as it is
-/// asked, within the smaller reach, turns no base, and rests again where it
-/// was.
+/// asked, within the smaller reach, turns its base as far as asked (it
+/// stands), and rests again where it was.
 #[test]
 fn a_resting_lamp_glances_with_the_switch_and_comes_back_to_rest() {
     let (from, until) = (Duration::from_secs(8), Duration::from_millis(9_500));
@@ -5748,7 +5761,8 @@ fn a_resting_lamp_glances_with_the_switch_and_comes_back_to_rest() {
     let tilt = during.iter().map(|goals| goals[1]).max().unwrap() - before[1];
     // The roll's own reach here is one count, and it is kept to it.
     assert!(tilt <= 1, "tilted {tilt}");
-    assert!(during.iter().all(|goals| goals[2] == before[2]));
+    let turned = during.iter().map(|goals| goals[2]).max().unwrap() - before[2];
+    assert!((38..=40).contains(&turned), "turned {turned}");
     let after = seen
         .iter()
         .rfind(|step| step.0 < Duration::from_millis(13_500))
@@ -5758,6 +5772,50 @@ fn a_resting_lamp_glances_with_the_switch_and_comes_back_to_rest() {
         assert!(
             after[index].abs_diff(before[index]) <= 6,
             "{after:?} against {before:?}"
+        );
+    }
+}
+
+/// A feeling's sway shows in the base of a lamp that stands at rest: to both
+/// sides, inside the most Expression may ask, and it ends where the base
+/// was. Folded, the base is not moved. Before, a stood lamp's base wasn't
+/// either, and joy's wiggle would have shown only while it listened or
+/// talked.
+#[test]
+fn a_sway_asked_at_rest_turns_the_base_of_a_lamp_that_stands_and_not_of_a_folded_one() {
+    let (from, until) = (Duration::from_secs(8), Duration::from_secs(14));
+    // Three sways of 2 s, 45 counts to each side, over a stream that is
+    // always there, as Expression's breath is.
+    let sway = move |at: Duration| {
+        let yaw = if at >= from && at < until {
+            45.0 * ((at - from).as_secs_f32() * std::f32::consts::PI).sin()
+        } else {
+            0.0
+        };
+        Some([0.0, 0.0, yaw])
+    };
+    for stands in [true, false] {
+        let (report, seen) = expression_stream(Mood::Resting, sway, 20, true, stands);
+        assert_eq!(report.stop, Stop::Cancelled, "stands {stands}: {report:?}");
+        let before = seen.iter().rfind(|step| step.0 < from).unwrap().1[2];
+        let turns = |from: Duration, until: Duration| {
+            seen.iter()
+                .filter(|step| step.0 >= from && step.0 < until)
+                .map(|step| i32::from(step.1[2]) - i32::from(before))
+                .collect::<Vec<_>>()
+        };
+        let during = turns(from, until);
+        let (least, most) = (*during.iter().min().unwrap(), *during.iter().max().unwrap());
+        if stands {
+            assert!((20..=70).contains(&most), "to one side {most}");
+            assert!((-70..=-20).contains(&least), "to the other {least}");
+        } else {
+            assert_eq!((least, most), (0, 0), "folded, its base turned");
+        }
+        let after = turns(Duration::from_secs(17), Duration::from_secs(19));
+        assert!(
+            after.iter().all(|off| off.abs() <= 1),
+            "stands {stands}: it was left turned, {after:?}"
         );
     }
 }
