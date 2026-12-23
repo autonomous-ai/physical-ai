@@ -45,13 +45,23 @@ has now, never one that has lapsed (a call 15 s old with no conversation is
 said as what the face is now). A face that follows an earlier track (`follows`, the
 eyes' refound face) keeps that track's focus and call.
 
+**Losing a face for a moment isn't leaving** (the PM's plan, 23 Dec 17:34,
+B1). The focused face out of view stays the focus, with its reason, for as
+long as the eyes' body model (`humans/bodies/tracked`) keeps seeing a person
+near: someone who looks down at the desk or away is still there. And while
+it is kept so, the one new face the eyes then give, alone in the look, is
+taken for them, as a face with `follows` is: their focus, their call and
+the turn already asked carry over, so there's no new `arrived`. With two
+faces in the look there's no guess. With nobody near either, a face out of
+view for 1 s gives the focus up, as before.
+
 **While the lamp speaks, only a call moves the focus from a face still in
 view.** The lamp makes no move of its own over its own words (#11876, finding
 1: the motor's sound cut its answers), and it stays with the one it talks to,
 as the eyes' own aim did (#1810). So someone who talks over the answer takes
 the head once the words end, or at once by calling the lamp. If the focused
 face's reason lapses meanwhile, `why` stays the last it had. A focused face
-out of view for 1 s gives the focus up as ever. The name's first sign makes
+out of view for 1 s, with nobody near, gives the focus up as ever. The name's first sign makes
 no glance while the lamp speaks: a near miss would swing the head over its
 words, and a real call still comes by the line's call. A face held only by a
 glance that is over isn't the one it talks to, so it doesn't keep the focus.
