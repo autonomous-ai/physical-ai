@@ -755,6 +755,11 @@ struct Microphones {
     /// When they last opened again. What was said before is not told: a
     /// thread held up reads a short mute only once it is over.
     opened_us: u64,
+    /// The newest lease's `microphone_generation`: a new one at each close
+    /// and each opening, so it tells of a close whose lease was lost.
+    generation: Option<u64>,
+    /// How many of `voice/mute` had come too old to be read, so far.
+    mutes_expired: u64,
 }
 
 /// The lease is renewed every 10 ms: none for this long, and it is shut
@@ -764,7 +769,9 @@ const LEASE_GONE_US: u64 = 2_000_000;
 impl Microphones {
     fn lease(&mut self, lease: &MicrophonePrivacy, at_us: u64) {
         let open = lease.permitted && lease.physical_muted != Some(true);
-        if open && self.lease_shut(at_us) {
+        let generation = self.generation.replace(lease.microphone_generation);
+        let changed = generation.is_some_and(|old| old != lease.microphone_generation);
+        if open && (changed || self.lease_shut(at_us)) {
             self.opened_us = self.opened_us.max(at_us);
         }
         self.lease = Some((open, at_us));
@@ -776,11 +783,18 @@ impl Microphones {
             if !message.expired
                 && let Ok(value) = message.parse::<pai_msgs::VoiceMute>()
             {
-                if self.muted && !value.muted {
+                // One lost between may have been a mute.
+                if (self.muted || message.gap != 0) && !value.muted {
                     self.opened_us = self.opened_us.max(message.header.at_us);
                 }
                 self.muted = value.muted;
             }
+        }
+        // The bus only counts those it passed over as too old, and one may
+        // have been a mute: what was said until now is not told.
+        if mute.expired() != self.mutes_expired {
+            self.mutes_expired = mute.expired();
+            self.opened_us = self.opened_us.max(pai_bus::monotonic_us());
         }
         while let Ok(Some(message)) = lease.recv(std::time::Duration::ZERO) {
             // The lease lasts 50 ms, so one read late is still the newest
