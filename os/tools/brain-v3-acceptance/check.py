@@ -1445,13 +1445,21 @@ def scene_first_unnamed(messages, report, args, requests):
                  else "the speaker faced the lamp at the line (or no `world/state`): the scene doesn't make the case")
     heard = [m for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000]
     if need(report, heard, "heard", "`hearing/line` for it"):
-        report.check(not (heard[0].payload.get("called") or {}).get("open"), "not-called",
-                     f"called: {heard[0].payload.get('called')}")
+        opened = [m for m in [heard[0]] + verdicts_for(messages, line) if (m.payload.get("called") or {}).get("open")]
+        report.check(not opened, "not-called", f"neither `hearing/line` nor `call/verdict` called it ({heard[0].payload.get('called')})"
+                     if not opened else f"called: {[m.payload.get('called') for m in opened]} ({ns(opened)})")
     until = line.at_us + UNANSWERED_FOR_US
     decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and line.at_us <= m.at_us <= until]
     report.check(not decided, "not-answered", "no decision on the line" if not decided else f"decided at {ns(decided)}")
     said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and line.at_us <= m.at_us <= until]
     report.check(not said, "nothing-said", "nothing spoken in the 10 s after it" if not said else f"speaking at {ns(said)}")
+
+
+def verdicts_for(messages, line):
+    """`pai-call`'s `call/verdict` (its one writer) for the `hearing/line`s heard within 5 s of `line`, by the line's id. The
+    voice's own `hearing/line.called` doesn't carry a call by the face (Reviewer 4, Hearing, #12464)."""
+    ids = {m.payload.get("line") for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000}
+    return [m for m in on(messages, "call/verdict") if m.payload.get("line") in ids]
 
 
 def scene_first_faced(messages, report, args, requests):
@@ -1466,10 +1474,10 @@ def scene_first_faced(messages, report, args, requests):
     report.check(world is not None and looked_back(world), "faced",
                  "the speaker faced the lamp at the line" if world is not None and looked_back(world)
                  else "the speaker wasn't facing the lamp at the line: the scene doesn't make the case")
-    heard = [m for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000]
-    called = [m for m in heard if (m.payload.get("called") or {}).get("open")]
-    report.check(bool(called), "called", f"`hearing/line` called it: {called[0].payload.get('called')}" if called
-                 else f"`hearing/line` never called it ({[m.payload.get('called') for m in heard]})")
+    verdicts = verdicts_for(messages, line)
+    called = [m for m in verdicts if (m.payload.get("called") or {}).get("open")]
+    report.check(bool(called), "called", f"`call/verdict` called it: {called[0].payload.get('called')}" if called
+                 else f"`call/verdict` never called it ({[m.payload.get('called') for m in verdicts]})")
     until = line.at_us + ANSWER_MS * 1000
     decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and line.at_us <= m.at_us <= until]
     report.check(bool(decided), "decided", f"the talker decided on it at n={decided[0].n}" if decided

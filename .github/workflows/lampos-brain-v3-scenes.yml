@@ -15,6 +15,7 @@ on:
       - 'os/crates/sim/**'
       - 'os/crates/model-standin/**'
       - 'os/crates/choice/**'
+      - 'os/crates/call/**'
       - 'os/crates/mind/**'
       - 'os/crates/msgs/**'
       - 'os/crates/bus/**'
@@ -30,6 +31,7 @@ on:
       - 'os/crates/thought/**'
       - 'os/crates/sim/**'
       - 'os/crates/choice/**'
+      - 'os/crates/call/**'
       - 'os/tools/brain-v3-acceptance/**'
       - '.github/workflows/lampos-brain-v3-scenes.yml'
   workflow_dispatch:

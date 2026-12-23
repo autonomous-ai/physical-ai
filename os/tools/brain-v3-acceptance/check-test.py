@@ -710,7 +710,9 @@ def first_minute_test():
         r = Recording()
         r.add(12.0, "world/state", {"people": [{"track": 1, "speaking": False, "facing": facing, "near": True}], **facts("settled")})
         r.add(15.0, "voice/heard", {"text": "what time is my next meeting", "finished": True})
-        r.add(15.0, "hearing/line", {"line": "l1", "final": True, "called": {"open": called, "why": "faced"}, "start_us": 13 * S})
+        r.add(15.0, "hearing/line", {"line": "l1", "final": True, "called": {"open": False}, "start_us": 13 * S})
+        r.add(15.4, "call/verdict", {"line": "l1", "called": {"open": called, "why": "faced" if called else None},
+                                     "waited_ms": 400, "at_us": int(15.4 * S)})
         if answered:
             r.add(15.6, "mind/decision", {"cause": "line", "said": True})
             r.add(said_s, "voice/state", {"state": "speaking"})
@@ -725,6 +727,8 @@ def first_minute_test():
     expect("first-faced: not answered fails", unnamed(facing=True, called=True).run("first-faced"), 1, "FAIL answered-within-3s")
     expect("first-faced: answered after 3 s fails", unnamed(facing=True, called=True, answered=True, said_s=18.5).run("first-faced"),
            1, "FAIL answered-within-3s")
+    expect("first-unnamed: a call by the face on `call/verdict` fails", unnamed(called=True).run("first-unnamed"), 1,
+           "FAIL not-called")
     expect("first-faced: looking away doesn't make the case", unnamed(called=True, answered=True).run("first-faced"), 1,
            "FAIL faced")
 
