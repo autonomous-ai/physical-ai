@@ -68,6 +68,33 @@ not random: a catalogue without an `alive` part plans exactly as before.
 nod and no rest clip. `--catalogue FILE` replaces it at startup after
 validation. Postures, offset bounds, face levels, freshness, clip weights,
 triggers, states, delays, cooldowns and keyframes are data.
+
+**The product's listening posture is large enough to be seen** (Builder 4,
+23 Dec, the PM's 17:34 plan, C3): a lift of 0.09 rad (5.2°) and a tilt of
+0.06 rad (3.4°), was 0.05 and 0.02. The head's servos hold a small proportional gain (pitch 32,
+roll 16, "How the head follows" in [body.md](body.md)), so they stop well short
+of a small goal. In the product owner's desk session (23 Dec 17:31, build
+`9f3ad8988b`), a head-pitch goal moved under 3° was followed at least halfway
+9 to 33% of the time, 3 to 4.5° about 86% of the time down, and 4.5° or more
+every time. The old 0.05 rad lift reached the servo as a 2 to 2.4° goal, and
+in most of his listening turns the head didn't move at all. It's the same
+lesson as the tap's look up (#8635: 0.035 wasn't noticed, now 0.06). The lift
+stays under thinking's 0.12, so listening and thinking still differ, and
+the tilt stays under the roll limit, 0.065.
+
+**The product's spoken nod is large enough to be seen too** (Builder 4, 23 Dec,
+the PM's 20:15: its body stays still while it talks): 0.085 rad (4.9°) down,
+was 0.075, over the same 450 ms, the most the alive catalogue's head-pitch
+limit (0.085) lets the two catalogues share. The head's pull grows with how far it has to
+go, so a small step crawls. In the 17:31 session, a head-pitch step of 3 to
+4.5° down was half done after 320 to 400 ms and nine-tenths after 400 to 480;
+one of 4.5 to 7° was half done after about 160 ms and nine-tenths after about
+320. A 4.3° nod held for 450 ms was asked back up about halfway down; a 4.9°
+one is in the quicker band. A film
+from the iMac of one spoken reply on the lamp's build at 23 Dec 20:58 (24 s
+at 6 fps) showed the head within 2 px for the whole reply. The body scales
+the nod by the energy level (1.2 at level 3) and Expression's reach still
+cuts it at the head-pitch limit, 0.13.
 A clip using an existing trigger can be added without changing the engine.
 A new evidence source requires a new typed input and engine rule. There are
 at most 24 behaviors and 64 keyframes per behavior; catalogues are at most
@@ -162,7 +189,8 @@ with other layers; these are calculated trajectory bounds, not measurements.
 **Current Body boundary.** Body ignores Expression offsets when settled at
 rest unless started with `--rest-glance on`, as the product's body unit is:
 then a lamp at rest takes the head's offsets, up to 50 counts of pitch and
-25 of roll, and never turns the base (`REST_GLANCE_REACH`). It also has a separate optional idle author. This task
+25 of roll, and, while it stands, the base's turn, up to 70
+(`body::rest_reach`; a folded lamp's base is never turned). It also has a separate optional idle author. This task
 therefore supplies a rest plan, not resting motion on the lamp. First must
 choose one author, decide how an eligible rest request reaches the final
 writer, and preserve Body's local safety and privacy rules. See
@@ -217,9 +245,9 @@ A remark on `voice/remarked` no longer triggers motion. The normal sudden sound 
 
 What the lamp feels shows in how it holds its head (`crates/expression/src/feeling.rs`,
 [brain-v3.md](brain-v3.md), the amygdala's row). The stream names the feeling, and
-`thought/mood` holds it ([thought.md](thought.md#awake-asleep-and-the-feeling-held)): `glad`, `lively` or
-`low`, for 90 s after a step last named it. Expression reads it every 250 ms, and shows it only beside a
-fresh `thought/state` that is awake (`runtime::felt_in`), whatever the catalogue.
+`mood/state` holds it ([thought.md](thought.md#awake-asleep-and-the-feeling-held)): `glad`, `lively` or
+`low`, for 90 s after a step last named it. Expression reads it every 250 ms, and shows it only from a
+fresh state that is awake (`runtime::felt_in`), whatever the catalogue.
 
 | Felt | The head | Requested offset |
 |---|---|---|
@@ -286,10 +314,8 @@ drift that waits after a tap is meant. It is seen on `body/joint_states`, which 
 service already reads: a joint's goal going 0.04 rad/s or faster for 0.3 s
 (the breath and the drift go under 0.02, a shift 0.06 to 0.09; a goal that
 leaps once is not a move). The body keeps the same 30 s after a drift.
-The breath is the ring's: the boot clock over 5.2 s, and where Mood runs, the
-phase of the lamp's one breath in `mood/state`, which the service reads
-four times a second from the bus it already has; no switch of its own, and
-with no fresh mood nothing changes (#1670,
+The breath is the ring's: the boot clock over 5.2 s, and with a fresh
+`mood/state` the phase it keeps, which the service reads four times a second (#1670,
 [ring-choreography.md](ring-choreography.md#the-lamps-one-breath-1670)).
 
 ## Optional speaking: the lamp's own speech in its head (#933)
@@ -542,8 +568,7 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `voice/mute` / `VoiceMute` | With `serve --head-touch` or rest requests (so a sleep by hand is followed with the head animation off): asleep while the voice's mute says `sleep`, awake when it opens; muted (not `sleep`), a tap gets no look up, until it says open, however late; kept 3 s for sleep ([alive.md](alive.md), "The head"; #711) |
 | `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
-| `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md), [alive.md](alive.md#one-sleep-rule)) |
-| `thought/state` / `ThoughtState`, `thought/mood` / `ThoughtMood` | `pai-thought`, read as often: `asleep`, by which the head sleeps and wakes ([alive.md](alive.md#one-sleep-rule)), and the feeling the head shows |
+| `mood/state` / `MoodState` | `pai-thought`, read (never subscribed) at most four times a second: `asleep`, by which the head sleeps and wakes ([alive.md](alive.md#one-sleep-rule)), the feeling the head shows, and the breath and liveliness it gives the rest ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
 | `gate/hold` / `GateHold` | Brain v3: `pai-gate`, read (never subscribed) at most ten times a second, asked of `GateHold::holds` for the lamp's own acts by output: `own` and `all` hold its own moves and light, `move` its moves, `light` its light. What a person does is never held, and the requests go on (below) |
 | `expression/rest_request` | A skill's rest asked for |
@@ -1229,7 +1254,7 @@ checks, not physical latency or microphone-readiness measurements.
 ## Leased skill rest requests
 
 The live service takes generic skill-owned rest requests. When the lamp
-sleeps is the sleep rule's (`thought/state`'s `asleep`,
+sleeps is the sleep rule's (`mood/state`'s `asleep`,
 [alive.md](alive.md#one-sleep-rule)), so the `night-sleep` skill's rest is
 refused; every other skill's rest keeps the gate below. The existing
 renderer, name/touch/reminder/conversation reflexes, manual sleep and
