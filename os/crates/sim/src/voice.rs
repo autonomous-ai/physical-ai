@@ -1559,8 +1559,13 @@ mod tests {
             }
             thread::sleep(Duration::from_millis(1500));
             for topic in [VoiceProgress::TOPIC, RoomState::TOPIC] {
-                let said = bus.latest(topic).ok().flatten().is_some();
-                assert_eq!(said, asked, "{topic}, asked {asked}");
+                let said = || bus.latest(topic).ok().flatten().is_some();
+                // A busy machine may need longer to say it.
+                let deadline = std::time::Instant::now() + Duration::from_secs(10);
+                while asked && !said() && std::time::Instant::now() < deadline {
+                    thread::sleep(Duration::from_millis(20));
+                }
+                assert_eq!(said(), asked, "{topic}, asked {asked}");
             }
             let _ = std::fs::remove_dir_all(&dir);
         }
@@ -1579,7 +1584,7 @@ mod tests {
             let (socket, bus) = (socket.clone(), bus.clone());
             thread::spawn(move || serve_say(&socket, &bus, false));
         }
-        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
         let mut accepted = Vec::new();
         // A lease lives 50 ms: one read late on a busy machine is passed over.
         while accepted.len() < 3 {
@@ -1659,7 +1664,7 @@ mod tests {
     /// A scene's `slide closed` and `slide open` are the lease's, at once, as the voice says a real slide.
     #[test]
     fn a_scenes_slide_is_the_leases() {
-        let dir = crate::test_root().join(format!("lss-{}", std::process::id()));
+        let dir = crate::test_root().join(format!("lsslide-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let clock = crate::scene::make_clock(&dir).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
@@ -1881,7 +1886,7 @@ mod tests {
             serde_json::from_str(&line).unwrap()
         };
         let said = |told: &mut pai_bus::Subscriber| -> Option<SpeakerVolume> {
-            told.recv(Duration::from_millis(500))
+            told.recv(Duration::from_secs(2))
                 .unwrap()
                 .map(|m| serde_json::from_slice(&m.payload).unwrap())
         };

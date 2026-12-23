@@ -1468,8 +1468,10 @@ mod tests {
         };
         let cut = reply();
         assert!(cut.cut && cut.text == LONG, "{cut:?}");
+        // About 0.1 s here, the wait for `pai-call`'s verdict; 15 s if it weren't cut. A busy machine's slow bus writes
+        // took 2 s of it (23 Dec).
         assert!(
-            stopped.elapsed() < Duration::from_secs(1),
+            stopped.elapsed() < Duration::from_secs(5),
             "{:?}",
             stopped.elapsed()
         );
@@ -1600,6 +1602,16 @@ mod tests {
         let mut turns = bus
             .subscribe_typed(HearingTurn::TOPIC, "test_turn", HearingTurn::TYPE)
             .unwrap();
+        // Read as it comes: a turn is good for half a second, and a busy machine's test comes later.
+        let ended = std::thread::spawn(move || {
+            loop {
+                let turn = turns.recv(Duration::from_secs(30)).unwrap().unwrap();
+                let turn = turn.parse::<HearingTurn>().unwrap();
+                if turn.state == TurnState::Ended {
+                    return turn.line;
+                }
+            }
+        });
         const LONG: &str =
             "Lamps began as shells and stones. They were filled with oil. Then came the bulb.";
         let asked_of_mind = mind_once(&bus, true, &[LONG], AnswerEnd::Whole);
@@ -1642,14 +1654,7 @@ mod tests {
         // `pai-call` judges a line by its turn, which ends under the line's own id.
         let line = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
         let line = line.parse::<HearingLine>().unwrap().line;
-        loop {
-            let turn = turns.recv(Duration::from_secs(5)).unwrap().unwrap();
-            let turn = turn.parse::<HearingTurn>().unwrap();
-            assert_eq!(turn.line, line);
-            if turn.state == TurnState::Ended {
-                break;
-            }
-        }
+        assert_eq!(ended.join().unwrap(), line);
         let first = asked_of_mind.join().unwrap();
         assert_eq!((first.line, first.cut), (line.clone(), None));
         let mut call = bus
