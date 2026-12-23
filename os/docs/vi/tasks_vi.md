@@ -44,8 +44,15 @@ Mỗi yêu cầu `tasks/run` kết thúc bằng đúng một `robot/outcome` (Br
 #11875): `who` là `tasks`, `what` là `run`, `ask` là `call_id` của yêu
 cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` và `confirm`
 nhận thêm `cause` và `claim` không bắt buộc (hợp đồng 0.6); hai trường này
-không đổi việc; một `claim` sai dạng bị từ chối `bad_request`. pai-mind được gọi `tasks/status`, `tasks/prepare` và
+không đổi việc; một `claim` sai dạng bị từ chối `bad_request`. pai-mind và pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, chuyển task của một bước thay cho pai-choice) được gọi `tasks/status`, `tasks/prepare` và
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
+Voice và mind tự giữ lời đồng ý trước một confirm. Với pai-act (chuyển điều
+luồng suy nghĩ muốn làm, mà luồng bước theo mọi thứ nó nghe và thấy), pai-tasks
+tự kiểm: confirm của nó bị từ chối, `dropped` kèm mã, trừ khi task do pai-act
+chuẩn bị ở đây (`not_offered`),
+`cause` của nó nêu một câu nói (`no_yes`) khác câu đã chuẩn bị (`same_line`),
+câu đó được `call/verdict` gọi là nói với đèn và bắt đầu sau lời đề nghị, tính theo `waited_ms` của phán quyết (`not_called`), nên câu nhờ làm việc không bao giờ tự là lời đồng ý của nó. Chỉ một lời gọi bắt đầu mới tính, không bao giờ là lời dừng hay tạm dừng, cũng không phải phán quyết không có câu nói,
+và đến trong `CONFIRM_MS` (`lapsed`). Một lời đồng ý chỉ chạy một lời đề nghị một lần.
 Yêu cầu bị từ chối là `dropped` kèm mã lý do.
 Yêu cầu được nhận là `did`, `cut` hoặc `failed` tùy việc kết thúc ra sao.
 Câu trả lời `uncertain` hoặc `storage` cho bước xác nhận là `failed` kèm
