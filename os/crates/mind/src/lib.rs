@@ -165,6 +165,9 @@ pub struct Decision {
 pub struct Heard {
     pub decision: Decision,
     pub ended: &'static str,
+    /// When the model answers again (seconds since 1970 UTC), after [`quiet::USAGE_LIMIT`], if its
+    /// service said.
+    pub back_at: Option<i64>,
 }
 
 /// How an answer ended: whole, or one of [`quiet`]'s codes.
@@ -178,6 +181,8 @@ pub mod quiet {
     pub const NO_WORDS: &str = "no_words";
     /// The model failed, timed out or its stream was cut.
     pub const MODEL_FAILED: &str = "model_failed";
+    /// The model's service has given all it gives for now ([`Heard::back_at`]).
+    pub const USAGE_LIMIT: &str = pai_msgs::MindWordsReply::USAGE_LIMIT;
     /// The model answered with nothing to say.
     pub const MODEL_EMPTY: &str = "model_empty";
     /// The caller stopped reading the answer.
@@ -702,6 +707,7 @@ impl Mind {
             over: line.cut.is_some(),
             before: None,
             text: String::new(),
+            back_at: None,
             marks: marks::Marks::default(),
             waiting: Vec::new(),
             marked: 0,
@@ -767,7 +773,11 @@ impl Mind {
             // Said only at its first words: gone out before the line is done.
             self.published(None).await;
         }
-        Heard { decision, ended }
+        Heard {
+            decision,
+            ended,
+            back_at: answer.back_at,
+        }
     }
 
     /// Whether the person cut in on words not yet told of, told now; the last answer learns it too.
@@ -970,7 +980,7 @@ impl Mind {
                         round.came.get_or_insert(now);
                     }
                     Some(Piece::Done) => round.done = Some(now),
-                    Some(Piece::Failed(_)) | None => {}
+                    Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => {}
                 }
             }
             if answer.stopped.is_none() && self.newest.load(Ordering::SeqCst) != turn {
@@ -1003,6 +1013,14 @@ impl Mind {
                         return Err(quiet::CUT);
                     }
                     return Ok(calls);
+                }
+                Some(Piece::UsageLimit(back_at)) => {
+                    eprintln!(
+                        "pai-mind: line {}: the model's usage limit is reached",
+                        answer.cause_id
+                    );
+                    answer.back_at = back_at;
+                    return Err(answer.stopped.unwrap_or(quiet::USAGE_LIMIT));
                 }
                 Some(Piece::Failed(why)) => {
                     // The reason is a short code of the client's (a status, `transport`,
@@ -1681,6 +1699,8 @@ struct Answer {
     over: bool,
     /// The answer that was held as this one began ([`held::Held::now`]).
     before: Option<held::Telling>,
+    /// [`Heard::back_at`].
+    back_at: Option<i64>,
     /// The model's text, its marks taken out of it.
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.

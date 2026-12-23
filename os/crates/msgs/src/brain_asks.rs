@@ -210,9 +210,19 @@ pub struct MindWordsReply {
     /// Given with the last of the words, and not before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<AnswerEnd>,
+    /// Why it `failed`, when the caller can say something of it
+    /// ([`MindWordsReply::USAGE_LIMIT`]); absent for any other failure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// When the model answers again, in seconds since 1970 UTC, if its
+    /// service said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_at: Option<i64>,
 }
 
 impl MindWordsReply {
+    /// The model's service has given all it gives until `back_at`.
+    pub const USAGE_LIMIT: &str = "usage_limit";
     pub const TYPE: &str = "pai_msgs/MindWordsReply";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mind/words/reply";

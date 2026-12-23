@@ -1549,6 +1549,8 @@ mod tests {
                         words,
                         marks: Vec::new(),
                         ended,
+                        why: None,
+                        back_at: None,
                     })
                     .unwrap();
                     gives.reply(request, Ok(reply)).unwrap();
@@ -1968,6 +1970,8 @@ mod tests {
                     words: piece,
                     marks: Vec::new(),
                     ended: last.then_some(ended),
+                    why: None,
+                    back_at: None,
                 };
                 words
                     .reply(request, Ok(serde_json::to_value(reply).unwrap()))
