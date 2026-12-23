@@ -23367,16 +23367,15 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
 }
 
 /// A paired computer holding the head with a look or a pose (`held` with
-/// `aim` or `pose`, the
-/// laptop team's c7976934787 on #12464) keeps it from the move service's
-/// asks of `skill` or lower: the brain's moves and the idle ones through
-/// `body/move`, which `pai-act` will send, are dropped while the holder
-/// holds, as a tie leaves a playing move to its own. One of the
-/// conversation still plays under the lease, the person first, as a plain
-/// nod does; so does the holder's own, through the mood socket; and with no
+/// `aim` or `pose`, the laptop team's c7976934787 on #12464) keeps it from
+/// the move service's asks up to the conversation's, as the PM's rank has
+/// it (10:05 and 10:23: 2 the SDK, above 3 turning to you, 4 speaking, 5
+/// the brain's moves, 6 breathing): what `pai-act` sends through
+/// `body/move` is dropped while the holder holds. A person's own ask still
+/// plays; so does the holder's own, through the mood socket; and with no
 /// look held, a skill's move plays as before.
 #[test]
-fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_skill_asks() {
+fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
     let ms = Duration::from_millis;
     let run = |by: Priority, aim: Option<[f32; 2]>, pose: Option<[f32; 3]>, service: bool| {
         let (mut lamp, mut clock) = folded(Duration::from_secs(16));
@@ -23440,6 +23439,7 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_skill_asks() {
     let posed = Some([0.0, 5.0, 5.0]);
     for (by, aim, pose) in [
         (Priority::Idle, look, None),
+        (Priority::Conversation, look, None),
         (Priority::Skill, look, None),
         (Priority::Skill, None, posed),
     ] {
@@ -23451,7 +23451,7 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_skill_asks() {
             "{by:?}"
         );
     }
-    let (gestures, fates) = run(Priority::Conversation, look, None, true);
+    let (gestures, fates) = run(Priority::Person, look, None, true);
     assert_eq!(gestures, 1, "{fates:?}");
     let (gestures, fates) = run(Priority::Skill, look, None, false);
     assert_eq!(gestures, 1, "{fates:?}");

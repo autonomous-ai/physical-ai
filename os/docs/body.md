@@ -1817,13 +1817,13 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   is today exactly.
 - **A head held by a paired computer.** While pai-control's holder holds the head with a look or a
   pose (`held` with an `aim`: `look`, `follow`, a computer's `joints`; or a `pose` of the roll and the
-  arm), the move service's asks of `skill`
-  or lower are dropped the same way (`dropped: pai-control holds it`, told `held`): the brain's and
-  the idle moves `pai-act` will send through `body/move` wait for the holder, as a tie leaves a
-  playing move to its own (the laptop team's c7976934787 on #12464). The conversation's still play,
-  the person first; so do the holder's own, through the mood socket; and with no look held, a skill's
-  move plays as before (test
-  `a_head_held_by_a_paired_computer_is_not_moved_by_the_services_skill_asks`).
+  arm), the move service's asks up to the conversation's are dropped the same way (`dropped:
+  pai-control holds it`, told `held`): what `pai-act` sends through `body/move` waits for the holder,
+  as the PM's rank has it (10:05 and 10:23 on #12464: 2 the SDK, above 3 turning to you, 4 speaking, 5
+  the brain's moves, 6 breathing; the laptop team's c7976934787). A person's own ask and safety's
+  still play; so do the holder's own, through the mood socket; and with no look held, a skill's move
+  plays as before. The voice's own nods on the mood socket are as before until the voice asks through
+  `pai-act` (test `a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks`).
 
 ### Kept still for someone (`{"quiet":true}`, #7689)
 
