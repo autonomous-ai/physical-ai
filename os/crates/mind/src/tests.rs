@@ -3394,7 +3394,7 @@ fn welcome_desk(
 }
 
 /// The choice's moment: the hello is worded in one call, said through the voice, and taken as soon
-/// as the voice has its first words; the rest follows. An owed impulse (its words stay with its
+/// as the voice has its words. An owed impulse (its words stay with its
 /// skill) and one without words are never taken.
 #[tokio::test]
 async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_words() {
@@ -3423,19 +3423,18 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
         }
     );
     let said = stage.said.lock().unwrap().clone();
-    assert_eq!(said.len(), 2);
     assert_eq!(
-        said[0],
-        (
+        said,
+        [(
             format!("{}-s1", decision.id),
-            "Welcome back, you were gone a while.".to_owned()
-        )
+            "Welcome back, you were gone a while. Good to see you.".to_owned()
+        )],
+        "whole, in one ask"
     );
-    assert_eq!(said[1].1, "Good to see you.");
-    // Each piece an ask caused by the decision, so the voice's outcome for it names the decision.
+    // An ask caused by the decision, so the voice's outcome for it names the decision.
     assert_eq!(
         *stage.said_causes.lock().unwrap(),
-        [decision.id.clone(), decision.id.clone()]
+        std::slice::from_ref(&decision.id)
     );
     let asked = model.asked();
     assert_eq!(asked.len(), 1, "one model call");
@@ -3816,8 +3815,8 @@ async fn a_moment_read_late_has_only_what_is_left_of_the_choices_deadline() {
     assert!(stage.said.lock().unwrap().is_empty());
 }
 
-/// Every clause the model writes is said: the ones that came in the first words' piece follow
-/// them (Scholes' P2 on #11867).
+/// Every clause the model writes is said, the ones that came in the first words' piece too
+/// (Scholes' P2 on #11867).
 #[tokio::test]
 async fn no_clause_of_the_first_piece_is_lost() {
     let (mind, _, _, stage) = welcome_desk(
@@ -3835,9 +3834,36 @@ async fn no_clause_of_the_first_piece_is_lost() {
         .iter()
         .map(|(_, text)| text.clone())
         .collect();
+    assert_eq!(said, ["Welcome back! It's been a while. Good to see you."]);
+}
+
+/// A rest the model is slow to write doesn't hold the first words: they go alone, and all of it
+/// follows them, what came while it was waited for included.
+#[tokio::test]
+async fn a_rest_not_written_soon_follows_the_first_words() {
+    let (mind, _, _, stage) = welcome_desk(
+        vec![
+            Turn::says(&[
+                "Welcome back! ",
+                "It's been ",
+                "a while. ",
+                "Good to see you.",
+            ])
+            .every(Duration::from_millis(200)),
+        ],
+        Stage::default(),
+    );
+    let decision = mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    assert!(decision.said);
     assert_eq!(
-        said,
-        ["Welcome back!", "It's been a while. Good to see you."]
+        *stage.said.lock().unwrap(),
+        [
+            (format!("{}-s1", decision.id), "Welcome back!".to_owned()),
+            (
+                format!("{}-s2", decision.id),
+                "It's been a while. Good to see you.".to_owned()
+            )
+        ]
     );
 }
 
@@ -5796,6 +5822,20 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     assert_eq!(asked.join().unwrap(), Ok(id));
 }
 
+/// The rest of the lamp's own words is asked while the first still play, so it has longer to begin (24 Dec, #12464).
+#[test]
+fn the_rest_of_its_own_words_has_longer_to_begin_than_the_first() {
+    let own = |call_id| acts::start_within_us(call_id, false);
+    assert_eq!(own("d-1.ab-1-s1"), acts::SAY_START_WITHIN_US);
+    assert_eq!(own("d-1.ab-1-s2"), acts::REST_START_WITHIN_US);
+    const { assert!(acts::REST_START_WITHIN_US > acts::SAY_START_WITHIN_US) };
+    const { assert!(acts::REST_START_WITHIN_US < acts::CLAIM_US) };
+    assert_eq!(
+        acts::start_within_us("d-1.ab-1-s1", true),
+        acts::ANSWER_START_WITHIN_US
+    );
+}
+
 /// The PM's 06:44 item on #11876: a newer line came while the model was still in the round whose
 /// words were already heard ("Sure, a nod."). The act those words promised is still asked, and
 /// nothing more is said: no second round.
@@ -6786,10 +6826,10 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         .iter()
         .map(|(_, t)| t.clone())
         .collect();
-    assert_eq!(said, ["Your package came.", "It's by the door."]);
+    assert_eq!(said, ["Your package came. It's by the door."]);
     assert_eq!(
         *stage.said_answers.lock().unwrap(),
-        [false, false],
+        [false],
         "its own line answers nobody"
     );
     let asked = model.asked();
@@ -7302,19 +7342,16 @@ async fn the_streams_package_reaches_the_talker_and_what_it_keeps_goes_with_the_
     let ask = model.asked()[0].words.clone();
     assert!(ask.contains("How you feel saying it: curious."), "{ask}");
     assert!(ask.contains("[curious] [warm]") && !ask.contains("backflip"));
-    let (s1, s2) = (format!("{}-s1", decision.id), format!("{}-s2", decision.id));
+    let s1 = format!("{}-s1", decision.id);
     assert_eq!(
         *stage.said.lock().unwrap(),
-        [
-            (s1.clone(), "What's in the box?".to_owned()),
-            (s2.clone(), "Can I see?".to_owned())
-        ]
+        [(s1.clone(), "What's in the box? Can I see?".to_owned())]
     );
     assert_eq!(
         asked_of_act(&stage),
         [
             ("curious".to_owned(), at_phrase(&s1, "m1")),
-            ("warm".to_owned(), at_phrase(&s2, "m1")),
+            ("warm".to_owned(), at_phrase(&s1, "m2")),
         ]
     );
     assert_eq!(decision.acts.len(), 2);

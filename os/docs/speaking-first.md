@@ -1051,6 +1051,11 @@ and every other say, need a full second with nobody heard; the mind gives
 its own 3 s. On the main test lamp on 23 December people talked on in the room, that
 second never came, and each answer ran out unsaid (`expired`).
 
+**The mind's own line isn't held for the conversation** (24 Dec). Any other part's exact line waits until 45 s after the
+last exchange. The mind's own lives 3 s, so in that time none could be said: on the main test lamp 23 of 39 expired
+(#12464). It still waits while the lamp speaks, while an answer is owed, and for its second with nobody heard. The rest
+of it, asked while its first words play, has 8 s to begin.
+
 **A Brain v3 ask** (`first/brain-v3` only; the contract's
 [an ask, a claim, an outcome](brain-v3-contract.md#an-ask-a-claim-an-outcome)).
 A goal may also carry `cause` (an id, or null) and `claim`
