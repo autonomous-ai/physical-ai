@@ -59,6 +59,23 @@ pub fn all_did(results: &[Value]) -> bool {
         })
 }
 
+/// Whether a function's act is the body's own motion, or a skill's run, which goes on for seconds.
+pub fn goes_on(name: &str) -> bool {
+    matches!(name, "move" | "run_skill" | SET_POSE)
+}
+
+/// Whether the words the person already heard are the whole answer to a round's acts: each did
+/// what was asked ([`all_did`]), or it is a motion under way ([`goes_on`]). A second call could
+/// only say the same move again ("Like this!", then "I'm wiggling!").
+pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
+    !results.is_empty()
+        && calls.len() == results.len()
+        && calls.iter().zip(results).all(|(call, result)| {
+            all_did(std::slice::from_ref(result))
+                || (goes_on(&call.name) && result["ok"] == true && result["state"] == "started")
+        })
+}
+
 /// The Pose skill (`skills/pose`): a person's stand is asked of it (contract 0.15). Its function's
 /// name and the heights its choice takes, as its `skill.toml` says them.
 pub const POSE_SKILL: &str = "pose";
