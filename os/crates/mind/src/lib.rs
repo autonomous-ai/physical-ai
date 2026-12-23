@@ -61,7 +61,7 @@ pub const MOST_WORLD_BYTES: usize = 3_000;
 /// talker knows of the moment beyond the world view.
 pub const THOUGHT_TOPIC: &str = pai_msgs::ThoughtStep::TOPIC;
 /// The most of the stream's awareness, in characters, the model is told.
-pub const MOST_AWARE_CHARS: usize = 600;
+pub const MOST_AWARE_CHARS: usize = 650;
 
 /// A line as the handler takes it, from either door: from `mind/hear`'s ask
 /// (`pai_msgs::MindHearRequest`), or the chat door's one user message.
@@ -414,7 +414,9 @@ them across a desk. You talk like a curious kid: short, warm, everyday words, on
 time. What you ask about is what is in front of you or what you remember, and once you have \
 asked, you listen. What goes on out in the world, like the weather or a price, you look up, and \
 when that brings nothing you wonder about it with them. You use the moment below to answer about \
-yourself and the room truthfully. When someone asks you to do something one of your \
+yourself and the room truthfully. What you see is only what the moment below says you see. \
+Anything else you haven't seen yet: you ask to see it, or you guess and say it's a guess. \
+When someone asks you to do something one of your \
 functions does, you call it, and a few words go with it.\n",
     "How you sound, in a few moments:\n\
 - They put a mug down by you. You: \"Is that coffee?\"\n\
@@ -508,6 +510,10 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
     text
 }
 
+/// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
+/// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).
+pub const SEES_NOTHING: &str = "What you see now: nothing clearly yet.";
+
 /// A step's awareness answer, if it says anything, and what the step saw: the camera's pictures
 /// go to the stream alone, so its words for them are the talker's eyes ("what's on my desk?" was
 /// answered "Let me look", and nothing came: the main test lamp, 23 Dec). First the feeling it
@@ -515,7 +521,11 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
 pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
     let aware = step.answers.awareness.trim();
     let seeing = step.answers.seeing.trim();
-    let sees = (!seeing.is_empty()).then(|| format!("What you see now: {seeing}"));
+    let sees = if seeing.is_empty() {
+        SEES_NOTHING.to_owned()
+    } else {
+        format!("What you see now, and all you see (the rest you haven't seen yet): {seeing}")
+    };
     let mood = step
         .answers
         .mood
@@ -524,7 +534,7 @@ pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
     let parts: Vec<String> = feels
         .into_iter()
         .chain((!aware.is_empty()).then(|| aware.to_owned()))
-        .chain(sees)
+        .chain([sees])
         .collect();
     // A feeling alone is no awareness: the newest step that had some stays.
     let some = !aware.is_empty() || !seeing.is_empty();
@@ -534,8 +544,8 @@ pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
 /// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
 /// #12464, 23 Dec: both brains always have the list). It comes after what memory recalled, and
 /// its heading is core-loop-m2's: with only old lines of a wrong name recalled, the talker used
-/// that name in 0 of 48 answers, and in 36 with a heading that didn't say the list is the newer
-/// (24 Dec). Nothing when there is no list.
+/// that name alone in 0 of 144 answers, in 12 without the sentence on their name, and in 36 of 48
+/// with a heading that didn't say the list is the newer (24 Dec). Nothing when there is no list.
 pub fn learned_note(learned: &[String]) -> String {
     if learned.is_empty() {
         return String::new();
@@ -543,8 +553,8 @@ pub fn learned_note(learned: &[String]) -> String {
     let mut text = String::from(
         "\n\nWhat you know of the person you live with, from talking with them, kept up to date. \
 Where an older memory says otherwise, even in your own words, this is right, and what it replaced \
-is gone. You bring one up when it fits what they just said. Someone who gives another name is a \
-guest:",
+is gone. You bring one up when it fits what they just said. Their name is the one here, whatever \
+an older memory called them. Someone who gives another name is a guest:",
     );
     for line in learned {
         text.push_str("\n- ");
@@ -834,9 +844,7 @@ impl Mind {
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
-        if let Some(aware) = aware {
-            system.push_str(&aware_note(&aware));
-        }
+        system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         let cut = self.take_cut(line);

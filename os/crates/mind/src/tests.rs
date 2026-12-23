@@ -1169,7 +1169,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     }
     assert_eq!(
         senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.")
+        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
     );
     // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
     // said something.
@@ -1180,7 +1180,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
     assert_eq!(
         senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.")
+        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
     );
     // A step another unit writes is never read.
     as_thought.store(false, Ordering::Release);
@@ -1191,7 +1191,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     .unwrap();
     assert_eq!(
         senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.")
+        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
     );
     as_thought.store(true, Ordering::Release);
     // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
@@ -2097,14 +2097,12 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             system.contains("\n- 5 s ago, you said: \"What kind?\""),
             "{system}"
         );
-        match aware {
-            Some(aware) => {
-                let told =
-                    format!("from your own stream of thought (yours, not the person's):\n{aware}");
-                assert!(system.ends_with(&told), "{system}");
-            }
-            None => assert!(!system.contains("stream of thought"), "{system}"),
-        }
+        // With no step it is told that it sees nothing yet, or it makes up what it is asked about.
+        let told = format!(
+            "from your own stream of thought (yours, not the person's):\n{}",
+            aware.unwrap_or(SEES_NOTHING)
+        );
+        assert!(system.ends_with(&told), "{system}");
     }
 }
 
@@ -2232,7 +2230,7 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     };
     assert_eq!(
         awareness(&step("  Sam is back.  ")).as_deref(),
-        Some("You feel calm.\nSam is back.")
+        Some("You feel calm.\nSam is back.\nWhat you see now: nothing clearly yet.")
     );
     assert_eq!(awareness(&step("  ")), None);
     // What it saw goes with it, or alone: the talker's only eyes.
@@ -2240,12 +2238,18 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     saw.answers.seeing = " A vase of flowers on the desk. ".into();
     assert_eq!(
         awareness(&saw).as_deref(),
-        Some("You feel calm.\nSam is back.\nWhat you see now: A vase of flowers on the desk.")
+        Some(
+            "You feel calm.\nSam is back.\nWhat you see now, and all you see (the rest you haven't \
+seen yet): A vase of flowers on the desk."
+        )
     );
     saw.answers.awareness.clear();
     assert_eq!(
         awareness(&saw).as_deref(),
-        Some("You feel calm.\nWhat you see now: A vase of flowers on the desk.")
+        Some(
+            "You feel calm.\nWhat you see now, and all you see (the rest you haven't seen yet): A \
+vase of flowers on the desk."
+        )
     );
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
     let note = aware_note(&long);
