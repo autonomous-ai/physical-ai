@@ -505,6 +505,25 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(self.run_script("back").returncode, 0)
         self.assertFalse(os.path.exists(os.path.join(self.lamp, "mark")))
 
+    def test_a_running_voices_restart_guard_is_no_mute(self):
+        """A running voice's record says muted, with a marker naming it, so a crash comes back
+        closed. Without the marker, or with one that names another record, it's a person's."""
+        guard = '{"version":1,"clock_id":"b-1","muted":true,"through_us":57}'
+        self.mute("voice.json", guard)
+        self.mute("voice.json.restart-guard", "b-1\n57\n")
+        self.assertEqual(self.run_script("on").returncode, 0)
+        self.assertIn("mute: open, as B found it\n", self.run_script("check").stdout)
+        self.mute("gate.json", '{"muted":true,"sleep":false}')
+        self.assertIn("mute: muted; B found it open\n", self.run_script("check").stdout)
+        os.remove(os.path.join(self.lamp, "mute", "gate.json"))
+        for marker in ("b-1\n5\n", "b-2\n57\n", ""):
+            self.mute("voice.json.restart-guard", marker)
+            self.assertIn("mute: muted; B found it open\n", self.run_script("check").stdout, marker)
+        os.remove(os.path.join(self.lamp, "mute", "voice.json.restart-guard"))
+        self.assertIn("mute: muted; B found it open\n", self.run_script("check").stdout)
+        self.mute("voice.json", guard[:-1] + ',"reason":"sleep"}')
+        self.assertIn("mute: asleep; B found it open\n", self.run_script("check").stdout)
+
     def test_the_mute_word_is_the_strongest_record(self):
         self.mute("voice.json", '{"muted": true, "sleep": true}')
         self.assertEqual(self.run_script("on").returncode, 0)
