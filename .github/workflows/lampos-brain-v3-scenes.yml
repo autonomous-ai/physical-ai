@@ -163,7 +163,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each part takes about 26 minutes; a new scene goes to the lightest.
+        # About 32 and 29 minutes (run 51383604425's times); a new scene goes to the lighter, part 2.
         part: [1, 2]
     steps:
       - uses: actions/checkout@v4
@@ -215,7 +215,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-curious --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "each feeling looks different: calm, lively and low hold and swing the head differently while it rests"
-        if: matrix.part == 1 && (success() || failure())
+        if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-feelings --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "the lamp speaks first: his answer 5 s later, with no name, is called by the window and answered"
