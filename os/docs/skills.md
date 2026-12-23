@@ -1401,7 +1401,9 @@ before the topic, for one release), the folder's own `tools.json`. The
 executive's and the services' catalogs stay in their own folders. Beside `tools`,
 the file's `body` names the tools whose skill asks for the body
 (`[permissions] body`), when any does: a text from the Autonomous app never
-runs one (#1673, [messages.md](messages.md)). Primary declared tools of disabled
+runs one (#1673, [messages.md](messages.md)). The file's `skills` gives, by tool, the name of the
+skill it runs, when any does: `pai-mind` offers its model these functions and asks for the skill by
+that name on `skills/run` ([mind.md](mind.md)). Primary declared tools of disabled
 skills, and requested-audio tools while their switch is off, enter neither
 `tools`, `body` nor `core`. The optional `core` list gives emitted primary
 tools of core skills their priority at the function bound. All three lists
@@ -5500,8 +5502,11 @@ gone ([switches.md](switches.md)). What happens:
    ("its light and whether it is talking"), and to tell one short line in
    the language of the conversation, every part of it, leaving nothing
    out (what it does, when, and what it uses or reads: Thirteen's and App
-   Only's P2 on #6032), the skill's and any service's name kept as written
-   and nothing added (`made_skill::in_their_language`; the
+   Only's P2 on #6032), the skill's and any service's name and the quoted
+   words that start it kept as written, every word (#10680: on lamp-74ff,
+   15 Dec, the model said back only the person's "party" for the kept
+   "party time"; ported from #10968), and nothing added
+   (`made_skill::in_their_language`; the
    owner, 10 Nov, "đồng bộ luôn": no longer "Say exactly" in English to a
    person who speaks Vietnamese), and ask nothing about putting it on:
    "I made evening dim, and it's on." (`made_skill::on_line`), or, when it couldn't be put on, "I made it

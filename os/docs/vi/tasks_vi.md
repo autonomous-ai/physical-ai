@@ -192,7 +192,18 @@ không nhận (nhật ký ghi `a plain yes to its read-back was not started in c
 tiếng có hoặc không đơn thuần không bao giờ bị giữ như một âm thanh ngắn, và
 một câu có lời cuối trả về rỗng nhưng trên đường đi có trọn một tiếng có hoặc
 không đơn thuần được coi như đã nói, như với một lần ghi đang chờ (#6840).
-Tuyến Live chưa có chỗ gắn này. Test:
+Những lời bị cắt ngang và được trả lời thay chỗ một câu bị giữ (một câu không
+có lời, một câu quy tắc giữ lại) không bao giờ được nhận trong code: phép thử
+tiếng có và tiếng không đơn thuần chỉ giữ một chỗ gọi, là lời của chính câu.
+Câu trả lời cho chúng được báo những gì đang chờ, đọc từ chính thứ đang chờ chứ
+không bao giờ từ lời: một việc đang chờ tiếng có (`agent_tasks::yes_waiting_note`,
+cùng ghi chú mà lời của chính một câu nhận khi không phải lời nhờ mới), một lần
+ghi đang chờ gửi và việc vẫn đang làm (`second_provider::waiting_notes`, dùng
+chung với lời của chính câu); mô hình tự phán đoán tiếng có hay không và tự gọi
+`confirm_agent_task`. Trên các leg #10738 (lamp-74ff, 23/12) "Hey Lamp, yes,
+please." bị một câu không có lời cắt ngang đã đến mô hình như một tiếng "yes"
+trơn mà không được báo có gì đang chờ, mô hình không gọi gì, và việc không bao
+giờ bắt đầu. Tuyến Live chưa có chỗ gắn này. Test:
 `a_whole_plain_yes_to_the_read_back_is_taken_in_code_and_nothing_else`,
 `a_plain_yes_taken_in_code_starts_it_once_and_the_models_confirm_is_a_no_op`,
 `a_yes_with_more_words_or_in_the_prepares_request_is_not_taken_in_code`,
@@ -202,7 +213,11 @@ tuyến thứ hai (`second_provider/tests/task_yes_in_code.rs`)
 `a_plain_yes_starts_the_task_though_the_model_calls_nothing`,
 `a_plain_no_drops_the_task_in_code`, `a_yes_with_more_in_it_goes_to_the_model`,
 `a_yes_over_the_lamps_voice_is_not_taken_in_code`,
-`a_typed_yes_is_not_taken_in_code`. Chưa được phát thử trên đèn.
+`a_typed_yes_is_not_taken_in_code`,
+`a_yes_cut_by_a_line_of_no_words_reaches_the_model_told_the_task_waits`,
+`a_yes_cut_by_a_line_of_no_words_starts_its_task_by_the_models_confirm`,
+`a_no_cut_by_a_line_of_no_words_is_not_taken_in_code`. Chưa được phát thử trên
+đèn.
 
 ### Tiếng có nói ra chỉ bắt đầu việc sau khi câu trước đó của đèn được nghe trọn (#11309)
 

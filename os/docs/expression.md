@@ -81,6 +81,20 @@ in most of his listening turns the head didn't move at all. It's the same
 lesson as the tap's look up (#8635: 0.035 wasn't noticed, now 0.06). The lift
 stays under thinking's 0.12, so listening and thinking still differ, and
 the tilt stays under the roll limit, 0.065.
+
+**The product's spoken nod is large enough to be seen too** (Builder 4, 23 Dec,
+the PM's 20:15: its body stays still while it talks): 0.085 rad (4.9°) down,
+was 0.075, over the same 450 ms, the most the alive catalogue's head-pitch
+limit (0.085) lets the two catalogues share. The head's pull grows with how far it has to
+go, so a small step crawls. In the 17:31 session, a head-pitch step of 3 to
+4.5° down was half done after 320 to 400 ms and nine-tenths after 400 to 480;
+one of 4.5 to 7° was half done after about 160 ms and nine-tenths after about
+320. A 4.3° nod held for 450 ms was asked back up about halfway down; a 4.9°
+one is in the quicker band. A film
+from the iMac of one spoken reply on the lamp's build at 23 Dec 20:58 (24 s
+at 6 fps) showed the head within 2 px for the whole reply. The body scales
+the nod by the energy level (1.2 at level 3) and Expression's reach still
+cuts it at the head-pitch limit, 0.13.
 A clip using an existing trigger can be added without changing the engine.
 A new evidence source requires a new typed input and engine rule. There are
 at most 24 behaviors and 64 keyframes per behavior; catalogues are at most
@@ -175,7 +189,8 @@ with other layers; these are calculated trajectory bounds, not measurements.
 **Current Body boundary.** Body ignores Expression offsets when settled at
 rest unless started with `--rest-glance on`, as the product's body unit is:
 then a lamp at rest takes the head's offsets, up to 50 counts of pitch and
-25 of roll, and never turns the base (`REST_GLANCE_REACH`). It also has a separate optional idle author. This task
+25 of roll, and, while it stands, the base's turn, up to 70
+(`body::rest_reach`; a folded lamp's base is never turned). It also has a separate optional idle author. This task
 therefore supplies a rest plan, not resting motion on the lamp. First must
 choose one author, decide how an eligible rest request reaches the final
 writer, and preserve Body's local safety and privacy rules. See
