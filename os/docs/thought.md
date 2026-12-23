@@ -8,19 +8,31 @@ It moves nothing itself: `pai-choice` carries out a step's actions.
 ## Command line
 
 ```
-pai-thought --bus-root DIR [--second-config FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]
+pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--clock-file FILE --boot-id ID]
 ```
 
-- `--second-config`: the voice's `second.json`. The stream reads its `llm_base_url` and
-  `llm_credential_file` the way `pai-mind` reads them. On the company relay a Qwen model
-  (`qwen/...`) goes on the relay's Qwen route, `.../ai/v1/qwen/v1`, where the desk trials asked
-  it; any other model on `.../ai/v1`. The voice's `llm_extra` belongs to the voice's model
-  (DeepSeek's `thinking`, say) and is never sent. Without the file the stream runs, says once
-  that it never steps, and never asks the model.
-- `--model`: the stream's model, `qwen/qwen4-35b-a3b` by default. The settings' `llm_model` is
-  the voice's and isn't used.
-- `--model-base`: the model's OpenAI-compatible base, taken as it is in place of the relay's
-  route for it (https, or plain http on loopback).
+- `--second-config`: the voice's `second.json`. The stream reads its `llm_credential_file`, and
+  its `llm_base_url` for a door line with no base, the way `pai-mind` reads them. The voice's
+  `llm_extra` belongs to the voice's model (DeepSeek's `thinking`, say) and is never sent.
+  Without the file the stream runs, says once that it never steps, and never asks the model.
+- `--models`: the owner's door, `/etc/pai/models` by default ("The door", below).
+- `--model`: the stream's model, over its door line. The settings' `llm_model` is the voice's and
+  isn't used.
+- `--model-base`: the model's OpenAI-compatible base, over its door line (https, or plain http on
+  loopback).
+
+**The door** (the PM's 05:05 and 06:36 on #12464): which model each program asks, and where, one
+line a program, `PROGRAM MODEL [BASE]`. `#` starts a comment. The robot's own lines are
+`deploy/robots/lamp/models`, built into the binary; the stream's is `pai-thought
+qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/ai/v1/qwen/v1`, the relay's Qwen route,
+where the desk trials asked it. The owner's file (`/etc/pai/models`, or `--models`) goes over the
+robot's line by line when it is there, so one line swaps the stream's model. A line with no base
+asks the settings' own `llm_base_url`, as it is. No rule about a model's name lives in the
+stream: which base a model takes is its line's. A line that isn't `PROGRAM MODEL [BASE]`, a
+program named twice, or a base that isn't https (or plain http on loopback) stops the start with
+the line's number. The start's journal line names where the stream's line came from: `(the
+robot's door)`, the owner's file, or `--model`/`--model-base` over it. The key is never in the
+door.
 - `--opening`: the files of the conversation's opening, read once at start and joined in order.
   With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`
   and `steps.md` as one part, `manners.md`, `record.md`, a blank line between the parts), built
@@ -94,15 +106,43 @@ say it again (the product owner at the desk, the PM's 11:53 on #12464). They sta
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
 conversation still knows what it said a minute ago.
 
+**What the body and the light did** in the last minute is told too, oldest first, each by name
+with how it went and how long ago: `What your body and light did in the last minute, oldest
+first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`, at most `DID_MOST`
+= 12). They come from `robot/outcome`, the body's and the light's alone, with no words, so the
+stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
+on #12464: 192 looks at one still face in 7 minutes). They start no step.
+
+**What people did just after its acts** in the last ten minutes is told too, each by the act it
+followed: `What people did just after your acts, in the last 10 minutes:`, then
+`  - 1 min ago: cut_in, 1.4 s after move.lean` (`stream::Learned`, `LEARNED_KEEPS`, at most
+`LEARNED_MOST` = 12). They come from `learn/notes` (`pai-learn`: `cut_in`, `corrected`, `left`,
+`thanked`, `repeated`, `went_on`), with no words, matched to the act by its ask id from
+`robot/outcome`. So the brain learns from being cut in on or thanked. Nothing in code holds or
+slows the lamp on them, which `pai-choice` did by rule (the PM's 13:35 on #12464). They start no
+step.
+
+**When nothing came** since the last whole step (no event, line or frame), the moment says so
+plainly: `Nothing new since your last step (4 s ago).`, so a quiet room reads as quiet. **The notes it
+wrote** in the last ten minutes are told too, each with its age: `Notes you wrote in the last 10
+minutes:`, then `  - 2 min ago: "he likes green tea"` (the `note` actions of its own published
+steps, `NOTES_KEEPS`, at most `NOTES_MOST` = 12), so it doesn't write the same note again (the
+PM's 13:46 on #12464: 98% of steps acted and 97 notes were written in 10 minutes in an empty
+room). A forget lets the notes go with its own lines; a wake keeps them.
+
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
 
 At most 12 of each are told; older ones are counted. After a step that did something (one action
 or more) the moment stays in the history as one line, without the picture, with the model's
-record. **A step that ends in rest leaves only a count** (the PM's 08:01, #12464 c7974271836):
-no exchange, and the next kept line begins "(N quiet steps since)". So the history grows with
-what happens, not with the clock: 300 quiet steps leave nothing but that count, and ask no
-summary.
+record. **A step that ends in rest is kept too, a run of them folded into one exchange**
+(`Conversation::keep_rest`): the newest rest's line, marked `(N quiet moments like this)`, and its
+own record (`actions: none`). An act ends the run and keeps its own exchange. The model copies the
+answers it sees, so rest has to be among them: kept as a count alone ("(N quiet steps since)", the
+PM's 08:01), every answer in view was an action, and on the desk in the lamp's exact moment shape
+the stream rested 4% of the time against 99% with the rests kept (tests-9674, #12464
+c7983432178). A long quiet still stays one exchange: 300 quiet steps around an arrival are three
+exchanges, under 2,000 characters, and ask no summary.
 
 **Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
 the next step starts as soon as the last one ends, about one a second, each carrying everything
