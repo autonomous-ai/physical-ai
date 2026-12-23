@@ -213,7 +213,7 @@ fn proxied(base_url: &str, model: SttModel) -> String {
         .replacen("https://", "wss://", 1)
         .replacen("http://", "ws://", 1);
     match model {
-        SttModel::Nova => format!("{base}/ws/audio/transcriptions"),
+        SttModel::Nova | SttModel::Split => format!("{base}/ws/audio/transcriptions"),
         SttModel::Parakeet => format!("{base}/ws/parakeet/audio/transcriptions"),
     }
 }
@@ -221,10 +221,12 @@ fn proxied(base_url: &str, model: SttModel) -> String {
 /// The model the route runs: the chosen one through the relay; Deepgram's
 /// own address has Nova alone.
 fn model_for(config: &SecondConfig, through_relay: bool) -> SttModel {
-    if through_relay {
-        config.stt_model
-    } else {
-        SttModel::Nova
+    match config.stt_model {
+        // The split chooses per line (`SecondConfig::stt_model` set to the line's model); a
+        // socket opened for no line in particular is Nova's.
+        SttModel::Split => SttModel::Nova,
+        model if through_relay => model,
+        _ => SttModel::Nova,
     }
 }
 

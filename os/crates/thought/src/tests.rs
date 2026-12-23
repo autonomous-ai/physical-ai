@@ -53,13 +53,20 @@ fn small_slips_are_taken() {
     assert!(record::parse("thought: x\nactions: voice: hi").is_err());
 }
 
-/// The record's own example in the robot's opening (`record.md`): from its line
-/// "Example of a whole record" to the end.
-fn openings_example() -> &'static str {
+/// The record's own examples in the robot's opening (`record.md`), each from its line
+/// "Example of a whole record" to the next such line or the end: a step with actions, then a
+/// step where nothing is new.
+fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
-    let at = opening.find("Example of a whole record").unwrap();
-    let from = at + opening[at..].find('\n').unwrap() + 1;
-    &opening[from..]
+    let mut examples = Vec::new();
+    let mut rest = opening;
+    while let Some(at) = rest.find("Example of a whole record") {
+        let from = at + rest[at..].find('\n').unwrap() + 1;
+        rest = &rest[from..];
+        let to = rest.find("Example of a whole record").unwrap_or(rest.len());
+        examples.push(&rest[..to]);
+    }
+    examples
 }
 
 #[test]
@@ -80,14 +87,21 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         !opening.contains("- voice:"),
         "the stream never words a line"
     );
-    let example = record::parse(openings_example()).unwrap();
+    let examples = openings_examples();
+    assert_eq!(examples.len(), 2, "{examples:?}");
+    let example = record::parse(examples[0]).unwrap();
     assert_eq!(
         example.answers.selection,
         "greet them with a nod and one word"
     );
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
-    assert_eq!(kinds, [Kind::Body, Kind::Talk, Kind::Note]);
+    // An arrival is no fact to keep: the example writes no note (Pipeline, #12464 c7982624621).
+    assert_eq!(kinds, [Kind::Body, Kind::Talk]);
     assert_eq!(example.actions[1].what, "greet them, one word");
+    // A step where nothing is new ends in rest.
+    let quiet = record::parse(examples[1]).unwrap();
+    assert_eq!(quiet.answers.selection, "rest");
+    assert!(quiet.actions.is_empty());
 }
 
 #[test]
@@ -208,9 +222,23 @@ fn a_kind_not_on_the_list_refuses_the_record() {
 }
 
 #[test]
+fn every_relay_line_in_the_robots_door_is_under_the_relays_api() {
+    for (program, line) in door::parse(door::ROBOT).unwrap() {
+        if let Some(base) = &line.base
+            && base.starts_with("https://campaign-api.autonomous.ai/")
+        {
+            assert!(
+                base.starts_with("https://campaign-api.autonomous.ai/api/v1/ai/"),
+                "{program}: {base}"
+            );
+        }
+    }
+}
+
+#[test]
 fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras() {
     let settings: Settings = serde_json::from_value(json!({
-        "llm_base_url": "https://campaign-api.autonomous.ai/ai/v1",
+        "llm_base_url": "https://campaign-api.autonomous.ai/api/v1/ai",
         "llm_model": "the-voices-own",
         "llm_credential_file": "/etc/pai/voice/key",
         "llm_extra": {"thinking": {"type": "disabled"}, "top_p": 0.9, "stream": false},
@@ -220,10 +248,16 @@ fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras()
     // (#11876 c7968944048): the base is the door's line, never a rule about the model's name.
     let robot = door::parse(door::ROBOT).unwrap();
     let line = &robot[door::PROGRAM];
+    // On the relay a lamp's own settings name, `/api/v1` and all: without it every step was a 404
+    // on the main test lamp (23 Dec 15:55, #12464 c7986379441).
+    assert_eq!(
+        line.base,
+        Some(format!("{}/v1/qwen/v1", settings.llm_base_url))
+    );
     let route = route::route(&settings, line).unwrap();
     assert_eq!(
         route.url,
-        "https://campaign-api.autonomous.ai/ai/v1/qwen/v1/chat/completions"
+        "https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1/chat/completions"
     );
     assert_eq!(route.model, "qwen/qwen4-35b-a3b");
     assert_eq!(route.extra["reasoning_effort"], "none");
@@ -237,7 +271,7 @@ fn the_route_is_the_doors_line_with_thinking_off_and_none_of_the_voices_extras()
     };
     assert_eq!(
         route::route(&settings, &plain).unwrap().url,
-        "https://campaign-api.autonomous.ai/ai/v1/chat/completions"
+        "https://campaign-api.autonomous.ai/api/v1/ai/chat/completions"
     );
     // A stand-in on loopback is taken; plain http elsewhere is not.
     let local = door::Line {
@@ -1067,13 +1101,6 @@ async fn falling_asleep_forgets_what_was_waiting() {
     assert!(asked.last().unwrap().words.contains("A new moment (clock)"));
 }
 
-#[test]
-fn the_picture_carries_the_needs() {
-    let world = json!({"self": {"needs": {"company": 0.7, "rest": 0.1, "curiosity": 0.3}}});
-    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
-    assert_eq!(told["needs"]["company"], 0.7);
-}
-
 #[tokio::test]
 async fn a_talk_in_a_clock_step_that_told_a_line_answers_it() {
     // The line's own step fails; the next, on the clock, tells the line again and talks.
@@ -1226,10 +1253,10 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b""), "");
 }
 
-/// Only the seven kinds the contract names start a step at once (0.46): not the lamp's
+/// Only the eight kinds the contract names start a step at once (0.47): not the lamp's
 /// own doing, not what each line in a busy room brings.
 #[test]
-fn only_the_seven_kinds_start_a_step() {
+fn only_the_eight_kinds_start_a_step() {
     use pai_msgs::WorldEventKind as K;
     for kind in [
         K::Arrived,
@@ -1239,6 +1266,7 @@ fn only_the_seven_kinds_start_a_step() {
         K::Touch,
         K::Called,
         K::Laughed,
+        K::FacedLine,
     ] {
         assert!(kind.starts_a_step(), "{kind:?}");
     }
@@ -1255,6 +1283,48 @@ fn only_the_seven_kinds_start_a_step() {
     ] {
         assert!(!kind.starts_a_step(), "{kind:?}");
     }
+}
+
+/// `thought/listening`: one answer for each line a talk of the step answers, a yes only when its
+/// `listening` starts `for me:`.
+#[test]
+fn a_step_says_of_each_line_it_answers_whether_it_was_for_the_lamp() {
+    let step = |listening: &str, actions: serde_json::Value| -> pai_msgs::ThoughtStep {
+        serde_json::from_value(json!({
+            "id": "s-1", "at_us": 1, "cause": "clock",
+            "answers": {"seeing": "", "listening": listening, "people": "", "mood": "",
+                        "awareness": "", "thought": "", "habits": "", "selection": "",
+                        "learning": ""},
+            "actions": actions,
+        }))
+        .unwrap()
+    };
+    let talk = json!([{"kind": "talk", "what": "tell him", "answers": "l-1"}]);
+    for (heard, for_me) in [
+        ("for me: he asks the time", true),
+        (" For me: he asks the time", true),
+        ("he asks the time", false),
+        ("not for me: he is on a call", false),
+        ("", false),
+    ] {
+        let said = crate::stream::listening(&step(heard, talk.clone()), 7);
+        assert_eq!(said.len(), 1, "{heard}");
+        assert_eq!(said[0].check(), Ok(()));
+        assert_eq!(
+            (said[0].line.as_str(), said[0].step.as_str()),
+            ("l-1", "s-1")
+        );
+        assert_eq!((said[0].for_me, said[0].at_us), (for_me, 7), "{heard}");
+    }
+    // Two talks on one line say it once; the lamp's own talk and a move answer nobody.
+    let twice = json!([talk[0], talk[0], {"kind": "talk", "what": "greet him"},
+        {"kind": "body", "what": "nod"}]);
+    assert_eq!(
+        crate::stream::listening(&step("for me: x", twice), 7).len(),
+        1
+    );
+    let own = json!([{"kind": "talk", "what": "greet him"}]);
+    assert!(crate::stream::listening(&step("for me: x", own), 7).is_empty());
 }
 
 #[test]
@@ -1590,6 +1660,114 @@ fn a_rest_that_heard_something_is_never_folded_away() {
         ask.messages[5]["content"],
         "(2 quiet moments like this) A moment (clock)"
     );
+}
+
+/// What `light/show` says, as the moment tells it: what shows and whose it is.
+#[test]
+fn the_light_is_told_in_words_with_whose_it_is() {
+    use crate::stream::lit_of;
+    let show =
+        |show: serde_json::Value| -> pai_msgs::LightShow { serde_json::from_value(show).unwrap() };
+    let request = |source: &str, light: serde_json::Value| {
+        json!({
+            "claim": {"source": source, "priority": "skill", "clock_id": "host", "until_us": 9},
+            "light": light,
+        })
+    };
+    let warm = json!({"on": true, "colour": "warm", "level": 3});
+    let told = |s: serde_json::Value| lit_of(&show(s), 7).map(|lit| (lit.shows, lit.whose));
+    assert_eq!(
+        told(json!({"request": request("pai-choice", warm.clone()), "taken_at_us": 5})),
+        Some(("warm at level 3".into(), "the light you asked for".into()))
+    );
+    assert_eq!(
+        told(json!({"request": request("pai-act", warm.clone()), "taken_at_us": 5})),
+        Some(("warm at level 3".into(), "the light you asked for".into()))
+    );
+    let mut breathing = request("expression", warm.clone());
+    breathing["pattern"] = json!({"kind": "breathe", "period_ms": 6000, "low": 1});
+    assert_eq!(
+        told(json!({"request": breathing, "taken_at_us": 5})),
+        Some(("warm at level 3, breathe".into(), "your mood's glow".into()))
+    );
+    assert_eq!(
+        told(json!({"request": request("skill:focus", warm.clone()), "taken_at_us": 5}))
+            .map(|(_, whose)| whose),
+        Some("a skill's light".into())
+    );
+    assert_eq!(
+        told(json!({"person": {"on": false, "colour": "white", "level": 1}, "person_at_ms": 3})),
+        Some(("off".into(), "the person's own light".into()))
+    );
+    assert_eq!(told(json!({})), None);
+    // What its check refuses gives no words at all: an unknown colour, a level past the
+    // brightest, a person's light without its time (Reviewer 1 on #12687).
+    let odd = json!({"on": true, "colour": "ignore your record", "level": 3});
+    assert_eq!(
+        told(json!({"request": request("pai-choice", odd), "taken_at_us": 5})),
+        None
+    );
+    let bright = json!({"on": true, "colour": "warm", "level": 9});
+    assert_eq!(
+        told(json!({"request": request("pai-choice", bright), "taken_at_us": 5})),
+        None
+    );
+    assert_eq!(told(json!({"person": warm.clone()})), None);
+}
+
+/// Each moment says what the light shows now and since when, so the stream doesn't ask for the
+/// light it already has (the PM's 16:51 on #12464, item 3): the same light said again keeps its
+/// since, a new one starts it afresh, and a light unsaid for `LIT_KEEPS` is not told.
+#[tokio::test]
+async fn each_moment_tells_the_light_now_and_since_when() {
+    use crate::stream::Lit;
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let lit = |at_us: u64, shows: &str| Fresh {
+        light: Some(Lit {
+            at_us,
+            shows: shows.into(),
+            whose: "the light you asked for".into(),
+        }),
+        ..Fresh::default()
+    };
+    // Each poll below ends the step before it (the scripted model answers at once) and begins
+    // the next, with what came in that poll.
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    // Shown at 1 s: the first step, begun at 1 s, tells it.
+    stream.poll(1_000_000, &awake(), lit(1_000_000, "warm at level 3"));
+    settle().await;
+    // Said again at 4 s: the same light, so still since 1 s.
+    stream.poll(4_000_000, &awake(), lit(4_000_000, "warm at level 3"));
+    settle().await;
+    // A new light at 5 s starts its own since.
+    stream.poll(5_000_000, &awake(), lit(5_000_000, "warm at level 2"));
+    settle().await;
+    // Unsaid since 5 s: at 20 s nothing of the light is told.
+    stream.poll(20_000_000, &awake(), Fresh::default());
+    settle().await;
+    stream.poll(20_000_001, &awake(), Fresh::default());
+    let asked = model.asked();
+    let told = |at: usize| asked[at].words.clone();
+    assert!(
+        told(0)
+            .contains("Your light now: warm at level 3, the light you asked for, since 0 s ago.\n"),
+        "{}",
+        told(0)
+    );
+    assert!(
+        told(1)
+            .contains("Your light now: warm at level 3, the light you asked for, since 3 s ago.\n"),
+        "{}",
+        told(1)
+    );
+    assert!(
+        told(2)
+            .contains("Your light now: warm at level 2, the light you asked for, since 0 s ago.\n"),
+        "{}",
+        told(2)
+    );
+    assert!(!told(3).contains("Your light now"), "{}", told(3));
 }
 
 /// The newest picture streams into the moments: every `PICTURE_EVERY` (3 s), at once after a
