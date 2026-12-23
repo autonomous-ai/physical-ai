@@ -7,7 +7,8 @@ name: lampOS brain v3 tools
 
 on:
   pull_request:
-    branches: ['first/brain-v3']
+    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
+    branches: ['main']
     paths:
       - 'os/tools/brain-v3-*/**'
       - 'os/tools/brain-dash/**'
