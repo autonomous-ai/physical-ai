@@ -10,13 +10,13 @@ This page lists every topic, service and program that comes, goes or changes wri
 
 | Number | What it covers | Piece | Owner | PR | Merged |
 |---|---|---|---|---|---|
-| 0.49 | `thought/step` comes nonstop while awake: the next as soon as the last ends | B | Core Loop-140c | #12525 | no |
+| 0.49 | `thought/step` comes nonstop while awake: the next as soon as the last ends | B | Core Loop-140c | #12525 | yes, `429430c191` |
 | 0.50 | `stop/heard`, from `pai-stop`, the stop model as its own sense | E | Hear | | no |
-| 0.51 | the record's `timer` kind (`{kind: timer, what: label, args: {seconds}}`), sent on as a `schedule/call` set | B | core-loop-m2 | #12547 | no |
+| 0.51 | the record's `timer` kind (`{kind: timer, what: label, args: {seconds}}`), sent on as a `schedule/call` set | B | core-loop-m2 | #12547 | yes, `659358c09f` |
 | 0.52 | `pai-act`, the shared action, and its two topics: `act/request` (what the lamp's minds ask; stays on the lamp) and `act/turns` (each turn's `id`, `cause`, `from`, device, given, cut, busy or held, code and time, with no `what`, `args` or `answers`, so it may leave the lamp; PM 10:46 item 4); `pai-choice` goes | A | Quiet 2 (lead, #12573); Core Loop-140c (`pai-thought`'s side, #12568) | #12568, #12573 | no |
 | 0.53 | `thought/listening`, the brain's "for me" answer for a line | D | Hearing (Dec 22) | #12542 | no |
-| 0.54 | `thought/state`, awake or asleep, from `pai-thought`: **for a while only**, landing with #12537 and going with #12577 (PM 11:46) | B, C | Mood (Dec 22), Core Loop-140c | #12537 | no |
-| 0.55 | `thought/mood`, the feeling, from `pai-thought`: **for a while only**, as 0.54 | B, C | Mood (Dec 22), Core Loop-140c | #12537 | no |
+| 0.54 | `thought/state`, awake or asleep, from `pai-thought`: **for a while only**, landing with #12537 and going with #12577 (PM 11:46) | B, C | Mood (Dec 22), Core Loop-140c | #12537 | yes, `a473fd2aec` |
+| 0.55 | `thought/mood`, the feeling, from `pai-thought`: **for a while only**, as 0.54 | B, C | Mood (Dec 22), Core Loop-140c | #12537 | yes, `a473fd2aec` |
 | 0.56 | `call/verdict` gains `kind` (`start`, `stop`, `pause` or none), and `why: faced` becomes `for_me`. Builder 4 adds the field to `pai_msgs` with the gate; Hearing's `pai-call` writes it | D, G | Hearing (Dec 22), Builder 4 | #12542 | no |
 | 0.57 | `gate/hold` gains `stop: {line, at_us}`: a person's stop, said with `scopes: ["all"]` and `why: "stop"` for 3 s. Every output's act under way ends at once, a person's own included | G | Builder 4 | | no |
 | 0.58 | `memory/note`, a private service: `pai-memory` provides it, `pai-act` alone calls it, `{id: <step>-<n>, cause: <step>, what, about?}` gives `{taken}` or `{taken: false, why}`, onto today's page or the person's. Memory reads notes from `thought/step` until then, so nothing is lost or written twice | I | Builder 2b | #12563 | no |

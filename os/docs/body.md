@@ -4932,7 +4932,10 @@ own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 
 For `look_at_face`, Body uses the face already selected by the gaze feed,
 with the same camera calibration and six-second sight limit as the lease.
-An explicit empty sight clears it immediately. A sight taken while the head
+An explicit empty sight doesn't clear it: `pai-attention` says one after any
+look that misses its focused face, and that wiped a face seen a quarter of a
+second before (17 of 25 looks dropped on the main test lamp, 23 Dec). The face
+lapses at the sight limit instead. A sight taken while the head
 moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
 the aim taken while still either: that aim is where the face is, so a look
 asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or
