@@ -18596,6 +18596,58 @@ async fn a_wordless_cut_of_the_minds_answer_says_the_rest_of_it() {
     assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
 }
 
+/// The main test lamp, 24 Dec 05:01: a person asked over the lamp's answer, no
+/// word of it came back, and the lamp said the rest of its answer. A line over the lamp's answer that no word came back
+/// from leaves the lamp quiet when someone spoke in it; a short sound still has
+/// the rest said, written whole or not.
+#[tokio::test]
+async fn someone_speaking_over_the_answer_with_no_words_back_leaves_it_quiet() {
+    for (speech_ms, whole, rest) in [
+        (60, true, true),
+        (60, false, true),
+        (400, true, false),
+        (400, false, false),
+    ] {
+        let script = Arc::new(Script {
+            agent_route: true,
+            heard: Mutex::new([Ok("Tell me a story.".to_owned()), Ok(String::new())].into()),
+            chats: Mutex::new(
+                [vec![
+                    text("One came. Two came. Three came. Four came. Five came."),
+                    Ok(ChatEvent::Done),
+                ]]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let (mut engine, _, _) = scripted(script.clone());
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        let first = if whole {
+            turn(&mut engine).await;
+            0
+        } else {
+            first_piece_sent(&mut engine, 1).await
+        };
+        engine.submit(start_cutting(2, 1, first + 1));
+        engine.retire_through(1);
+        engine.submit(audio(2, 1));
+        engine.submit(ProviderInput::Voiced {
+            request: 2,
+            privacy_generation: 1,
+            blocks: speech_ms / pai_audio::BLOCK_MS,
+            span_ms: 1_000,
+            median: 200,
+            upper_tenth: 250,
+        });
+        engine.submit(end(2));
+        let said = said_by(&mut engine, 2).await.concat();
+        assert_eq!(!said.is_empty(), rest, "{speech_ms} ms, {whole}: {said}");
+        assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+    }
+}
+
 /// "Wait" over the mind's answer goes to the mind with how much of the answer
 /// was heard, as the line after it does, and the voice says nothing of its
 /// own.
