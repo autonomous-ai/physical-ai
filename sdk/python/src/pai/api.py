@@ -67,7 +67,7 @@ class topics:
     body_request = Topic("body/request")
     """body/request"""
     body_stand_asked = Topic("body/stand_asked")
-    """The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up."""
+    """The stand last asked for, by voice or an app: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up."""
     body_unplug_cancel = Topic("body/unplug_cancel")
     """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
     body_unplug_request = Topic("body/unplug_request")

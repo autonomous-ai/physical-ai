@@ -64,7 +64,7 @@ export const topics = Object.freeze({
   body_posture: new Topic("body/posture"),
   /** body/request */
   body_request: new Topic("body/request"),
-  /** The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
+  /** The stand last asked for, by voice or an app: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
   body_stand_asked: new Topic("body/stand_asked"),
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   body_unplug_cancel: new Topic("body/unplug_cancel"),
