@@ -706,7 +706,7 @@ pub fn claim_refused(
 /// failed.
 pub fn outcome_of_run(why: &str) -> (&'static str, Option<String>) {
     let why = why.to_ascii_lowercase();
-    for word in ["refused", "dropped", "expired", "unsaid"] {
+    for word in ["superseded", "refused", "dropped", "expired", "unsaid"] {
         if why.contains(word) {
             return ("dropped", Some(word.into()));
         }
