@@ -63,7 +63,8 @@ fn service_declaration(type_name: &str) -> Declaration {
 pub struct MindHearRequest {
     /// The line's id, as `hearing/line` carries it.
     pub line: String,
-    /// What the person said.
+    /// What the person said. Empty only with `cut`: a sound cut that answer and no words came of
+    /// it, and the mind says what is said now, if anything (contract 0.110).
     pub words: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who: Option<PersonSlot>,
@@ -104,7 +105,9 @@ impl MindHearRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
-        if self.words.trim().is_empty() || self.words.len() > Self::WORDS_MOST {
+        if (self.words.trim().is_empty() && self.cut.is_none())
+            || self.words.len() > Self::WORDS_MOST
+        {
             return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
         }
         self.called.check()?;
