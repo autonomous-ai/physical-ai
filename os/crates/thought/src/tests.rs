@@ -1243,7 +1243,7 @@ async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
     let both = Fresh {
         said: vec![
             said(31_000_000, "Oh, you're back!", false),
-            said(91_000_000, "What \"is\" that?", true),
+            said(91_000_000, "What \"is\"\nthat?", true),
         ],
         ..Fresh::default()
     };

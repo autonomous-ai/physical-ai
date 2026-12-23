@@ -567,7 +567,7 @@ impl Stream {
                 text.push_str(&format!(
                     "  - {}: \"{}\"{}\n",
                     ago(now_us.saturating_sub(said.at_us)),
-                    words.replace('"', "'"),
+                    words.replace('"', "'").replace(['\n', '\r'], " "),
                     if said.cut { " (cut short)" } else { "" }
                 ));
             }
