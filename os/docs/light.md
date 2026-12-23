@@ -45,8 +45,24 @@ was from the voice), with the SDK placed in it:
    | 1 | `skill` |
    | 0 | `idle` |
 
-   `light/request` is not writer-checked: any part on the bus may write it
-   under any name, as it may already write at `safety` or `person`.
+   Only pai-control may name a paired computer: a request whose source
+   begins `control:` is taken from no service of the lamp's but
+   `pai-control.service`, as the kernel names its sender
+   (`requests::sent_by_its_own`). One from any other `pai-*` service, a part
+   or an installed app (`pai-app@….service`), is refused, `dropped`, why
+   `refused`, and counted as `not_theirs` in pai-light's diagnostic, so a
+   part that names itself a computer from its own service can't stand over
+   the lamp's own lights. With no service named (a person's own shell, a
+   Mac), or one that isn't the lamp's (a CI runner, with the virtual lamp's
+   programs under it), a request is taken as it names itself. **The limit:** the service is read from the
+   sender's `/proc/<pid>/cgroup` as pai-light reads the request, so a sender
+   that has already exited names none, and a part that sends from a child
+   that exits at once is still taken as a computer. This narrows the gap and
+   doesn't close it (a kernel-held pidfd would, `pai_bus::caller`). It makes
+   nothing worse: any part may still write at `safety` or `person`, which
+   stand over a computer anyway. The rest of `light/request` is not writer-checked: any
+   part on the bus may still write it under any other name, as it may
+   already write at `safety` or `person`.
 2. Among equals, the newest claim. A renewal keeps its claim's place.
 3. The person's own light once no request holds. It also ends every request
    below `person` that began before it, for as long as its asker renews that

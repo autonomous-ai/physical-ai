@@ -7,13 +7,15 @@ import type { Service, Topic } from "./names.js";
 export declare const topics: {
   /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept vo… */
   readonly account_state: Topic<"account/state", AccountState>;
+  /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
+  readonly act_turns: Topic<"act/turns", ActTurn>;
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
   readonly actions_coverage: Topic<"actions/coverage", ActionCoverage>;
   /** A direct socket's terminal reply or Body intake: fixed server/caller class, operation, outcome/reason, elapsed microseconds and a server-assigned request count. */
   readonly actions_done: Topic<"actions/done", ActionDone>;
   /** The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)… */
   readonly air_state: Topic<"air/state", AirState>;
-  /** A tool call the model made, as checked by the voice: the voice's own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its checked `args` (an object of at most… */
+  /** A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its chec… */
   readonly apps_call: Topic<"apps/call", AppCall>;
   /** A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, priv… */
   readonly apps_called: Topic<"apps/called", AppCalled>;
@@ -47,6 +49,8 @@ export declare const topics: {
   readonly body_hand: Topic<"body/hand", Hand>;
   /** Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. */
   readonly body_joint_states: Topic<"body/joint_states", JointState>;
+  /** Whether a paired computer holds the body by `pai-control`'s lease (contract 0.59), from `pai-body.service` alone (`BodyLease::WRITERS`): `state` (`free`, `held`: someone talking to the lamp include… */
+  readonly body_lease: Topic<"body/lease", BodyLease>;
   /** What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg… */
   readonly body_limits: Topic<"body/limits", BodyLimits>;
   /** body/mood_command */
@@ -59,7 +63,7 @@ export declare const topics: {
   readonly body_posture: Topic<"body/posture", BodyPosture>;
   /** body/request */
   readonly body_request: Topic<"body/request", unknown>;
-  /** The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
+  /** The stand last asked for, by voice or an app: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
   readonly body_stand_asked: Topic<"body/stand_asked", StandAsked>;
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   readonly body_unplug_cancel: Topic<"body/unplug_cancel", unknown>;
@@ -340,6 +344,8 @@ export declare const topics: {
   readonly voice_mute: Topic<"voice/mute", VoiceMute>;
   /** voice/permission */
   readonly voice_permission: Topic<"voice/permission", unknown>;
+  /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `mind/words` gave it) or `ended` (`done`, `cut`),… */
+  readonly voice_phrase: Topic<"voice/phrase", VoicePhrase>;
   /** Committed speaker interval and its level, with cancellation identity */
   readonly voice_playout: Topic<"voice/playout", VoicePlayout>;
   /** Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute */
@@ -423,6 +429,12 @@ export declare const services: {
 /** What `pai-cloud` knows of the lamp's login. */
 export type AccountState = { signed_out: boolean; for_s?: number };
 
+/** Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks (the design's row 19, the PM's 09:39 and 10:05 on #12464). */
+export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app";
+
+/** What became of one asked act (`act/turns`), for the Stream screen and the live watch: ids and codes, never words. */
+export type ActTurn = { id: string; cause?: string | null; from: ActFrom; kind: ActionKind; turn: string; why?: string | null; at_us: number };
+
 /** A known part or authenticated caller class. */
 export type ActionCaller = "voice" | "skills" | "control" | "tasks" | "expression" | "eyes" | "cloud" | "actions" | "addons" | "policy" | "setup" | "body" | "root_helper" | "skill" | "computer" | "unknown";
 
@@ -433,6 +445,9 @@ export type ActionCoverage = { version: number; server: ActionServer; producer_b
 
 /** One completed direct call. */
 export type ActionDone = { server: ActionServer; caller: ActionCaller; operation: string; outcome: ActionOutcome; reason?: ActionReason | null; elapsed_us: number; request_id: number };
+
+/** What kind of act an action is, and so which actor `pai-choice` asks. */
+export type ActionKind = "body" | "light" | "skill" | "talk" | "task" | "note" | "intention" | "timer";
 
 /** Done means the server's existing success receipt, not physical completion. */
 export type ActionOutcome = "done" | "refused" | "failed";
@@ -524,6 +539,9 @@ export type Body = { score: number; keypoints: Array<Keypoint> };
 
 /** A gesture of the body's began, ended or was dropped (`body/gesture`), said where pai-body's journal says `gesture NAME`, `gesture over` and `gesture NAME dropped: ...`. */
 export type BodyGesture = { name: string; state: GestureState; source?: string | null; why?: string | null; by?: string | null; mark?: string | null };
+
+/** Whether a paired computer holds the body (`body/lease`, contract 0.59), written by `pai-body` alone from the lease `pai-control` takes by its socket (`docs/body.md`, the lease): on change, and once… */
+export type BodyLease = { state: LeaseState; why?: string | null; since_us: number };
 
 /** What the body may do, joint by joint (`body/limits`): its bounds, the poses it keeps, and the caps on how it moves. */
 export type BodyLimits = { joints: Array<JointLimits>; speed: number; acceleration: number; force?: number | null; heat_stop: number; stands: boolean; app_reach?: boolean };
@@ -747,8 +765,8 @@ export type Fault = "local" | "transport" | "connect_timeout" | "response_timeou
 /** A feeling and until when it holds, on the stamp's monotonic clock. */
 export type Felt = { kind: FeltKind; until_us: number };
 
-/** What the lamp felt (#3691): glad at a smile, a glad line or a kindly touch, lively at a surely lively voice, low beside someone low. */
-export type FeltKind = "glad" | "lively" | "low";
+/** What the lamp feels, as its own mind names it. */
+export type FeltKind = "curious" | "excited" | "happy" | "amused" | "playful" | "surprised" | "scared" | "shy" | "sad" | "sleepy" | "confused";
 
 /** What every actor and the choice must hold (`gate/hold`), written by `pai-gate`. */
 export type GateHold = { scopes: Array<string>; why?: string | null };
@@ -853,6 +871,9 @@ export type Keypoint = { x: number; y: number; score: number };
 /** What happened next (`learn/notes`). */
 export type LearnNote = { after: string; what: NoteWhat; within_ms: number };
 
+/** Who holds the body now, as its lease says (`body/lease`). */
+export type LeaseState = "free" | "held" | "suspended";
+
 /** How well a part is: one of `ok`, `warn`, `error` or `stale`. */
 export type Level = "ok" | "warn" | "error" | "stale";
 
@@ -926,7 +947,7 @@ export type MindMomentReply = { taken: Array<string>; said: boolean };
 export type MindMomentRequest = { impulses: Array<string>; opening: Opening; deadline_ms: number; talk?: MindTalk | null };
 
 /** A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`, which asks it only while speech is open, one at a time. */
-export type MindTalk = { id: string; what: string; answers?: string | null };
+export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown> };
 
 /** A brain's model call or web search through pai-cloud's forwarder (`cloud/model_calls`, #10724 step 5), said once answered. */
 export type ModelCall = { route: string; status: number; bytes_in: number; ms: number; at_unix_ms: number };
@@ -1004,6 +1025,9 @@ export type PeekMonitor = { on: boolean };
 
 /** Actual human speech activity from the voice owner's detector, after its own echo/attention policy. */
 export type PersonActivity = { stamp: ClockStamp; session_id: string; turn: number; request: number; speaking: boolean };
+
+/** How the words a mark was in ended. */
+export type PhrasesEnd = "done" | "cut";
 
 /** The body region that most often scored badly in the window. */
 export type PostureRegion = "neck" | "trunk" | "upper_arm" | "lower_arm" | "general";
@@ -1173,7 +1197,7 @@ export type SpokeKind = "answer" | "reminder" | "greeting" | "other";
 /** Where the lamp's body is between folded and standing. */
 export type Stand = "folded" | "rising" | "standing" | "folding";
 
-/** The stand a person asked for by voice (`body/stand_asked`, #4135): a share of the lamp's own factory stand in percent, 1 to 100 (the stand as made), as pai-body's `--stand-share`. */
+/** The stand last asked for (`body/stand_asked`, #4135), by voice or an app: a share of the lamp's own factory stand in percent, 1 to 100 (the stand as made), as pai-body's `--stand-share`. */
 export type StandAsked = { share: number };
 
 /** What a `TaskStep` is. */
@@ -1284,6 +1308,9 @@ export type VoiceLink = { state: Link; reason?: LinkFault | null };
 
 /** The voice's software mute (`voice/mute`, #711): whether its microphones are switched off, and why. */
 export type VoiceMute = { muted: boolean; reason?: MuteReason | null; muted_by?: MutedBy | null; control?: boolean; hears_name?: boolean };
+
+/** `voice/phrase`: a marked phrase plays at `at_us`, or, with `ended`, no more of `of`'s phrases will. */
+export type VoicePhrase = { of: string; mark?: string | null; at_us: number; ended?: PhrasesEnd | null };
 
 /** Level of an interval committed to the physical playout clock. */
 export type VoicePlayout = { stamp: ClockStamp; session_id: string; turn: number; request: number; start_us: number; end_us: number; level: number };

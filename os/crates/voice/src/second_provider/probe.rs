@@ -143,6 +143,7 @@ pub async fn time_chat(
             ChatEvent::ToolCalls(_)
             | ChatEvent::Calling(_)
             | ChatEvent::Argued(..)
+            | ChatEvent::Mark(..)
             | ChatEvent::Reasoning(_) => {}
             ChatEvent::Searched => {
                 times.searched.get_or_insert(ms(from));

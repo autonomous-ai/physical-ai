@@ -28,14 +28,16 @@ pub const GAZE: &[Writer] = &[ATTENTION, SKILLS, BRIDGE];
 const MOOD: &[Writer] = &[Writer::new("pai-voice.service", "root"), SKILLS, BRIDGE];
 
 /// Which aim the body takes in a step, of the topic's (`body/gaze_command`:
-/// pai-attention's aim, a skill's look) and the eyes' own datagram on the
-/// gaze socket. The gaze turns to the middle of its last three sights, so two
+/// pai-attention's aim, a skill's look) and the gaze socket's datagram (the
+/// simulator's stand-in face, a skill's look off a lamp, the developer bridge's
+/// `body/gaze`; the eyes send none).
+/// The gaze turns to the middle of its last three sights, so two
 /// sources taking turns would decide it between them: two people near swing
 /// the head from one to the other, and one stray look sent twice fills two of
 /// the three places. So while the topic has said anything, a face or no face,
 /// within [`Aims::TOPIC_HOLDS`], its word is the only one: the socket is
-/// still read and its datagrams are dropped. A lamp whose pai-attention is
-/// missing or stopped goes back to the eyes' aim a second after its last word.
+/// still read and its datagrams are dropped, until a second after the topic's
+/// last word.
 #[derive(Debug, Default)]
 pub struct Aims {
     /// When the topic last said something, on the body's monotonic clock.
@@ -344,8 +346,7 @@ mod tests {
     }
 
     /// The head's aim is pai-attention's (Brain v3): its sight is taken, and
-    /// the same from pai-eyes, whose own aim goes by its datagram until that
-    /// goes, is refused on the topic.
+    /// the same from pai-eyes, which sends no aim, is refused on the topic.
     #[test]
     fn the_aim_is_taken_from_attention_and_not_from_the_eyes() {
         let sight = Seen {
@@ -389,7 +390,7 @@ mod tests {
     }
 
     /// A listening lamp for `seconds`, stepped every 20 ms with a look every
-    /// 260 ms: at each look `socket` gives the eyes' datagram, and 40 ms later
+    /// 260 ms: at each look `socket` gives a datagram's sight, and 40 ms later
     /// `topic` gives pai-attention's aim, each from where a person is (across
     /// the picture at the start) and where the head has turned since. The
     /// yaw offset after each step.
@@ -489,7 +490,7 @@ mod tests {
         assert!(yaw.iter().all(|y| *y == 0.0), "{yaw:?}");
     }
 
-    /// pai-attention stopped: a second after its last word, the eyes' aim is
+    /// pai-attention stopped: a second after its last word, the socket's is
     /// taken again.
     #[test]
     fn a_second_after_the_topics_last_word_the_socket_is_taken_again() {
