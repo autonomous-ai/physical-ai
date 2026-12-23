@@ -83,6 +83,7 @@ pub struct Act {
     verdicts: Subscriber,
     outcomes: Subscriber,
     lease: Subscriber,
+    stops: Subscriber,
     lights: pai_bus::Publisher,
     told: pai_bus::Publisher,
     parts: Sender<turns::Ask>,
@@ -92,6 +93,8 @@ pub struct Act {
     world_at: Option<(u64, Vec<String>)>,
     /// `body/lease`, when last read: whether a paired computer holds the head.
     lease_at: Option<(u64, bool)>,
+    /// The last person's stop acted on: each is acted on once.
+    stopped: Option<String>,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
     lines: VecDeque<(String, bool)>,
 }
@@ -131,6 +134,14 @@ impl Act {
             // The body's lease (`pai-body` alone): while a paired computer
             // holds the head, the lamp's own minds wait for it.
             lease: one_writer(bus, BODY_LEASE_TOPIC, BODY_LEASE_TYPE, BODY_LEASE_WRITERS)?,
+            // A person's stop (`pai-gate` alone): every turn ends, and nothing
+            // asked before it goes.
+            stops: one_writer(
+                bus,
+                pai_msgs::GateStop::TOPIC,
+                pai_msgs::GateStop::TYPE,
+                pai_msgs::GateStop::WRITERS,
+            )?,
             lights: bus.publisher_declared(
                 pai_msgs::LightRequest::TOPIC,
                 &pai_msgs::LightRequest::declaration(),
@@ -143,6 +154,7 @@ impl Act {
             hold_at: None,
             world_at: None,
             lease_at: None,
+            stopped: None,
             lines: VecDeque::new(),
         })
     }
@@ -335,6 +347,13 @@ impl Act {
             let held = matches!(lease["state"].as_str(), Some("held" | "suspended"));
             self.lease_at = Some((now_us, held));
         }
+        if let Some(stop) = newest::<pai_msgs::GateStop>(&mut self.stops, &*self.note)
+            && stop.check().is_ok()
+            && stop.fresh(now_us)
+            && self.stopped.as_deref() != Some(stop.id.as_str())
+        {
+            self.stop(&stop, now_us);
+        }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
                 self.lines.retain(|(id, _)| *id != verdict.line);
@@ -367,6 +386,23 @@ impl Act {
         for ask in next {
             (self.note)(format!("act/request {}: the next move goes", ask.id()));
             self.send(ask, now_us);
+        }
+    }
+
+    /// A person's stop (`gate/stop`): every turn ends and nothing asked
+    /// before it goes. What waited (a step's later moves, a talk waiting for
+    /// its verdict) is told passed over as `held`, as the gate holds `all`
+    /// just after a stop.
+    fn stop(&mut self, stop: &pai_msgs::GateStop, now_us: u64) {
+        self.stopped = Some(stop.id.clone());
+        let dropped = self.turns.stop(stop.at_us);
+        (self.note)(format!(
+            "gate/stop {}: every turn ends, {} waiting passed over",
+            stop.id,
+            dropped.len()
+        ));
+        for request in &dropped {
+            self.tell(request, "passed", Some("held"), now_us);
         }
     }
 }

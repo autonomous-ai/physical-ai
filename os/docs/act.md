@@ -22,7 +22,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `act/request`, from its writers alone, as the kernel names them
     (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
     `pai-expression` (pai), and the talker (`pai-mind`, root);
-  - `gate/senses` and `gate/hold`, from `pai-gate` alone, and `body/lease`,
+  - `gate/senses`, `gate/hold` and `gate/stop`, from `pai-gate` alone, and `body/lease`,
     from `pai-body` alone: what holds the lamp, and the head's lease, count
     only from their one writer;
   - `world/state`;
@@ -84,6 +84,13 @@ light and a paired computer's moves go as before.
   speaking), every
   move of the lamp's own minds is passed over as `leased`, turning to someone
   too. Only a stop, on its own path, goes through.
+- **A person's stop** (`gate/stop`, from `pai-gate.service` alone, each `id`
+  once and only within 1 s of its `at_us`): every turn ends, as every part
+  ends what it has under way. A step's later moves and the talks still waiting
+  for a verdict go no further, each told `passed` as `held` (the gate holds
+  `all` for 3 s just after a stop), and no request made before the stop gets a
+  turn after it, a person's own app's included. So a talk waiting for its
+  verdict is never said after "stop".
 - **A turn holds** until its act's `robot/outcome`, its refusal, or 10 s, the
   claim's length.
 - **Not carried yet:** `task`, `note` and `timer` are let go until their
