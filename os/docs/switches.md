@@ -17,7 +17,7 @@ cannot resolve. Run from the repository root with
     python3 -B -I os/tools/feature-flag-check/check.py BASE HEAD
 
 Every setting that turns a behaviour on in `pai-voice`, `pai-body`, `pai-eyes`,
-`pai-expression`, `pai-name`, `pai-skills`, `pai-actions`, `pai-tasks`, `pai-controls`, `pai-ears`, `pai-cloud`, `pai-mood` and `pai-seen`: what it does,
+`pai-expression`, `pai-name`, `pai-skills`, `pai-actions`, `pai-tasks`, `pai-controls`, `pai-ears`, `pai-cloud` and `pai-seen`: what it does,
 what lamp-4ace and the product set, the pull request that added it with the lamp
 check it named, and the product default proposed for it. Made for the owner's
 question of 17 October, "why off?", and for switching lamp-4ace on group by

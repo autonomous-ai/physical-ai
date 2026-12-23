@@ -286,10 +286,7 @@ drift that waits after a tap is meant. It is seen on `body/joint_states`, which 
 service already reads: a joint's goal going 0.04 rad/s or faster for 0.3 s
 (the breath and the drift go under 0.02, a shift 0.06 to 0.09; a goal that
 leaps once is not a move). The body keeps the same 30 s after a drift.
-The breath is the ring's: the boot clock over 5.2 s, and where Mood runs, the
-phase of the lamp's one breath in `mood/state`, which the service reads
-four times a second from the bus it already has; no switch of its own, and
-with no fresh mood nothing changes (#1670,
+The breath is the ring's: the boot clock over 5.2 s (#1670,
 [ring-choreography.md](ring-choreography.md#the-lamps-one-breath-1670)).
 
 ## Optional speaking: the lamp's own speech in its head (#933)
@@ -542,7 +539,6 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `voice/mute` / `VoiceMute` | With `serve --head-touch` or rest requests (so a sleep by hand is followed with the head animation off): asleep while the voice's mute says `sleep`, awake when it opens; muted (not `sleep`), a tap gets no look up, until it says open, however late; kept 3 s for sleep ([alive.md](alive.md), "The head"; #711) |
 | `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
-| `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md), [alive.md](alive.md#one-sleep-rule)) |
 | `thought/state` / `ThoughtState`, `thought/mood` / `ThoughtMood` | `pai-thought`, read as often: `asleep`, by which the head sleeps and wakes ([alive.md](alive.md#one-sleep-rule)), and the feeling the head shows |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
 | `gate/hold` / `GateHold` | Brain v3: `pai-gate`, read (never subscribed) at most ten times a second, asked of `GateHold::holds` for the lamp's own acts by output: `own` and `all` hold its own moves and light, `move` its moves, `light` its light. What a person does is never held, and the requests go on (below) |
@@ -903,7 +899,7 @@ cannot reach, is not paused.
 ([the contract](brain-v3-contract.md)) at most ten times a second, so a hold
 on the body is followed within a tenth of a second:
 
-- **`own`** (the lamp asleep, `mood/state`): nothing the lamp would start
+- **`own`** (the lamp asleep, `thought/state`): nothing the lamp would start
   itself begins. No glance at a sudden sound (the sound is let go, and the
   hold ending brings no late glance), no rest clip, and no drift in the idle
   layer. What is under way ends as it would. The breath goes on, as a
