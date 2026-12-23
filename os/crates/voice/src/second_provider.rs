@@ -14679,14 +14679,21 @@ async fn answered_if_declined(
         SentWith::Nothing => None,
         SentWith::Told(note) => note,
     };
-    let notes = told_earlier(shared, request, lease.as_ref(), &carried.earlier)
+    let earlier = told_earlier(shared, request, lease.as_ref(), &carried.earlier);
+    // Their plain yes or no to a task read back is taken in code, and what
+    // waits is told, as a held line's carried words are (#7027, #10738).
+    let words = carried.text();
+    let (waiting, _) =
+        task_notes(shared, request, &words, lease.as_ref(), carried.began_clear).await;
+    let notes = earlier
         .into_iter()
         .chain(sent_note.map(str::to_owned))
+        .chain(waiting)
         .collect();
     answer(
         shared,
         (request, lease),
-        carried.text(),
+        words,
         Asker::Spoken,
         None,
         None,

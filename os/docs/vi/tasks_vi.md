@@ -185,8 +185,9 @@ không nhận (nhật ký ghi `a plain yes to its read-back was not started in c
 tiếng có hoặc không đơn thuần không bao giờ bị giữ như một âm thanh ngắn, và
 một câu có lời cuối trả về rỗng nhưng trên đường đi có trọn một tiếng có hoặc
 không đơn thuần được coi như đã nói, như với một lần ghi đang chờ (#6840).
-Những lời bị cắt ngang và được trả lời thay chỗ một câu bị giữ (một câu không
-có lời, một câu quy tắc giữ lại) đi qua cùng bước đó
+Những lời bị cắt ngang và được trả lời thay chỗ một câu khác (một câu bị giữ:
+câu không có lời, câu quy tắc giữ lại; hoặc một câu được cho qua mà câu trả lời
+chỉ từ chối, `PAI_CUT_ASK_ANSWERED`, `answered_if_declined`) đi qua cùng bước đó
 (`second_provider::task_notes`, dùng chung với lời của chính một câu) trước khi
 được trả lời, xét theo dấu bắt-đầu-sạch của chính câu đã nói ra chúng
 (`Carried::began_clear`; `false` với một câu bị cắt trước khi được hỏi, và với
@@ -208,7 +209,10 @@ tuyến thứ hai (`second_provider/tests/task_yes_in_code.rs`)
 `a_typed_yes_is_not_taken_in_code`,
 `a_yes_cut_by_a_line_of_no_words_still_starts_its_task_once`,
 `a_no_cut_by_a_line_of_no_words_still_drops_its_task`,
-`other_words_cut_by_a_line_of_no_words_start_nothing`. Chưa được phát thử trên đèn.
+`other_words_cut_by_a_line_of_no_words_start_nothing`,
+`a_yes_answered_in_a_declining_lines_place_still_starts_its_task_once`,
+`a_no_answered_in_a_declining_lines_place_still_drops_its_task`. Chưa được phát
+thử trên đèn.
 
 ### Tiếng có nói ra chỉ bắt đầu việc sau khi câu trước đó của đèn được nghe trọn (#11309)
 

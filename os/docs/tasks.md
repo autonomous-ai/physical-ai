@@ -8554,8 +8554,10 @@ corrected ask, read back again, and started only on a yes:
   the line goes to the model`). While a task waits, a line of only a plain
   yes or no is never held as a short sound, and one whose final words came
   back empty with a whole plain yes or no on the way is taken as said, as
-  for a waiting write (#6840). Words cut short and answered in a held
-  line's place (a line of no words, a line the rule held) go through the
+  for a waiting write (#6840). Words cut short and answered in another
+  line's place (a held line's: one of no words, one the rule held; or a
+  line let out whose answer only declined, `PAI_CUT_ASK_ANSWERED`,
+  `answered_if_declined`) go through the
   same step (`second_provider::task_notes`, shared with a line's own words)
   before they are answered, judged by the began-clear mark of the line
   that said them (`Carried::began_clear`; `false` for a line cut before it
@@ -8577,7 +8579,10 @@ corrected ask, read back again, and started only on a yes:
   `a_typed_yes_is_not_taken_in_code`,
   `a_yes_cut_by_a_line_of_no_words_still_starts_its_task_once`,
   `a_no_cut_by_a_line_of_no_words_still_drops_its_task`,
-  `other_words_cut_by_a_line_of_no_words_start_nothing`. Not yet played on a lamp.
+  `other_words_cut_by_a_line_of_no_words_start_nothing`,
+  `a_yes_answered_in_a_declining_lines_place_still_starts_its_task_once`,
+  `a_no_answered_in_a_declining_lines_place_still_drops_its_task`. Not yet
+  played on a lamp.
 - **A spoken yes starts a task only after the lamp's line before it was
   heard whole (#11309).** On Nova (lamp-74ff, 17 Dec, kit-10766) task 6's
   read-back was cut after 1 of its 30 words by a 1-word sound that began

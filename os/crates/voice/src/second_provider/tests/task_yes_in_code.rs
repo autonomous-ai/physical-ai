@@ -611,29 +611,70 @@ fn a_yes_whose_task_started_in_code_is_never_joined_to_the_line_that_cuts_it() {
 /// voice print for joining them is still to come, and request 4, a line of
 /// no words, cuts them in that wait and answers them in its place.
 fn cut_by_a_line_of_no_words(ready: &Prepared, words: &str) -> Went {
+    let went = cut_then_answered_in_place(ready, ("Hmm, let me think.", words, ""), false);
+    assert_eq!(
+        went.asked.last().and_then(|chat| chat.last()),
+        Some(&Message::user(words)),
+        "the cut words alone are answered in request 4's place: {:?}",
+        went.asked
+    );
+    went
+}
+
+/// The same cut, by a line with words (request 4) that only declines
+/// (`not_for_me`): the words it cut short, the chain of request 2's and
+/// `words`, are answered in its place (`PAI_CUT_ASK_ANSWERED`, #5961).
+/// Request 2's words are neither a yes nor a no.
+fn cut_by_a_line_that_only_declines(ready: &Prepared, words: &str) -> Went {
+    let first = "Please, Lamp.";
+    let went = cut_then_answered_in_place(ready, (first, words, "Wait, what was that?"), true);
+    assert_eq!(
+        went.asked.last().and_then(|chat| chat.last()),
+        Some(&Message::user(format!("{first} {words}"))),
+        "the cut chain is answered in request 4's place: {:?}",
+        went.asked
+    );
+    went
+}
+
+/// Requests 2, 3 and 4 said `lines`, as [`cut_by_a_line_of_no_words`]
+/// tells; with `declines`, request 4's answer only declines and
+/// `PAI_CUT_ASK_ANSWERED` is on.
+fn cut_then_answered_in_place(
+    ready: &Prepared,
+    (first, words, last): (&str, &str, &str),
+    declines: bool,
+) -> Went {
+    let search = vec![
+        Ok(ChatEvent::ToolCalls(vec![call(
+            "c1",
+            "web_search",
+            json!({"query": "moon"}),
+        )])),
+        Ok(ChatEvent::Done),
+    ];
+    let decline = vec![
+        Ok(ChatEvent::ToolCalls(vec![call(
+            "c2",
+            NOT_FOR_ME,
+            json!({}),
+        )])),
+        Ok(ChatEvent::Done),
+    ];
+    let chats = std::iter::once(search)
+        .chain(declines.then_some(decline))
+        .chain([vec![text("Sure."), Ok(ChatEvent::Done)]])
+        .collect();
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
-                Ok("Hmm, let me think.".to_owned()),
+                Ok(first.to_owned()),
                 Ok(words.to_owned()),
-                Ok(String::new()),
+                Ok(last.to_owned()),
             ]
             .into(),
         ),
-        chats: Mutex::new(
-            [
-                vec![
-                    Ok(ChatEvent::ToolCalls(vec![call(
-                        "c1",
-                        "web_search",
-                        json!({"query": "moon"}),
-                    )])),
-                    Ok(ChatEvent::Done),
-                ],
-                vec![text("Sure."), Ok(ChatEvent::Done)],
-            ]
-            .into(),
-        ),
+        chats: Mutex::new(chats),
         ..Script::default()
     });
     let (searching, searched) = std::sync::mpsc::channel();
@@ -677,7 +718,11 @@ fn cut_by_a_line_of_no_words(ready: &Prepared, words: &str) -> Went {
     .joining_cut_words(Arc::new(move |_, _| {
         let _ = joining.send(());
         Joined::Coming(Box::new(Joined::Not("two voices (cosine 0.12)".to_owned())))
-    }));
+    }))
+    .answering_cut_words_a_decline_leaves(declines);
+    if declines {
+        engine = engine.heeding(Arc::new(|_, _, _, _, _| None));
+    }
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -713,11 +758,6 @@ fn cut_by_a_line_of_no_words(ready: &Prepared, words: &str) -> Went {
             }
         });
     let asked = script.asked.lock().unwrap().clone();
-    assert_eq!(
-        asked.last().and_then(|chat| chat.last()),
-        Some(&Message::user(words)),
-        "the cut words are answered in request 4's place: {asked:?}"
-    );
     let kept = kept.lock().unwrap().clone();
     Went {
         ran: Vec::new(),
@@ -780,4 +820,48 @@ fn other_words_cut_by_a_line_of_no_words_start_nothing() {
     assert!(went.kept.is_empty(), "{:?}", went.kept);
     assert_eq!(ops(&ready, 2), ["status", "prepare"], "nothing confirmed");
     assert_eq!(fake::pending_id(), Some(4));
+}
+
+/// A plain yes cut short and answered in the place of a line that only
+/// declines still starts its task, once, in that line's place.
+#[test]
+fn a_yes_answered_in_a_declining_lines_place_still_starts_its_task_once() {
+    let ready = prepared("cut-declined-yes", confirms());
+    let went = cut_by_a_line_that_only_declines(&ready, "Yes, please.");
+    assert!(told_yes(&went), "the answer is told it was handed over");
+    assert_eq!(
+        ops(&ready, 4),
+        ["status", "prepare", "status", "confirm"],
+        "started once"
+    );
+    assert_eq!(fake::pending_id(), None, "nothing waits after it");
+    assert_eq!(
+        went.kept,
+        [(
+            4,
+            tasks::CONFIRM.to_owned(),
+            json!({}),
+            Some(crate::second_provider::TASK_HANDED_OVER)
+        )],
+        "kept once, in request 4's place"
+    );
+}
+
+/// A plain no answered there is still a no: dropped, nothing confirmed.
+#[test]
+fn a_no_answered_in_a_declining_lines_place_still_drops_its_task() {
+    let ready = prepared(
+        "cut-declined-no",
+        vec![
+            (
+                "request.sock",
+                json!({"ok":true,"store_id":"s1","revision":1,"summary":{"session_id":"sess"}}),
+            ),
+            ("request.sock", json!({"ok":true,"revision":2})),
+        ],
+    );
+    let went = cut_by_a_line_that_only_declines(&ready, "No.");
+    assert!(!told_yes(&went));
+    assert_eq!(ops(&ready, 4), ["status", "prepare", "status", "cancel"]);
+    assert_eq!(fake::pending_id(), None);
 }
