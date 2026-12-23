@@ -130,6 +130,7 @@ const POLICY_KEYS: &[&str] = &[
 /// a journal line left out is counted under one of these, else `other`, so
 /// no other program's name or tag reaches `left-out.json`.
 const PARTS: &[&str] = &[
+    "pai-act",
     "pai-actions",
     "pai-air",
     "pai-air-clock",
@@ -142,6 +143,7 @@ const PARTS: &[&str] = &[
     "pai-body",
     "pai-body-port",
     "pai-bridge",
+    "pai-call",
     "pai-choice",
     "pai-cloud",
     "pai-control",
@@ -156,6 +158,7 @@ const PARTS: &[&str] = &[
     "pai-learn",
     "pai-light",
     "pai-memory",
+    "pai-mind",
     "pai-name",
     "pai-npu",
     "pai-peek",
@@ -178,6 +181,7 @@ const PARTS: &[&str] = &[
     "pai-setup-wifi-restore",
     "pai-skills",
     "pai-tasks",
+    "pai-thought",
     "lamp-update",
     "lamp-update-apply",
     "lamp-update-back",

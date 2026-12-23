@@ -5088,7 +5088,7 @@ withdrawn private copies and clears the verification key and personal proofs.
 The previous setup program can then reset its original stores on its own.
 A cleanup failure keeps the services stopped for recovery.
 
-The updater maps 60 static unit names in `migration/original-units.txt`.
+The updater maps 67 static unit names in `migration/original-units.txt`.
 One of them, `lamp-eyes-camera-helper.service`, no lamp has: its new unit was
 added after 21233 (#10152), so the move adds it as it adds a region watch an
 older lamp lacks (`catalog::ADDED`, `Graph::adding_unit`): the file and its
