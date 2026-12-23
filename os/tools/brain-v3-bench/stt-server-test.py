@@ -13,6 +13,7 @@ import sys
 import threading
 import unittest
 import urllib.request
+import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -125,6 +126,16 @@ class StreamTest(unittest.TestCase):
         self.assertEqual([m["type"] for m in said], [m["type"] for m in whole])
 
 
+def wav(audio, rate=RATE):
+    out = io.BytesIO()
+    with wave.open(out, "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(rate)
+        f.writeframes(audio)
+    return out.getvalue()
+
+
 class SocketTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -169,6 +180,26 @@ class SocketTest(unittest.TestCase):
         # The journal line has counts and times, never the words.
         self.assertIn("decodes in", self.log.getvalue())
         self.assertNotIn("lamp", self.log.getvalue())
+
+    def post(self, body):
+        url = f"http://127.0.0.1:{self.port}{stt_server.POST_PATH}"
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, data=body, method="POST"), timeout=5) as answer:
+                return answer.status, json.load(answer)
+        except urllib.error.HTTPError as refused:
+            return refused.code, json.load(refused)
+
+    def test_a_posted_file_is_answered_with_its_words(self):
+        # 1.2 s: 3 words from the stand-in.
+        self.assertEqual(self.post(wav(voice(1.2))), (200, {"text": "lamp lamp lamp", "duration": 1.2}))
+        self.assertIn("a file of 1.2 s of audio", self.log.getvalue())
+        self.assertNotIn("lamp", self.log.getvalue())
+
+    def test_a_file_that_is_not_16k_wav_is_refused(self):
+        for body in (b"not audio", wav(voice(0.5), rate=8000)):
+            status, answer = self.post(body)
+            self.assertEqual(status, 400)
+            self.assertIn("16 kHz", answer["error"])
 
     def test_another_path_or_encoding_is_refused(self):
         for url, status in ((self.url("/ws/other"), 404),

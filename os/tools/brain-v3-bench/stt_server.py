@@ -16,6 +16,12 @@ longer than `--longest` seconds is said as final where it stands, so one decode 
 A pause is the level falling under the room's: each 20 ms frame's level against a floor that follows the
 quietest frames, speech at `--over` dB above it (and never under `--least` dBFS).
 
+One whole file, without a socket (for a try by hand):
+- `POST /v1/audio/transcriptions` with a 16 kHz mono 16-bit WAV file as the body, up to 5 minutes: the answer is
+  `{"text": ..., "duration": ...}`.
+
+    curl --data-binary @clip.wav http://127.0.0.1:8765/v1/audio/transcriptions
+
 It listens on a private address only (`--listen`, default loopback): the proxy in front of it checks the key,
 as for every model. It keeps nothing: no audio and no words are written or logged, only counts and times.
 
@@ -30,6 +36,7 @@ import asyncio
 import base64
 import concurrent.futures
 import hashlib
+import io
 import json
 import math
 import struct
@@ -37,6 +44,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import wave
 
 RATE = 16000
 FRAME = RATE // 50  # 20 ms
@@ -44,6 +52,10 @@ GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 PATH = "/ws/audio/transcriptions"
 # The largest frame taken from a client: 1 s of audio is 32 KB, so this is far above any real one.
 MOST_FRAME = 1 << 20
+# One whole file, posted: 5 minutes, so one decode never grows without bound, and room for a WAV's header.
+POST_PATH = "/v1/audio/transcriptions"
+MOST_FILE_S = 300
+MOST_FILE = MOST_FILE_S * RATE * 2 + 4096
 
 
 class Parakeet:
@@ -186,6 +198,17 @@ class Stream:
         self._final(from_finalize=True)
 
 
+def wav_samples(data):
+    """A 16 kHz mono 16-bit WAV file's samples, or None for anything else."""
+    try:
+        with wave.open(io.BytesIO(data)) as f:
+            if (f.getframerate(), f.getnchannels(), f.getsampwidth()) != (RATE, 1, 2):
+                return None
+            return f.readframes(f.getnframes())
+    except (wave.Error, EOFError):
+        return None
+
+
 def accept_key(key):
     return base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
 
@@ -240,6 +263,38 @@ class Server:
         writer.write(f"HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode())
         await writer.drain()
 
+    async def _answer(self, writer, status, said):
+        body = (json.dumps(said) + "\n").encode()
+        writer.write(f"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\n"
+                     "Connection: close\r\n\r\n".encode() + body)
+        await writer.drain()
+
+    async def _post(self, reader, writer, headers):
+        """One file in, its words out."""
+        length = headers.get("content-length", "")
+        if not length.isdigit():
+            return await self._refuse(writer, "411 Length Required")
+        if int(length) > MOST_FILE:
+            return await self._answer(writer, "413 Content Too Large", {"error": f"at most {MOST_FILE_S} s"})
+        if headers.get("expect", "").lower() == "100-continue":
+            writer.write(b"HTTP/1.1 100 Continue\r\n\r\n")
+        samples = wav_samples(await reader.readexactly(int(length)))
+        if samples is None:
+            return await self._answer(writer, "400 Bad Request", {"error": "send a 16 kHz mono 16-bit WAV file"})
+
+        def decode():
+            if not samples:
+                return ""
+            with self.gpu:
+                return self.decode(samples)
+
+        began = time.monotonic()
+        text = await asyncio.get_running_loop().run_in_executor(self.pool, decode)
+        seconds = len(samples) / 2 / RATE
+        await self._answer(writer, "200 OK", {"text": text, "duration": round(seconds, 3)})
+        print(f"stt_server: a file of {seconds:.1f} s of audio, answered in {time.monotonic() - began:.2f} s",
+              file=self.log, flush=True)
+
     async def _handle(self, reader, writer):
         request = (await reader.readuntil(b"\r\n\r\n")).decode("latin-1")
         lines = request.split("\r\n")
@@ -247,6 +302,8 @@ class Server:
         headers = {k.strip().lower(): v.strip()
                    for k, _, v in (line.partition(":") for line in lines[1:] if line)}
         target = urllib.parse.urlsplit(parts[1] if len(parts) > 1 else "")
+        if parts[0] == "POST" and target.path == POST_PATH:
+            return await self._post(reader, writer, headers)
         if target.path != PATH or "sec-websocket-key" not in headers:
             return await self._refuse(writer, "404 Not Found")
         query = dict(urllib.parse.parse_qsl(target.query))
