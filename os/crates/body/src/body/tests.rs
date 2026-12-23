@@ -4734,7 +4734,7 @@ fn gesture_run_full(
     let mut asked_once = false;
     let mut then_asked = false;
     let mut seen = Vec::new();
-    let report = run_alive(
+    let report = run_told(
         &mut lamp,
         &mut clock,
         limits,
@@ -4756,11 +4756,21 @@ fn gesture_run_full(
             asked_once |= due;
             let second = then.filter(|(at, _)| !then_asked && time.get() >= *at);
             then_asked |= second.is_some();
-            Asked {
+            // A look holds the body as a paired computer's does (the lease),
+            // so a gesture asked under it is that computer's own: under the
+            // lease only the holder's ask plays (the PM's 12:04 on #12464).
+            let held = looking.is_some_and(|(from, _)| time.get() >= from);
+            let gesture = due.then_some(clip).or(second.map(|(_, clip)| clip));
+            let (by, source) = if held && gesture.is_some() {
+                (Priority::Skill, Source::new("control:c_1"))
+            } else {
+                (Priority::Conversation, None)
+            };
+            let asked = Asked {
                 deadlines: Default::default(),
                 toward: None,
                 seen: None,
-                gesture: due.then_some(clip).or(second.map(|(_, clip)| clip)),
+                gesture,
                 expression: (glancing && expression_at.get() >= Duration::from_secs(6))
                     .then_some([-30.0, 0.0, 0.0]),
                 called: false,
@@ -4771,14 +4781,14 @@ fn gesture_run_full(
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
-                held: looking.is_some_and(|(from, _)| time.get() >= from),
+                held,
                 aim: looking.map(|(_, yaw)| [yaw, 0.0]),
                 limp: false,
                 unseat: false,
                 aim_from_home: false,
                 asleep: false,
                 woken: false,
-                replace: false,
+                replace: source.is_some(),
                 lively: false,
                 app: false,
                 energy: 0,
@@ -4787,7 +4797,8 @@ fn gesture_run_full(
                 quiet: false,
                 heard: false,
                 stopped: false,
-            }
+            };
+            (asked, by, source)
         },
         |glimpse| {
             seen.push((
@@ -20978,7 +20989,7 @@ fn stop_wins_over_a_playing_and_a_just_replaced_gesture() {
 /// Lease let-go (`held` going false) does NOT end a gesture playing: the
 /// body's map says the lease ends through `limp_base`, `awake_until` and a
 /// gesture asked being dropped, never a kill of `playing`, and that is what
-/// the code does. Stretching, begun under the lease, plays on to its own
+/// the code does. Stretching, the holder's own begun under the lease, plays on to its own
 /// end (6.46 s after it began) as it does with the lease kept, through a
 /// let-go and through a limp base taken back; a replace asked after the
 /// let-go is taken as before (a paired computer's does not need the lease).
@@ -20993,7 +21004,16 @@ fn a_lease_let_go_wins_over_a_playing_and_a_just_replaced_gesture() {
             .unwrap()
             .0
     };
-    let stretching = || vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
+    // The holder's own (`replace`): under the lease nothing else starts
+    // (the PM's 12:04 on #12464).
+    let stretching = || {
+        vec![(
+            ms(8_000),
+            &crate::clips::STRETCHING,
+            Priority::Skill,
+            Some("control:c_1"),
+        )]
+    };
     let kept = |_| Asked {
         held: true,
         ..Asked::default()
@@ -21020,7 +21040,12 @@ fn a_lease_let_go_wins_over_a_playing_and_a_just_replaced_gesture() {
     }
     // A replace right after the let-go: the stretching ends, the nod plays.
     let asks = vec![
-        (ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None),
+        (
+            ms(8_000),
+            &crate::clips::STRETCHING,
+            Priority::Skill,
+            Some("control:c_1"),
+        ),
         (
             ms(10_040),
             &crate::clips::NOD,
@@ -21168,6 +21193,70 @@ fn a_replace_while_the_person_talks_with_the_lamp_is_refused() {
             assert_eq!(fates, [("nod", crate::moves::PERSON_USING)]);
         }
     }
+}
+
+/// Holding the body, a paired computer's own motion (`replace` from
+/// `control:<client>`) plays while someone talks with the lamp: the SDK ranks
+/// above speaking (the PM's 12:04 on #12464). A skill's `replace` is no
+/// holder's: dropped under the lease, talk or no talk (Reviewer 4's HOLD on
+/// #12570). Without the lease, the holder's is refused through a talk, as
+/// above.
+#[test]
+fn a_replace_by_the_holder_plays_while_the_person_talks() {
+    let ms = Duration::from_millis;
+    let run = |held: bool, source: &'static str, mood: Mood| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let mut asked = false;
+        let mut fates = Vec::new();
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            move || Some((mood, 60)),
+            move || {
+                let due = !asked && time.get() >= ms(8_000);
+                asked |= due;
+                let base = Asked {
+                    held,
+                    ..Asked::default()
+                };
+                if !due {
+                    return (base, Priority::Conversation, None);
+                }
+                (
+                    Asked {
+                        gesture: Some(&crate::clips::NOD),
+                        replace: true,
+                        ..base
+                    },
+                    Priority::Skill,
+                    Source::new(source),
+                )
+            },
+            |glimpse| fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate)),
+        );
+        (report.gestures, fates)
+    };
+    for mood in [Mood::Speaking, Mood::Reading] {
+        let (gestures, fates) = run(true, "control:c_1", mood);
+        assert_eq!(gestures, 1, "{mood:?} {fates:?}");
+        let (gestures, fates) = run(true, "skill:dance", mood);
+        assert_eq!(gestures, 0, "{mood:?} {fates:?}");
+        assert_eq!(
+            fates,
+            [("nod", "dropped: pai-control holds it")],
+            "{mood:?}"
+        );
+    }
+    let (gestures, fates) = run(false, "control:c_1", Mood::Speaking);
+    assert_eq!(gestures, 0, "{fates:?}");
+    assert_eq!(fates, [("nod", crate::moves::PERSON_USING)]);
 }
 
 /// With the gesture pause on (#2602), a skill's gesture paused because the
@@ -24124,11 +24213,12 @@ fn a_built_in_clip_at_level_five_plays_larger_than_at_level_one() {
     assert!(lively >= today * 3 / 2, "{today} {lively}");
 }
 
-/// A gesture only an energy level above 1 starts of itself (`lively`, the
-/// voice's fill, a lively skill's run, #6893) is dropped while pai-control
-/// holds the body; the same nod not marked plays under the lease, as today.
+/// While pai-control holds the body, a gesture asked at the conversation's
+/// priority or lower is dropped, lively (`lively`, the voice's fill, a lively
+/// skill's run, #6893) or plain: no rank below the SDK's takes a held device,
+/// and speaking takes only the voice (the PM's 12:04 on #12464).
 #[test]
-fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
+fn a_gesture_not_the_holders_is_dropped_under_the_lease() {
     for lively in [true, false] {
         let mut asked = false;
         let (report, fates, _) = skill_run(
@@ -24149,12 +24239,12 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
                 }
             },
         );
-        if lively {
-            assert_eq!(report.gestures, 0, "{report:?}");
-            assert_eq!(fates, [("nod", "dropped: pai-control holds it")]);
-        } else {
-            assert_eq!(report.gestures, 1, "{report:?} {fates:?}");
-        }
+        assert_eq!(report.gestures, 0, "{lively} {report:?}");
+        assert_eq!(
+            fates,
+            [("nod", "dropped: pai-control holds it")],
+            "{lively}"
+        );
     }
 }
 
@@ -24164,8 +24254,8 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
 /// it (10:05 and 10:23: 2 the SDK, above 3 turning to you, 4 speaking, 5
 /// the brain's moves, 6 breathing): what `pai-act` sends through
 /// `body/move` is dropped while the holder holds. A person's own ask still
-/// plays; so does the holder's own, through the mood socket; and with no
-/// look held, a skill's move plays as before.
+/// plays; so does the holder's own, through the mood socket (`replace`);
+/// and with no look held the head is held all the same (the PM's 12:04).
 #[test]
 fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
     let ms = Duration::from_millis;
@@ -24211,11 +24301,14 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
                         source
                     })
                 } else {
-                    Source::new("pai-control")
+                    Source::new("control:c_1")
                 };
                 (
                     Asked {
                         gesture: Some(&crate::clips::LOOKS[1]),
+                        // pai-control marks every ask of its own
+                        // (`parts.rs`).
+                        replace: !service,
                         ..held
                     },
                     by,
@@ -24247,8 +24340,11 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
     assert_eq!(gestures, 1, "{fates:?}");
     let (gestures, fates) = run(Priority::Skill, look, None, false);
     assert_eq!(gestures, 1, "{fates:?}");
+    // With no look held, the head is still held: the PM's 12:04, no rank
+    // below the SDK's takes a held device.
     let (gestures, fates) = run(Priority::Skill, None, None, true);
-    assert_eq!(gestures, 1, "{fates:?}");
+    assert_eq!(gestures, 0, "{fates:?}");
+    assert_eq!(fates, [("look_right", "dropped: pai-control holds it")]);
 }
 
 /// What renews the window around a strain fold in [`strain_rest`].
@@ -27057,14 +27153,25 @@ fn same_event_twice(
     limits: Limits,
     flags_for: impl Fn(Duration) -> Box<dyn FnMut(Duration) -> Asked>,
 ) -> (Duration, (Fated, Vec<Beat>), (Fated, Vec<Beat>)) {
+    same_event_twice_from(limits, flags_for, None)
+}
+
+/// As [`same_event_twice`], with A and B asked by `from` (a replace's
+/// source, as `pai-control`'s `control:<client>`).
+#[allow(clippy::type_complexity)]
+fn same_event_twice_from(
+    limits: Limits,
+    flags_for: impl Fn(Duration) -> Box<dyn FnMut(Duration) -> Asked>,
+    from: Option<&'static str>,
+) -> (Duration, (Fated, Vec<Beat>), (Fated, Vec<Beat>)) {
     let ask = asked_b_at(limits);
     let event = ask + Duration::from_millis(600);
     let stop_at = Duration::from_secs(30);
     let (a, b) = (handed_clip("blend-a", 100), handed_clip("blend-b", -60));
-    let plain = vec![(ask, b, Priority::Skill, None)];
+    let plain = vec![(ask, b, Priority::Skill, from)];
     let both = vec![
-        (Duration::from_secs(8), a, Priority::Skill, None),
-        (ask, b, Priority::Skill, None),
+        (Duration::from_secs(8), a, Priority::Skill, from),
+        (ask, b, Priority::Skill, from),
     ];
     let (_, plain_fates, plain_seen) = blend_steps(limits, 1, stop_at, plain, flags_for(event));
     let (report, fates, seen) = blend_steps(limits, 1, stop_at, both, flags_for(event));
@@ -27170,7 +27277,9 @@ fn a_hand_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
 
 /// POINT 4, a lease let go (and a limp base) 0.6 s into B: as on a plain
 /// gesture, and as the existing statement of the code has it, neither ends
-/// it; B plays on to its end in the same step in both, no goal jumps.
+/// it; B plays on to its end in the same step in both, no goal jumps. A and
+/// B are the holder's own (`control:c_1`): under the lease only the
+/// holder's asks play (the PM's 12:04 on #12464).
 #[test]
 fn a_lease_let_go_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
     let limits = blend_limits(None);
@@ -27195,9 +27304,11 @@ fn a_lease_let_go_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
         })
     };
     let end = |seen: &[Beat]| seen.iter().rposition(|s| s.1 == Some("blend-b")).unwrap();
-    let (_, (_, kept_plain), (kept_fates, kept_seen)) = same_event_twice(limits, kept);
+    let holder = Some("control:c_1");
+    let (_, (_, kept_plain), (kept_fates, kept_seen)) = same_event_twice_from(limits, kept, holder);
     for (name, flags) in [("let go", let_go as fn(Duration) -> Flags), ("limp", limp)] {
-        let (event, (plain_fates, plain), (fates, seen)) = same_event_twice(limits, flags);
+        let (event, (plain_fates, plain), (fates, seen)) =
+            same_event_twice_from(limits, flags, holder);
         // The blended one begins a few steps after the plain one (the look-ahead), and ends as many after.
         assert!(
             end(&seen) >= end(&plain) && end(&seen) <= end(&plain) + 20,
