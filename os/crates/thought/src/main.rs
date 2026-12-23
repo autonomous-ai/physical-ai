@@ -5,8 +5,8 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::{
-    Actor, HearingLine, LearnNote, Online, RobotOutcome, SaidLine, ThoughtListening, ThoughtStep,
-    WorldEvent, WorldState,
+    ActRequest, Actor, HearingLine, LearnNote, Online, RobotOutcome, SaidLine, ThoughtListening,
+    ThoughtStep, WorldEvent, WorldState,
 };
 use pai_thought::rest::Keeper;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
@@ -477,9 +477,14 @@ fn run(args: Args) -> Result<(), String> {
             SOURCE,
         )
         .map_err(|error| format!("{}: {error}", ThoughtListening::TOPIC))?;
+    // The step's acts, for `pai-act`, the one that carries them out (the design's row 19).
+    let mut acts = bus
+        .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), SOURCE)
+        .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
         listening.stamp_monotonic_clock();
+        acts.stamp_monotonic_clock();
     }
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
         signal_hook::flag::register(signal, Arc::clone(&stop))
@@ -696,6 +701,21 @@ fn run(args: Args) -> Result<(), String> {
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
                         }
+                        // After the record, in its order: a rest asks nothing.
+                        for act in stream::act_requests(&step, now) {
+                            if let Err(error) =
+                                act.check().map_err(|why| why.to_string()).and_then(|()| {
+                                    acts.publish_json(now, &act).map_err(|e| e.to_string())
+                                })
+                            {
+                                eprintln!(
+                                    "pai-thought: step {}: {} {} not sent: {error}",
+                                    step.id,
+                                    ActRequest::TOPIC,
+                                    act.id
+                                );
+                            }
+                        }
                         rest.step(&step);
                         alive_us = Some(now);
                     }
@@ -713,6 +733,7 @@ fn run(args: Args) -> Result<(), String> {
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
                 let _ = out.alive();
                 let _ = listening.alive();
+                let _ = acts.alive();
                 alive_us = Some(now);
             }
         }

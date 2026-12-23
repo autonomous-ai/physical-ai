@@ -99,6 +99,8 @@ mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
+mod brain_act;
+pub use brain_act::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -113,7 +115,8 @@ pub use brain_thought::*;
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`thought/listening` and `call/verdict`, contract 0.53).
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53), and the acts its mind asks for (`act/request`:
+/// a talk's what, a note).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -130,6 +133,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     HearingLine::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
+    ActRequest::TOPIC,
     ThoughtMood::TOPIC,
 ];
 
@@ -3355,6 +3359,7 @@ mod tests {
                 super::HearingLine::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
+                super::ActRequest::TOPIC,
                 super::ThoughtMood::TOPIC
             ]
         );
@@ -3366,6 +3371,7 @@ mod tests {
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
+        assert_eq!(super::ActRequest::TOPIC, "act/request");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state

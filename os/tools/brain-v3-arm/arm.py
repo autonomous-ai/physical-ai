@@ -43,10 +43,13 @@ SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
 # answers a line is held as not for the lamp (the PM's 05:05, item 2).
 # pai-stop says stop/heard to pai-call (contract 0.50): the stop model is in the program, and its two
 # front-end files are the ones the lamp has for pai-name.
-NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn", "pai-light",
-       "pai-thought", "pai-call", "pai-stop"]
-# Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
-# only pai-choice says `policy/decisions`.
+# pai-act is the shared action layer (the Curious Lamp, 23 Dec 2026): the one writer of what the
+# lamp's minds ask the parts, in pai-choice's place, so the step's acts are carried out once.
+NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai-light",
+       "pai-thought", "pai-call", "pai-stop", "pai-act"]
+# Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999). The
+# choice that took its place, pai-choice, is gone too (23 Dec 2026): each part takes its own
+# action from the stream's step, so no B carries a decider.
 STOP = ["pai-policy"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,

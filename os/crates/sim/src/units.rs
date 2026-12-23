@@ -101,18 +101,8 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/pai-mood.service"),
     ),
     (
-        "pai-choice",
-        include_str!("../../../deploy/product/pai-choice.service"),
-    ),
-    (
         "pai-learn",
         include_str!("../../../deploy/product/pai-learn.service"),
-    ),
-    // The choice asks `skills/run` and `mind/moment` privately: named, or
-    // refused (#11999, as `pai-policy` was before it).
-    (
-        "pai-choice",
-        include_str!("../../../deploy/product/pai-choice.service"),
     ),
     // Brain v3's mind keeps its unit beside its crate until it ships in the
     // product list; the virtual lamp starts it with `--brain`.
@@ -124,6 +114,8 @@ const PARTS: &[(&str, &str)] = &[
         "pai-thought",
         include_str!("../../thought/pai-thought.service"),
     ),
+    // The shared action layer: its unit beside its crate, as the stream's; the parts take its asks by its name.
+    ("pai-act", include_str!("../../act/pai-act.service")),
 ];
 
 /// The user a unit file runs its service as: its `User=`, or root without
