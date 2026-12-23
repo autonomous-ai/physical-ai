@@ -1,11 +1,11 @@
 //! pai-thought as the lamp runs it: the program started on a bus of its own, its model the
 //! scripted stand-in on loopback, reached through a settings file as the voice's `second.json`
-//! gives it. It steps on the clock once it has a picture, steps at once on a line heard, says
+//! gives it. It steps on the clock once it has a picture, steps at once on the world's call, says
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
     Called, CalledWhy, HearingLine, MemoryForgot, MoodState, StepCause as Cause, ThoughtStep,
-    WorldState,
+    WorldEvent, WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -70,7 +70,7 @@ fn next_step(steps: &mut pai_bus::Subscriber, program: &mut Running) -> ThoughtS
 }
 
 #[test]
-fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
+fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     let root = root("thp");
     let bus = Bus::new(root.path()).unwrap();
     let files = tempfile::tempdir().unwrap();
@@ -106,6 +106,18 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
     let mut lines = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
+    let mut events = bus
+        .publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), "world")
+        .unwrap();
+    // The world's event for a line: a call, its ref the line.
+    let mut call = |line: &str| {
+        let event = WorldEvent {
+            kind: WorldEventKind::Called,
+            at_us: monotonic_us(),
+            r#ref: Some(line.into()),
+        };
+        events.publish_json(event.at_us, &event).unwrap();
+    };
     // pai-world's picture and pai-mood's state, said again and again as they say them: kept
     // states that run out. The stream steps only on a fresh mood that is awake.
     let picture = serde_json::json!({
@@ -147,7 +159,7 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
     assert_eq!(first.answers.thought, "let him work");
     assert_eq!(first.actions.len(), 1);
 
-    // A line heard: a step at once, well before the clock's 5 s.
+    // A line heard, then the world's call for it: a step at once, well before the clock's 5 s.
     let now = monotonic_us();
     lines
         .publish_json(
@@ -164,11 +176,13 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
             },
         )
         .unwrap();
+    thread::sleep(Duration::from_millis(100));
+    call("line-7");
     let heard_at = Instant::now();
     let second = next_step(&mut steps, &mut program);
     assert!(second.id.ends_with("-2"), "{}", second.id);
     assert_eq!(second.cause, Cause::Change);
-    // The change names what caused it: the line's id.
+    // The change names what caused it: the event's ref, the line's id.
     assert_eq!(second.cause_id.as_deref(), Some("line-7"));
     assert!(
         heard_at.elapsed() < Duration::from_secs(2),
@@ -226,6 +240,8 @@ fn it_steps_on_the_clock_and_at_once_on_a_line_heard() {
         thread::sleep(Duration::from_millis(200));
         let after = format!("after-{round}");
         say(&after);
+        thread::sleep(Duration::from_millis(100));
+        call(&after);
         while next_step(&mut steps, &mut program).cause_id.as_deref() != Some(after.as_str()) {}
         let asked = standin.asked();
         let messages = asked.last().unwrap().body["messages"].clone();

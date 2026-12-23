@@ -690,11 +690,28 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         "quiet_hours_over",
         "health",
         "laughed",
+        "called",
+        "faced_line",
     ] {
         let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
         assert_eq!(
             event.kind.is_the_lamps_own(),
             kind == "outcome" || kind == "task_began"
+        );
+        assert_eq!(
+            event.kind.starts_a_step(),
+            [
+                "arrived",
+                "left",
+                "face_came",
+                "facing",
+                "touch",
+                "called",
+                "laughed",
+                "faced_line"
+            ]
+            .contains(&kind),
+            "{kind}"
         );
     }
     assert!(WorldEvent { at_us: 0, ..event }.check().is_err());

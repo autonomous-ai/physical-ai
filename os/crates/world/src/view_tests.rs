@@ -858,6 +858,105 @@ fn the_lamps_own_words_are_no_conversation_until_a_person_joins() {
     assert!(run.kinds().contains(&WorldEventKind::ConversationOver));
 }
 
+/// A room where people talk among themselves, a line every 3 s: each line
+/// brings events, and none starts a step of the stream (#12464). Its name
+/// does, each time, also with the conversation it opened still going.
+#[test]
+fn a_line_among_people_starts_no_step_and_its_name_does_each_time() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let line = |run: &mut Replay, n: u64| {
+        let at = T0 + n * 3 * S;
+        let turn = |state: &str, since: u64| json!({"line": format!("l-{n}"), "state": state, "since_us": since, "request": n});
+        run.voice(at, "listening");
+        run.feed(
+            Input::Heard,
+            "voice",
+            at,
+            json!({"text": "so", "finished": false}),
+        );
+        run.feed(Input::HearingTurn, "voice", at, turn("speaking", at));
+        run.world.view(at, false);
+        let pause = at + 500 * MS;
+        run.feed(Input::HearingTurn, "voice", pause, turn("pausing", pause));
+        run.world.view(pause, false);
+        let end = at + S;
+        run.feed(Input::HearingTurn, "voice", end, turn("ended", end));
+        run.voice(end, "resting");
+        for look in 0..20 {
+            run.world.view(end + look * 100 * MS, false);
+        }
+    };
+    for n in 1..=10 {
+        line(&mut run, n);
+        let kinds = run.kinds();
+        assert!(kinds.contains(&WorldEventKind::Talking), "{kinds:?}");
+        assert!(kinds.contains(&WorldEventKind::Paused), "{kinds:?}");
+        assert!(kinds.contains(&WorldEventKind::Conversation), "{kinds:?}");
+        assert!(!kinds.iter().any(|kind| kind.starts_a_step()), "{kinds:?}");
+    }
+    for n in 0..2 {
+        let at = T0 + 40 * S + n * 5 * S;
+        run.feed(
+            Input::NameHeard,
+            "name",
+            at,
+            json!({"score": 0.9, "ago_ms": 400}),
+        );
+        run.world.view(at, false);
+        let kinds = run.kinds();
+        let steps: Vec<_> = kinds.iter().filter(|kind| kind.starts_a_step()).collect();
+        assert_eq!(steps, [&WorldEventKind::Called], "call {n}: {kinds:?}");
+    }
+}
+
+/// A line said by someone turned to the lamp is one event, its id the ref,
+/// which the stream steps on at once; said by someone looking away, with a
+/// still mouth, or with nobody there, it is none (#12464 c7973968596).
+#[test]
+fn a_line_said_turned_to_the_lamp_is_told_once_and_any_other_is_not() {
+    let line = |run: &mut Replay, id: &str, is_final: bool, start: u64, at: u64| {
+        let said = json!({"line": id, "final": is_final, "called": {"open": false},
+            "start_us": start, "words": "a private thing"});
+        run.feed(Input::HearingLine, "voice", at, said);
+        run.world.view(at, false);
+        run.world.take_events()
+    };
+    // The face through a line of 2 s, looked at each 500 ms.
+    let told = |facing: bool, mouth: Option<&str>| {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        for look in 0..5 {
+            let at = T0 + look * 500 * MS;
+            let faces = json!({"faces": [face_json("f1", 0.4, facing, mouth)]});
+            run.feed(Input::Faces, "eyes", at, faces);
+            run.world.view(at, false);
+        }
+        run.world.take_events();
+        let opened = line(&mut run, "l-1", false, T0, T0 + 100 * MS);
+        assert!(opened.is_empty(), "a line still open: {opened:?}");
+        let over = line(&mut run, "l-1", true, T0, T0 + 2 * S);
+        // The same face, long after: a line then has its own looks.
+        let later = line(&mut run, "l-2", true, T0 + 60 * S, T0 + 62 * S);
+        assert!(!later.iter().any(|e| e.kind == WorldEventKind::FacedLine));
+        assert!(!format!("{over:?}").contains("private"));
+        over.into_iter()
+            .filter(|event| event.kind == WorldEventKind::FacedLine)
+            .collect::<Vec<_>>()
+    };
+    for mouth in [Some("yes"), Some("unknown"), None] {
+        let events = told(true, mouth);
+        assert_eq!(events.len(), 1, "{mouth:?}");
+        assert_eq!(events[0].r#ref.as_deref(), Some("l-1"));
+        assert!(events[0].kind.starts_a_step() && events[0].check().is_ok());
+    }
+    assert!(told(true, Some("no")).is_empty(), "a still mouth");
+    assert!(told(false, Some("yes")).is_empty(), "looking away");
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    assert!(line(&mut run, "l-1", true, T0, T0 + S).is_empty(), "nobody");
+}
+
 #[test]
 fn a_switch_and_the_room_are_told_as_they_change_and_what_was_there_at_the_start_is_not() {
     use WorldEventKind as Kind;
