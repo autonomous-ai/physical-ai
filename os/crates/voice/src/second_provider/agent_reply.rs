@@ -629,6 +629,7 @@ mod tests {
             quoted: false,
             news: false,
             moment: false,
+            typed: false,
         };
         for (asked, alone, line) in [
             (Asker::Spoken, false, "Should I start my English lesson?"),
