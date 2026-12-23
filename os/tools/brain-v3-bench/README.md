@@ -321,7 +321,7 @@ Item 22 on #11876: after each switch, twelve played scenes on the main test lamp
   - a fact;
   - a follow-up with no name, played at once after that answer, inside the 20 s window;
   - a line with no name, played 5 s after that window closes: heard, not answered;
-  - a look;
+  - a look: it passes on the look itself, or, with nobody in view, on the call's glance toward the voice (`move.called` `did`) with `look_at_face` dropped `no_face` (Builder 4, #12464), the living answer when there's no face to look at;
   - a light change that can happen: the check reads `light/state` first, and when the light is already orange (the warmest) it asks "a little cooler" instead of "warmer" (Mood (Dec 22), #12464). After every scene it asks the light back as it was, outside any scene's window and not judged;
   - the posture;
   - a sum;
@@ -374,7 +374,7 @@ Item 3 of the PM's 03:05 on #11876: the stream on the main test lamp after each 
     python3 -I os/tools/brain-v3-bench/live_watch.py run --lamp lamp-XXXX --until 09:30 --out watch-out
     python3 -I os/tools/brain-v3-bench/live_watch.py post watch-out/watch-<stamp>.json
 
-- **Read:** each window runs `watch_side.py` on the lamp as root, with the code sent on stdin and nothing written on the lamp. It taps `thought/step`, `robot/outcome` and `mood/state` with `pai-bus tap` for the window, and follows `pai-thought`'s journal (`journalctl -f`) through the same time as it's written. The lamp's journal is capped and can turn over in under an hour, so reading it only at the window's end could lose the window's start.
+- **Read:** each window runs `watch_side.py` on the lamp as root, with the code sent on stdin and nothing written on the lamp. It taps `thought/step`, `robot/outcome` and `mood/state` with `pai-bus tap` for the window, and follows `pai-thought`'s journal (`journalctl -f`) through the same time as it's written. The lamp's journal is capped and can turn over in under an hour, so reading it only at the window's end could lose the window's start. Each post also counts the body's moves that played, by `pai-world`'s move code (glance, called, lean...), with the most in any one minute, so a lamp fidgeting on its own shows without a journal read; anything that isn't a code is counted as `unnamed`.
 - **The lock:** it takes none, and it plays nothing. It only reads, and joining.md says "Reads need no ask", so it never blocks a test that holds the lock.
 - **Each window's post:**
   - steps a minute by cause (`change`, `clock`), and the share of the window the lamp was asleep, by time: each `mood/state` holds until the next, since it may be said only on a change;
@@ -400,6 +400,12 @@ From the moment the voice decides the person's line is over to the lamp's first 
 
 ```
 ssh LAMP 'sudo -n python3 -I - --split 04:30' < os/tools/brain-v3-bench/reply_hops.py
+```
+
+The lamp's journal turns over within the hour, so copy it right after a test. `--copy FILE` reads the copy, in `short`, `short-precise`, `short-iso` or `short-unix` form, from the last 24 hours:
+
+```
+python3 -I os/tools/brain-v3-bench/reply_hops.py --copy FILE --split 06:37
 ```
 
 The silence the voice waits out before it decides isn't counted, as the journal doesn't hold it. So this can't show a change in how a turn's end is judged. The bench's times run from the end of the played line and do.

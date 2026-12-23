@@ -500,6 +500,12 @@ const LEAN_SECONDS: f32 = 1.5;
 /// cubic does, never faster than `GESTURE_STEP`, so it neither snaps back
 /// nor stops dead.
 const EASE_OUT: Duration = Duration::from_millis(700);
+/// A shift at rest found under way as someone arrives stops this quickly,
+/// from the speed it had and as a cubic does, as a creature stops what it
+/// was doing when someone comes in: the gaze turns to them only once the
+/// head is still (`gaze::STILL_US`), and `EASE_OUT` would put that turn past
+/// its second (World on #12464, ten on #12472).
+const ARRIVAL_EASE: Duration = Duration::from_millis(200);
 /// How long a new energy level waits for a still head before it is taken
 /// under one no faster than its pace (#7749: taken within 5 s of the send).
 const LEVEL_PATIENCE: Duration = Duration::from_secs(2);
@@ -895,11 +901,12 @@ fn held_at(held: Duration, from: [f32; 5], speed: [f32; 5]) -> ([f32; 5], Durati
 const EASE_LEAST: f32 = 0.1;
 
 /// An ease out under way: steps since it began, the offsets then, how far
-/// they moved in the step before, and each joint's pace, counts a step.
-type EaseOut = (u32, [f32; 5], [f32; 5], [f32; 5]);
+/// they moved in the step before, each joint's pace, counts a step, and the
+/// least it takes (`EASE_OUT`, or `ARRIVAL_EASE` as someone arrives).
+type EaseOut = (u32, [f32; 5], [f32; 5], [f32; 5], Duration);
 
 /// One step of an ease out (`easing_out`): from offsets `from`, moving
-/// `speed` a step, back to nothing over `EASE_OUT` or longer, `steps` steps
+/// `speed` a step, back to nothing over `least` or longer, `steps` steps
 /// in. No joint moves more a step than `pace` (#7749: a hand's yield passes
 /// `GESTURE_STEP`; a shift at rest its clip's own pace or the speed it had,
 /// whichever is more, so it only slows and never snaps back). The ease is
@@ -911,8 +918,9 @@ fn ease_out_step(
     from: [f32; 5],
     speed: [f32; 5],
     pace: [f32; 5],
+    least: Duration,
 ) -> bool {
-    let least = EASE_OUT.as_secs_f32() / TICK.as_secs_f32();
+    let least = least.as_secs_f32() / TICK.as_secs_f32();
     let span = (0..5).fold(least, |span, index| {
         span.max(1.5 * from[index].abs() / pace[index].max(EASE_LEAST))
     });
@@ -967,6 +975,12 @@ const OPENED_AFTER: Duration = Duration::from_secs(20);
 /// (`Asked::heard`) this soon before: the voice that transcribes a line
 /// only once it is called goes to thinking after the line has ended.
 const HEARD_WITHIN: Duration = Duration::from_secs(3);
+/// After a move it was asked for begins (a look, a gesture asked for: not
+/// the voice's small fills, a nod among them), no rest glance for this long: the lamp holds where it was
+/// asked to look, and doesn't wander off from it at once. The main test
+/// lamp, 23 Dec 05:15: "look over here" turned it right, and two rest
+/// glances 9 and 13 s later read as a search (CLAUDE.md rule 8).
+const ASKED_MOVE_REST: Duration = Duration::from_secs(15);
 /// Under presence (#7301): someone at the lamp keeps a
 /// standing lamp up only this long after the last talk or arrival. After
 /// it the lamp folds calmly at the end of its window, the person still
@@ -7723,6 +7737,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut spoke_at: Option<Duration> = None;
     let mut heard_at: Option<Duration> = None;
     let mut read_at_rest = false;
+    // When a move it was asked for last began (`ASKED_MOVE_REST`).
+    let mut asked_moved_at: Option<Duration> = None;
     // The last step's mood was a conversation's (listening, thinking or
     // speaking): one beginning ends an unprompted gesture.
     let mut talked = false;
@@ -7989,6 +8005,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 gesture_now,
                 gesture_moved,
                 std::array::from_fn(|index| pace[index].max(gesture_moved[index].abs())),
+                EASE_OUT,
             ));
             eprintln!(
                 "pai-body: step {}: energy level {level} asked: the shift at rest eases to rest",
@@ -8185,7 +8202,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             paused = None;
             resumed = None;
             yielding = true;
-            easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
+            easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
             gesture_fates.push_told(
                 (clip.name, "ended: claim expired"),
                 Told {
@@ -8287,7 +8304,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             })
             // A computer holding the body and asking a look is the head's: a glance gave its pitch the rest pose and
             // the look was answered `there` unmoved (#8720, lamp-75c9, 26 Nov).
-            && !(asked_now.held && asked_now.aim.is_some());
+            && !(asked_now.held && asked_now.aim.is_some())
+            // Nor just after a move it was asked for: it holds there.
+            && asked_moved_at.is_none_or(|at| now.saturating_sub(at) >= ASKED_MOVE_REST);
         if glance {
             // Where it rests: a rest that has lasted, or, as a glance
             // begins, a head already still at rest that has not relaxed yet
@@ -8431,7 +8450,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
                 playing = None;
                 yielding = true;
-                easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
+                easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
             }
             // One still waiting goes too, so it never begins after the ease
             // out only to end a step later under the same hand.
@@ -8588,7 +8607,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         );
                     }
                     yielding = true;
-                    easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
+                    easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
                 }
                 awake_until = None;
                 presence_until = None;
@@ -8983,6 +9002,24 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             idler.share = lively.idle_share;
             idle_size = lively.idle_size;
         }
+        // As someone arrives, a shift at rest under way stops, eased over
+        // `ARRIVAL_EASE`, and none begins in the arrival's moment: the gaze
+        // takes no sight while the head moves (`gaze::STILL_US`), so a shift
+        // would hold the turn to them past its second (World on #12464: 1.2 to
+        // 1.4 s late over a `settle`). Eased, not cut: a `settle` stopped
+        // halfway would jump (ten on #12472).
+        let someone_arriving = gaze
+            .as_ref()
+            .is_some_and(|gaze| gaze.arriving(now.as_micros().try_into().unwrap_or(u64::MAX)));
+        if someone_arriving && playing.is_some_and(|(clip, _)| idle::is_move(clip)) {
+            playing = None;
+            easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, ARRIVAL_EASE));
+            eprintln!(
+                "pai-body: step {}: someone arrived: the shift at rest stops ({} ms)",
+                report.steps,
+                ARRIVAL_EASE.as_millis()
+            );
+        }
         let idling = playing.is_some_and(|(clip, _)| idle::is_move(clip));
         let quiet = upright
             && mood == Mood::Resting
@@ -8994,7 +9031,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && !test_held
             && !(limits.presence && asked_now.held)
             // Kept still for someone (#7689): no shift at rest.
-            && !asked_now.quiet;
+            && !asked_now.quiet
+            // Nor as someone arrives (above): none begins in its moment.
+            && !someone_arriving;
         if !quiet {
             idle_due = None;
             if idling {
@@ -9210,12 +9249,21 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             ))
                 }) && (repeat_now
                     || (asked_by == Priority::Skill && by.0 <= Priority::Skill));
+                // An asker's next claim takes over its own claimed move on
+                // its way home (its hand-over point), as `blend` says a newer
+                // gesture of the same rank may: `pai-choice`'s look over the
+                // way back of its own lean. Another asker's stays busy.
+                let own_next = handing_on
+                    && asked_by >= by.0
+                    && asked_source
+                        .zip(by.1)
+                        .is_some_and(|(new, old)| new.as_str() == old.as_str());
                 if let Some(wins) = crate::claims::wins(
                     (asked_by, asked_source),
                     by,
                     playing.is_some_and(|(old, _)| from_outside(old)),
                 ) {
-                    (!wins).then(|| (crate::moves::busy(by.0), by.1))
+                    (!wins && !own_next).then(|| (crate::moves::busy(by.0), by.1))
                 } else if handing_on
                     || (asked_now.replace && by.0 <= Priority::Skill && asked_by >= by.0)
                 {
@@ -9365,7 +9413,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             }
                             playing = None;
                             yielding = true;
-                            easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
+                            easing_out =
+                                Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
                         }
                     }
                     if let Some((old, _)) = pending.filter(|(old, _)| from_outside(old)) {
@@ -9663,8 +9712,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                         plan.look.steps()
                                     );
                                     yielding = true;
-                                    easing_out =
-                                        Some((0, gesture_now, gesture_moved, GESTURE_STEP));
+                                    easing_out = Some((
+                                        0,
+                                        gesture_now,
+                                        gesture_moved,
+                                        GESTURE_STEP,
+                                        EASE_OUT,
+                                    ));
                                 }
                             }
                         }
@@ -9802,13 +9856,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             report.blends.taken = report.blends.taken.saturating_sub(1);
             report.blends.fell_back += 1;
             yielding = true;
-            easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
+            easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
         }
         // Taken, unless the anti-tip rule refused it just now (said there).
         if let (Some(woke), Some((clip, since))) = (began_woke, playing)
             && since == now
             && from_outside(clip)
         {
+            if !is_fill(clip) {
+                asked_moved_at = Some(now);
+            }
             gesture_fates.push((
                 clip.name,
                 if woke {
@@ -9986,7 +10043,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         playing = None;
                         carry = None;
                         yielding = true;
-                        easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
+                        easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
                         report.blends.cut += 1;
                         report.blends.last = Some((clip.name, why.text()));
                         eprintln!(
@@ -10059,9 +10116,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         let before = gesture_now;
         match easing_out.as_mut().filter(|_| playing.is_none()) {
-            Some((steps, from, speed, pace)) => {
+            Some((steps, from, speed, pace, least)) => {
                 *steps += 1;
-                if ease_out_step(&mut gesture_now, *steps, *from, *speed, *pace) {
+                if ease_out_step(&mut gesture_now, *steps, *from, *speed, *pace, *least) {
                     easing_out = None;
                 }
             }
