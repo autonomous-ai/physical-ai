@@ -297,6 +297,8 @@ pub mod known;
 pub mod memory_page;
 /// `memory/person`: a person's name, memory's private service (#10709's A42).
 pub mod memory_person;
+/// A person's routines in their page's one form (the Dec 22 build, "Routines").
+pub mod routines;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
 pub mod required_face;
