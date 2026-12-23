@@ -9,9 +9,9 @@ use crate::contract::{
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HearingLine,
-    HumanDoingNow, HumanFamiliar, MicrophonePrivacy, MoodState, NameHeard, RoomPresence, RoomState,
-    SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent, VoiceMute, VoicePlayout,
-    VoiceState, VoiceTurn,
+    HumanDoingNow, HumanFamiliar, HumanGesture, MicrophonePrivacy, MoodState, NameHeard,
+    RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent,
+    VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -77,10 +77,12 @@ pub enum Input {
     /// Brain v3: `body/hand`, a hand on the body, from the body alone
     /// (contract 0.10).
     Hand,
+    /// Brain v3: `humans/gestures`, a hand raised to the lamp.
+    HandRaised,
 }
 
 impl Input {
-    pub const ALL: [Input; 33] = [
+    pub const ALL: [Input; 34] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -114,6 +116,7 @@ impl Input {
         Input::DoingNow,
         Input::Consent,
         Input::Hand,
+        Input::HandRaised,
     ];
 
     /// The only senders a topic is taken from, when it names them: the
@@ -145,6 +148,7 @@ impl Input {
             Input::Touch => (TouchEvent::TOPIC, TouchEvent::TYPE),
             Input::Air => (AirState::TOPIC, AirState::TYPE),
             Input::Hand => (Hand::TOPIC, Hand::TYPE),
+            Input::HandRaised => (HumanGesture::TOPIC, HumanGesture::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
@@ -281,6 +285,9 @@ pub fn feed(
             return;
         }
         Input::Hand => message.parse::<Hand>().map(|v| world.hand(&v, at)),
+        Input::HandRaised => message
+            .parse::<HumanGesture>()
+            .map(|v| world.gesture_seen(&v, at)),
         // Said by the voice (`pai-voice`'s `hearing.rs`).
         Input::HearingTurn => message
             .parse::<HearingTurn>()

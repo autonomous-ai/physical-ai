@@ -152,6 +152,15 @@ They start with `--bus-root`.
   corrected here (the PM, 24 Dec). Written whole by `memory/remember`'s
   `learned` op from `pai-learn.service` alone, to a new file renamed over the
   old one, so a reader sees one list whole. An empty list removes it.
+- **A note from the shared action layer** through the private ask `memory/note`
+  (the Dec 22 build, piece I), from `pai-act.service` as `pai` alone:
+  `{id, cause, what, about?}`, the step's `note` action as `pai-act` carries it. The
+  line goes where a step's note goes (today's page, or the person's page when `about`
+  names them), and the answer is `{taken}`, or `{taken: false, why}` with `full`
+  (the page at its size), `none` (no pages kept) or `failed`; an ask that isn't one
+  line is a bad request. Until `pai-act` carries notes, memory goes on taking them
+  from `thought/step` as above; the switch that has `pai-act` carry them stops that
+  reading, so no note is written twice.
 - **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service`, and
   by `pai-mind.service` and `pai-learn.service` (contract 0.100), as root:
   `yesterday` (the newest day before today with a page), `today`, `place`,

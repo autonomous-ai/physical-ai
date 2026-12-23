@@ -146,6 +146,7 @@ pub trait Actors: Send + Sync + 'static {
         _call_id: &str,
         _cause: &str,
         _text: &str,
+        _marks: &[pai_msgs::WordMark],
         _answers: bool,
         _within: Duration,
     ) -> Result<String, String> {
@@ -626,6 +627,7 @@ impl Actors for BusActors {
         call_id: &str,
         cause: &str,
         text: &str,
+        marks: &[pai_msgs::WordMark],
         answers: bool,
         within: Duration,
     ) -> Result<String, String> {
@@ -660,9 +662,12 @@ impl Actors for BusActors {
             clock_id,
             until_us: now.saturating_add(CLAIM_US),
         };
-        let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
+        let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
+        if !marks.is_empty() {
+            asked["marks"] = json!(marks);
+        }
         match client.goal(call_id, &asked, within) {
             Ok(Ok(goal)) => Ok(goal),
             Ok(Err(why)) => Err(if named(&why) {

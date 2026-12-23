@@ -2028,6 +2028,67 @@ fn laughs(run: &mut Replay) -> usize {
         .count()
 }
 
+/// A gesture as the eyes say it on `humans/gestures`.
+fn gesture_seen(kind: &str) -> Value {
+    json!({"kind": kind, "x": 0.31, "y": 0.42, "size": 0.07, "confidence": 0.93, "from": "hand"})
+}
+
+/// A hand raised to the lamp is told once, on `world/events`, and shows in
+/// the picture as an age for a minute. Nothing of where it was or how sure
+/// the eyes were is kept, and a kind the eyes don't say yet is not taken.
+#[test]
+fn a_raised_hand_is_told_once_and_shows_in_the_picture_for_a_minute() {
+    let mut run = Replay::new();
+    let raised = |run: &mut Replay| {
+        run.world
+            .take_events()
+            .into_iter()
+            .filter(|event| event.kind == WorldEventKind::HandRaised)
+            .collect::<Vec<_>>()
+    };
+    assert!(run.world.view(T0, false).seen.is_none(), "nothing seen");
+    for kind in ["thumbs_up", "index_up", "wave"] {
+        run.feed(Input::HandRaised, "eyes", T0, gesture_seen(kind));
+    }
+    assert!(run.world.view(T0, false).seen.is_none());
+    assert!(raised(&mut run).is_empty());
+    let at = T0 + S;
+    run.feed(Input::HandRaised, "eyes", at, gesture_seen("raised_hand"));
+    let told = raised(&mut run);
+    assert_eq!(told.len(), 1);
+    assert_eq!((told[0].at_us, &told[0].r#ref), (at, &None));
+    assert!(told[0].kind.starts_a_step() && !told[0].kind.is_the_lamps_own());
+    // The other hand up in the same look, and the hand lost and found again
+    // soon after, are the same moment: no new event, and the age starts again.
+    for more in [at, at + 2 * S] {
+        run.feed(Input::HandRaised, "eyes", more, gesture_seen("raised_hand"));
+    }
+    assert!(raised(&mut run).is_empty());
+    let view = run.world.view(at + 3 * S, false);
+    assert_eq!(
+        serde_json::to_value(&view).unwrap()["seen"],
+        json!({"raised_hand_ms_ago": 1_000})
+    );
+    // The one line of what is new says it from when it went up.
+    assert_eq!(view.news.as_deref(), Some("someone raised a hand 3 s ago"));
+    // Its age alone isn't a new moment; its going is.
+    assert!(same_view(&view, &run.world.view(at + 4 * S, false)));
+    // Raised again, it is told again and the minute starts again.
+    let again = at + 30 * S;
+    run.feed(
+        Input::HandRaised,
+        "eyes",
+        again,
+        gesture_seen("raised_hand"),
+    );
+    assert_eq!(raised(&mut run).len(), 1);
+    let last = run.world.view(again + 60 * S, false);
+    assert!(last.seen.is_some());
+    let gone = run.world.view(again + 60 * S + MS, false);
+    assert!(gone.seen.is_none());
+    assert!(!same_view(&last, &gone));
+}
+
 /// The Dec 22 build, piece 16: a laugh in the room reaches the picture as
 /// `heard.laughed_ms_ago`, and its start is one `laughed` event, which the
 /// stream steps on.
