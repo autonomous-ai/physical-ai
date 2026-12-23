@@ -1952,8 +1952,12 @@ taken or dropped by the same rules, and a look alone never stands a folded
 lamp up. A face across the room is not a reason to get up; being spoken to,
 somebody sitting in front of it for a second, or a gesture asked is. When
 whether a face in view is looked at changes, the journal says so once, with
-why (paused, asleep, folded or folding, neither listening nor speaking), and the
-face line every five seconds says it too:
+why (paused, asleep, folded or folding, held by pai-control, neither listening
+nor speaking), and the face line every five seconds says it too. Held by
+pai-control's lease, the head is the holder's even before it asks a look, or
+when it asks only a pose: the gaze doesn't turn it, and it stays where it was.
+The SDK ranks above turning to someone, and only a stop goes through (the PM's
+10:46 and 11:04 on #12464):
 
 ```text
 pai-body: step N a face is not looked at: folded or folding
@@ -4928,7 +4932,10 @@ own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 
 For `look_at_face`, Body uses the face already selected by the gaze feed,
 with the same camera calibration and six-second sight limit as the lease.
-An explicit empty sight clears it immediately. A sight taken while the head
+An explicit empty sight doesn't clear it: `pai-attention` says one after any
+look that misses its focused face, and that wiped a face seen a quarter of a
+second before (17 of 25 looks dropped on the main test lamp, 23 Dec). The face
+lapses at the sight limit instead. A sight taken while the head
 moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
 the aim taken while still either: that aim is where the face is, so a look
 asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or

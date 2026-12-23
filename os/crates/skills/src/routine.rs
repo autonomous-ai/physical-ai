@@ -9,8 +9,8 @@ use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
 use pai_msgs::{
     ClockStamp, ExpressionRestOp as Op, ExpressionRestPhase as Phase,
-    ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionSleepClaim,
-    ExpressionState, Faces, MicrophonePrivacy, MutedBy, Voice, VoiceMute, VoiceState,
+    ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionState, Faces,
+    MicrophonePrivacy, MutedBy, Voice, VoiceMute, VoiceState,
 };
 use serde::Deserialize;
 use std::{
@@ -36,35 +36,9 @@ pub const MOST_RESETTLES: u8 = 3;
 /// A voice state older than this is not known to be resting: the voice
 /// says its state once a second.
 const VOICE_FRESH_US: u64 = 3_000_000;
-/// Why a rest cannot be had while no fresh receipt comes from Expression:
-/// it is down, faulted, on another boot's clock,.
-pub const NOT_CONNECTED: &str = "Expression's rest receipts are not fresh";
 /// A rest ask Expression neither admitted nor refused in time: its loop is
 /// held up, or it drops this publisher's requests (a retired session).
 pub const NOT_ANSWERED: &str = "Expression did not answer the rest in time";
-
-/// Refusals of a rest ask that will meet the next ask too (#940, the first
-/// builder's P2 on #2744), so the rest path is down until an ask is
-/// admitted: Expression's clock and pai-skills' disagree or its loop lags
-/// (Expression's `rest observation is future, stale or expired`), no trusted
-/// local clock, no fresh Expression, no answer in time, or a bound spent.
-/// Every other refusal passes with the moment: the voice in a turn, a hand
-/// or a lean (`rest owner is unavailable ...`, `rest transition is
-/// unavailable ...`), lost input, a window not yet current, a rest already
-/// active.
-const REPEATS: [&str; 6] = [
-    "rest observation is future, stale or expired",
-    "rest transitions require a trusted local clock",
-    "Expression is not fresh and enabled",
-    "rest source history is full",
-    "rest episodes exhausted",
-    NOT_ANSWERED,
-];
-
-/// Whether a rest refused for `why` will be refused again ([`REPEATS`]).
-pub fn refusal_repeats(why: &str) -> bool {
-    REPEATS.contains(&why)
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -399,12 +373,6 @@ pub struct Manager {
     generation: Arc<Mutex<Arc<()>>>,
     /// Where the nights are kept ([`RESTED_FILE`]), and what it last held.
     rested_file: Option<(PathBuf, BTreeMap<String, i64>)>,
-    /// A fresh receipt from Expression at the last tick.
-    connected: bool,
-    /// Each skill's last rest ask, if it was refused for a reason that
-    /// repeats ([`refusal_repeats`]). An admitted ask, or one refused for a
-    /// passing reason, clears it.
-    refused: HashMap<String, String>,
 }
 
 impl Manager {
@@ -429,8 +397,6 @@ impl Manager {
                 definitions: HashMap::new(),
                 generation,
                 rested_file: None,
-                connected: false,
-                refused: HashMap::new(),
             },
             client,
         ))
@@ -483,17 +449,6 @@ impl Manager {
         self.enabled = definitions.keys().cloned().collect();
         self.definitions = definitions;
         self.keep_rested();
-    }
-
-    /// Why `skill` cannot rest now, if it cannot (#940, the first
-    /// builder's P2 on #2744): Expression is not connected
-    /// ([`NOT_CONNECTED`]), or its last rest ask was refused for a reason
-    /// that repeats. Night sleep's claim is not said while this is so.
-    pub fn cannot_rest(&self, skill: &str) -> Option<String> {
-        if !self.connected {
-            return Some(NOT_CONNECTED.into());
-        }
-        self.refused.get(skill).cloned()
     }
 
     /// The local day the last night a routine rested began (its rest
@@ -643,7 +598,6 @@ impl Manager {
                     && now - receipt.stamp.at_us < 500_000)
                     .then_some(receipt)
             });
-        self.connected = receipt.is_some();
         let voice = self
             .bus
             .latest(VoiceState::TOPIC)
@@ -747,13 +701,6 @@ impl Manager {
             // A completion from an old owner/window is no authority for
             // following sound, even if that receipt itself is still fresh.
             if expired {
-                if active
-                    .waiting
-                    .as_ref()
-                    .is_some_and(|ask| now >= ask.expires_us)
-                {
-                    self.refused.insert(name.clone(), NOT_ANSWERED.into());
-                }
                 cancel(&mut self.publisher, source, now);
                 continue;
             }
@@ -770,23 +717,12 @@ impl Manager {
             }
             if accepted {
                 active.admitted = true;
-                self.refused.remove(name);
             }
             if accepted && let Some(asked) = active.waiting.take() {
                 // A caller that already left cannot leave an active routine.
                 if now >= asked.expires_us || asked.answer.try_send(Ok(Woke::Owner)).is_err() {
                     cancel(&mut self.publisher, source, now);
                     continue;
-                }
-            }
-            if let Some(why) = correlated
-                .filter(|receipt| receipt.phase == Phase::Refused)
-                .map(|receipt| receipt.reason.as_deref().unwrap_or("refused"))
-            {
-                if refusal_repeats(why) {
-                    self.refused.insert(name.clone(), why.into());
-                } else {
-                    self.refused.remove(name);
                 }
             }
             if terminal {
@@ -929,13 +865,7 @@ impl Manager {
                 self.early.push(ask);
                 continue;
             }
-            let refused = &mut self.refused;
-            let mut refuse = |why: &str| {
-                if refusal_repeats(why) {
-                    refused.insert(ask.skill.clone(), why.into());
-                } else {
-                    refused.remove(&ask.skill);
-                }
+            let refuse = |why: &str| {
                 let _ = ask.answer.try_send(Err(why.into()));
             };
             let current = self
@@ -1083,111 +1013,6 @@ impl Manager {
         }
         self.keep_rested();
     }
-}
-
-/// The core skill that holds when the lamp sleeps at night (#940).
-pub const NIGHT_SLEEP: &str = "night-sleep";
-
-/// Night sleep's claim on its clock (#940, #2744): when it is said, and the
-/// journal's line about its rest path. The claim is tried at a change of the
-/// rest path and every [`EXPRESSION_SLEEP_CLAIM_EVERY_US`], as before; it is
-/// said only while the skill can rest ([`sleep_claim`]). The journal says
-/// "cannot rest" once a renewal was missed while it cannot: that long after
-/// the last claim said, counted from what was said and not from what was
-/// tried, so a lasting outage is told before the last claim goes stale,
-/// whatever its reasons do meanwhile. A moment of stale receipts between
-/// two renewals changes nothing and says nothing (Kai lamp-52e6 on 20 Dec:
-/// a "cannot … can rest again" pair every few minutes by day). "Can rest
-/// again" only follows a "cannot" told.
-#[derive(Default)]
-pub struct ClaimClock {
-    tried: Option<u64>,
-    said: Option<u64>,
-    down: Option<String>,
-    told: bool,
-}
-
-/// What one [`ClaimClock::tick`] asks of its caller.
-#[derive(Debug, PartialEq, Eq)]
-pub struct ClaimTick {
-    /// The journal's line, if one is due.
-    pub line: Option<String>,
-    /// Whether to try saying the claim now.
-    pub say: bool,
-}
-
-impl ClaimClock {
-    /// The rest path at `at`: why the skill cannot rest, or none.
-    pub fn tick(&mut self, at: u64, cannot_rest: Option<String>) -> ClaimTick {
-        let every = pai_msgs::EXPRESSION_SLEEP_CLAIM_EVERY_US;
-        let missed = self
-            .said
-            .is_none_or(|said| at.saturating_sub(said) >= every);
-        let line = match cannot_rest.as_deref() {
-            Some(why) if missed && !self.told => {
-                self.told = true;
-                Some(format!(
-                    "night sleep cannot rest ({why}): its claim is not said, so Expression's own sleep takes the night once the last one goes stale"
-                ))
-            }
-            None if self.told => {
-                self.told = false;
-                Some("night sleep can rest again: its claim is said".to_owned())
-            }
-            _ => None,
-        };
-        let due = self
-            .tried
-            .is_none_or(|tried| at.saturating_sub(tried) >= every);
-        let changed = cannot_rest != self.down;
-        self.down = cannot_rest;
-        let say = changed || due;
-        if say {
-            self.tried = Some(at);
-        }
-        ClaimTick { line, say }
-    }
-
-    /// Why the skill cannot rest, as of the last tick.
-    pub fn cannot_rest(&self) -> Option<&str> {
-        self.down.as_deref()
-    }
-
-    /// The claim was said at `at`.
-    pub fn said(&mut self, at: u64) {
-        self.said = Some(at);
-    }
-
-    /// A changed skills folder: the claim is tried at the next tick.
-    pub fn reload(&mut self) {
-        self.tried = None;
-    }
-}
-
-/// What pai-skills says on `expression/sleep_claim` (#940): while the
-/// folder `dir/night-sleep` loads as a skill granted the night's sleep, a
-/// claim naming it, on while it is enabled and not `stopped` (turned off by a
-/// person, or snoozed). Turned off, it still claims the night: a person
-/// chose a lamp that does not sleep, and Expression must not sleep by
-/// itself. With no such folder, or one that does not load, no claim, and
-/// Expression sleeps by its own schedule (its fallback, for one release).
-///
-/// On only while the skill can rest (the first builder's P2 on #2744):
-/// with `cannot_rest` set ([`Manager::cannot_rest`]), no claim either, so
-/// the last one goes stale and Expression's own sleep takes the night,
-/// rather than a lamp nobody sleeps.
-pub fn sleep_claim(
-    dir: &std::path::Path,
-    stopped: bool,
-    cannot_rest: Option<&str>,
-) -> Option<ExpressionSleepClaim> {
-    let skill = crate::load(&dir.join(NIGHT_SLEEP)).ok()?;
-    let on = skill.enabled && !stopped;
-    let granted = skill.permissions.grants("sleep") && !(on && cannot_rest.is_some());
-    granted.then_some(ExpressionSleepClaim {
-        on,
-        skill: skill.name,
-    })
 }
 
 /// Why the lamp must not be moved: put to sleep by hand (the voice's mute,
@@ -1375,94 +1200,6 @@ fn cancel(publisher: &mut Publisher, source: &mut Source, now: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The caller's loop, a tick a second from `from` to `to` seconds: the
-    /// claim said whenever it is tried while the skill can rest, as
-    /// [`sleep_claim`] gives it. The lines told, with their second.
-    fn claim_ticks(
-        clock: &mut ClaimClock,
-        seconds: std::ops::RangeInclusive<u64>,
-        down: impl Fn(u64) -> Option<&'static str>,
-    ) -> Vec<(u64, String)> {
-        let mut lines = Vec::new();
-        for second in seconds {
-            let at = second * 1_000_000;
-            let tick = clock.tick(at, down(second).map(str::to_owned));
-            if let Some(line) = tick.line {
-                lines.push((second, line));
-            }
-            if tick.say && clock.cannot_rest().is_none() {
-                clock.said(at);
-            }
-        }
-        lines
-    }
-
-    /// Core Loop's timeline on #11937: said at 0 s; from 10 s a refusal kept,
-    /// with Expression's receipts stale one second in every 30. The outage
-    /// is told at the first renewal missed (60 s), once, not after the last
-    /// claim went stale (180 s), and its end is told once.
-    #[test]
-    fn a_lasting_outage_is_told_at_the_first_renewal_missed_whatever_its_reasons() {
-        let mut clock = ClaimClock::default();
-        let lines = claim_ticks(&mut clock, 0..=201, |second| match second {
-            0..10 => None,
-            _ if second % 30 == 0 => Some(NOT_CONNECTED),
-            _ => Some(NOT_ANSWERED),
-        });
-        assert_eq!(lines.len(), 1, "{lines:?}");
-        assert_eq!(lines[0].0, 60, "{lines:?}");
-        assert!(
-            lines[0].1.starts_with("night sleep cannot rest ("),
-            "{lines:?}"
-        );
-        let ended = claim_ticks(&mut clock, 202..=203, |_| None);
-        assert_eq!(
-            ended,
-            [(
-                202,
-                "night sleep can rest again: its claim is said".to_owned()
-            )]
-        );
-    }
-
-    /// A steady outage from 59 s is told at 60 s, the renewal it misses.
-    #[test]
-    fn a_steady_outage_is_told_at_the_renewal_it_misses() {
-        let mut clock = ClaimClock::default();
-        let lines = claim_ticks(&mut clock, 0..=130, |second| {
-            (second >= 59).then_some(NOT_CONNECTED)
-        });
-        assert_eq!(lines.len(), 1, "{lines:?}");
-        assert_eq!(lines[0].0, 60, "{lines:?}");
-    }
-
-    /// A moment of stale receipts between two renewals, each over within a
-    /// second, says nothing, and the claim is still renewed each minute.
-    #[test]
-    fn a_blip_between_renewals_says_nothing() {
-        let mut clock = ClaimClock::default();
-        let mut oldest = 0;
-        for second in 0..=600 {
-            let lines = claim_ticks(&mut clock, second..=second, |second| {
-                (second % 60 == 30).then_some(NOT_CONNECTED)
-            });
-            assert_eq!(lines, [], "at {second} s");
-            let said = clock.said.expect("said at 0 s");
-            oldest = oldest.max(second * 1_000_000 - said);
-        }
-        // Each blip moves the next renewal (as before), never past a minute.
-        assert!(oldest <= 60_000_000, "the claim went {oldest} us unsaid");
-    }
-
-    /// The first tick with the rest path down, nothing said yet, is told at
-    /// once (a start with Expression not there).
-    #[test]
-    fn a_start_with_no_claim_said_is_told_at_once() {
-        let mut clock = ClaimClock::default();
-        let lines = claim_ticks(&mut clock, 0..=0, |_| Some(NOT_CONNECTED));
-        assert_eq!(lines.len(), 1, "{lines:?}");
-    }
 
     fn lease(clock: &str, at_us: u64, permitted: bool) -> MicrophonePrivacy {
         MicrophonePrivacy {
@@ -2595,61 +2332,6 @@ mod tests {
             assert!(f.manager.sources["routine"].active.is_none());
         }
     }
-    /// What night sleep's claim reads (the first builder's P2 on #2744): no
-    /// fresh receipt, or a last ask refused for a reason that repeats or not
-    /// answered, is a skill that cannot rest. An admission, or a refusal
-    /// that passes with the moment, clears it.
-    #[test]
-    fn a_skill_cannot_rest_with_no_receipt_or_a_refusal_that_repeats() {
-        let mut f = Fixture::new();
-        let say = |f: &mut Fixture, phase: Phase, reason: Option<&str>| {
-            let request = f
-                .manager
-                .sources
-                .get("routine")
-                .and_then(|source| source.active.as_ref().map(|active| active.request.clone()));
-            let receipt = Receipt {
-                stamp: ClockStamp {
-                    clock_id: CLOCK.into(),
-                    at_us: f.now,
-                    sequence: f.receipt.totals().published + 1,
-                },
-                expression_session_id: f.state.boot().into(),
-                enabled: true,
-                request: request.filter(|_| phase != Phase::Idle),
-                phase,
-                reason: reason.map(str::to_owned),
-            };
-            f.receipt.publish_json(f.now, &receipt).unwrap();
-            f.tick(NIGHT);
-        };
-        f.tick(NIGHT);
-        assert_eq!(
-            f.manager.cannot_rest("routine").as_deref(),
-            Some(NOT_CONNECTED)
-        );
-        say(&mut f, Phase::Idle, None);
-        assert_eq!(f.manager.cannot_rest("routine"), None);
-        let stale = "rest observation is future, stale or expired";
-        let passing = "rest owner is unavailable or another routine owns it";
-        for (reason, cannot) in [(stale, Some(stale)), (passing, None), (stale, Some(stale))] {
-            let _rest = f.ask(Op::Rest);
-            f.tick(NIGHT);
-            say(&mut f, Phase::Refused, Some(reason));
-            assert_eq!(f.manager.cannot_rest("routine").as_deref(), cannot);
-        }
-        let _rest = f.ask(Op::Rest);
-        f.tick(NIGHT);
-        f.now += ADMISSION_US;
-        say(&mut f, Phase::Idle, None);
-        assert_eq!(
-            f.manager.cannot_rest("routine").as_deref(),
-            Some(NOT_ANSWERED)
-        );
-        f.resting();
-        assert_eq!(f.manager.cannot_rest("routine"), None);
-    }
-
     #[test]
     fn wake_uses_the_admitted_episode_and_cancellation_stops_renewal() {
         let mut f = Fixture::new();
