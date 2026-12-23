@@ -248,7 +248,7 @@ The first loop runs on a test lamp beside today's programs, with no reboot, so:
 - Fields added to a message that exists are optional, and old readers ignore them. No grown type refuses unknown fields.
 - `robot/did` is no longer said: `pai-skills`, its one writer, tells each run on `robot/outcome` instead, and no program read it. Its name stays reserved (never a skill's to read, never through the bridge). `robot/outcome`'s writers move one by one.
 - A new program never needs a file that only a new install has.
-- **A bridge, to remove (the PM, 21 Dec 08:10, #11876):** a line also calls the lamp when its transcribed words open with "Hey Lamp" (`called.why: "name"`, `attention::explicit_greeting`), as in today's build. It goes once `pai-name`, retrained on the "Hey Lamp" set recorded through the base microphone, hears at least 95% of real calls with at most 1 false wake a day. Then the detector is the only gate, and transcription starts only after a wake or inside the open window.
+- **A bridge, to remove (the PM, 21 Dec 08:10, #11876):** a line also calls the lamp when its transcribed words open with "Hey Lamp" (`called.why: "name"`, `attention::explicit_greeting`), as in today's build; or when they are "hey", "hi" or "hello" alone, or before a word begun "la", and `pai-name` nearly heard the name at the line's start (`name/near`, 0.8 or more), since 24 Dec. It goes once `pai-name`, retrained on the "Hey Lamp" set recorded through the base microphone, hears at least 95% of real calls with at most 1 false wake a day. Then the detector is the only gate, and transcription starts only after a wake or inside the open window.
 
 ## What must not be lost
 

@@ -31,6 +31,7 @@ the detector missed: the bridge.
 |---|---|
 | `hearing/turn` | a line's start: the first state seen of a line's id, at its `since_us`. A line first seen already ended is not judged. A called line's end starts the call's carry |
 | `name/heard` | the lamp's name, from `pai-name`: its score, and when it began (read time less `ago_ms`) |
+| `name/near` | a hearing of it under the bar, for a line whose words nearly open with the call |
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks: a line begun over its words goes on with them, and a tap while it speaks stops it |
 | `body/posture`, `skills/events` | whether it moves or runs a skill: a stop is for that too |
@@ -63,7 +64,12 @@ A line is called, in this order:
    than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
    Lamp." was heard 1.93 s in on 26 Nov). Or the line's words open with
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
-   the detector missed it. The verdict's `kind` is `start`.
+   the detector missed it. **Or both nearly have it:** a hearing of 0.8 or
+   more in the same place, and words that open with "hey", "hi" or "hello" and
+   then end, or go on with a word begun "la" ("Hey, Lap, what time is it?"). On lamp-dbda on 24 Dec, 4
+   of 16 "Hey Lamp"s scored 0.850 to 0.869 and waited 4.7 to 8.7 s, or got no
+   answer. "Hey man" and "Hello Max" are no call; "Hey, Lan" said beside the
+   lamp is one, if the name scores 0.8. The verdict's `kind` is `start`.
 
 4. **`for_me`**, any other line: the brain says so (`thought/listening`,
    `for_me`): a step's `listening` answer started with `for me:`, and its
@@ -88,7 +94,7 @@ those lines itself.
 the window is answered, and one it hasn't called is not, whatever the voice's
 own count of the window says. A line called `for_me` is answered by the
 stream's own talk, not by the voice. Three things stay the voice's: "Hey Lamp"
-in the transcribed words, because `pai-call` is handed a line's words only
+in the transcribed words, or nearly that and the name nearly heard, because `pai-call` is handed a line's words only
 after the voice has judged it; a line a stop or a pause was heard in, which its
 words settle; and every line while `pai-call` is not running (nothing from it
 on `diagnostics` for 3 s) or can't tell of it.
@@ -150,6 +156,8 @@ From the line's start to its verdict:
   10 ms of rest in the loop.
 - **The name**: as soon as `pai-name`'s hearing is read, which comes as the
   name ends, plus at most 10 ms.
+- **A near hearing and the words**: with the line's words, which the voice
+  waits for before it answers any line, so it costs an answer no time.
 - **`for_me`**: as soon as the stream's answer is read, plus at most 10 ms. How
   long that takes is the stream's: its next step may be 5 s away.
 - **A stop or a pause**: as soon as `stop/heard` is read, plus at most 10 ms: 11
