@@ -2761,19 +2761,17 @@ pub fn app_reach_of(
     reach
 }
 
-/// The farthest the base turns for the body's own moves and looks either way without the reach map
-/// covering the yaw (piece Q, the PM's 12:32 and 12:33 on #12464: "a curious look really turns"): 480
-/// counts, 42 degrees, what the gaze already turns every product lamp to (`--gaze-reach 480,120`) and
-/// about what v1's recorded moves used (-43 to +42 degrees, the PM's 12:35). Past it waits for the map
-/// to cover the yaw (#7513's PR 2).
+/// The farthest the base turns for the body's own moves either way without the reach map covering the
+/// yaw (piece Q, the PM's 12:32 and 12:33 on #12464: "a curious look really turns"): 480 counts, 42
+/// degrees, what the gaze already turns every product lamp to (`--gaze-reach 480,120`) and about what
+/// v1's recorded moves used. Past it waits for the map to cover the yaw (#7513's PR 2). A move an app
+/// or a skill sent (`moves::is_move`) keeps [`app_reach_mapped`]'s, today's (blue on #12464,
+/// c7981455945: rc12's SDK leaves a joint's reach to the lamp).
 pub const YAW_WITHOUT_MAP: u16 = 480;
 
 /// [`app_reach_of`] for the joints the lamp's reach map covers (#7513): the shoulder, the elbow and
-/// the head's pitch take 90% of the hardware's range; the head's roll, which the map does not hold
-/// yet, keeps today's reach until it does. The base's yaw, which it does not hold either, takes
-/// [`YAW_WITHOUT_MAP`] where its servo's own range has room for it, never past 90% of that, on a lamp
-/// given every lamp's yaw reach (`moves::YAW_REACH_ANY`, the product's 250); a lamp given less keeps
-/// its own, and a yaw servo storing the whole turn keeps today's.
+/// the head's pitch take 90% of the hardware's range; the head's roll and the base's yaw, which the
+/// map does not hold yet, keep today's reach (`yaw_reach` for the base) until it does.
 pub fn app_reach_mapped(
     ranges: &[(u16, u16); 5],
     home: Option<[u16; 3]>,
@@ -2782,21 +2780,34 @@ pub fn app_reach_mapped(
 ) -> crate::moves::Reach {
     let mut reach = app_reach_of(ranges, home, standing, yaw_reach);
     let today = crate::moves::Reach::today(yaw_reach);
-    reach.low[1] = today.low[1];
-    reach.high[1] = today.high[1];
-    let wider = yaw_reach >= crate::moves::YAW_REACH_ANY
-        && ranges[Joint::BaseYaw.index()] != (0, ENCODER_MAX);
-    reach.low[2] = if wider {
-        reach.low[2].min(YAW_WITHOUT_MAP).max(today.low[2])
-    } else {
-        today.low[2]
-    };
-    reach.high[2] = if wider {
-        reach.high[2].min(YAW_WITHOUT_MAP).max(today.high[2])
-    } else {
-        today.high[2]
-    };
+    for index in [1, 2] {
+        reach.low[index] = today.low[index];
+        reach.high[index] = today.high[index];
+    }
     reach
+}
+
+/// The base's reach either way for the body's own moves (its clips, the curious and v1's moves, its
+/// looks), never a sent one: [`YAW_WITHOUT_MAP`] where the yaw servo's own range has room for it,
+/// never past 90% of that, on a lamp given every lamp's yaw reach (`moves::YAW_REACH_ANY`, the
+/// product's 250). A lamp given less keeps its own, and a yaw servo storing the whole turn keeps
+/// today's.
+pub fn own_yaw_reach(
+    ranges: &[(u16, u16); 5],
+    home: Option<[u16; 3]>,
+    standing: Option<Standing>,
+    yaw_reach: u16,
+) -> (u16, u16) {
+    let today = crate::moves::Reach::today(yaw_reach);
+    if yaw_reach < crate::moves::YAW_REACH_ANY || ranges[Joint::BaseYaw.index()] == (0, ENCODER_MAX)
+    {
+        return (today.low[2], today.high[2]);
+    }
+    let hardware = app_reach_of(ranges, home, standing, yaw_reach);
+    (
+        hardware.low[2].min(YAW_WITHOUT_MAP).max(today.low[2]),
+        hardware.high[2].min(YAW_WITHOUT_MAP).max(today.high[2]),
+    )
 }
 
 /// The window each arm goal must be inside, shoulder then elbow, for a body
@@ -6552,6 +6563,27 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         None => (GESTURE_REACH, GESTURE_REACH),
     };
+    // The body's own moves' base reach (`own_yaw_reach`): wider than a sent move's on a lamp whose
+    // yaw servo stores its range; the same as it without the app's reach.
+    let (own_yaw_low, own_yaw_high) = match (app, report.own_ranges) {
+        (Some(_), Some(ranges)) => {
+            let (low, high) =
+                own_yaw_reach(&ranges, home, standing, gesture_yaw_reach(&limits) as u16);
+            (
+                yaw_reach_low.max(f32::from(low)),
+                yaw_reach_high.max(f32::from(high)),
+            )
+        }
+        _ => (yaw_reach_low, yaw_reach_high),
+    };
+    // The base's reach for a clip: a sent move's, or the body's own.
+    let yaw_of = |clip: &Clip| {
+        if crate::moves::is_move(clip) {
+            (yaw_reach_low, yaw_reach_high)
+        } else {
+            (own_yaw_low, own_yaw_high)
+        }
+    };
     bus.ease_reach = ARM_EASE_REACH
         + app.map_or(0, |app| {
             app.low[3]
@@ -9877,12 +9909,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && let Some((clip, since)) = playing
             && since == now
             && clip.frames.iter().any(|frame| {
+                let (yaw_low, yaw_high) = yaw_of(clip);
                 frame.iter().enumerate().any(|(joint, offset)| {
-                    let reach = if *offset < 0 {
+                    let mut reach = if *offset < 0 {
                         gesture_low
                     } else {
                         gesture_high
                     };
+                    reach[2] = if *offset < 0 { yaw_low } else { yaw_high };
                     f32::from(offset.unsigned_abs()) > reach[joint]
                 })
             })
@@ -10223,11 +10257,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             None => {
                 easing_out = None;
-                let (reach_low, reach_high) = if posing {
+                let (mut reach_low, mut reach_high) = if posing {
                     (POSE_REACH, POSE_REACH)
                 } else {
                     (gesture_low, gesture_high)
                 };
+                // The base's reach for what plays: a sent move's, or the body's own (`yaw_of`).
+                if !posing && let Some((clip, _)) = playing {
+                    (reach_low[2], reach_high[2]) = yaw_of(clip);
+                }
                 for (index, now_at) in gesture_now.iter_mut().enumerate() {
                     let wanted = gesture_wanted[index].clamp(-reach_low[index], reach_high[index]);
                     *now_at += (wanted - *now_at).clamp(-GESTURE_STEP[index], GESTURE_STEP[index]);
@@ -10656,6 +10694,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // What is wanted of each joint with the move laid over, while one
         // plays: a stall in a move is held against this (`Stall::with_move`).
         let yaw_home = home_now[2];
+        // The base's reach for what plays now: a sent move's, or the body's own (`yaw_of`).
+        let (yaw_reach_low, yaw_reach_high) =
+            playing.map_or((yaw_reach_low, yaw_reach_high), |(clip, _)| yaw_of(clip));
         let moving_of = |wanted_of: &[f32; 3], index: usize| {
             gesturing.then(|| {
                 let mut sum = wanted_of[index] + over_of[index];
@@ -10849,6 +10890,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 commanded[index]
             };
             let mut sum = led + over;
+            // The base's reach for what plays now: a sent move's, or the body's own (`yaw_of`).
+            let (yaw_reach_low, yaw_reach_high) =
+                playing.map_or((yaw_reach_low, yaw_reach_high), |(clip, _)| yaw_of(clip));
             if index == 2 && over != 0.0 {
                 // Whatever is laid over the look, the base is asked no
                 // farther from home than its reach, or than the look alone

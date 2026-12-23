@@ -3088,7 +3088,7 @@ report counts. It is held to what the generator promises the clips:
   reach map read and holding,
   else one journal line at start and today's reach for every joint, and only for the
   joints the map holds, the shoulder, the elbow and the head's pitch, `body::app_reach_mapped`;
-  the head's roll keeps today's reach until the map covers it, and the base's yaw takes up to 480 counts, 42°, the gaze's own turn, on a lamp given the product's 250 whose yaw servo stores its range (`YAW_WITHOUT_MAP`, piece Q); past that it waits for the map) a move may instead
+  the head's roll and the base's yaw keep today's reach until the map covers them; the body's own moves, never a sent one, turn the base up to 480 counts, 42°, the gaze's own turn, on a lamp given the product's 250 whose yaw servo stores its range: `own_yaw_reach`, `YAW_WITHOUT_MAP`, piece Q) a move may instead
   take each of those joints 90% of its hardware range from the pose, on each side
   (`moves::Reach::of_hardware`, `body::app_reach_of`): the head's pitch, roll
   and the base's yaw from the servos' stored ranges read at startup for a valid map, the shoulder and the elbow from the arm's
