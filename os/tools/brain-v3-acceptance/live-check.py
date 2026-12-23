@@ -318,8 +318,8 @@ def done_bar(messages, steps, rows):
         if states else "no `mood/state` or `thought/state`")
 
     # Restarts: the recorder marks a message whose publisher began again (`restarted`). A boot id is kept per publisher,
-    # one per topic (Pipeline, on the kept move-build recording: every (source, boot id) pair has exactly one topic), so a
-    # change is one topic's boot id changing over the recording, in the recorder's order; it is counted under its source.
+    # one per source and topic (Pipeline, on the kept move-build recording: every (source, boot id) pair has exactly one
+    # topic, and several sources say the same topic, like `robot/outcome`), so a change is one (source, topic)'s boot id changing over the recording, in the recorder's order; it is counted under its source.
     # Keyed on the source alone, one source's interleaved topics looked like 440017 reboots (PM 16:51 had 152 boot ids).
     again = Counter(r["header"].get("source") or r["header"].get("topic") for r in rows if r.get("restarted"))
     last, reboots, kept = {}, Counter(), {}
@@ -328,9 +328,9 @@ def done_bar(messages, steps, rows):
         if not boot:
             continue
         kept.setdefault(boot, set()).add(source)
-        if topic in last and last[topic] != boot:
+        if (source, topic) in last and last[(source, topic)] != boot:
             reboots[source] += 1
-        last[topic] = boot
+        last[(source, topic)] = boot
     say("PASS" if not again and not reboots else "FAIL", "bar-restarts",
         f"{sum(again.values())} publisher restart(s)" + (f" ({', '.join(f'{k} {v}' for k, v in again.most_common())})" if again else "")
         + f"; {sum(reboots.values())} boot id change(s) on a topic"
