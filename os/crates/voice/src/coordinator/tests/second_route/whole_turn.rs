@@ -58,7 +58,11 @@ pub(super) fn start(
 // Keep synthesis running past the speaker's credit window at cut-in.
 const ANSWER_SAMPLES: usize = 6 * 24_000;
 
-fn exercise(cut: bool) -> Run {
+/// The marks of the first answer, "It is noon.": its first word, its last,
+/// and past its end.
+const MARKS: [(&str, u32); 3] = [("first", 0), ("noon", 6), ("end", 11)];
+
+fn exercise(cut: bool) -> (Run, Vec<pai_msgs::VoicePhrase>) {
     let _one = super::super::pilot_faults::one_session();
     // The same recorded sound drives both admissions. The scripted
     // recognizer supplies the words independently of the waveform.
@@ -68,7 +72,18 @@ fn exercise(cut: bool) -> Run {
         0,
     );
     let pcm: Arc<[i16]> = recording.into();
-    let (engine, check) = whole_turn_engine(cut, ANSWER_SAMPLES);
+    let phrases = Arc::new(crate::phrases::Phrases::default());
+    for (id, at) in MARKS {
+        let mark = pai_msgs::WordsMark { id: id.into(), at };
+        phrases.mark(1, "line-1", mark);
+    }
+    let root = std::env::temp_dir().join(format!("voice-phrases-{}-{cut}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut told = bus.subscribe(pai_msgs::VoicePhrase::TOPIC, "test").unwrap();
+    let out = crate::bus_out::BusOut::on(&bus).unwrap();
+    TEST_PHRASES.with(|slot| *slot.borrow_mut() = Some((out, phrases.clone())));
+    let (engine, check) = whole_turn_engine(cut, ANSWER_SAMPLES, phrases);
     let run = run_with_engine(
         Script {
             recording: Some(pcm.clone()),
@@ -99,12 +114,44 @@ fn exercise(cut: bool) -> Run {
         );
         assert!(delay <= 3_000_000);
     }
-    run
+    let mut phrases = Vec::new();
+    while let Some(message) = told.recv(Duration::from_millis(20)).unwrap() {
+        phrases.push(message.parse::<pai_msgs::VoicePhrase>().unwrap());
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(phrases.iter().all(|phrase| phrase.of == "line-1"));
+    (run, phrases)
+}
+
+/// Each phrase told, with how long after the answer's first sound it plays.
+fn after_first(run: &Run, phrases: &[pai_msgs::VoicePhrase]) -> Vec<(String, i64)> {
+    let first = run.events("speaker_first_write")[0]["at_us"]
+        .as_i64()
+        .unwrap();
+    phrases
+        .iter()
+        .map(|phrase| {
+            let what = phrase.mark.clone().unwrap_or_else(|| "over".into());
+            (what, phrase.at_us as i64 - first)
+        })
+        .collect()
 }
 
 #[test]
 fn answer_reaches_the_speaker() {
-    let run = exercise(false);
+    let (run, phrases) = exercise(false);
+    // Its phrases, told as they play. Its sound is still coming when "noon"
+    // is due, so that is placed by its words alone, 4 characters in at
+    // 15 a second; what stands after the words goes as they end.
+    let told = after_first(&run, &phrases);
+    eprintln!("phrases after the first write, us: {told:?}");
+    let names: Vec<_> = told.iter().map(|(what, _)| what.as_str()).collect();
+    assert_eq!(names, ["first", "noon", "end", "over"]);
+    assert_eq!(phrases[3].ended, Some(pai_msgs::PhrasesEnd::Done));
+    assert!(told[0].1.abs() <= 30_000, "{told:?}");
+    let noon = told[1].1 - told[0].1;
+    assert!((260_000..=275_000).contains(&noon), "{told:?}");
+    assert!((5_900_000..=6_500_000).contains(&told[3].1), "{told:?}");
     assert_eq!(run.finished(1)["outcome"], "audio_written_unscored");
     assert_eq!(run.events("turn_finished").len(), 1);
     let answer = run.played(1);
@@ -114,7 +161,14 @@ fn answer_reaches_the_speaker() {
 
 #[test]
 fn cut_in_retires_the_answer() {
-    let run = exercise(true);
+    let (run, phrases) = exercise(true);
+    // Talked over after the first word: "noon", told ahead, is dropped with
+    // the rest by the end, which comes before its time.
+    let told = after_first(&run, &phrases);
+    let names: Vec<_> = told.iter().map(|(what, _)| what.as_str()).collect();
+    assert_eq!(names, ["first", "noon", "over"], "{told:?}");
+    assert_eq!(phrases[2].ended, Some(pai_msgs::PhrasesEnd::Cut));
+    assert!(told[2].1 < told[1].1, "{told:?}");
     assert_eq!(run.finished(1)["outcome"], "user_interrupted");
     let answer = run.played(1);
     assert!(answer.iter().all(|&v| v == 7));

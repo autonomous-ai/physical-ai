@@ -41,6 +41,61 @@ fn posture() -> Value {
 }
 
 #[test]
+fn a_lease_is_the_contracts_kept_each_second_and_from_the_body_alone() {
+    let held: BodyLease = contract(
+        json!({"state": "held", "since_us": 5}),
+        &["state", "since_us"],
+    );
+    assert_eq!((held.state, held.check()), (LeaseState::Held, Ok(())));
+    let lost: BodyLease = contract(
+        json!({"state": "free", "why": "lapsed", "since_us": 9}),
+        &["state", "since_us"],
+    );
+    assert_eq!(lost.check(), Ok(()));
+    let suspended: BodyLease = contract(
+        json!({"state": "suspended", "since_us": 7}),
+        &["state", "since_us"],
+    );
+    assert_eq!(suspended.state, LeaseState::Suspended);
+    // Only a free body says why; a why is a code; a time is never 0.
+    assert!(
+        BodyLease {
+            why: Some("hand".into()),
+            ..held.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        BodyLease {
+            why: Some("a hand".into()),
+            ..lost.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        BodyLease {
+            since_us: 0,
+            ..held
+        }
+        .check()
+        .is_err()
+    );
+    assert_eq!(BodyLease::WRITERS[0].unit, "pai-body.service");
+    let declaration = BodyLease::declaration();
+    assert_eq!(
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
+        (Kind::Latest, Some(1_000), Some(3_000))
+    );
+    declared("body/lease", declaration);
+}
+
+#[test]
 fn a_posture_is_the_contracts_and_kept_each_second() {
     let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
     assert_eq!(read.stand, Stand::Standing);
@@ -355,6 +410,7 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
         assert!(bad.check().is_err(), "{bad:?}");
     }
     declared("call/verdict", CallVerdict::declaration());
+    declared("voice/phrase", pai_msgs::VoicePhrase::declaration());
 }
 
 fn reminder() -> Value {
@@ -995,7 +1051,12 @@ fn an_answers_words_are_asked_for_piece_by_piece_until_it_ends() {
     };
     assert!(unnamed.check().is_err());
     let more: MindWordsReply = contract(json!({"words": ["It is ", "sunny."]}), &["words"]);
-    assert_eq!(more.ended, None);
+    assert_eq!((more.ended, more.marks.len()), (None, 0));
+    let marked: MindWordsReply = contract(
+        json!({"words": ["It is ", "sunny."], "marks": [{"id": "m1", "at": 6}]}),
+        &["words"],
+    );
+    assert_eq!(marked.marks[0].check(), Ok(()));
     for (said, end) in [
         ("whole", AnswerEnd::Whole),
         ("cut", AnswerEnd::Cut),
@@ -1263,6 +1324,7 @@ fn ids_and_lists_are_bounded() {
             id: "s1-0".into(),
             what: "greet him".into(),
             answers: None,
+            args: Default::default(),
         }),
         ..moment.clone()
     };

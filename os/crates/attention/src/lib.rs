@@ -32,7 +32,8 @@
 //! a person near (`humans/bodies/tracked`), aims at where that person's head
 //! must be ([`head_of`]): someone close at the desk, their face above the
 //! picture, is looked up at until the face is in it, and the face then takes
-//! over. Else no face. A face is the eyes' passing id: the focus never carries
+//! over. Else no face; and no face once when the looks stop while it aims at
+//! someone ([`Attention::looks_stopped`]). A face is the eyes' passing id: the focus never carries
 //! a name.
 use pai_bus::{Declaration, Kind};
 use pai_msgs::{Bodies, Body, Face, Faces, SpeakingState};
@@ -65,6 +66,10 @@ pub const RISING_US: u64 = 2_000_000;
 pub const RISING_FRESH_MS: u32 = 1_500;
 /// A call is matched to the faces seen this close to it.
 pub const CALL_LOOK_US: u64 = 500_000;
+/// With no look of the eyes for this long they have stopped: the camera is
+/// closed or failed. Longer than any wait between two looks while a face is
+/// in view.
+pub const LOOKS_STOPPED_US: u64 = 2_000_000;
 /// How many heard lines' calls are remembered, so a line said again takes
 /// nothing more ([`Attention::line_called`]).
 pub const LINES_CALLED_KEPT: usize = 16;
@@ -253,6 +258,8 @@ pub struct Attention {
     said: Option<(Option<String>, Option<Why>, u64)>,
     /// When the eyes last looked (any faces, or none).
     looked_us: Option<u64>,
+    /// Whether the last aim made was at someone ([`Self::aim`]).
+    aimed_at_someone: bool,
     /// Where the newest person's head must be ([`head_of`]), and when it
     /// was read: none when the newest run found nobody near.
     person: Option<(Sight, u64)>,
@@ -553,9 +560,24 @@ impl Attention {
             .person
             .filter(|(_, at)| no_face_in_look && now_us.saturating_sub(*at) <= PERSON_FRESH_US)
             .map(|(sight, _)| sight);
-        Gaze {
-            face: face.or(person),
+        let face = face.or(person);
+        self.aimed_at_someone = face.is_some();
+        Gaze { face }
+    }
+
+    /// Whether the eyes stopped looking ([`LOOKS_STOPPED_US`]) with the last
+    /// aim still at someone: no face is then to be said, and this is true
+    /// once. Without it the body would count them as there until the next
+    /// look, and stay up for someone who left while the camera was closed.
+    pub fn looks_stopped(&mut self, now_us: u64) -> bool {
+        let stopped = self.aimed_at_someone
+            && self
+                .looked_us
+                .is_some_and(|at| now_us.saturating_sub(at) >= LOOKS_STOPPED_US);
+        if stopped {
+            self.aimed_at_someone = false;
         }
+        stopped
     }
 
     /// The focus, if it is to be said at `now_us`: at once when the face or

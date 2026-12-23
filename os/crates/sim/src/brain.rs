@@ -1545,7 +1545,12 @@ mod tests {
                     };
                     std::thread::sleep(Duration::from_millis(20));
                     let over = ended.is_some();
-                    let reply = serde_json::to_value(MindWordsReply { words, ended }).unwrap();
+                    let reply = serde_json::to_value(MindWordsReply {
+                        words,
+                        marks: Vec::new(),
+                        ended,
+                    })
+                    .unwrap();
                     gives.reply(request, Ok(reply)).unwrap();
                     if over {
                         stopped.push(ask.stop);
@@ -1961,6 +1966,7 @@ mod tests {
                 let last = given == pieces.len();
                 let reply = MindWordsReply {
                     words: piece,
+                    marks: Vec::new(),
                     ended: last.then_some(ended),
                 };
                 words
