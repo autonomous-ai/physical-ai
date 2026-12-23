@@ -288,6 +288,8 @@ class Hub:
         if not snap or not snap.get("topics"):
             return
         snap = {k: v for k, v in snap.items() if k != "turns"}   # when a person talked to the lamp stays in memory
+        if isinstance(snap.get("stream"), dict):                 # the lamp's own words (the curious panel) are
+            snap["stream"] = {k: v for k, v in snap["stream"].items() if k != "curious"}   # never written down
         self.saved_at = time.time()
         try:
             with open(path + ".tmp", "w") as f:
