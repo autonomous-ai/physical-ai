@@ -447,3 +447,12 @@ It also checks:
 - a line the recording ended before;
 - the table, A against B, with a void round;
 - that no words leave the lamp.
+
+## The stop words' played lines (`stop_run.py`)
+
+`pai-stop`'s run on a test lamp ([stop-word.md](../../docs/stop-word.md), "`pai-stop`"): 350 lines played from the Mac beside the lamp, and stories in which the lamp says the words itself with nobody else speaking.
+
+- `list` prints every line. `play PART LOG` plays one part (`over`, `quiet`, `others` or `own`), and `--first` and `--lines` split it between quiet times. Give the lamp's clock as `--offset-ms`. It takes no lamp lock and doesn't know the nap hour: whoever runs it does both.
+- `count` reads `pai-stop`'s journal (`journalctl -u pai-stop -o json`), the log, and a `record-all` recording for how many stop words the lamp said. For each word it gives how many were played, how many were heard, and how many reached each bar from 0.5. Run it on the lamp: the recording holds what was said, and only counts are printed.
+- **For the office hour,** give `count` that hour's journal with no log: `outside_any_line` is the answer.
+- **What it can't tell:** whether the lamp was in fact speaking when a line over a story was played, or whether someone in the room said a stop word.
