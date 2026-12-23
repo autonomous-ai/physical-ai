@@ -729,3 +729,109 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
     };
     assert_eq!(outcome["cause"], "step-1", "{outcome}");
 }
+
+/// A person's "stand up", asked by the mind as the Pose skill's function: the stand reaches the
+/// body at once, whether or not the voice ever begins a line. The run's own note waited to be
+/// begun under the mind's answer, so the stand was never made and every later ask found the run
+/// still under way (the main test lamp, 23 Dec).
+#[test]
+fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
+    let dir = tempfile::Builder::new()
+        .prefix("st")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    let pose = root.join("skills/pose");
+    fs::create_dir_all(&pose).unwrap();
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/pose");
+    for file in ["SKILL.md", "skill.toml"] {
+        fs::copy(shipped.join(file), pose.join(file)).unwrap();
+    }
+    // A voice that takes an ask and never begins it: the mind's own answer is playing.
+    let listener = UnixListener::bind(root.join("say.sock")).unwrap();
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = asked.clone();
+    thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming().flatten() {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            held.push(stream);
+        }
+    });
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env_remove("PAI_LIGHT_REQUESTS");
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-test".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--mood-socket".as_ref(),
+        root.join("mood.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    // Down, then up: the second is refused `under_way` when the first never ends.
+    for (n, (height, share)) in [("sit", 30), ("normal", 100)].into_iter().enumerate() {
+        let id = format!("d-1-a{n}");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let answer = loop {
+            let body = json!({"id": id, "cause": "l-1", "skill": "pose", "impulse": null,
+                "claim": {"source": "mind", "priority": "person",
+                          "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                          "until_us": pai_bus::monotonic_us() + 10_000_000},
+                "args": {"pose": height}});
+            let answer: Result<Value, _> = pai_bus::service::Client::new_private(
+                &bus,
+                "skills/run",
+                "pai_msgs/SkillsRun",
+                "test",
+            )
+            .and_then(|mut client| client.call(&id, &body, Duration::from_secs(3)));
+            match answer {
+                Ok(answer) => break answer,
+                Err(error) => assert!(Instant::now() < deadline, "{error}"),
+            }
+            thread::sleep(Duration::from_millis(100));
+        };
+        assert_eq!(answer["accepted"], true, "{height}: {answer}");
+        let taken = Instant::now();
+        loop {
+            let kept = bus.latest(pai_msgs::StandAsked::TOPIC).unwrap();
+            if kept.is_some_and(|kept| kept.parse::<pai_msgs::StandAsked>().unwrap().share == share)
+            {
+                break;
+            }
+            assert!(
+                taken.elapsed() < Duration::from_secs(2),
+                "{height}: no stand within 2 s"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+        let told = loop {
+            let message = outcomes
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("the run's end");
+            let told: Value = serde_json::from_slice(&message.payload).unwrap();
+            if told["ask"] == id.as_str() {
+                break told;
+            }
+        };
+        assert_eq!(told["outcome"], "did", "{told}");
+        // Told once its outcome is out: a moment for the run to be let go.
+        thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(
+        asked.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "no line was asked"
+    );
+}
