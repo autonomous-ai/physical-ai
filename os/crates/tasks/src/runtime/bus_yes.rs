@@ -4,8 +4,10 @@
 //! from `pai-act.service` therefore starts work only when its `cause` is a person's line that:
 //!
 //! - is not the line the offer was prepared on (`same_line`), as the mind's `SAME_LINE`;
-//! - `pai-call` said was for the lamp on `call/verdict`, its one writer, after the offer was
-//!   prepared (`not_called`);
+//! - `pai-call` said was for the lamp on `call/verdict`, its one writer, and that *began* after
+//!   the offer was prepared (`not_called`): a verdict comes late by design (`waited_ms`, up to
+//!   the stream's `for me:`), so the line the person asked on, called after the offer it led to,
+//!   is no yes to it (Reviewer 1's and Reviewer 4's HOLD);
 //! - came within [`crate::engine::CONFIRM_MS`] of the offer (`lapsed`), as the mind's `LAPSED`;
 //!
 //! and the offer is one `pai-act` prepared here (`not_offered`), and the confirm names a line
@@ -74,7 +76,7 @@ pub(super) fn refusal(
     }
     if !called
         .iter()
-        .any(|(called, at)| called == line && *at >= offer.at)
+        .any(|(called, began)| called == line && *began > offer.at)
     {
         return Some("not_called");
     }
@@ -101,27 +103,32 @@ impl Yeses {
         }
     }
 
-    /// The verdicts since the last look: each line called for the lamp, when it came.
+    /// The verdicts since the last look: each line called for the lamp, and when it began, the
+    /// verdict's own wait (`waited_ms`, from the line's start) before it was read.
     pub(super) fn read(&mut self) {
         let Some(mut verdicts) = self.verdicts.take() else {
             return;
         };
         while let Ok(Some(message)) = verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<CallVerdict>() {
-                self.called(verdict.line, verdict.called.open, Instant::now());
+                let now = Instant::now();
+                let waited = Duration::from_millis(u64::from(verdict.waited_ms));
+                let began = now.checked_sub(waited).unwrap_or(now);
+                self.called(verdict.line, verdict.called.open, began);
             }
         }
         self.verdicts = Some(verdicts);
     }
 
-    pub(super) fn called(&mut self, line: String, open: bool, at: Instant) {
+    /// A line called for the lamp (`open`), with when it began.
+    pub(super) fn called(&mut self, line: String, open: bool, began: Instant) {
         if !open {
             return;
         }
         if self.called.len() == CALLED_MOST {
             self.called.pop_front();
         }
-        self.called.push_back((line, at));
+        self.called.push_back((line, began));
     }
 
     /// An offer the action layer prepared, by its task id, with the line it was prepared on.
@@ -181,6 +188,11 @@ mod tests {
         early.called("line-6".into(), true, t0);
         early.prepared(5, Some("line-5".into()), t0 + Duration::from_secs(1));
         assert_eq!(early.confirm(5, Some("line-6"), t1), Err("not_called"));
+        // Nor is one begun at the offer's very instant.
+        let mut same = Yeses::none();
+        same.prepared(6, None, t0);
+        same.called("line-6".into(), true, t0);
+        assert_eq!(same.confirm(6, Some("line-6"), t1), Err("not_called"));
         // Too late.
         yeses.called("line-9".into(), true, t1);
         let late = t0 + OFFER_FOR + Duration::from_secs(1);
@@ -188,5 +200,54 @@ mod tests {
         // A new line, called for the lamp, in time: taken once.
         assert_eq!(yeses.confirm(4, Some("line-9"), t1), Ok(()));
         assert_eq!(yeses.confirm(4, Some("line-9"), t1), Err("not_offered"));
+    }
+}
+
+#[cfg(test)]
+mod late {
+    use super::*;
+    use pai_msgs::{Called, CalledWhy};
+
+    /// The person's request, line 7, leads to the offer, and pai-call's verdict on line 7 comes
+    /// after the prepare (it waits for the stream's `for me:`). Read late, it is stamped by when
+    /// line 7 began, so it is no yes to the offer it led to; a line begun after the offer is.
+    #[test]
+    fn the_offers_own_line_called_late_is_no_yes() {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let mut yeses = Yeses::bind(&bus);
+        let mut verdicts = bus
+            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+            .unwrap();
+        // Line 7 began 2 s ago; the offer was prepared from it 1 s ago, its cause the step.
+        yeses.prepared(
+            4,
+            Some("s-1".into()),
+            Instant::now() - Duration::from_secs(1),
+        );
+        let verdict = |line: &str, waited_ms: u32| CallVerdict {
+            line: line.into(),
+            called: Called {
+                open: true,
+                why: Some(CalledWhy::Name),
+            },
+            score: None,
+            waited_ms,
+            at_us: 1,
+        };
+        verdicts.publish_json(1, &verdict("line-7", 2_000)).unwrap();
+        // The yes, line 8, begun just now and called at once.
+        verdicts.publish_json(2, &verdict("line-8", 0)).unwrap();
+        let end = Instant::now() + Duration::from_secs(3);
+        while yeses.called.len() < 2 && Instant::now() < end {
+            yeses.read();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(yeses.called.len(), 2);
+        assert_eq!(
+            yeses.confirm(4, Some("line-7"), Instant::now()),
+            Err("not_called")
+        );
+        assert_eq!(yeses.confirm(4, Some("line-8"), Instant::now()), Ok(()));
     }
 }

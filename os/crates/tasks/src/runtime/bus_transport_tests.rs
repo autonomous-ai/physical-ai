@@ -361,7 +361,9 @@ fn the_action_layers_confirm_is_refused_without_a_yes_and_taken_with_one() {
     // The offer, prepared on line 7; then line 9, called for the lamp: the yes.
     let now = Instant::now();
     bridge.yeses.prepared(4, Some("line-7".into()), now);
-    bridge.yeses.called("line-9".into(), true, now);
+    bridge
+        .yeses
+        .called("line-9".into(), true, now + Duration::from_millis(1));
     let taken = {
         let bus = Bus::new(dir.path()).unwrap();
         thread::spawn(move || {

@@ -51,7 +51,7 @@ luồng suy nghĩ muốn làm, mà luồng bước theo mọi thứ nó nghe và
 tự kiểm: confirm của nó bị từ chối, `dropped` kèm mã, trừ khi task do pai-act
 chuẩn bị ở đây (`not_offered`),
 `cause` của nó nêu một câu nói (`no_yes`) khác câu đã chuẩn bị (`same_line`),
-câu đó được `call/verdict` gọi là nói với đèn sau lời đề nghị (`not_called`),
+câu đó được `call/verdict` gọi là nói với đèn và bắt đầu sau lời đề nghị, tính theo `waited_ms` của phán quyết (`not_called`), nên câu nhờ làm việc không bao giờ tự là lời đồng ý của nó,
 và đến trong `CONFIRM_MS` (`lapsed`). Một lời đồng ý chỉ chạy một lời đề nghị một lần.
 Yêu cầu bị từ chối là `dropped` kèm mã lý do.
 Yêu cầu được nhận là `did`, `cut` hoặc `failed` tùy việc kết thúc ra sao.
