@@ -858,6 +858,58 @@ fn the_lamps_own_words_are_no_conversation_until_a_person_joins() {
     assert!(run.kinds().contains(&WorldEventKind::ConversationOver));
 }
 
+/// A room where people talk among themselves, a line every 3 s: each line
+/// brings events, and none starts a step of the stream (#12464). Its name
+/// does, each time, also with the conversation it opened still going.
+#[test]
+fn a_line_among_people_starts_no_step_and_its_name_does_each_time() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let line = |run: &mut Replay, n: u64| {
+        let at = T0 + n * 3 * S;
+        let turn = |state: &str, since: u64| json!({"line": format!("l-{n}"), "state": state, "since_us": since, "request": n});
+        run.voice(at, "listening");
+        run.feed(
+            Input::Heard,
+            "voice",
+            at,
+            json!({"text": "so", "finished": false}),
+        );
+        run.feed(Input::HearingTurn, "voice", at, turn("speaking", at));
+        run.world.view(at, false);
+        let pause = at + 500 * MS;
+        run.feed(Input::HearingTurn, "voice", pause, turn("pausing", pause));
+        run.world.view(pause, false);
+        let end = at + S;
+        run.feed(Input::HearingTurn, "voice", end, turn("ended", end));
+        run.voice(end, "resting");
+        for look in 0..20 {
+            run.world.view(end + look * 100 * MS, false);
+        }
+    };
+    for n in 1..=10 {
+        line(&mut run, n);
+        let kinds = run.kinds();
+        assert!(kinds.contains(&WorldEventKind::Talking), "{kinds:?}");
+        assert!(kinds.contains(&WorldEventKind::Paused), "{kinds:?}");
+        assert!(kinds.contains(&WorldEventKind::Conversation), "{kinds:?}");
+        assert!(!kinds.iter().any(|kind| kind.starts_a_step()), "{kinds:?}");
+    }
+    for n in 0..2 {
+        let at = T0 + 40 * S + n * 5 * S;
+        run.feed(
+            Input::NameHeard,
+            "name",
+            at,
+            json!({"score": 0.9, "ago_ms": 400}),
+        );
+        run.world.view(at, false);
+        let kinds = run.kinds();
+        let steps: Vec<_> = kinds.iter().filter(|kind| kind.starts_a_step()).collect();
+        assert_eq!(steps, [&WorldEventKind::Called], "call {n}: {kinds:?}");
+    }
+}
+
 #[test]
 fn a_switch_and_the_room_are_told_as_they_change_and_what_was_there_at_the_start_is_not() {
     use WorldEventKind as Kind;
