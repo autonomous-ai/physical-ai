@@ -6973,6 +6973,27 @@ async fn a_marked_move_with_no_phrase_to_wait_for_goes_at_once() {
     );
 }
 
+/// With no phrase to wait for, only an answer's first two marks go: a story's twenty would play one
+/// after another, long after their words.
+#[tokio::test]
+async fn only_the_first_two_marks_go_with_no_phrase_to_wait_for() {
+    let model = Scripted::new(vec![Turn::says(&[
+        "<nod> Once a fox found a lamp. <curious> It sniffed it. <warm> It glowed. <nod> The end.",
+    ])]);
+    let stage = Arc::new(Stage::default());
+    let mind = bare(&model, &stage);
+    let (said, words) = hear(&mind, line("l-1", "tell me a story")).await;
+    assert_eq!(
+        words.concat(),
+        "Once a fox found a lamp. It sniffed it. It glowed. The end."
+    );
+    assert_eq!(
+        asked_of_act(&stage),
+        [("nod".to_owned(), None), ("curious".to_owned(), None)]
+    );
+    assert_eq!(said.decision.acts.len(), 2);
+}
+
 /// On the bus the words come without their marks, and no mark is told: the voice can't say yet when
 /// an answer's phrase begins, so its marked moves go at once.
 #[test]
