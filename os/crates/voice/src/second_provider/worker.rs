@@ -296,6 +296,11 @@ impl Gate {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::LampSaid {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::TurnOpened {
                 request,
                 privacy_generation,
@@ -2928,6 +2933,7 @@ pub fn serve(
     // As the lamp's only voice, its link follows whether the services'
     // hosts answer (#1844, `link.rs`): the hosts checked.
     let probe_targets = route.only_voice.then(|| probe_targets(&config));
+    let keep_listener = keeps_a_listener(&config);
     if config.gemini.base_url != crate::second_config::GEMINI_BASE_URL {
         eprintln!(
             "pai-voice second: Gemini at {}, voice {}",
@@ -4451,8 +4457,8 @@ pub fn serve(
         );
     }
     // The next line's speech to text kept connected (#1712), and the first
-    // line's opened before it (#2135).
-    engine = engine.keeping_a_listener_ready(true);
+    // line's opened before it (#2135); not with Parakeet ([`keeps_a_listener`]).
+    engine = engine.keeping_a_listener_ready(keep_listener);
     // A line whose words end before a name waits for it (#2135).
     eprintln!(
         "pai-voice second: a line whose words end before a name is answered no sooner than 2.5 s after its end"
@@ -9806,6 +9812,11 @@ impl Heeding {
                     self.said_until_us = before;
                 }
             }
+            crate::second_provider::Did::OwnLine(until_us) => {
+                if self.simple_call {
+                    self.said_until_us = self.said_until_us.max(Some(until_us));
+                }
+            }
             crate::second_provider::Did::WentQuiet(at_us) => {
                 if self.simple_call {
                     self.said_until_us = self.said_until_us.map(|until_us| until_us.min(at_us));
@@ -13752,6 +13763,25 @@ fn save(file: Option<&Path>) {
     {
         thread.wrote(path);
     }
+}
+
+/// Whether a listener is kept open for the next line. With Parakeet on our
+/// own GPUs, no: an open socket holds a share of the server while nothing is
+/// said (about 30 open lamps a server, the laptop Lead on #12464). Each line
+/// opens its own as its sound begins, by the lamp's own voice-activity
+/// detection, and closes it at its end, so a quiet room holds nothing open
+/// (the PM's 13:16 on #12464). The line's sound waits while it opens, and
+/// none is lost. Nova through the relay, and Deepgram's own address, keep
+/// one, as before.
+fn keeps_a_listener(config: &crate::second_config::SecondConfig) -> bool {
+    let parakeet = config.stt_model == crate::second_config::SttModel::Parakeet
+        && matches!(config.stt, crate::second_config::Stt::Autonomous { .. });
+    if parakeet {
+        eprintln!(
+            "pai-voice second: speech to text (parakeet) opens each line's socket as its sound begins, and keeps none open between lines"
+        );
+    }
+    !parakeet
 }
 
 /// The hosts a down link checks (#1844): the chat's, the speech's, speech

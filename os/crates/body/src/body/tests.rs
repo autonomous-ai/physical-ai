@@ -1217,11 +1217,11 @@ fn a_wider_reach_and_speed_can_be_chosen_only_inside_their_caps() {
     assert_eq!(limits.bystander_drift, Limits::FOLDED.bystander_drift);
     for refused in [
         Tuning {
-            reach: [181, 15, 80, 200],
+            reach: [221, 15, 80, 200],
             ..tuning
         },
         Tuning {
-            reach: [150, 26, 80, 200],
+            reach: [150, 81, 80, 200],
             ..tuning
         },
         Tuning {
@@ -5437,6 +5437,39 @@ fn a_hand_on_the_elbow_does_not_take_the_fold_past_its_pose() {
     );
 }
 
+/// Piece Q's wider pitch (`--reach 220,80,…`): stood up, a reading head may
+/// look down 220 counts, past what a pitch servo that stores a lower limit
+/// lets it (2,100 here, its window 2,080). The pose is held inside the
+/// servo's own window, never asked past it, so the run goes on rather than
+/// ending on `Stop::Window`.
+#[test]
+fn a_wider_pitch_stays_inside_the_servos_own_range_stood_up() {
+    let ms = Duration::from_millis;
+    let (report, seen) = speaking_run_with(
+        Mood::Reading,
+        [0.0; 3],
+        ms(9_000),
+        ms(10_000),
+        vec![],
+        |lamp, limits| {
+            lamp.servos[Joint::WristPitch.index()].range = (1_457, 2_100);
+            *limits = Limits {
+                own_ranges: true,
+                ..Limits::folded_with(Tuning {
+                    reach: [220, 80, 1, 250],
+                    speed: 120,
+                    servo_speed: 1_000,
+                    servo_acceleration: 60,
+                })
+                .unwrap()
+            };
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let deepest = seen.iter().map(|step| step.1.goals[0]).max().unwrap();
+    assert!((2_070..=2_080).contains(&deepest), "{deepest}");
+}
+
 /// Reading, a standing lamp looks down at the desk as far as its head may
 /// look down stood up, leans its arm forward, holds that, and comes back
 /// once it is not reading; what Expression asks of the head's pitch does
@@ -6930,6 +6963,82 @@ fn the_mapped_app_reach_keeps_todays_roll_and_yaw() {
             "{mapped:?}"
         );
     }
+}
+
+/// Piece Q: on a lamp given every lamp's yaw reach (250, the product's) whose base servo stores its
+/// range (75c9: 820..3,268), the body's own moves turn the base up to `YAW_WITHOUT_MAP` (480, the
+/// gaze's 42 degrees) either way: its sway of 450 plays whole and gets there. The same sway sent by
+/// an app or a skill (`moves::is_move`) keeps today's 250 and is dropped whole (blue on #12464,
+/// c7981455945: rc12's SDK leaves a joint's reach to the lamp). One of 1,000 is still dropped
+/// whole until the map covers the yaw.
+#[test]
+fn the_bodys_own_moves_turn_the_base_as_far_as_the_gaze_and_a_sent_move_does_not() {
+    let mapped = app_reach_mapped(&PAI_75C9_RANGES, None, None, 250);
+    assert_eq!((mapped.low[2], mapped.high[2]), (250, 250), "{mapped:?}");
+    assert_eq!(own_yaw_reach(&PAI_75C9_RANGES, None, None, 250), (480, 480));
+    // A lamp given less keeps its own; a yaw servo storing the whole turn keeps today's.
+    assert_eq!(own_yaw_reach(&PAI_75C9_RANGES, None, None, 150), (150, 150));
+    let mut whole_turn = PAI_75C9_RANGES;
+    whole_turn[Joint::BaseYaw.index()] = (0, 4_095);
+    assert_eq!(own_yaw_reach(&whole_turn, None, None, 250), (250, 250));
+    const FRAMES: [[i16; 5]; 6] = [
+        [0, 0, 0, 0, 0],
+        [0, 0, 225, 0, 0],
+        [0, 0, 450, 0, 0],
+        [0, 0, 450, 0, 0],
+        [0, 0, 225, 0, 0],
+        [0, 0, 0, 0, 0],
+    ];
+    static WIDE: Clip = Clip {
+        name: "wide",
+        step_ms: 500,
+        frames: &FRAMES,
+    };
+    let sent: &'static Clip = Box::leak(Box::new(Clip {
+        name: "wide-sent",
+        step_ms: 500,
+        frames: Box::leak(Box::new(FRAMES)),
+    }));
+    crate::moves::kept_for_test(sent);
+    let farthest = |steps: &[Step]| {
+        steps
+            .iter()
+            .map(|step| step.2[2].abs_diff(2_015))
+            .max()
+            .unwrap_or(0)
+    };
+    let run = |clip: &'static Clip| {
+        gesture_run_app(
+            clip,
+            Duration::from_secs(8),
+            16,
+            |_| {},
+            None,
+            Some(PAI_75C9_RANGES),
+        )
+    };
+    let (report, _, steps) = run(&WIDE);
+    assert_eq!(
+        (report.gestures, report.gestures_dropped),
+        (1, 0),
+        "{report:?}"
+    );
+    assert!(
+        farthest(&steps) >= 400,
+        "the base turned {}",
+        farthest(&steps)
+    );
+    let (report, _, steps) = run(sent);
+    assert_eq!(
+        (report.gestures, report.gestures_dropped),
+        (1, 1),
+        "{report:?}"
+    );
+    assert!(
+        farthest(&steps) <= 10,
+        "a sent move turned the base {}",
+        farthest(&steps)
+    );
 }
 
 /// Reviewer-three's P2 on #8983: on a lamp whose configured yaw reach is below 250 (150 here), the mapped app reach keeps
@@ -11520,6 +11629,58 @@ fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
 /// focused face, and that dropped the stream's `look_at_face` as "no face in
 /// view" 17 times in 25 on the main test lamp (23 Dec 11:30, Pipeline's read
 /// on #12464).
+/// Piece Q (the PM's 12:25): a look at a face the head is already on is no
+/// new move. Asked with the face in the middle of the picture, `look_at_face`
+/// plays still (said done as a look is) and the base doesn't turn out and back.
+#[test]
+fn asked_to_look_at_a_face_it_is_already_on_it_turns_nothing() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let mut asked = false;
+    let (mut played, mut yaw) = (false, Vec::new());
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 3_600)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Thinking, 0)),
+        move || {
+            let now = time.get();
+            let look = !asked && now >= Duration::from_millis(8_300);
+            asked |= look;
+            Asked {
+                seen: Some(Seen {
+                    face: Some(crate::gaze::Sight {
+                        // 342 x 0.08: 27 counts off, inside `ALREADY_LOOKING`,
+                        // where the face turn's bins would have turned 20 out and back.
+                        x: 0.08,
+                        y: 0.0,
+                        size: 0.3,
+                        turned: 0.0,
+                    }),
+                }),
+                gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                ..Default::default()
+            }
+        },
+        |glimpse| {
+            if glimpse.gesture == Some("look_at_face") {
+                played = true;
+                yaw.push(glimpse.goals[2]);
+            }
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(played);
+    let (least, most) = (yaw.iter().min().unwrap(), yaw.iter().max().unwrap());
+    // The gaze's own small corrections may move it a count or two; no look out and back.
+    assert!(most - least <= 5, "the base turned {least}..{most}");
+}
+
 #[test]
 fn asked_to_look_just_after_an_empty_sight_it_turns_to_the_face() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(14));
@@ -22602,6 +22763,45 @@ fn product_unit_limits() -> Limits {
         servo_acceleration: 150,
     })
     .unwrap()
+}
+
+/// What people's apps meet stays the product unit's before piece Q (eighth and blue on #12600):
+/// `body/limits`, a paired computer's look and a held head's pace take `Limits::for_apps`, the head's
+/// pitch 150 up and 15 down and the pose at 300; the brain's own keep 220/80 and 800. A unit given
+/// less keeps its own.
+#[test]
+fn people_s_apps_meet_the_reach_and_pace_of_before_piece_q() {
+    let wide = Limits::folded_with(Tuning {
+        reach: [220, 80, 1, 250],
+        speed: 800,
+        servo_speed: 1_000,
+        servo_acceleration: 150,
+    })
+    .unwrap();
+    let apps = wide.for_apps();
+    assert_eq!(
+        (
+            apps.pitch_up,
+            apps.pitch_down,
+            apps.speed,
+            apps.acceleration
+        ),
+        (150.0, 15.0, 300.0, 1_800.0)
+    );
+    assert_eq!((apps.yaw, apps.roll), (wide.yaw, wide.roll));
+    let said = crate::bus_out::body_limits(&apps, None, [2_000, 2_044, 2_015], None);
+    let today = crate::bus_out::body_limits(&unit_limits(), None, [2_000, 2_044, 2_015], None);
+    assert_eq!(said.speed, today.speed);
+    assert_eq!(said.joints[4].min, today.joints[4].min);
+    assert_eq!(said.joints[4].max, today.joints[4].max);
+    let narrow = Limits::folded_with(Tuning {
+        reach: [100, 10, 1, 150],
+        speed: 120,
+        servo_speed: 1_000,
+        servo_acceleration: 60,
+    })
+    .unwrap();
+    assert_eq!(format!("{:?}", narrow.for_apps()), format!("{narrow:?}"));
 }
 
 /// Piece Q: `--speed` may be given level 5's pace and no more, the servo's

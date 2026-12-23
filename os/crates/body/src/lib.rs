@@ -44,6 +44,7 @@ pub mod stop_in;
 #[cfg(unix)]
 pub mod stop_signal;
 
+pub mod aim;
 pub mod blend;
 pub mod calibration;
 pub mod clips;
@@ -74,6 +75,7 @@ mod travel;
 pub mod units;
 pub mod unplug;
 pub mod unseat_in;
+pub mod v1_moves;
 pub mod vary;
 
 /// The most a lamp may raise its head's pitch stall bound to
