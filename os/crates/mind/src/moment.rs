@@ -22,7 +22,8 @@
 use crate::clauses::Clauses;
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Piece};
-use crate::{Decision, Mind, new_id, prompt};
+use crate::tasks::{self, Offer, TaskAsk};
+use crate::{Act, Decision, Mind, new_id, prompt};
 use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
 use pai_msgs::{Impulse, ImpulseKind, MindMomentRequest};
@@ -166,6 +167,8 @@ pub struct Talk {
     pub answers: Option<Answers>,
     /// What the stream thought would go with it, as the talker is told it ([`with_it`]).
     pub with: String,
+    /// Work for the lamp's agent to offer with it ([`pai_msgs::MindTalk::TASK`]), if any.
+    pub work: Option<String>,
 }
 
 /// The package the stream hands over with a `talk` (contract 0.97): how it feels, and the moves and
@@ -226,6 +229,12 @@ impl Mind {
             id: talk.id.clone(),
             what: talk.what.clone(),
             with: with_it(&talk.args),
+            work: talk
+                .args
+                .get(pai_msgs::MindTalk::TASK)
+                .and_then(Value::as_str)
+                .map(|work| work.trim().to_owned())
+                .filter(|work| !work.is_empty()),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -247,6 +256,21 @@ struct Wording<'a> {
     by: Instant,
     /// Whether they answer a person's line.
     answers: bool,
+    /// The acts asked before the words: work prepared for the agent.
+    acts: Vec<Act>,
+    /// That work, kept for a later yes once every word is said.
+    offer: Option<Offer>,
+}
+
+/// What the talker is told of the work it offers with a talk: prepared, or not to be had.
+pub fn work_note(work: &str, who: &str, prepared: bool) -> String {
+    let what = if prepared {
+        "is prepared, and nothing has started. Say what you would hand over and ask whether to \
+start it: it starts only on their yes"
+    } else {
+        "can't be handed over now. Nothing has started: say so, and never that it has or will"
+    };
+    format!("\nThis work for {who} {what}. The work: \"{work}\"")
 }
 
 /// What a moment came to: the impulses taken, and whether anything was said.
@@ -366,6 +390,8 @@ impl Mind {
             before,
             by,
             answers: false,
+            acts: Vec::new(),
+            offer: None,
         };
         self.say_moment(wording, current, decide, &mut reply).await
     }
@@ -421,7 +447,9 @@ impl Mind {
             .answers
             .as_ref()
             .is_some_and(|answers| self.line_words(&answers.line).is_some());
-        if answered || self.said_before(&talk.id) {
+        // Work the lamp thought of by itself, while other work waits for a yes: one at a time.
+        let waits = talk.work.is_some() && talk.answers.is_none() && self.offer_waits();
+        if answered || waits || self.said_before(&talk.id) {
             let again = Taken {
                 taken: vec![talk.id.clone()],
                 said: false,
@@ -435,7 +463,8 @@ impl Mind {
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
-        let (world, time, own, aware, recalled, learned) = tokio::join!(
+        let (offered, world, time, own, aware, recalled, learned) = tokio::join!(
+            self.offered(&talk, &id),
             self.world(),
             self.time(),
             self.last_lines(talk.answers.as_ref().map(|answers| answers.line.as_str())),
@@ -449,16 +478,93 @@ impl Mind {
         if let Some(aware) = aware {
             system.push_str(&crate::aware_note(&aware));
         }
+        let mut ask = talk_ask(&talk);
+        let (mut acts, mut offer) = (Vec::new(), None);
+        if let Some((note, act, fresh)) = offered {
+            ask.push_str(&note);
+            acts.push(act);
+            offer = fresh;
+        }
         let wording = Wording {
             id: &id,
             system,
-            ask: talk_ask(&talk),
+            ask,
             ids: vec![talk.id.clone()],
             before: Vec::new(),
             by,
             answers: talk.answers.is_some(),
+            acts,
+            offer,
         };
         self.say_moment(wording, current, decide, &mut reply).await
+    }
+
+    /// Whether work prepared waits for a person's yes.
+    fn offer_waits(&self) -> bool {
+        self.offer.lock().is_ok_and(|offer| {
+            offer
+                .as_ref()
+                .is_some_and(|held| held.at.elapsed() <= tasks::CONFIRM_WITHIN)
+        })
+    }
+
+    /// A talk's work prepared by pai-tasks, as [`tasks::START_TASK`] prepares a line's: any offer
+    /// before it let go, and nothing started. What the model is told, the act for the decision,
+    /// and the offer when there is one, which `say_moment` keeps once the talk is said whole.
+    async fn offered(&self, talk: &Talk, id: &str) -> Option<(String, Act, Option<Offer>)> {
+        let work = talk.work.clone()?;
+        let line = talk
+            .answers
+            .as_ref()
+            .map_or(&talk.id, |answers| &answers.line);
+        let mut generation = 0;
+        if let Ok(mut offer) = self.offer.lock() {
+            generation = self.revoked.fetch_add(1, Ordering::SeqCst) + 1;
+            *offer = None;
+        }
+        let (now, clock_id) = self.actors.clock();
+        let ask = TaskAsk {
+            id: format!("{id}-task"),
+            cause: Some(line.clone()),
+            claim: pai_msgs::Claim {
+                source: "pai-mind".to_owned(),
+                // A person's only when they asked for it.
+                priority: if talk.answers.is_some() {
+                    pai_msgs::Priority::Person
+                } else {
+                    pai_msgs::Priority::Skill
+                },
+                clock_id,
+                until_us: now.saturating_add(crate::acts::CLAIM_US),
+            },
+        };
+        let (who, prepared) = match self.tasks.clone() {
+            Some(tasks) => {
+                let task = work.clone();
+                let who = tasks.target();
+                let prepared = crate::blocking(move || tasks.prepare(&ask, &task)).await;
+                (who, prepared)
+            }
+            None => (
+                tasks::DEFAULT_TARGET.to_owned(),
+                Err("unavailable".to_owned()),
+            ),
+        };
+        let setting = match &prepared {
+            Ok(_) => "accepted".to_owned(),
+            Err(code) => tasks::short_code(code),
+        };
+        Some((
+            work_note(&work, &who, prepared.is_ok()),
+            Act::new("tasks", "prepare", Some(setting)),
+            prepared.ok().map(|prepared| Offer {
+                line: line.clone(),
+                who: None,
+                prepared,
+                at: Instant::now(),
+                generation,
+            }),
+        ))
     }
 
     /// What a moment or a talk has to say, worded in one call and said: the first words by the
@@ -480,6 +586,8 @@ impl Mind {
             before,
             by,
             answers,
+            mut acts,
+            offer,
         } = wording;
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let nothing = Taken {
@@ -562,7 +670,6 @@ impl Mind {
                 .quiet(reply, again, decide(false, Some(quiet::ALREADY_SAID)))
                 .await;
         }
-        let mut acts = Vec::new();
         let (words, marked) = marks::split(&first);
         // It thought better of it: taken, so the stream isn't asked for it again, and what it
         // marked without words goes at once.
@@ -604,6 +711,7 @@ impl Mind {
         self.spoken.said(id);
         self.ask_marked_say(id, 1, &marked, true, &mut acts);
         // The rest, said once the model has written it, unless a person has begun a line.
+        let mut whole = true;
         loop {
             match pieces.recv().await {
                 Some(Piece::Text(text)) => rest.extend(clauses.push(&directions.cleaned(&text))),
@@ -613,17 +721,28 @@ impl Mind {
                     break;
                 }
                 Some(Piece::Calls(_)) => {}
-                Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => break,
+                Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => {
+                    whole = false;
+                    break;
+                }
             }
         }
         let (words, marked) = marks::split(&rest.join(" "));
-        if current() {
+        if !current() {
+            whole = false;
+        } else {
             let within = Duration::from_secs(3);
             let worded = !words.is_empty();
             let said = self.say(id, 2, words, &marked, answers, within);
             if !worded || said.await.is_ok() {
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);
+            } else {
+                whole = false;
             }
+        }
+        // Work is a later yes's to start only if the person was asked about it, whole.
+        if whole && let Some(offer) = offer {
+            self.keep(offer);
         }
         let mut decision = decide(true, None);
         decision.acts = acts;

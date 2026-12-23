@@ -260,7 +260,7 @@ pub struct MindTalk {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<String>,
     /// What the stream thought would go with it (contract 0.97), as the step's action had it:
-    /// [`Self::FEELING`], [`Self::MOVES`], [`Self::LIGHT`]. The talker keeps, changes or drops it.
+    /// [`Self::FEELING`], [`Self::MOVES`], [`Self::LIGHT`], [`Self::TASK`]. The talker keeps, changes or drops it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub args: BTreeMap<String, serde_json::Value>,
 }
@@ -276,6 +276,9 @@ impl MindTalk {
     pub const MOVES: &str = "moves";
     /// The light that would, as a light action's `what`.
     pub const LIGHT: &str = "light";
+    /// Work for the lamp's agent, in a few words (contract 0.108): the talker prepares it, asks in
+    /// this talk whether to start it, and starts it only on a person's later yes.
+    pub const TASK: &str = "task";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("talk", &self.id)?;

@@ -4440,6 +4440,66 @@ async fn work_is_offered_then_started_on_the_same_persons_yes() {
     );
 }
 
+/// The stream's task comes with its talk (contract 0.108): prepared before the words, asked in
+/// them, and started only by a later line's yes. One it thought better of saying waits for
+/// nobody, and its own next idea waits while one stands.
+#[tokio::test]
+async fn work_the_stream_thought_of_is_asked_first_and_starts_on_a_later_yes() {
+    let handed = Handed::answering(Ok(()));
+    let script = vec![
+        Turn::says(&["[quiet]"]),
+        Turn::says(&["I can have my agent find a recipe. ", "Shall I?"]),
+        Turn::says(&[]).calling(CONFIRM_TASK, json!({})),
+        Turn::says(&["Okay."]),
+    ];
+    let model = Scripted::new(script);
+    let senses = Given {
+        world: Some(standing()),
+        recalled: vec![],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+        handed.clone(),
+    );
+    let talk = |id: &str, answers: Option<&str>| pai_msgs::MindTalk {
+        id: id.into(),
+        what: "offer to hand this to your agent".into(),
+        answers: answers.map(Into::into),
+        args: [("task".to_owned(), json!("find a pancake recipe"))].into(),
+    };
+    let by = || std::time::Instant::now() + Duration::from_millis(3_000);
+    let unsaid = mind.talk_of(&talk("s-1-0", None));
+    let unsaid = mind.talk_by(unsaid, by(), |_| {}).await;
+    assert_eq!(unsaid.quiet.as_deref(), Some(moment::quiet::UNSAID));
+    assert!(mind.offer.lock().unwrap().is_none(), "nobody was asked");
+
+    let asked = mind.talk_of(&talk("s-2-0", Some("l-90")));
+    let offered = mind.talk_by(asked, by(), |_| {}).await;
+    assert_eq!(
+        (offered.said, offered.acts),
+        (true, vec![task("prepare", "accepted")])
+    );
+    let (verb, prepare, work) = handed.asks().pop().unwrap();
+    assert_eq!((verb, work.as_str()), ("prepare", "find a pancake recipe"));
+    assert_eq!(prepare.cause.as_deref(), Some("l-90"));
+    assert_eq!(prepare.claim.priority, pai_msgs::Priority::Person);
+    prepare.claim.check().unwrap();
+    let words = model.asked()[1].words.clone();
+    assert!(words.contains(&moment::work_note(&work, "office", true)));
+
+    let again = mind.talk_of(&talk("s-3-0", None));
+    let again = mind.talk_by(again, by(), |_| {}).await;
+    assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
+    assert!(handed.runs().is_empty(), "nothing starts by itself");
+    let (yes, _) = hear(&mind, said_by("l-91", "yes please", Some(1))).await;
+    assert_eq!(yes.acts, [task("run", "accepted")]);
+    assert_eq!(handed.runs().len(), 1);
+}
+
 /// Without a place for long work the model is offered no task function.
 #[tokio::test]
 async fn no_task_function_without_tasks() {
@@ -6603,6 +6663,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         what: "tell him the package came".into(),
         answers: None,
         with: String::new(),
+        work: None,
     };
     let (tx, rx) = std::sync::mpsc::channel();
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
@@ -6696,6 +6757,7 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
             words: "have you seen my keys?".into(),
         }),
         with: String::new(),
+        work: None,
     };
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
     let decision = mind.talk_by(talk, by, |_| {}).await;
@@ -6776,6 +6838,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
             words: "what time is it?".into(),
         }),
         with: String::new(),
+        work: None,
     };
     let (tx, rx) = std::sync::mpsc::channel();
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
