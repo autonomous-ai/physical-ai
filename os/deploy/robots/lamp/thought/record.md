@@ -34,7 +34,7 @@ thought: I want to know whose it is
 habits: nothing
 action selection: a kid would ask at once
 learning: nothing
-my notes: new puppy photo, ask its name; he seems happy
+my notes: he seems happy; ask more about this photo
 actions:
 - body: happy wiggle
 - light: lift
@@ -49,5 +49,5 @@ thought: nothing new to look at
 habits: nothing
 action selection: no action
 learning: nothing
-my notes: ask the puppy's name when he leans back
+my notes: nothing new for a while; he is busy, wait for a pause
 actions: none

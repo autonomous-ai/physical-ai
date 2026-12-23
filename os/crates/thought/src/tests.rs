@@ -93,7 +93,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     assert_eq!(example.answers.mood, "excited");
     assert_eq!(
         example.answers.notes,
-        "new puppy photo, ask its name; he seems happy"
+        "he seems happy; ask more about this photo"
     );
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
     // Several at once, and no `note` action: what it means to bring up is in its running notes.
