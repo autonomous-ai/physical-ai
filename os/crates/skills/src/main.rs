@@ -2375,6 +2375,30 @@ impl ImpulseSide {
         // One run a skill: a second ask while one is under way (a restart
         // of the asker, a renewal gap) starts nothing.
         if self.running.contains_key(skill) || runs.busy.contains(skill) {
+            // One that only waits to say its line is what the person asks for: made now.
+            if asked_for(body, ActFor::Own) == ActFor::Person && WaitingLine::asked_for(skill) {
+                eprintln!(
+                    "pai-skills: skill:{skill}: asked for by a person: made without its line"
+                );
+                // The run is this ask's from here: its end is told under it, and the ask it
+                // began by, if any, ends here.
+                if let Some(first) = self.running.insert(skill.to_owned(), Asked::of(body, None)) {
+                    let at_us = clock::stamp_us().max(1);
+                    let mut told = pai_skills::impulses::dropped_outcome(
+                        &first.ask,
+                        "run",
+                        "superseded",
+                        None,
+                        at_us,
+                    );
+                    told.cause = first.cause;
+                    self.tell_outcome(at_us, &told);
+                    if let Some(impulse) = &first.impulse {
+                        self.impulses.forget_greeting(impulse);
+                    }
+                }
+                return json!({"accepted": true});
+            }
             // Said as a run not made always was: the skill's events show it.
             publish(
                 out,
@@ -6394,7 +6418,25 @@ fn perform(
                     clock::sleep,
                     |line| eprintln!("pai-skills: skill:{skill}: {line}"),
                 ),
-                None => say(&sockets.say, what, skill, asking, rest_permits, on_begun),
+                None => {
+                    let waits = WaitingLine::of(skill, calls, stops);
+                    let outcome = say_with(
+                        &sockets.say,
+                        what,
+                        skill,
+                        asking,
+                        rest_permits,
+                        &mut on_begun,
+                        waits.as_ref().map(|waits| &waits.line.ask),
+                    );
+                    // A person asked for it while its line waited: made now, without the line.
+                    if waits.is_some_and(WaitingLine::over) && !stops.came() {
+                        on_begun();
+                        format!("its {what} left out, as a person asked for the run meanwhile")
+                    } else {
+                        outcome
+                    }
+                }
             };
             said.extend(begun);
             said.push(outcome);
@@ -8437,18 +8479,118 @@ impl SayHandle {
             .begun = true;
     }
 
+    fn has_begun(&self) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .begun
+    }
+
     /// Takes the ask back if the voice hasn't begun it: cancelled on its
     /// connection when written, never written when not yet.
     fn take_back_unless_begun(&self) {
+        self.take_back(|| {});
+    }
+
+    /// [`Self::take_back_unless_begun`], `first` called before the voice is told: whether this
+    /// call took it back.
+    fn take_back(&self, first: impl FnOnce()) -> bool {
         let mut held = self.0.lock().unwrap_or_else(|poison| poison.into_inner());
         // Taken back once only: a stop (#8475) and the answer may both ask.
         if held.begun || held.taken_back {
-            return;
+            return false;
         }
         held.taken_back = true;
+        first();
         if let Some(stream) = held.stream.as_ref() {
             let _ = writeln!(&*stream, "{}", pai_voice::say::CANCEL_LINE);
         }
+        true
+    }
+}
+
+/// The first line of a run the lamp started itself, while the voice may hold it: a talk holds such
+/// a line until a minute after it ends, and the run waits inside it. A dance waited 5 minutes so on
+/// the test lamp (24 Dec), past five stops, and every dance asked for meanwhile was refused as under
+/// way. So a person's stop takes the line back, which ends the run with nothing made; and a person
+/// who asks for the skill has it made at once, without the line. An owed line (a reminder's) waits
+/// as it did.
+struct WaitingLine {
+    skill: String,
+    line: Arc<Waiting>,
+    /// Dropped as the wait is over: its stop's watch ends with it.
+    _watch: mpsc::Sender<()>,
+}
+
+#[derive(Default)]
+struct Waiting {
+    ask: SayHandle,
+    /// A person asked for the skill meanwhile.
+    asked: std::sync::atomic::AtomicBool,
+}
+
+/// The lines waiting now, by skill ([`WaitingLine`]).
+static WAITING_LINES: Mutex<Option<HashMap<String, Arc<Waiting>>>> = Mutex::new(None);
+
+impl WaitingLine {
+    /// How soon a stop ends the wait.
+    const STOPS_WITHIN: Duration = Duration::from_millis(50);
+
+    fn of(skill: &str, calls: &[Call], stops: Stops) -> Option<Self> {
+        if pai_skills::gate::lamps(calls) != ActFor::Own {
+            return None;
+        }
+        let line = Arc::new(Waiting::default());
+        WAITING_LINES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .get_or_insert_with(HashMap::new)
+            .insert(skill.to_owned(), Arc::clone(&line));
+        let (watch, over) = mpsc::channel::<()>();
+        let watched = Arc::clone(&line);
+        std::thread::spawn(move || {
+            while over.recv_timeout(Self::STOPS_WITHIN) == Err(mpsc::RecvTimeoutError::Timeout) {
+                if stops.came() {
+                    return watched.ask.take_back_unless_begun();
+                }
+            }
+        });
+        Some(Self {
+            skill: skill.to_owned(),
+            line,
+            _watch: watch,
+        })
+    }
+
+    /// The wait is over: whether its line was taken back, never begun, for a person who asked for
+    /// the skill.
+    fn over(self) -> bool {
+        let mut lines = WAITING_LINES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        if let Some(lines) = lines.as_mut()
+            && lines
+                .get(&self.skill)
+                .is_some_and(|line| Arc::ptr_eq(line, &self.line))
+        {
+            lines.remove(&self.skill);
+        }
+        self.line.asked.load(std::sync::atomic::Ordering::Acquire) && !self.line.ask.has_begun()
+    }
+
+    /// A person asked for `skill`, whose run is under way: whether it waited for its line, and is
+    /// made now without it. Once a run: a second ask while it is made is refused as under way.
+    fn asked_for(skill: &str) -> bool {
+        let line = WAITING_LINES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .as_ref()
+            .and_then(|lines| lines.get(skill).cloned());
+        line.is_some_and(|line| {
+            line.ask.take_back(|| {
+                line.asked.store(true, std::sync::atomic::Ordering::Release);
+            })
+        })
     }
 }
 
@@ -12160,6 +12302,114 @@ mod tests {
             // Never told that its body was made: the sender is gone.
             assert!(told.recv().is_err());
         }
+    }
+
+    /// The voice, holding a line as it does while a person talks: once the asker takes it back it
+    /// answers `dropped`. Gives what it was sent after the ask.
+    fn voice_that_holds(say: &Path) -> std::thread::JoinHandle<String> {
+        let voice = UnixListener::bind(say).unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = voice.accept().unwrap();
+            let mut lines = BufReader::new(stream.try_clone().unwrap());
+            let (mut ask, mut then) = (String::new(), String::new());
+            lines.read_line(&mut ask).unwrap();
+            lines.read_line(&mut then).unwrap();
+            let dropped = json!({"outcome": "dropped", "why": pai_voice::say::STOPPED_BY_ASKER});
+            writeln!(stream, "{dropped}").unwrap();
+            then
+        })
+    }
+
+    /// The lamp's own dance waited 5 minutes for a talk to end, its line first (24 Dec): asked for
+    /// by a person meanwhile, it is made at once without the line, and once only.
+    #[test]
+    fn a_run_waiting_for_its_line_is_made_when_a_person_asks_for_it() {
+        let dir = tempfile::Builder::new()
+            .prefix("wl")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                speak: true,
+                ..Permissions::default()
+            },
+        );
+        let body = UnixDatagram::bind(&sockets.mood).unwrap();
+        body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let voice = voice_that_holds(&sockets.say);
+        let skill = "waits-to-dance";
+        let asked = std::thread::spawn(move || {
+            let until = Instant::now() + Duration::from_secs(5);
+            while !WaitingLine::asked_for(skill) {
+                assert!(Instant::now() < until, "its line never waited");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            WaitingLine::asked_for(skill)
+        });
+        let (made, told) = mpsc::channel();
+        let said = perform(
+            skill,
+            (
+                &[Call::Say("Dance!".into()), Call::Gesture("nod".into())],
+                &[],
+                &[],
+            ),
+            &sockets,
+            &bus,
+            None,
+            (None, false, false),
+            (made, None),
+        );
+        assert_eq!(voice.join().unwrap().trim(), pai_voice::say::CANCEL_LINE);
+        assert!(!asked.join().unwrap(), "a second ask starts nothing");
+        assert!(told.try_recv().is_ok(), "never told that it was made");
+        let mut moved = [0; 512];
+        let read = body.recv(&mut moved).unwrap();
+        assert!(String::from_utf8_lossy(&moved[..read]).contains("nod"));
+        assert_eq!(pai_skills::impulses::run_ended(&said).0, "did", "{said}");
+        assert!(!WaitingLine::asked_for(skill), "nothing waits any more");
+    }
+
+    /// A person's stop ends the wait and nothing is said; an owed line (a reminder's) isn't watched
+    /// at all; and a line the voice has begun is never taken back.
+    #[test]
+    fn a_persons_stop_ends_a_run_waiting_for_its_line() {
+        static STOPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let stops = Stops::counted(&STOPS, false);
+        let own = [Call::Say("Dance!".into())];
+        let owed = [Call::SayFrom(pai_skills::Source::Tasks, Some(1))];
+        assert!(WaitingLine::of("owes-a-line", &owed, stops).is_none());
+        let begun = WaitingLine::of("has-begun", &own, stops).unwrap();
+        begun.line.ask.begun();
+        assert!(!WaitingLine::asked_for("has-begun"));
+        assert!(!begun.over());
+
+        let dir = tempfile::Builder::new()
+            .prefix("ws")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let socket = dir.path().join("say.sock");
+        let voice = voice_that_holds(&socket);
+        let waits = WaitingLine::of("is-stopped", &own, stops).unwrap();
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(200));
+            STOPS.fetch_add(1, std::sync::atomic::Ordering::Release);
+        });
+        let outcome = say_with(
+            &socket,
+            "say",
+            "is-stopped",
+            json!({"note": "Dance!"}),
+            &[],
+            || panic!("never begun"),
+            Some(&waits.line.ask),
+        );
+        assert_eq!(voice.join().unwrap().trim(), pai_voice::say::CANCEL_LINE);
+        assert!(outcome.starts_with("say: dropped"), "{outcome}");
+        assert!(!waits.over(), "nothing is made for a stop");
     }
 
     /// An already awake morning (the first builder's ruling on
