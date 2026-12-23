@@ -822,6 +822,13 @@ impl Stream {
     /// nothing from now, the conversation's picture let go at once (Reviewer 1 on #12668).
     pub fn no_picture(&mut self) {
         self.waiting_frame = None;
+        // The moment's own picture, shown or about to be: never kept, never sent again. The ask
+        // under way has gone, but its picture won't be kept with its exchange (Reviewer 1's HOLD
+        // on #12676), and a step that fails won't take it to the next.
+        self.frames.clear();
+        if let Some(running) = self.running.as_mut() {
+            running.picture = None;
+        }
         self.conversation.let_picture_go();
     }
 

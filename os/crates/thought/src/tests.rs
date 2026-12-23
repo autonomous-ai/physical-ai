@@ -1779,6 +1779,35 @@ async fn no_picture_from_the_camera_lets_the_last_one_go_at_once() {
     assert!(!next.contains("image_url"), "{next}");
 }
 
+/// A mute while a step runs (`no picture` while it is under way): that step's picture is never
+/// kept with its exchange, so the next ask carries none (Reviewer 1's HOLD on #12676).
+#[tokio::test]
+async fn no_picture_while_a_step_runs_never_brings_its_picture_back() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let seen = Fresh {
+        frames: vec![Frame {
+            at_us: 1_000_000,
+            jpeg: b"foo".to_vec(),
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), seen);
+    assert!(stream.stepping());
+    stream.no_picture();
+    until_said(&mut stream, 1_000_001, &awake()).await;
+    assert!(!stream.conversation().sees());
+    until_said(&mut stream, 1_000_002, &awake()).await;
+    let asked = model.asked();
+    let first = serde_json::to_string(&asked[0].messages).unwrap();
+    let next = serde_json::to_string(&asked[1].messages).unwrap();
+    assert!(
+        first.contains("image_url"),
+        "the step under way had gone with it"
+    );
+    assert!(!next.contains("image_url"), "{next}");
+}
+
 /// The stream asks for a picture a second before one is due, at once after a change, and not
 /// while one waits.
 #[tokio::test]
