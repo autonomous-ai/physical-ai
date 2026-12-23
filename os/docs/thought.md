@@ -60,7 +60,9 @@ answer changes nothing, so a memory down for a moment never takes the pages out 
 **A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
 asks the pages again, which now finds none of what was forgotten, and starts the conversation
 afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
-and the history, the day so far and what waited for the next moment all go.
+and the history, the day so far, the lamp's own lines and what waited for the next moment all
+go. What is queued when the forget comes is let go first, before memory is asked again (up to a
+second); what arrives during that ask came after the forget, and is told.
 
 **The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
 `all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
@@ -75,13 +77,29 @@ The conversation is the opening, then one exchange per step. Each step's request
 moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   mood, doing and the needs);
-- the `world/events` since the last whole step. Only seven kinds start a step (below); the rest are
+- the `world/events` since the last whole step. Only eight kinds start a step (below); the rest are
   told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
   every line in a busy room brings;
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
   message.
+
+**What the lamp itself said** is told in every moment for ten minutes, oldest first, each with
+how long ago and whether it was cut short: `What you said in the last 10 minutes, oldest first:`,
+then `  - 2 min ago: "Oh, you're back!"` (`stream::Said`, `SAID_KEEPS`, at most `SAID_MOST` = 12,
+300 characters each). They come from `voice/line`, the voice's one message for each line it plays,
+the lamp's own words and never a person's, so the stream knows what it already said and doesn't
+say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A
+forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
+conversation still knows what it said a minute ago.
+
+**What the body and the light did** in the last minute is told too, oldest first, each by name
+with how it went and how long ago: `What your body and light did in the last minute, oldest
+first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`, at most `DID_MOST`
+= 12). They come from `robot/outcome`, the body's and the light's alone, with no words, so the
+stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
+on #12464: 192 looks at one still face in 7 minutes). They start no step.
 
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
@@ -99,11 +117,12 @@ new since. There is one way of stepping and no flag for another. A failed step w
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
-A step is a **change** when one of seven `world/events` kinds came since the last
-(`WorldEventKind::starts_a_step`, contract 0.46: `arrived`, `left`, `face_came`, `facing`,
-`touch`, `called`, its name heard, each time, and `laughed`), and its `cause_id` is the event's
-ref; otherwise it is the **clock**'s. A line heard, and every other event, is part of the moment,
-like a frame, and never makes a step a change.
+A step is a **change** when one of eight `world/events` kinds came since the last
+(`WorldEventKind::starts_a_step`, contract 0.47: `arrived`, `left`, `face_came`, `facing`,
+`touch`, `called`, its name heard, each time, `laughed`, and `faced_line`, a line said by someone
+turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
+id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
+moment, like a frame, and never makes a step a change.
 
 It runs only while awake (`stream::awake`): **the one sleep rule, and online**
 ([below](#awake-asleep-and-the-feeling-held)). It never runs in any of these cases:
@@ -225,6 +244,14 @@ newest 4 exchanges, starting from the previous summary. It's swapped in at a qui
 step running and no change waiting. A failed summary is asked again only once the history has
 grown by another exchange. After that, the opening is followed by "The day so far" and
 the 4 newest exchanges.
+
+## `thought/listening`
+
+For each line a `talk` of the step answers, `pai-thought` says on `thought/listening`
+(`pai_msgs::ThoughtListening`, contract 0.53) whether the line was said to the lamp: `{step, line,
+for_me, at_us}`, `for_me` true when the step's `listening` answer starts with `for me:`. It goes out
+just before the step's record, and `pai-call` calls the line on a yes. No words. A step that answers
+no line says nothing here.
 
 ## Awake, asleep, and the feeling held
 

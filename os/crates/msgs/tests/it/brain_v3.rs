@@ -210,10 +210,11 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
 }
 
 #[test]
-fn a_line_carries_no_words_and_says_why_exactly_when_called() {
+fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
     let read: HearingLine = contract(
         json!({"line": "line-4", "final": true, "called": {"open": true, "why": "name"},
-               "who": 1, "start_us": 2}),
+               "who": 1, "start_us": 2, "words": "good morning",
+               "sound": {"for_ms": 900, "over_room_db": 21}}),
         &["line", "final", "called", "start_us"],
     );
     assert!(read.r#final);
@@ -251,6 +252,18 @@ fn a_line_carries_no_words_and_says_why_exactly_when_called() {
             ..read.clone()
         },
         HearingLine {
+            r#final: false,
+            ..read.clone()
+        },
+        HearingLine {
+            words: Some(" ".into()),
+            ..read.clone()
+        },
+        HearingLine {
+            words: Some("a".repeat(HearingLine::WORDS_MOST + 1)),
+            ..read.clone()
+        },
+        HearingLine {
             start_us: 0,
             ..read
         },
@@ -270,6 +283,13 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     let read: CallVerdict = contract(verdict(), &["called", "waited_ms", "at_us"]);
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.called.why, Some(CalledWhy::Name));
+    let mut for_me = verdict();
+    for_me["called"]["why"] = json!("for_me");
+    let for_me: CallVerdict = serde_json::from_value(for_me).unwrap();
+    assert_eq!(
+        (for_me.check(), for_me.called.why),
+        (Ok(()), Some(CalledWhy::ForMe))
+    );
     // Not called: no why, and no score when no hearing counted.
     let not: CallVerdict = contract(
         json!({"line": "l-8", "called": {"open": false}, "waited_ms": 2000, "at_us": 6}),
@@ -711,6 +731,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         "health",
         "laughed",
         "called",
+        "faced_line",
     ] {
         let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
         assert_eq!(
@@ -726,7 +747,8 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
                 "facing",
                 "touch",
                 "called",
-                "laughed"
+                "laughed",
+                "faced_line"
             ]
             .contains(&kind),
             "{kind}"
@@ -1483,6 +1505,24 @@ fn a_move_may_be_sent_whole() {
         serde_json::from_value(json!({"id": "move-4", "claim": claim(), "move": "nod"})).unwrap();
     assert_eq!(named.drawn, None);
     assert!(!serde_json::to_string(&named).unwrap().contains("drawn"));
+    // A curious move at the asker's level (piece Q): 1 to 5, or none.
+    assert_eq!(named.level, None);
+    assert!(!serde_json::to_string(&named).unwrap().contains("level"));
+    let peek: BodyMoveRequest = serde_json::from_value(
+        json!({"id": "move-5", "claim": claim(), "move": "peek", "level": 4}),
+    )
+    .unwrap();
+    assert_eq!((peek.level, peek.check()), (Some(4), Ok(())));
+    for level in [0, 6] {
+        let ask = BodyMoveRequest {
+            level: Some(level),
+            ..peek.clone()
+        };
+        assert!(ask.check().is_err(), "level {level}");
+    }
+    for name in ["peek", "tilt", "perk_up", "bob", "lean"] {
+        assert!(BodyMoveRequest::NAMED.contains(&name), "{name}");
+    }
 }
 
 /// Contract 0.5: memory says whether it holds a recall for the open line,
@@ -2106,6 +2146,32 @@ fn a_thought_step_is_an_event_from_one_writer_that_stays_on_the_lamp() {
     declared("thought/step", declaration);
     assert!(STAYS_ON_THE_LAMP.contains(&ThoughtStep::TOPIC));
     assert_eq!(ThoughtStep::WRITERS.len(), 1);
+}
+
+/// The brain's word on one line, with none of its words: from the step's own writer.
+#[test]
+fn a_thought_listening_says_of_one_line_whether_it_was_for_the_lamp() {
+    let read: ThoughtListening = contract(
+        json!({"step": "s-1", "line": "l-7", "for_me": true, "at_us": 5}),
+        &["step", "line", "for_me", "at_us"],
+    );
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(ThoughtListening::declaration().kind, Kind::Event);
+    declared("thought/listening", ThoughtListening::declaration());
+    assert_eq!(ThoughtListening::WRITERS, ThoughtStep::WRITERS);
+    for bad in [
+        ThoughtListening {
+            step: String::new(),
+            ..read.clone()
+        },
+        ThoughtListening {
+            line: String::new(),
+            ..read.clone()
+        },
+        ThoughtListening { at_us: 0, ..read },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
 }
 
 #[test]

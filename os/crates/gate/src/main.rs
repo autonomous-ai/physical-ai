@@ -1,5 +1,5 @@
-//! pai-gate: reads `controls/state`, `thought/state` and `call/verdict` and
-//! says `gate/senses` and `gate/hold`, on change and once a second, and
+//! pai-gate: reads `controls/state`, `thought/state` and `call/verdict` and says
+//! `gate/senses` and `gate/hold`, on change and once a second, and
 //! `gate/stop` once for each person's stop (`docs/brain-v3.md`,
 //! `docs/brain-v3-contract.md`). It only closes: it has no camera,
 //! microphone, speaker or motor of its own. It runs until SIGTERM or

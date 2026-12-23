@@ -423,6 +423,10 @@ pub enum WorldEventKind {
     /// It heard its name (`name/heard`): one each time, also in the middle
     /// of a conversation.
     Called,
+    /// A line said by someone turned to the lamp is over (`hearing/line`,
+    /// final), whoever it was for; `ref` is the line's id. One heard with
+    /// nobody turned to the lamp says nothing here.
+    FacedLine,
 }
 
 impl WorldEventKind {
@@ -437,9 +441,11 @@ impl WorldEventKind {
     /// Whether the stream starts a step at once on it (the PM's list,
     /// #12464 c7972389981 and c7972805912): someone comes, goes or looks, a
     /// face comes into view, a touch, its name, a laugh. All else waits for
-    /// the next step, a task's end too: the talker says its news at once. A line heard brings several
-    /// events (`talking`, `paused`, `conversation` and their ends), and in a
-    /// room full of talk a step on each would leave no rhythm.
+    /// the next step, a task's end too: the talker says its news at once.
+    /// Any line heard brings several events (`talking`, `paused`,
+    /// `conversation` and their ends), and in a room full of talk a step on
+    /// each would leave no rhythm: only a line said by someone turned to the
+    /// lamp starts one, as their look does (c7973968596).
     pub fn starts_a_step(self) -> bool {
         matches!(
             self,
@@ -450,6 +456,7 @@ impl WorldEventKind {
                 | Self::Touch
                 | Self::Called
                 | Self::Laughed
+                | Self::FacedLine
         )
     }
 }

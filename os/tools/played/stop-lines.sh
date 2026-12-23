@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The lamp check for #4710's fixed lines on the second route: a stop always gets "Okay, I'll stop there."
+# The lamp check for #4710's fixed lines on the second route: a stop ends the answer and nothing is said
 # (PAI_SPOKEN_STOP_ENDS), over the lamp's answer or just after it ended, and a cut-in that ended the answer with no
 # words gets "Um, excuse me, did anyone say something?" (PAI_CUT_IN_WORDLESS_ASKS). Run from the played kit:
 #
@@ -190,9 +190,9 @@ episode() { # NAME: one episode played and counted
 import re, sys
 name, journal, tally = sys.argv[1:4]
 lines = [l.rstrip('\n') for l in open(journal, errors='replace')]
-fired = {'over': 'a stop said over the lamp\'s answer: answered', 'over-name': 'a stop said over the lamp\'s answer: answered',
-         'after': 'a stop said just after the lamp\'s answer: answered', 'wordless': 'a cut-in with no words ended the lamp\'s answer: answered'}
-any_fixed = re.compile(r'request (\d+): (a stop said (over|just after) the lamp\'s answer|a cut-in with no words ended the lamp\'s answer): answered')
+fired = {'over': 'a stop said over the lamp\'s answer: nothing said', 'over-name': 'a stop said over the lamp\'s answer: nothing said',
+         'after': 'a stop said just after the lamp\'s answer: nothing said', 'wordless': 'a cut-in with no words ended the lamp\'s answer: answered'}
+any_fixed = re.compile(r'request (\d+): (a stop said (over|just after) the lamp\'s answer|a cut-in with no words ended the lamp\'s answer): (?:answered|nothing said)')
 def say(text, ok):
     print('  %s: %s%s' % (name, text, '  PASS' if ok else '  FAIL'))
     with open(tally, 'a') as f: f.write('%s\t%s\n' % (name, 'pass' if ok else 'fail'))
@@ -206,6 +206,10 @@ if hit:
     unsaid = any(re.search(r'request %s: its fixed line could not be said' % request, l) for l in lines)
     right = fired[name].startswith(condition) or (name == 'after' and 'over' in condition)
     how = 'played' if played else ('could not be said' if unsaid else 'NOT PLAYED (no first answer audio)')
+    # A stop is met with quiet (23 Dec); only the question after a wordless cut-in is a line.
+    if condition.startswith('a stop'):
+        say('request %s: %s; %s' % (request, condition, 'A LINE PLAYED' if played else 'nothing played'), right and not played)
+        sys.exit()
     say('request %s: %s; %s' % (request, condition, how), played and right)
     sys.exit()
 # None fired: what the cut-in became.
