@@ -202,18 +202,23 @@ impl Call {
     }
 
     /// A stop or a pause heard by the model (`stop/heard`), read at `now_us`.
-    /// Only while the lamp speaks, or a stop while it is paused: at any other
-    /// time they are ordinary words.
+    /// Only while the lamp speaks, in a line begun over its words, or a stop
+    /// while it is paused: at any other time they are ordinary words. The
+    /// line's start counts, not only the voice's state now: the voice cuts
+    /// its words at the person's first sound, before the model hears the
+    /// whole word (the owner's first stop, 23 Dec 11:24, cut as he began).
     pub fn stop_heard(&mut self, kind: CallKind, now_us: u64) {
+        let open = self.lines.iter().rposition(|line| line.ended_us.is_none());
+        let over = self.speaking || open.is_some_and(|index| self.lines[index].over_words);
         let wanted = match kind {
-            CallKind::Stop => self.speaking || self.paused_us.is_some(),
-            CallKind::Pause => self.speaking && self.paused_us.is_none(),
+            CallKind::Stop => over || self.paused_us.is_some(),
+            CallKind::Pause => over && self.paused_us.is_none(),
             CallKind::Start => false,
         };
         if !wanted {
             return;
         }
-        match self.lines.iter().rposition(|line| line.ended_us.is_none()) {
+        match open {
             Some(index) => self.ask(index, kind, now_us),
             None => {
                 self.before_a_line = Some((kind, now_us));
@@ -241,6 +246,9 @@ impl Call {
         let kind = asked::stop_or_pause(words);
         let line = &mut self.lines[index];
         match (line.asked, kind) {
+            // One word, or none: the stop itself, written wrong ("Top."). What
+            // the model heard stands, and the line is never answered.
+            (Some(_), None) if words.split_whitespace().nth(1).is_none() => {}
             // It asked more than the stop the model heard, or the model was
             // wrong: a line begun over the lamp's words is answered.
             (Some(_), None) => {
@@ -267,7 +275,15 @@ impl Call {
                         .speech_began_us
                         .is_some_and(|began_us| began_us > line.start_us);
                 let wanted = match kind {
-                    CallKind::Stop => line.over_words || line.in_a_pause,
+                    // A stop just after its words, the lamp quiet, has nothing
+                    // to ask (the owner's third, 23 Dec: 11 s after the second).
+                    CallKind::Stop => {
+                        line.over_words
+                            || line.in_a_pause
+                            || self.words_ended_us.is_some_and(|ended_us| {
+                                line.start_us >= ended_us && line.start_us - ended_us <= WINDOW_US
+                            })
+                    }
                     _ => line.over_words && self.paused_us.is_none(),
                 };
                 if wanted && !new_speech {

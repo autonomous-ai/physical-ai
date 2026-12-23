@@ -192,51 +192,61 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     thread::sleep(Duration::from_millis(100));
     call("line-7");
     let heard_at = Instant::now();
-    let second = next_step(&mut steps, &mut program);
-    assert!(second.id.ends_with("-2"), "{}", second.id);
-    assert_eq!(second.cause, Cause::Change);
+    // Nonstop: the step under way ends, and the next is the call's.
+    let mut since = Vec::new();
+    let second = loop {
+        let step = next_step(&mut steps, &mut program);
+        since.push(step.id.clone());
+        if step.cause == Cause::Change {
+            break step;
+        }
+    };
     // The change names what caused it: the event's ref, the line's id.
     assert_eq!(second.cause_id.as_deref(), Some("line-7"));
-    // Whether the line was for the lamp, on its own topic, out before the step's record; the first
-    // step answered no line and said nothing there.
-    let said = listening
+    // Whether the line was for the lamp, on its own topic, out before the step's record. It is
+    // the answer of the step that told the line: nonstop, the call's or one just before it, never
+    // the first.
+    let said: ThoughtListening = listening
         .recv(Duration::ZERO)
         .unwrap()
-        .expect("its answer for the line");
-    let said: ThoughtListening = said.parse().unwrap();
+        .expect("its answer for the line")
+        .parse()
+        .unwrap();
     assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
-    assert_eq!(said.step, second.id);
+    assert!(since.contains(&said.step), "{} of {since:?}", said.step);
     assert!(
         heard_at.elapsed() < Duration::from_secs(2),
         "{:?}",
         heard_at.elapsed()
     );
-    // The stand-in was asked with the line in the moment, and the first step in the history.
+    // The stand-in was asked with the call in the moment, after the history.
     let asked = standin.asked();
-    let body = &asked.last().unwrap().body;
+    let body = asked
+        .iter()
+        .map(|asked| &asked.body)
+        .find(|body| {
+            let last = body["messages"].as_array().unwrap().last().unwrap()["content"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            last.contains("called (line-7)")
+        })
+        .expect("the call's step was asked");
     let messages = body["messages"].as_array().unwrap();
     assert_eq!(body["model"], "qwen/qwen4-35b-a3b");
-    assert_eq!(messages.len(), 4);
-    assert!(
-        messages[3]["content"]
+    assert!(messages.len() >= 4, "{messages:?}");
+    // The line itself was told in the first step to start after it came: nonstop, that may be
+    // the call's or one just before it.
+    assert!(asked.iter().any(|asked| {
+        let moment = asked.body["messages"].as_array().unwrap().last().unwrap()["content"]
             .as_str()
             .unwrap()
-            .contains("Heard since the last moment:\n  - {")
-    );
-
-    assert!(
-        messages[3]["content"]
-            .as_str()
-            .unwrap()
-            .contains("\"line\":\"line-7\"")
-    );
-    // The line's own words are in the moment (contract 0.42).
-    assert!(
-        messages[3]["content"]
-            .as_str()
-            .unwrap()
-            .contains("\"words\":\"what time is it\"")
-    );
+            .to_owned();
+        moment.contains("Heard since the last moment:\n  - {")
+            && moment.contains("\"line\":\"line-7\"")
+            // The line's own words are in the moment (contract 0.42).
+            && moment.contains("\"words\":\"what time is it\"")
+    }));
 
     // Memory forgets the person, with a line said just before it: the next step is asked with
     // nothing from before the forget. Off Linux only: there the kernel names this test as the
@@ -274,9 +284,15 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         thread::sleep(Duration::from_millis(100));
         call(&after);
         while next_step(&mut steps, &mut program).cause_id.as_deref() != Some(after.as_str()) {}
+        // The call's step after the forget, and the history it was asked with, hold nothing
+        // from before it. (The line itself may come while the forget asks memory again, and is
+        // then let go as said before the forget, so the call's event is what's looked for.)
         let asked = standin.asked();
-        let messages = asked.last().unwrap().body["messages"].clone();
-        assert_eq!(messages.as_array().unwrap().len(), 2, "{round}: {messages}");
+        let messages = asked
+            .iter()
+            .map(|asked| asked.body["messages"].clone())
+            .rfind(|messages| messages.to_string().contains(&format!("called ({after})")))
+            .expect("the step after the forget was asked");
         assert!(
             !messages.to_string().contains("before-"),
             "{round}: {messages}"
@@ -329,6 +345,95 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         !stderr.contains("line-7")
             && !stderr.contains("what time is it")
             && !stderr.contains("let him work"),
+        "{stderr}"
+    );
+}
+
+/// Nonstop, the default: while awake, the binary steps back to back, each step as soon as the
+/// last ends, with no event and no clock.
+#[test]
+fn nonstop_steps_back_to_back() {
+    let root = root("thn");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let script = pai_model_standin::Script::parse(
+        &serde_json::json!({
+            "turns": [{"again": true, "first_ms": 10, "every_ms": 1, "say": RECORD}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let key = files.path().join("key");
+    private(&key, standin.token());
+    let settings = files.path().join("second.json");
+    private(
+        &settings,
+        &serde_json::json!({
+            "llm_base_url": standin.base_url(),
+            "llm_model": "the-voices-own",
+            "llm_credential_file": key,
+        })
+        .to_string(),
+    );
+    let mut steps = bus
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .unwrap();
+    let mut mood = bus
+        .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+        .unwrap();
+    // Muted, with the slide unknown: thinking goes on, as the one sleep rule has it.
+    let picture = serde_json::json!({"people_in_view": 1, "muted": true, "privacy": "unknown"});
+    let awake = serde_json::json!({"asleep": false});
+    // Said again and again, as pai-world and pai-mood say them: kept states that run out.
+    let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saying = {
+        let stop = std::sync::Arc::clone(&stop_world);
+        thread::spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = world.publish_json(monotonic_us(), &picture);
+                let _ = mood.publish_json(monotonic_us(), &awake);
+                thread::sleep(Duration::from_millis(200));
+            }
+        })
+    };
+    let mut program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let first = next_step(&mut steps, &mut program);
+    let began = Instant::now();
+    let mut last = first;
+    for _ in 0..5 {
+        last = next_step(&mut steps, &mut program);
+    }
+    stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
+    saying.join().unwrap();
+    // Five more within a second or so: no 5 s clock between them.
+    assert!(
+        began.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        began.elapsed()
+    );
+    assert!(last.id.ends_with("-6"), "{}", last.id);
+    let _ = program.0.kill();
+    let stderr = program.stderr();
+    assert!(
+        stderr.contains(
+            "pai-thought: started, a step on thought/step as soon as the last ends while awake"
+        ),
         "{stderr}"
     );
 }
