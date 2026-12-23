@@ -291,6 +291,18 @@ impl Mind {
         self.line_ended.notify_waiters();
     }
 
+    /// The stream's talk answered `line`. One the talker was left silent on has its answer now, so
+    /// another talk naming it isn't a second one.
+    fn line_answered(&self, line: &str) {
+        let silent = self.line_ends.lock().is_ok_and(|ends| {
+            let mut ends = ends.iter();
+            ends.any(|(id, end)| id == line && *end == LineEnd::Silent)
+        });
+        if silent {
+            self.line_is(line, LineEnd::Answered);
+        }
+    }
+
     /// Whether the talker has `line`: heard it and answered it, or is still at it when a talk due
     /// by `by` can wait no longer. A line it never heard, or was left silent on, it has not.
     async fn has_line(&self, line: &str, by: Instant) -> bool {
@@ -561,6 +573,15 @@ impl Mind {
             before: Vec::new(),
             by,
             answers: talk.answers.is_some(),
+        };
+        // Marked as its first words are taken, not after the rest: another talk may come between.
+        let mut reply = |taken: Taken| {
+            if taken.said
+                && let Some(answers) = &talk.answers
+            {
+                self.line_answered(&answers.line);
+            }
+            reply(taken);
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
         let (decision, whole) = said.await;

@@ -6979,6 +6979,14 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
         let decision = mind.talk_by(talk(), by(), |_| {}).await;
         assert!(decision.said, "{words:?}: {:?}", decision.quiet);
         assert_eq!(stage.said.lock().unwrap().len(), 1, "{words:?}");
+        // Answered now: another talk for the same line is no second answer.
+        let more = moment::Talk {
+            id: "t-1.2-1".into(),
+            ..talk()
+        };
+        let decision = mind.talk_by(more, by(), |_| {}).await;
+        assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
+        assert_eq!(stage.said.lock().unwrap().len(), 1, "{words:?}");
     }
     // Still at it when the talk comes: the talk waits, and goes or not by how that ends.
     for (end, says) in [
