@@ -160,6 +160,10 @@ async fn say_kept_pieces(
         let text = match next {
             Some(Ok(ChatEvent::Text(text))) => Some(text),
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
+            Some(Ok(ChatEvent::Mark(line, mark))) => {
+                shared.phrases.mark(request, &line, mark);
+                continue;
+            }
             Some(Ok(ChatEvent::Done)) | None => None,
             // Failed, or a tool event: nothing more of it is said.
             Some(_) => break,
@@ -266,6 +270,10 @@ async fn stream_reply(
             }
             Some(Ok(ChatEvent::Done)) => None,
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
+            Some(Ok(ChatEvent::Mark(line, mark))) => {
+                shared.phrases.mark(request, &line, mark);
+                continue;
+            }
             Some(Err(e)) => return Err(Stop::Failed(fault(&e))),
             // A tool event or a truncated stream must never trigger local work.
             _ => return Err(Stop::Failed(Fault::Protocol)),
@@ -533,6 +541,49 @@ mod tests {
                 ));
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_marked_answers_phrases_are_placed_in_the_sound_it_was_said_with() {
+        let mark = |id: &str, at| {
+            let mark = pai_msgs::WordsMark { id: id.into(), at };
+            Ok(ChatEvent::Mark("line-7".into(), mark))
+        };
+        let events = [
+            mark("nod", 0),
+            Ok(ChatEvent::Text("Oh, ".into())),
+            Ok(ChatEvent::Text("hello. ".into())),
+            mark("lean", 11),
+            Ok(ChatEvent::Text("Sit down.".into())),
+            Ok(ChatEvent::Done),
+        ];
+        let (adapter, mut engine) = fixture(stream::iter(events).boxed());
+        let phrases = Arc::new(crate::phrases::Phrases::default());
+        Arc::get_mut(&mut engine.shared).unwrap().phrases = phrases.clone();
+        run(&mut engine, Asker::Spoken, "Hi.").await;
+        // The voice is given the words alone.
+        assert_eq!(
+            *adapter.speech.lock().unwrap(),
+            ["Oh, hello. ", "Sit down."]
+        );
+        // Each of its two pieces was one packet of sound.
+        let packet_us = PACKET_SAMPLES as u64 * 1_000_000 / u64::from(net::TTS_SAMPLE_RATE);
+        let playing = crate::phrases::Playing {
+            handed: 2 * PACKET_SAMPLES as u64,
+            until_us: 5_000_000 + 2 * packet_us,
+        };
+        let told: Vec<_> = phrases
+            .tick(Some(7), Some(playing), 5_000_000)
+            .into_iter()
+            .map(|phrase| (phrase.of, phrase.mark, phrase.at_us))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                ("line-7".into(), Some("nod".into()), 5_000_000),
+                ("line-7".into(), Some("lean".into()), 5_000_000 + packet_us),
+            ]
+        );
     }
 
     #[tokio::test]

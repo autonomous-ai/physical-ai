@@ -2486,6 +2486,9 @@ struct Shared {
     /// The request whose answer was cut last, and how many characters of it,
     /// spaces left out, were played: told to the mind with the next line.
     cut_heard: Mutex<Option<(u64, u32)>>,
+    /// When each marked phrase plays (`voice/phrase`), told by the
+    /// coordinator.
+    phrases: Arc<crate::phrases::Phrases>,
     /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
     send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
@@ -4447,6 +4450,7 @@ async fn play_words(
             }
         }
     }
+    shared.phrases.piece_over(request);
     if played == 0 {
         eprintln!(
             "pai-voice second: request {request}: its fixed line could not be said: the voice gave no sound for it twice ({why})"
@@ -5527,6 +5531,7 @@ impl Engine {
                 kept_answer: Mutex::new(None),
                 kept_said: Mutex::new(None),
                 cut_heard: Mutex::new(None),
+                phrases: crate::phrases::shared(),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),
@@ -8562,6 +8567,13 @@ impl Engine {
         self
     }
 
+    /// A loop test's own phrases, in place of the process's.
+    #[cfg(test)]
+    pub(crate) fn phrasing(mut self, phrases: Arc<crate::phrases::Phrases>) -> Self {
+        Arc::get_mut(&mut self.shared).unwrap().phrases = phrases;
+        self
+    }
+
     /// Whether a turn after a quiet spell opens with [`ANNOUNCEMENT`], said
     /// because this voice cannot be Gemini's: off when it is the lamp's only
     /// voice (`PAI_VOICE_ROUTE=second`, `--only-voice`), with no other voice
@@ -11163,6 +11175,7 @@ impl Shared {
     /// A piece of `request`'s answer begins: its words, none for a wait
     /// sound. The first of a newer request's starts its record afresh.
     fn said_piece(&self, request: u64, words: Option<&str>) {
+        self.phrases.piece(request, words);
         // Any piece but the wait sound, which marks itself after this.
         if let Ok(mut only) = self.wait_sound_only.lock() {
             *only = None;
@@ -11194,6 +11207,7 @@ impl Shared {
 
     /// `samples` more of `request`'s newest piece sent.
     fn said_samples(&self, request: u64, samples: usize) {
+        self.phrases.samples(request, samples);
         if let Ok(mut said) = self.said.lock()
             && said.0 == request
             && let Some(piece) = said.1.last_mut()
@@ -23695,7 +23709,8 @@ async fn answer(
                     }
                 }
                 match event {
-                    ChatEvent::Calling(_) | ChatEvent::Argued(..) => {}
+                    // Only the mind marks phrases (`agent_reply`).
+                    ChatEvent::Calling(_) | ChatEvent::Argued(..) | ChatEvent::Mark(..) => {}
                     ChatEvent::Text(piece) => {
                         let piece = match silent_after.as_mut() {
                             Some(silent) => silent.piece(piece),
@@ -27331,6 +27346,7 @@ impl Playback<'_> {
                     }
                 }
             }
+            shared.phrases.piece_over(request);
             if answering && played {
                 pieces_said += 1;
                 eprintln!("{}", piece_audio_line(request, pieces_said, piece_samples));

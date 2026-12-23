@@ -279,7 +279,8 @@ impl Model for Chat {
                     ChatEvent::Reasoning(_)
                     | ChatEvent::Searched
                     | ChatEvent::Calling(_)
-                    | ChatEvent::Argued(..) => {}
+                    | ChatEvent::Argued(..)
+                    | ChatEvent::Mark(..) => {}
                     ChatEvent::Done => break,
                 }
             }

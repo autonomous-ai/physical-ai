@@ -749,7 +749,11 @@ impl Open {
             .collect();
         let last = from + words.len() == self.pieces.len();
         let ended = self.ended.filter(|_| last).map(|(end, _)| end);
-        (!words.is_empty() || ended.is_some()).then_some(MindWordsReply { words, ended })
+        (!words.is_empty() || ended.is_some()).then_some(MindWordsReply {
+            words,
+            marks: Vec::new(),
+            ended,
+        })
     }
 
     /// The caller has gone: it asks for the words no more, or never did.
@@ -847,6 +851,7 @@ pub fn serve_on(
             let told = open.told(held.from).or_else(|| {
                 (now >= held.until).then(|| MindWordsReply {
                     words: Vec::new(),
+                    marks: Vec::new(),
                     ended: None,
                 })
             });
@@ -960,6 +965,7 @@ fn take_words(server: &mut Server, request: Request, answers: &mut Vec<Open>) {
         let stopped = answers.swap_remove(at);
         let told = MindWordsReply {
             words: Vec::new(),
+            marks: Vec::new(),
             ended: Some(stopped.ended.map_or(AnswerEnd::Cut, |(end, _)| end)),
         };
         return reply(server, name, request, said(&told));

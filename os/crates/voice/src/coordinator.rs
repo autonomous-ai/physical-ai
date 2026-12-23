@@ -5578,6 +5578,11 @@ thread_local! {
     /// place of the environment's (`body/hand`).
     pub(super) static TEST_HAND_IN: std::cell::RefCell<Option<crate::search_pushed::HandIn>> =
         const { std::cell::RefCell::new(None) };
+    /// A loop test's own bus for what the voice tells, and the phrases its
+    /// second route marks.
+    pub(super) static TEST_PHRASES: std::cell::RefCell<
+        Option<(crate::bus_out::BusOut, std::sync::Arc<crate::phrases::Phrases>)>,
+    > = const { std::cell::RefCell::new(None) };
     /// The same for `pai-call`'s pauses (`call/verdict`) and the gate's
     /// stops (`gate/stop`).
     pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
@@ -6444,6 +6449,15 @@ fn conversation_with_gate_inner(
     if let Some(given) = TEST_HAND_IN.with(|slot| slot.borrow_mut().take()) {
         hand_in = Some(given);
     }
+    // When each marked phrase plays (`voice/phrase`), and when the last sound
+    // the speaker took ends, by its turn.
+    #[cfg_attr(not(test), expect(unused_mut))]
+    let mut phrases = crate::phrases::shared();
+    #[cfg(test)]
+    if let Some((bus, marked)) = TEST_PHRASES.with(|slot| slot.borrow_mut().take()) {
+        (bus_out, phrases) = (Some(bus), marked);
+    }
+    let mut sounding_until: Option<(u64, u64)> = None;
     // The voice's own timing, for the part that plans what the lamp shows
     // (docs/expression.md). Only if that is switched on.
     let mut expression_out = rig
@@ -11205,6 +11219,16 @@ fn conversation_with_gate_inner(
                 && !sound_finished;
             if let Some(bus) = bus_out.as_mut() {
                 bus.reply_ended(turn, !played_whole, monotonic_us());
+                // A reply cut short is taken away before it comes here
+                // ([`crate::phrases::Phrases::tick`]); a gap in its sound is
+                // no cut.
+                let failed = matches!(current.cloud.outcome, Some(RequestOutcome::Failed { .. }));
+                let how = if failed {
+                    pai_msgs::PhrasesEnd::Cut
+                } else {
+                    pai_msgs::PhrasesEnd::Done
+                };
+                bus.phrases(phrases.ended(turn, how, monotonic_us()), monotonic_us());
             }
             holding_answer.settled(turn, played_whole, monotonic_us());
             care_still.settled(turn, played_whole, monotonic_us());
@@ -11427,6 +11451,30 @@ fn conversation_with_gate_inner(
             mic.tick(clock);
         }
         let taken = playback_mask.take_taken();
+        if let Some(piece) = taken.last() {
+            let (_, until_us) = crate::expression_out::sounds(
+                piece.frames,
+                piece.queued_frames,
+                piece.queue_observed_at_us,
+            );
+            sounding_until = Some((piece.turn, until_us));
+        }
+        if let Some(bus) = bus_out.as_mut() {
+            // Held back for a person, what waits has no time to play at.
+            let playing = reply
+                .as_ref()
+                .filter(|current| current.playback.is_some() && !attending)
+                .and_then(|current| {
+                    let (_, until_us) =
+                        sounding_until.filter(|(turn, _)| *turn == current.owner.turn())?;
+                    Some(crate::phrases::Playing {
+                        handed: current.handed,
+                        until_us,
+                    })
+                });
+            let turn = reply.as_ref().map(|current| current.owner.turn());
+            bus.phrases(phrases.tick(turn, playing, clock), clock);
+        }
         if let Some(out) = expression_out.as_mut() {
             // The first sound of an answer that has come and is not yet
             // playing: when its start will open, and the speaker's queue

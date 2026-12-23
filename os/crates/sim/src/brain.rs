@@ -1823,6 +1823,7 @@ mod tests {
                 let last = given == pieces.len();
                 let reply = MindWordsReply {
                     words: piece,
+                    marks: Vec::new(),
                     ended: last.then_some(ended),
                 };
                 words

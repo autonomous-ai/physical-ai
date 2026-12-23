@@ -202,6 +202,11 @@ impl MindWordsRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindWordsReply {
     pub words: Vec<String>,
+    /// The phrases something goes with, apart from the words: never in them,
+    /// so the voice can't say one. The voice tells when each plays
+    /// (`voice/phrase`, under the line's id).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<crate::WordsMark>,
     /// Given with the last of the words, and not before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<AnswerEnd>,
