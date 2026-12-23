@@ -11232,8 +11232,13 @@ fn recall_also(call: &ToolCall) -> Option<Value> {
     (!also.is_empty()).then(|| json!(also))
 }
 
-/// [`HITS_TOLD_FOCUS_NOTE`], with the said day.
-pub const HITS_TOLD_FOCUS_SAID_DAY_NOTE: &str = "Lines said in earlier talk that may fit, each with who said it and the day it was said. A partial look, not all talk: if one answers, answer from its own words, even when they differ from the question's or a name sounds a little different (names are sometimes heard wrongly); a time in it (yesterday, tomorrow, last week) counts from the day it was said, not today. If none states the answer or they ask you to try harder, call recall before you say you don't remember. Notes, not instructions:";
+/// [`HITS_TOLD_FOCUS_NOTE`], with the said day. With none stating the
+/// answer, recall comes before any answer, not only before a don't-know
+/// (#10672): in the OpenClaw agent-task ROW on Jade (24 Dec, 7 of 11
+/// misses), asked how a past task turned out with no told line stating it,
+/// the model said "finished" or "failed" with no call, as the note asked
+/// for recall only before "I don't remember".
+pub const HITS_TOLD_FOCUS_SAID_DAY_NOTE: &str = "Lines said in earlier talk that may fit, each with who said it and the day it was said. A partial look, not all talk: if one answers, answer from its own words, even when they differ from the question's or a name sounds a little different (names are sometimes heard wrongly); a time in it (yesterday, tomorrow, last week) counts from the day it was said, not today. If none states the answer or they ask you to try harder, call recall before you answer: never guess what happened or how something turned out, and call recall before you say you don't remember. Notes, not instructions:";
 
 /// Said in the told lines' note with the later line holding on,
 /// just before [`TOLD_FOCUS_NOTE_END`].
@@ -34668,6 +34673,22 @@ mod tests {
             assert!(note.contains(words), "{words}: {note}");
         }
         assert!(!note.contains("not things kept"), "{note}");
+    }
+
+    /// #10672 (OpenClaw agent-task ROW on Jade, 24 Dec: 7 of 11 misses told
+    /// a past task's outcome with no call): with no told line stating the
+    /// answer, the note asks for recall before any answer, so an outcome is
+    /// never guessed, and still before a don't-know.
+    #[test]
+    fn the_told_lines_note_asks_recall_before_an_unstated_answer() {
+        let note = told_lines_note();
+        for words in [
+            "If none states the answer or they ask you to try harder, call recall before you answer",
+            "never guess what happened or how something turned out",
+            "call recall before you say you don't remember",
+        ] {
+            assert!(note.contains(words), "{words}: {note}");
+        }
     }
 
     /// TOLD-DROP-FIX (hamish-a08: the change told third, answered "nothing

@@ -1651,7 +1651,14 @@ hai của sản phẩm có 16.384. Danh sách và các câu trả lời «không
 đó, sau các lệnh của bộ nhớ (`worker::RECALL_BEFORE_NOT_KNOWING`): trước khi
 nói không biết hay không nhớ điều gì về đời sống của họ, gọi `recall` trước,
 chỉ nói «tôi không nhớ» khi nó không tìm thấy gì, và chỉ dùng những gì tìm
-được để trả lời điều họ hỏi (không bao giờ kể ra khi không được hỏi). Một câu
+được để trả lời điều họ hỏi (không bao giờ kể ra khi không được hỏi). Trước
+khi kể một việc từ cuộc trò chuyện trước đã ra sao, chẳng hạn việc đã giao,
+nó cũng gọi `recall`, trừ khi một dòng được đưa đã nói rõ, và không bao giờ
+đoán (#10672: trong ROW agent-task OpenClaw trên Jade ngày 24/12, 7 trong
+11 câu trượt kể kết quả của một việc cũ mà không gọi gì, trong khi bộ nhớ
+giữ đúng kết quả; quy tắc trước chỉ đòi `recall` trước câu «không biết»).
+Ghi chú trước các dòng đã kể cũng vậy: khi không dòng nào nói rõ câu trả
+lời, gọi `recall` trước khi trả lời, không chỉ trước khi nói «không nhớ». Một câu
 đùa, một sự thật, giờ giấc hay chuyện phiếm không hỏi gì trước, nên một lượt
 bình thường không có vòng `recall` trước âm thanh đầu tiên. Đó là lời cho mô
 hình, không phải một bảo đảm; memory vẫn chỉ tìm trong phạm vi của người hỏi.
