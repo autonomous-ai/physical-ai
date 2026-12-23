@@ -1,0 +1,7 @@
+# The first minute (the product owner's bar, 23 Dec; piece 11): a person arrives at a lamp left alone, so folded, as the
+# owner will at 10:00. The light lifts within 1 s; the head is owed its turn, and turns to him once the lamp has risen,
+# within 10 s (the PM's ruling (a), 04:04; Peter-actor's #12434). The 1 s head bar's own case, a lamp already up, is
+# `first-arrival-awake`. Run it with `pai-sim run DIR --brain`.
+# He comes in at the right (#12417), so the head has somewhere to turn: a face in the middle needs no turn.
+0:05 arrive right
+0:20 end
