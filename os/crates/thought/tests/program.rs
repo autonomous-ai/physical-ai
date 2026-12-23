@@ -94,6 +94,10 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         })
         .to_string(),
     );
+    // The owner's door: the stream's model with no base, so it asks the settings' own, the
+    // stand-in's (the robot's line would send it to the relay's Qwen route).
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
     let mut steps = bus
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
@@ -145,6 +149,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             .arg(root.path())
             .arg("--second-config")
             .arg(&settings)
+            .arg("--models")
+            .arg(&models)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -345,8 +351,18 @@ fn nonstop_steps_back_to_back() {
         })
         .to_string(),
     );
+    // The owner's door with no base, so the stream asks the stand-in, not the robot's line's relay.
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
     let mut steps = bus
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut outcomes = bus
+        .publisher_declared(
+            pai_msgs::RobotOutcome::TOPIC,
+            &pai_msgs::RobotOutcome::declaration(),
+            "body",
+        )
         .unwrap();
     let mut said = bus
         .publisher_declared(
@@ -382,6 +398,8 @@ fn nonstop_steps_back_to_back() {
             .arg(root.path())
             .arg("--second-config")
             .arg(&settings)
+            .arg("--models")
+            .arg(&models)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -406,6 +424,19 @@ fn nonstop_steps_back_to_back() {
             .contains("ago: \\\"Oh, you're back!\\\"")
     }) {
         assert!(Instant::now() < deadline, "the lamp's own line never told");
+        thread::sleep(Duration::from_millis(50));
+    }
+    // What the body did is told in the moments after it.
+    let did = serde_json::json!({"ask": "a-1", "cause": null, "who": "body", "what": "move.look_at_face",
+        "outcome": "did", "at_us": monotonic_us(), "took_ms": 300});
+    outcomes.publish_json(monotonic_us(), &did).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !standin.asked().iter().any(|asked| {
+        asked.body["messages"]
+            .to_string()
+            .contains("ago: move.look_at_face (did)")
+    }) {
+        assert!(Instant::now() < deadline, "what the body did never told");
         thread::sleep(Duration::from_millis(50));
     }
     // Five more within a second or so: no 5 s clock between them.

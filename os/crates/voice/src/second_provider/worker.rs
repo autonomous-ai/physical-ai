@@ -296,6 +296,11 @@ impl Gate {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::LampSaid {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::TurnOpened {
                 request,
                 privacy_generation,
@@ -9800,6 +9805,11 @@ impl Heeding {
                         "pai-voice second: request {request}: its answer cut before any of it was heard: the conversation's window stays where it was (PAI_SIMPLE_CALL)"
                     );
                     self.said_until_us = before;
+                }
+            }
+            crate::second_provider::Did::OwnLine(until_us) => {
+                if self.simple_call {
+                    self.said_until_us = self.said_until_us.max(Some(until_us));
                 }
             }
             crate::second_provider::Did::WentQuiet(at_us) => {
