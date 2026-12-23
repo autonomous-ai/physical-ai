@@ -726,6 +726,7 @@ const BUS_TOPICS: &[&str] = &[
     "body/gaze_command",
     "body/gesture",
     "body/hand",
+    "body/held",
     "body/joint_states",
     "body/limits",
     "body/mood_command",
