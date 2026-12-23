@@ -4,7 +4,8 @@
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
-use pai_msgs::{HearingLine, MoodState, Online, ThoughtStep, WorldEvent, WorldState};
+use pai_msgs::{HearingLine, Online, SaidLine, ThoughtStep, WorldEvent, WorldState};
+use pai_thought::rest::Keeper;
 use pai_thought::route::{self, DEFAULT_MODEL};
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use serde_json::Value;
@@ -265,10 +266,8 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
         .and_then(|message| message.json().ok())
 }
 
-/// The view from the newest world state, the online word and the mood's sleep (sleep is the
-/// mood's, by the clock: Quiet's piece 21, #11876 c7960174355).
-/// The view, and the mood's fresh `asleep`, if it said one, for the wakes.
-fn view(bus: &Bus) -> (View, Option<bool>) {
+/// The view from the newest world state, the online word and the one sleep rule ([`Keeper`]).
+fn view(bus: &Bus, asleep: bool) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
     let online = bus
         .latest(Online::TOPIC)
@@ -276,11 +275,7 @@ fn view(bus: &Bus) -> (View, Option<bool>) {
         .flatten()
         .and_then(|message| message.parse::<Online>().ok())
         .and_then(|online| online.online);
-    let mood_asleep = fresh_latest(bus, MoodState::TOPIC).and_then(|mood| mood["asleep"].as_bool());
-    (
-        stream::view(world.as_ref(), online, mood_asleep),
-        mood_asleep,
-    )
+    stream::view(world.as_ref(), online, Some(asleep))
 }
 
 /// This start's mark in every step's id: the boot's id, short, and the wall clock in
@@ -388,6 +383,15 @@ fn run(args: Args) -> Result<(), String> {
             file.display()
         );
     }
+    let stop = Arc::new(AtomicBool::new(false));
+    // The one sleep rule and the feeling held, before anything that may wait: they need no model.
+    let rest = Keeper::start(
+        &bus,
+        SOURCE,
+        args.clock.is_some(),
+        pai_mind::clock::now_us,
+        Arc::clone(&stop),
+    )?;
     // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
     // manners and the record. None is an opening without them.
     let mut base_opening = with_skills(&opening, skills.as_deref());
@@ -411,13 +415,15 @@ fn run(args: Args) -> Result<(), String> {
     };
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
+    // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
+    // the stream doesn't say it again (the PM's 11:53 on #12464).
+    let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
     }
-    let stop = Arc::new(AtomicBool::new(false));
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
         signal_hook::flag::register(signal, Arc::clone(&stop))
             .map_err(|error| format!("signal: {error}"))?;
@@ -442,11 +448,14 @@ fn run(args: Args) -> Result<(), String> {
             pai_mind::clock::wall_ms().unwrap_or_default(),
         );
         let mut stream = Stream::new(Arc::clone(&model), opening).marked(&run);
-        // The mood's wakes: a fresh conversation on each.
+        // The rule's wakes: a fresh conversation on each.
         let mut waking = stream::Waking::default();
         let mut alive_us: Option<u64> = None;
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
+            if rest.ended() && !stop.load(Ordering::Relaxed) {
+                return Err("the sleep rule stopped".to_owned());
+            }
             let now = pai_mind::clock::now_us();
             let mut fresh = Fresh::default();
             for message in take(&mut events) {
@@ -474,8 +483,27 @@ fn run(args: Args) -> Result<(), String> {
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
             }
+            for message in take(&mut said) {
+                if let Ok(line) = message.parse::<SaidLine>()
+                    && !line.text.trim().is_empty()
+                {
+                    fresh.said.push(stream::Said {
+                        at_us: now,
+                        text: line.text.trim().to_owned(),
+                        cut: line.cut,
+                    });
+                }
+            }
             if !take(&mut forgets).is_empty() {
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
+                // What was said before the forget goes: this look's, and what is queued now,
+                // before memory is asked again (up to a second). What comes during that ask
+                // came after the forget, and is told (it was let go too, 4 in 25 runs on Mac 2:
+                // Hearing c7980080532, Reviewer 4's P3 on #12525).
+                fresh = Fresh::default();
+                while !take(&mut events).is_empty() {}
+                while !take(&mut lines).is_empty() {}
+                while !take(&mut said).is_empty() {}
                 let (opening, day) = opening_with_day(&asks, &base_opening);
                 refresh.forgot(&day, std::time::Instant::now());
                 day_told = day.told();
@@ -486,10 +514,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Some(Out::Cut(id)) = stream.afresh(opening) {
                     eprintln!("pai-thought: step {id}: cut by a forget");
                 }
-                // What was said before the forget goes too: this look's, and what is still queued.
-                fresh = Fresh::default();
-                while !take(&mut events).is_empty() {}
-                while !take(&mut lines).is_empty() {}
+                stream.forget_said();
             }
             let at = std::time::Instant::now();
             if asking.is_none() && refresh.due(at) {
@@ -543,12 +568,12 @@ fn run(args: Args) -> Result<(), String> {
                     );
                 }
             }
-            let (mut view, mood_asleep) = view(&bus);
+            let asleep = rest.asleep();
+            let mut view = view(&bus, asleep);
             view.awake &= stepping;
             // Each wake starts a fresh conversation with what memory holds (the product owner's
             // one sleep rule, #12464 c7974470185): the pages asked again, as after a forget.
-            // A wake is the mood's own word, never a gap in the signals.
-            if waking.saw(mood_asleep) {
+            if waking.saw(Some(asleep)) {
                 eprintln!("pai-thought: awake: the conversation starts afresh");
                 let (opening, day) = opening_with_day(&asks, &base_opening);
                 refresh.forgot(&day, std::time::Instant::now());
@@ -574,6 +599,7 @@ fn run(args: Args) -> Result<(), String> {
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
                         }
+                        rest.step(&step);
                         alive_us = Some(now);
                     }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
@@ -592,7 +618,8 @@ fn run(args: Args) -> Result<(), String> {
                 alive_us = Some(now);
             }
         }
-    });
+        Ok(())
+    })?;
     eprintln!("pai-thought: stopped on purpose");
     Ok(())
 }

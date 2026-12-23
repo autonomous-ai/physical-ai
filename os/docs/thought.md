@@ -60,7 +60,9 @@ answer changes nothing, so a memory down for a moment never takes the pages out 
 **A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
 asks the pages again, which now finds none of what was forgotten, and starts the conversation
 afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
-and the history, the day so far and what waited for the next moment all go.
+and the history, the day so far, the lamp's own lines and what waited for the next moment all
+go. What is queued when the forget comes is let go first, before memory is asked again (up to a
+second); what arrives during that ask came after the forget, and is told.
 
 **The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
 `all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
@@ -82,6 +84,15 @@ moment, made of:
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
   message.
+
+**What the lamp itself said** is told in every moment for ten minutes, oldest first, each with
+how long ago and whether it was cut short: `What you said in the last 10 minutes, oldest first:`,
+then `  - 2 min ago: "Oh, you're back!"` (`stream::Said`, `SAID_KEEPS`, at most `SAID_MOST` = 12,
+300 characters each). They come from `voice/line`, the voice's one message for each line it plays,
+the lamp's own words and never a person's, so the stream knows what it already said and doesn't
+say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A
+forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
+conversation still knows what it said a minute ago.
 
 The frames come later: nothing on the branch writes `camera/decoded` yet. The moment already has a
 place for them (`Fresh::frames`).
@@ -113,12 +124,11 @@ A step is a **change** when one of seven `world/events` kinds came since the las
 ref; otherwise it is the **clock**'s. A line heard, and every other event, is part of the moment,
 like a frame, and never makes a step a change.
 
-It runs only while awake (`stream::awake`): **the mood's `asleep` alone, and online** (the
-product owner's one sleep rule, #12464 c7974470185: someone around, awake; nobody for 15
-minutes, asleep). It never runs in any of these cases:
-- `mood/state` says `asleep`;
+It runs only while awake (`stream::awake`): **the one sleep rule, and online**
+([below](#awake-asleep-and-the-feeling-held)). It never runs in any of these cases:
+- the rule says asleep;
 - offline (`robot/online` says no);
-- there's no fresh `world/state` and fresh `mood/state`.
+- there's no fresh `world/state`.
 
 **A mute doesn't stop its thinking** (the PM's ruling, 08:50 on #12464, c7975499673, on the
 product owner's one rule and his word that privacy comes last in development). A muted lamp
@@ -127,13 +137,12 @@ picture to the model through the relay**: what the eyes see of the person and wh
 doing. A mute still does what it does: no hearing (a muted voice tells no `hearing/line`, so no
 words go) and no speech of its own; the stream can still nod and light. The privacy slide, quiet
 hours and the gate's holds don't stop it either: each closes the lamp's ears or eyes, or holds
-its own speech, as it already does. **Each wake starts a fresh conversation:** when `mood/state` says `asleep: false`
-after it last said `true` (`stream::Waking`), `pai-thought` asks memory's pages again and starts
-afresh on them, as after a forget. A gap is no wake: offline, a state run out, or `pai-mood` or
-`pai-world` restarting pauses the steps but keeps the conversation (Mood's HOLD on #12525). The
+its own speech, as it already does. **Each wake starts a fresh conversation:** when the rule wakes
+(`stream::Waking`), `pai-thought` asks memory's pages again and starts
+afresh on them, as after a forget. A gap is no wake: offline, or `pai-world` restarting, pauses the steps but keeps the conversation (Mood's HOLD on #12525). The
 world's events of the last 2 s before the wake (`WAKE_KEEPS`; never a line or a frame) are told in
 the first step and start it, so what woke the lamp is said even when it came just before the
-mood's word.
+rule's word.
 
 What arrives while it isn't awake is dropped, never told later. Falling asleep also forgets
 what was waiting for the next moment, so nothing said before the lamp slept is told after it wakes. "Hey Lamp" and a tap stay
@@ -235,6 +244,30 @@ newest 4 exchanges, starting from the previous summary. It's swapped in at a qui
 step running and no change waiting. A failed summary is asked again only once the history has
 grown by another exchange. After that, the opening is followed by "The day so far" and
 the 4 newest exchanges.
+
+## Awake, asleep, and the feeling held
+
+`pai-thought` alone says whether the lamp is awake (`thought/state`) and what it feels
+(`thought/mood`), from a thread of its own (`rest.rs`), so both hold with no model, with no network
+and while a step waits on its answer. If the thread ends, the program ends and systemd starts it
+again. It starts awake.
+
+**The one sleep rule** (the product owner's, #12464 c7974470185), with no clock:
+- **Someone seen or heard: awake.** Seen is `world/state`'s `people_in_view`; heard is a final
+  `hearing/line`.
+- **Nobody for 15 minutes (`SLEEP_AFTER_US`): asleep,** at any hour. The lamp's own thinking of an
+  answer or speaking (`voice/state`) puts sleep off to the end of its words, and is nobody around.
+- **What wakes it:** a face in view, its name (`name/heard` at 0.9 or more), a touch
+  (`world/events`' `touch`), or a reminder that comes due (`schedule/due`, once each). A voice
+  alone doesn't.
+
+`thought/state` is said at each change and every second, good for 2.5 s. A reader with no fresh
+one stays as it was. The journal says `pai-thought: asleep` and `pai-thought: awake` at each change.
+
+**The feeling** is the one a step's `mood` answer names: `glad`, `lively` or `low`, the whole
+answer. It is held for 90 s after a step last named it (`FELT_HOLD_US`), and another takes its place
+only once it has stayed 30 s (`FELT_STAYS_US`). `calm`, an empty answer and anything else change
+nothing. Sleep ends it, and it keeps nothing awake. `thought/mood` is said only when it changes.
 
 ## `thought/step`
 

@@ -191,8 +191,8 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// is the twentieth (contract 0.33): the stream's steps, in words, for the
 /// readers its row names alone. `hearing/line` is the twenty-first (contract
 /// 0.42): the words of every line heard in the room, said to the lamp or not,
-/// for the lamp's own thought.
-pub const NEVER_READ: [&str; 21] = [
+/// for the lamp's own thought. `thought/mood` is the twenty-second: the stream's feeling.
+pub const NEVER_READ: [&str; 22] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -214,6 +214,7 @@ pub const NEVER_READ: [&str; 21] = [
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
     pai_msgs::HearingLine::TOPIC,
+    pai_msgs::ThoughtMood::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
