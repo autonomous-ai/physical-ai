@@ -38,6 +38,10 @@ pub const AIR_US: u64 = 15_000_000;
 pub const MOST_OFTEN_US: u64 = 100_000;
 /// At most this many events wait to be said.
 const EVENTS_KEPT: usize = 64;
+/// A change is in `news` this long after it.
+pub const NEWS_US: u64 = 30_000_000;
+/// At most this many changes are in `news`, the newest.
+const NEWS_KEPT: usize = 4;
 /// A face this tall a share of the picture is near enough to sit at the
 /// lamp: the voice's own bar for someone come to sit in front of it
 /// (`crates/voice/src/speak_up.rs`, `NEAR`).
@@ -124,10 +128,84 @@ pub(crate) struct Grown {
     focus: Option<(u64, FocusSeen)>,
     /// When a laugh was last heard.
     laughed_at: Option<u64>,
+    /// When a person's words were last heard, said to the lamp or not.
+    spoke_at: Option<u64>,
+    /// The newest changes `news` tells, each kind once.
+    news: VecDeque<(WorldEventKind, u64)>,
+}
+
+/// How `news` tells a change; nothing for the lamp's own doing, and for what the rest of the
+/// picture says better (where a line is, how long since anyone spoke).
+fn news_of(kind: WorldEventKind) -> Option<&'static str> {
+    use WorldEventKind as Kind;
+    Some(match kind {
+        Kind::Arrived => "someone arrived",
+        Kind::Left => "everyone left",
+        Kind::Touch => "you were touched",
+        Kind::HandOn => "a hand took hold of you",
+        Kind::HandOff => "the hand let go",
+        Kind::FaceCame => "a face came into view",
+        Kind::FaceGone => "a face went out of view",
+        Kind::Known => "you recognised someone",
+        Kind::Facing => "someone turned to you",
+        Kind::FacingAway => "someone turned away",
+        Kind::Near => "someone came close",
+        Kind::MovedBack => "someone moved back",
+        Kind::Laughed => "someone laughed",
+        Kind::Called => "someone said your name",
+        Kind::Conversation => "a talk with you began",
+        Kind::ConversationOver => "the talk with you ended",
+        Kind::RoomQuiet => "the room went quiet",
+        Kind::RoomBusy => "the room got busy",
+        Kind::Air => "the air changed",
+        Kind::TaskEnded => "a task ended",
+        Kind::Muted => "you were muted",
+        Kind::Unmuted => "you were unmuted",
+        Kind::SlideShut => "your microphone was shut",
+        Kind::SlideOpen => "your microphone was opened",
+        Kind::QuietHours => "quiet hours began",
+        Kind::QuietHoursOver => "quiet hours ended",
+        Kind::Outcome
+        | Kind::TaskBegan
+        | Kind::Paused
+        | Kind::Talking
+        | Kind::TalkingOver
+        | Kind::FacedLine
+        | Kind::Health => return None,
+    })
 }
 
 impl Grown {
+    /// A person's words heard at `at_us`.
+    pub(crate) fn spoke(&mut self, at_us: u64) {
+        self.spoke_at = self.spoke_at.max(Some(at_us));
+    }
+
+    /// What changed in the last [`NEWS_US`], oldest first, in one line.
+    fn news(&self, now_us: u64) -> Option<String> {
+        let told: Vec<String> = self
+            .news
+            .iter()
+            .filter_map(|(kind, at)| {
+                let ago = now_us.saturating_sub(*at);
+                let ago = (ago <= NEWS_US).then_some(ago / 1_000_000)?;
+                Some(match ago {
+                    0 => format!("{} just now", news_of(*kind)?),
+                    s => format!("{} {s} s ago", news_of(*kind)?),
+                })
+            })
+            .collect();
+        (!told.is_empty()).then(|| told.join(", "))
+    }
+
     fn event(&mut self, kind: WorldEventKind, at_us: u64, reference: Option<String>) {
+        if news_of(kind).is_some() {
+            self.news.retain(|(told, _)| *told != kind);
+            self.news.push_back((kind, at_us));
+            if self.news.len() > NEWS_KEPT {
+                self.news.pop_front();
+            }
+        }
         self.events.push(WorldEvent {
             kind,
             at_us,
@@ -524,6 +602,9 @@ impl World {
     /// lamp as it was said. A face whose mouth the eyes saw still did not say
     /// it: someone at the desk while others talk. A mouth not read counts.
     pub fn hearing_line(&mut self, line: &LineSeen, at_us: u64) {
+        if line.worded {
+            self.grown.spoke(at_us);
+        }
         let from = line.start_us.saturating_sub(FACED_BEFORE_US);
         let looks = &self.grown.faced;
         if line.r#final
@@ -667,14 +748,16 @@ impl World {
                     why: focus.why?,
                 })
             });
-        let heard = self
-            .grown
-            .laughed_at
-            .filter(|at| fresh(*at, WorldHeard::LAUGH_KEPT_MS * 1_000))
-            .map(|at| WorldHeard {
-                laughed_ms_ago: Some(now_us.saturating_sub(at) / 1_000),
-            });
-        let view = WorldView {
+        let ago = |at: u64| now_us.saturating_sub(at) / 1_000;
+        let heard = WorldHeard {
+            laughed_ms_ago: grown
+                .laughed_at
+                .filter(|at| fresh(*at, WorldHeard::LAUGH_KEPT_MS * 1_000))
+                .map(ago),
+            spoke_ms_ago: grown.spoke_at.map(ago),
+        };
+        let heard = (heard != WorldHeard::default()).then_some(heard);
+        let mut view = WorldView {
             state,
             people,
             here,
@@ -693,6 +776,7 @@ impl World {
             hold,
             focus,
             heard,
+            news: None,
         };
         let called = self
             .called_at
@@ -701,6 +785,8 @@ impl World {
         for (kind, about) in self.grown.changes.take(&view, person_in, now_us) {
             self.grown.event(kind, now_us, about);
         }
+        // Last: a change seen in this look is news in it.
+        view.news = self.grown.news(now_us);
         view
     }
 
@@ -787,7 +873,8 @@ impl World {
 }
 
 /// Two views say the same moment: everything but when, which, how long ago
-/// the touch was, and how long each person has been there.
+/// the touch, a laugh or a word was, and how long each person has been there.
+/// `news` is told with the event it is made of.
 pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
     same(&a.state, &b.state)
         && a.here == b.here
@@ -798,7 +885,14 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.air == b.air
         && a.focus == b.focus
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
-        && a.heard.is_some() == b.heard.is_some()
+        && heard_same(a.heard, b.heard)
+}
+
+/// The same was heard: everything but how long ago.
+fn heard_same(a: Option<WorldHeard>, b: Option<WorldHeard>) -> bool {
+    let (a, b) = (a.unwrap_or_default(), b.unwrap_or_default());
+    a.laughed_ms_ago.is_some() == b.laughed_ms_ago.is_some()
+        && a.spoke_ms_ago.is_some() == b.spoke_ms_ago.is_some()
 }
 
 /// The same people: everything but how long each has been there.

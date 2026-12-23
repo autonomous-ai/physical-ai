@@ -1420,7 +1420,10 @@ pub fn picture(world: &Value) -> String {
         "air",
         // A laugh in the room in the last minute (`heard{laughed_ms_ago}`, the Dec 22 build's
         // piece 16): the step it started is told `laughed`, the steps after it see it here.
+        // With it, how long since anyone spoke (`spoke_ms_ago`, contract 0.90).
         "heard",
+        // What changed lately, in one line of `pai-world`'s.
+        "news",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()

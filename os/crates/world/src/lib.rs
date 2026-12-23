@@ -206,6 +206,9 @@ impl World {
     /// time and its request number are kept: never its words.
     pub fn heard(&mut self, speech: &Speech, at_us: u64) {
         self.heard_at = Some(at_us);
+        if speech.text.chars().any(char::is_alphanumeric) {
+            self.grown.spoke(at_us);
+        }
         if speech.finished && speech.text.chars().any(char::is_alphanumeric) {
             self.line_heard_at = Some(at_us);
             if let Some(request) = speech.request {
