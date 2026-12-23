@@ -602,3 +602,182 @@ fn a_yes_whose_task_started_in_code_is_never_joined_to_the_line_that_cuts_it() {
         "started once"
     );
 }
+
+/// The #10738 legs on lamp-74ff (23 Dec): "Hey Lamp, yes, please." was cut
+/// while its join waited for a print, by a line of no words, so its own
+/// take never ran; the line of no words answered it as words alone, the
+/// model got a bare yes and called nothing, and the task never started.
+/// Here request 2's search is under way when `words` (request 3) begin; a
+/// voice print for joining them is still to come, and request 4, a line of
+/// no words, cuts them in that wait and answers them in its place.
+fn cut_by_a_line_of_no_words(ready: &Prepared, words: &str) -> Went {
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Hmm, let me think.".to_owned()),
+                Ok(words.to_owned()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        "web_search",
+                        json!({"query": "moon"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("Sure."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (searching, searched) = std::sync::mpsc::channel();
+    let tools: ToolRunner = Arc::new(move |_, _, name, _| {
+        let searching = searching.clone();
+        Box::pin(async move {
+            if name == "web_search" {
+                let _ = searching.send(());
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            }
+            json!({"ok": true})
+        })
+    });
+    // Request 3's join waits for a print that never comes: another voice.
+    let (joining, joins) = std::sync::mpsc::channel();
+    let kept: Arc<Mutex<Vec<Kept>>> = Arc::default();
+    let keep = kept.clone();
+    let (yes_place, no_place) = (ready.place.clone(), ready.place.clone());
+    let mut engine = Engine::with_clock(
+        script.clone(),
+        Arc::new(|| "SYSTEM".to_owned().into()),
+        tools,
+        Arc::new(Instant::now),
+    )
+    .announcing(false)
+    .taking_a_task_yes(Arc::new(
+        move |request, words: &str, person: Option<&str>| {
+            tasks::yes_taken(&yes_place, request, words, person)
+        },
+    ))
+    .declining_a_task_waiting(Arc::new(move |request, words: &str| {
+        tasks::declined(&no_place, request, words)
+    }))
+    .keeping_calls_by(Some(Arc::new(
+        move |request, name: &str, args: &Value, result| {
+            keep.lock()
+                .unwrap()
+                .push((request, name.to_owned(), args.clone(), result));
+        },
+    )))
+    .joining_cut_words(Arc::new(move |_, _| {
+        let _ = joining.send(());
+        Joined::Coming(Box::new(Joined::Not("two voices (cosine 0.12)".to_owned())))
+    }));
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            for input in spoken_line() {
+                engine.submit(input);
+            }
+            let until = std::time::Instant::now() + PEER_WAIT;
+            while searched.try_recv().is_err() {
+                assert!(std::time::Instant::now() < until, "no search");
+                let _ = tokio::time::timeout(Duration::from_millis(20), engine.next()).await;
+            }
+            engine.submit(start(3));
+            engine.retire_through(2);
+            engine.submit(audio(3, 1));
+            engine.submit(end(3));
+            while joins.try_recv().is_err() {
+                assert!(std::time::Instant::now() < until, "no join wait");
+                let _ = tokio::time::timeout(Duration::from_millis(5), engine.next()).await;
+            }
+            engine.submit(start(4));
+            engine.retire_through(3);
+            engine.submit(audio(4, 1));
+            engine.submit(end(4));
+            loop {
+                let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+                    .await
+                    .expect("the fourth line's turn ends");
+                if matches!(event, ProviderOutput::TurnComplete { request: 4, .. }) {
+                    break;
+                }
+            }
+        });
+    let asked = script.asked.lock().unwrap().clone();
+    assert_eq!(
+        asked.last().and_then(|chat| chat.last()),
+        Some(&Message::user(words)),
+        "the cut words are answered in request 4's place: {asked:?}"
+    );
+    let kept = kept.lock().unwrap().clone();
+    Went {
+        ran: Vec::new(),
+        asked,
+        kept,
+    }
+}
+
+/// A plain yes cut that way still starts its task, once, in request 4's
+/// place, kept as a handed-over confirm and told so.
+#[test]
+fn a_yes_cut_by_a_line_of_no_words_still_starts_its_task_once() {
+    let ready = prepared("cut-wordless-yes", confirms());
+    let went = cut_by_a_line_of_no_words(&ready, "Hey Lamp, yes, please.");
+    assert!(told_yes(&went), "the answer is told it was handed over");
+    assert_eq!(
+        ops(&ready, 4),
+        ["status", "prepare", "status", "confirm"],
+        "started once"
+    );
+    assert_eq!(fake::pending_id(), None, "nothing waits after it");
+    assert_eq!(
+        went.kept,
+        [(
+            4,
+            tasks::CONFIRM.to_owned(),
+            json!({}),
+            Some(crate::second_provider::TASK_HANDED_OVER)
+        )],
+        "kept once, in request 4's place"
+    );
+}
+
+/// A plain no cut the same way is still a no: dropped, nothing confirmed.
+#[test]
+fn a_no_cut_by_a_line_of_no_words_still_drops_its_task() {
+    let ready = prepared(
+        "cut-wordless-no",
+        vec![
+            (
+                "request.sock",
+                json!({"ok":true,"store_id":"s1","revision":1,"summary":{"session_id":"sess"}}),
+            ),
+            ("request.sock", json!({"ok":true,"revision":2})),
+        ],
+    );
+    let went = cut_by_a_line_of_no_words(&ready, "No.");
+    assert!(!told_yes(&went));
+    assert_eq!(ops(&ready, 4), ["status", "prepare", "status", "cancel"]);
+    assert_eq!(fake::pending_id(), None);
+}
+
+/// Other words cut the same way go to the model as before: nothing is
+/// started, and the task still waits.
+#[test]
+fn other_words_cut_by_a_line_of_no_words_start_nothing() {
+    let ready = prepared("cut-wordless-more", confirms());
+    let went = cut_by_a_line_of_no_words(&ready, "Yes, but make it six fruits.");
+    assert!(!told_yes(&went));
+    assert!(went.kept.is_empty(), "{:?}", went.kept);
+    assert_eq!(ops(&ready, 2), ["status", "prepare"], "nothing confirmed");
+    assert_eq!(fake::pending_id(), Some(4));
+}

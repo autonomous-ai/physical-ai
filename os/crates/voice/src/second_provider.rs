@@ -3697,6 +3697,11 @@ struct Carried {
     /// for a call held and not run. Asked again in a joined line it could
     /// act twice ([`joined_with_cut`], the reviews of #10680).
     called: bool,
+    /// The line that said them (`said_by`'s, the newest piece's) began
+    /// clear of the lamp's voice and its words' tail: their plain yes to a
+    /// task read back may be taken in code where a held line answers them
+    /// ([`task_notes`], #7027). `false` for a line cut before it was asked.
+    began_clear: bool,
 }
 
 /// The known person every part of `parts` was settled as said by, seen or
@@ -3819,6 +3824,7 @@ impl Carried {
             rounds_epoch: 0,
             earlier: Vec::new(),
             called: false,
+            began_clear: false,
         }
     }
 
@@ -10208,6 +10214,7 @@ impl Engine {
                 chain.request = of;
                 chain.said_by = of;
                 chain.at = Instant::now();
+                chain.began_clear = false;
                 chain
             }
             older => {
@@ -13561,8 +13568,9 @@ async fn spoken(
             // answered in its place, as before (#10680).
             let alone = empty || refused || shared.simple_call;
             // Only the carried words again keep their write's owner; joined
-            // with new words, the line may ask for a write of its own.
-            let (words, said_by, parts, owner, rounds, rounds_epoch) = if alone {
+            // with new words, the line may ask for a write of its own. Their
+            // newest line's began-clear mark goes with them (#7027).
+            let (words, said_by, parts, owner, rounds, rounds_epoch, words_clear) = if alone {
                 unsay_carried(&shared, request, &carried);
                 (
                     carried.text(),
@@ -13571,6 +13579,7 @@ async fn spoken(
                     carried.memory_write_owner.clone(),
                     carried.rounds.clone(),
                     carried.rounds_epoch,
+                    carried.began_clear,
                 )
             } else {
                 // While the join waits for a print, the carried words are
@@ -13595,9 +13604,17 @@ async fn spoken(
                     return;
                 }
                 match joined {
-                    (joined, None, parts) => {
-                        (joined, request, parts, WriteOwner::default(), Vec::new(), 0)
-                    }
+                    (joined, None, parts) => (
+                        joined,
+                        request,
+                        parts,
+                        WriteOwner::default(),
+                        Vec::new(),
+                        0,
+                        // Joined with the held line's own words, held or
+                        // the lamp's echo: never a yes taken in code.
+                        false,
+                    ),
                     (_, Some(carried), _) => {
                         unsay_carried(&shared, request, &carried);
                         (
@@ -13607,6 +13624,7 @@ async fn spoken(
                             carried.memory_write_owner,
                             carried.rounds,
                             carried.rounds_epoch,
+                            carried.began_clear,
                         )
                     }
                 }
@@ -13631,6 +13649,7 @@ async fn spoken(
                     rounds_epoch,
                     earlier: carried.earlier.clone(),
                     called: false,
+                    began_clear: words_clear,
                 },
             );
             // Their go-ahead's write, sent while a cut turn still awaited it
@@ -13678,6 +13697,12 @@ async fn spoken(
             // their pause's grace (`PAI_ENDPOINT_PAUSE_JOIN`): told first,
             // and the line's keep is the room's (Seventh on #4916).
             let earlier = told_earlier(&shared, request, lease.as_ref(), &carried.earlier);
+            // Their plain yes or no to a task read back is taken in code, and
+            // what waits is told, as for a line's own words (#7027): a yes cut
+            // by a line of no words still starts its task (#10738). Their
+            // words in flight, so a task started is marked on them.
+            let (waiting, _) =
+                task_notes(&shared, request, &words, lease.as_ref(), words_clear).await;
             let notes = if refused {
                 vec![worker::NAME_THEN_HELD.to_owned()]
             } else {
@@ -13687,6 +13712,7 @@ async fn spoken(
                 .into_iter()
                 .chain(notes)
                 .chain(sent_note.map(str::to_owned))
+                .chain(waiting)
                 .collect();
             tokio::join!(
                 though_held,
@@ -13888,7 +13914,10 @@ async fn spoken(
             // judged at the newer line's verdict.
             let joining = holding_while_joining(
                 &shared,
-                waiting_chain(request, &marks, &carried, own.clone()),
+                Carried {
+                    began_clear,
+                    ..waiting_chain(request, &marks, &carried, own.clone())
+                },
             );
             let bound = tokio::time::Instant::now() + JOIN_WAIT;
             let joined =
@@ -14141,96 +14170,8 @@ async fn spoken(
         fired || named.is_some(),
         crate::remember::heard::on(),
     );
-    // A task prepared and waiting for a yes: this route's history keeps the
-    // words of its last exchanges, not its calls, so the model is told, or a
-    // yes is taken as a new hand-over (#1712).
-    // And a write read back and waiting for its "send", with what it holds
-    // (#5962): never asked for again.
-    // A plain no to a task read back drops it at once (#6582).
-    let declined = shared
-        .task_declined
-        .as_ref()
-        .and_then(|declined| declined(request, &text));
-    if declined.is_some() {
-        eprintln!(
-            "pai-voice second: request {request}: a plain no to the task read back: the no taken in code, the task dropped before the chat round (#7027)"
-        );
-    }
-    // A whole plain yes to it, heard clear of the lamp's voice, starts it in
-    // code before the chat round (#7027): on lamp-9adf a round that never
-    // began, or a model that answered in words alone, lost 2 of 5 such
-    // yeses. Asked of the tasks part off the runtime's thread, bounded by
-    // its deadline; the model's own confirm after it finds nothing waiting.
-    // Only a plain yes while a task waits leaves the runtime's thread: any
-    // other line costs nothing here.
-    let taken = match (&declined, &shared.task_yes) {
-        (None, Some(yes))
-            if began_clear
-                && crate::agent_tasks::awaits_yes(Instant::now())
-                && crate::services::plain_yes(&text) =>
-        {
-            let (yes, words) = (yes.clone(), text.clone());
-            let person = crate::services::owner_of(scope.as_ref());
-            tokio::task::spawn_blocking(move || yes(request, &words, person.as_deref()))
-                .await
-                .ok()
-                .flatten()
-        }
-        _ => None,
-    };
-    // A task started in code is a call that acts ([`Carried::called`]):
-    // marked at once, so a line that cut it meanwhile finds it so.
-    let task_started = taken.is_some();
-    if task_started {
-        mark_called(&shared, request);
-        eprintln!(
-            "pai-voice second: request {request}: a plain yes to the task read back: the yes taken in code, the task started before the chat round (#7027)"
-        );
-        // The lamp's own work, for a question about it later, as a model's
-        // task call marks it (#829).
-        if let Some(did) = &shared.did {
-            did(Did::Worked(monotonic_us()));
-        }
-        // Kept as the model's own confirm is kept, told as handed over, so
-        // a later turn's history shows the task started (#7930).
-        if let Some(keep) = &shared.keeps_calls {
-            keep(
-                request,
-                crate::agent_tasks::CONFIRM,
-                &serde_json::Value::Object(serde_json::Map::new()),
-                Some(TASK_HANDED_OVER),
-            );
-        }
-    }
-    let waiting = declined
-        .or(taken)
-        .or_else(|| {
-            shared
-                .task_waiting
-                .as_ref()
-                .and_then(|note| note(request, &text))
-        })
-        // A plain no to a skill run's write read back drops it at once
-        // (#6432).
-        .or_else(|| crate::services::run_declined(request, &text))
-        .or_else(|| {
-            let owner = crate::services::owner_of(scope.as_ref());
-            crate::services::waiting_note(request, owner.as_deref(), Instant::now())
-        });
-    // Work handed over and still open (#7930), last in the chain: read
-    // from the tasks part off the runtime's thread, only while work was
-    // handed over and no other note won, so never on a line code took
-    // above.
-    let waiting = match (waiting, &shared.open_work) {
-        (None, Some(note)) if crate::agent_tasks::work_handed() => {
-            let note = note.clone();
-            tokio::task::spawn_blocking(move || note(request))
-                .await
-                .ok()
-                .flatten()
-        }
-        (waiting, _) => waiting,
-    };
+    let (waiting, task_started) =
+        task_notes(&shared, request, &text, scope.as_ref(), began_clear).await;
     // At setup, a line that spells their name: the read-back to say, the
     // name as a word, never its letters (#5580 row 2).
     let spelled = shared.spelled_name.as_ref().and_then(|note| note(&text));
@@ -14509,6 +14450,7 @@ async fn spoken(
                 Vec::new()
             },
             called: task_started,
+            began_clear,
         },
     );
     // Joined with words whose write their go-ahead sent while a cut turn
@@ -14579,6 +14521,114 @@ async fn spoken(
     if let (Some(carried), Some(times)) = (kept_cut, kept_times) {
         answered_if_declined(&shared, (request, lease), carried, times).await;
     }
+}
+
+/// The notes of what waits for `text`'s answer in `request`, and whether a
+/// task was started for it in code: one step for a line's own words and
+/// for words cut short that a held line answers in its place (the #10738
+/// legs on lamp-74ff, 23 Dec: "Hey Lamp, yes, please." cut by a line of no
+/// words was answered as words alone, no yes taken in code, nor the model
+/// told a task waited, and the task never started). `began_clear`: the
+/// line that said `text` began clear of the lamp's voice and its words'
+/// tail ([`Carried::began_clear`] for words carried).
+async fn task_notes(
+    shared: &Shared,
+    request: u64,
+    text: &str,
+    scope: Option<&crate::memory_scope::ScopeLease>,
+    began_clear: bool,
+) -> (Option<String>, bool) {
+    // A task prepared and waiting for a yes: this route's history keeps the
+    // words of its last exchanges, not its calls, so the model is told, or a
+    // yes is taken as a new hand-over (#1712).
+    // And a write read back and waiting for its "send", with what it holds
+    // (#5962): never asked for again.
+    // A plain no to a task read back drops it at once (#6582).
+    let declined = shared
+        .task_declined
+        .as_ref()
+        .and_then(|declined| declined(request, text));
+    if declined.is_some() {
+        eprintln!(
+            "pai-voice second: request {request}: a plain no to the task read back: the no taken in code, the task dropped before the chat round (#7027)"
+        );
+    }
+    // A whole plain yes to it, heard clear of the lamp's voice, starts it in
+    // code before the chat round (#7027): on lamp-9adf a round that never
+    // began, or a model that answered in words alone, lost 2 of 5 such
+    // yeses. Asked of the tasks part off the runtime's thread, bounded by
+    // its deadline; the model's own confirm after it finds nothing waiting.
+    // Only a plain yes while a task waits leaves the runtime's thread: any
+    // other line costs nothing here.
+    let taken = match (&declined, &shared.task_yes) {
+        (None, Some(yes))
+            if began_clear
+                && crate::agent_tasks::awaits_yes(Instant::now())
+                && crate::services::plain_yes(text) =>
+        {
+            let (yes, words) = (yes.clone(), text.to_owned());
+            let person = crate::services::owner_of(scope);
+            tokio::task::spawn_blocking(move || yes(request, &words, person.as_deref()))
+                .await
+                .ok()
+                .flatten()
+        }
+        _ => None,
+    };
+    // A task started in code is a call that acts ([`Carried::called`]):
+    // marked at once, so a line that cut it meanwhile finds it so.
+    let task_started = taken.is_some();
+    if task_started {
+        mark_called(shared, request);
+        eprintln!(
+            "pai-voice second: request {request}: a plain yes to the task read back: the yes taken in code, the task started before the chat round (#7027)"
+        );
+        // The lamp's own work, for a question about it later, as a model's
+        // task call marks it (#829).
+        if let Some(did) = &shared.did {
+            did(Did::Worked(monotonic_us()));
+        }
+        // Kept as the model's own confirm is kept, told as handed over, so
+        // a later turn's history shows the task started (#7930).
+        if let Some(keep) = &shared.keeps_calls {
+            keep(
+                request,
+                crate::agent_tasks::CONFIRM,
+                &serde_json::Value::Object(serde_json::Map::new()),
+                Some(TASK_HANDED_OVER),
+            );
+        }
+    }
+    let waiting = declined
+        .or(taken)
+        .or_else(|| {
+            shared
+                .task_waiting
+                .as_ref()
+                .and_then(|note| note(request, text))
+        })
+        // A plain no to a skill run's write read back drops it at once
+        // (#6432).
+        .or_else(|| crate::services::run_declined(request, text))
+        .or_else(|| {
+            let owner = crate::services::owner_of(scope);
+            crate::services::waiting_note(request, owner.as_deref(), Instant::now())
+        });
+    // Work handed over and still open (#7930), last in the chain: read
+    // from the tasks part off the runtime's thread, only while work was
+    // handed over and no other note won, so never on a line code took
+    // above.
+    let waiting = match (waiting, &shared.open_work) {
+        (None, Some(note)) if crate::agent_tasks::work_handed() => {
+            let note = note.clone();
+            tokio::task::spawn_blocking(move || note(request))
+                .await
+                .ok()
+                .flatten()
+        }
+        (waiting, _) => waiting,
+    };
+    (waiting, task_started)
 }
 
 /// Words a line let out cut short and kept while it was answered
