@@ -569,6 +569,34 @@ fn in_a_pause_a_line_goes_on_with_it_and_a_stop_ends_it() {
     assert_eq!(said(&mut call, 119 * S), []);
 }
 
+/// tests-9674's `first-hold-wait`, 23 Dec: the lamp was still for a stop with
+/// no word named, and a "wait" said a second later was answered "Okay."
+#[test]
+fn a_wait_said_in_a_pause_keeps_it_and_is_not_answered() {
+    for word in [None, Some(CallKind::Pause)] {
+        let pause = Some(CallKind::Pause);
+        let mut call = Call::new();
+        call.voice(Voice::Speaking, 90 * S);
+        call.stop_heard(word, 100 * S);
+        assert_eq!(said(&mut call, 100 * S), [(String::new(), false, pause)]);
+        call.voice(Voice::Listening, 100 * S + 100 * MS);
+        begun(&mut call, "l-1", 101 * S);
+        assert_eq!(said(&mut call, 101 * S), [("l-1".into(), true, None)]);
+        call.turn("l-1", TurnState::Ended, 101 * S + 500 * MS);
+        words(&mut call, "l-1", "Wait.", 102 * S);
+        let verdicts = call.take(102 * S);
+        assert_eq!(verdicts.len(), 1, "{word:?}");
+        assert_eq!(verdicts[0].line, "l-1");
+        assert!(!verdicts[0].called.open && !verdicts[0].unsure);
+        assert_eq!(verdicts[0].kind, pause);
+        // What it asks next is still answered.
+        begun(&mut call, "l-2", 110 * S);
+        assert_eq!(said(&mut call, 110 * S), [("l-2".into(), true, None)]);
+        words(&mut call, "l-2", "Go on.", 111 * S);
+        assert_eq!(said(&mut call, 111 * S), []);
+    }
+}
+
 #[test]
 fn a_line_whose_start_was_never_read_is_judged_from_its_words() {
     let mut call = Call::new();

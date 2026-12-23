@@ -128,6 +128,8 @@ by a model, with the words as backup, and `pai-call` decides.
   more ("stop, what time is it?"), or the model was wrong, one more verdict
   calls it.
 - A line begun within 20 s of a pause goes on with the conversation.
+  One whose words are only "wait" again keeps the pause: it gets a verdict of
+  kind `pause` of its own, and no answer.
 
 **The lamp's own voice** can set the model off when a story has "stop" or
 "wait" in it. Nothing here tells that apart: it is for `pai-stop` to measure.
