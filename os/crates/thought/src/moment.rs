@@ -194,13 +194,13 @@ mod tests {
         for (at, mark) in [(10, 1), (12, 2), (14, 3)] {
             moments.saw(frame(at * S, mark), at * 1000);
         }
-        assert!(moments.keep("s-1", 13 * S, "her birthday", Some(FeltKind::Glad)));
+        assert!(moments.keep("s-1", 13 * S, "her birthday", Some(FeltKind::Happy)));
         assert!(!moments.keep("s-2", 14 * S, "her birthday", None));
         let kept = ready(&mut moments).await;
         assert_eq!(kept.jpeg[2], 2);
         assert_eq!(
             (kept.moment.at_unix_ms, kept.moment.feeling),
-            (12_000, Some(FeltKind::Glad))
+            (12_000, Some(FeltKind::Happy))
         );
         assert_eq!(kept.id, "s-1");
         assert_eq!(kept.moment.text, "her birthday\nMai laughs behind a cake.");
@@ -279,7 +279,7 @@ mod tests {
             moment: Moment {
                 op: OP.into(),
                 at_unix_ms: 5,
-                feeling: Some(FeltKind::Glad),
+                feeling: Some(FeltKind::Happy),
                 text: "her birthday\nA cake.".into(),
             },
             jpeg: vec![0xff, 0xd8, 7],

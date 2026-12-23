@@ -868,7 +868,7 @@ fn run(args: Args) -> Result<(), String> {
                             }
                         }
                         rest.step(&step);
-                        felt = pai_thought::rest::named(&step.answers.mood);
+                        felt = pai_thought::rest::named(&step.answers.mood).flatten();
                         if let Some(note) = step
                             .actions
                             .iter()

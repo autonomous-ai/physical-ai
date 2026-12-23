@@ -255,7 +255,7 @@ mod tests {
         let dir = dir.path().join("thought");
         let mut day = SeenDay::open(&dir, NOON).unwrap();
         assert!(
-            day.add(NOON, Some(FeltKind::Glad), " he holds a cake ")
+            day.add(NOON, Some(FeltKind::Happy), " he holds a cake ")
                 .unwrap()
         );
         assert!(
@@ -274,7 +274,7 @@ mod tests {
         assert!(day.add(NOON + MINUTE, None, "he left").unwrap());
         let day = SeenDay::open(&dir, NOON + MINUTE).unwrap();
         assert_eq!(texts(day.all()), ["he holds a cake", "he left"]);
-        assert_eq!(day.all().next().unwrap().felt, Some(FeltKind::Glad));
+        assert_eq!(day.all().next().unwrap().felt, Some(FeltKind::Happy));
         assert!(!format!("{:?}", day.all().next().unwrap()).contains("cake"));
     }
 
