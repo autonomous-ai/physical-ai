@@ -56,6 +56,14 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   passes the next one over: the stream steps again soon and asks again if it
   still wants it. A light is free once it's sent, since the ring keeps the
   newest. A talk the mind didn't say frees the voice at once.
+- **The ring rests 20 s after a light the stream set** (`steps::LIGHT_REST_US`).
+  Another of its lights within it is passed over (`resting`), while the
+  step's move, talk and skill go. `settle` and `off` always go, since they
+  give the ring back, and start the rest too, so the ring never flickers
+  between a colour and its own light. A light passed over isn't the light
+  last asked: `dim` and `lift` go from the one shown. With one thought a
+  second, a light at every step would read as a switch, not as a mood
+  (CLAUDE.md rule 8). Test: `the_ring_rests_after_the_streams_light`.
 - **A step's own moves follow one another** ("lean, then look"). A later
   move of the step that is moving waits in the step's order (`follows` in the
   journal). It goes once the move before it ended, after a beat that differs
@@ -88,7 +96,7 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
     step's typed `kind` and `answers`: no word list reads the stream's text.
 - A step the stream says again asks nothing twice, and at most six actions a
   step are taken. Each one passed over is a journal line with its short code
-  (`busy`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
+  (`busy`, `resting`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
   `not_ours`, `empty`, `too_long`, `too_many`). No words are logged.
 - Its claims are `skill`, the lamp's own, from `pai-choice`, on the host's
   clock.
