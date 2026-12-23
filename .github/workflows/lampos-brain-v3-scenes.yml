@@ -162,6 +162,10 @@ jobs:
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-stop --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "first minute: \"stop\" alone over the answer stops it, and neither of two stops is answered"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-stop-word --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "first minute: a line with no name, from someone looking away, is heard, not answered"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-unnamed --root "$HOME/.lampsim" --no-build

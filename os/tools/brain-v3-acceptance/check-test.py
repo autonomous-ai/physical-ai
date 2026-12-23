@@ -707,6 +707,25 @@ def first_minute_test():
         return r
     expect("first-stop: stopped in 0.6 s passes", stop().run("first-stop"), 0, "PASS stopped-within-1s")
     expect("first-stop: stopped, but with no stop verdict, fails", stop(verdict=False).run("first-stop"), 1, "FAIL verdict-stop")
+
+    def stop_word(answered=False, okay=False):
+        r = Recording().world(4.0)
+        r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
+        r.add(16.0, "voice/state", {"state": "speaking"})
+        r.add(22.0, "voice/heard", {"text": "stop", "finished": True})
+        r.add(22.2, "call/verdict", {"line": None, "called": {"open": True, "why": "window"}, "kind": "stop", "waited_ms": 0,
+                                     "at_us": int(22.2 * S)})
+        r.add(22.4, "voice/state", {"state": "resting"})
+        r.add(27.0, "voice/heard", {"text": "stop", "finished": True})
+        if answered:
+            r.add(28.0, "mind/decision", {"id": "d2", "cause": "line", "cause_id": "l2", "acts": [], "said": True, "quiet": None})
+        if okay:
+            r.add(22.6, "voice/state", {"state": "speaking"}).add(23.4, "voice/state", {"state": "resting"})
+        r.world(45.0)
+        return r.run("first-stop-word")
+    expect("first-stop-word: quiet in 400 ms, neither stop answered, passes", stop_word(), 0, "PASS stops-not-answered")
+    expect("first-stop-word: the second stop answered as a line fails", stop_word(answered=True), 1, "FAIL stops-not-answered")
+    expect("first-stop-word: a fixed okay after the stop fails", stop_word(okay=True), 1, "FAIL stays-stopped")
     expect("first-stop: stopped in 2 s fails", stop(stopped_s=22.0).run("first-stop"), 1, "FAIL stopped-within-1s")
     expect("first-stop: speaking again fails", stop(again_s=24.0).run("first-stop"), 1, "FAIL stays-stopped")
 
@@ -889,6 +908,15 @@ def first_minute_test():
     for at, asleep in ((10.0, False), (40.0, False), (70.0 + 15.5 * 60, True)):
         r.add(at, "thought/state", {"state": "asleep" if asleep else "awake", "since_us": int(at * S)})
     expect("sleep-afternoon: `thought/state` (no pai-mood) is read the same", r.run("sleep-afternoon"), 0, "PASS asleep-after-15min")
+    def wake_asks(woke_len):
+        r = sleep(back_s=1100.0)
+        r.files = {"thought.jsonl": stream_asked([ask(5.2, "arrived", 2), ask(30.0, "a moment", 6), ask(60.0, "a moment", 10),
+                                                  ask(1100.2, "arrived", woke_len)])}
+        return r.run("sleep-wakes", "--thought-asked", "{dir}/thought.jsonl")
+    expect("sleep-wakes: the first ask after the return is fresh (2 messages), passes", wake_asks(2), 0, "PASS fresh-on-wake")
+    expect("sleep-wakes: the first ask after the return carries the old talk (12 messages), fails", wake_asks(12), 1,
+           "FAIL fresh-on-wake")
+
     # Reviewer 4's HOLD (#12521): with any `thought/state`, `pai-mood`'s sleep is not read, so a stream that never sleeps fails.
     r = sleep()
     t = 10.0
