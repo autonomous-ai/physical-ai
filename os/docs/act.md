@@ -32,7 +32,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `gate/senses`, `gate/hold` and `gate/stop`, from `pai-gate` alone, and `body/lease`,
     from `pai-body` alone: what holds the lamp, and the head's lease, count
     only from their one writer;
-  - `world/state`;
+  - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
   - `call/verdict` from `pai-call` alone, and `robot/outcome`.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
   `talk` and `skills/run`, plus `act/turns`, what became of each request, and,
@@ -182,8 +182,11 @@ them into the parts' names. That is translation, not meaning:
   back") is passed over as `unknown_move`. The body's own curious moves (`peek`, `tilt`,
   `perk_up`, `bob`, #12592) go by their names the same way, and `args.level`
   from 1 to 5 goes with any move as `body/move`'s `level`.
-- **light:** `warm` (level 3), `dim` and `lift` (one level from the light last
-  asked), `settle` (given back with no id, ending the light it gives back),
+- **light:** `warm` (level 3, or the person's own level when that is higher), `dim` (two levels down) and `lift`
+  (one up) from the light there now: the one last asked while its claim holds, else the person's own (`light/state`).
+  Until 24 Dec they went from the one last asked, or 3, so on a lamp resting at 1 a `dim` was brighter. A light marked in
+  the lamp's words holds 25 s (`SAID_LIGHT_US`), not 10: the ring's speaking face covers it until the words end.
+  `settle` (given back with no id, ending the light it gives back),
   `off`, or one of the ring's ten colours at `args.level`.
 
 ## `policy/decisions`, until 10 January 2027
