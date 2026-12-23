@@ -266,6 +266,15 @@ class StreamView(unittest.TestCase):
         late = s.snapshot(1766300000500 + 11000)["state"]
         self.assertEqual((late["asleep"], late["needs"]), (None, None))
 
+    def test_the_streams_own_sleep_wins_and_leaves_the_lamp_with_only_its_two_fields(self):
+        s = self.a_stream()
+        s.field("thought/state", 1766300000600, {"asleep": True, "since_us": 123})
+        self.assertEqual(s.snapshot(1766300000600 + 5000)["state"]["asleep"], True)
+        self.assertEqual(s.snapshot(1766300000600 + 11000)["state"]["asleep"], None)
+        kept = lamp_loop.allowed(lamp_loop.FIELDS["thought/state"], '{"asleep": true, "since_us": 9, "felt": "low"}')
+        self.assertEqual(kept, {"asleep": True, "since_us": 9})
+        self.assertNotIn("thought/mood", lamp_loop.FIELDS)
+
     def test_mood_state_leaves_the_lamp_without_its_feeling(self):
         kept = lamp_loop.allowed(lamp_loop.FIELDS["mood/state"],
                                  '{"asleep": false, "felt": "glad", "needs": {"rest": 0.5}}')

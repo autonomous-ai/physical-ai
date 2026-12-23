@@ -52,12 +52,15 @@ lamp sends ten or more times a second (audio, animation, sensors), bright dots e
 
 The stream of thought as it runs (the product owner's ask: "monitor and understand the streaming of thoughts").
 
-- **The boxes**, laid out like the Dec 22 design's picture 07: the senses, `pai-world`, `pai-thought`, `pai-choice`,
-  then the body, the light, the talker (`pai-mind`) and the voice, skills, tasks, memory and mood. A box lights
+- **The boxes**, laid out as the design's layout (`brain-v3.md`, rows 14 to 19): the senses, `pai-world`,
+  `pai-thought` (which thinks, sleeps and feels: its own topics and, while it runs, `pai-mood`'s), and `pai-act`,
+  the one action layer, which `pai-call` and the reflexes (`pai-attention`, `pai-expression`) ask too; then the
+  body, the light, the talker and the voice, skills, tasks, and memory with its timers. `pai-act`'s box lights for
+  `act/request`, and for `pai-choice`'s `policy/decisions` while that still runs. A box lights
   for 1.5 s when one of its topics carries a message (the listener's own times, as every view's dots), and
   `pai-thought` lights at each step it ends. An arrow lights with the box it goes to; the dashed one is each
   act's outcome going back to the world.
-- **Its state:** awake or asleep and the needs (`mood/state`, or `world/state`'s `self.needs` until that comes), the
+- **Its state:** awake or asleep (`thought/state`, the stream's own sleep, or `mood/state` while `pai-mood` runs) and the needs (`mood/state`, or `world/state`'s `self.needs` until that comes), the
   feeling the newest step named (only when the step is read, below), and the last 30 minutes' steps: done, cut,
   failed or refused, and their median time. A state not said for 10 s shows as not known, so a stopped lamp never
   reads as awake; a feeling goes after 90 s, as `pai-mood` holds one, or when the lamp sleeps. Steps are kept for
@@ -213,7 +216,7 @@ no unit.
     the message is dropped there): `world/state` (numbers and states, never `felt`), `policy/decisions`,
     `name/heard` (score), `voice/state`, `voice/timing`, `voice/turn`, `hearing/line` (its id, final, called and
     why, start; never `who`), `mind/decision` (ids, cause, acts as actor, verb and setting codes, said, quiet),
-    `robot/outcome`, `world/events`, `learn/notes`, `mood/state` (`asleep` and the needs, never `felt`), and every
+    `robot/outcome`, `world/events`, `learn/notes`, `mood/state` (`asleep` and the needs, never `felt`), `thought/state` (`asleep` and `since_us`; `thought/mood` isn't read, so its feeling stays on the lamp), and every
     `<name>/done` receipt; and the kept values of the
     voice's state, mute and privacy, the build, the room, the light, the speaker, the voice link, `gate/hold`,
     `gate/senses`, `body/posture`, `hearing/turn`, `memory/ahead`, `skills/impulses` and `mood/impulses` (ids, skill
