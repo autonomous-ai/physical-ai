@@ -626,6 +626,12 @@ stop model; the offline replay example below still does.
   said: one played run shows what another bar would have heard. Each of its
   own words also has how far into the reply it was heard and was due, which
   shows how narrow the window can be.
+- **In an office it takes too much for a stop word.** An hour of kept office
+  sound from a lamp's microphone (23 Dec 2026, `--example room`, which prints
+  counts only) gave 20 hearings at the bar of 0.9, 9 at 0.95 and 3 at 0.98;
+  the aim is at most 8. By a small transcriber run beside it, none was a real
+  "stop" or "wait": 13 had little or no speech and 7 were other talk. So it
+  isn't ready for a lamp people use.
 - **Naming the word was tried on 23 Dec 2026 and left out.** A small model
   on the same sixteen embeddings, run on what `stop.onnx` had taken for a
   word (6,157 test windows, speakers it never trained on), almost never
