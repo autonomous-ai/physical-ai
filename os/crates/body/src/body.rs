@@ -9262,12 +9262,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else if asked_now.lively && asked_now.held {
                 Some(("dropped: pai-control holds it", None))
             } else if asked_now.held
-                && asked_now.aim.is_some()
+                && (asked_now.aim.is_some() || asked_now.pose.is_some())
                 && asked_by <= Priority::Skill
                 && asked_source.is_some_and(|source| source.claim.is_some())
             {
-                // A paired computer holding the head with a look keeps it
-                // from the move service's asks of `skill` or lower (the
+                // A paired computer holding the head with a look or a pose
+                // keeps it from the move service's asks of `skill` or lower (the
                 // laptop team's c7976934787 on #12464): `pai-act`'s brain
                 // and idle moves wait for the holder, as a tie leaves a
                 // playing move to its own. The conversation's still play,

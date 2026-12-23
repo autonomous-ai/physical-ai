@@ -23366,7 +23366,8 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
     }
 }
 
-/// A paired computer holding the head with a look (`held` with `aim`, the
+/// A paired computer holding the head with a look or a pose (`held` with
+/// `aim` or `pose`, the
 /// laptop team's c7976934787 on #12464) keeps it from the move service's
 /// asks of `skill` or lower: the brain's moves and the idle ones through
 /// `body/move`, which `pai-act` will send, are dropped while the holder
@@ -23377,7 +23378,7 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
 #[test]
 fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_skill_asks() {
     let ms = Duration::from_millis;
-    let run = |by: Priority, aim: Option<[f32; 2]>, service: bool| {
+    let run = |by: Priority, aim: Option<[f32; 2]>, pose: Option<[f32; 3]>, service: bool| {
         let (mut lamp, mut clock) = folded(Duration::from_secs(16));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
@@ -23402,6 +23403,7 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_skill_asks() {
                 let held = Asked {
                     held: true,
                     aim: aim.filter(|_| now >= ms(6_000)),
+                    pose: pose.filter(|_| now >= ms(6_000)),
                     ..Asked::default()
                 };
                 let due = !asked && now >= ms(9_000);
@@ -23435,8 +23437,13 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_skill_asks() {
         (report.gestures, fates)
     };
     let look = Some([60.0, 0.0]);
-    for by in [Priority::Idle, Priority::Skill] {
-        let (gestures, fates) = run(by, look, true);
+    let posed = Some([0.0, 5.0, 5.0]);
+    for (by, aim, pose) in [
+        (Priority::Idle, look, None),
+        (Priority::Skill, look, None),
+        (Priority::Skill, None, posed),
+    ] {
+        let (gestures, fates) = run(by, aim, pose, true);
         assert_eq!(gestures, 0, "{by:?}: {fates:?}");
         assert_eq!(
             fates,
@@ -23444,11 +23451,11 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_skill_asks() {
             "{by:?}"
         );
     }
-    let (gestures, fates) = run(Priority::Conversation, look, true);
+    let (gestures, fates) = run(Priority::Conversation, look, None, true);
     assert_eq!(gestures, 1, "{fates:?}");
-    let (gestures, fates) = run(Priority::Skill, look, false);
+    let (gestures, fates) = run(Priority::Skill, look, None, false);
     assert_eq!(gestures, 1, "{fates:?}");
-    let (gestures, fates) = run(Priority::Skill, None, true);
+    let (gestures, fates) = run(Priority::Skill, None, None, true);
     assert_eq!(gestures, 1, "{fates:?}");
 }
 
