@@ -130,6 +130,7 @@ const POLICY_KEYS: &[&str] = &[
 /// a journal line left out is counted under one of these, else `other`, so
 /// no other program's name or tag reaches `left-out.json`.
 const PARTS: &[&str] = &[
+    "pai-act",
     "pai-actions",
     "pai-air",
     "pai-air-clock",
@@ -142,6 +143,7 @@ const PARTS: &[&str] = &[
     "pai-body",
     "pai-body-port",
     "pai-bridge",
+    "pai-call",
     "pai-choice",
     "pai-cloud",
     "pai-control",
@@ -156,6 +158,7 @@ const PARTS: &[&str] = &[
     "pai-learn",
     "pai-light",
     "pai-memory",
+    "pai-mind",
     "pai-name",
     "pai-npu",
     "pai-peek",
@@ -178,6 +181,7 @@ const PARTS: &[&str] = &[
     "pai-setup-wifi-restore",
     "pai-skills",
     "pai-tasks",
+    "pai-thought",
     "lamp-update",
     "lamp-update-apply",
     "lamp-update-back",
@@ -700,6 +704,8 @@ const VOICE_STATES: [&str; 4] = ["resting", "listening", "thinking", "speaking"]
 /// name in their own code. Any other topic is counted as `other`, so a topic
 /// name never carries anything else into `left-out.json`.
 const BUS_TOPICS: &[&str] = &[
+    "act/request",
+    "act/turns",
     "actions/coverage",
     "actions/done",
     "addon/ask",
@@ -726,6 +732,7 @@ const BUS_TOPICS: &[&str] = &[
     "body/gesture",
     "body/hand",
     "body/joint_states",
+    "body/lease",
     "body/limits",
     "body/mood_command",
     "body/move/reply",
