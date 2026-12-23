@@ -33,6 +33,7 @@ the detector missed: the bridge.
 | `name/heard` | the lamp's name, from `pai-name`: its score, and when it began (read time less `ago_ms`) |
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks: a line begun over its words goes on with them, and a tap while it speaks stops it |
+| `body/posture`, `skills/events` | whether it moves or runs a skill: a stop is for that too |
 | `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). From `pai-stop` alone, which holds its bar |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
@@ -99,13 +100,19 @@ The voice also keeps its own stop by words until this one is shown on a lamp.
 The product owner's design (the PM on #12464, 23 Dec 09:34): each is heard
 by a model, with the words as backup, and `pai-call` decides.
 
-- **Only while the lamp speaks**, and a stop also while it is paused. At any
+- **While the lamp speaks**, and a stop also while it is paused. At any
   other time "stop" and "wait" are ordinary words. **"While it speaks" means the
   line began over its words,** not only that it speaks when the model hears the
   word: the voice cuts its words at the person's first sound, so by the end of
   "stop" it is listening already (the owner's first stop, 23 Dec 11:24).
   A line that is only "stop", begun within 20 s of its last words, counts
   too: it asks nothing (the owner's third).
+- **And while it moves or runs a skill without a word** (the PM's 15:46 on
+  #12464, 23 Dec): a line begun while a joint turns (`body/posture`) or a
+  skill runs (`skills/events`), or up to 1 s after, takes a stop or a pause
+  the same way. It asks nothing of the voice: it opens no window, and a line
+  that only sounded like a stop is judged as any other, so talk beside a
+  moving lamp is not answered for it.
 - **By the model** (`stop/heard`): said at once, even before the voice is
   sure someone speaks. Its verdict then has no `line`, and the
   line it opened is not called.

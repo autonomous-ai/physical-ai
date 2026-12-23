@@ -8,9 +8,9 @@
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_call::{Call, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
-    Actor, CallKind, CallVerdict, Diagnostic, HearingLine, HearingTurn, Level, NameHeard,
-    RobotOutcome, StopHeard, StopWord, ThoughtListening, TouchEvent, TouchGesture, TouchSource,
-    VoiceState,
+    Acting, Actor, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine, HearingTurn, Level,
+    NameHeard, RobotOutcome, SkillEvent, StopHeard, StopWord, ThoughtListening, TouchEvent,
+    TouchGesture, TouchSource, VoiceState,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -181,6 +181,9 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
+    let mut posture = bus.subscribe_typed(BodyPosture::TOPIC, SUBSCRIBER, BodyPosture::TYPE)?;
+    let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
+    let mut acting = Acting::new();
     let mut stops = stop_words(&bus)?;
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     let mut thought = listening(&bus)?;
@@ -202,8 +205,8 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         // A line's start, a tap's times and the words' end are the
         // publishers' own, on the host's monotonic clock as the contract has
         // them. A hearing is timed by when it is read, less how long before
-        // the name began. Whether the lamp speaks is read first, so a line
-        // or a tap read with it is judged by it.
+        // the name began. Whether the lamp speaks or acts is read first, so a
+        // line or a tap read with it is judged by it.
         let mut any = take(&mut voice, &mut counts, |message| {
             match message.parse::<VoiceState>() {
                 Ok(state) => {
@@ -213,6 +216,28 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 Err(_) => false,
             }
         });
+        any |= take(&mut posture, &mut counts, |message| {
+            match message.parse::<BodyPosture>() {
+                Ok(body) if body.check().is_ok() => {
+                    acting.posture(&body, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut skills, &mut counts, |message| {
+            match message.parse::<SkillEvent>() {
+                Ok(event) if event.check().is_ok() => {
+                    acting.skill(&event, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        let now_us = clock_now();
+        if acting.moves(now_us) == Some(true) || acting.runs(now_us) {
+            call.acting(now_us);
+        }
         any |= take(&mut turns, &mut counts, |message| {
             match message.parse::<HearingTurn>() {
                 Ok(turn) if turn.check().is_ok() => {

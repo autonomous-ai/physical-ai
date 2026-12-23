@@ -23,6 +23,11 @@ pub const NEAR: f32 = 0.5;
 /// bare "Wait." reached the bar for 12, and for 4 with one grid.
 pub const STEP_MS: usize = 40;
 
+/// The models run while the lamp speaks, moves or runs a skill, and this long
+/// after: with the lamp still there is nothing to stop, and they would only
+/// warm it.
+pub const LISTENS_ON_US: u64 = 5_000_000;
+
 /// The best score of each run that stays from [`NEAR`] to under the bar, for
 /// the journal alone.
 #[derive(Default)]
