@@ -98,8 +98,8 @@ class Made(unittest.TestCase):
             self.assertRegex(text, r"[0-9a-f]{64}  %s\n" % name)
         # Everything in a swapped part's A folder is copied first, from A's start line, and B's own
         # binaries go on top (the PM's 05:05): the copy comes before the install.
-        copy = text.index('cp -a "$f" "$BIN/"')
-        install = text.index('install -m 0755 "$SRC/$b" "$BIN/$b"')
+        copy = text.index('cp -a "$f" "$t"')
+        install = text.index('install -m 0755 "$SRC/$b" "$BIN/.$b.b-arm-new"')
         self.assertLess(copy, install)
         self.assertIn('grep "^ExecStart=$A/[a-z0-9-]*/current/$b', text)
         # A voice left as A's runs beside its own helpers: none is carried, nothing copied.
@@ -347,6 +347,27 @@ class OnTheLamp(unittest.TestCase):
         self.assertIn("pai-world: no A folder to copy beside it", done.stderr)
         self.assertEqual(self.run_script("back").returncode, 0)
         self.assertFalse(os.path.exists(b))
+
+    def test_a_second_on_renames_a_newer_helper_over_a_running_one(self):
+        """A helper the swapped voice has running can't be written in place ("Text file busy", Pipeline's
+        08:57 on #12464): `on` copies A's to a new name and renames it over B's, so the file is a new one
+        with A's current bytes, and nothing is left under the new name (the PM's 09:04 item 2)."""
+        self.assertEqual(self.run_script("on").returncode, 0)
+        b = os.path.join(self.lamp, "bin")
+        helper = os.path.join(b, "libonnxruntime.so")
+        old = os.stat(helper).st_ino
+        a_helper = [os.path.join(r, "libonnxruntime.so") for r, _, files in os.walk(self.lamp)
+                    if "libonnxruntime.so" in files and not r.startswith(b)]
+        self.assertEqual(len(a_helper), 1, a_helper)
+        with open(a_helper[0], "w") as f:
+            f.write("a library, newer")
+        again = self.run_script("on")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        with open(helper) as f:
+            self.assertEqual(f.read(), "a library, newer")
+        self.assertNotEqual(os.stat(helper).st_ino, old)
+        self.assertEqual([n for n in os.listdir(b) if n.endswith(".b-arm-new")], [])
+        self.assertEqual(self.run_script("back").returncode, 0)
 
     def test_previous_puts_the_b_before_this_one_back_in_one_step(self):
         """B1 on, then B2 with one more part, then B2's `previous`: B1's set runs again, from the trial
