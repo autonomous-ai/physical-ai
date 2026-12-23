@@ -30,8 +30,13 @@ BIN = "/opt/pai-brain-trial/bin"
 # Every program that takes pai-mind.service as a caller is swapped or added:
 # today's build refuses the mind's asks (arm-test.py, TheRepo). pai-eyes is swapped
 # so the build's own look pace reaches the lamp (#12388; #11876, the PM's 04:16).
+# pai-control is swapped so B's gate for a computer's camera, microphone and speaker (the privacy slide
+# open and the lamp not muted, in place of the ring's red dot: the product owner's yes, #12464 c7973356651)
+# reaches the lamp; A's pai-control still asks for the dot.
+# pai-bridge and pai-seen are swapped for the switch after 10:00 on 23 Dec, so the red dot's drawing
+# goes with its last askers: the new bridge and the camera snapshot (the PM's 08:50, #12464 c7975499673).
 SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
-        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes"]
+        "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
 # pai-call is the one writer of call/verdict (contract 0.17): without it every talk the stream asks that

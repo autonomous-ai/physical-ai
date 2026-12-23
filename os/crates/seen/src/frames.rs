@@ -19,9 +19,8 @@
 //! after. Nothing is kept, on disk or in memory, past the step it came in.
 //!
 //! The sink is asked before each request ([`Sink::ready`]) and told when
-//! sending stops ([`Sink::stopped`]): the ring's mark
-//! ([`crate::mark::Marked`]) wraps the sink there, so no frame is asked for
-//! or passed, to `Discard` too, unless the ring said it drew the mark.
+//! sending stops ([`Sink::stopped`]); the gate ([`crate::gate`]) is what lets
+//! a request go at all.
 use crate::gate::Closed;
 use std::io;
 use zeroize::Zeroize;
@@ -53,7 +52,7 @@ pub struct Frame {
     pub width: u32,
     pub height: u32,
     /// When the frame was captured, on this part's clock (the boot clock's
-    /// microseconds, as the ring's mark is).
+    /// microseconds).
     pub dequeue_completed_at_us: u64,
 }
 
@@ -74,9 +73,9 @@ pub trait Source {
 /// Where a copied frame goes. Its bytes are lent for the call only and
 /// wiped after it.
 pub trait Sink {
-    /// Whether a frame may be asked for at `now_us`: what must come first
-    /// (the ring's mark) is in place. Asked each step a request is due; no
-    /// means no request this step.
+    /// Whether a frame may be asked for at `now_us`: the sink wants one now
+    /// (a burst under way, posture due). Asked each step a request is due;
+    /// no means no request this step.
     fn ready(&mut self, _now_us: u64) -> bool {
         true
     }
@@ -110,8 +109,7 @@ pub enum Step {
     Idle,
     /// The gate closed: everything held was dropped.
     Dropped(Closed),
-    /// A frame was due, but the sink is not ready for one (the ring's mark
-    /// not drawn yet): none asked for.
+    /// A frame was due, but the sink is not ready for one: none asked for.
     NotReady,
     /// A frame was asked for.
     Requested,
