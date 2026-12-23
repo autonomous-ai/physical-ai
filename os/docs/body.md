@@ -2588,12 +2588,19 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
 - **What is taken.** The head's pitch and roll only, cut first to 50 and
   25 counts (`REST_GLANCE_REACH`, about four and two degrees) and then to
   each joint's own reach and bounds; the roll is held to the reach it has
-  folded or stood (one count on lamp-52e6). Never the base's turn, never
-  the arm.
+  folded or stood (one count on lamp-52e6). A lamp that stands takes the
+  base's turn too, up to the 70 counts it takes in any other mood
+  (`rest_reach`), so that a feeling shows at rest: a stood head is already
+  near the top of its reach, and joy's wiggle and a sway are in the base.
+  The turn is laid on where the base was as it began and ends there, also
+  when it is stopped partway: kept still for someone, someone arrives, or
+  just after an asked move. A
+  folded lamp's base is never turned, and the arm never moves
+  (`a_sway_asked_at_rest_turns_the_base_of_a_lamp_that_stands_and_not_of_a_folded_one`).
 - **From where it rested.** Taken out of rest, the glance is laid on where
   the head and the base came to rest, not on home, and the head goes back
   there when the requests run out, at the speed the pose follows at, and
-  rests again. The base is not written. Rising or folding, or a mood other
+  rests again. The base is written only for a turn asked of it. Rising or folding, or a mood other
   than rest, ends the glance and the lamp goes on as before. Where it
   rested is where it has rested for a second, or, as a glance begins,
   where a head already still at rest is held: the factory's self-test may
@@ -4462,6 +4469,23 @@ where it had given way and the run ended on tracking, and the third such
 end in ten minutes left the lamp without a body. Under `--give-way` the
 fourth give in a minute does not end the run either: a person may move
 it as often as they like.
+
+**A head or base joint that stops short of its own goal twice within a
+minute at the same place keeps that stop** (`ReachStop`): its goal stays on
+this side of it until the joint is seen past it, the arm moves or five
+minutes pass, so a pose out of its reach is not pushed at every two seconds
+through an answer (#11876). It may be no stop at all. On 23 Dec the test
+lamp's head kept one at 1,736 for five minutes, and ten `perk_up`s in a row
+went 0 of their 90 counts, though the same head reached 1,694 that evening.
+So **the first move that would go past a kept stop tries it once**, the
+lamp's own or an app's. The head gets past, and the stop is forgotten; or it
+meets it again, the stop is kept at once for its five minutes, and no other
+move tries it. A real stop costs one push more, not one a move, and moves
+away from it (a nod) still play. Poses (the
+moods, a look, a pose an app holds) never try it. The journal says `gesture
+perk_up tries wrist_pitch once past the stop kept at 1736`
+(`a_move_gets_past_a_kept_stop_that_is_no_longer_there`,
+`a_kept_stop_that_is_real_is_tried_by_one_move_only`).
 
 **`return`: a joint that gave way comes back,** as without the option
 ("When it stops"), once the hand has let go.
