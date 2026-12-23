@@ -41,9 +41,12 @@ giây. Cái nghiêng có điểm chuyển giao ở 60 % (`clips::LEAN_HANDS_OVER
 hoặc yêu cầu trước điểm ấy, vẫn bị báo `busy`. Một lần gọi sẽ kết thúc cái
 nghiêng thay vì tạm dừng nó. Động tác này qua quy
 tắc chống đổ của V1 ở mọi mức, như các clip khác. Trên dịch vụ này, động tác nhìn được ưu tiên
-hơn bản ghi cùng tên. Khi nhìn theo hướng, đế xoay tối đa 60 đơn vị hoặc đầu ngẩng hay cúi
-tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầu trong tổng cộng
-1,2 giây ở tốc độ chuẩn. Động tác `look_up` theo yêu cầu tách biệt với
+hơn bản ghi cùng tên. `look_left`, `look_right` và `look_down` là nhìn một vật ở phía ấy:
+đế xoay tối đa 200 đơn vị (khoảng 18 độ) hoặc đầu cúi tối đa 100 (khoảng 9 độ), dừng ở đó
+1,2 giây rồi trở về, tổng cộng 2,4 giây (`clips::LOOKS_AT`), để người trong phòng thấy đèn
+nhìn đi đâu và mắt đèn chụp được hình. **Ở `level` 1, mỗi động tác là một cái liếc:** đế 60 đơn vị
+hoặc đầu 40, tổng cộng 1,2 giây (`clips::LOOKS`), như `pai-act` yêu cầu cho `glance`. `look_up`
+luôn nhỏ như cái liếc ở mọi mức, vì đầu đèn đang đứng không còn chỗ để ngẩng thêm. Động tác `look_up` theo yêu cầu tách biệt với
 động tác lúc nghỉ. Danh sách cử chỉ qua socket không thay đổi.
 Sau khi một động tác được yêu cầu bắt đầu (nhìn, hay cử chỉ được yêu cầu; không
 tính các cử chỉ đệm nhỏ của giọng nói, như gật đầu), đèn không liếc lúc nghỉ trong 15 s
