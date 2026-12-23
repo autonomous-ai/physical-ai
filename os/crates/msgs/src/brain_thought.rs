@@ -287,10 +287,98 @@ fn check_text(what: &str, text: &str, most: usize, may_be_empty: bool) -> Result
     Ok(())
 }
 
+/// Who asks for an act on [`ActRequest`]: the lamp's own minds, which `pai-act` ranks (the
+/// design's row 19, the PM's 09:39 and 10:05 on #12464). A sender never sets its own rank.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ActFrom {
+    /// The stream's step (`pai-thought`).
+    Thought,
+    /// Turning to someone (`pai-attention`).
+    Attention,
+    /// The body's own feeling and breath (`pai-expression`).
+    Expression,
+    /// The talker's words (`pai-talk`).
+    Talk,
+    /// A person's own app or computer, once one sends here (the PM's 10:46 on #12464): until
+    /// then the apps keep their own paths, and nothing sends it.
+    App,
+}
+
+/// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
+/// `pai-act` alone reads it, gives each device one turn at a time by its fixed rank, and is
+/// the one writer of the part topics; it reports done or cut on `robot/outcome` by [`Self::id`].
+/// It carries the step's own action (`what` may be words: a talk, a note), so it stays on the
+/// lamp ([`crate::STAYS_ON_THE_LAMP`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ActRequest {
+    /// Unique across the writer's restarts: a step's act is `<step>-<n>`, `n` its place.
+    pub id: String,
+    pub at_us: u64,
+    /// What it is for: the step's id, or a reflex's own cause; none for an act with no cause
+    /// to name (the PM's 10:46 on #12464).
+    #[serde(default)]
+    pub cause: Option<String>,
+    pub from: ActFrom,
+    /// The act, as a step's record gives it. Never an `intention`, which stays in the stream.
+    pub action: StepAction,
+    /// When it goes: as the voice begins this phrase (`voice/phrase`), for a move or a light the
+    /// talker marks in its words. None, at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<ActWhen>,
+}
+
+/// The phrase an act goes with ([`ActRequest::when`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActWhen {
+    /// The speech: the line it answers, or the lamp's own say's ask id.
+    pub of: String,
+    /// The talker's own name for the phrase in it.
+    pub mark: String,
+}
+
+impl ActRequest {
+    pub const TYPE: &str = "pai_msgs/ActRequest";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "act/request";
+    /// The units a reader takes it from. Each sender adds its own line as it begins sending.
+    pub const WRITERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-thought.service", "root"),
+        // The talker: the moves and lights it marks in its words.
+        pai_bus::Writer::new("pai-mind.service", "root"),
+    ];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("id", &self.id)?;
+        if self.at_us == 0 {
+            return invalid("at_us is 0".into());
+        }
+        if let Some(cause) = &self.cause {
+            check_id("cause", cause)?;
+        }
+        if let Some(when) = &self.when {
+            check_id("when.of", &when.of)?;
+            check_id("when.mark", &when.mark)?;
+            if !matches!(self.action.kind, ActionKind::Body | ActionKind::Light) {
+                return invalid("only a move or a light goes with a phrase".into());
+            }
+        }
+        if self.action.kind == ActionKind::Intention {
+            return invalid("an intention stays in the stream".into());
+        }
+        self.action.check()
+    }
+}
+
 /// The stream's topics: what `declaration_of` finds for each.
 pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (ThoughtStep::TOPIC, ThoughtStep::declaration()),
+        (ActRequest::TOPIC, ActRequest::declaration()),
         (ThoughtListening::TOPIC, ThoughtListening::declaration()),
     ]
 }

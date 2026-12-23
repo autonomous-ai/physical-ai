@@ -1060,6 +1060,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     topics.extend(crate::brain_ask_topics());
     topics.extend(crate::brain_vision_topics());
     topics.extend(crate::brain_thought_topics());
+    topics.extend(crate::brain_act_topics());
     // A private channel moved onto the bus (#10709's A41).
     topics.extend(crate::setup_language_topics());
     topics
