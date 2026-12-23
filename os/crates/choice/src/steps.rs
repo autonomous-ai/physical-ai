@@ -197,6 +197,28 @@ fn move_held(gate: &Gate) -> bool {
     held || world.holds(ActFor::Own, Output::Move)
 }
 
+/// How long a step waits for `pai-call`'s verdict on a line its `talk`
+/// answers. `pai-call` reads the same step, and a line said to the lamp's face
+/// without its name is judged by it, about 10 ms later.
+pub const VERDICT_WITHIN_US: u64 = 150_000;
+
+/// Whether `step`, read at `read_us`, still waits at `now_us` for the verdict
+/// on a line its `talk` answers (`judged`: the line has one).
+pub fn awaits_verdict(
+    step: &ThoughtStep,
+    judged: &dyn Fn(&str) -> bool,
+    read_us: u64,
+    now_us: u64,
+) -> bool {
+    now_us.saturating_sub(read_us) < VERDICT_WITHIN_US
+        && step
+            .actions
+            .iter()
+            .filter(|action| action.kind == ActionKind::Talk)
+            .filter_map(|action| action.answers.as_deref())
+            .any(|line| !judged(line))
+}
+
 impl Steps {
     pub fn new() -> Self {
         Self::default()
@@ -590,6 +612,26 @@ mod tests {
             answers: pai_msgs::StepAnswers::default(),
             actions: serde_json::from_value(actions).unwrap(),
         }
+    }
+
+    #[test]
+    fn a_step_waits_a_moment_for_the_verdict_on_the_line_it_answers() {
+        let answer = step(
+            "s-1",
+            json!([{"kind": "talk", "what": "the time", "answers": "line-7"}]),
+        );
+        // No verdict yet: it waits, but never past the moment.
+        assert!(awaits_verdict(&answer, &no, 1_000_000, 1_000_000));
+        assert!(awaits_verdict(&answer, &no, 1_000_000, 1_149_999));
+        assert!(!awaits_verdict(&answer, &no, 1_000_000, 1_150_000));
+        // Judged, called or not: it goes on at once.
+        assert!(!awaits_verdict(&answer, &yes, 1_000_000, 1_000_000));
+        // A step that answers no line never waits.
+        let own = step(
+            "s-2",
+            json!([{"kind": "talk", "what": "greet him"}, {"kind": "body", "what": "nod"}]),
+        );
+        assert!(!awaits_verdict(&own, &no, 1_000_000, 1_000_000));
     }
 
     fn asked(taken: &[Taken]) -> Vec<&Ask> {

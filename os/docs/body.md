@@ -1851,6 +1851,26 @@ offsets (the head's breath) go on; only its rest glances stop.
 A body built before it drops the datagram (`not a mood or a gesture this body has`) and keeps the mood.
 A mood datagram with `quiet` in it is refused whole, as any unknown field is.
 
+### A person's stop (`gate/stop`, contract 0.57)
+
+A person who says stop, or presses the button for it, is answered by the motors at once:
+`pai-gate` says it on `gate/stop` (from `pai-call`'s verdict of kind `stop`, or the press), and the
+body takes it from `pai-gate.service` alone, by datagram, never from the kept value
+(`stop_in.rs`). It never waits on `pai-act`, the voice or the choice. In the step it comes
+(`Asked::stopped`):
+
+- **What plays ends now,** eased out, whoever asked it: a skill's, the body's own, the
+  conversation's and a person's own. Only safety's plays on. Its `robot/outcome` is `cut`, why
+  `stop`, by `person` (`body::STOPPED`).
+- **What waits goes,** and so does a gesture asked in that same step: `dropped`, why `stop`, by
+  `person` (`body::STOP_DROPPED`).
+- **No shift at rest for 3 s** after it (`GateStop::HOLDS`), as `pai-gate` holds the lamp's own acts
+  that long. After that, the shifts start again.
+- **It stays alive:** the head eases back to its pose, its breath goes on, and the face is still
+  followed. A stop is not a freeze.
+
+Each stop's `id` is acted on once. A body without the bus takes none and plays as before.
+
 ### A stand asked by voice
 
 A person can ask the lamp lower ("get lower",
@@ -5039,6 +5059,13 @@ other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
 `body/move` keeps the moves sent to it beside the mood socket's, each with its
 own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
+
+**The lamp meeting itself or the desk** (piece Q, the backlog's line 3; Peter-actor's terms on #12464; `crate::collide`): Brain Loop's CAD sweep (#12648) found 4,142 of a 22,400-pose grid over v1's clamp where the head meets the desk, arm-1, the swivel or the base shell. The grid is `crates/body/data/grid_overlaps.json`.
+- **Judged whole, on what plays:** each frame of a gesture is checked on the pose the 22 mm rule judges, turned into the sweep's units (URDF degrees from each span's middle, the zeros from `lean-first-software.json`, as the study's `units.py` does).
+- **The margin:** the grid steps about 15° to 18°, so a pose counts as colliding if any corner of its grid cell collides.
+- **Outside the sweep:** a pose past the swept range on a joint other than the base's turn is "outside", never called clear. The base spins freely.
+- **Counted, refusing nothing,** in the run's `Tipping`: `collides`, `outside_sweep` and the last of each. Refusing comes once the margins are read on a lamp.
+- **Tests:** every one of the sweep's 4,142 poses is judged colliding from its own counts, a pose between a colliding point and a clear one collides, v2's stand is clear, and past the sweep is outside.
 
 **A move the person asked for, asked again** (piece Q, the PM's 14:59 on #12464): the talker asks a move at the person's rank, only under the line it answers. A newer such ask from the same asker takes over the person's own older one still playing, which ends as cut, and the newer one plays at once (`claims::wins`, `by_the_person_again`). Before, it was dropped "busy, person": "do a curious move" said again while the 10 s one played was dropped 3 times in 5. Another asker's, and the brain's own moves at the conversation's rank, still give way as before. Test: `the_persons_newer_ask_takes_over_their_own_and_nothing_else`.
 

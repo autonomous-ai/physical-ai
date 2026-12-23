@@ -6,7 +6,7 @@
 //! `world/state`, asks `memory/recall`, reads what the stream is aware of (`thought/step`, the Dec 22
 //! build), calls the fast model ([`model`]), sends the answer out clause by clause and publishes
 //! `mind/decision`, which the stream reads back as a moment. A second call words what the acts came
-//! to, only when the first call's words didn't already say it ([`acts::all_did`]). Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
+//! to, only when the first call's words didn't already say it ([`acts::said_already`]). Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
 //! prepared on the model's call, started only on the same person's later yes (R12).
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
@@ -16,6 +16,7 @@ pub mod bus_door;
 pub mod caller;
 pub mod clauses;
 pub mod clock;
+pub mod held;
 pub mod http;
 pub mod model;
 pub mod moment;
@@ -71,6 +72,8 @@ pub struct Line {
     /// The person's slot in the world view, when the voice knows it.
     pub who: Option<pai_msgs::PersonSlot>,
     pub start_us: u64,
+    /// The mind's answer the voice cut last, and how much of it was heard.
+    pub cut: Option<pai_msgs::CutHeard>,
 }
 
 impl From<pai_msgs::MindHearRequest> for Line {
@@ -80,6 +83,7 @@ impl From<pai_msgs::MindHearRequest> for Line {
             words: asked.words,
             who: asked.who,
             start_us: asked.start_us,
+            cut: asked.cut,
         }
     }
 }
@@ -169,6 +173,10 @@ pub mod quiet {
     pub const SUPERSEDED: &str = "superseded";
     /// It acted, and had nothing to say about it.
     pub const ACTED: &str = "acted";
+    /// The line asked the lamp to wait: it says nothing, and holds its answer (`held`).
+    pub const PAUSED: &str = "paused";
+    /// The line asked the lamp to stop, by `pai-call`: it says nothing.
+    pub const STOPPED: &str = "stopped";
 }
 
 /// One line the lamp said, as the talker is told it.
@@ -219,7 +227,7 @@ pub trait Senses: Send + Sync + 'static {
     /// What memory recalls for these words, one line each for the model; empty when memory is
     /// away or refuses.
     fn recall(&self, line: &str, words: &str) -> Vec<String>;
-    /// The impulses standing now (`skills/impulses` and `mood/impulses`, kept): none by default.
+    /// The impulses standing now (`skills/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()
     }
@@ -261,6 +269,10 @@ pub trait Senses: Send + Sync + 'static {
     /// The voice's verdict on its line `request` (`voice/turn`), once it has said one: none by
     /// default, before it is said, or for a line with no words, which gets none.
     fn voice_verdict(&self, _request: u64) -> Option<pai_msgs::TurnVerdict> {
+        None
+    }
+    /// The last pause or stop `pai-call` judged (`call/verdict`): none by default.
+    fn judged(&self) -> Option<held::Judged> {
         None
     }
 }
@@ -347,6 +359,8 @@ pub struct Mind {
     /// The decisions whose words went out lately: the next line is told of one the person cut
     /// in on (`repair`).
     spoken: repair::Spoken,
+    /// The last answer's words, for the line after a pause.
+    held: held::Held,
     /// The impulses a moment said, newest last ([`moment::SAID_KEPT`]): one impulse is said once.
     said_impulses: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// The lines heard lately, by id with their words, newest last ([`LINES_KEPT`]): a stream's
@@ -370,9 +384,9 @@ pub const PERSONA: &str = concat!(
     "You answer what was just said to you, out loud, in plain spoken words, the way you would say \
 them across a desk. You talk like a curious kid: short, warm, everyday words, one thought at a \
 time. What you ask about is what is in front of you or what you remember, and once you have \
-asked, you listen. When something live is asked, like the weather or a price, and the moment \
-below doesn't have it, you say you would have to look it up. You use the moment below to answer \
-about yourself and the room truthfully. When someone asks you to do something one of your \
+asked, you listen. What goes on out in the world, like the weather or a price, you look up, and \
+when that brings nothing you wonder about it with them. You use the moment below to answer about \
+yourself and the room truthfully. When someone asks you to do something one of your \
 functions does, you call it, and a few words go with it.\n",
     "How you sound, in a few moments:\n\
 - They put a mug down by you. You: \"Is that coffee?\"\n\
@@ -380,9 +394,45 @@ functions does, you call it, and a few words go with it.\n",
 - They told you this morning about the dentist, and now they're back. You: \"How was the dentist?\"\n\
 - They answer the question you asked. You: \"Oh, nice.\"\n\
 - They ask what time it is. You: \"Ten past twelve.\"\n\
+- They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
+my desk. Is it raining?\"\n\
 - They ask for a happy wiggle. You call move with happy_wiggle, and: \"Like this!\"\n\
 - They ask how you look when you're curious. You call move with curious, and: \"Hm, what's that?\""
 );
+
+/// What the world view says of the moment that a model can't read from its numbers, in plain words:
+/// how long someone has been here (`here.since_us` is a clock's count) and how the lamp stands now
+/// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose). Facts only; nothing
+/// for what the view doesn't know.
+pub fn now_note(world: &Value) -> String {
+    let mut text = String::new();
+    let here = &world["here"];
+    if here["someone"] == true
+        && let Some((since_us, at_ms)) = here["since_us"].as_u64().zip(world["at_ms"].as_u64())
+    {
+        let minutes = at_ms.saturating_mul(1_000).saturating_sub(since_us) / 60_000_000;
+        text.push_str(&match minutes {
+            0 => "\nSomeone has been here with you for less than a minute.".to_owned(),
+            1..60 => format!("\nSomeone has been here with you for {minutes} min."),
+            _ => format!(
+                "\nSomeone has been here with you for {} h {} min.",
+                minutes / 60,
+                minutes % 60
+            ),
+        });
+    }
+    if let Some(share) = world["self"]["posture"]["share"].as_u64() {
+        text.push_str(&if share >= FULL_SHARE {
+            "\nYou are standing at your full height.".to_owned()
+        } else {
+            format!("\nYou are standing at {share}% of your full height.")
+        });
+    }
+    text
+}
+
+/// A stand this near the whole is the full height: the body's own reading of it wavers a little.
+const FULL_SHARE: u64 = 95;
 
 /// The system message for one line: the persona, the moment, the lamp's local time and date, and
 /// what memory recalled.
@@ -404,6 +454,7 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
                  states only):\n",
             );
             text.push_str(&json);
+            text.push_str(&now_note(world));
         }
         None => text.push_str("\n\nThe lamp's world view is not available now."),
     }
@@ -496,6 +547,7 @@ impl Mind {
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
+            held: held::Held::default(),
             said_impulses: std::sync::Mutex::default(),
             lines: std::sync::Mutex::default(),
         })
@@ -561,9 +613,13 @@ impl Mind {
             read_back: false,
             heard: false,
             stopped: None,
+            over: line.cut.is_some(),
+            before: None,
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
+        } else if let Some(asked) = self.asks_for_quiet(&line).await {
+            asked
         } else {
             self.answer(turn, &id, &line, &mut answer).await
         };
@@ -616,6 +672,43 @@ impl Mind {
         Heard { decision, ended }
     }
 
+    /// Whether the person cut in on words not yet told of, told now; the last answer learns it too.
+    fn take_cut(&self, line: &Line) -> bool {
+        let cut = self.actors.cut(&self.spoken.recent());
+        self.held.cut(cut.as_deref(), line.cut.as_ref());
+        if let Some(cut) = &cut {
+            self.spoken.told(cut);
+        }
+        cut.is_some()
+    }
+
+    /// Why `line` is answered with nothing, when it is itself the "wait" or the "stop" `pai-call`
+    /// judged. A "wait" holds the last answer for the next line. The verdict that opens the line
+    /// again ("stop, what time is it?") may be a moment behind, and nobody hears this wait.
+    async fn asks_for_quiet(&self, line: &Line) -> Option<&'static str> {
+        let judged = self.senses.judged();
+        let kind = self.held.asks_for_quiet(&line.line, judged.as_ref())?;
+        tokio::time::sleep(held::JUDGED_WITHIN).await;
+        if self.senses.judged().is_some_and(|judged| judged.reopened) {
+            return None;
+        }
+        self.take_cut(line);
+        Some(quiet_for(kind))
+    }
+
+    /// The same, asked again before each of the answer's words and acts goes: the verdict may come
+    /// after the line. What this answer let go is held again.
+    async fn asks_after_all(&self, answer: &mut Answer) -> Option<&'static str> {
+        if answer.over {
+            let left = held::JUDGED_WITHIN.saturating_sub(answer.asked_at());
+            tokio::time::sleep(left).await;
+        }
+        let judged = self.senses.judged();
+        let kind = held::Held::asks_after_all(&answer.cause_id, judged.as_ref())?;
+        self.held.put_back(answer.before.take());
+        Some(quiet_for(kind))
+    }
+
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
         let (world, time, recalled, offered, aware, own) = tokio::join!(
             timed(self.world()),
@@ -639,9 +732,14 @@ impl Mind {
         if let Some(aware) = aware {
             system.push_str(&aware_note(&aware));
         }
-        // The person cut in on the last words: this line is answered knowing it, once.
-        if let Some(cut) = self.actors.cut(&self.spoken.recent()) {
-            self.spoken.told(&cut);
+        // The person cut in on the last words: this line is answered knowing it, once. Paused by
+        // a "wait", it is told what they heard and what they did not.
+        let cut = self.take_cut(line);
+        answer.before = self.held.now();
+        if let Some(held) = self.held.for_the_next(self.senses.judged().as_ref()) {
+            system.push_str("\n\n");
+            system.push_str(&held);
+        } else if cut {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);
         }
@@ -665,7 +763,7 @@ impl Mind {
         }
         let mut ask = Ask::line(&system, &line.words, tools);
         // The first round may ask acts; the second only words what they came to, and is not called
-        // when the first's words already said it ([`acts::all_did`]).
+        // when the first's words already said it ([`acts::said_already`]).
         for round in 0..2 {
             let calls = match self.round(turn, ask.clone(), answer).await {
                 Ok(calls) => calls,
@@ -680,6 +778,9 @@ impl Mind {
             }
             let calls: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
             let results = self.act(turn, id, line, &settings, &calls, answer).await;
+            if let Some(asked) = self.asks_after_all(answer).await {
+                return asked;
+            }
             // Stopped once its words were heard: the acts they promised are asked, and nothing
             // more is said.
             if let Some(stopped) = answer.stopped {
@@ -692,9 +793,10 @@ impl Mind {
             if answer.out.is_closed() {
                 return quiet::CUT;
             }
-            // Its words went before its acts, and every act did what was asked: those words were
-            // the answer, and the second call, which would only say it again, goes.
-            if answer.heard && acts::all_did(&results) {
+            // Its words went before its acts, and every act did what was asked or is a motion under
+            // way: those words were the answer, and the second call, which would only say it
+            // again, goes.
+            if answer.heard && acts::said_already(&calls, &results) {
                 break;
             }
             ask.messages.push(serde_json::json!({
@@ -758,6 +860,11 @@ impl Mind {
                     return Err(quiet::SUPERSEDED);
                 }
                 answer.stopped = Some(quiet::SUPERSEDED);
+            }
+            if matches!(piece, Some(Piece::Text(_) | Piece::Calls(_)))
+                && let Some(asked) = self.asks_after_all(answer).await
+            {
+                return Err(asked);
             }
             match piece {
                 Some(Piece::Text(_)) if answer.stopped.is_some() => {}
@@ -829,6 +936,8 @@ impl Mind {
             answer.first = Some(answer.asked_at());
         }
         answer.spaced = text.ends_with(char::is_whitespace);
+        // Kept before it goes, so a pause that comes as it is said finds it.
+        self.held.telling(&answer.cause_id, &answer.id, &text);
         let sent = answer.out.send(text).await.is_ok();
         answer.heard |= sent && visible;
         sent
@@ -907,7 +1016,10 @@ impl Mind {
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
             // line took them back.
             let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
-            let not_asked = if !promised && answer.out.is_closed() {
+            let quiet = self.senses.judged();
+            let not_asked = if held::Held::asks_after_all(cause, quiet.as_ref()).is_some()
+                || !promised && answer.out.is_closed()
+            {
                 Some(rules::why::CUT)
             } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
                 Some(rules::why::SUPERSEDED)
@@ -952,7 +1064,13 @@ impl Mind {
                         && result["ok"] == true
                         && pai_actions::server::has_outcome(&calls[at].name)
                     {
-                        awaited.push((results.len(), format!("{id}-a{}", at + 1)));
+                        // With nothing heard yet, a motion's end is not waited for: silence.
+                        let most = if acts::goes_on(&calls[at].name) && !answer.heard {
+                            outcomes::MOTION_WAIT
+                        } else {
+                            outcomes::OUTCOME_WAIT
+                        };
+                        awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
                     }
                     answer.acts.extend(act);
                     results.push(result);
@@ -966,9 +1084,10 @@ impl Mind {
         if answer.stopped.is_some() {
             return results;
         }
-        let until = std::time::Instant::now() + outcomes::OUTCOME_WAIT;
-        for (at, ask) in awaited {
+        let asked = std::time::Instant::now();
+        for (at, ask, most) in awaited {
             let actors = self.actors.clone();
+            let until = asked + most;
             let outcome = tokio::task::spawn_blocking(move || actors.outcome(&ask, until))
                 .await
                 .ok()
@@ -1269,6 +1388,18 @@ struct Answer {
     /// acts it called, which its words promised ([`PROMISED_WITHIN`]), unless a newer line took
     /// it back ([`repair::takes_back`]); and it says no more.
     stopped: Option<&'static str>,
+    /// The line was said over the lamp's words, which the voice cut for it.
+    over: bool,
+    /// The answer that was held as this one began ([`held::Held::now`]).
+    before: Option<held::Telling>,
+}
+
+/// Why a line that asks for quiet is answered with nothing.
+fn quiet_for(kind: pai_msgs::CallKind) -> &'static str {
+    match kind {
+        pai_msgs::CallKind::Pause => quiet::PAUSED,
+        _ => quiet::STOPPED,
+    }
 }
 
 /// The most a stopped answer waits for the rest of its model's round: what its words promised
