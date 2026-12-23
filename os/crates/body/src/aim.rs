@@ -7,13 +7,12 @@
 //!   (`deploy/lamp-4ace/lean-first-software.json`, [`crate::cog`]): each
 //!   count is an angle about the servo's midpoint, and each joint turns about
 //!   its link's axis from the maker's drawings (`robots/lamp/urdf/lamp.urdf`).
-//! - **The camera looks across the head's roll axis and its pitch axis**
-//!   ([`camera_axis`]). A device test pinned every joint but the roll and saw the
-//!   view pan with the horizon level (`robots/lamp/docs/vision-tracking.md`,
-//!   "Vertical centring"), so the roll axis is the picture's up. The head's
-//!   pitch tilts the view, so the camera looks across that axis too. So at
-//!   the stand pose it looks 27° down, at a sitting person's chest, as that
-//!   page says. V1's `desk` preset points it straight down at the desk.
+//! - **The camera looks along the head's +x** ([`CAMERA`], Brain Loop's
+//!   kinematics, #12464 c7981887047). At this body's stand pose it then looks
+//!   15° up, so a sitting person's face is in its 62.5°-tall picture, as the
+//!   gaze finds faces there every day. The roll alone pans the view with its
+//!   height held to 3°, as a device test saw
+//!   (`robots/lamp/docs/vision-tracking.md`, "Vertical centring").
 //! - **The stops** are V1's ([`STOPS`]): its calibrated span for the base's
 //!   turn and its `SAFETY.md` limits for the rest, as encoder counts (Mood's
 //!   table, #12464 c7981443745, and #12611). A V1 number is a share of the
@@ -24,7 +23,8 @@
 //! - **The shape**: of the postures that point the camera within 2° of the
 //!   best, the one nearest V1's aim presets or the stand pose, with the base
 //!   turned toward where it looks and the head square to it. A close look
-//!   (to read a page) takes the lowest camera instead.
+//!   (to read a page) takes the lowest camera instead, the base kept near
+//!   square.
 //!
 //! The search: a coarse grid of the four arm joints with the base at its
 //! middle, filtered once by the stops and the tipping (neither depends on
@@ -36,7 +36,7 @@
 //! change that joins it to a look runs it off the motor loop's step.
 
 use crate::{JOINT_COUNT, cog};
-use pai_lean::{Geometry, Joint};
+use pai_lean::Geometry;
 use std::f64::consts::TAU;
 use std::sync::LazyLock;
 
@@ -145,14 +145,6 @@ fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 /// Degrees between two unit vectors.
 fn apart(a: Vec3, b: Vec3) -> f64 {
     dot(a, b).clamp(-1.0, 1.0).acos().to_degrees()
@@ -166,18 +158,15 @@ struct Part {
     zero: f64,
 }
 
-struct Chain {
-    parts: Vec<Part>,
-    /// The camera's axis in the head's frame ([`camera_axis`]).
-    camera: Vec3,
-}
+/// The camera's axis in the head's frame: its +x.
+pub const CAMERA: [f64; 3] = [1.0, 0.0, 0.0];
 
-static CHAIN: LazyLock<Chain> = LazyLock::new(|| {
+static CHAIN: LazyLock<Vec<Part>> = LazyLock::new(|| {
     let geometry = Geometry::from_json(include_str!(
         "../../../deploy/lamp-4ace/lean-first-software.json"
     ))
     .expect("V1's body model parses");
-    let parts: Vec<Part> = geometry
+    geometry
         .links
         .iter()
         .map(|link| {
@@ -193,36 +182,16 @@ static CHAIN: LazyLock<Chain> = LazyLock::new(|| {
                 zero: link.angle_zero_rad,
             }
         })
-        .collect();
-    let roll = geometry
-        .links
-        .iter()
-        .find(|link| link.joint == Joint::HeadRoll)
-        .expect("V1's body model has a head roll")
-        .axis;
-    Chain {
-        camera: camera_axis(roll),
-        parts,
-    }
+        .collect()
 });
-
-/// The camera's axis in the head's frame: across the roll axis (the
-/// picture's up) and the pitch axis (the head frame's y), forward of the
-/// head: (0.740, 0, −0.672) for V1's model.
-fn camera_axis(roll_axis: Vec3) -> Vec3 {
-    let across = cross(roll_axis, [0.0, 1.0, 0.0]);
-    let length = dot(across, across).sqrt();
-    across.map(|value| value / length)
-}
 
 /// Where the camera points (a unit vector: forward, left, up) and where it
 /// is (metres from the base's axis at the desk), at `counts` by servo ID.
 pub fn camera(counts: [f32; JOINT_COUNT]) -> (Vec3, Vec3) {
-    let chain = &*CHAIN;
     let angles = counts.map(|count| (f64::from(count) - MIDDLE) * TAU / 4096.0);
     let mut rotation: Quat = [1.0, 0.0, 0.0, 0.0];
     let mut origin: Vec3 = [0.0; 3];
-    for part in &chain.parts {
+    for part in CHAIN.iter() {
         let moved = rotate(rotation, part.origin);
         origin = [
             origin[0] + moved[0],
@@ -234,7 +203,7 @@ pub fn camera(counts: [f32; JOINT_COUNT]) -> (Vec3, Vec3) {
             about(part.axis, angles[part.index] - part.zero),
         );
     }
-    (rotate(rotation, chain.camera), origin)
+    (rotate(rotation, CAMERA), origin)
 }
 
 /// A unit vector's way as a [`Look`] says it: across, then up, in degrees.
@@ -351,10 +320,11 @@ fn nearest_shape(counts: [f64; JOINT_COUNT]) -> [f64; JOINT_COUNT] {
 
 /// How far a posture is from its shape, in counts: the arm from the nearest
 /// preset, and the base from square to the look. A close look ranks by the
-/// camera's height instead, in tenths of a millimetre.
+/// camera's height instead, in tenths of a millimetre, with the base's turn
+/// from square: a millimetre lower is worth 10 counts of turn.
 fn unlikeness(counts: [f64; JOINT_COUNT], target: Vec3, close: bool) -> f64 {
     if close {
-        return camera(f32s(counts)).1[2] * 10_000.0;
+        return camera(f32s(counts)).1[2] * 10_000.0 + (counts[0] - square_yaw(target)).abs();
     }
     let shape = nearest_shape(counts);
     (1..JOINT_COUNT)

@@ -33,15 +33,15 @@ fn fit_for_the_lamp(aim: &Aim, what: &str) {
     );
 }
 
-/// The camera looks across the head's roll axis: at the stand pose it looks
-/// 27° down, at a sitting person's chest; the roll alone pans the view with
-/// its height held, as the device test saw (`vision-tracking.md`); fewer
-/// counts of head pitch look up, as `look_up` does; and V1's `desk` preset
-/// points it at the desk.
+/// The camera looks along the head's +x: at the stand pose it looks 15° up,
+/// so a sitting person's face is in the picture; the roll alone pans the
+/// view with its height held, as the device test saw (`vision-tracking.md`);
+/// fewer counts of head pitch look up, as `look_up` does; and V1's `desk`
+/// preset points it down at the desk.
 #[test]
-fn the_camera_looks_across_the_heads_roll_and_pitch() {
+fn the_camera_looks_along_the_heads_x() {
     let (across, up) = way(camera(STAND).0);
-    assert!((-32.0..=-22.0).contains(&up), "{up}");
+    assert!((10.0..=20.0).contains(&up), "{up}");
     assert!(across.abs() <= 3.0, "{across}");
     let rolled = |by: f32| {
         let mut at = STAND;
@@ -50,7 +50,7 @@ fn the_camera_looks_across_the_heads_roll_and_pitch() {
     };
     let ((left, left_up), (right, right_up)) = (rolled(-300.0), rolled(300.0));
     assert!(
-        left >= across + 20.0 && right <= across - 20.0,
+        left >= across + 15.0 && right <= across - 15.0,
         "{left} {right}"
     );
     assert!((left_up - up).abs() <= 4.0 && (right_up - up).abs() <= 4.0);
@@ -58,7 +58,7 @@ fn the_camera_looks_across_the_heads_roll_and_pitch() {
     raised[4] -= 100.0;
     assert!(way(camera(raised).0).1 > up + 5.0);
     let desk = SHAPES.iter().find(|(name, _)| *name == "desk").unwrap().1;
-    assert!(way(camera(desk.map(f32::from)).0).1 <= -80.0);
+    assert!(way(camera(desk.map(f32::from)).0).1 <= -35.0);
 }
 
 /// The base's turn turns the whole view about the vertical, as the chain
@@ -83,8 +83,8 @@ fn the_base_turns_the_whole_view_as_the_chain_says() {
 
 /// Brain Loop's cases (#12464 c7981371412), on V1's stops as Mood corrected
 /// them (c7981443745): down at the desk, level ahead, either side, far left
-/// and far right, behind at 28° up, and up to 60° from standing. Each is
-/// reached within half a degree, inside the stops and the tipping limits.
+/// and far right, and straight up at the ceiling. Each is reached within
+/// half a degree, inside the stops and the tipping limits.
 #[test]
 fn brain_loops_cases_are_reached_inside_v1s_stops_and_lean() {
     for (across, up) in [
@@ -95,10 +95,10 @@ fn brain_loops_cases_are_reached_inside_v1s_stops_and_lean() {
         (-90.0, 0.0),
         (150.0, 0.0),
         (-143.0, 0.0),
-        (180.0, 28.0),
         (45.0, -45.0),
-        (0.0, 45.0),
+        (0.0, 30.0),
         (0.0, 60.0),
+        (0.0, 88.0),
     ] {
         let aim = aim(looking(across, up));
         let what = format!("{across}/{up}");
@@ -108,8 +108,8 @@ fn brain_loops_cases_are_reached_inside_v1s_stops_and_lean() {
 }
 
 /// A page on the desk is read from close: straight down from about 16 cm
-/// over the desk, where the picture is about 25 by 19 cm (Brain Loop's
-/// case), not from the stand's 30 cm.
+/// over the desk (Brain Loop's case), with the base kept near square, not
+/// from the 23 cm a plain look down takes.
 #[test]
 fn a_page_on_the_desk_is_read_from_close() {
     let far = aim(looking(0.0, -88.0));
@@ -123,18 +123,21 @@ fn a_page_on_the_desk_is_read_from_close() {
         close.camera_mm[2] + 50.0 <= far.camera_mm[2],
         "{close:?} {far:?}"
     );
+    assert!(
+        (f64::from(close.counts[0]) - MIDDLE).abs() <= 300.0,
+        "{close:?}"
+    );
     fit_for_the_lamp(&close, "close");
 }
 
-/// The ceiling straight up is past V1's anti-tip rule: the nearest look is
-/// still high enough that the top of the 62.5° picture reaches straight up.
+/// Behind at 28° up is reached within 2.5°: the base stops at V1's
+/// calibrated span (107°), short of the ±105% Brain Loop's case turned it
+/// to, and the head's roll and pitch give the rest.
 #[test]
-fn the_ceiling_is_past_v1s_lean_and_the_nearest_look_still_sees_it() {
-    let aim = aim(looking(0.0, 88.0));
-    assert!(aim.off_deg > 10.0, "{aim:?}");
-    assert!(aim.up_deg >= 58.0, "{aim:?}");
-    assert!(aim.up_deg + 62.5 / 2.0 >= 88.0, "{aim:?}");
-    fit_for_the_lamp(&aim, "ceiling");
+fn behind_is_reached_within_the_bases_stop() {
+    let aim = aim(looking(180.0, 28.0));
+    assert!(aim.off_deg <= 2.5, "{aim:?}");
+    fit_for_the_lamp(&aim, "behind");
 }
 
 /// A look ahead keeps the base and the head square, as V1's presets stand:
