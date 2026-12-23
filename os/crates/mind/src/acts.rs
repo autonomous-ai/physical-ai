@@ -200,6 +200,12 @@ fn fixed(name: &str) -> bool {
     matches!(name, "move" | "run_skill" | "remember" | SET_POSE)
 }
 
+/// Whether a call only moves the body: a move or a height, harmless when it is asked twice, unlike
+/// a timer or a note.
+pub fn is_motion(name: &str) -> bool {
+    matches!(name, "move" | SET_POSE)
+}
+
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
 fn named(text: &str) -> bool {
     !text.is_empty()
