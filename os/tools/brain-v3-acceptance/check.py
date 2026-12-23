@@ -28,7 +28,8 @@ import sys
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "hello", "company-unanswered", "company-answered",
           "hello-asleep", "hello-stalled", "hello-slide-closed", "task",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-summary", "thought-talk",
-          "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest")
+          "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-faced", "first-rest",
+          "learn-lesson")
 # The contract's own topics: none may carry a person's words.
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
@@ -1508,6 +1509,58 @@ def scene_first_rest(messages, report, args, requests):
         busy = [m for m in clock if m.payload.get("actions")]
         report.say("PASS" if len(busy) <= 2 else "WARN", "steps-rest",
                    f"{len(clock)} steps in the two minutes, {len(busy)} with actions")
+
+LESSON_TOPIC = "learn/lessons"
+
+
+def learned_something(step):
+    """Whether a step's learning answer is one `pai-learn` keeps: not empty and not the record's `nothing`."""
+    return str((step.payload.get("answers") or {}).get("learning") or "").strip().strip(".").lower() not in ("", "nothing")
+
+
+def scene_learn_lesson(messages, report, args, requests):
+    """The Dec 22 design's learning (the PM, 23 Dec 08:23 item 5, #12464): the stream nods, unasked, as he sits; he
+    looks away; the next step's learning answer is kept on `learn/lessons` (`pai-learn`, contract 0.37) once, naming that
+    step and the nod it came after. A step that learned nothing keeps none. `learn/lessons` is ordered by when the
+    recorder took it, as `light/show` is. Ids, codes and counts only: never a lesson's words."""
+    steps_well_made(messages, report)
+    came = events(messages, "arrived", "face_came")
+    if not need(report, came, "arrived", "`world/events` arrival"):
+        return
+    greet = step_on_change(messages, report, came[0], args.speed, "step-on-arrival")
+    if not greet:
+        return
+    nods = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and names_step(m, step_id(greet))
+            and m.payload.get("outcome") == "did"]
+    if not need(report, nods, "nod-did", f"the body's `did` for step {step_id(greet)}"):
+        return
+    nod = nods[0]
+    away = [m for m in events(messages, "facing_away") if m.at_us >= greet.at_us]
+    if not need(report, away, "looked-away", "`world/events` facing_away after the nod"):
+        return
+    learning = [m for m in steps(messages) if m.at_us >= away[0].at_us and learned_something(m)]
+    if not need(report, learning, "learning-step", "a step after it with a learning answer"):
+        return
+    learned = learning[0]
+    ident = step_id(learned)
+    kept = [m for m in on(messages, LESSON_TOPIC) if m.recv_us >= learned.recv_us]
+    mine = [(m, lesson) for m in kept for lesson in m.payload.get("lessons") or [] if lesson.get("step") == ident]
+    if not report.check(bool(mine), "lesson-kept", f"`{LESSON_TOPIC}` at n={mine[0][0].n} keeps step {ident}'s lesson"
+                        if mine else f"no lesson of step {ident} in {len(kept)} `{LESSON_TOPIC}` after it"):
+        return
+    lesson = mine[0][1]
+    got = (lesson.get("after"), lesson.get("act"), lesson.get("went"))
+    want = (nod.payload.get("ask"), nod.payload.get("what"), "did")
+    report.check(got == want, "lesson-after-the-act", f"after {got[0]}, act {got[1]}, went {got[2]}" if got == want
+                 else f"after/act/went {got}, want the nod's {want}")
+    twice = [m.n for m in kept if sum(one.get("step") == ident for one in m.payload.get("lessons") or []) > 1]
+    report.check(not twice, "lesson-once", f"step {ident}'s lesson is kept once" if not twice
+                 else f"step {ident}'s lesson twice in one `{LESSON_TOPIC}` at n={twice[:3]}")
+    empty = [step_id(m) for m in steps(messages) if not learned_something(m)]
+    idle = [m.n for m in on(messages, LESSON_TOPIC) for one in m.payload.get("lessons") or [] if one.get("step") in empty]
+    report.check(not idle, "nothing-learned-nothing-kept", f"none of the {len(empty)} steps that learned nothing is kept"
+                 if not idle else f"a step that learned nothing is kept at n={idle[:3]}")
+
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

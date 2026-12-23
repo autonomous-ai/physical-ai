@@ -756,7 +756,46 @@ def first_minute_test():
     expect("thought-talk: not spoken fails", r.without("voice/state").run("thought-talk"), 1, "FAIL talk-spoken")
 
 
+def learn_test():
+    """`learn-lesson`: the nod's step, the look away, the step that learned, and its one lesson."""
+    def answers(learning="nothing"):
+        return {**ANSWERS, "learning": learning}
+
+    def lesson(step="s2", after="s1-1", act="move.nod", went="did"):
+        return {"step": step, "at_us": int(9 * S), "after": after, "act": act, "went": went, "note": None,
+                "learned": "a nod as he sat got no look back"}
+
+    def scene(lessons=(lesson(),), nodded=True, looked_away=True, learned=True):
+        r = Recording().world(4.0)
+        r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
+        r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "answers": answers(),
+                                    "actions": [{"kind": "body", "what": "nod", "args": {}}]})
+        if nodded:
+            r.outcome(6.4, "s1-1", "s1", who="body", what="move.nod", took_ms=900)
+        if looked_away:
+            r.add(8.0, "world/events", {"kind": "facing_away", "at_us": int(8 * S)})
+        r.add(8.4, "thought/step", {"id": "s2", "at_us": int(8.4 * S), "cause": "change",
+                                    "answers": answers("my nod got no look; wait until he looks up" if learned else "nothing"),
+                                    "actions": []})
+        r.add(8.6, "learn/lessons", {"seq": 1, "at_us": int(8.6 * S), "lessons": list(lessons)})
+        return r
+    expect("learn-lesson: one lesson after the nod passes", scene().run("learn-lesson"), 0, "PASS lesson-kept")
+    expect("learn-lesson: no lesson kept fails", scene(lessons=()).run("learn-lesson"), 1, "FAIL lesson-kept")
+    expect("learn-lesson: a lesson naming another act fails", scene(lessons=(lesson(after="b9", act="move.lean"),)).run(
+        "learn-lesson"), 1, "FAIL lesson-after-the-act")
+    expect("learn-lesson: the same lesson twice fails", scene(lessons=(lesson(), lesson())).run("learn-lesson"), 1,
+           "FAIL lesson-once")
+    expect("learn-lesson: a lesson for the step that learned nothing fails",
+           scene(lessons=(lesson(), lesson(step="s1", after=None, act=None, went=None))).run("learn-lesson"), 1,
+           "FAIL nothing-learned-nothing-kept")
+    expect("learn-lesson: with no look away the scene doesn't make the case", scene(looked_away=False).run("learn-lesson"),
+           1, "FAIL looked-away")
+    expect("learn-lesson: with no nod the scene doesn't make the case", scene(nodded=False).run("learn-lesson"), 1,
+           "FAIL nod-did")
+
+
 def main():
+    learn_test()
     by_time_test()
     thought_test()
     first_minute_test()
