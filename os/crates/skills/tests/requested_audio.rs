@@ -181,7 +181,10 @@ fn catalog_body_and_core_metadata_follow_filtered_duplicate_tool_winners() {
     ];
     assert_eq!(
         tools_file_with_requested_audio(&inventory[..4], false),
-        json!({"tools":[{"name":"quiet_note","description":"quiet-first"}]}),
+        json!({
+            "tools":[{"name":"quiet_note","description":"quiet-first"}],
+            "skills":{"quiet_note":"quiet-first"}
+        }),
         "disabled, shadowed and media-off definitions cannot add body or core metadata"
     );
     assert_eq!(
@@ -193,7 +196,12 @@ fn catalog_body_and_core_metadata_follow_filtered_duplicate_tool_winners() {
                 {"name":"small_stretch","description":"body-first"}
             ],
             "body":["small_stretch"],
-            "core":["small_stretch"]
+            "core":["small_stretch"],
+            "skills":{
+                "play_fixture":"media-fallback",
+                "quiet_note":"quiet-first",
+                "small_stretch":"body-first"
+            }
         }),
         "media off selects the ordinary fallback without inheriting the omitted grant"
     );
@@ -206,7 +214,12 @@ fn catalog_body_and_core_metadata_follow_filtered_duplicate_tool_winners() {
                 {"name":"small_stretch","description":"body-first"}
             ],
             "body":["play_fixture", "small_stretch"],
-            "core":["play_fixture", "small_stretch"]
+            "core":["play_fixture", "small_stretch"],
+            "skills":{
+                "play_fixture":"audio-fixture",
+                "quiet_note":"quiet-first",
+                "small_stretch":"body-first"
+            }
         }),
         "a later duplicate cannot change the winning definition's body grant or core priority"
     );

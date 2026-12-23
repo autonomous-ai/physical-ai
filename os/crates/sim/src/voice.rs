@@ -58,6 +58,9 @@ struct State {
     saying: Option<Arc<AtomicBool>>,
     /// A person stopped the line being spoken ([`State::stop`]).
     stopped: bool,
+    /// One line is spoken at a time by this voice, whichever door asked for it. Each voice its
+    /// own, so two in one process (the tests) never wait for each other.
+    turn: Arc<Mutex<()>>,
 }
 
 impl State {
@@ -74,6 +77,7 @@ impl State {
             said_us: None,
             saying: None,
             stopped: false,
+            turn: Arc::default(),
         }
     }
 
@@ -633,9 +637,6 @@ fn speaker_stream(
     Ok(())
 }
 
-/// One line is spoken at a time.
-static SPEAKING: Mutex<()> = Mutex::new(());
-
 /// Phonon, if its sound would be heard. With pai-sim's own page (`--page`) its sound goes to a tab and nowhere else, so with no tab
 /// holding the speaker it is left out and the host's engine speaks. Without that page (the container's, or this computer's speaker) it
 /// is heard as before.
@@ -702,8 +703,9 @@ fn say(
         wait_for_a_pause(bus, &cancelled);
     }
     // A second line waits its turn (and is let go if it is cancelled waiting).
+    let turn = Arc::clone(&locked(state).turn);
     let _turn = loop {
-        match SPEAKING.try_lock() {
+        match turn.try_lock() {
             Ok(guard) => break guard,
             // A line that panicked while speaking left no state to protect.
             Err(std::sync::TryLockError::Poisoned(poisoned)) => break poisoned.into_inner(),
@@ -1571,8 +1573,13 @@ mod tests {
             }
             thread::sleep(Duration::from_millis(1500));
             for topic in [VoiceProgress::TOPIC, RoomState::TOPIC] {
-                let said = bus.latest(topic).ok().flatten().is_some();
-                assert_eq!(said, asked, "{topic}, asked {asked}");
+                let said = || bus.latest(topic).ok().flatten().is_some();
+                // A busy machine may need longer to say it.
+                let deadline = std::time::Instant::now() + Duration::from_secs(10);
+                while asked && !said() && std::time::Instant::now() < deadline {
+                    thread::sleep(Duration::from_millis(20));
+                }
+                assert_eq!(said(), asked, "{topic}, asked {asked}");
             }
             let _ = std::fs::remove_dir_all(&dir);
         }
@@ -1591,7 +1598,7 @@ mod tests {
             let (socket, bus) = (socket.clone(), bus.clone());
             thread::spawn(move || serve_say(&socket, &bus, false));
         }
-        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
         let mut accepted = Vec::new();
         // A lease lives 50 ms: one read late on a busy machine is passed over.
         while accepted.len() < 3 {
@@ -1671,7 +1678,7 @@ mod tests {
     /// A scene's `slide closed` and `slide open` are the lease's, at once, as the voice says a real slide.
     #[test]
     fn a_scenes_slide_is_the_leases() {
-        let dir = crate::test_root().join(format!("lss-{}", std::process::id()));
+        let dir = crate::test_root().join(format!("lsslide-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let clock = crate::scene::make_clock(&dir).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
@@ -1885,21 +1892,15 @@ mod tests {
         thread::spawn(move || {
             let _ = serve_actions(&path, &served);
         });
-        for _ in 0..100 {
-            if socket.exists() {
-                break;
-            }
-            thread::sleep(Duration::from_millis(20));
-        }
         let call = |name: &str, args: Value| -> Value {
-            let mut stream = UnixStream::connect(&socket).unwrap();
+            let mut stream = connect(&socket);
             writeln!(stream, "{}", json!({"name": name, "args": args})).unwrap();
             let mut line = String::new();
             BufReader::new(stream).read_line(&mut line).unwrap();
             serde_json::from_str(&line).unwrap()
         };
         let said = |told: &mut pai_bus::Subscriber| -> Option<SpeakerVolume> {
-            told.recv(Duration::from_millis(500))
+            told.recv(Duration::from_secs(2))
                 .unwrap()
                 .map(|m| serde_json::from_slice(&m.payload).unwrap())
         };

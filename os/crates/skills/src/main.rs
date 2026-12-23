@@ -2317,7 +2317,7 @@ impl ImpulseSide {
     /// A direct act that wasn't made, told at once: `dropped`, `why`, its id
     /// as ask and cause, checked as the contract's `RobotOutcome`.
     fn told_dropped(&mut self, id: &str, what: &str, why: &str, by: Option<&str>) {
-        let at_us = pai_ipc::monotonic_us().max(1);
+        let at_us = clock::stamp_us().max(1);
         let told = pai_skills::impulses::dropped_outcome(id, what, why, by, at_us);
         self.tell_outcome(at_us, &told);
     }
@@ -2328,7 +2328,7 @@ impl ImpulseSide {
     /// cause ([`Asked::of`], as its run would be), `what` the `run` a run's
     /// outcome names, `why` the refusal's code, `by` the gate when it held.
     fn told_refused(&mut self, body: &serde_json::Value, answer: &serde_json::Value) {
-        let at_us = pai_ipc::monotonic_us().max(1);
+        let at_us = clock::stamp_us().max(1);
         let told = refused_outcome(body, answer, at_us);
         self.tell_outcome(at_us, &told);
     }

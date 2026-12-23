@@ -74,8 +74,9 @@ YESTERDAY_LINE = "- 18:30 the window was left open all evening"
 FIRST_STOP = os.path.join(SCENE_FILES, "first-stop.model.json")
 SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 
-# Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour, the lamp asleep for
-# the one scene that needs it), the speed it plays at (1 where the answer is timed or the host's own
+THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
+
+# Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour), the speed it plays at (1 where the answer is timed or the host's own
 # time counts), and what `pai-sim run` starts with.
 SCENES = {
     "line": dict(file="line.scene", at="10:00", speed=1, run=("--brain",)),
@@ -83,13 +84,8 @@ SCENES = {
     "reminder": dict(file="reminder.scene", at="10:00", speed=1, run=LOOP),
     "reminder-stalled": dict(file="reminder-stalled.scene", at="10:00", speed=1,
                              run=LOOP + ("--mind-script", STALLED)),
-    "hello": dict(file="hello.scene", at="10:00", speed=10, run=LOOP),
     "company-unanswered": dict(file="company-unanswered.scene", at="10:00", speed=10, run=LOOP),
     "company-answered": dict(file="company-answered.scene", at="10:00", speed=10, run=LOOP),
-    "hello-asleep": dict(file="hello.scene", at="23:30", speed=10, run=LOOP),
-    "hello-stalled": dict(file="hello-stalled.scene", at="10:00", speed=1,
-                          run=LOOP + ("--mind-script", STALLED)),
-    "hello-slide-closed": dict(file="hello-slide-closed.scene", at="10:00", speed=10, run=LOOP),
     "task": dict(file="task.scene", at="10:00", speed=1,
                  run=("--brain", "--tasks", "--mind-script", TASK_MODEL)),
     # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
@@ -111,6 +107,9 @@ SCENES = {
     # A note's whole path (piece 13): memory beside the lamp (`--full`), yesterday's page put in its folder first.
     "thought-note": dict(file="thought-note.scene", at="10:00", speed=1,
                          run=LOOP + ("--thought-script", THOUGHT_NOTE), pages=True),
+    # The hello on a return, picked by the stream; `--kit` for the skills.
+    "thought-welcome": dict(file="thought-welcome.scene", at="10:00", speed=1,
+                            run=LOOP + ("--thought-script", THOUGHT_WELCOME)),
     # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.
     "first-arrival": dict(file="first-arrival.scene", at="10:00", speed=1, run=("--brain",)),
     "first-arrival-awake": dict(file="first-arrival-awake.scene", at="10:00", speed=1, run=("--brain",)),
@@ -258,14 +257,14 @@ def count(report):
 
 
 def load_note(loads, cpus):
-    """Words for a run on a loaded computer, or None: its timing checks (`asleep`, `aim-each-look`) fail for a stall
+    """Words for a run on a loaded computer, or None: its timing checks (`aim-each-look`, a lapsed hold) fail for a stall
     of a few hundred milliseconds, and at ten times a scene's second is a tenth of one (8x5090 at load 29: the gate's
     hold lapsed and the hello went, 21 Dec)."""
     worst = max(loads)
     if worst * 4 <= cpus:
         return None
     return (f"the computer was loaded (load average {worst:.1f} on {cpus} cores): a timing check that fails here "
-            "(asleep, aim-each-look, a go for a held hello) may be the load's, so run it again when it is quiet")
+            "(aim-each-look, a lapsed hold) may be the load's, so run it again when it is quiet")
 
 
 def make_folder(root, scene):

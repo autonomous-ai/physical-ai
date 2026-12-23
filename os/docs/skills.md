@@ -1401,7 +1401,9 @@ before the topic, for one release), the folder's own `tools.json`. The
 executive's and the services' catalogs stay in their own folders. Beside `tools`,
 the file's `body` names the tools whose skill asks for the body
 (`[permissions] body`), when any does: a text from the Autonomous app never
-runs one (#1673, [messages.md](messages.md)). Primary declared tools of disabled
+runs one (#1673, [messages.md](messages.md)). The file's `skills` gives, by tool, the name of the
+skill it runs, when any does: `pai-mind` offers its model these functions and asks for the skill by
+that name on `skills/run` ([mind.md](mind.md)). Primary declared tools of disabled
 skills, and requested-audio tools while their switch is off, enter neither
 `tools`, `body` nor `core`. The optional `core` list gives emitted primary
 tools of core skills their priority at the function bound. All three lists

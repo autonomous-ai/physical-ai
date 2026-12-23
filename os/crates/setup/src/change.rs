@@ -824,7 +824,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({
                     "text": text.as_deref().unwrap_or(""),
-                    "energy": level.map_or(1, |(level, _)| level),
+                    "energy": level.map_or(pai_msgs::Energy::DEFAULT_LEVEL, |(level, _)| level),
                 }),
                 restart_schedule: false,
                 restart_voice: changed,
