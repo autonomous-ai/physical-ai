@@ -297,6 +297,8 @@ pub use world::*;
 
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// A moment kept for good with its picture: the stream's `memory/remember` ask.
+pub mod memory_moment;
 /// `memory/page`: the lamp's plain pages, memory's private service for the
 /// stream's opening (the Dec 22 build's piece 13).
 pub mod memory_page;

@@ -7,6 +7,7 @@ use pai_bus::{
     Bus,
     service::{self, Writer},
 };
+use pai_msgs::memory_moment::Moment;
 use serde_json::Value;
 use std::{io, path::Path, time::Duration};
 
@@ -25,7 +26,8 @@ const MIND: Writer = Writer::new("pai-mind.service", "root");
 const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// The stream (the Dec 22 build, contract 0.33), root's as `pai-mind` is:
 /// `memory/page`'s one caller (piece 13), and, for its opening, a caller of
-/// `memory/recall` too. It reads and never writes.
+/// `memory/recall` too. Its one write is a moment kept for good with its
+/// picture (`memory/remember`'s `moment`, contract 0.103).
 const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
 /// What `pai-learn` learns about the people (contract 0.100), root's as the
 /// stream is, since it reads the voice's model settings: it reads the talk
@@ -51,7 +53,7 @@ impl Operation {
             Self::Remember => (
                 "memory/remember",
                 "pai_msgs/Remember",
-                &[VOICE, MIND, LEARN],
+                &[VOICE, MIND, LEARN, THOUGHT],
             ),
             Self::Recall => (
                 "memory/recall",
@@ -314,6 +316,25 @@ impl Server {
                     .map_err(|_| "failed".to_owned()),
                 (Some(_), None) => Err("none".to_owned()),
                 (None, _) => Err("not allowed".to_owned()),
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
+        // A moment kept for good (contract 0.103), from the stream alone and
+        // nothing else of its: the page and its picture, never the store.
+        if op == Operation::Remember && request.caller.unit.as_deref() == Some(THOUGHT.unit) {
+            let moment = serde_json::from_value::<Moment>(request.body.take());
+            let picture = request.attachment(pai_msgs::memory_moment::MOST_BYTES);
+            let result = match (moment, picture, self.pages.as_ref()) {
+                (Ok(moment), Ok(Some(jpeg)), Some(pages)) if moment.check().is_ok() => pages
+                    .moment(&moment, &jpeg)
+                    .map(|()| serde_json::json!({"ok": true}))
+                    .map_err(str::to_owned),
+                (Ok(_), Ok(None), _) => Err("no_picture".to_owned()),
+                (_, _, None) => Err("none".to_owned()),
+                _ => Err("not allowed".to_owned()),
             };
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");

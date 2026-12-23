@@ -54,6 +54,7 @@ notifications. Callers that still use sockets need no changes.
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
 | `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service, pai-mind.service and pai-learn.service, each as root | Only the page asks: yesterday's, today's, the place's, its own, one person's or the `learned` list, below ("The pages") |
+| `memory/remember` | same | pai-thought.service as root (contract 0.103) | Only `{op: moment, at_unix_ms, feeling?, text}` with its JPEG attached, at most 512 KiB: kept for good as `Pages/moments/<unix ms>.jpg` and `.md`, never the store. Refused `no_picture`, `bad_picture`, `bad_moment`, or `full` at 512 MiB of moments |
 | `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, list: [text]}`, at most 40: the `learned` page, replaced (below, "The pages"); never the store |
 | `memory/recall` | same | pai-learn.service as root (contract 0.100) | Only `{op: exchanges_after, after, limit, person?}`: the talk after an exchange's id, oldest first (`memory-days.md`); the room's when no person is named |
 
@@ -152,14 +153,21 @@ They start with `--bus-root`.
   with the owner's name as "the person". Written whole by `memory/remember`'s
   `learned` op from `pai-learn.service` alone, to a new file renamed over the
   old one, so a reader sees one list whole. An empty list removes it.
+- **Moments kept for good** (contract 0.103), in `moments/`: a birthday or big
+  news, as `pai-thought` hands it over while it still has the picture. Each is
+  the picture and a page (when, what the lamp felt, what happened, the full
+  description, the owner's name as "the person"). `--keep-days` never reaches
+  them. At 512 MiB one more is refused, and none kept is dropped. The page
+  `moments` tells them a line each, never a picture.
 - **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service`, and
   by `pai-mind.service` and `pai-learn.service` (contract 0.100), as root:
   `yesterday` (the newest day before today with a page), `today`, `place`,
-  `self`, `learned`, or `person` with memory's id for them. The answer is the page as
+  `self`, `learned`, `moments`, or `person` with memory's id for them. The answer is the page as
   written, or its newest whole lines within 8 KiB. No page is an empty text.
 - **Forgotten with the store.** A forget of everything removes every page.
-  A forget of one person removes their own page, every day's page and the
-  `learned` list, since neither can yet be told apart by person.
+  A forget of one person removes their own page, every day's page, the
+  `learned` list and every moment, since none can yet be told apart by person.
+  A forget about one thing (0.105) removes its lines, and a moment about it whole.
 - **Not yet:** the talk's lines (no program writes `mind/thread` yet), and
   the night's tidy by `pai-tasks`, which rewrites a day's page and folds what
   it learnt into the person, place and self pages through memory.

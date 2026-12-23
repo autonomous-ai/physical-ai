@@ -1062,3 +1062,93 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     stop.stop();
     worker.join().unwrap();
 }
+
+/// The stream hands memory a moment with its picture attached (contract 0.103): both are kept,
+/// and told as a line of the `moments` page. It writes nothing else.
+#[test]
+fn the_stream_has_a_moment_kept_with_its_picture() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmk{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(THOUGHT.unit.into()),
+            };
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+        })
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    let kept_in = store_dir.join("Pages/moments");
+    let steps = Bus::new(scratch.0.join("b"))
+        .unwrap()
+        .subscribe_typed(
+            pai_msgs::ThoughtStep::TOPIC,
+            "memory",
+            pai_msgs::ThoughtStep::TYPE,
+        )
+        .unwrap();
+    server.keeping_pages_on(steps, pages, |_| {}).unwrap();
+    let stop = server.stopper();
+    let options = Options {
+        dir: store_dir,
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let mut remember = client(&bus, Operation::Remember);
+    let ask =
+        json!({"op":"moment","at_unix_ms":NOW,"feeling":"happy","text":"A birthday\nA cake."});
+    let mut jpeg = vec![0xff, 0xd8, 0xff];
+    jpeg.resize(200_000, 7);
+    let (answer, _) = remember
+        .call_attached("m1", &ask, Some(&jpeg), 0, WAIT)
+        .unwrap();
+    assert_eq!(answer, json!({"ok":true}));
+    assert_eq!(fs::read(kept_in.join(format!("{NOW}.jpg"))).unwrap(), jpeg);
+    let mut page = client(&bus, Operation::Page);
+    let told = page.call("p1", &json!({"page":"moments"}), WAIT).unwrap();
+    let told = told["text"].as_str().unwrap();
+    assert!(told.ends_with("A birthday (felt happy)\n"), "{told}");
+    // No picture, another write, or a field of its own: refused.
+    assert!(remember.call("m2", &ask, WAIT).is_err());
+    for (n, body) in [
+        json!({"op":"remember","text":"x"}),
+        json!({"op":"append","heard":"x","at_unix_ms":NOW}),
+        json!({"op":"learned","list":["x"]}),
+        json!({"op":"moment","at_unix_ms":NOW,"text":"x","person":PERSON}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(
+            remember
+                .call_attached(&format!("w{n}"), body, Some(&jpeg), 0, WAIT)
+                .is_err(),
+            "{body}"
+        );
+    }
+    stop.stop();
+    worker.join().unwrap();
+}
