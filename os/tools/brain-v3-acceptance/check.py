@@ -1939,7 +1939,7 @@ def scene_act_turns(messages, report, args, requests):
                                  f"{act_what(m)} {o.payload.get('outcome') if o else 'no outcome'} ({told(m)})" for m, o in outs))
                 if under is not None:
                     rest = moves[under + 1:]
-                    ok = all(any(t.payload.get("turn") == "passed" and t.payload.get("why") == "before_ended"
+                    ok = all(any(t.payload.get("turn") == "passed" and t.payload.get("why") in ("before_ended", "held")
                                  for t in turns.get(m.payload.get("id")) or []) for m in rest)
                     report.check(ok, "rest-passed", "nothing followed the cut move" if not rest else
                                  "; ".join(f"the {act_what(m)} after it: {told(m)}" for m in rest))
@@ -2403,7 +2403,7 @@ def within_limits(messages, report, since_us=0):
         f"{k} {lo}–{hi}" for k, (lo, hi) in widest.items()) if not out else f"{len(out)} past its limits: " + "; ".join(out[:4]))
 
 
-SAID_SLACK_US = 100_000   # an outcome is stamped when it is said, a little after the move's own end (Bench M2 b c8006614461)
+SAID_SLACK_US = 250_000   # an outcome is stamped when it is said, up to 136 ms after the move's own end on a virtual lamp in CI
 
 
 def moves_played(messages, report, names):

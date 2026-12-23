@@ -977,7 +977,7 @@ def first_minute_test():
         r.outcome(start + 0.6, "s1-1", "s1", who="body", what="move.nod", outcome=nod_went, took_ms=600)
         r.world(20.0)
         return r.run("act-rank")
-    def turns_scene(glance="passed", lean_went="cut", rest_turn="passed"):
+    def turns_scene(glance="passed", lean_went="cut", rest_turn="passed", rest_why="before_ended"):
         r = Recording().world(4.0)
         def ask(at, ident, cause, what):
             r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": cause, "from": "thought",
@@ -1001,13 +1001,15 @@ def first_minute_test():
         turn(40.3, "s3-2", "s3", "follows")
         r.add(41.0, "gate/stop", {"at_us": int(41.0 * S)})
         r.outcome(41.1, "s3-1", "s3", who="body", what="move.nod", took_ms=700, outcome="cut")
-        turn(41.1, "s3-2", "s3", rest_turn, "before_ended" if rest_turn == "passed" else None)
+        turn(41.1, "s3-2", "s3", rest_turn, rest_why if rest_turn == "passed" else None)
         r.world(55.0)
         return r.run("act-turns")
     expect("act-turns: glance passed busy, lean cut by the call, stop cuts the nod and passes the lean, passes", turns_scene(),
            0, "PASS rest-passed")
     expect("act-turns: the glance given inside the turn fails", turns_scene(glance="given"), 1, "FAIL glance-passed-busy")
     expect("act-turns: the lean playing on through the call fails", turns_scene(lean_went="did"), 1, "FAIL lean-cut-by-call")
+    expect("act-turns: the lean passed over as held by the stop passes", turns_scene(rest_why="held"), 0, "PASS rest-passed")
+    expect("act-turns: the lean after the stopped nod passed for another cause fails", turns_scene(rest_why="busy"), 1, "FAIL rest-passed")
     expect("act-turns: the lean after the stopped nod still given fails", turns_scene(rest_turn="given"), 1, "FAIL rest-passed")
     def split_rec(scene, lines, stt=(), answer=True, delay_s=1.5, stop_at=None, quiet_s=0.4, spoke_room=False):
         """lines: (at_s, why, heard_by, reread, run_s); reread is (from_before_s, took_ms) or None. Each called line is
