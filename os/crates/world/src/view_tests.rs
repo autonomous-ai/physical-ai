@@ -803,6 +803,7 @@ fn the_lamps_own_voice_in_the_ears_is_nobody_talking() {
                 footsteps: 0.0,
             },
             own_voice,
+            styles: Vec::new(),
         };
         serde_json::to_value(scored).unwrap()
     };
@@ -1981,6 +1982,7 @@ fn sound(at: u64, laughter: f32, own_voice: pai_msgs::OwnVoiceEvidence) -> Value
             footsteps: 0.0,
         },
         own_voice,
+        styles: Vec::new(),
     })
     .unwrap()
 }
