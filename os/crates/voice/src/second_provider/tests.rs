@@ -17447,15 +17447,15 @@ async fn a_stop_said_over_the_lamps_answer_closes_the_conversation() {
 }
 
 /// #4473 (Tests' P3 on #4723): with an owner's language, the answer to a
-/// stop said over the lamp is in it, its words and its clip, never English,
-/// and the model is still not asked.
+/// stop that ends a run while the lamp is quiet is in it, its words and its
+/// clip, never English, and the model is still not asked.
 #[tokio::test]
-async fn a_stop_said_over_the_lamp_is_answered_in_the_owners_language() {
+async fn a_stop_that_ends_a_run_is_answered_in_the_owners_language() {
     // It may close the voice's conversation: hold the thread and leave it new.
     let _thread = thread_held();
     use crate::language::{Language, fixed_in};
     let script = Arc::new(Script {
-        heard: Mutex::new([Ok("Stop them.".to_owned())].into()),
+        heard: Mutex::new([Ok("Stop.".to_owned())].into()),
         chats: Mutex::new([vec![text("Yes?"), Ok(ChatEvent::Done)]].into()),
         ..Script::default()
     });
@@ -17464,7 +17464,8 @@ async fn a_stop_said_over_the_lamp_is_answered_in_the_owners_language() {
         .in_language(Some(Language::Japanese))
         .telling_cut_ins(true)
         .ending_spoken_stops(true);
-    engine.submit(start_marked(1, true, false, false));
+    crate::made_run::ran_here("photo-booth", std::time::Instant::now());
+    engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
     let out = turn(&mut engine).await;
@@ -17480,7 +17481,13 @@ async fn a_stop_said_over_the_lamp_is_answered_in_the_owners_language() {
     assert!(script.asked.lock().unwrap().is_empty());
 }
 
-/// What the rule is told as a stop said aloud is answered, with
+/// Whether the lamp said or sounded anything in a turn's outputs.
+fn says_anything(out: &[String]) -> bool {
+    out.iter()
+        .any(|label| label.starts_with("said:") || label.starts_with("audio:"))
+}
+
+/// What the rule is told as a stop said aloud is taken, with
 /// `PAI_SIMPLE_CALL` or without it: `words` said over a long answer
 /// (request 1, begun 5 s before the stop and sent 40 s ahead, so the words
 /// sent would play until 35 s after it), as request 2. Each tell in order,
@@ -17531,7 +17538,7 @@ async fn told_at_a_spoken_stop(
     let out = turn(&mut engine).await;
     let after = pai_ipc::monotonic_us();
     assert!(
-        out.contains(&format!("said:{}", crate::spoken_stop::LINE)),
+        out.contains(&"stop:2".to_owned()) && !says_anything(&out),
         "{words}, {simple}: {out:?}"
     );
     assert!(
@@ -17612,62 +17619,12 @@ async fn an_answer_cut_before_it_sounded_moves_the_window_nothing() {
     );
 }
 
-/// How long the stop's own line plays: the scripted voice says every line
-/// as 1,500 samples, each its text's length.
-fn stop_line_us() -> u64 {
-    1_500 * 1_000_000 / u64::from(net::TTS_SAMPLE_RATE)
-}
-
-/// `PAI_SIMPLE_CALL` (Fifth's gate on lamp-52e6: "Okay, okay, never mind."
-/// over an answer, the lamp's "Okay, I'll stop there.", and then "So which
-/// one is bigger?" held): every time the lamp speaks the window opens,
-/// so a stop's own line is told to the rule as the lamp's words, as an
-/// answer's are ([`Did::Said`], by its request), and the window runs on from
-/// its end. The line counts from the stop, never from the end of the answer
-/// sent ahead (the Reviewer-lead's P2 on #8892): its words end at the stop's
-/// time and the line's length. Without the switch a fixed line tells the
-/// rule nothing, as before.
-#[tokio::test]
-async fn with_simple_call_a_stops_own_line_is_told_as_the_lamps_words() {
-    // It may close the voice's conversation: hold the thread and leave it new.
-    let _thread = thread_held();
-    let (told, out, _, after) = told_at_a_spoken_stop("Okay, okay, never mind.", true, None).await;
-    // The scripted voice's audio carries its text's length: the stop's line.
-    assert!(
-        out.contains(&format!("audio:{}", crate::spoken_stop::LINE.len())),
-        "{out:?}"
-    );
-    let stopped_at = told
-        .iter()
-        .find(|(did, _)| *did == Did::Stopped)
-        .map(|(_, at)| *at)
-        .expect("the stop is told");
-    let ends: Vec<u64> = told
-        .iter()
-        .filter_map(|(did, _)| match did {
-            Did::Said(request, until_us) => Some((*request, *until_us)),
-            _ => None,
-        })
-        .map(|(request, until_us)| {
-            assert_eq!(request, 2, "only the stop's line: {told:?}");
-            until_us
-        })
-        .collect();
-    let end = *ends.last().expect("the stop's line is the lamp's words");
-    assert!(
-        stopped_at + stop_line_us() <= end && end <= after + stop_line_us(),
-        "the stop at {stopped_at} and its line's {} us, ended at {end}, the turn over at {after}: {told:?}",
-        stop_line_us()
-    );
-    let (told, _, _, _) = told_at_a_spoken_stop("Okay, okay, never mind.", false, None).await;
-    assert!(told.is_empty(), "off: as before: {told:?}");
-}
-
 /// `PAI_SIMPLE_CALL` (the Reviewer-lead's P2 on #8892): a stop said aloud,
 /// "never mind", "stop" or "enough", tells the rule the lamp stopped
 /// ([`Did::Stopped`]), as a hand's Stop does at the next line's start: once,
-/// at the stop, before the words of its own line. Without the switch, as
-/// before: the rule hears of no stop said aloud.
+/// at the stop, and of no words of the lamp's after it, as a stop says
+/// nothing (the product owner, 23 Dec). Without the switch, as before: the
+/// rule hears of no stop said aloud.
 #[tokio::test]
 async fn with_simple_call_a_spoken_stop_tells_the_rule_it_stopped() {
     let _thread = thread_held();
@@ -17679,10 +17636,10 @@ async fn with_simple_call_a_spoken_stop_tells_the_rule_it_stopped() {
             .filter(|(_, (did, _))| *did == Did::Stopped)
             .map(|(at, _)| at)
             .collect();
-        assert_eq!(
-            stops,
-            [0],
-            "{words}: once, before its line's words: {told:?}"
+        assert_eq!(stops, [0], "{words}: once, first: {told:?}");
+        assert!(
+            !told.iter().any(|(did, _)| matches!(did, Did::Said(..))),
+            "{words}: no words of the lamp's: {told:?}"
         );
         let (told, _, _, _) = told_at_a_spoken_stop(words, false, None).await;
         assert!(
@@ -17866,13 +17823,12 @@ async fn with_simple_call_a_line_begun_over_the_lamps_voice_ends_its_words() {
 }
 
 /// `PAI_SIMPLE_CALL` (the Reviewer-lead's P2 on #8892): a long answer sent
-/// 40 s ahead, stopped 5 s in by "Okay, okay, never mind.", then the lamp's
-/// "Okay, I'll stop there.": what was sent ahead and never played counts for
-/// nothing, and the window runs from the stop's own line, as the rule is told
-/// of both by the route. A follow-up 19 s later is answered. A room
+/// 40 s ahead, stopped 5 s in by "Okay, okay, never mind.": what was sent
+/// ahead and never played counts for nothing, and the window runs from the
+/// stop, as the rule is told by the route. A follow-up 19 s later is answered. A room
 /// line 21 s later is held even though the unplayed tail would admit it.
 #[tokio::test]
-async fn with_simple_call_after_a_stop_the_window_runs_from_its_own_line() {
+async fn with_simple_call_after_a_stop_the_window_runs_from_the_stop() {
     const S: u64 = 1_000_000;
     let _thread = thread_held();
     let rule = Arc::new(Mutex::new(super::worker::Heeding::new(
@@ -17886,8 +17842,8 @@ async fn with_simple_call_after_a_stop_the_window_runs_from_its_own_line() {
     }
     let (_, _, _, after) =
         told_at_a_spoken_stop("Okay, okay, never mind.", true, Some(rule.clone())).await;
-    // The stop's line played from the stop, over by then at the latest.
-    let played_until = after + stop_line_us();
+    // Stopped by then at the latest.
+    let played_until = after;
     let mut rule = rule.lock().unwrap();
     let mut heed = |request: u64, began_us: u64, heard: &str| {
         let verdict = rule.heed(request, (began_us, began_us + 2_200_000), heard, None);
@@ -17897,7 +17853,7 @@ async fn with_simple_call_after_a_stop_the_window_runs_from_its_own_line() {
     assert_eq!(
         heed(3, played_until + 5 * S, "So which one is bigger?"),
         None,
-        "5 s after the stop's line"
+        "5 s after the stop"
     );
     assert_eq!(
         heed(4, played_until + 19 * S, "What about the other one?"),
@@ -17906,7 +17862,7 @@ async fn with_simple_call_after_a_stop_the_window_runs_from_its_own_line() {
     assert_eq!(
         heed(5, played_until + 21 * S, "And then we went to the market."),
         Some(SIMPLE_HELD),
-        "21 s after the stop's line"
+        "21 s after the stop"
     );
 }
 
@@ -18020,6 +17976,8 @@ async fn with_simple_call_a_hand_stop_ends_the_lamps_words_when_it_is_delivered(
 /// words (its first answer audio journalled), never a wait sound.
 #[tokio::test]
 async fn the_stop_line_rendered_ahead_plays_at_once_though_the_voice_is_stuck() {
+    // It closes the voice's conversation and takes a run: hold the thread.
+    let _thread = thread_held();
     let line = crate::spoken_stop::LINE;
     let script = Arc::new(Script {
         heard: Mutex::new([Ok("Stop.".to_owned())].into()),
@@ -18039,7 +17997,8 @@ async fn the_stop_line_rendered_ahead_plays_at_once_though_the_voice_is_stuck() 
     // before, leaves the turn silent until something else replaces it.
     let (_release, stuck) = tokio::sync::oneshot::channel::<()>();
     *script.speech_hold.lock().unwrap() = Some((line, stuck));
-    engine.submit(start_marked(1, true, false, false));
+    crate::made_run::ran_here("photo-booth", std::time::Instant::now());
+    engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
     let out = turn(&mut engine).await;
@@ -18059,15 +18018,18 @@ async fn the_stop_line_rendered_ahead_plays_at_once_though_the_voice_is_stuck() 
 /// a voice that gives it no sound is asked once more, never a silent turn.
 #[tokio::test]
 async fn a_fixed_line_with_no_sound_is_asked_once_more() {
+    // It closes the voice's conversation and takes a run: hold the thread.
+    let _thread = thread_held();
     let line = crate::spoken_stop::LINE;
     let script = Arc::new(Script {
-        heard: Mutex::new([Ok("Stop Lamp.".to_owned())].into()),
+        heard: Mutex::new([Ok("Stop.".to_owned())].into()),
         silent_once: Mutex::new(vec![line, line]),
         ..Script::default()
     });
     let (built, _, _) = scripted(script.clone());
     let mut engine = built.ending_spoken_stops(true);
-    engine.submit(start_marked(1, true, false, false));
+    crate::made_run::ran_here("photo-booth", std::time::Instant::now());
+    engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
     let out = turn(&mut engine).await;
@@ -18087,12 +18049,12 @@ async fn a_fixed_line_with_no_sound_is_asked_once_more() {
     );
 }
 
-/// Sixth's item 6 on #4710: a stop always gets the same short line. Over
+/// Sixth's item 6 on #4710: a stop is always a stop. Over
 /// the answer, or begun within `spoken_stop::JUST_AFTER` of its end, "Stop",
-/// "Stop Lamp" and "Lamp, stop" are answered with it; "Don't stop", a long
+/// "Stop Lamp" and "Lamp, stop" end it and nothing is said; "Don't stop", a long
 /// line with "stop" in it, or a stop long after the answer go to the model.
 #[tokio::test]
-async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
+async fn a_stop_over_or_just_after_the_answer_is_silent() {
     // `until_ago`: how long before the stop's line began the answer's last
     // sound played; none for no answer played.
     async fn asked(words: &str, over: bool, until_ago: Option<Duration>) -> bool {
@@ -18130,6 +18092,7 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
             !asked,
             "{words}: {labels:?}"
         );
+        assert_eq!(says_anything(&labels), asked, "{words}: {labels:?}");
         asked
     }
     let second = Some(Duration::from_secs(1));
@@ -18156,13 +18119,59 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
     assert!(asked("Stop.", false, None).await);
 }
 
+/// The product owner's session, 23 Dec: a stop ended the lamp's words, and
+/// "Stop." again 11 s later, the lamp quiet, was answered as a follow-up. It
+/// is the same stop: nothing said, the model not asked. Anything else said
+/// there is still answered.
+#[tokio::test]
+async fn a_stop_said_again_to_a_lamp_a_stop_made_quiet_is_silent() {
+    let _thread = thread_held();
+    const STOPPED_US: u64 = 100_000_000;
+    for (words, silent) in [("Stop.", true), ("What time is it?", false)] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("Stop.".to_owned()), Ok(words.to_owned())].into()),
+            chats: Mutex::new([vec![text("Yes?"), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (built, _, _) = scripted(script.clone());
+        let mut engine = built.ending_spoken_stops(true);
+        engine
+            .shared
+            .said_until_us
+            .store(STOPPED_US, Ordering::Relaxed);
+        for (request, over, began_us) in [
+            (1, true, STOPPED_US - 1_000_000),
+            (2, false, STOPPED_US + 11_000_000),
+        ] {
+            engine.submit(start_marked(request, over, false, false));
+            engine.submit(ProviderInput::Audio {
+                request,
+                privacy_generation: 1,
+                sequence: request,
+                read_completed_at_us: began_us,
+                samples: vec![0; pai_audio::CAPTURE_SAMPLES],
+            });
+            engine.submit(end(request));
+            let out = turn(&mut engine).await;
+            let quiet = request == 1 || silent;
+            assert_eq!(says_anything(&out), !quiet, "{request} {words}: {out:?}");
+            assert_eq!(
+                out.contains(&format!("stop:{request}")),
+                quiet,
+                "{request} {words}: {out:?}"
+            );
+        }
+        assert_eq!(script.asked.lock().unwrap().is_empty(), silent, "{words}");
+    }
+}
+
 /// On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within 3 s of
 /// the lamp's "I'm still getting ready; I'll start in a moment." was
 /// answered "Okay, I'll stop there.", the model never asked, and the task
 /// kept working. A stop that names the agent's work goes to the model,
 /// which has `stop_agent_task`, just after the answer and over it, while
 /// that tool is offered (`PAI_TASKS_STOP` or `PAI_TASKS_NOW`) and work handed over may be
-/// going; "Stop it." there still gets the one line. Without the tool, or
+/// going; "Stop it." there is still the voice's own. Without the tool, or
 /// with no work going, it is a stop as any (the Reviewer-lead's P2 on
 /// #8996): the line, the conversation closed.
 #[tokio::test]
@@ -18204,11 +18213,10 @@ async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_mod
         *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
         (out, asked, closed)
     }
-    let stops = format!("said:{}", crate::spoken_stop::LINE);
     let fixed = |work: &str, over: bool, done: &(Vec<String>, bool, bool)| {
         let (out, asked, closed) = done;
         assert!(!asked, "{work} (over {over}): {out:?}");
-        assert!(out.contains(&stops), "{work} (over {over}): {out:?}");
+        assert!(!says_anything(out), "{work} (over {over}): {out:?}");
         assert!(out.iter().any(|o| o == "stop:1"), "{work}: {out:?}");
         assert!(closed, "{work} (over {over}): not closed");
     };
@@ -18234,7 +18242,6 @@ async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_mod
         for over in [false, true] {
             let (out, asked, ..) = run(work, over, true).await;
             assert!(asked, "{work} (over {over}): {out:?}");
-            assert!(!out.contains(&stops), "{work} (over {over}): {out:?}");
             assert!(!out.iter().any(|o| o == "stop:1"), "{work}: {out:?}");
         }
     }
@@ -18634,7 +18641,7 @@ async fn a_wordless_cut_says_the_rest_of_the_answer_once() {
 #[tokio::test]
 async fn interim_stop_is_honored_and_other_partial_words_allow_a_repeat() {
     let asks = format!("said:{}", crate::cut_in_wordless::LINE);
-    let stops = format!("said:{}", crate::spoken_stop::LINE);
+    let stops = "stop:1".to_owned();
     async fn run(on_the_way: &[&str], over: bool) -> (Vec<String>, usize) {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(String::new())].into()),
@@ -18653,10 +18660,10 @@ async fn interim_stop_is_honored_and_other_partial_words_allow_a_repeat() {
         let asked = script.asked.lock().unwrap().len();
         (out, asked)
     }
-    // The stop heard on the way: the stop line, not the question.
+    // The stop heard on the way: a stop, nothing said, not the question.
     let (out, asked) = run(&["Stop", "Stop Lamp.", ""], true).await;
     assert!(out.contains(&stops), "{out:?}");
-    assert!(!out.contains(&asks), "{out:?}");
+    assert!(!says_anything(&out), "{out:?}");
     assert_eq!(asked, 0);
     // Partial words invite a repeat, without sending them to the model.
     let (out, asked) = run(&["Tell me"], true).await;
@@ -18677,16 +18684,16 @@ async fn interim_stop_is_honored_and_other_partial_words_allow_a_repeat() {
 /// committed before the stop words had any, and the cut-in's own words came
 /// back empty or as "Start land.", so the lamp went quiet. The stop words'
 /// "Stop, Lamp.", told before its End (`PAI_STOP_WORDS_COMMIT_WAITS`), are
-/// its words: the stop line, the model not asked. Without them, or with
+/// its words: a stop, the model not asked. Without them, or with
 /// the cut-in's own words a stop already, as before.
 #[tokio::test]
-async fn a_cut_ins_stop_words_heard_after_its_commit_end_it_with_the_stop_line() {
-    // The stop line closes the conversation: the shared thread is held, as
+async fn a_cut_ins_stop_words_heard_after_its_commit_end_it() {
+    // The stop closes the conversation: the shared thread is held, as
     // by the other tests that close it.
     let _thread = crate::provider_worker::tests::one_thread();
     let _closes = crate::thread::closes_for_test();
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-    let stops = format!("said:{}", crate::spoken_stop::LINE);
+    let stops = "stop:1".to_owned();
     async fn run(own: &str, told: Option<&str>) -> (Vec<String>, usize) {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(own.to_owned())].into()),
@@ -18711,7 +18718,10 @@ async fn a_cut_ins_stop_words_heard_after_its_commit_end_it_with_the_stop_line()
     }
     for own in ["", "Start land."] {
         let (out, asked) = run(own, Some("Stop, Lamp.")).await;
-        assert!(out.contains(&stops), "{own:?}: {out:?}");
+        assert!(
+            out.contains(&stops) && !says_anything(&out),
+            "{own:?}: {out:?}"
+        );
         assert_eq!(asked, 0, "{own:?}");
         let (out, _) = run(own, None).await;
         assert!(!out.contains(&stops), "{own:?}: {out:?}");
