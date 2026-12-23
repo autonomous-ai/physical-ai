@@ -19,8 +19,8 @@ from pai._catalog import catalog
 MEDIA = ("pai_msgs/Audio", "foxglove.CompressedImage", "pai_msgs/ImageRef")
 # By the start of the name: what a person said, looks like, does or had remembered.
 PERSONAL = ("humans/", "memory/", "privacy/observation", "voice/heard", "voice/said", "voice/exchange",
-            "voice/line", "voice/turn", "voice/remarked", "voice/tone", "voice/arrival", "apps/context",
-            "apps/remember", "apps/said", "lamp/note", "tasks/", "think/", "diary/", "camera/")
+            "voice/line", "voice/turn", "voice/tone", "voice/arrival", "apps/context",
+            "apps/said", "lamp/note", "tasks/", "think/", "diary/", "camera/")
 
 
 def personal(name: str) -> bool:

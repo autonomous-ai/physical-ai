@@ -63,7 +63,8 @@ Two fixes were agreed on #8386 the same evening:
   (`crate::use_skill`), whose `skill` names one of them, and the skills'
   lines go under "Your skills" in the instruction (4,096 bytes at most,
   `SECTION_MOST_BYTES`). `use_skill::translate` makes the call the skill's
-  own, and `pai-skills` answers it on `call.sock`, within `ASK_DEADLINE`
+  own, and `pai-skills` answers it on the skills' private `skills/call`
+  (`call.sock` stays for the audio ops, pai-tasks and Hermes), within `ASK_DEADLINE`
   (1.5 s).
 - **The link's own bounds** (`pai_gemini::Tool::validate`): a name is a
   lower-case letter then up to 47 of `a-z`, `0-9` and `_`; a description is 1
@@ -78,8 +79,7 @@ Two fixes were agreed on #8386 the same evening:
   in only as the conversation going on, and while the lamp waits on an
   answer. App tools follow the same pattern.
 - **The voice and pai-control already talk about apps on the bus:**
-  `apps/triggers`, `apps/trigger` and `apps/took`; `apps/remember` and
-  `apps/remembered`; `apps/context` ([apps.md](apps.md#the-app-socket)).
+  `apps/triggers`, `apps/trigger` and `apps/took`; `apps/context` ([apps.md](apps.md#the-app-socket)).
 - **A slow tool already runs off the turn:** the desk and bottle reads go
   through pai-cloud on the bus and wait up to 5 s
   (`devices_tools::ANSWER_WITHIN`).

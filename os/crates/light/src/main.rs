@@ -1,0 +1,119 @@
+//! pai-light: reads `light/command` and `light/request` and says which light
+//! the ring shows at rest on `light/show`, when it changes and once a second,
+//! on `light/outranked` whose light is not shown, and on `robot/outcome` how
+//! each ask with an `id` ended (`docs/light.md`). It draws nothing. It runs
+//! until SIGTERM or SIGINT, and then says that it stops on purpose.
+use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+use pai_bus::{Bus, kernel_boot_id, monotonic_us};
+use pai_light::{Asks, SOURCE, SceneClock};
+use pai_msgs::{Diagnostic, Level};
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+/// The part's name in its `diagnostics` reports.
+const HEALTH_NAME: &str = "light";
+const USAGE: &str = "usage: pai-light [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+  --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
+  --clock-file  with --boot-id: the virtual lamp's scene clock, which robot/outcome\n\
+                alone follows; every claim on a light stays on the host's";
+/// It looks at least this often with nothing asked: a value the bus only
+/// keeps wakes nobody.
+const LOOK_AT_LEAST: Duration = Duration::from_millis(250);
+/// How often pai-light says how it is on `diagnostics`.
+const DIAGNOSTIC_US: u64 = 1_000_000;
+
+fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
+    let bus = Bus::new(root)?;
+    // The clock every claim on a light is on, the virtual lamp's scenes too.
+    let boot = kernel_boot_id().ok_or_else(|| std::io::Error::other("this host names no boot"))?;
+    let stop = Arc::new(AtomicBool::new(false));
+    signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
+    signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
+    let mut asks = match &scene {
+        Some(scene) => Asks::on_scene(&bus, boot, scene)?,
+        None => Asks::on(&bus, boot)?,
+    };
+    let mut diagnostics =
+        bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), SOURCE)?;
+    eprintln!("pai-light: started, light/show said on change and once a second");
+    let mut said_at: Option<u64> = None;
+    let mut trouble_said = 0;
+    while !stop.load(Ordering::Relaxed) {
+        let now_us = monotonic_us();
+        asks.look(now_us);
+        if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {
+            let counts = asks.counts;
+            let trouble = counts.unreadable + counts.unsaid;
+            let diagnostic = if trouble > trouble_said {
+                Diagnostic::new(
+                    Level::Warn,
+                    HEALTH_NAME,
+                    "a message could not be read or said",
+                )
+            } else {
+                Diagnostic::ok(HEALTH_NAME)
+            }
+            .with("commands", counts.commands)
+            .with("requests", counts.requests)
+            .with("unreadable", counts.unreadable)
+            .with("unsaid", counts.unsaid);
+            trouble_said = trouble;
+            let _ = diagnostics.publish_json(now_us, &diagnostic);
+            said_at = Some(now_us);
+        }
+        // Until something is asked, or due. A signal ends the wait early.
+        let rest = asks.rest(monotonic_us()).min(LOOK_AT_LEAST);
+        let rest = u16::try_from(rest.as_micros().div_ceil(1_000)).unwrap_or(u16::MAX);
+        let mut sockets = asks
+            .sockets()
+            .map(|socket| PollFd::new(socket, PollFlags::POLLIN));
+        let _ = poll(&mut sockets, PollTimeout::from(rest));
+    }
+    asks.stop(monotonic_us());
+    // Stopped on purpose: pai-health forgets the part rather than count its
+    // silence as a part that stopped working.
+    let _ = diagnostics.publish_json(monotonic_us(), &Diagnostic::stopping(HEALTH_NAME));
+    eprintln!("pai-light: stopped on purpose");
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let mut root = pai_env::var_os("PAI_BUS_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
+    let (mut clock_file, mut boot) = (None, None);
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match (arg.as_str(), args.next()) {
+            ("--bus-root", Some(value)) => root = PathBuf::from(value),
+            ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
+            ("--boot-id", Some(value)) => boot = Some(value),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    if !root.is_absolute() {
+        eprintln!("pai-light: --bus-root must be absolute\n{USAGE}");
+        return ExitCode::from(2);
+    }
+    let scene = match (clock_file, boot) {
+        (None, None) => Ok(None),
+        (Some(file), Some(boot)) => SceneClock::new(&file, &boot).map(Some),
+        _ => {
+            eprintln!("pai-light: --clock-file and --boot-id go together\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match scene.and_then(|scene| run(root, scene)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("pai-light: stopped: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

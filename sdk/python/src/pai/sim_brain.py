@@ -1,7 +1,7 @@
 """A scripted Brain v3 story for the virtual lamp: the topics a brain view reads, with no brain behind them.
 
 `pai sim --brain-demo` plays one story of `LENGTH` seconds, again and again. Its shapes are the contract's
-(os/docs/brain-v3-contract.md, 0.1): `world/state` with `self` and `open`, `skills/impulses`, `policy/decisions`,
+(os/docs/brain-v3-contract.md): `world/state` with `self`, `here` and `turn` (0.35), `skills/impulses`, `policy/decisions`,
 `mind/decision`, `robot/outcome`. No words and no names are on any of them. Times are microseconds on one monotonic
 clock (`_us`); an id is an opaque string that the cause carries to its outcome.
 
@@ -27,19 +27,21 @@ TOPICS = {
     "robot/outcome": "event",
 }
 
-# The person's openness to a word, from this second on (`world/state.open`).
-OPEN = [(0, "away"), (4, "arrived"), (9, "busy"), (16, "settled"), (31, "to_me"), (40, "settled"), (54, "away")]
+# Whether someone is here, from this second on (`world/state.here`): a fact, and never whether it is a good moment.
+HERE = [(0, False), (4, True), (54, False)]
+# Where the line a person is saying to the lamp is, from this second on (`world/state.turn`; None: no line is open).
+TURN = [(0, None), (30, "speaking"), (31, "pausing"), (32, None)]
 # The body's stand and its share, from this second on (`self.posture`).
 POSTURE = [(0, "folded", 0), (5, "rising", 40), (8, "standing", 100), (55, "folding", 50), (58, "folded", 0)]
-# How the lamp feels, from this second on: awake, energy and warmth 0 to 1, a plain word for the feeling.
-MOOD = [(0, 0.5, 0.4, "calm"), (18, 0.8, 0.7, "content"), (44, 0.8, 0.6, "tense"), (50, 0.7, 0.6, "calm")]
+# How the lamp feels, from this second on: awake, energy and warmth, each 0 to 1 (`pai_msgs::SelfMood`). Its `felt`
+# (glad, lively or low) is in FIELDS_STAY_ON_THE_LAMP: a bridge off the lamp takes it out, so the feed never sends it.
+MOOD = [(0, 0.2, 0.5, 0.4), (5, 0.6, 0.5, 0.4), (8, 1.0, 0.8, 0.7), (44, 1.0, 0.8, 0.6), (55, 0.5, 0.7, 0.6), (58, 0.2, 0.7, 0.6)]
 NEEDS = [(0, 0.3, 0.2, 0.4), (30, 0.1, 0.2, 0.5), (56, 0.4, 0.3, 0.4)]  # company, rest, curiosity
 
-# What each act is, by actor, as a short name; `act` in `self.last` is "<actor>.<verb>".
 IMPULSES = {
-    # id: skill, kind, words, text to say if the mind is late, from, to
-    "imp-1": ("reminder", "owed", True, "Your tea is ready.", 10, 21),
-    "imp-2": ("stretch", "own", False, None, 35, 36),
+    # id: skill, kind, needs words, its skill can say it plain (never the words: the skill keeps them), from, to
+    "imp-1": ("reminders", "owed", True, True, 10, 21),
+    "imp-2": ("stretch", "own", False, False, 35, 36),
 }
 
 
@@ -52,14 +54,29 @@ def _until(table, t):
     return row
 
 
+MIND_BEGINS_WITHIN_MS = 2000  # the choice's deadline for a go to the mind (`choice.rs`)
+
+
+def _decision(impulse: str, verdict: str, why: str, to: str | None, opening: str) -> dict:
+    """One `policy/decisions` message in the shape of `pai_msgs::ImpulseDecision` at the branch tip (its `check()`
+    passed these on a box, 20 Dec): today's `Decision` fields (about `impulse`, the verdict as `choice`, no model,
+    shadow off) plus `impulse`, `verdict`, `why`, `opening` and the impulse's `skill`. `to` and `deadline_ms` are
+    there for a go and only a go. (#11808's choice says `deadline_ms: 0` and `to: null` for the others: the typed
+    check refuses that, so the two disagree until one moves; the feed follows the type.)"""
+    message = {"about": "impulse", "choice": verdict, "probability": 1.0 if verdict == "go" else 0.0, "answers": {},
+               "by": "rule", "took_ms": 0, "shadow": False, "impulse": impulse, "verdict": verdict, "why": why,
+               "opening": opening, "skill": IMPULSES[impulse][0]}
+    if verdict == "go":
+        message.update(to=to, deadline_ms=MIND_BEGINS_WITHIN_MS)
+    return message
+
+
 def _plan() -> list[tuple[float, str, dict]]:
     """Every event of the story: (second, topic, message), the ids without the loop's prefix. Times in the
     messages are seconds here; `events` turns them into microseconds."""
     return [
-        (11.0, "policy/decisions", {"impulse": "imp-1", "verdict": "wait", "why": "person_busy", "to": None,
-                                    "opening": "busy", "deadline_ms": 20000}),
-        (17.0, "policy/decisions", {"impulse": "imp-1", "verdict": "go", "why": "opening", "to": "mind",
-                                    "opening": "settled", "deadline_ms": 20000}),
+        (11.0, "policy/decisions", _decision("imp-1", "wait", "talking", None, "busy")),
+        (17.0, "policy/decisions", _decision("imp-1", "go", "open", "mind", "settled")),
         (18.0, "mind/decision", {"id": "mind-1", "cause": "moment", "cause_id": "imp-1", "said": True, "quiet": None,
                                  "acts": [{"actor": "light", "verb": "glow", "setting": "warm"},
                                           {"actor": "voice", "verb": "say", "setting": "reminder"},
@@ -74,8 +91,7 @@ def _plan() -> list[tuple[float, str, dict]]:
                                  "acts": [{"actor": "voice", "verb": "say", "setting": "answer"}]}),
         (34.0, "robot/outcome", {"ask": "ask-4", "cause": "mind-2", "who": "voice", "what": "say", "outcome": "did",
                                  "why": None, "by": None, "took_ms": 2000}),
-        (36.0, "policy/decisions", {"impulse": "imp-2", "verdict": "dropped", "why": "in_a_talk", "to": None,
-                                    "opening": "to_me", "deadline_ms": 0}),
+        (36.0, "policy/decisions", _decision("imp-2", "dropped", "expired", None, "to_me")),
         (44.0, "robot/outcome", {"ask": "ask-5", "cause": None, "who": "body", "what": "stretch", "outcome": "failed",
                                  "why": "reach_limit", "by": None, "took_ms": 900}),
     ]
@@ -114,9 +130,12 @@ def impulses(n: int, t: float, base_us: int) -> dict | None:
     held = []
     for name, (skill, kind, words, plain, since, until) in IMPULSES.items():
         if since <= t < until:
-            held.append({"id": f"L{n}-{name}", "skill": skill, "kind": kind, "words": words, "plain": plain,
-                         "person": 1 if words else None, "since_us": base_us + int(since * 1_000_000),
-                         "until_us": base_us + int((until + 9) * 1_000_000), "facts": {"minutes": 10} if words else {}})
+            each = {"id": f"L{n}-{name}", "skill": skill, "kind": kind, "words": words, "person": 1 if words else None,
+                    "since_us": base_us + int(since * 1_000_000), "until_us": base_us + int((until + 9) * 1_000_000),
+                    "facts": {"minutes": 10} if words else {}}
+            if plain:  # `plain` is a yes or no and left out when no: the words never travel here
+                each["plain"] = True
+            held.append(each)
     return {"impulses": held} if held else None
 
 
@@ -129,25 +148,29 @@ def posture(n: int, t: float, base_us: int) -> dict:
 
 
 def world(n: int, t: float, base_us: int) -> dict:
-    """The brain's part of `world/state` at second t: `open` and `self` (doing, last, mood, needs, health, posture,
-    waiting); the sim's own fields are kept beside it."""
+    """The brain's part of `world/state` at second t: `here`, `turn` while a line is open, and `self` (doing, last,
+    mood, needs, health, posture, waiting); the sim's own fields are kept beside it."""
     stand, share = _until(POSTURE, t)[1:]
-    _, energy, warmth, felt = _until(MOOD, t)
+    _, awake, energy, warmth = _until(MOOD, t)
     company, rest, curiosity = _until(NEEDS, t)[1:]
     last = []
     for second, topic, message in events(n, base_us):
         if topic == "robot/outcome" and second <= t:
-            last.append({"ask": message["ask"], "cause": message["cause"], "act": f"{message['who']}.{message['what']}",
+            last.append({"ask": message["ask"], "cause": message["cause"], "act": message["what"],
                          "outcome": message["outcome"], "why": message["why"]})
     held = impulses(n, t, base_us)
-    waiting = [{"kind": each["kind"], "since_us": each["since_us"]} for each in held["impulses"]] if held else []
+    waiting = [{"kind": f"{each['kind']}:{each['skill']}", "since_us": each["since_us"]} for each in held["impulses"]] if held else []
+    since, someone = _until(HERE, t)
+    turn_since, state = _until(TURN, t)
+    turn = {"turn": {"state": state, "since_us": base_us + int(turn_since * 1_000_000)}} if state else {}
     return {
-        "open": _until(OPEN, t)[1],
+        "here": {"someone": someone, "since_us": base_us + int(since * 1_000_000)},
+        **turn,
         "self": {
             "doing": [{"who": who, "what": what, "since_us": base_us + int(since * 1_000_000)}
                       for who, what, since, until in _doing() if since <= t < until],
             "last": last[-8:],
-            "mood": {"awake": stand != "folded", "energy": energy, "warmth": warmth, "felt": felt},
+            "mood": {"awake": awake, "energy": energy, "warmth": warmth},
             "needs": {"company": company, "rest": rest, "curiosity": curiosity},
             "health": "ok",
             "posture": {"stand": stand, "share": share},
@@ -204,7 +227,9 @@ class Feed:
         """world/state: the sim's own fields (if its room has said any) with the brain's beside them."""
         if self.player is not None:
             self.player.brain_world = brain
-        self.bridge.emit("world/state", dict(self.bridge.kept.get("world/state") or {}, **brain), keep=True)
+        own = dict(self.bridge.kept.get("world/state") or {})
+        own.pop("turn", None)  # a line that ended is left out, so the one kept from before must not stay
+        self.bridge.emit("world/state", {**own, **brain}, keep=True)
 
     def start(self) -> "Feed":
         threading.Thread(target=self.run, name="simulated brain feed", daemon=True).start()

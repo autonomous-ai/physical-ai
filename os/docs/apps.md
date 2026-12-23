@@ -112,7 +112,7 @@ english-lessons/skills/english-tutor/skill.toml
 | `npu` | optional: the lamp's NPU ops the app uses, from `pose` only today (`pai_skills::app_package::NPU_OPS`), no repeats; each needs the grant it rides (`pose`: `camera`). With it, the lamp's NPU service fetches that op's model when the app is installed, not at its first ask (npu.md, "When the model is fetched"). A lamp built before this field refuses a manifest that has it, so an app that names it sets `min_build` to a build that reads it |
 | `tools` | optional (#8386; a lamp built before the field refuses a manifest that names it, so an app that names it sets `min_build` to a build that reads it). The app's tools file for Lamp's model: `tools.json` at the folder's top (the one file the reader lets in there, and only when the manifest names it) or a `.json` file under `src/`, listed in `files` like any other; no `..`, no absolute path. The file is the skills' format, `{"tools": [{"name", "description", "parameters"}]}`, plus its own `outside` (tool names) and `confirm` (name to line), nothing else, at most 8 KiB. The reader does not judge its contents: pai-control reads it once each session of the running app (`pai_control::app_tools`), held to `pai_msgs::app_tools`' own checks (at most 8 tools, a name `^[a-z][a-z0-9_]{0,29}$`, the app's and the tool's names at most 47 bytes together, a description of plain words of at most 150 characters, `parameters` in the small schema subset of at most 1,024 bytes), and says the running apps' tools on `apps/tools` (`pai_msgs::AppTools`) at each change and every 5 s. A bad file (out of the folder, a link, over 8 KiB, not the format, a check refused) leaves the app with no tools and one journal line naming why; the app installs and runs as any other. The call of a tool (`apps/call`, `app.call`) is not built in pai-control yet |
 | `phrases` | at most 16; each at most 64 bytes (the socket's `phrases.set` counts characters) with at least 8 letters, no repeats; needs `hear` |
-| `triggers` | required (may be `[]`); at most 8, the same per-phrase rule; needs `hear`; available to `start_app` while the app runs and separate from the 16 phrases. A trigger may also be a phrase |
+| `triggers` | required (may be `[]`); at most 8, the same per-phrase rule; needs `hear`; starts the app when said word for word while it runs, and available to `start_app` and separate from the 16 phrases. A trigger may also be a phrase |
 | `help` | optional; how the app is used, one to three plain sentences, by language: `{"en": …, "vi": …}`. The production Store's rules exactly (#7415 comment 7033402561, `pai_msgs::app_help::help_ok`), so a Store-approved app always installs: `en` is required when `help` is given; at most 8 languages, keys like `en`, `vi`, `pt-br` (lower case, BCP-47-like); each value 1 to 300 bytes, at most 3 lines, no other control character; refused, not tidied: ``< > ` * [ ] { } " “ ”`` and links (`://` or a `www.` word). Apostrophes pass. The refusals are the Store's words (`help: en is required when help is given`, `help.en: no quotes, markup or links (found "<")`). The voice tells the help in the lamp's language when it is there, else English; a language the lamp doesn't speak is carried and never read. Help holding a backslash, a zero-width or a bidi character installs but is never told to the voice. A lamp older than this field refuses the manifest with "unknown field", so an app with `help` sets `min_build` to a build that reads it |
 | `settings` | at most 16, below |
 | `skills` | the companion skills: exactly the folders under `skills/`, each holding a `skill.toml`; installed, updated and removed with the app, never listed on their own |
@@ -271,7 +271,11 @@ manifest and its bytes, the app's files, each companion skill's files, the key
 fingerprint and the package's SHA-256 (the Store's catalogue names it so).
 The installer checks, beyond it, `min_build` against the lamp and the
 companion skills against the existing skill checks, and takes the owner's yes
-before it writes anything.
+before it writes anything. This build places no companion skill (a package
+with one is refused); the build that does must say the skills folder on the
+bus's `skills/folder` once they land or go (#10709,
+`pai_update::product_skills::say_folder`), or the running `pai-skills` loads
+them only at lamp-update's next round or a restart.
 
 ## On the lamp
 
@@ -342,6 +346,27 @@ The Python launcher for both app templates sets `PAI_APP_SOCKET` and `LAMP_APP_S
 is bound read-only at `/run/pai-apps` and `/run/lampos-apps` so older helpers
 with a fixed path still reach the same socket. The cgroup check is unchanged.
 
+When pai-control restarts (every update does), the app's connection drops with no close frame. `app_socket::bind`
+then removes and binds only `apps.sock`. The folder is made once at boot by `tmpfiles.d` and nothing remakes it, so
+the folder bound into a running app's unit shows the new socket.
+
+The launcher (`launcher/run.py`) carries every app through the restart, with no change to the app. When the app fails
+`closed` or `no_app_socket`, the launcher checks the socket. If it is gone, refuses connections, or is a new one,
+pai-control restarted. The launcher prints one line and waits until the socket answers, pausing 1, 2, 5, 10, 30, then
+60 s. Then it runs the app's module again in the same process, with the app's own modules imported again. So the unit
+never fails, and systemd counts no restart toward its start limit. If the same socket still answers, the lamp closed
+the app on purpose (`this app was removed`, or the owner stopped it), and the app's exit stays the app's.
+
+An app that left a thread running when it failed (a GPIO or audio reader, a timer) is not run again in place, because a
+second run would add a copy of that thread holding the dead connection. Its exit stays the app's, as before, and
+systemd restarts the unit clean. The re-run keeps no state of the app's own: `__main__` is fresh and its modules are
+imported again. What stays from the first run is what it registered outside its own modules, its `atexit` and
+`logging` handlers (a second run registers them again), and the SDK's modules.
+
+An app that wants to keep its state through the restart uses `Lamp.keep_connected(setup, app=True)` (the lampos
+README, "When the lamp restarts"). It connects again and runs its setup again inside the app, and it ends on a close
+that says why.
+
 (Built in pieces 3b-1, 3b-2a and 3b-2b; the SDK's fake lamp speaks the first two. The socket's side is [control.md](control.md), "An installed app's socket".) One socket,
 `PAI_APP_SOCKET`, default `/run/pai-apps/apps.sock`, mode 0666 in the folder
 `/run/pai-apps` that the product's `tmpfiles.d` line makes (`d /run/pai-apps 0755 pai pai -`: the shared `pai` user's, which is also pai-cloud's and pai-skills' user, so the folder keeps an app out, not another lampOS part, except that the three `pai` units with no `ProtectSystem=strict` (pai-body, pai-eyes, pai-tasks, where the agents' shells run) have it hidden, `InaccessiblePaths=-/run/pai-apps`, and an install test holds every other `pai` unit to that or to `strict`; pai-control's unit names it `ReadWritePaths=-/run/pai-apps` under `ProtectSystem=strict`, and it never makes the folder: its bind fails quietly without it): the guard is the peer's cgroup (`/pai.slice/pai-apps.slice/pai-app@<name>.service`, or `pai-app-net@<name>.service` for an app whose manifest says `net: true`, and the unit must be the manifest's: a plain unit for a `net` app, or the `net` unit for any other, is refused), and the process must still have the uid the kernel named on connect (a pid that came back as another process is no peer),
@@ -373,9 +398,12 @@ exactly those words, tells the voice the running apps' triggers on
 `apps/triggers` at each change and every 5 s, and an `app.took` it offered
 within the 3 s, or its `say` in them, on `apps/took` (once a turn; one not
 offered, offered twice or late is answered `taken: false` and told to nobody).
-The voice sends even exact trigger words through chat. Only a model call to
-`start_app` asks the app to take the turn. The app receives the checked trigger
-from its manifest. If its socket hangs, the model can answer after the 3 s wait.
+A spoken line that is a trigger word for word, whatever its case or
+punctuation, also after "Hey Lamp", is sent to the app in code, with no model
+(`app_triggers::said`). On the voice's own chat, a model call to `start_app` can
+also ask the app to take the turn, for other wordings. Either way the app
+receives the checked trigger from its manifest. If its socket hangs, the line is
+answered after the 3 s wait.
 
 **Installed apps.** pai-control (`app_triggers::installed_of`) publishes all installed apps on `apps/installed` every 5 s. Each entry includes a name, a tidied title and, when available, the first sentence of `help.en` cut at a word within 120 characters. The voice does not use this list. `start_app` lists only running apps with triggers.
 

@@ -53,6 +53,18 @@ pub fn is_name(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-./:".contains(&b))
 }
 
+/// An act's name on `robot/outcome` (contract 0.10): a name ([`is_name`])
+/// that is the verb, then, where it names what it acted on, a dot and that:
+/// `say`, `say.<skill>`, `move.<move>`, or an action's own name such as
+/// `set_reminder`. Neither the verb nor what follows its dot is empty.
+pub fn is_act_name(name: &str) -> bool {
+    is_name(name)
+        && match name.split_once('.') {
+            Some((verb, on)) => !verb.is_empty() && !on.is_empty(),
+            None => true,
+        }
+}
+
 /// A skill's name, as `skills/events` holds it: 1 to 64 lowercase ASCII
 /// letters, digits or hyphens.
 pub fn is_skill(skill: &str) -> bool {
@@ -210,8 +222,9 @@ pub enum Went {
 
 /// How one act went (`robot/outcome`): an actor that takes an ask ends it
 /// with exactly one of these, whose `ask` is that ask's id. Every actor
-/// writes it; `pai-world`, `pai-policy`, `pai-mind` and `pai-learn` read
-/// it.
+/// writes it, and until each tells all its own `pai-world` writes the rest
+/// for it (`world_outcomes`, `who` naming the actor); `pai-world`,
+/// `pai-choice`, `pai-mind` and `pai-learn` read it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RobotOutcome {
     /// The ask's id.
@@ -221,7 +234,10 @@ pub struct RobotOutcome {
     #[serde(default)]
     pub cause: Option<String>,
     pub who: Actor,
-    /// The act, by name (`say`, `move.nod`, `light.glow`).
+    /// The act, by name ([`is_act_name`], contract 0.10): the verb, then
+    /// after a dot what it acted on where it names one (`say`,
+    /// `say.<skill>`, `move.nod`, `set_reminder`). [`RobotOutcome::act`]
+    /// makes one.
     pub what: String,
     pub outcome: Went,
     /// Why, as a short code. Always given for `failed`.
@@ -241,9 +257,37 @@ impl RobotOutcome {
     pub const TYPE: &str = "pai_msgs/RobotOutcome";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "robot/outcome";
+    /// The verb of a line the voice says, for the mind or for itself; and
+    /// of a skill's say, as `say.<skill>`.
+    pub const SAY: &str = "say";
+    /// The verb of a body move, as `move.<move>`.
+    pub const MOVE: &str = "move";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    /// An act's name (contract 0.10): `verb`, then `.on` where it names
+    /// what it acted on. None when that is no act's name, so a writer
+    /// chooses its own stand-in (`move.custom`) rather than send a bad one.
+    pub fn act(verb: &str, on: Option<&str>) -> Option<String> {
+        let name = match on {
+            Some(on) => format!("{verb}.{on}"),
+            None => verb.to_owned(),
+        };
+        (!verb.contains('.') && is_act_name(&name)).then_some(name)
+    }
+
+    /// The act's verb: its name up to the first dot.
+    pub fn verb(&self) -> &str {
+        self.what
+            .split_once('.')
+            .map_or(&self.what, |(verb, _)| verb)
+    }
+
+    /// What the act acted on, where its name says: after the first dot.
+    pub fn acted_on(&self) -> Option<&str> {
+        self.what.split_once('.').map(|(_, on)| on)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
@@ -252,6 +296,12 @@ impl RobotOutcome {
             check_id("cause", cause)?;
         }
         check_name("what", &self.what)?;
+        if !is_act_name(&self.what) {
+            return invalid(format!(
+                "{:?} is no act's name: a verb, then a dot and what it acted on",
+                self.what
+            ));
+        }
         if let Some(why) = &self.why {
             check_code("why", why)?;
         }
@@ -292,6 +342,10 @@ pub struct HearingTurn {
     pub state: TurnState,
     /// When this state began.
     pub since_us: u64,
+    /// The voice's own number for the line, as `voice/heard` and `voice/turn`
+    /// carry it: by it the voice knows which line it is answering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<u64>,
 }
 
 impl HearingTurn {
@@ -330,6 +384,9 @@ pub enum CalledWhy {
     Touch,
     /// A paired computer opened it.
     Computer,
+    /// With none of the others: the brain took it as said to the lamp, its
+    /// step's `listening` answer (`call/verdict` only).
+    ForMe,
 }
 
 /// Whether a line was meant for the lamp, and why.
@@ -350,9 +407,24 @@ impl Called {
     }
 }
 
-/// A heard line (`hearing/line`), without its words: the words go only by
-/// `mind/hear`. Written by `pai-voice`; read by `pai-attention`,
-/// `pai-world` and `pai-learn`.
+/// How a line sounded, as numbers: never the sound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeardSound {
+    /// From the person's first speech in the line to their last, in
+    /// milliseconds.
+    pub for_ms: u32,
+    /// The loudest 100 ms of it over the room's own quiet, in whole dB
+    /// (`ears/level`); absent when the ears said no level through it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over_room_db: Option<u8>,
+}
+
+/// A heard line (`hearing/line`): every one heard while the lamp is awake,
+/// said to it or not. Written by `pai-voice`; read by `pai-thought` and `pai-call` (its
+/// words), `pai-attention`, `pai-world`, `pai-learn` and `pai-memory` (never
+/// them). `who` is null unless the eyes saw that person saying the line:
+/// never just the one face in view. It never leaves the lamp
+/// ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingLine {
     /// The line's id.
@@ -364,9 +436,19 @@ pub struct HearingLine {
     pub who: Option<PersonSlot>,
     /// When the person began it.
     pub start_us: u64,
+    /// What was said, only once the line is final; absent when no words were
+    /// heard in it, or a mute or the privacy slide came before it was said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+    /// How it sounded, with
+    /// the final line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<HeardSound>,
 }
 
 impl HearingLine {
+    /// The most bytes of words, as `mind/hear` takes them.
+    pub const WORDS_MOST: usize = crate::MindHearRequest::WORDS_MOST;
     pub const TYPE: &str = "pai_msgs/HearingLine";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "hearing/line";
@@ -378,8 +460,102 @@ impl HearingLine {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
         self.called.check()?;
+        if !self.r#final && (self.words.is_some() || self.sound.is_some()) {
+            return invalid("a line has its words and sound only once it is final".into());
+        }
+        if let Some(words) = &self.words
+            && (words.trim().is_empty() || words.len() > Self::WORDS_MOST)
+        {
+            return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
+        }
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
+/// What a line asked of the lamp, as `pai-call` judged it (`call/verdict`'s
+/// `kind`, contract 0.56); absent, a call as before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CallKind {
+    /// Start: the lamp is called.
+    Start,
+    /// Stop what it does: `pai-gate` says it on `gate/stop` at once.
+    Stop,
+    /// Pause what it does, to go on after.
+    Pause,
+}
+
+/// Whether a line was meant for the lamp (`call/verdict`), decided before
+/// its words are known: by the lamp's name heard in its sound, a tap on the
+/// head, or the conversation's window; or, with none of these, by the
+/// stream, which has read the words: that waits for its step. Written by `pai-call`, once for each
+/// line; read by `pai-voice`, which sends a line to be transcribed only
+/// once it is called, and by `pai-attention`. A paired computer's turn is
+/// no heard line, so `why` is never `computer` here.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CallVerdict {
+    /// The line's id, as `hearing/turn` carries it. Absent (empty) only with
+    /// `kind` `stop` or `pause` (contract 0.56): the model can hear a stop
+    /// before a line has begun. Kept a string, so a reader that keys on it
+    /// reads it as before.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub line: String,
+    pub called: Called,
+    /// The best hearing of the name in the line's window, 0 to 1, at the
+    /// bar or not: a near miss shows, for the detector's tuning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score: Option<f32>,
+    /// From the line's start to the verdict, in milliseconds: what the
+    /// voice held the line's sound for.
+    pub waited_ms: u32,
+    pub at_us: u64,
+    /// What the line asked (contract 0.56): absent from a writer before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<CallKind>,
+    /// With `kind` `pause` (contract 0.67): the stop model heard "stop" or
+    /// "wait" and couldn't say which. `pai-gate` holds the motors until the
+    /// line's words tell; the next verdict on the line without this says
+    /// they have. A line that such a hearing opened has it on its first
+    /// verdict too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsure: bool,
+}
+
+impl CallVerdict {
+    pub const TYPE: &str = "pai_msgs/CallVerdict";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "call/verdict";
+    /// Its one writer, as the kernel names it: a reader that acts on a
+    /// verdict (`pai-choice`, a step's talk that answers a line) takes it
+    /// from `pai-call` alone, as the lamp's user `pai`.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-call.service", "pai")];
+
+    /// Kept: the newest verdict stays, so a reader that is busy or starts
+    /// late still finds the line's. One for each line, and none between.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if !self.line.is_empty() {
+            check_id("line", &self.line)?;
+        } else if !matches!(self.kind, Some(CallKind::Stop | CallKind::Pause)) {
+            return invalid("only a stop or a pause comes with no line".into());
+        }
+        self.called.check()?;
+        if self.called.why == Some(CalledWhy::Computer) {
+            return invalid("a computer's turn is no heard line".into());
+        }
+        if let Some(score) = self.score
+            && !(0.0..=1.0).contains(&score)
+        {
+            return invalid(format!("score is {score}: 0 to 1"));
+        }
+        if self.at_us == 0 {
+            return invalid("at_us is 0".into());
         }
         Ok(())
     }
@@ -437,9 +613,12 @@ pub struct Impulse {
     /// It needs words, so a go goes to the mind.
     pub words: bool,
     /// Its skill can say it in its own words if the mind is late (contract
-    /// 0.3): for an owed impulse with words only. The words never travel
-    /// here; the skill keeps them and says them when the choice runs it
-    /// plain. Absent or null reads as false.
+    /// 0.3, 0.8): an owed impulse, and a moment that has a plain way (the
+    /// hello), with words; never the lamp's own. The choice runs it plain
+    /// once when the mind has not begun it within its window or answers
+    /// without taking it. The words never travel here; the skill keeps them
+    /// and says them when the choice runs it plain. Absent or null reads as
+    /// false.
     #[serde(
         default,
         deserialize_with = "null_is_false",
@@ -467,9 +646,9 @@ impl Impulse {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("impulse", &self.id)?;
         check_skill(&self.skill)?;
-        if self.plain && (self.kind != ImpulseKind::Owed || !self.words) {
+        if self.plain && (self.kind == ImpulseKind::Own || !self.words) {
             return invalid(format!(
-                "impulse {}: plain only for an owed impulse with words",
+                "impulse {}: plain only for an owed impulse or a moment, with words",
                 self.id
             ));
         }
@@ -483,8 +662,8 @@ impl Impulse {
     }
 }
 
-/// Every impulse a skill holds now (`skills/impulses`). Written by
-/// `pai-skills` (later `pai-mood` too), read by `pai-policy`.
+/// Every impulse a skill holds now (`skills/impulses`), written by
+/// `pai-skills`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Impulses {
     pub impulses: Vec<Impulse>,
@@ -546,6 +725,63 @@ pub enum Opening {
     Paused,
     /// Someone is turned to the lamp or talking with it.
     ToMe,
+}
+
+impl Impulse {
+    /// Past its `until_us` at `now_us`: the choice drops it (`expired`)
+    /// before anything else.
+    pub fn lapsed(&self, now_us: u64) -> bool {
+        self.until_us <= now_us
+    }
+
+    /// The choice's verdict, with its why code, for this impulse once it
+    /// has not lapsed and nothing holds it (contract 0.10, "When the choice
+    /// gives a go"): by its kind and the `opening`, or with no world view
+    /// (`None`) what is owed goes and the rest waits. A go while another
+    /// of the choice's is under way (`busy`) waits (`one_at_a_time`). The
+    /// holds come first and are the caller's: the gate unheard, a hold of
+    /// its scope ([`crate::GateHold::holds`]) or a person's kept rule means wait,
+    /// for anything not owed.
+    pub fn verdict(
+        &self,
+        opening: Option<Opening>,
+        busy: bool,
+        now_us: u64,
+    ) -> (ImpulseVerdict, &'static str) {
+        use ImpulseKind::{Moment, Owed, Own};
+        use ImpulseVerdict::{Dropped, Go, Wait};
+        use Opening::{Arrived, Away, Busy, Paused, Settled, ToMe};
+        let waited = Duration::from_micros(now_us.saturating_sub(self.since_us));
+        let verdict = match (self.kind, opening) {
+            (Owed, None) => (Go, "owed"),
+            (Moment | Own, None) => (Wait, "no_world"),
+            // The hello: when they come and sit down, never into talk, and
+            // gone with them.
+            (Moment, Some(Away)) => (Dropped, "left"),
+            (Moment, Some(Arrived | Settled)) => (Go, "open"),
+            (Moment, Some(Paused)) => (Wait, "pausing"),
+            (Moment, Some(Busy | ToMe)) => (Wait, "talking"),
+            // What a person asked for: at any quiet, never over them
+            // talking to the lamp, and over others' talk only once it has
+            // waited long.
+            (Owed, Some(Away)) => (Go, "owed"),
+            (Owed, Some(Arrived | Settled | Paused)) => (Go, "open"),
+            (Owed, Some(Busy)) if waited >= ImpulseDecision::OWED_WAITS_AT_MOST => {
+                (Go, "waited_long")
+            }
+            (Owed, Some(Busy)) => (Wait, "talking"),
+            (Owed, Some(ToMe)) => (Wait, "talking_to_lamp"),
+            // The lamp's own idea: only to someone at the desk and at rest.
+            (Own, Some(Away)) => (Wait, "nobody"),
+            (Own, Some(Arrived | Settled)) => (Go, "open"),
+            (Own, Some(Paused)) => (Wait, "pausing"),
+            (Own, Some(Busy | ToMe)) => (Wait, "talking"),
+        };
+        if verdict.0 == Go && busy {
+            return (Wait, ImpulseDecision::ONE_AT_A_TIME);
+        }
+        verdict
+    }
 }
 
 /// The choice's verdict on an impulse.
@@ -611,6 +847,33 @@ impl ImpulseDecision {
     pub const ABOUT: &str = "impulse";
     /// The most questions a decision model answered for one verdict.
     pub const ANSWERS_MOST: usize = 16;
+    /// The why of a go held back because another is under way.
+    pub const ONE_AT_A_TIME: &str = "one_at_a_time";
+    /// The why of an impulse dropped past its `until_us`.
+    pub const EXPIRED: &str = "expired";
+
+    // The times (contract 0.10, "When the choice gives a go").
+    /// An owed impulse held only because people are talking with each
+    /// other goes once it has waited this long.
+    pub const OWED_WAITS_AT_MOST: Duration = Duration::from_secs(120);
+    /// From a go to the mind, how long it has to begin an impulse with a
+    /// plain way before its skill says it plain once.
+    pub const MIND_BEGINS_WITHIN: Duration = Duration::from_secs(2);
+    /// The lamp's first words for something owed begin within this of the
+    /// go: the first loop's bar.
+    pub const FIRST_WORDS_WITHIN: Duration = Duration::from_secs(3);
+    /// How long past a moment's deadline the choice waits for the mind's
+    /// answer before taking it as lost.
+    pub const MIND_ANSWER_GRACE: Duration = Duration::from_millis(1_500);
+    /// When the mind didn't answer, how long the choice goes straight to
+    /// the skills.
+    pub const MIND_AWAY_FOR: Duration = Duration::from_secs(30);
+    /// After a refusal or a failure, the soonest the same impulse goes
+    /// again, doubling each time up to [`Self::AGAIN_AT_MOST`].
+    pub const AGAIN_AFTER: Duration = Duration::from_secs(5);
+    pub const AGAIN_AT_MOST: Duration = Duration::from_secs(300);
+    /// A begun act with no outcome after this long is decided again.
+    pub const OUTCOME_WITHIN: Duration = Duration::from_secs(30);
 
     pub fn declaration() -> Declaration {
         Decision::declaration()
@@ -699,64 +962,34 @@ pub enum MindCause {
     Repair,
 }
 
-/// An act's closed setting: a short code (`nod`, a skill's name, a level),
-/// or, for an agent's task (contract 0.4), its target and how the ask was
-/// answered.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum ActSetting {
-    Closed(String),
-    Task(TaskSetting),
-}
-
-impl From<String> for ActSetting {
-    fn from(code: String) -> Self {
-        Self::Closed(code)
-    }
-}
-
-impl From<&str> for ActSetting {
-    fn from(code: &str) -> Self {
-        Self::Closed(code.to_owned())
-    }
-}
-
-/// A tasks act's setting (`prepare` or `run`): the agent it went to, and
-/// `accepted` or the refusal's code.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TaskSetting {
-    pub target: String,
-    pub answer: String,
-}
-
-/// One act the mind asked for: the actor, the verb, and a closed setting.
+/// One act the mind asked for: the actor, the verb, and a closed setting:
+/// one short code, as every act's is. A tasks act (`prepare`, `run`,
+/// `cancel`) says `accepted` or its refusal's code, and never its target
+/// (contract 0.6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindAct {
     pub actor: Actor,
     pub verb: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub setting: Option<ActSetting>,
+    pub setting: Option<String>,
 }
 
 impl MindAct {
-    /// The verbs of a tasks act.
-    pub const TASK_VERBS: [&str; 2] = ["prepare", "run"];
+    /// The verbs of a tasks act: a `cancel` is a plain no to an offer.
+    pub const TASK_VERBS: [&str; 3] = ["prepare", "run", "cancel"];
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_name("verb", &self.verb)?;
+        if self.actor == Actor::Tasks && !Self::TASK_VERBS.contains(&self.verb.as_str()) {
+            return invalid(format!(
+                "a tasks act is {}, not {}",
+                Self::TASK_VERBS.join(", "),
+                self.verb
+            ));
+        }
         match &self.setting {
+            Some(code) => check_code("setting", code),
             None => Ok(()),
-            Some(ActSetting::Closed(code)) => check_code("setting", code),
-            Some(ActSetting::Task(task)) => {
-                if self.actor != Actor::Tasks || !Self::TASK_VERBS.contains(&self.verb.as_str()) {
-                    return invalid(format!(
-                        "a target and an answer are a tasks act's setting, not {:?} {}'s",
-                        self.actor, self.verb
-                    ));
-                }
-                check_code("setting.target", &task.target)?;
-                check_code("setting.answer", &task.answer)
-            }
         }
     }
 }
@@ -819,10 +1052,15 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
+        (CallVerdict::TOPIC, CallVerdict::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),
     ];
     topics.extend(crate::brain_world_topics());
     topics.extend(crate::brain_ask_topics());
+    topics.extend(crate::brain_vision_topics());
+    topics.extend(crate::brain_thought_topics());
+    // A private channel moved onto the bus (#10709's A41).
+    topics.extend(crate::setup_language_topics());
     topics
 }

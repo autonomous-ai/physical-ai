@@ -831,11 +831,13 @@ rule that data between programs goes over topics:
 - **Three yeses, four uses.** The topic carries the three files' yeses:
   `face_expressions`, `room_sounds` and `seen_activity`. The app's desk
   noticing (`desk_noticing.set`) is `seen_activity`'s file, so pai-skills'
-  desk cover follows `seen_activity`; where a face looks, for pai-skills'
+  desk cover and the app's skills list's (pai-cloud, #10709) follow
+  `seen_activity`; where a face looks, for pai-skills'
   faces, follows `face_expressions`.
 - **Taken by the readers** (the eyes' seems read and activity read,
   pai-ears' classes, pai-seen's opt-in and pai-skills' faces, Mood's
-  `felt` and desk noticing) from
+  `felt` and desk noticing, and pai-cloud's skills list's desk cover with
+  `PAI_SEEN_MORE_DOINGS=on`, #10709) from
   `pai-voice.service` run as root alone, as the kernel names each
   datagram's sender (`ConsentState::WRITERS`), never from the topic's kept
   file, through `pai_msgs::ConsentFollow`: a thread of its own holds the
@@ -876,8 +878,8 @@ rule that data between programs goes over topics:
   `deploy/units` pin older builds whose readers still read the folder.
 - **Still read from the folder** only by its writers, and by pai-cloud to
   answer the app (`consent.get` with each key's revision for the
-  compare-and-set, `desk_noticing.get`, and the skills list's desk
-  cover), which is why it stays 0750 root:pai.
+  compare-and-set, and `desk_noticing.get`), which is why it stays 0750
+  root:pai. Its skills list's desk cover takes the topic (#10709).
 
 ## Movement during onboarding
 

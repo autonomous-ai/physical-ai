@@ -163,6 +163,78 @@ trong phần còn lại nêu tên, khởi chạy hay chuyển socket cho trình 
 vì thế tên của nó là tên riêng. Việc gỡ những unit như vậy là một bước của
 trình cập nhật chưa được làm.
 
+Socket who của mắt đã bỏ (#10152): mọi bên gọi hỏi mắt trên `eyes/who` và
+`eyes/known` của bus. Bản dựng tiếp theo, chỉ được đưa lên khi mắt nhận và
+bỏ qua cờ này đã có trong một bản dựng được nâng lên kênh ổn định, xóa
+`--who-socket` khỏi `pai-eyes.service` của sản phẩm và đặt dòng của giọng
+nói thành `PAI_EYES_WHO_SOCKET=eyes/who`: công tắc bật của nó nêu tên dịch
+vụ, không phải đường dẫn, như dòng permit nêu topic của nó. Phép thử áp dụng
+một thay đổi `EDITED` cho mắt và ghim SHA-256 của unit giọng nói. pai-eyes
+cũ với unit này không khởi động (có `--recogniser` mà không có
+`--who-socket`), còn giọng nói cũ đọc `eyes/who` như đường dẫn của một
+socket, không tới được mắt và không biết ai: vì thế cần bản dựng đã nâng lên
+trước. Các unit của lamp-4ace, bản ghi của nguyên mẫu tháng Mười (đèn đó chạy
+unit của sản phẩm từ kênh cập nhật, PM #11258 c7879222928), đổi theo trong
+cùng thay đổi: `pai-eyes.service` bỏ `--who-socket` và ghi rằng mắt được ghim
+(19/10) sẽ không khởi động như vậy, `pai-skills.service` bỏ
+`PAI_EYES_WHO_SOCKET` cùng chú thích của nó (pai-skills không đọc biến này),
+và dòng của giọng nói thành `eyes/who` (khi không đặt, giọng nói không có
+mắt); `stable_writes.rs` nhận các thay đổi này là các mục `EDITED` cho mắt và
+skills, cùng mã băm ghim của unit giọng nói. Không còn unit nào nêu `/run/pai-eyes/who.sock`, và dòng của nó trong
+`paths.tsv` là `moved`.
+
+pai-cloud hỏi pai-skills trên dịch vụ riêng tư `skills/state` của bus về
+các kỹ năng đã tắt, cái "có" của chủ đèn cho camera và seen_more, và số lần
+chạy đã đếm (#10709), nên `pai-cloud.service` của sản phẩm thêm
+`InaccessiblePaths=-/var/lib/pai-skills-state` và một dòng chú thích sau
+chú thích về ảnh camera (`stable_writes.rs`, `EDITED`). pai-cloud cũ chạy
+với unit mới vẫn đọc các tệp đó như trước và thấy chúng bị ẩn: như tệp
+không đọc được, `off` trên trang là null và không có "có" nào cho camera hay
+seen_more, Share nói kỹ năng chưa bật, còn báo cáo không đếm lần chạy nào
+và coi mọi kỹ năng là đang bật ở lần đọc đó, như bản cũ làm với tệp không
+đọc được. pai-cloud mới với pai-skills cũ, không phục vụ `skills/state`,
+chờ một giây cho mỗi lần hỏi và không nhận được gì: `off` trên trang là null
+và không có "có" nào, Share nói lúc này không kiểm tra được, còn báo cáo
+không đếm lần chạy nào và không đếm kỹ năng nào là bật hay tắt ở lần đọc
+đó. Khi quay về 21233, đèn khôi phục unit không có dòng này.
+
+pai-cloud hỏi pai-skills trên dịch vụ riêng tư `skills/catalog` của bus về
+mọi thư mục kỹ năng như pai-skills nạp chúng (#10709, E3), và tự nó không
+nạp thư mục nào cho trang kỹ năng hay báo cáo, nên `pai-cloud.service` của
+sản phẩm viết lại hai dòng đầu của chú thích phía trên bốn công tắc nạp
+được chép sang: các công tắc vẫn giữ, cho bộ đóng gói của Share, vẫn nạp kỹ
+năng mà nó đóng gói (`stable_writes.rs`, `EDITED`). Thiết lập của unit
+không đổi, nên pai-cloud cũ chạy với unit mới vẫn nạp thư mục như trước.
+pai-cloud mới với pai-skills cũ, không phục vụ `skills/catalog`, được báo
+ngay rằng không ai phục vụ dịch vụ đó (không có server nào bind): trang,
+lệnh gỡ, đọc tệp và Share nói "the lamp's skills can't be read now", còn
+báo cáo không đếm kỹ năng nào là bật hay tắt ở lần đọc đó. Các mục của
+pai-skills mới hơn được pai-cloud này đọc dễ dãi: quyền nó chưa biết bị bỏ
+khỏi `may_use` của dòng, trường nó chưa biết bị bỏ qua, và nhóm nó chưa
+biết được liệt kê là `unknown`, không gỡ được từ ứng dụng, nên một kỹ năng
+không bao giờ làm cả trang thành không đọc được. Khi quay về 21233, đèn khôi phục lời cũ của chú
+thích.
+
+pai-voice hỏi pai-skills trên dịch vụ riêng tư `skills/call` của bus cho
+lệnh gọi kỹ năng, lần chạy kỹ năng tự tạo và lệnh dừng (#10709 F4 F5), thay
+cho `/run/pai-skills/call.sock` trước đây; không dòng unit nào đổi. Hai
+chương trình đi cùng một bản dựng, nhưng một lần trả lại (put-back) hỏng giữa
+chừng, hoặc `deploy.sh` chỉ với giọng nói, có thể ghép chúng qua hai phía của
+thay đổi:
+
+- **pai-voice mới với pai-skills cũ**, không phục vụ `skills/call`: mọi lệnh
+  gọi kỹ năng, lần chạy tự tạo và lệnh dừng thất bại ngay (không có server)
+  và người dùng nghe rằng các kỹ năng không dùng được, như khi pai-skills
+  không chạy. Không có gì phải chờ; lần khởi động tiếp theo của pai-skills
+  mới sẽ trả lời. `audio_authorize` và `audio_finish` của giọng nói vẫn đi
+  trên socket, mà pai-skills cũ vẫn phục vụ.
+- **pai-voice cũ với pai-skills mới**: giọng nói cũ vẫn gọi `call.sock` như
+  trước, và pai-skills mới vẫn trả lời giọng nói ở đó bằng cùng một hàm xử lý
+  (`answer_call`), nên với nó không có gì thay đổi.
+
+Đưa cả hai về cùng một bản dựng là hết ghép lệch; không có dữ liệu nào phải
+chuyển.
+
 `pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt
 (#11536, #10751: robot được cài trên mạng nó đang dùng sẽ chỉ chạy bộ
 chuyển tiếp cho các agent, bằng khóa của giọng nói). Tệp bỏ dòng
@@ -172,6 +244,17 @@ hiểu là không có tài khoản. `ExecStartPre` chỉ dừng os-server khi c�
 khoản của bước cài đặt. Phép thử chỉ áp dụng đúng ba thay đổi này
 (`CHANGED`). Khi quay về 21233, đèn khôi phục tệp của bản đó, tệp này lại
 cần tài khoản.
+
+`pai-skills-manage@.service` báo thư mục kỹ năng trên topic `skills/folder`
+của bus sau mỗi yêu cầu (#10709, docs/skills.md, "The skills folder on the
+bus"). Phần đầu tệp nêu thêm bus trong các đường dẫn được ghi,
+`ReadWritePaths` thêm `-/run/pai-bus` kèm chú thích, và tệp có thêm
+`SupplementaryGroups=pai` kèm chú thích, để thư mục topic do helper tạo giữ
+bit set-group-ID của bus và giá trị được giữ vẫn đọc được với `pai-skills`.
+Phép thử chỉ áp dụng đúng ba thay đổi này (`CHANGED`). Khi quay về 21233,
+đèn khôi phục tệp và helper của bản đó, helper này không báo gì trên bus, và
+`pai-skills` của bản đó nhìn vào thư mục mỗi 2 giây như trước; giá trị
+`skills/folder` còn giữ từ bản mới hơn không được ai đọc.
 
 Tập lệnh namespace của Codex và Claude Code cùng wrapper của OpenClaw đọc
 token forwarder riêng của engine mình, `engine-token-<engine>`, trước
@@ -192,6 +275,19 @@ Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.
 
+
+**Các unit sản phẩm không còn mang theo** (`install::RETIRED`, Brain v3, 20/12/2026:
+`pai-addons.service` cùng `/opt/pai/addons`, và `pai-policy.service` cùng
+`/opt/pai/policy` và nhật ký quyết định trong `/var/lib/pai-policy`) chỉ được
+gỡ khỏi đèn bằng `lamp-update install`: mỗi unit bị dừng và tắt, các drop-in
+và thư mục bị xoá, tệp unit bị xoá sau cùng, nên một lần cài bị ngắt giữa
+chừng sẽ được lần cài sau làm nốt. `plan` của một đợt cập nhật bỏ qua phần đã
+cài mà bản mới không có tệp chạy, nên **đèn chỉ nhận các đợt cập nhật vẫn
+chạy unit đã gỡ** cho đến khi `install` chạy một lần. Đèn chuyển từ 21233
+không bị ảnh hưởng: bước chuyển tự gỡ `lamp-addons.service` và
+`lamp-policy.service` (`catalog::RETIRED`). Các đèn phát triển trên 22896 cần
+chạy `lamp-update install` một lần sau bản dựng gỡ chúng; để đợt cập nhật tự
+làm việc này là việc tiếp theo (Reviewer 4 trên #11999).
 ## Giao dịch cài sản phẩm 21233 đã ký
 
 Khi trình cập nhật đã xác nhận thấy bản đổi tên có chữ ký trên kênh
@@ -645,6 +741,20 @@ lệnh kiểm tra phiên bản cũng có thể ghi lại tập lệnh. Khi hoàn
 cập nhật khôi phục nội dung gốc trước khi chốt danh sách dữ liệu để chuyển
 về và khôi phục liên kết ban đầu. Dữ liệu khác do Tasks ghi vẫn được giữ.
 Tập lệnh đã xóa sẽ không được tạo lại.
+Các bản ghi riêng của Harness về thư mục cũ cũng đi theo (#11635, 20 Dec):
+sau khi di chuyển, trình cập nhật đổi thư mục gốc ban đầu thành
+`/var/lib/pai-tasks` trong `.harness/runtime/current-node`, `current-grid` và
+`current-tmux`, `.harness/hook-routes/*.json`, `.harness/dsh/installed.json`,
+thiết lập hook của các tác tử (`.claude/settings.json`, `.codex/config.toml`)
+và `.config/autostart/harnessd.desktop`; khi chuyển về, nội dung cũ được trả
+lại nguyên từng byte (`migration/host/texts.rs`). Một `current-node` còn trỏ
+vào thư mục cũ khiến tiến trình nền của Harness khởi động từ một thư mục
+không tồn tại, nên `harness start` không bao giờ gắn được cổng. Đèn đã di
+chuyển trước bản dựng này được chính Tasks sửa ba bản ghi `current-*` khi
+khởi động sau lần cập nhật kế tiếp (`crates/tasks/src/moved_home.rs`): chỉ
+theo chiều tiến, chỉ với bản ghi là một đường dẫn có bản tương ứng dưới thư
+mục mới. Các tệp còn lại vẫn truy cập được qua liên kết từ thư mục cũ sang
+thư mục mới, liên kết này được giữ nguyên.
 Đặt lại về trạng thái xuất xưởng giữ tệp thực thi Harness vì đây là phần
 mềm đã cài. Tác vụ di chuyển cả thư mục Tasks nên hai đường dẫn cũ và mới
 trỏ đến cùng chương trình. Kế hoạch đặt lại xóa dữ liệu xác thực, kết nối,
@@ -1465,6 +1575,21 @@ một tác vụ nhưng không chạy tác vụ. Sau khi chuyển về, bài ki�
 chiếu mã băm của từng tệp và mở từng kho hai lần bằng mã đã phát hành.
 Bài này đổi tên thư mục cục bộ. Bài kiểm tra trên máy ảo cùng kiến trúc
 kiểm tra nhật ký cập nhật và việc khởi động các dịch vụ.
+
+## Kỹ năng sản phẩm được báo trên bus (#10709)
+
+Sau mỗi lượt cập nhật có thực hiện (`serve`, `once`), lamp-update báo thư mục
+kỹ năng như hiện có trên topic được giữ `skills/folder` của bus
+(`product_skills::say_folder`: đường dẫn và dấu vân tay, không bao giờ là các
+tệp), chỉ khi bus chưa giữ đúng giá trị đó: những gì lượt cập nhật đặt vào
+hoặc trả lại, và sau khi khởi động, thư mục như hiện có, vì bus không giữ gì
+qua lần khởi động lại máy. pai-skills đọc lại thư mục khi nó thay đổi, và
+giọng nói lấy thư mục từ topic này ([skills_vi.md](skills_vi.md), "Thư mục kỹ
+năng trên bus"). Phần ghi giữa một lần chuyển bản dựng được báo khi lượt kết
+thúc; pai-skills khởi động lại thì đọc cả thư mục. `lamp-update install`
+không báo gì: nó ghi lên một thư mục gốc khi các dịch vụ đã dừng, thường là
+của một ảnh đĩa. Bản đầy đủ ở [updates.md](../updates.md), "The product's
+skills".
 
 ## Nhật ký hệ thống (#7254)
 

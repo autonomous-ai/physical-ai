@@ -24,7 +24,117 @@ Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ tr
 
 ## Chuyển động trong Brain v3
 
-Khi bật bus, `body/move` nhận tên động tác song song với socket hiện có.
+Khi bật bus, `body/move` nhận tên động tác, hoặc cả một động tác do skill tự
+soạn, song song với socket hiện có.
+Các tên theo hợp đồng là `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face`, `lean` (hợp đồng 0.39) và bốn động tác tò mò bên dưới. `lean` là một
+cái nghiêng nhẹ về phía người: vai và khuỷu tay vào đúng tư thế đèn nghiêng khi
+nói (`body::LEAN`, -45 và -60 đơn vị), vào trong 0,8 giây, giữ một giây rồi trở
+về trong một giây; đầu và đế giữ nguyên (`clips::LEAN`). Cái nghiêng và cái
+nhìn sau nó chồng lên nhau: `robot/outcome` của `lean` báo `did` sau 35 bước
+(0,7 giây, `clips::LEAN_IN_STEPS`), khi đã nghiêng hết, và không báo lại lúc
+kết thúc; nhờ vậy động tác kế tiếp của bước (`pai-choice`, "nghiêng rồi nhìn")
+đi sau một nhịp, ngay trên đường trở về của cái nghiêng, thay vì chờ trọn 2,9
+giây. Cái nghiêng có điểm chuyển giao ở 60 % (`clips::LEAN_HANDS_OVER`, 4 trên
+29 khung): từ đó, yêu cầu mới cùng mức và cùng nguồn (cái nhìn của chính
+`pai-choice`) được đặt chồng lên, tay trở về trong lúc đầu quay. Nguồn khác,
+hoặc yêu cầu trước điểm ấy, vẫn bị báo `busy`. Một lần gọi sẽ kết thúc cái
+nghiêng thay vì tạm dừng nó. Động tác này qua quy
+tắc chống đổ của V1 ở mọi mức, như các clip khác. Trên dịch vụ này, động tác nhìn được ưu tiên
+hơn bản ghi cùng tên. Khi nhìn theo hướng, đế xoay tối đa 60 đơn vị hoặc đầu ngẩng hay cúi
+tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầu trong tổng cộng
+1,2 giây ở tốc độ chuẩn. Động tác `look_up` theo yêu cầu tách biệt với
+động tác lúc nghỉ. Danh sách cử chỉ qua socket không thay đổi.
+Sau khi một động tác được yêu cầu bắt đầu (nhìn, hay cử chỉ được yêu cầu; không
+tính các cử chỉ đệm nhỏ của giọng nói, như gật đầu), đèn không liếc lúc nghỉ trong 15 s
+(`ASKED_MOVE_REST`): đèn giữ nguyên chỗ được bảo nhìn, không đảo mắt đi
+ngay như đang tìm kiếm. Khi có mắt nhìn mà không thấy ai, một câu nói mở ra từ lúc
+nghỉ chỉ được xem là lần gọi nhiều nhất mỗi 2 phút (`OPENED_ALONE_EVERY`):
+câu mở ra sớm hơn không có cú liếc và không có tư thế lắng nghe. Cú liếc khi
+nghe tên vẫn có và không bị tính; cú liếc lúc nghỉ, hơi thở và độ trôi của
+Expression không đổi. Đèn không có mắt thì vẫn như trước.
+
+**Các động tác tò mò** (hợp đồng 0.64, piece Q, PM lúc 10:10 trên #12464): `peek`, `tilt`, `perk_up` và `bob` cũng là tên theo hợp đồng, ngôn ngữ cơ thể của một đứa trẻ tò mò mà luồng suy nghĩ yêu cầu, mỗi động tác ở `level` nó chọn (`crate::curious`). Không có bộ hẹn giờ nào: chỉ khi được yêu cầu thì động tác mới chạy.
+
+| động tác | ở mức 1 | |
+|---|---|---|
+| `peek` | đế xoay 70 đơn vị (khoảng 6°) về một phía, đầu ngẩng 25; ra trong 0,3 giây, giữ 0,2 giây, về trong 0,35 giây | lần lượt bên này rồi bên kia |
+| `tilt` | đầu nghiêng (roll) 60 và ngẩng 15; vào trong 0,4 giây, giữ một giây, về trong 0,5 giây | lần lượt hai bên; trên unit có tầm roll 1 đơn vị (của sản phẩm) chỉ thấy phần ngẩng |
+| `perk_up` | đầu ngẩng 90 đơn vị; ra trong 0,4 giây, giữ 0,6 giây, về trong 0,5 giây | |
+| `bob` | đầu cúi nhẹ hai lần, 35 đơn vị, mỗi lần 0,3 giây | |
+
+- **Chỉ đầu và đế.** Không yêu cầu tay chuyển động, nên động tác tò mò không bao giờ làm đèn nghiêng người. Mỗi động tác đều được làm mượt (smoothstep) ở cả hai đầu.
+- **`level`, từ 1 đến 5, quyết định độ lớn và nhịp,** giống cách mức năng lượng làm với một clip có sẵn (`clip_size` và `clip_pace` của `energy::TABLE`, #8153): mức 5 lớn gấp 1,6 lần và nhanh gấp 1,5 lần. Không có `level` thì là mức 1. `level` ngoài khoảng 1 đến 5 bị phần kiểm tra của yêu cầu từ chối.
+- **Giới hạn.** Ở mọi mức, mỗi động tác nằm trong giới hạn của bộ sinh clip về tốc độ nhanh nhất của từng khớp và khoảng cách xa nhất khỏi tư thế. Khi chạy, Body vẫn giữ nó trong tầm với, tốc độ và quy tắc chống đổ của V1.
+- Kiểm thử: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, và `every_named_move_plays_and_reports_once` (mọi tên theo hợp đồng).
+
+**Các động tác ghi sẵn của v1, theo tên của v1** (hợp đồng 0.65, piece Q; `crate::v1_moves`):
+- **Các tên:** `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy` và `stretching`, đúng như v1 đặt tên các bản ghi (`hal/recordings/NAME.csv`).
+- **Cái được chạy:** mỗi tên là clip của Body cắt từ bản ghi đó (`fear` là `scared`, `happy_wiggle` là `happy`, `sad` là `caring`, `shock` là `surprised`), ở `level` người yêu cầu chọn. Không có `level` thì chạy như bản ghi: mức 5, cả bản ghi với biên độ và nhịp gần như của v1 (`energy::livelier`).
+- **`robot/outcome`** báo theo đúng tên được yêu cầu (`move.fear`).
+- **Các giới hạn:** khi chạy, Body vẫn giữ mỗi động tác trong tốc độ của servo, tầm với và quy tắc chống đổ của V1. Từ tư thế đứng của bài kiểm thử, `greeting` và `scanning` như bản ghi bị quy tắc chống đổ từ chối nguyên vẹn; `level` thấp hơn thì chạy được.
+- **Không có ở đây:** `idle`, động tác lúc nghỉ của chính Body, tự chạy giữa các việc; `goodbye`, `playful` và `thinking_deep`, mà bộ sinh clip chưa lấy; và các điệu nhảy, thuộc `skills/music-sway`.
+
+Động tác do skill tự soạn được gửi trọn vẹn trong `drawn` của yêu cầu
+(`step_ms`, `frames` và `hand_over_at_ms` nếu có), còn `move` là tên của nó. Chỉ
+`pai-skills` được gửi loại này. Body kiểm tra nó như khi nhận qua socket: tầm với
+của chính đèn này, giới hạn tốc độ của các động tác có sẵn, dài từ 1,5 đến 10
+giây, bắt đầu và kết thúc ở độ lệch bằng 0. Body từ chối tên trùng với động tác
+của chính nó, kể cả mười hai tên theo hợp đồng. Động tác Body không chơi được thì trả lời
+`unplayable` và ghi lý do vào nhật ký. Mọi trường hợp từ chối khác trả lời
+`refused`. Khi gia hạn phải gửi lại đúng các khung cũ. Yêu cầu bị từ chối vì đã
+đủ tám yêu cầu hoặc vì gia hạn sai thì Body không lưu động tác. `body/move` lưu
+các động tác nhận được riêng với socket, mỗi bên có giới hạn riêng (`MOST_MOVES`
+tên, `MOST_REPLACED_BYTES` cho các động tác đã đổi).
+
+**Đèn chạm vào chính nó hay vào mặt bàn** (piece Q, dòng 3 của backlog; theo các điều kiện của Peter-actor trên #12464; `crate::collide`): bản quét CAD của Brain Loop (#12648) thấy 4.142 trong 22.400 tư thế của một lưới phủ khoảng giới hạn của v1 mà ở đó đầu chạm mặt bàn, arm-1, khớp xoay hay vỏ đế. Lưới nằm ở `crates/body/data/grid_overlaps.json`.
+- **Xét cả tư thế, theo cái đang chạy:** mỗi khung của một cử chỉ được kiểm tra trên tư thế mà quy tắc 22 mm xét, đổi sang đơn vị của bản quét (độ URDF tính từ giữa mỗi khoảng, các điểm không lấy từ `lean-first-software.json`, như `units.py` của nghiên cứu).
+- **Biên an toàn:** lưới cách nhau khoảng 15° đến 18°, nên một tư thế bị tính là chạm nếu bất kỳ góc nào của ô lưới chứa nó chạm.
+- **Ngoài bản quét:** tư thế vượt khoảng đã quét ở một khớp không phải khớp xoay đế thì là "ngoài", không bao giờ được coi là an toàn. Khớp xoay đế quay tự do.
+- **Chỉ đếm, không từ chối gì**, trong `Tipping` của lượt chạy: `collides`, `outside_sweep` và lần gần nhất của mỗi loại.
+- **Hướng nhìn cả cánh tay chỉ chọn tư thế an toàn** (xem "Hướng nhìn bằng cả cánh tay"): trên bản kiểm tra CAD của Brain Loop cho hướng nhìn cũ (#12717), quy tắc này bắt cả 32 hướng nhìn bị chạm, trong đó có `aim_desk`, và 20 trong 364 hướng an toàn.
+- **Kiểm thử:** mỗi tư thế trong 4.142 tư thế của bản quét đều bị coi là chạm từ chính số đếm của nó, một tư thế nằm giữa một điểm chạm và một điểm an toàn bị coi là chạm, tư thế đứng của v2 an toàn, và vượt bản quét là ngoài.
+
+**Cái nhìn do luồng suy nghĩ yêu cầu, và việc dõi theo** (piece Q, PM lúc 12:25 trên #12464):
+- **Cái nhìn bắt đầu việc dõi theo.** `look_at_face` khi có khuôn mặt trong khung hình khiến ánh nhìn dõi theo khuôn mặt đó từ lúc ấy, bất kể tâm trạng, bằng những điều chỉnh nhỏ xen giữa các lúc đứng yên (`Gaze::look_asked`), như khi dõi theo người đang nói.
+- **Khi nào kết thúc:** khi không thấy khuôn mặt nào trong 1,5 giây (`FRESH_US`; một lần không thấy, như attention báo sau mỗi lần nhìn trượt, chưa tính là đã đi), hoặc khi có yêu cầu nhìn sang chỗ khác (một hướng, hay `peek`: `Gaze::look_away`). Sau đó đầu buông ra như sau khi nói chuyện.
+- **Nhìn vào khuôn mặt mà đầu đã hướng tới thì không phải động tác mới.** Trong `ALREADY_LOOKING` (40 đơn vị yaw và 30 đơn vị pitch, khoảng 3,5° và 2,6°), cái nhìn chạy đứng yên và được báo xong như một cái nhìn, thay vì quay ra rồi quay về. Khuôn mặt ở xa hơn thì vẫn quay tới như trước.
+- Kiểm thử: `at_rest_the_streams_look_is_followed_until_the_face_is_gone` và `asked_to_look_at_a_face_it_is_already_on_it_turns_nothing`.
+
+Với `look_at_face`, Body dùng khuôn mặt đã được chọn trong luồng điều khiển
+hướng nhìn, với cùng hiệu chuẩn camera và giới hạn sáu giây như khi giữ
+quyền điều khiển. Khi luồng báo không có mặt, Body không bỏ ngay vị trí đã lưu:
+`pai-attention` báo như vậy sau mỗi lần nhìn lỡ mất khuôn mặt đang theo, nên trước đây
+một khuôn mặt vừa thấy cách đó một phần tư giây đã bị bỏ (17 trên 25 lần nhìn bị bỏ
+trên đèn test chính, ngày 23/12). Vị trí chỉ hết hạn sau giới hạn sáu giây.
+Một lần nhìn thấy khi đầu đang chuyển động (lúc quay về phía người vừa đến,
+hay một cử chỉ) không tạo hướng mới, nhưng cũng không xóa hướng đã lấy khi
+đầu đứng yên: hướng đó là chỗ khuôn mặt, nên `look_at_face` lúc đang quay vẫn
+quay về khuôn mặt chứ không báo `no_face`.
+Khi có người gọi, vừa đến hoặc bắt đầu nói, `pai-attention` xin lượt quay qua
+`act/request`, và `pai-act` cho lượt đó ở hạng 3 (PM, 14:50 trên #12464). Luồng hướng nhìn
+giữ nguyên: Body vẫn nhận hướng nhìn của attention dù có lượt hay không. Lượt quay chỉ đổi
+các động tác: trong lượt, `pai-act` trả `busy` cho động tác của dòng suy nghĩ và của phản xạ,
+và cắt động tác đang chạy bằng cách xin `look_at_face` ở `conversation`, cao hơn mức `skill`
+mà nó gửi động tác của dòng suy nghĩ. Body cắt theo luật của mình (claim mạnh hơn thì thắng):
+động tác đang chạy kết thúc `cut`, `by` bên đã xin nó, và đầu quay về khuôn mặt. Hai giới hạn,
+đều theo luật hiện có: một động tác khác ở `conversation` (như của chính `pai-act`) ngang hạng
+nên giữ thân, và lượt quay bị bỏ, `by` bên đang giữ (động tác người dùng xin bằng giọng thì mind
+xin ở `person`, cao hơn lượt quay, nên vẫn chạy tiếp); khi Body không thấy khuôn mặt nào, `look_at_face` bị bỏ
+`no_face` ngay khi đến nên không cắt gì, và động tác đang chạy chạy hết. Test:
+`pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face`.
+Khi thiếu dữ liệu hợp lệ hoặc hiệu chuẩn, yêu cầu kết thúc một lần với
+`dropped` và lý do `no_face`. Với `--look-at-name`, khi không thấy ai, đèn
+liếc một lần về phía giọng nói như khi được gọi (`clips::CALLED`, nếu không
+có cử chỉ nào đang chạy hay chờ) rồi thôi. Cú liếc này theo nhịp của lần gọi
+và được tính chung với nó (`CALLED_EVERY`, 10 giây): "Hey Lamp, look at me"
+chỉ liếc một lần. Body không quét tìm. Hướng được lấy một lần,
+làm tròn theo bước 20 đơn vị, tối đa 240 đơn vị xoay ngang và 200 đơn vị
+ngẩng hoặc cúi. Động tác vẫn qua các kiểm tra như mọi cử chỉ khác. Ở tốc
+độ chuẩn, đèn quay trong 0,6 giây, giữ 0,4 giây rồi trở về trong 0,6 giây.
+Hoàn tất chỉ xác nhận đèn đã chạy hết động tác, không đảm bảo giao tiếp
+bằng mắt.
+
 [Hợp đồng](../brain-v3-contract.md) quy định yêu cầu và phản hồi. Body kiểm tra
 dịch vụ gửi, đồng hồ của lần khởi động này và thời hạn tối đa 30 giây.
 Skills được yêu cầu đến mức `skill`. Mind được yêu cầu đến mức
@@ -33,7 +143,16 @@ Nếu ngang nhau, bên đang giữ quyền tiếp tục. Khi so với yêu cầu
 Body giới hạn mức ưu tiên chưa xác minh từ socket ở `skill`. Hai cử chỉ từ
 socket vẫn dùng quy tắc cũ. Nếu phải dừng, gập lại hoặc ngồi xuống để bảo vệ
 khớp giữa chừng, Body báo `cut`. Chỉ khi chạy hết các khung mới có thể báo
-`did`. Khi hết hạn, động tác đang chờ
+`did`, và đèn phải thật sự làm được động tác. Nếu mọi khớp được yêu cầu đi từ 20
+đơn vị trở lên đều đi chưa tới một nửa, Body báo `failed` với `why` là `servo` và
+ghi tên khớp vào nhật ký (`travel.rs`). Vì vậy `look_up` khi đầu đèn đã ở mức cao
+nhất là `failed`, còn `nod` lúc đó vẫn cúi xuống được nên là `did`. Nếu chính
+giới hạn của Body đã giữ động tác lại, tức là mục tiêu Body ghi cho mỗi khớp đó
+cũng chưa đi tới một nửa (sàn hay cửa sổ ngẩng của đầu, tầm với), thì `why` là
+`reach` chứ không phải `servo`, và nhật ký ghi thêm mức mục tiêu bị giữ lại
+(Peter-actor trên #12464, c7994411350). Mục tiêu đã ghi mà khớp không theo
+vẫn là `servo`. Phần Body tự
+cắt bớt khi đế đã xoay tới giới hạn của chính nó thì không tính là được yêu cầu. Khi hết hạn, động tác đang chờ
 bị bỏ, còn động tác đang chạy thì dừng dần. Các kiểm tra khi có tay giữ,
 tạm dừng, giới hạn tầm với và chống lật vẫn áp dụng.
 Khi đợi người đặt lại tư thế hoặc tạm dừng để rút điện, Body báo
@@ -52,6 +171,30 @@ công cụ với mã `pai-sim` và cổng servo trỏ đến PTY có tên số t
 `/dev/pts`, bus mới nhận cùng người dùng và Body đối chiếu tệp thực thi
 của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không cấp quyền.
 Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
+Khi `room/presence` chuyển `someone` từ `false` (còn mới) sang `true`, đèn
+đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
+được giữ yên (`quiet` hoặc `still`). Một động tác nghỉ đang chạy khi có
+người đến thì dừng lại, êm trong 0,2 s chứ không cắt ngang, và không động
+tác nghỉ nào bắt đầu trong 1,5 s đó: đầu còn chuyển động thì chưa nhìn được
+mặt người. Đèn đang gập không nhìn ai, nên nợ
+người vừa đến cú quay đầu đó (`gaze::OWED_US`): đèn vẫn đứng dậy như trước,
+và khi đã đứng dậy xong và đứng yên thì 1,5 s quay đầu mới bắt đầu, khoảng
+0,5 s sau đèn quay về phía họ. Chỉ trong 10 s sau khi người đến; người rời
+đi, `quiet` hoặc `still` thì không còn nợ, và người đi ngang không làm đèn
+đứng dậy. Người đến khi đèn đã thức và đang chuyển động (đang đứng dậy vì
+được chạm hay gọi, hoặc thấy lại mặt sau khi mất mặt giữa lúc đứng dậy)
+cũng được nợ như vậy, kể cả khi đèn bắt đầu chuyển động (một cử chỉ) đúng
+lúc người đến; còn cú quay đầu của chính nó về phía người đó thì không nợ thêm.
+Một câu nói mà giọng nói mở ra từ lúc nghỉ (đang
+nghe, hoặc chuyển thẳng sang nghĩ) cũng được xem là một lần gọi khi có câu
+nói của người được nghe trên `hearing/turn` trong 3 s trước đó
+(`HEARD_WITHIN`) và đèn chưa nói gì trong 20 s (`OPENED_AFTER`), dù
+`name/heard` không đến: không thấy ai thì đèn cũng liếc một lần. Câu nói
+tiếp trong vòng 20 s sau lời của đèn, hay câu của chính đèn (không có câu
+nói của người), thì không; Body khởi động giữa câu của ai đó cũng không
+tính câu ấy. Cú liếc khi được gọi mà không thấy ai
+thay đổi nhẹ kích thước và nhịp mỗi lần (`vary::CALLS`), không lặp lại
+đúng lần trước.
 
 Để gia hạn động tác còn hiệu lực, dùng mã mới cho lời gọi và yêu cầu,
 đặt `renews` bằng mã ban đầu. Giữ nguyên bên gọi, nguồn, nguyên nhân, mức
@@ -67,3 +210,69 @@ nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn k
 `by` ghi nguồn của yêu cầu đó. Động tác từ socket, cử động lúc nghỉ, quay
 nhìn khi được gọi và nhường tay người dùng có mã cục bộ. Vòng điều khiển
 servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như cũ.
+
+## Khi người bảo dừng (`gate/stop`, hợp đồng 0.57)
+
+Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `pai-gate` báo việc này trên
+`gate/stop`, từ phán quyết loại `stop` của `pai-call` hoặc từ cú bấm. Body chỉ nhận nó từ
+`pai-gate.service`, qua datagram, không bao giờ từ giá trị đã lưu (`stop_in.rs`), và không chờ
+`pai-act`, Voice hay bộ chọn. Ngay trong bước nhận được (`Asked::stopped`):
+
+- **Cái đang chạy dừng ngay,** lui ra nhẹ nhàng, dù ai yêu cầu: của skill, của chính đèn, của cuộc
+  trò chuyện hay của chính người đó. Chỉ động tác an toàn chạy tiếp. `robot/outcome` của nó là
+  `cut`, lý do `stop`, do `person` (`body::STOPPED`).
+- **Cái đang chờ bị bỏ,** cử chỉ được yêu cầu đúng bước ấy cũng vậy: `dropped`, lý do `stop`, do
+  `person` (`body::STOP_DROPPED`).
+- **Không có cử động lúc nghỉ trong 3 s** sau đó (`GateStop::HOLDS`), vì `pai-gate` giữ các hành
+  động của chính đèn trong khoảng ấy. Hết 3 s, các cử động lúc nghỉ chạy lại.
+- **Đèn vẫn sống:** đầu trở về tư thế của nó, hơi thở vẫn tiếp tục, và đèn vẫn nhìn theo khuôn mặt.
+  Dừng không có nghĩa là đứng đơ.
+
+Mỗi lần dừng (theo `id`) chỉ được xử lý một lần. Body không có bus thì không nhận lệnh dừng nào và
+chạy như trước.
+
+## Giữ yên khi đèn trả lời
+
+Theo phát hiện của PM trên #11876 (20/12): khi Voice đang nghĩ hoặc đang nói, Body giữ các cử
+chỉ lấp chỗ của chính đèn: `acknowledge`, `curious`, cái gật đầu sôi nổi (`lively`) và cái quay
+nhìn khi được gọi mà Voice yêu cầu qua socket mood như của chính nó (`conversation`, không nêu bên
+yêu cầu; của skill, yêu cầu có quyền của người hay của máy tính ghép đôi thì không bao giờ bị giữ ở
+đây) đều bị bỏ ngay khi được yêu cầu, báo `held: it answers` (`robot/outcome` là
+`dropped`, lý do `held`). Trên đèn thử chính, một `curious` gặp lực cản đúng giây mà Voice tự cắt
+câu trả lời của mình, vì tưởng tiếng động cơ là có người đang nói. Một cái gật đầu thường (cái gật
+nhỏ theo giọng của chính đèn), cái lắc đầu cho câu "không" và cử chỉ do skill hay người yêu cầu vẫn
+chạy như cũ (`body::held_while_answering`, kiểm thử `the_lamp_holds_its_own_fills_while_it_answers` và
+`only_the_voices_own_fill_is_held_while_it_answers`).
+Cử chỉ lấp chỗ đã chạy trước khi câu trả lời bắt đầu thì chạy hết.
+Từ quy định 1 ngày 23/12, `pai-voice` không còn tự yêu cầu cử chỉ cho mỗi câu trả lời (gật đầu
+với "yes", lắc đầu với "no", cử chỉ lấp chỗ trên mức năng lượng 1, `body_link.rs` `cue_for`): phần trả
+lời của bộ não cũ đã rời khỏi giọng nói, và động tác hợp với lời đèn nói giờ do bộ não chọn qua
+`pai-act`. Body vẫn giữ các luật trên cho cử chỉ đến từ socket.
+
+## Điểm dừng được ghi nhớ và một lần thử (`ReachStop`)
+
+Khi một khớp đầu hoặc đế dừng trước đích của chính nó hai lần trong một
+phút tại cùng một chỗ, thân đèn ghi nhớ điểm dừng đó. Đích của khớp ở lại
+phía bên này cho đến khi khớp được thấy đã vượt qua, cánh tay di chuyển,
+hoặc năm phút trôi qua (#11876). Điểm dừng đó có thể không có thật: ngày
+23/12, đầu của đèn thử nghiệm bị giữ ở 1.736 suốt năm phút và mười lần
+`perk_up` liên tiếp không nhúc nhích, dù tối đó đầu đã lên tới 1.694.
+
+Vì vậy, chuyển động đầu tiên muốn vượt qua điểm dừng được thử một lần, dù
+là của đèn hay của ứng dụng. Nếu vượt qua được, điểm dừng bị quên. Nếu gặp
+lại, nó được ghi nhớ ngay thêm năm phút và không chuyển động nào khác thử
+nữa. Các tư thế (tâm trạng, hướng nhìn, tư thế ứng dụng giữ) không thử.
+
+## Hướng nhìn bằng cả cánh tay (`src/aim.rs`)
+
+`pai_body::aim::aim` cho biết năm số đếm khớp nào hướng camera về một hướng: `across_deg` tính vòng từ phía trước đèn (dương là bên trái, như `look_left` xoay) và `up_deg` tính từ mặt phẳng ngang lên. Nó dùng mọi khớp, không chỉ khớp xoay đế và khớp gật đầu như cái nhìn hiện nay (PM 12:55 trên #12464). Đây là một hàm thuần: trong thân đèn chưa có gì gọi nó, một thay đổi sau sẽ nối nó vào chỗ thân đèn nhìn.
+
+- **Động học** là mô hình của luật chống đổ (`deploy/lamp-4ace/lean-first-software.json`): mỗi số đếm là một góc quanh điểm giữa của servo.
+- **Trục camera** là trục +x của đầu (động học của Brain Loop, c7981887047). Ở tư thế đứng, camera nhìn lên 15°, nên mặt người ngồi nằm trong khung hình cao 62,5°, như bộ nhìn vẫn tìm thấy mặt ở đó. Chỉ xoay khớp lăn thì khung hình lia ngang, độ cao thay đổi không quá 3°, như bài thử trên máy đã thấy. Tư thế `desk` của V1 nhìn xuống 41°.
+- **Giới hạn khớp** là của V1, bằng số đếm theo ID servo 1..5 (`aim::STOPS`): đế 847 đến 3.275, vai 2.007 đến 3.419, khuỷu 1.823 đến 3.624, lăn 1.148 đến 2.727, gật 1.553 đến 2.725. Số của V1 là phần trăm của dải đã hiệu chỉnh, không phải độ (bảng của Mood, c7981443745, khớp với #12611).
+- **Chống đổ:** cái nhìn là của chính đèn, nên ngả ra sau không quá 16 mm và lệch khỏi trục đế không quá 18,7 mm (85% của 22 mm của V1, như các clip riêng của thân), chừa 0,25 mm. Nhờ vậy mọi khung hình của một cái nhìn cả cánh tay đều cách xa mức 22 mm mà thân từ chối động tác khi chơi, kể cả từ tư thế đứng thật: khi giữ trong tầm của một cử chỉ, hướng nhìn bàn từng dừng ở 21,7 mm và bị từ chối.
+- **Đèn chạm vào chính nó hay mặt bàn:** mọi tư thế phép tìm đi qua đều là tư thế mà lưới của bản quét CAD coi là an toàn (`crate::collide`), xét ở đúng góc quay của đế (24 trong 605 dáng tay bị chạm của lưới chỉ chạm ở một số góc quay) và theo số đếm nguyên (giới hạn lăn của đầu nằm quá ±69° đã quét 0,04°, nên lấy số đếm nguyên an toàn gần nhất). Bản kiểm tra CAD của Brain Loop cho hướng nhìn cũ (#12717) thấy 32 trong 396 hướng có đầu chạm đế hoặc mặt bàn: mọi hướng nhìn gần, và các hướng 150° đến 180° vòng ra sau, từ 80° xuống đến 20° lên. Quy tắc của lưới bắt cả 32. Hướng nào mà các tư thế an toàn đều chỉ lệch hơn thì được ngắm gần nhất có thể. Trường `clear` của `Aim` cho biết bản quét coi tư thế là an toàn. Nó chỉ sai khi phép tìm không thấy tư thế an toàn nào, và khi đó bên chơi hướng nhìn ghi vào nhật ký hoặc từ chối nó. Mọi hướng mà các bài kiểm thử thử đều an toàn, từ 80° xuống đến 70° lên.
+- **Dáng:** trong các tư thế cách hướng tốt nhất không quá 2°, chọn tư thế gần nhất với các tư thế ngắm của V1 hoặc tư thế đứng, đế quay về hướng nhìn và đầu thẳng với nó. `close: true` chọn camera thấp nhất, để đọc một trang giấy, đế vẫn giữ gần thẳng: độ cao tính theo bước 5 mm, và trong các camera thấp như nhau thì chọn đế gần thẳng nhất. Khi một bước về dáng của V1 bị từ chối (một dáng có thể nằm ở chỗ đèn chạm chính nó), vẫn thử riêng việc quay đế về thẳng.
+- **Đạt được:** nhìn thẳng xuống bàn (88°, camera cao 23 cm; với `close` cũng 23 cm, đế thẳng: 12 đến 16 cm như trước thì đầu chạm đèn hoặc mặt bàn), ngang phía trước, 90° trái hoặc phải, 150° trái và 143° phải, 30°, 60° và thẳng lên trần: đều trong 0,2°. Phía sau 28° hướng lên: trong 9°, vì đế dừng ở dải đã hiệu chỉnh của V1 và đầu chỉ đi tới chỗ bản quét coi là an toàn. Giữ an toàn làm các hướng nhìn ra sau kém đi: trong 420 hướng (mỗi 10° một vòng, từ 80° xuống đến 20° lên, và một hướng nhìn gần mỗi 30°), 58 hướng lệch thêm hơn 0,5° so với trước, 49 hướng lệch hơn 2° (trước là 2), đều từ 150° đến 180° vòng ra sau: ngang và thẳng phía sau lệch 27°. Biên của lưới cũng bắt một số tư thế an toàn (Brain Loop: 20 trong 364 hướng an toàn); kiểm tra chính tư thế (các khối cầu của #12717) sẽ trả lại một phần. Các con số milimét là của luật chống đổ V1 trên khối lượng ước tính của V1; nghiên cứu an toàn lúc 16:00 sẽ thay chúng.
+- **Trong tầm với hiện tại của thân** (`aim::aim_within(look, base)`): cùng phép ngắm, với góc quay của đế giữ trong một dải số đếm, như tầm quay riêng của thân hai bên vị trí gốc khi bản đồ tầm với của đèn chưa phủ góc quay (480 số đếm, 42°, #12607). Hướng nhìn trong dải thì giống như với toàn bộ giới hạn. Vượt dải, đế dừng ở đầu dải, cánh tay và khớp lăn của đầu làm phần còn lại: với ±480 quanh 2.048, 60° và 90° bên trái đạt trong 0,1° và 0,5°, nhìn xuống chếch một bên trong 0,1°. 150° bên trái, trước đây ngả ra sau qua đế, nay nhìn cao 33°: các tư thế gần hơn có đầu chạm đế. Dải vượt giới hạn bị cắt về giới hạn. `aim` là `aim_within` với toàn bộ giới hạn của đế.
+- **Giữ mọi khớp, và năm hướng nhìn thành động tác** (`aim::aim_inside(look, spans)`, `aim::frames(look, pose, spans)`): `aim_inside` giữ mỗi khớp trong một dải số đếm, tầm với mà thân cho một động tác từ tư thế hiện tại, và bắt đầu từ các tư thế của lưới nằm trong dải. `aim_within` là `aim_inside` chỉ thu hẹp dải của đế. `aim::MOVES` đặt tên năm hướng nhìn cả cánh tay theo kiểu các tư thế đặt sẵn của V1: `aim_desk` (xuống 88°, từ gần), `aim_user` (lên 15°, vào mặt người), `aim_wall` (lên 25°), `aim_left` và `aim_right` (45° mỗi bên, ngang). `frames` biến một hướng thành động tác thân chơi từ `pose`: độ lệch so với tư thế, bước 100 ms, vào êm (mượt ở hai đầu, ít nhất 1 s, trung bình bằng nửa tốc độ nhanh nhất của mỗi khớp), giữ 3 s để mắt lấy một khung hình đứng yên, rồi về êm. Đường về có thể bị thay từ lúc bắt đầu. Từ tư thế đứng với toàn bộ giới hạn, `aim_desk` mất 7,3 s, `aim_user` và `aim_wall` 5 s, `aim_left` và `aim_right` 7 s; cả năm đều giữ giới hạn của một động tác vẽ, và mọi khung hình của mỗi động tác đều là tư thế bản quét coi là an toàn (`aim_desk` cũ có 43 trong 63 khung ở ô bị chạm). Giữ trong tầm động tác hiện nay (đế 480, vai và khuỷu 350, lăn 200, ngẩng 220 lên và 80 xuống), hướng nhìn bàn thiếu khoảng 45° và 60° sang bên thiếu khoảng 5°: tầm với mà vòng chạy cho quyết định hướng nhìn bàn. Các tên đến `body/move` cùng phần của vòng chạy (dải trực tiếp và cách giữ).

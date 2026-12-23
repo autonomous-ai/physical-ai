@@ -145,7 +145,7 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
     let expected_person = (!narrowed).then(|| person.clone());
     let calls = Arc::new(AtomicUsize::new(0));
     let dispatched = calls.clone();
-    let installed = worker::requested_audio_runner(settings, None, None, false);
+    let installed = worker::requested_audio_runner(settings, None, None);
     let runner: RequestedAudioRunner = Arc::new(move |context, call, scope| {
         assert!(audio_scope_current(&scope, &context));
         assert_eq!(scope.scope().unwrap().person(), expected_person.as_deref());

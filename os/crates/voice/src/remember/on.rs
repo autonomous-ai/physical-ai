@@ -1,24 +1,25 @@
 //! A kept fact's day (#1693, `PAI_MEMORY_EVENTS`): `remember {text, on}`.
 //!
 //! The model works out the day ("my sister's wedding is on Saturday" said
-//! on Monday 19 October is `on: "2026-10-24"`), and the voice keeps it only
-//! when the words heard in that line name that same day ([`names_the_day`],
-//! against the lamp's local today): a weekday `on` falls on, within the
-//! next 7 days, or 8 to 14 days on after "next" (the W of next week, 1 to
-//! 13 days on, with `PAI_NEXT_WEEKDAY_NEXT_WEEK`, `dates::next_weekday_ahead`);
-//! today or tonight, `on` is
-//! today; tomorrow, today and one; the day after tomorrow, today and two;
-//! a weekend, a Saturday or Sunday within two weeks; this week or next
-//! week, `on` within that Monday-to-Sunday week; a month with a day
-//! number, `on`'s month and day; a numeric date, two or three numbers
-//! joined by `/` or `-` that read as `on`, day first or month first ("3/4
-//! cup" agrees only with 3 April or 4 March). Anything else, a day the
-//! words name that `on` is not and a line not heard at the lamp included,
-//! has its `on` dropped before the memory is asked: a day is never guessed
-//! from a sentence that names none, nor taken from one that names
-//! another. What is left must be a real day from the lamp's local today to
-//! [`WITHIN_DAYS`] after it ([`day_within`]), as the memory's own check of
-//! an event day.
+//! on Monday 19 October is `on: "2026-10-24"`, "a week tomorrow" eight
+//! days on), and the voice keeps it as the model gives it when it is a
+//! real `YYYY-MM-DD` from the lamp's local today to [`WITHIN_DAYS`] after
+//! it, in a line heard at the lamp ([`call_as_heard`]; #9959: code checks
+//! only the date's form and range, never the words). Anything else, a
+//! line not heard at the lamp included, has its `on` dropped before the
+//! memory is asked; [`day_within`] checks the range again as the memory's
+//! own check of an event day. With no `on` from the model, the voice gives
+//! one only from the words, as [`day_to_fill`] says (#3987): the heard
+//! words must name that day ([`names_the_day`], against the lamp's local
+//! today): a weekday `on` falls on, within the next 7 days, or 8 to 14
+//! days on after "next" (the W of next week, 1 to 13 days on, with
+//! `PAI_NEXT_WEEKDAY_NEXT_WEEK`, `dates::next_weekday_ahead`); today or
+//! tonight, `on` is today; tomorrow, today and one; the day after
+//! tomorrow, today and two; a weekend, a Saturday or Sunday within two
+//! weeks; this week or next week, `on` within that Monday-to-Sunday week;
+//! a month with a day number, `on`'s month and day; a numeric date, two or
+//! three numbers joined by `/` or `-` that read as `on`, day first or
+//! month first ("3/4 cup" agrees only with 3 April or 4 March).
 use pai_gemini::ToolCall;
 use pai_local_time::LocalTime;
 use serde_json::Value;
@@ -30,14 +31,13 @@ pub const WITHIN_DAYS: i64 = 60;
 
 /// What `remember`'s description gains with the switch.
 pub const DESCRIBED: &str = " When what they ask you to keep is about a day they name in their own words \
-     (\"my sister's wedding is on Saturday\", \"the dentist tomorrow\", \"on 24 October\"), also give that day \
-     as on, YYYY-MM-DD, worked out from today's date. Leave on out when they name no day, and never guess one.";
+     (\"my sister's wedding is on Saturday\", \"on 24 October\", \"a week tomorrow\" = +8), also give that \
+     day as on, YYYY-MM-DD, worked out from today's date. Leave on out when they name no day, and never guess one.";
 
 /// Said after [`DESCRIBED`] with `PAI_NEXT_WEEKDAY_NEXT_WEEK`
 /// ([`super::dates::next_week_on`]): the rule [`names_the_day`] then
-/// checks a "next <weekday>" `on` by, so the model's day and the check
-/// agree. Without it, a model that read "next Wednesday" said on a
-/// Thursday as 13 days on would have its `on` dropped.
+/// reads a "next <weekday>" by when a day is filled from the words
+/// ([`day_to_fill`]), so the model's day and the filled one agree.
 pub const NEXT_WEEK_DESCRIBED: &str =
     " \"Next <weekday>\" is that weekday in the coming calendar week, Monday to Sunday.";
 
@@ -247,17 +247,18 @@ fn today() -> i64 {
     super::local_day(super::unix_ms(), crate::local_time::system())
 }
 
-/// `remember`'s call as the memory is asked it: `on` dropped unless the
-/// line's `heard` words name that day ([`names_the_day`]) on the lamp's
-/// local today. Nothing heard, a text from the app or a line the lamp
-/// wrote, drops it too. A call with no `on` is given one only as
-/// [`day_to_fill`] says (#3987). Any other call is as it is.
+/// `remember`'s call as the memory is asked it: the model's `on` kept as
+/// it gives it when it is a real day from the lamp's local today to
+/// [`WITHIN_DAYS`] on, else dropped (#9959: the words are not read for
+/// it). Nothing heard, a text from the app or a line the lamp wrote,
+/// drops it too. A call with no `on` is given one only as [`day_to_fill`]
+/// says (#3987). Any other call is as it is.
 pub fn call_as_heard<'a>(call: &'a ToolCall, heard: Option<&str>) -> Cow<'a, ToolCall> {
     call_as_heard_on(call, heard, today)
 }
 
 /// [`call_as_heard`] with today's day from `today`.
-fn call_as_heard_on<'a>(
+pub(super) fn call_as_heard_on<'a>(
     call: &'a ToolCall,
     heard: Option<&str>,
     today: impl FnOnce() -> i64,
@@ -282,9 +283,11 @@ fn call_as_heard_on<'a>(
         return Cow::Owned(call);
     };
     let day = on.as_str().and_then(crate::local_time::day_of);
-    if let (Some(heard), Some(day)) = (heard, day)
-        && names_the_day(heard, day, today())
-    {
+    // The model's own day is kept when it is well-formed and from today to
+    // [`WITHIN_DAYS`] on; the words are not read for it (#9959: "a week
+    // tomorrow" had its +8 dropped).
+    let today = today();
+    if heard.is_some() && day.is_some_and(|day| (today..=today + WITHIN_DAYS).contains(&day)) {
         return Cow::Borrowed(call);
     }
     let mut call = call.clone();
@@ -483,24 +486,39 @@ mod tests {
         }
     }
 
-    /// `on` goes to the memory only with heard words that name a day.
+    /// `on` goes to the memory as the model gives it when it is a real day
+    /// from today to [`WITHIN_DAYS`] on, in a line heard at the lamp: the
+    /// words are not read for it (#9959, the Lead's ruling: code checks
+    /// only the date's form and range; before, a line naming no day or
+    /// another dropped it). Nothing heard, a malformed day or one out of
+    /// range drops it.
     #[test]
-    fn on_is_dropped_unless_the_heard_line_names_that_day() {
+    fn on_is_kept_when_it_is_a_real_day_in_range_from_a_heard_line() {
         let call = remember(json!({"text":"Sister's wedding is on Saturday.","on":"2026-10-24"}));
         let monday = || day("2026-10-19");
-        assert!(matches!(
-            call_as_heard_on(&call, Some("my sister's wedding is on Saturday"), monday),
-            Cow::Borrowed(_)
-        ));
         for heard in [
-            None,
-            Some("remember my sister's wedding"),
-            Some("my sister's wedding is on Sunday"),
+            "my sister's wedding is on Saturday",
+            "remember my sister's wedding",
+            "my sister's wedding is on Sunday",
         ] {
+            assert!(
+                matches!(
+                    call_as_heard_on(&call, Some(heard), monday),
+                    Cow::Borrowed(_)
+                ),
+                "{heard}"
+            );
+        }
+        assert_eq!(
+            call_as_heard_on(&call, None, monday).args,
+            json!({"text":"Sister's wedding is on Saturday."})
+        );
+        for on in ["Saturday", "2026-10-18", "2026-12-19"] {
+            let call = remember(json!({"text":"Sister's wedding is on Saturday.","on":on}));
             assert_eq!(
-                call_as_heard_on(&call, heard, monday).args,
+                call_as_heard_on(&call, Some("my sister's wedding is on Saturday"), monday).args,
                 json!({"text":"Sister's wedding is on Saturday."}),
-                "{heard:?}"
+                "{on}"
             );
         }
         let plain = remember(json!({"text":"Her name is Mai."}));

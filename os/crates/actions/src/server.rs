@@ -5,6 +5,8 @@
 
 use crate::{Executive, Function, Outcome, catalog_file, light::Light, sound::Mixer};
 use pai_bus::service::{Request, Server, Writer};
+// The service and its type, as every caller names them (#10709).
+use pai_ipc::actions_call::{SERVICE, TYPE};
 use serde_json::Value;
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -73,10 +75,10 @@ fn forget_asked(request: &Value) -> Option<&str> {
         .flatten()
 }
 
-const SERVICE: &str = "actions/call";
-const TYPE: &str = "pai_msgs/ActionsCall";
 const CALLERS: &[Writer] = &[
     Writer::new("pai-voice.service", "root"),
+    // The mind asks as every actor's caller (brain-v3-contract.md 0.4).
+    Writer::new("pai-mind.service", "root"),
     Writer::new("pai-control.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-cloud.service", "pai"),
@@ -153,6 +155,12 @@ fn answer<S: Mixer, L: Light>(
         ),
     };
     let started = Instant::now();
+    let began_us = pai_bus::monotonic_us();
+    // The ask's id and cause, when the ask carried them (Brain v3's
+    // contract); taken only as the contract's ids, never as words.
+    let mut asked: (Option<String>, Option<String>) = (None, None);
+    // Brain v3: whether `gate/hold` kept this act from starting.
+    let mut held_by_gate = false;
     let served = (|| -> io::Result<(String, Value, Option<Outcome>)> {
         let mut line = Vec::new();
         match &mut incoming {
@@ -173,6 +181,16 @@ fn answer<S: Mixer, L: Light>(
             .ends_with(b"\n")
             .then(|| serde_json::from_slice(&line).ok())
             .flatten();
+        if let Some(request) = request.as_ref() {
+            let id = |key: &str| {
+                request
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .filter(|id| pai_msgs::is_id(id))
+                    .map(str::to_owned)
+            };
+            asked = (id("id"), id("cause"));
+        }
         let call = request.as_ref().and_then(|request| {
             (request.get("op")?.as_str()? == "call").then_some(())?;
             Some((
@@ -193,7 +211,21 @@ fn answer<S: Mixer, L: Light>(
             .and_then(|request| request.get("op"))
             .and_then(Value::as_str)
             .filter(|op| crate::caps_service::is_operation(op));
-        let (name, response, outcome) = if let Some(op) = cap_op {
+        // Brain v3: an act the gate holds is not started (`gate::holds`). The
+        // caller's unit is looked up only while something is held.
+        let held = call
+            .filter(|(name, _)| cap_op.is_none() && !OUTCOME_READS.contains(&operation_code(name)))
+            .and_then(|(name, _)| {
+                let hold = crate::gate::held()?;
+                let priority = request.as_ref().and_then(crate::gate::priority);
+                let (unit, root) = caller_unit(&incoming);
+                crate::gate::holds(&hold, operation_code(name), unit.as_deref(), root, priority)
+                    .then(|| name.to_owned())
+            });
+        let (name, response, outcome) = if let Some(name) = held {
+            held_by_gate = true;
+            (name, crate::gate::held_answer(), None)
+        } else if let Some(op) = cap_op {
             let response = match caps.as_mut() {
                 Some(caps) => caps.answer_guarded(&line, &mut executive.sound, &mut || {
                     if let Some(speaker) = speaker.as_mut() {
@@ -220,11 +252,16 @@ fn answer<S: Mixer, L: Light>(
                     // The voice names its line's caller beside the call
                     // (#4527's P2); a call without one is nobody's.
                     let fields = request.as_ref().and_then(Value::as_object);
+                    // Any ask may say its id, its cause and its claim (Brain
+                    // v3's contract), as the light's and the volume's do.
                     let exact = fields.is_some_and(|r| {
-                        (3..=4).contains(&r.len())
-                            && r.contains_key("args")
-                            && r.keys()
-                                .all(|k| matches!(k.as_str(), "op" | "name" | "args" | "caller"))
+                        r.contains_key("args")
+                            && r.keys().all(|k| {
+                                matches!(
+                                    k.as_str(),
+                                    "op" | "name" | "args" | "caller" | "id" | "cause" | "claim"
+                                )
+                            })
                     });
                     let caller = fields
                         .and_then(|r| r.get("caller"))
@@ -309,11 +346,39 @@ fn answer<S: Mixer, L: Light>(
             Some("conflict" | "not_found") => (State::Refused, Some(Reason::Conflict)),
             Some("unavailable") => (State::Failed, Some(Reason::Unavailable)),
             Some("busy") => (State::Refused, Some(Reason::Busy)),
+            Some(crate::gate::HELD) => (State::Refused, Some(Reason::NotAllowed)),
             _ => (State::Failed, Some(Reason::Uncertain)),
         },
         Err(_) => (State::Failed, Some(Reason::Io)),
     };
     receipt.finish(state, reason);
+    // Brain v3: every act ends with one robot/outcome; reads and the caps'
+    // own bookkeeping are no acts.
+    let act = match &served {
+        Ok((name, ..)) => operation_code(name),
+        Err(_) => "unknown",
+    };
+    if !OUTCOME_READS.contains(&act) {
+        let went = match state {
+            State::Done => pai_msgs::Went::Did,
+            State::Refused => pai_msgs::Went::Dropped,
+            State::Failed => pai_msgs::Went::Failed,
+        };
+        let why = reason
+            .and_then(|reason| serde_json::to_value(reason).ok())
+            .and_then(|value| value.as_str().map(str::to_owned));
+        let ended =
+            pai_ipc::robot_outcome::begin_at(act, asked.0.as_deref(), asked.1.as_deref(), began_us);
+        if held_by_gate {
+            ended.end(
+                pai_msgs::Went::Dropped,
+                Some(crate::gate::HELD),
+                Some(crate::gate::BY),
+            );
+        } else {
+            ended.end(went, why.as_deref(), None);
+        }
+    }
     let took = started.elapsed().as_millis();
     match served {
         Ok((name, _, Some(Outcome::Done(_) | Outcome::Already(_)))) => {
@@ -352,7 +417,47 @@ fn answer<S: Mixer, L: Light>(
 /// A failed `caps_get` has been said.
 static CAPS_UNREAD: AtomicBool = AtomicBool::new(false);
 
+/// The caller's system service, as the kernel names it, and whether it is a
+/// root caller in none. Read only while the gate holds something: a bus
+/// caller is named with its request; a socket caller's pid is read from its
+/// credentials, and its unit from `/proc`.
+fn caller_unit(incoming: &Incoming<'_>) -> (Option<String>, bool) {
+    match incoming {
+        Incoming::Service(_, request) => (request.caller.unit.clone(), request.caller.uid == 0),
+        #[cfg(target_os = "linux")]
+        Incoming::Socket(stream) => {
+            let Ok(peer) = rustix::net::sockopt::socket_peercred(stream) else {
+                return (None, false);
+            };
+            let pid = peer.pid.as_raw_nonzero().get();
+            let unit = std::fs::read_to_string(format!("/proc/{pid}/cgroup"))
+                .ok()
+                .and_then(|text| pai_bus::caller::unit_of(&text));
+            (unit, peer.uid.as_raw() == 0)
+        }
+        #[cfg(not(target_os = "linux"))]
+        Incoming::Socket(_) => (None, false),
+    }
+}
+
 /// Only names implemented here, never an arbitrary tool or caller's words.
+/// Operations that only read, or keep the caps' own books: no act, so no
+/// `robot/outcome` (as `pai-world`'s bridge had it).
+const OUTCOME_READS: [&str; 5] = [
+    "volume_level",
+    "list_reminders",
+    "caps_get",
+    "caps_put",
+    "caps_remove",
+];
+
+/// Whether the operation `name` ends with a `robot/outcome`: every one but
+/// [`OUTCOME_READS`]. `pai-mind` waits for an act's outcome only where one
+/// comes (hear-m2's HOLD on #12040).
+pub fn has_outcome(name: &str) -> bool {
+    !OUTCOME_READS.contains(&operation_code(name))
+}
+
 fn operation_code(name: &str) -> &'static str {
     pai_msgs::ActionServer::Actions
         .operation(name)

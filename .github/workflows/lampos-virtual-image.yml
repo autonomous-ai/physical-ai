@@ -9,6 +9,7 @@ name: lampOS virtual lamp image
 # Nothing else publishes: not a pull request (those build their own image), not a tag, not a manual run.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [lamp-voice, main]
     paths:
       - 'skills/**'
@@ -27,6 +28,8 @@ on:
       - 'os/crates/body/fixtures/**'
       - 'os/crates/tasks/script-helper/**'
       - '.github/workflows/lampos-virtual-image.yml'
+  # Not after each merge into first/brain-v3 (21 Dec: GitHub runs about 55 of our jobs at once, and the four
+  # checks left out this way can take 12 of them). Run it by hand on that branch before it goes to main.
   workflow_dispatch:
   schedule:
     - cron: '30 19 * * *'   # 02:30 GMT+7; a schedule runs on the default branch, lamp-voice
@@ -43,6 +46,7 @@ env:
 
 jobs:
   build:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: lampOS virtual lamp image (${{ matrix.arch }})
     strategy:
       fail-fast: false

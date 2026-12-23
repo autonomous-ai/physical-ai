@@ -209,7 +209,7 @@ def quick_tests(argv):
             "sdk/examples/": ("pai-skills",),
             "models/training/": ("pai-npu",),
             "os/crates/station/production/": ("pai-station",),
-            "models/": ("pai-name", "pai-policy"),
+            "models/": ("pai-name",),
             "sdk/guide/tutorials/skills/": ("pai-skills",),
             "sdk/product/": ("pai-update",),
             "sdk/python/tests/jpeg/": ("pai-camera",),

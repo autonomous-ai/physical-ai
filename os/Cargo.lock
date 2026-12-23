@@ -2940,19 +2940,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-addons"
-version = "0.1.0"
-dependencies = [
- "pai-bus",
- "pai-env",
- "pai-ipc",
- "pai-msgs",
- "serde_json",
- "signal-hook",
- "tempfile",
-]
-
-[[package]]
 name = "pai-agent-gateway"
 version = "0.1.0"
 dependencies = [
@@ -3004,6 +2991,7 @@ dependencies = [
  "serde",
  "serde_json",
  "signal-hook",
+ "tempfile",
 ]
 
 [[package]]
@@ -3052,6 +3040,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-call"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "signal-hook",
+]
+
+[[package]]
 name = "pai-camera"
 version = "0.1.0"
 dependencies = [
@@ -3073,6 +3073,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-choice"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "signal-hook",
+]
+
+[[package]]
 name = "pai-cloud"
 version = "0.1.0"
 dependencies = [
@@ -3087,6 +3100,7 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-keeper",
+ "pai-light",
  "pai-local-time",
  "pai-msgs",
  "pai-schedule",
@@ -3122,6 +3136,7 @@ dependencies = [
  "pai-body",
  "pai-bus",
  "pai-env",
+ "pai-expression",
  "pai-ipc",
  "pai-local-time",
  "pai-msgs",
@@ -3233,10 +3248,14 @@ dependencies = [
 name = "pai-gate"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "pai-bus",
  "pai-env",
  "pai-msgs",
+ "serde",
+ "serde_json",
  "signal-hook",
+ "tempfile",
 ]
 
 [[package]]
@@ -3274,6 +3293,7 @@ dependencies = [
  "libc",
  "nix 0.29.0",
  "pai-bus",
+ "pai-env",
  "pai-msgs",
  "rustix",
  "serde",
@@ -3303,6 +3323,31 @@ dependencies = [
  "pai-msgs",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pai-learn"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+]
+
+[[package]]
+name = "pai-light"
+version = "0.1.0"
+dependencies = [
+ "nix 0.29.0",
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
+ "signal-hook",
+ "tempfile",
 ]
 
 [[package]]
@@ -3380,6 +3425,10 @@ version = "0.1.0"
 dependencies = [
  "pai-actions",
  "pai-bus",
+ "pai-env",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-model-standin",
  "pai-msgs",
  "reqwest",
  "rustix",
@@ -3392,26 +3441,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-mind-eval"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-model-standin",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "pai-model-standin"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "pai-mood"
-version = "0.1.0"
-dependencies = [
- "jiff",
- "pai-bus",
- "pai-local-time",
- "pai-msgs",
- "rustix",
- "serde",
- "serde_json",
- "signal-hook",
- "tempfile",
 ]
 
 [[package]]
@@ -3525,21 +3571,6 @@ name = "pai-play"
 version = "0.1.0"
 
 [[package]]
-name = "pai-policy"
-version = "0.1.0"
-dependencies = [
- "httparse",
- "pai-bus",
- "pai-ipc",
- "pai-local-time",
- "pai-msgs",
- "rustls",
- "serde",
- "serde_json",
- "webpki-roots 1.0.9",
-]
-
-[[package]]
 name = "pai-posture"
 version = "0.1.0"
 dependencies = [
@@ -3572,6 +3603,25 @@ dependencies = [
  "pai-ipc",
  "pai-turn-owner",
  "spidev",
+]
+
+[[package]]
+name = "pai-ring-loop"
+version = "0.1.0"
+dependencies = [
+ "pai-body",
+ "pai-bus",
+ "pai-controls",
+ "pai-env",
+ "pai-expression",
+ "pai-ipc",
+ "pai-light",
+ "pai-local-time",
+ "pai-msgs",
+ "pai-ring",
+ "pai-turn-owner",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3740,6 +3790,8 @@ dependencies = [
  "pai-env",
  "pai-eyes",
  "pai-ipc",
+ "pai-local-time",
+ "pai-mind",
  "pai-model-standin",
  "pai-msgs",
  "pai-tasks",
@@ -3867,6 +3919,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-thought"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-mind",
+ "pai-model-standin",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "pai-turn-end"
 version = "0.1.0"
 dependencies = [
@@ -3966,11 +4033,12 @@ dependencies = [
  "pai-ipc",
  "pai-local-time",
  "pai-memory",
+ "pai-mind",
  "pai-model-standin",
  "pai-msgs",
  "pai-near-call",
- "pai-policy",
  "pai-ring",
+ "pai-ring-loop",
  "pai-robot-file",
  "pai-schedule",
  "pai-services",
@@ -4012,7 +4080,6 @@ dependencies = [
  "pai-memory",
  "pai-msgs",
  "pai-observer",
- "pai-policy",
  "pai-same-voice",
  "pai-skills",
  "pai-sound-fixtures",
@@ -5090,6 +5157,7 @@ version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b2a0c28ca5908dbdbcd52e6fdaa00358ab88637f8ab33e1f188dd510eb44b53d"
 dependencies = [
+ "cc",
  "libc",
  "signal-hook-registry",
 ]

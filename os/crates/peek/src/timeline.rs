@@ -1137,6 +1137,7 @@ mod tests {
             request,
             cut: false,
             scope: None,
+            ask: None,
         }
     }
 

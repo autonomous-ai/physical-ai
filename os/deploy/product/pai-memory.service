@@ -43,7 +43,15 @@ InaccessiblePaths=-/run/pai-eyes-image
 Environment=PAI_MEMORY_ABOUT_ME_MORE=on
 # PAI_MEMORY_ABOUT_ME_THREADS: about_me also answers up to 24 of the person's said fact lines, then up to 12 thread lines, after the others (#9774); its row in docs/switches.md.
 Environment=PAI_MEMORY_ABOUT_ME_THREADS=on
-ExecStart=/opt/pai/memory/current/pai-memory --dir /var/lib/pai-memory --socket /run/pai-memory/memory.sock --keep-days 30 --zone system --memory-days --bus-root /run/pai-bus --forget-socket /run/pai-memory/forget.sock --forget-group pai
+# The owner's typed setup name, for `memory/person` (#10709's A42; docs/memory.md "The owner's name"), which
+# answers pai-skills alone, for a made skill's read (#5288). A blank fallback when there is none, so the answer is no
+# name, never the unit refused. One newline, never empty: an empty SetCredential= in a unit file fails the start at
+# CREDENTIALS ("Protocol error", status 243) with the name file or its folder missing (lamp-75c9, 5 Nov). Taken at
+# the unit's start, so a later rename or a forget-everything leaves the old name, which fails closed: the eyes no
+# longer name that person, so the read stops at "not the owner".
+SetCredential=owner:\n
+LoadCredential=owner:/etc/pai/person/name
+ExecStart=/opt/pai/memory/current/pai-memory --dir /var/lib/pai-memory --socket /run/pai-memory/memory.sock --keep-days 30 --zone system --memory-days --bus-root /run/pai-bus --forget-socket /run/pai-memory/forget.sock --forget-group pai --owner-file %d/owner
 Restart=on-failure
 RestartSec=2s
 StandardInput=null

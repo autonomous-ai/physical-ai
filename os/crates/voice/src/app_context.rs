@@ -307,8 +307,8 @@ pub fn start(root: &Path, told: impl Fn(&AppContext) + Send + 'static) {
         eprintln!("pai-voice: no app's context line is told: the bus can't be reached");
         return;
     };
-    // `voice`, as `apps/remember`'s: one stable name a topic, so a restart
-    // leaves one dead socket the publisher clears (#8272).
+    // `voice`: one stable name a topic, so a restart leaves one dead socket
+    // the publisher clears (#8272).
     let mut lines = match bus.subscribe(AppContext::TOPIC, "voice") {
         Ok(lines) => lines,
         Err(error) => {
@@ -567,13 +567,13 @@ pub(crate) fn set_owners_for_test(owners: Option<Vec<String>>) {
     OWNERS_FOR_TEST.with(|cell| *cell.borrow_mut() = owners);
 }
 
-/// The owner's memory ids, the face's first (`app_remember::owners_face_first`).
+/// The owner's memory ids, the face's first (`known_faces::owners_face_first`).
 fn owners() -> Vec<String> {
     #[cfg(test)]
     if let Some(owners) = OWNERS_FOR_TEST.with(|cell| cell.borrow().clone()) {
         return owners;
     }
-    crate::app_remember::owners_face_first()
+    crate::known_faces::owners_face_first()
 }
 
 /// [`notes`] on the owner's turn only, as `services::owner_hears` judges

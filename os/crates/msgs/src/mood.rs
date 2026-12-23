@@ -167,6 +167,8 @@ impl MoodState {
     pub const TYPE: &str = "pai_msgs/MoodState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mood/state";
+    /// The name its one writer, `pai-thought`, publishes it by.
+    pub const SOURCE: &str = "thought";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -284,7 +286,7 @@ impl MoodState {
     /// `mood`, unexpired, checked, stamped no later than now and within its
     /// [`MOOD_STATE_TTL_US`]. Every reader takes Mood's state here.
     pub fn fresh_in(message: &pai_bus::Message, now_us: u64) -> Option<Self> {
-        if message.expired || message.header.source != "mood" {
+        if message.expired || message.header.source != Self::SOURCE {
             return None;
         }
         let state = message.parse::<Self>().ok()?;

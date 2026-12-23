@@ -855,21 +855,25 @@ fn a_stalled_bus_never_holds_a_turn(engine: Engine) {
         lamp.direct.observe(&agent).unwrap().state == "idle"
     });
     assert!(began.elapsed() < Duration::from_secs(5));
+    let told = || -> Vec<&'static str> {
+        mirrors
+            .told
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, of)| of.as_deref() == Some(agent.as_str()))
+            .map(|(topic, _)| *topic)
+            .collect()
+    };
     // This turn's own copies (other tests share the queue): its turn, its
-    // run's step and its reply, each tried and dropped.
-    assert!(
-        mirrors.dropped() >= before + 3,
-        "{} after {before}",
-        mirrors.dropped()
-    );
-    let told: Vec<&'static str> = mirrors
-        .told
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|(_, of)| of.as_deref() == Some(agent.as_str()))
-        .map(|(topic, _)| *topic)
-        .collect();
+    // run's step and its reply, each tried and dropped. The reply's copy is
+    // told once the turn's lock is let go, just after the turn reads idle
+    // (`Direct::after_wait`), so it is waited for; a copy is listed before it is
+    // dropped, so the count is waited for too.
+    until("the reply's copy dropped", || {
+        told().contains(&"brain/reply") && mirrors.dropped() >= before + 3
+    });
+    let told = told();
     assert_eq!(told.first(), Some(&"brain/turn"), "{told:?}");
     assert!(told.contains(&"brain/run"), "{told:?}");
     assert_eq!(told.last(), Some(&"brain/reply"), "{told:?}");

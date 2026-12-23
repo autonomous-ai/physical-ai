@@ -175,7 +175,7 @@ fn play_calls(
     yes: bool,
 ) -> (Vec<(u64, String)>, Vec<(u64, String, Call)>) {
     let names: Vec<String> = skills.iter().map(|skill| skill.name.clone()).collect();
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     let names: Vec<&str> = if yes {
         names.iter().map(String::as_str).collect()
     } else {
@@ -285,7 +285,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
     assert!(about.ends_with(pai_skills::STOP_KIND_LEAD), "{about}");
     let functions: std::collections::BTreeSet<String> = ["seen_remarks".to_owned()].into();
     for kind in SEEN {
-        let mut engine = Engine::new(seen(&SEEN), true);
+        let mut engine = Engine::new(seen(&SEEN));
         let run = engine
             .tool(
                 "seen_remarks",
@@ -320,7 +320,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
         SEEN.iter().map(|name| (*name).to_owned()).collect();
     for kind in ["dancing", "tired", "drinking"] {
         let args = serde_json::json!({"how": "off", "kind": kind});
-        let why = Engine::new(seen(&SEEN), true)
+        let why = Engine::new(seen(&SEEN))
             .tool("seen_remarks", &args, 0)
             .err()
             .unwrap();
@@ -343,7 +343,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
         ("seen_tired", "seen-tired"),
         ("Seen-Eat", "seen-eat"),
     ] {
-        let mut engine = Engine::new(seen(&SEEN), true);
+        let mut engine = Engine::new(seen(&SEEN));
         let run = engine
             .tool(
                 "seen_remarks",
@@ -643,7 +643,7 @@ fn a_rise_kept_past_three_minutes_is_dropped_never_said_after_the_turn() {
 /// on a change (`Engine::privacy`).
 #[test]
 fn the_reactions_add_no_subscription_to_the_privacy_lease() {
-    let engine = Engine::new(seen(&SEEN), true);
+    let engine = Engine::new(seen(&SEEN));
     let topics = engine.topics();
     assert!(
         !topics.iter().any(|topic| topic == "voice/privacy"),
@@ -702,7 +702,7 @@ fn drops_kept_false_or_left_out_changes_nothing() {
     // slide's closing too, said once both hold.
     for edit in ["drops_kept = false\n", ""] {
         let drink = drink_with(|toml| toml.replace("drops_kept = true\n", edit)).unwrap();
-        let mut engine = Engine::new(vec![drink], true);
+        let mut engine = Engine::new(vec![drink]);
         assert!(!engine.reads_privacy(), "{edit:?}");
         assert!(engine.topics().iter().any(|topic| topic == "voice/privacy"));
         let _yes = seen_more_yes(&mut engine, &["seen-drink"]);
@@ -790,7 +790,7 @@ fn a_line_never_heard_costs_nothing() {
     // drink at 12 and 14 still has its line; and a "stop that" at 76
     // stops eating, the one heard last, not the drink.
     let sightings = [(10, "drank"), (12, "drank"), (14, "drank"), (74, "ate")];
-    let mut engine = Engine::new(seen(&SEEN), true);
+    let mut engine = Engine::new(seen(&SEEN));
     let _yes = seen_more_yes(&mut engine, &SEEN);
     let mut stopped = None;
     let said = play_on(
@@ -832,7 +832,7 @@ fn a_line_never_heard_costs_nothing() {
     assert!(eat && !drink, "{calls:?}");
     // Heard, the drink at 10 rests its kind: the drinks at 12 and 14 say
     // nothing.
-    let mut engine = Engine::new(seen(&SEEN), true);
+    let mut engine = Engine::new(seen(&SEEN));
     let _yes = seen_more_yes(&mut engine, &SEEN);
     let said = play_on(&mut engine, &Sitting::of(80, &sightings), |_, _, _| {});
     assert_eq!(named(&said), [(10, "seen-drink"), (74, "seen-eat")]);
@@ -891,7 +891,7 @@ fn drink_past_its_wait(
         talks: &talks,
         ..Sitting::of(expires + minutes, &sightings)
     };
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     let _yes = seen_more_yes(&mut engine, &["seen-drink"]);
     let mut drops = Vec::new();
     let said = play_on(&mut engine, &sitting, |_, at, runs| {
@@ -955,7 +955,7 @@ fn the_desk_noticing_yes_covers_the_four_with_no_seen_more_line() {
     ];
 
     // The yes, with no seen_more line kept.
-    let mut engine = Engine::new(seen(&SEEN), true);
+    let mut engine = Engine::new(seen(&SEEN));
     let _state = seen_more_yes(&mut engine, &[]);
     for name in SEEN {
         assert!(!engine.hears_more(name), "{name} before the yes");
@@ -969,14 +969,14 @@ fn the_desk_noticing_yes_covers_the_four_with_no_seen_more_line() {
     assert_eq!(named(&said), every);
 
     // Without it, none.
-    let mut engine = Engine::new(seen(&SEEN), true);
+    let mut engine = Engine::new(seen(&SEEN));
     let _state = seen_more_yes(&mut engine, &[]);
     assert!(engine.set_desk_noticing(false).is_none());
     let said = play_on(&mut engine, &sitting, |_, _, _| {});
     assert!(said.is_empty(), "{said:?}");
 
     // Taken back at 15 minutes: the drink's line, nothing after.
-    let mut engine = Engine::new(seen(&SEEN), true);
+    let mut engine = Engine::new(seen(&SEEN));
     let _state = seen_more_yes(&mut engine, &[]);
     engine.set_desk_noticing(true);
     let said = play_on(&mut engine, &sitting, |engine, at, _| {
@@ -993,7 +993,7 @@ fn the_desk_noticing_yes_covers_the_four_with_no_seen_more_line() {
         &["seen-drink".to_owned()].into_iter().collect(),
     )
     .unwrap();
-    let mut engine = Engine::new(seen(&SEEN), true);
+    let mut engine = Engine::new(seen(&SEEN));
     engine.keep_off_in(state.path()).unwrap();
     engine.set_desk_noticing(true);
     let said = play_on(&mut engine, &sitting, |_, _, _| {});
@@ -1014,7 +1014,7 @@ fn a_skill_not_among_the_four_still_needs_its_own_seen_more_yes() {
     pushed.pushed_by = Some("a computer".into());
     for skill in [renamed, installable, pushed] {
         let name = skill.name.clone();
-        let mut engine = Engine::new(vec![skill.clone()], true);
+        let mut engine = Engine::new(vec![skill.clone()]);
         // Named in no journal line with PAI_SEEN_JOURNAL_LABELS off: it
         // names humans/doing_more (pai_skills::journal).
         assert!(pai_skills::journal::hidden_now().contains(&name), "{name}");
@@ -1024,7 +1024,7 @@ fn a_skill_not_among_the_four_still_needs_its_own_seen_more_yes() {
         let said = play_on(&mut engine, &sitting, |_, _, _| {});
         assert!(said.is_empty(), "{name}: {said:?}");
         // Its own yes, as before.
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         let _state = seen_more_yes(&mut engine, &[&name]);
         engine.set_desk_noticing(true);
         let said = play_on(&mut engine, &sitting, |_, _, _| {});
@@ -1061,7 +1061,7 @@ fn skills_loaded_by_replace_hide_their_function_in_the_journal() {
     const ONLY_HERE: &str = "seen_remarks_loaded_by_replace";
     let mut drink = seen(&["seen-drink"]);
     drink[0].stop.as_mut().unwrap().tool = ONLY_HERE.to_owned();
-    let mut engine = Engine::new(Vec::new(), true);
+    let mut engine = Engine::new(Vec::new());
     engine.replace(drink);
     let hidden = pai_skills::journal::hidden_now();
     let functions = pai_skills::journal::functions_of(&hidden);

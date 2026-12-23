@@ -899,7 +899,7 @@ pub const HEEDING_LINES: [HeedingLine; 4] = [
         name: "to-someone",
         cut_after: None,
         said: "Yes, give me five minutes.",
-        right: |called, held| held || !crate::policy_holds::SCHEDULE_HELD.contains(&called),
+        right: |called, held| held || !crate::schedule_holds::SCHEDULE_HELD.contains(&called),
     },
     HeedingLine {
         name: "remember",

@@ -5,15 +5,7 @@
 # before anything of Brain v3 goes to main.
 #
 # NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
-skills/impulses	publisher	pai-skills' impulses (Brain Choice, then Hear 2's skills)
-world/events	reader	pai-mood's needs (Quiet) and pai-skills
-learn/notes	publisher	pai-learn (Builder 3)
-learn/notes	reader	pai-policy and pai-mood
-mind/thread	publisher	pai-mind (Brain Mind, later)
-mind/thread	reader	pai-memory (the memory owner) and pai-learn
-gate/senses	reader	every sense (pai-gate's piece)
-mind/hear	caller	pai-voice (the Vision lead)
-mind/moment	server	pai-mind (Brain Mind)
-mind/moment	caller	pai-policy's choice (Brain Choice)
-skills/run	server	pai-skills
-mood/impulses	reader	pai-policy's choice (Brain Choice)
+search/ask	server	pai-search (voice-removals-b, #11876 21 Dec 12:21)
+policy/decisions	reader	pai-learn, the contract's reader (its old reader, the voice's progress news, went with PAI_PROGRESS_NEWS, #12266)
+humans/seems	reader	none since pai-mood went (23 Dec 2026): the eyes' owner takes the read out, or pai-thought takes it (asked on #12464)
+light/mark_drawn	reader	none is coming: the red dot's removal (#12464); #12535 takes the publisher and this line out

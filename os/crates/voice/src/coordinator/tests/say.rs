@@ -596,7 +596,6 @@ fn telling_news(test: &mut Test) {
         key: NEWS[0].into(),
         note: "(News from work you handed over.)".into(),
         until: None,
-        progress: None,
         finished: None,
         also: vec![NEWS[1].into()],
         short: None,
@@ -955,7 +954,6 @@ fn news_first_in_line_waits_from_when_it_came_in() {
         key: format!("s1:{task}:1"),
         note: "(News from work you handed over.)".into(),
         until: None,
-        progress: None,
         finished: None,
         also: Vec::new(),
         short: None,
@@ -1010,6 +1008,7 @@ fn sound_now(
             admission,
             submission_draining: false,
             heard_quiet: true,
+            heard_pause: true,
             reply_owed: false,
             reminder_waiting: false,
             since_turn_us: crate::say::QUIET_US,
@@ -1652,6 +1651,62 @@ fn the_unplug_skills_exact_line_answers_the_conversation_it_is_in() {
     assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
 }
 
+/// The product owner's session, 23 Dec: the mind's answer to a person's line
+/// must begin within 8 s, and the conversation it answers held it for up to
+/// 45 s, so it was never said. Asked as an answer it plays in that
+/// conversation, once the person and the lamp are quiet; the mind's own
+/// line still waits for the conversation to end.
+#[test]
+fn the_minds_answer_plays_in_the_conversation_it_answers() {
+    let mut owner = resting_owner();
+    let (mut reply, mut trace) = (None, SessionState::default());
+    let admission = InputAdmission::default();
+    let (mut own, own_answered) =
+        crate::say::Says::exact_for_test(crate::say::MIND_SKILL, vec![400; 480]);
+    let talking = crate::say::SoundNow {
+        conversing: true,
+        ..sound_now(&mut owner, &reply, &admission, &own)
+    };
+    assert!(
+        !take_exact(&mut own, &talking, &mut owner, &mut reply, &mut trace),
+        "its own line waits"
+    );
+    assert!(own_answered.try_recv().is_err(), "still waiting");
+    let (mut says, answered) =
+        crate::say::Says::answers_exact_for_test(crate::say::MIND_SKILL, vec![400; 480]);
+    let (mut cared, _cared_answered) =
+        crate::say::Says::answers_exact_for_test(crate::say::MIND_SKILL, vec![400; 480]);
+    assert_eq!(
+        cared.refuse_unasked_sounds(std::time::Instant::now()),
+        1,
+        "the care hold still holds it"
+    );
+    for busy in [
+        crate::say::SoundNow {
+            playing: true,
+            ..talking
+        },
+        crate::say::SoundNow {
+            speaking: true,
+            ..talking
+        },
+        crate::say::SoundNow {
+            listening: true,
+            talked_over: true,
+            ..talking
+        },
+    ] {
+        assert!(
+            !take_exact(&mut says, &busy, &mut owner, &mut reply, &mut trace),
+            "it waits while someone or the lamp is speaking"
+        );
+    }
+    assert!(take_exact(
+        &mut says, &talking, &mut owner, &mut reply, &mut trace
+    ));
+    assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
+}
+
 /// #7363 (El's P1): on the product's second route a made skill is run now
 /// in the worker's process, and the say service reads the run in the
 /// coordinator's. The worker tells it as `MadeRunNow`, over the wire, and
@@ -1750,6 +1805,68 @@ fn the_unplug_skills_exact_line_waits_for_a_turn_still_on_its_way() {
         &mut says, &done, &mut owner, &mut reply, &mut trace
     ));
     assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
+}
+
+/// The main test lamp, 23 Dec: people talked on in the room, so the second
+/// of quiet a say waits for never came and each of the mind's answers ran
+/// out unsaid. An answer of the mind's starts in a short pause; its other
+/// words, and any other part's line, still wait for the second.
+#[test]
+fn the_minds_answer_starts_in_a_pause_of_the_rooms_talk() {
+    let mut owner = resting_owner();
+    let admission = InputAdmission::default();
+    for (skill, answers, plays) in [
+        (crate::say::MIND_SKILL, true, true),
+        (crate::say::MIND_SKILL, false, false),
+        ("prepare-unplug", true, false),
+    ] {
+        let (mut says, answered) = if answers {
+            crate::say::Says::answers_exact_for_test(skill, vec![400; 480])
+        } else {
+            crate::say::Says::exact_for_test(skill, vec![400; 480])
+        };
+        let (mut reply, mut trace) = (None, SessionState::default());
+        let rest = sound_now(&mut owner, &reply, &admission, &says);
+        // Someone is heard, or a line is open: nothing is said over them.
+        let over = crate::say::SoundNow {
+            listening: true,
+            talked_over: true,
+            ..rest
+        };
+        if answers {
+            assert!(!take_exact(
+                &mut says, &over, &mut owner, &mut reply, &mut trace
+            ));
+        }
+        let pause = crate::say::SoundNow {
+            talked_over: false,
+            ..over
+        };
+        if answers {
+            let played = take_exact(&mut says, &pause, &mut owner, &mut reply, &mut trace);
+            assert_eq!(played, plays, "{skill}");
+            assert_eq!(answered.try_recv().is_ok(), plays, "{skill}");
+        } else {
+            assert!(!says.mind_answers());
+        }
+        cancel_reply(&mut owner, &mut reply, &mut trace, "test_over").unwrap();
+    }
+}
+
+#[test]
+fn a_pause_is_shorter_than_the_quiet_a_say_waits_for() {
+    let heard = |ago_ms: u64, quiet_us| {
+        super::heard_nothing_for(
+            quiet_us,
+            9_000_000,
+            0,
+            9_000_000 - ago_ms * 1_000,
+            Some(9_000_000),
+        )
+    };
+    assert!(!heard(200, crate::say::ANSWER_PAUSE_US));
+    assert!(heard(400, crate::say::ANSWER_PAUSE_US));
+    assert!(!heard(400, 1_000_000));
 }
 
 /// An exact line asked while the lamp is muted is refused at once, with
@@ -2194,7 +2311,7 @@ fn a_held_line_opens_no_talk_until_its_call() {
 fn an_add_ons_quoted_say_is_taken_by_the_second_route_alone() {
     assert_eq!(
         quoted_refused(true, "provider"),
-        Some("add-on says need the second route")
+        Some("quoted says need the second route")
     );
     assert_eq!(quoted_refused(true, "second"), None);
     assert_eq!(quoted_refused(false, "provider"), None);
@@ -2545,108 +2662,6 @@ fn a_sleep_asked_aloud_over_queued_audio_cuts_it_and_the_person_may_speak_over_i
                 && row["owner"] == json!(line)
                 && row["superseded_by"] == json!(newer))
     );
-}
-
-/// `PAI_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): while
-/// the Policy holds a due reminder (someone talking), it waits for its
-/// skill's say past the voice's 10 s.
-/// - Let go at a pause, the hold's start stands for a moment (Seventh on
-///   #9186: `Holds::held_since` keeps it through `GRANT_GRACE_US`), and the
-///   skill's ask, sent since, is taken.
-/// - With no ask by the end of the grace, the voice says it.
-/// - An ask read before the hold began, another reminder's, is never taken.
-/// - Talk that never pauses has it said by the voice at the 120 s cap.
-/// - With no live Policy, the voice's own 10 s, as before.
-/// - News never waits on the hold, and other says wait behind a held
-///   reminder only its own 10 s.
-#[test]
-fn a_reminder_the_policy_holds_waits_for_its_say_at_most_two_minutes() {
-    use crate::reminder_waits::POLICY_WAITS_AT_MOST_US;
-    use crate::say::{SKILL_WAITS_US, Says, Source};
-    let wait = |says: &mut Says, at: u64, policy: Option<u64>, held: &mut Option<(String, u64)>| {
-        for_skill_held(
-            Some(says),
-            Source::Schedule,
-            true,
-            "s/1/1",
-            None,
-            held,
-            (at, policy),
-        )
-    };
-    let mut idle = Says::idle_for_test();
-    let hold = Some(1_000);
-    // Held while someone talks: no fallback at 10 s, nor at a minute.
-    let mut held = None;
-    assert!(wait(&mut idle, 1_000, hold, &mut held).is_none());
-    assert!(wait(&mut idle, 1_000 + SKILL_WAITS_US, hold, &mut held).is_none());
-    assert!(wait(&mut idle, 60_000_000, hold, &mut held).is_none());
-    // Let go at 61 s: in the grace the hold's start stands, and the skill's
-    // ask, read since (at 140 s here), is taken.
-    let (mut says, answered) = Says::asking_for_test(Source::Schedule, "reminders", 200_000_000);
-    let ticket = wait(&mut says, 61_000_000, hold, &mut held)
-        .flatten()
-        .expect("the skill's say, taken");
-    ticket.answer(Outcome::Spoken);
-    assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-    assert_eq!(held, None);
-    // Let go, and no ask by the end of the grace: the voice says it.
-    let mut held = None;
-    assert!(wait(&mut idle, 1_000, hold, &mut held).is_none());
-    assert!(matches!(
-        wait(&mut idle, 66_000_001, None, &mut held),
-        Some(None)
-    ));
-    // An ask read at 0, before the hold began at 0.5 s: another reminder's,
-    // never taken for this one.
-    let mut held = None;
-    let (mut older, _) = Says::asking_for_test(Source::Schedule, "reminders", 60_000_000);
-    assert!(
-        wait(&mut older, 1_000_000, Some(500_000), &mut held).is_none(),
-        "an ask from before the hold"
-    );
-    // Talk that never pauses: said by the voice at the cap.
-    let mut held = None;
-    assert!(wait(&mut idle, 1_000, hold, &mut held).is_none());
-    assert!(
-        wait(&mut idle, POLICY_WAITS_AT_MOST_US, hold, &mut held).is_none(),
-        "just under the cap"
-    );
-    assert!(matches!(
-        wait(&mut idle, 1_000 + POLICY_WAITS_AT_MOST_US, hold, &mut held),
-        Some(None)
-    ));
-    assert_eq!(held, None);
-    // No live Policy: the voice's own 10 s, as before.
-    assert!(wait(&mut idle, 1_000, None, &mut held).is_none());
-    assert!(matches!(
-        wait(&mut idle, 1_000 + SKILL_WAITS_US, None, &mut held),
-        Some(None)
-    ));
-    // News never waits on the Policy's hold.
-    let mut held = None;
-    let mut news = |at: u64, held: &mut Option<(String, u64)>| {
-        for_skill_held(
-            Some(&mut idle),
-            Source::Tasks,
-            true,
-            "t/1",
-            None,
-            held,
-            (at, hold),
-        )
-    };
-    assert!(news(1_000, &mut held).is_none());
-    assert!(matches!(
-        news(1_000 + SKILL_WAITS_US, &mut held),
-        Some(None)
-    ));
-    // Other says wait behind a held reminder only its own 10 s.
-    let held = Some(("s/1/1".to_owned(), 1_000));
-    assert!(!held_past_its_wait(&held, hold, SKILL_WAITS_US));
-    assert!(held_past_its_wait(&held, hold, 1_000 + SKILL_WAITS_US));
-    assert!(!held_past_its_wait(&held, None, 1_000 + SKILL_WAITS_US));
-    assert!(!held_past_its_wait(&None, hold, 1_000 + SKILL_WAITS_US));
 }
 
 /// #10162: a task's news committed as a written turn

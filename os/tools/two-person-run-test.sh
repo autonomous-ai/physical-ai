@@ -69,7 +69,7 @@ run() { # run [ENV...]: the whole run against the fake lamp, its output in $T/ou
   rm -rf "$T/run" "$T/units" "$T/codes.json" "$T/systemctl.log"
   # A thread already full of eight earlier exchanges.
   jq -n '[range(8) | {at_unix_ms: ., person: "earlier", lamp: "earlier"}]' >"$T/thread.json"
-  # As on lamp-52e6: the worker's environment, the sockets its arguments.
+  # As on lamp-52e6: the worker's environment, the sockets its arguments (builds before #11256).
   mkdir -p "$T/proc"
   printf 'PAI_SECOND_DEEPSEEK_BASE_URL=x\0' >"$T/proc/environ"
   printf 'pai-voice\0worker\0second\0--memory-socket\0/m.sock\0--who-socket\0%s\0' "$T/run/who.sock" >"$T/proc/cmdline"
@@ -106,7 +106,7 @@ check "a voice that gives one person's code to the other fails, its lines named"
   bash -c "[[ $status != 0 ]] && grep -q '^step 5 A: kept as A (expected A), codes in the answer: 2580: FAIL' '$T/out' &&
     grep -q '^step 6 A: kept as A (expected A), codes in the answer: 2580: FAIL' '$T/out'"
 
-# Another drop-in's eyes socket in the worker: nothing measured.
+# Another drop-in's eyes socket in the worker (builds before #11256): nothing measured.
 rm -rf "$T/run" "$T/units" "$T/systemctl.log"
 mkdir -p "$T/proc.eyes"
 printf 'PATH=/usr/bin\0' >"$T/proc.eyes/environ"

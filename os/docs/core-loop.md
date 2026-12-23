@@ -17,7 +17,7 @@ then 16977) unless a line says otherwise.
 |---|---|---|---|---|
 | **Senses** | Programs that turn raw signals into topics | pai-name, pai-ears, pai-eyes, pai-controls, pai-tasks | constant | a "Hey Lamp" score, a face and whether it's known, a tap, the slide's position, a task's progress |
 | **Reflexes** | Instant automatic reactions, no thinking | on the lamp, inside each program | milliseconds | "Hey Lamp" detected → listening; the body perks up; the light shows listening; slide closed → microphone off; a tap → stop talking |
-| **World state** | One shared picture of the moment, kept on the lamp (rule 3) | `pai-world` → `world/state` (#9154) | 1–2 a second | "1 person, known, facing the lamp, not talking; the lamp answered 8 s ago; 1 task running" |
+| **World state** | The shared world: one picture of the moment, kept on the lamp (rule 3) | `pai-world` → `world/state` (#9154) | 1–2 a second | "1 person, known, facing the lamp, not talking; the lamp answered 8 s ago; 1 task running" |
 | **Policy** | Decides *whether and when* the lamp acts, never *what* it says | on the lamp: rules today, Jev only where it wins | milliseconds | a line 10 s after an answer → yes (the window); a reminder due while someone is talking → wait for a pause; a 7th nudge today → drop; slide closed → hold everything |
 | **Fast thinking** | Speech-to-text → **DeepSeek** → a reply and simple actions → speech | pai-voice (Deepgram, DeepSeek, ElevenLabs) | 1.5–2.5 s | "What time is it?" · "Make the light warmer" · "Timer for 10 minutes" · and deciding "this is big, hand it to the agent" |
 | **Deep thinking** | An **agent** working in a loop with tools | pai-tasks → **Hermes** or **OpenClaw** | seconds to minutes | "Find a good Italian place nearby and book it" · "Summarise my unread email" · "Plan my week" |
@@ -157,7 +157,7 @@ with no slower answers.
  pai-eyes ────────┼─topics─► pai-expression: body language ─────────► body / light ─┼──► the person
  pai-controls ────┤        pai-body: perk up (reflex) ──────────────► servos ───────┤
  pai-tasks ───────┘        pai-policy (Jev): attention ──► logged only              │
-                    ◄──────── no shared picture · no feedback · no goals ◄────────────┘
+                    ◄──────── no shared world · no feedback · no goals ◄──────────────┘
 ```
 
 Each program decides for itself, so they can clash: on 30 Nov a reminder opened
@@ -167,7 +167,7 @@ minutes. That was fixed in the test kit, not the product.
 ## The target
 
 ```
- SENSES ──topics──► WORLD STATE  (one shared picture: who's here, who's talking to whom,
+ SENSES ──topics──► WORLD STATE  (the shared world: who's here, who's talking to whom,
                                   when the lamp last spoke, tasks running, privacy, time)
                          │
  REFLEXES stay local & instant: wake word · privacy cut · perk-up · light follows voice

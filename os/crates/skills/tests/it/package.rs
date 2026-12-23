@@ -1044,6 +1044,8 @@ fn ask_helper_as(
         Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .args(["asked", "--dir"])
             .env(package::ANY_ASKER, if any_asker { "on" } else { "" })
+            // Its skills/folder on a bus of its own (#10709).
+            .env("PAI_BUS_ROOT", skills.with_file_name("bus"))
             .arg(skills)
             .stdin(Stdio::from(std::os::fd::OwnedFd::from(
                 theirs.try_clone().unwrap(),
@@ -1412,7 +1414,7 @@ fn the_apps_off_and_on_are_kept_and_a_skill_of_the_lamp_itself_is_refused() {
         )
     };
     let (loaded, _) = pai_skills::load_all(&skills);
-    let mut running = pai_skills::Engine::new(loaded, true);
+    let mut running = pai_skills::Engine::new(loaded);
     running.keep_off_in(&state).unwrap();
 
     let (answer, ok) = ask("{\"off\": \"desk-tutor\"}\n");
@@ -1425,7 +1427,7 @@ fn the_apps_off_and_on_are_kept_and_a_skill_of_the_lamp_itself_is_refused() {
     assert!(running.reread_off());
     assert!(running.stopped("desk-tutor", 0));
     let (loaded, _) = pai_skills::load_all(&skills);
-    let mut started = pai_skills::Engine::new(loaded, true);
+    let mut started = pai_skills::Engine::new(loaded);
     assert_eq!(started.keep_off_in(&state).unwrap(), ["desk-tutor"]);
 
     let (answer, ok) = ask("{\"on\": \"desk-tutor\"}\n");
@@ -1478,7 +1480,7 @@ fn a_skill_turned_off_runs_nothing_through_its_function() {
         .unwrap()
     };
     let (loaded, _) = pai_skills::load_all(&skills);
-    let mut running = pai_skills::Engine::new(loaded, true);
+    let mut running = pai_skills::Engine::new(loaded);
     running.keep_off_in(&state).unwrap();
     let on = running.tool("check_my_work", &serde_json::json!({}), 0);
     assert_ne!(on.err().as_deref(), Some(pai_skills::TOOL_TURNED_OFF));
@@ -1531,7 +1533,7 @@ fn a_hand_install_under_a_granted_name_takes_its_camera_yes_away() {
     package::install(&skills, Some(&state), &packed).unwrap();
     assert_eq!(fs::read_to_string(&camera).unwrap(), "other\n");
     let (loaded, _) = pai_skills::load_all(&skills);
-    let mut running = pai_skills::Engine::new(loaded, true);
+    let mut running = pai_skills::Engine::new(loaded);
     running.keep_off_in(&state).unwrap();
     assert_eq!(
         running.picture_refused("desk-tutor").as_deref(),
@@ -1583,7 +1585,7 @@ fn the_owners_camera_yes_is_kept_read_at_each_call_and_taken_back() {
     };
     let camera = state.join(pai_skills::CAMERA_FILE);
     let (loaded, _) = pai_skills::load_all(&skills);
-    let mut running = pai_skills::Engine::new(loaded, true);
+    let mut running = pai_skills::Engine::new(loaded);
     running.keep_off_in(&state).unwrap();
     let not_yet = Some("the owner hasn't said yes to its camera");
     assert_eq!(running.picture_refused("desk-tutor").as_deref(), not_yet);
@@ -1627,7 +1629,7 @@ fn the_owners_camera_yes_is_kept_read_at_each_call_and_taken_back() {
     assert_eq!(fs::read_to_string(&camera).unwrap(), "from-the-store\n");
     // With no state folder no yes is kept, so none is given.
     let (loaded, _) = pai_skills::load_all(&skills);
-    let bare = pai_skills::Engine::new(loaded, true);
+    let bare = pai_skills::Engine::new(loaded);
     assert_eq!(bare.picture_refused("desk-tutor").as_deref(), not_yet);
     assert_eq!(bare.picture_refused("point-light"), None);
 }
@@ -1670,7 +1672,7 @@ fn the_owners_seen_more_yes_is_kept_across_a_restart_and_taken_back_by_a_remove(
     };
     let started = || {
         let (loaded, _) = pai_skills::load_all(&skills);
-        let mut running = pai_skills::Engine::new(loaded, true);
+        let mut running = pai_skills::Engine::new(loaded);
         running.keep_off_in(&state).unwrap();
         running
     };
@@ -1791,9 +1793,13 @@ fn the_daily_journal_opens_beside_the_apps_off_in_a_0700_state_folder() {
     // `.counts.lock` and delete `counts.json` under `ProtectSystem=strict`
     // (#7907, the Reviewer-lead's P2 on #7980): read-only, the no failed
     // with EROFS and pai-cloud asked again every 10 s.
+    // In the bus's group, so a topic folder it makes keeps the bus's
+    // set-group-ID bit and pai-skills can read skills/folder (#10709).
+    assert!(helper.contains("\nSupplementaryGroups=pai\n"));
+    // And the bus, to say skills/folder after each request (#10709).
     assert!(
         helper.contains(
-            "\nReadWritePaths=/var/lib/pai/skills -/var/lib/pai/skills-dev -/var/lib/pai-skills-state -/var/lib/pai/voice/made-skills\n"
+            "\nReadWritePaths=/var/lib/pai/skills -/var/lib/pai/skills-dev -/var/lib/pai-skills-state -/var/lib/pai/voice/made-skills -/run/pai-bus\n"
         )
     );
 }

@@ -1,11 +1,12 @@
 //! Who is on the other end of the chat door. The mind acts at the person's priority for a line,
 //! and contract 0.1 lets only the parts that speak for a person claim it, known by their unit. So
 //! on Linux a caller inside a systemd service other than the voice's (an agent's task, an app, any
-//! other part) is refused. A caller in no service (a person's own login session, or the
-//! simulator's container, which runs no systemd) is taken, as the bus takes root by hand. The
-//! caller is found as the kernel says: its socket's inode in `/proc/net/tcp`, the process holding
-//! that socket, and its cgroup. Off Linux (the simulator on a developer's machine) every loopback
-//! caller is taken.
+//! other part) is refused. A caller in no service (a login session) is refused too where systemd
+//! runs the host, as on a lamp: only the voice hands the mind a line there. It is taken only where
+//! no systemd runs (the simulator's container), or when the door is opened to it by hand
+//! (`--login-callers`, for a test). The caller is found as the kernel says: its socket's inode in
+//! `/proc/net/tcp`, the process holding that socket, and its cgroup. Off Linux (the simulator on a
+//! developer's machine) every loopback caller is in no service, and no systemd runs there.
 use std::net::{IpAddr, SocketAddr};
 
 /// The one service that may hand the mind a line.
@@ -22,13 +23,21 @@ pub enum Caller {
     Unknown,
 }
 
-/// Whether this caller may hand the mind a line.
-pub fn allowed(caller: &Caller) -> bool {
+/// Whether this caller may hand the mind a line: the voice's service, and a caller in no service
+/// only when `login_callers` (see [`login_callers`]).
+pub fn allowed(caller: &Caller, login_callers: bool) -> bool {
     match caller {
         Caller::Service(unit) => unit == VOICE_UNIT,
-        Caller::NoService => true,
+        Caller::NoService => login_callers,
         Caller::Unknown => false,
     }
+}
+
+/// Whether a caller in no service is taken: when asked by hand (`--login-callers`), or where no
+/// systemd runs the host (its `/run/systemd/system`, as `sd_booted` looks). On a lamp neither
+/// holds, so a login session can't hand the mind a line at the person's priority.
+pub fn login_callers(asked: bool) -> bool {
+    asked || !std::path::Path::new("/run/systemd/system").is_dir()
 }
 
 /// An address as `/proc/net/tcp` and `tcp6` write it: each 32-bit word of the address in the
@@ -165,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_voices_service_or_no_service_may_hand_a_line() {
+    fn only_the_voices_service_may_hand_a_line_and_no_service_only_when_opened_to_it() {
         let voice = "0::/system.slice/pai-voice.service\n";
         assert_eq!(service_of(voice).as_deref(), Some(VOICE_UNIT));
         let app = "0::/pai.slice/pai-apps.slice/pai-app@clock.service\n";
@@ -175,9 +184,17 @@ mod tests {
             None
         );
         assert_eq!(service_of("0::/\n"), None);
-        assert!(allowed(&Caller::Service(VOICE_UNIT.into())));
-        assert!(!allowed(&Caller::Service("pai-tasks.service".into())));
-        assert!(allowed(&Caller::NoService));
-        assert!(!allowed(&Caller::Unknown));
+        for login in [false, true] {
+            assert!(allowed(&Caller::Service(VOICE_UNIT.into()), login));
+            assert!(!allowed(
+                &Caller::Service("pai-tasks.service".into()),
+                login
+            ));
+            assert!(!allowed(&Caller::Unknown, login));
+        }
+        // A login session: refused on a lamp, taken only when the door is opened to it.
+        assert!(!allowed(&Caller::NoService, false));
+        assert!(allowed(&Caller::NoService, true));
+        assert!(login_callers(true));
     }
 }

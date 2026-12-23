@@ -506,6 +506,8 @@ fn ask_ring(
         pattern: *pattern,
         fade_ms: *fade_ms,
         pixels: None,
+        id: None,
+        cause: None,
     };
     let published = locked(&glows.out).publish_json(pai_ipc::monotonic_us(), &request)?;
     if published.delivered == 0 {

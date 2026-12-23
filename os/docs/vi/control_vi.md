@@ -97,6 +97,15 @@ trỏ đến cùng một thư mục. Việc kiểm tra cgroup không thay đổi
   mỗi giây chỉ một lần thử trên cả đèn. **Hello** trên mỗi kết nối, ký bằng
   khóa đó, một lần cho mỗi kết nối.
 
+## Lần đẩy skill trên bus (`skills/push_kept`, #10709)
+
+Có `--bus-root`, `pai-control` báo mỗi lần đẩy skill nó giữ cho manage helper
+trên topic được giữ `skills/push_kept` của bus (thư mục đẩy và SHA-256 của
+gói) trước khi hỏi helper, và helper từ chối lần đẩy có SHA-256 khác được báo
+cho thư mục đẩy của nó. Báo thất bại thì lần đẩy bị từ chối như khi giữ gói
+thất bại. `package.tar` và `push.json` vẫn nằm trên đĩa ([skills_vi.md](skills_vi.md),
+"Lần đẩy skill trên bus").
+
 ## Token cho skill run
 
 Trong một bản phát hành, công cụ đẩy skill và bộ nạp skill nhận cả

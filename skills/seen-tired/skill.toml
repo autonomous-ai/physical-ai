@@ -40,6 +40,10 @@ needs = ["eyes", "body", "voice"]
 # consent and a feed the product no longer supplies.
 kind = "core"
 version = "1.0.0"
+# How the mind words this remark when it comes as an impulse (Brain v3,
+# contract 0.7: `skills/brief`, asked by pai-mind alone; at most 300 bytes).
+# The `say` in [[do]] below keeps the same rule for a run without the mind.
+brief = "One short, light line naming only what `seen` says, the yawn or the stretch, the way a friend would, at most twenty words; maybe ask lightly if it has been a long day. Never say they look tired, name a feeling or diagnose; nothing about sleep, bed, health, body or looks, and never a camera."
 
 # What it may read and use, and nothing more: what pai-seen saw beyond
 # drinking, eating and breaks (the owner's `seen_more` use), the voice's

@@ -90,6 +90,7 @@ mod name;
 mod publish;
 mod room;
 pub mod service;
+pub mod sim_units;
 mod subscribe;
 mod wire;
 mod writers;
@@ -167,6 +168,8 @@ impl Bus {
     /// The bus under `root`. Nothing is created until somebody publishes a
     /// value that is kept, or subscribes.
     pub fn new(root: impl Into<PathBuf>) -> io::Result<Self> {
+        #[cfg(feature = "sim-paths")]
+        crate::sim_units::say_once();
         let root = root.into();
         // A socket is addressed by its path, and a relative one would mean
         // another place to every process with another working directory.
@@ -326,6 +329,19 @@ impl Bus {
         Subscriber::bind_callers(self, topic, name, None, None, None, true)
     }
 
+    /// As [`Self::subscribe_passing_callers`], expecting messages of
+    /// `type_name` as [`Self::subscribe_typed`] does: a topic declared as
+    /// another type is refused, and a message naming another type is passed
+    /// over and counted.
+    pub fn subscribe_typed_passing_callers(
+        &self,
+        topic: &str,
+        name: &str,
+        type_name: &str,
+    ) -> io::Result<Subscriber> {
+        Subscriber::bind_callers(self, topic, name, Some(type_name), None, None, true)
+    }
+
     /// Subscribe to `topic` expecting messages of `type_name`. It fails,
     /// with nothing created, if the topic is declared to carry another
     /// type. A topic that nobody has declared yet is subscribed to: its
@@ -359,7 +375,7 @@ impl Bus {
         type_name: &str,
         writers: &'static [Writer],
     ) -> io::Result<Subscriber> {
-        let writers = writers::Writers::new(writers, None);
+        let writers = writers::Writers::new(writers, None).on(&self.root);
         Subscriber::new(self, topic, name, Some(type_name), Some(writers))
     }
 
@@ -377,7 +393,7 @@ impl Bus {
         writers: &'static [Writer],
         name_sender: Namer,
     ) -> io::Result<Subscriber> {
-        let writers = writers::Writers::new(writers, Some(name_sender));
+        let writers = writers::Writers::new(writers, Some(name_sender)).on(&self.root);
         Subscriber::new(self, topic, name, Some(type_name), Some(writers))
     }
 

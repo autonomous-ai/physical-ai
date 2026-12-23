@@ -226,10 +226,13 @@ Smoky air is off unless put on. Dusty air is available separately.
 above its `skill.toml` (`install::PRODUCT_SKILLS_OFF`), and there is no
 switch to turn on. It says `kind = "core"`, so `pai-skills install`
 refuses it ("a core skill comes with the lamp"). For a trial, as root on
-the lamp, copy the folder's own files over the installed ones, which
-`pai-skills` looks at every 2 s:
+the lamp, copy the folder's own files over the installed ones, then say the
+folder on the bus's `skills/folder` (#10709), so `pai-skills` loads it
+within 2 s (a copy by hand is otherwise loaded at lamp-update's next round,
+at most 15 minutes, or a restart):
 
     cp skills/smoky-air/skill.toml skills/smoky-air/SKILL.md /var/lib/pai/skills/smoky-air/
+    /opt/pai/skills/current/pai-skills say-folder
 
 `pai-skills list` then shows it enabled. With no air sensor, publish `air/state`
 by hand, as Stuffy air's check did

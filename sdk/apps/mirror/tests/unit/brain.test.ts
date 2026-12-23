@@ -4,7 +4,8 @@ import { BrainModel, IMPULSES_STALE_MS, TRACE_LONGEST, WORLD_STALE_MS, seconds }
 
 // Shapes are the rows of os/docs/brain-v3-contract.md (0.1).
 const world = {
-  open: 'settled',
+  here: { someone: true, since_us: 4 },
+  turn: { state: 'pausing', since_us: 7 },
   hold: [{ scope: 'voice', why: 'muted' }],
   self: {
     doing: ['look'], last: [{ ask: 'a1', cause: 'i1', act: 'say hello', outcome: 'did', why: null }, { ask: 'a2', act: 'nod', outcome: 'cut', why: 'person' }],
@@ -12,7 +13,7 @@ const world = {
     health: 'ok', posture: { stand: 'standing', share: 100 }, waiting: [{ kind: 'reminder', since_us: 5 }],
   },
 };
-const impulses = { impulses: [{ id: 'i1', skill: 'hello', kind: 'own', words: true, plain: null, person: null, since_us: 1, until_us: 9, facts: { people: 1, near: true } }] };
+const impulses = { impulses: [{ id: 'i1', skill: 'hello', kind: 'own', words: true, plain: false, person: null, since_us: 1, until_us: 9, facts: { people: 1, near: true } }] };
 
 function model() {
   const clock = { t: 10_000 };
@@ -26,17 +27,24 @@ test('before anything is heard the view says so and is empty', () => {
   assert.deepEqual([view.held, view.trace], [[], []]);
 });
 
-test('the world view shows the lamp itself, its opening, its holds and its last acts', () => {
+test('the world view shows the lamp itself, who is here, their line, its holds and its last acts', () => {
   const { brain } = model();
   brain.hear('world/state', world);
   const { world: shown } = brain.view();
-  assert.equal(shown.open, 'settled');
+  assert.deepEqual([shown.here, shown.turn, shown.open], [true, 'pausing', undefined]);
   assert.deepEqual(shown.holds, ['voice: muted']);
   assert.equal(shown.self?.posture, 'standing');
   assert.deepEqual(shown.self?.doing, ['look']);
   assert.deepEqual(shown.self?.waiting, ['reminder']);
   assert.deepEqual(shown.self?.needs, [['company', '70%'], ['rest', '10%'], ['curiosity', '35%']]);
   assert.deepEqual(shown.self?.last.map(act => act.outcome), ['did', 'cut']);
+});
+
+test('a lamp before contract 0.35 still shows its opening', () => {
+  const { brain } = model();
+  brain.hear('world/state', { open: 'settled' });
+  const shown = brain.view().world;
+  assert.deepEqual([shown.open, shown.here, shown.turn, shown.grown], ['settled', undefined, undefined, true]);
 });
 
 test('what a feeling was never reaches the panel, whatever a build sends', () => {
@@ -136,7 +144,7 @@ test('today\'s shape of policy/decisions is accepted beside the contract\'s', ()
   assert.deepEqual([yes.verdict, yes.label, yes.why], ['go', 'speak_up · shadow', 'p 82%, by rules']);
 });
 
-test('a world view of today, with neither the lamp itself nor the opening, is shown as not grown', () => {
+test('a world view of today, with neither the lamp itself nor who is here, is shown as not grown', () => {
   const { brain } = model();
   brain.hear('world/state', { people: 1, anyone_here: true });
   const shown = brain.view().world;
@@ -150,4 +158,15 @@ test('a lamp that never published impulses is told apart from one that holds non
   assert.equal(brain.view().impulsesHeard, false);
   brain.hear('skills/impulses', { impulses: [] });
   assert.equal(brain.view().impulsesHeard, true);
+});
+
+test('plain is a bool since contract 0.4 (a text from an older feed still counts as true)', () => {
+  const { brain } = model();
+  const row = (plain: unknown) => ({ impulses: [{ id: 'i1', skill: 'reminder', kind: 'owed', words: true, plain, person: null, since_us: 1, until_us: 9, facts: {} }] });
+  brain.hear('skills/impulses', row(true));
+  assert.equal(brain.view().held[0].plain, true);
+  brain.hear('skills/impulses', row(false));
+  assert.equal(brain.view().held[0].plain, false);
+  brain.hear('skills/impulses', row('Your tea is ready.'));
+  assert.equal(brain.view().held[0].plain, true);
 });

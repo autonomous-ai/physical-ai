@@ -9,6 +9,7 @@ use pai_bus::Header;
 use pai_msgs::{
     Activity, Faces, Light, LightPattern, LightRequest, NameHeard, PatternKind, RoomActivity,
     RoomPresence, SkillEvent, SkillStage, Speech, StoodUp, TouchEvent, Voice, VoiceState,
+    WorldState,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -31,16 +32,20 @@ macro_rules! eprintln {
     };
 }
 
-pub mod addon;
+pub mod actions;
 pub mod app_package;
 pub mod app_views;
+pub mod catalog;
 pub mod clock;
 pub mod core_agent;
 pub mod daily;
 pub mod did;
+pub mod gate;
 pub mod glow;
 pub mod holds;
+pub mod impulses;
 pub mod journal;
+pub mod kept;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
@@ -59,8 +64,35 @@ pub mod usage;
 pub mod visits;
 pub mod watch;
 
+/// Whether the parts that take this program's asks on the bus only from
+/// its unit can name it: the one check that gates every such ask, so they
+/// move together. It gates the actions part's calls (`actions/call`,
+/// [`actions::Actions`]: a run's light and level steps, a skill's
+/// reminders, its output caps), the body's look (`body/gaze_command`) and
+/// its requests (`body/request`). Those parts take them only from a
+/// sender the kernel names as `pai_body::targets::SKILLS`
+/// (`pai-skills.service` as `pai`), which the kernel names only on Linux
+/// and in that system service. The simulator, the virtual lamp and a Mac
+/// run pai-skills as no such unit, so there the sockets, which those parts
+/// still bind, are the way. Read once.
+pub fn named_on_bus() -> bool {
+    static NAMED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *NAMED.get_or_init(|| {
+        use std::os::unix::fs::MetadataExt;
+        let writer = pai_body::targets::SKILLS;
+        let unit = std::fs::read_to_string("/proc/self/cgroup")
+            .ok()
+            .and_then(|cgroup| pai_bus::caller::unit_of(&cgroup));
+        let uid = std::fs::metadata("/proc/self").ok().map(|own| own.uid());
+        unit.as_deref() == Some(writer.unit)
+            && uid.is_some()
+            && uid == pai_bus::caller::uid_named(writer.user)
+    })
+}
+
 /// Whether the body plays `name` on its mood socket: one of the clips in its
 /// own table (`pai_body::clips::ALL`), but `idle`, which is the body's own.
+/// On a lamp the gesture is asked on `body/request` instead (#10709).
 pub fn gesture_known(name: &str) -> bool {
     name != "idle" && pai_body::clips::named(name).is_some()
 }
@@ -70,13 +102,14 @@ pub fn clip_us(name: &str) -> Option<u64> {
     pai_body::clips::named(name).map(pai_body::clips::Clip::duration_us)
 }
 
-/// With `PAI_BODY_REQUESTS=on`, each gesture and move a skill sends on the
-/// body's mood socket says who asks (#940).
+/// With `PAI_BODY_REQUESTS=on`, each gesture and move a skill sends on
+/// `body/request` on a lamp (else the body's mood socket, #10709) says who
+/// asks (#940).
 pub const BODY_REQUESTS_ENVIRONMENT: &str = "PAI_BODY_REQUESTS";
 
-/// `PAI_ADDONS=on`: skills of kind `addon` run and write their proposals
-/// on `addon/proposal` (`docs/addons.md`). Off unless set: without it they
-/// are not loaded, and nothing new is published.
+/// `PAI_ADDONS`: no longer read by `pai-skills`. Add-ons don't run on any
+/// lamp since their judge, pai-addons, was removed (Brain v3, 20 Dec 2026).
+/// The cloud's skills page still reads it to say an add-on is off.
 pub const ADDONS_ENVIRONMENT: &str = "PAI_ADDONS";
 
 /// `pai-cloud`'s switch for the app's "needs a part" mark (#9668).
@@ -149,8 +182,19 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// how the near face seems is read on the lamp for Mood, and a skill can send
 /// what it reads off the lamp. `humans/doing_now` is the sixteenth (#10529), for
 /// the same reason: what the person at the desk is doing, as the lamp's own
-/// eyes read it, stays on the lamp.
-pub const NEVER_READ: [&str; 16] = [
+/// eyes read it, stays on the lamp. `world/doing` is the seventeenth, the same
+/// kind as Brain v3's world passes it to the mind alone (contract 0.5).
+/// `robot/outcome` is the eighteenth, for `robot/did`'s reason: each run ends
+/// with one, so a skill triggered by it would be triggered by its own runs.
+/// `voice/level` is the nineteenth (contract 0.23): how loud the person is,
+/// drawn from their microphone, for the ring of light alone. `thought/step`
+/// is the twentieth (contract 0.33): the stream's steps, in words, for the
+/// readers its row names alone. `hearing/line` is the twenty-first (contract
+/// 0.42): the words of every line heard in the room, said to the lamp or not,
+/// for the lamp's own thought. `thought/listening` and `call/verdict` are the
+/// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
+/// and whether it was to the lamp.
+pub const NEVER_READ: [&str; 23] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -167,6 +211,13 @@ pub const NEVER_READ: [&str; 16] = [
     pai_msgs::BrainConfig::TOPIC,
     "humans/seems",
     "humans/doing_now",
+    pai_msgs::WorldDoing::TOPIC,
+    pai_msgs::RobotOutcome::TOPIC,
+    pai_msgs::VoiceLevel::TOPIC,
+    pai_msgs::ThoughtStep::TOPIC,
+    pai_msgs::HearingLine::TOPIC,
+    pai_msgs::ThoughtListening::TOPIC,
+    pai_msgs::CallVerdict::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
@@ -214,7 +265,8 @@ fn breaks(topic: &str, value: &Value, before: Option<&Value>) -> bool {
 /// bus publisher. Clock triggers still pass the usual conditions and gate.
 pub const LOCAL_CLOCK_TOPIC: &str = "clock/local";
 
-/// A gesture's or a move's datagram for the body's mood socket. With
+/// A gesture's or a move's JSON for the body, on `body/request` on a lamp,
+/// else its mood socket (#10709). With
 /// `skill`, it says who asks, `skill:<name>` at `skill` priority, as a body
 /// with `--arbitration on` weighs it (#940); with its switch off, a body
 /// with #1239 ignores the two fields (except a `skill:` source on one of the
@@ -274,7 +326,8 @@ pub(crate) fn words(text: &str) -> Vec<String> {
 }
 /// The most values a tool's choice may have.
 const MOST_CHOICES: usize = 16;
-/// The pose a skill may hold on the body's mood socket (#1011): `reading`
+/// The pose a skill may hold on the body, on `body/request` on a lamp, else
+/// its mood socket (#10709; #1011): `reading`
 /// looks down at the desk and leans forward while it is said again, at
 /// least every 1.5 s. The voice's own moods are not a skill's.
 pub const MOODS: [&str; 1] = ["reading"];
@@ -340,6 +393,10 @@ struct SkillFile {
     /// What the model is told of a call while the tool's run, which holds
     /// no pose, is under way.
     still: Option<String>,
+    /// The skill's own line on how its impulses are worded (Brain v3,
+    /// contract 0.7): what `skills/brief` gives the mind, one line of at
+    /// most 300 bytes.
+    brief: Option<String>,
     /// What a skill granted `prepare_unplug` says at each outcome
     /// ([`UnplugLines`]).
     unplug: Option<UnplugLines>,
@@ -684,33 +741,11 @@ pub const SEEN_MORE_TOPIC: &str = pai_msgs::HumanDoingMore::TOPIC;
 /// The four seen reactions retained on earlier installs (#6543). The owner's call (23 Nov on #7668):
 /// the desk-noticing yes covers them, so a core skill of one of these names,
 /// not pushed, hears [`SEEN_MORE_TOPIC`] while that yes stands
-/// ([`DESK_NOTICING_YES`], [`desk_covers`]), as if its name were in
-/// [`SEEN_MORE_FILE`]. Taking the yes back or a forget (which removes it)
+/// (`pai_msgs::consent::SEEN_ACTIVITY` on `consent/state`, [`desk_covers`]),
+/// as if its name were in [`SEEN_MORE_FILE`]. Taking the yes back or a forget (which removes it)
 /// takes that away. Each keeps its own off and the shared `seen_remarks`
 /// stop; any other skill still needs its own `seen_more` yes.
 pub const SEEN_PRODUCT: [&str; 4] = ["seen-celebrate", "seen-drink", "seen-eat", "seen-tired"];
-/// The owner's desk-noticing yes (`pai_msgs::consent::SEEN_ACTIVITY`'s
-/// file), the one `pai-seen` takes on `consent/state` before it looks:
-/// read from the file by [`desk_noticing_yes`] with
-/// `pai_msgs::consent::allowed`'s rule only for the app's skills list
-/// (pai-cloud); pai-skills takes it on the topic, as pai-seen does.
-/// `pai-seen` says [`SEEN_MORE_TOPIC`] only once the on line that names
-/// tiredness, desk work and celebrating has begun for this yes, so nothing
-/// reaches [`SEEN_PRODUCT`] before the person heard what the lamp reads.
-pub const DESK_NOTICING_YES: &str = "/var/lib/pai/consent/seen-activity.json";
-
-/// Whether the desk-noticing yes at `path` stands, by
-/// `pai_msgs::consent::allowed`'s rule with `PAI_NOTICING_BY_DEFAULT`'s
-/// default, as the voice reads it for `consent/state`: the app's skills
-/// list's read (pai-cloud).
-pub fn desk_noticing_yes(path: &Path) -> bool {
-    pai_msgs::consent::allowed(
-        path,
-        pai_msgs::consent::SEEN_ACTIVITY,
-        pai_msgs::consent::noticing_by_default(),
-    )
-}
-
 /// Whether the desk-noticing yes covers `skill` ([`SEEN_PRODUCT`]): one of
 /// the four names, core and not pushed.
 pub fn desk_covers(skill: &Skill) -> bool {
@@ -761,6 +796,21 @@ pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeSet::new()),
         Err(error) => Err(error),
     }
+}
+
+/// `callers`, and this program's own user too (`Writer::same_user`) off
+/// Linux, where no kernel names a caller, or in the virtual lamp's container
+/// (`LAMPOS_CONTAINER=1`, which no product unit sets), where its parts run
+/// under no unit: the one rule for who else may ask pai-skills' private
+/// services (`skills/run`, `skills/brief`, `skills/state`, `skills/catalog`,
+/// `skills/call`).
+pub fn with_own_user(mut callers: Vec<pai_bus::Writer>) -> Vec<pai_bus::Writer> {
+    if cfg!(not(target_os = "linux"))
+        || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
+    {
+        callers.push(pai_bus::Writer::same_user());
+    }
+    callers
 }
 
 /// `names` written whole to `file`, one a line: a file beside it, synced,
@@ -2035,10 +2085,9 @@ pub enum SkillKind {
     #[default]
     Installable,
     /// A partner's add-on (`docs/addons.md`): installed and removed as an
-    /// installable skill, but it only proposes. It reads the add-on topics
-    /// alone ([`pai_msgs::ADDON_TOPICS`]), its steps are proposals that
-    /// `pai-skills` writes on `addon/proposal` for a judge, and it runs
-    /// only with `PAI_ADDONS=on` ([`ADDONS_ENVIRONMENT`]).
+    /// installable skill, and its steps may only propose
+    /// ([`pai_msgs::ADDON_TOPICS`]). It is never loaded: its judge,
+    /// pai-addons, was removed (Brain v3, 20 Dec 2026).
     Addon,
 }
 
@@ -2081,7 +2130,7 @@ const MOST_PERMITTED: usize = 32;
 /// privilege: a skill without the table may do nothing). Checked when it
 /// loads, a skill reading or doing anything undeclared being refused with
 /// why, and again where each call leaves the program ([`Permissions::refuses`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Permissions {
     /// The topics it reads: those its triggers and `[[while]]` conditions
@@ -2170,14 +2219,23 @@ pub struct Permissions {
 /// The core-only grants a `kind = "core"` skill may list in `[permissions]
 /// core`: `onboarding`, a say from the voice's onboarding invitations
 /// (`say = { from = "onboarding" }`) and their first snapshot; and
+/// `own_move`, a small move the lamp's own need asks for (Brain v3, Mood's
+/// lean and look for company): the choice alone starts it, by name on
+/// `skills/run`, so it has no trigger and no tool, and it only moves; and
 /// `prepare_unplug`, the composite unplug operation (`body = {
 /// prepare_unplug = true }`), its reads and the reserved never-mind tool;
 /// and `sleep`, the night's sleep (#940, Night sleep): the creature's own,
-/// so its runs ask nobody, the Policy or `PAI_SKILLS_ASK`, and its steps
+/// so its runs are weighed by nobody, never raised to the choice, and its steps
 /// are its rest alone, no light, sound or words; and `startle`, the glance
 /// at a sudden sound (#2822): its `[startle]` is the move Expression plays
 /// as a reflex, and the skill has nothing else.
-pub const CORE_GRANTS: [&str; 4] = ["onboarding", "prepare_unplug", "sleep", "startle"];
+pub const CORE_GRANTS: [&str; 5] = [
+    "onboarding",
+    "own_move",
+    "prepare_unplug",
+    "sleep",
+    "startle",
+];
 
 /// An add-on's say grant, the one value of `[permissions] say`: its words
 /// reach the voice quoted and untrusted, never as an instruction.
@@ -2718,6 +2776,8 @@ pub struct Skill {
     flag: Option<FlagFile>,
     again: Option<Again>,
     still: String,
+    /// Its brief for the mind (`skills/brief`), if it has one.
+    brief: Option<String>,
     /// A search a person asked for (#1685): its calls are one run's looks.
     pub search: Option<Search>,
     /// With `[history]`: how far back a call is told who was at the lamp
@@ -3468,8 +3528,9 @@ pub struct Rise {
 
 /// Whether reading `paths` of `topic` reads what stays on the lamp (#1671): a
 /// topic of `pai_msgs::STAYS_ON_THE_LAMP`, or a field of
-/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP` or one inside it (`mood/state`'s
-/// `felt.kind`).
+/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`mood/state`'s
+/// `felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
+/// Reviewer 4's P3 on #11811).
 fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -> bool {
     if pai_msgs::STAYS_ON_THE_LAMP.contains(&topic) {
         return true;
@@ -3481,7 +3542,7 @@ fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -
     paths.any(|path| {
         pai_msgs::FIELDS_STAY_ON_THE_LAMP
             .iter()
-            .any(|(of, field)| *of == topic && inside(path, field))
+            .any(|(of, field)| *of == topic && (inside(path, field) || inside(field, path)))
     })
 }
 
@@ -3604,13 +3665,14 @@ pub enum Call {
     Gaze {
         face: Option<(f32, f32, f32)>,
     },
-    /// A gesture by name, to the body's mood socket.
+    /// A gesture by name, to the body: on `body/request` on a lamp, else its
+    /// mood socket (#10709).
     Gesture(String),
     /// A move of the skill's own (`moves/NAME.json`), checked as the body
-    /// checks it, sent whole to the body's mood socket and played there as
-    /// a gesture.
+    /// checks it, sent whole to the body (as a gesture is) and played there
+    /// as a gesture.
     Move(pai_body::moves::Move),
-    /// A pose held on the body's mood socket for `lasting_us`, said again
+    /// A pose held on the body (as a gesture is) for `lasting_us`, said again
     /// every second; the body comes back when it is no longer said. With
     /// `toward`, the reading pose's base is turned toward that place in the
     /// camera's picture (#1679).
@@ -4951,6 +5013,33 @@ fn manifest(
         }
     } else if file.startle.is_some() {
         return Err("[startle] belongs only to a skill granted core = [\"startle\"]".into());
+    } else if file.permissions.grants("own_move") {
+        // The lamp's own small move (Brain v3): the choice let it through
+        // and starts it by name on `skills/run`, so nothing here may start
+        // it or hold it again, and it only moves.
+        if !triggers.is_empty()
+            || file.tool.is_some()
+            || !file.asks.is_empty()
+            || file.ask.is_some()
+            || !file.conditions.is_empty()
+        {
+            return Err(
+                "a skill granted core = [\"own_move\"] is started by the choice alone: no trigger, tool, asks, [ask] or [[while]]"
+                    .into(),
+            );
+        }
+        if file.steps.is_empty() || file.steps.iter().any(|step| step.body.is_none()) {
+            return Err(
+                "a skill granted core = [\"own_move\"] only moves: at least one [[do]], each with a body step"
+                    .into(),
+            );
+        }
+        if file.permissions.speak || file.permissions.light {
+            return Err(
+                "a skill granted core = [\"own_move\"] only moves: no speak or light in [permissions]"
+                    .into(),
+            );
+        }
     } else if file.limits.is_some()
         && kind == SkillKind::Core
         && triggers.is_empty()
@@ -5115,6 +5204,23 @@ fn manifest(
             return Err("still is what the model is told, in at most 256 bytes".into());
         }
         Some(still) => still,
+    };
+    let brief = match file.brief {
+        // The reply's own check: one line of 1 to 300 bytes.
+        Some(brief)
+            if pai_msgs::SkillsBriefReply {
+                brief: Some(brief.clone()),
+                skills: Vec::new(),
+            }
+            .check()
+            .is_err() =>
+        {
+            return Err(format!(
+                "brief is one line of 1 to {} bytes, what the mind is told of how to word the skill's impulses",
+                pai_msgs::SkillsBriefReply::BRIEF_MOST
+            ));
+        }
+        brief => brief,
     };
     let mut conditions = Vec::new();
     for condition in file.conditions {
@@ -6500,6 +6606,10 @@ fn manifest(
     {
         return Err("a skill granted core = [\"sleep\"] has only rest steps and no tool".into());
     }
+    // A skill with no brief whose one say is a note: the note is its brief,
+    // what the mind is told of how to word its impulse (Brain v3: a nudge
+    // the mind words at an opening), when it passes the brief's own check.
+    let brief = brief.or_else(|| note_brief(&steps));
     let mut skill = Skill {
         name,
         description,
@@ -6520,6 +6630,7 @@ fn manifest(
         flag: file.flag,
         again,
         still,
+        brief,
         search,
         history,
         knowledge,
@@ -7905,9 +8016,10 @@ pub struct Run {
     pub skill: String,
     pub events: Vec<SkillEvent>,
     pub calls: Vec<Call>,
-    /// With the Policy asked (`PAI_SKILLS_ASK=policy`): the question for
-    /// `skills/ask` (#958's `SkillAsk` without its number), and the calls
-    /// wait for its answer.
+    /// What a skill starts by itself: its question (`{skill, act}`, with
+    /// the hello's `away_min` and `there_s`), which the program raises as an
+    /// impulse on `skills/impulses`. The calls wait for the choice's go.
+    /// None for what nobody weighs: a tool's run, an add-on, the lamp's sleep.
     pub ask: Option<Value>,
     /// The run is one item's, from a trigger with `each`: with the skill's
     /// last run under way it waits its turn, where any other is let go.
@@ -7972,7 +8084,7 @@ pub struct Engine {
     /// again with the off file ([`Engine::reread_seen_more`]). None without
     /// a state folder.
     seen_more: BTreeSet<String>,
-    /// The owner's desk-noticing yes stands ([`DESK_NOTICING_YES`]), so
+    /// The owner's desk-noticing yes stands (`pai_msgs::consent::SEEN_ACTIVITY`), so
     /// [`SEEN_PRODUCT`] hear [`SEEN_MORE_TOPIC`] ([`Engine::set_desk_noticing`]).
     /// False until said.
     desk_noticing: bool,
@@ -7990,8 +8102,6 @@ pub struct Engine {
     /// 20 s, so a made skill's `rearm = "ends"`, Light out and Who was here
     /// never take a turn away for a leaving (`pai_msgs::HeldPresence`).
     presence_held: pai_msgs::HeldPresence,
-    skip_ask: bool,
-    ask_policy: bool,
     /// The local time: minutes east of UTC, and one moment on both clocks.
     clock: Option<(i32, u64, u64)>,
     /// The runs each skill with `most_a_day` started: its day and how many.
@@ -8164,7 +8274,7 @@ struct Nudge {
     /// `head_down` of someone who did nothing (the reviewer's P3 on #1938).
     activity: Option<Activity>,
     noticed: bool,
-    /// The newest faces in its while showed nobody: they got up.
+    /// The newest world view in its while had nobody in view: they got up.
     gone: bool,
     judged: bool,
     ignored: u32,
@@ -8368,11 +8478,11 @@ fn tell_the_journal(skills: &[Skill]) {
 }
 
 impl Engine {
-    /// `skip_ask`: act without asking the Policy (`PAI_SKILLS_ASK=skip`),
-    /// but for a skill whose `[ask]` is the Policy's `hello`, which is
-    /// asked still ([`asks_anyway`]). Without it, or `asking_the_policy`,
-    /// nothing a skill starts is done.
-    pub fn new(skills: Vec<Skill>, skip_ask: bool) -> Self {
+    /// The engine over `skills`. What a skill starts by itself is made with
+    /// its question ([`Run::ask`]): the program raises it as an impulse, and
+    /// the choice (pai-choice) lets it through or not (Brain v3, contract
+    /// 0.7). Nothing a skill starts is done unweighed.
+    pub fn new(skills: Vec<Skill>) -> Self {
         tell_the_journal(&skills);
         Self {
             generation: Arc::new(()),
@@ -8387,8 +8497,6 @@ impl Engine {
             tool_ran: HashMap::new(),
             heard: Heard::default(),
             presence_held: pai_msgs::HeldPresence::default(),
-            skip_ask,
-            ask_policy: false,
             clock: None,
             day_runs: HashMap::new(),
             group_day: HashMap::new(),
@@ -8916,15 +9024,9 @@ impl Engine {
             return Yield::No;
         }
         let dropped = judged.is_some_and(|(on, _)| *on == day);
-        // What cannot take its chance is not waited for: off, snoozed, or a
-        // run that would not act.
-        let acts = self.skip_ask
-            || self.ask_policy
-            || skill.kind == SkillKind::Addon
-            || skill.permissions.grants("sleep");
-        let able = acts
-            && !self.off.contains(name)
-            && self.snoozed.get(name).is_none_or(|until| now_us >= *until);
+        // What cannot take its chance is not waited for: off or snoozed.
+        let able =
+            !self.off.contains(name) && self.snoozed.get(name).is_none_or(|until| now_us >= *until);
         // Waited for only while its trigger holds with its chance still to
         // come, in its `for` or its `wait` (the reviewer's P2 on #2757): a
         // face it never holds for is not waited for until 11:00.
@@ -9060,8 +9162,8 @@ impl Engine {
         Some(self.hearing_changed(yes, desk))
     }
 
-    /// The owner's desk-noticing yes as it now stands ([`DESK_NOTICING_YES`],
-    /// [`desk_noticing_yes`]): while it does, [`SEEN_PRODUCT`] hear
+    /// The owner's desk-noticing yes as it now stands on `consent/state`
+    /// (`pai_msgs::consent::SEEN_ACTIVITY`): while it does, [`SEEN_PRODUCT`] hear
     /// [`SEEN_MORE_TOPIC`]. `None` when it did not change; taken back (a
     /// forget's too), the runs ended, as [`Engine::reread_seen_more`]'s.
     pub fn set_desk_noticing(&mut self, yes: bool) -> Option<Vec<Run>> {
@@ -9517,13 +9619,6 @@ impl Engine {
         })
     }
 
-    /// Ask the Policy's gate (#958, `pai-policy --gate`) on `skills/ask`
-    /// and act only on its `say_now` (`PAI_SKILLS_ASK=policy`).
-    pub fn asking_the_policy(mut self) -> Self {
-        self.ask_policy = true;
-        self
-    }
-
     /// Without a writable journal, once-per-day triggers stay quiet.
     /// Explicitly installing a journal clears a latched daily storage fault.
     pub fn with_daily_journal(mut self, journal: daily::Journal) -> Self {
@@ -9593,16 +9688,31 @@ impl Engine {
             }
             return;
         }
+        // Who is in view and turned to the lamp, from the one picture
+        // (`world/state`, Brain v3's "one picture, to every part"): a face
+        // turned to the lamp is noticing, and nobody in view is gone.
+        if topic == WorldState::TOPIC {
+            let (Some(in_view), Some(facing)) = (
+                value["people_in_view"].as_u64(),
+                value["facing_lamp"].as_u64(),
+            ) else {
+                return;
+            };
+            for nudge in self.nudges.values_mut().filter(|nudge| open(nudge)) {
+                nudge.gone = in_view == 0;
+                if facing > 0 {
+                    nudge.noticed = true;
+                }
+            }
+            return;
+        }
+        // The face moved across or down, nearer or farther: the world view
+        // holds no face's place or size yet, so this stays the eyes' own.
         if topic != Faces::TOPIC {
             return;
         }
-        let Ok(faces) = serde_json::from_value::<Faces>(value.clone()) else {
-            return;
-        };
-        let facing = faces.faces.iter().any(|face| face.facing == Some(true));
         let now = largest_face(value);
         for nudge in self.nudges.values_mut().filter(|nudge| open(nudge)) {
-            nudge.gone = faces.faces.is_empty();
             let moved = match (nudge.face, now) {
                 (Some(was), Some(now)) => {
                     (now[0] - was[0]).abs() >= NOTICED_MOVE
@@ -9611,7 +9721,7 @@ impl Engine {
                 }
                 _ => false,
             };
-            if facing || moved {
+            if moved {
                 nudge.noticed = true;
             }
         }
@@ -9638,6 +9748,16 @@ impl Engine {
                 nudge.resting_until_us = next_morning_us(clock, now_us);
             }
         }
+    }
+
+    /// `skill`'s brief for the mind (`skills/brief`, contract 0.7): its
+    /// manifest's `brief`, or its one say's note, if the skill is loaded
+    /// and has one.
+    pub fn brief(&self, skill: &str) -> Option<&str> {
+        self.skills
+            .iter()
+            .find(|known| known.name == skill)
+            .and_then(|known| known.brief.as_deref())
     }
 
     /// A run asked of the Policy was made at `now_us`, its answer `say_now`
@@ -10284,6 +10404,7 @@ impl Engine {
         // state for a step after the say is: never the skill's (#1685).
         if self.skills.iter().any(|skill| skill.rest.is_some()) {
             topics.extend([
+                WorldState::TOPIC.to_owned(),
                 Faces::TOPIC.to_owned(),
                 Speech::TOPICS[0].to_owned(),
                 RoomActivity::TOPIC.to_owned(),
@@ -10518,6 +10639,12 @@ impl Engine {
                 }
                 wanted
             })
+    }
+
+    /// The newest value of `topic` the engine holds, if any (Brain v3's
+    /// impulses read `schedule/due` from it).
+    pub fn newest(&self, topic: &str) -> Option<&Value> {
+        self.latest.get(topic).map(|(value, _, _)| value)
     }
 
     /// A run asked of the Policy, when its answer comes: its calls made
@@ -11006,7 +11133,6 @@ impl Engine {
                                 .scheduled_run(Some(trigger))
                                 .then_some(&self.generation),
                             held,
-                            (self.skip_ask, self.ask_policy),
                             question(skill),
                             || {
                                 calls_with(
@@ -11842,10 +11968,6 @@ impl Engine {
                 {
                     continue;
                 }
-                let acts = self.skip_ask
-                    || self.ask_policy
-                    || skill.kind == SkillKind::Addon
-                    || skill.permissions.grants("sleep");
                 // Spoken to since the window opened today (the first
                 // builder's ruling on bedtime-morning): no greeting, and a
                 // daily trigger's day is spent, said once.
@@ -11861,7 +11983,7 @@ impl Engine {
                                 .at_us
                                 .is_some_and(|at| now_us.saturating_sub(at) < opened_us)
                         });
-                if spoken && !(trigger.once_per_day && acts) {
+                if spoken && !trigger.once_per_day {
                     let opens = trigger
                         .during
                         .as_ref()
@@ -11876,7 +11998,7 @@ impl Engine {
                     );
                     continue;
                 }
-                if trigger.once_per_day && acts {
+                if trigger.once_per_day {
                     if self.daily_faulted {
                         dropped(
                             &mut self.dropped,
@@ -11972,7 +12094,7 @@ impl Engine {
                 // This hello is the morning's moment (the first builder on
                 // #2757): the trigger it yields to has that day claimed, as
                 // its own greeting would, so a later face is not given it.
-                if acts && let Some((other, name, day)) = claims {
+                if let Some((other, name, day)) = claims {
                     let claimed = match &mut self.daily {
                         Some(journal) => journal.claim(other, name, day),
                         None => Err(std::io::Error::other("no daily journal")),
@@ -12018,146 +12140,135 @@ impl Engine {
                     question["away_min"] = json!(watch.away_us / 60_000_000);
                     question["there_s"] = json!(held_us / 1_000_000);
                 }
-                if acts {
-                    // A write's start, as it was before: given back if the
-                    // write waits for the owner's yes (#6066), or if a note
-                    // that may end unsaid does (#6543), or if a `[stop]
-                    // group`'s line is never heard (#6543: the seen
-                    // reactions' rest counts from a line heard).
-                    if skill.writes_a_service()
-                        || skill.may_end_unsaid()
-                        || stop_group(skill).is_some()
-                    {
-                        self.unwritten.insert(
-                            skill.name.clone(),
-                            Spent {
-                                at_us: now_us,
-                                index,
-                                since_us: watch.since_us,
-                                ran_us: watch.ran_us,
-                                day: self.day_runs.get(&skill.name).copied(),
-                                group_ran: self.group_ran.get(&skill.name).copied(),
-                                group: skill
-                                    .budget
-                                    .as_ref()
-                                    .filter(|_| counted)
-                                    .map(|(group, _)| group.clone()),
-                                nudge: None,
-                                disarmed: rearm_line.is_some(),
-                            },
-                        );
+                // A write's start, as it was before: given back if the
+                // write waits for the owner's yes (#6066), or if a note
+                // that may end unsaid does (#6543), or if a `[stop]
+                // group`'s line is never heard (#6543: the seen
+                // reactions' rest counts from a line heard).
+                if skill.writes_a_service() || skill.may_end_unsaid() || stop_group(skill).is_some()
+                {
+                    self.unwritten.insert(
+                        skill.name.clone(),
+                        Spent {
+                            at_us: now_us,
+                            index,
+                            since_us: watch.since_us,
+                            ran_us: watch.ran_us,
+                            day: self.day_runs.get(&skill.name).copied(),
+                            group_ran: self.group_ran.get(&skill.name).copied(),
+                            group: skill
+                                .budget
+                                .as_ref()
+                                .filter(|_| counted)
+                                .map(|(group, _)| group.clone()),
+                            nudge: None,
+                            disarmed: rearm_line.is_some(),
+                        },
+                    );
+                }
+                watch.ran_us = Some(now_us);
+                watch.said.clear();
+                instead = trigger.instead_of.as_ref();
+                // Its own run is its own: no word's hand-over after it.
+                watch.stood_in_us = None;
+                if trigger.stands_in_for_group {
+                    stood_in_for.push(skill.name.clone());
+                    self.word_windows.remove(&skill.name);
+                } else if trigger.name.as_ref().is_some_and(|name| {
+                    skill.triggers.iter().any(|word| {
+                        word.stands_in_for_group
+                            && word
+                                .follows
+                                .as_ref()
+                                .is_some_and(|(other, _)| other == name)
+                    })
+                }) {
+                    // A window for the word opens; a second since it
+                    // last ran means the first closed without it.
+                    let windows = self.word_windows.entry(skill.name.clone()).or_insert(0);
+                    *windows = windows.saturating_add(1).min(2);
+                }
+                // Counted as the cooldown is: when the run is started,
+                // or asked of the Policy (#1685).
+                if nudge && skill.most_a_day.is_some() {
+                    let count = self.day_runs.entry(skill.name.clone()).or_insert((day, 0));
+                    if count.0 != day {
+                        *count = (day, 0);
                     }
-                    watch.ran_us = Some(now_us);
-                    watch.said.clear();
-                    instead = trigger.instead_of.as_ref();
-                    // Its own run is its own: no word's hand-over after it.
-                    watch.stood_in_us = None;
-                    if trigger.stands_in_for_group {
-                        stood_in_for.push(skill.name.clone());
-                        self.word_windows.remove(&skill.name);
-                    } else if trigger.name.as_ref().is_some_and(|name| {
-                        skill.triggers.iter().any(|word| {
-                            word.stands_in_for_group
-                                && word
-                                    .follows
-                                    .as_ref()
-                                    .is_some_and(|(other, _)| other == name)
-                        })
-                    }) {
-                        // A window for the word opens; a second since it
-                        // last ran means the first closed without it.
-                        let windows = self.word_windows.entry(skill.name.clone()).or_insert(0);
-                        *windows = windows.saturating_add(1).min(2);
-                    }
-                    // Counted as the cooldown is: when the run is started,
-                    // or asked of the Policy (#1685).
-                    if nudge && skill.most_a_day.is_some() {
-                        let count = self.day_runs.entry(skill.name.clone()).or_insert((day, 0));
+                    count.1 += 1;
+                }
+                if !nudge {
+                    // A word after a nudge: its say is not the nudge's.
+                    self.unsaid_from.remove(&skill.name);
+                    self.apart_day_from.remove(&skill.name);
+                }
+                if let Some((group, _)) = skill.budget.as_ref().filter(|_| counted) {
+                    if group_per_day(&self.skills, group).is_some() {
+                        let count = self.group_day.entry(group.clone()).or_insert((day, 0));
                         if count.0 != day {
                             *count = (day, 0);
                         }
                         count.1 += 1;
                     }
-                    if !nudge {
-                        // A word after a nudge: its say is not the nudge's.
-                        self.unsaid_from.remove(&skill.name);
-                        self.apart_day_from.remove(&skill.name);
+                    let began = self.group_runs.entry(group.clone()).or_default();
+                    began.retain(|at| now_us.saturating_sub(*at) < HOUR_US);
+                    began.push_back(now_us);
+                    self.group_ran.insert(skill.name.clone(), now_us);
+                    self.unsaid_from.insert(skill.name.clone(), now_us);
+                    if let Some(waits) = self.budget_waits.get_mut(group) {
+                        waits.remove(&skill.name);
+                        waits.retain(|_, (_, last)| {
+                            now_us.saturating_sub(*last) < BUDGET_WAIT_LIVE_US
+                        });
                     }
-                    if let Some((group, _)) = skill.budget.as_ref().filter(|_| counted) {
-                        if group_per_day(&self.skills, group).is_some() {
-                            let count = self.group_day.entry(group.clone()).or_insert((day, 0));
-                            if count.0 != day {
-                                *count = (day, 0);
-                            }
-                            count.1 += 1;
-                        }
-                        let began = self.group_runs.entry(group.clone()).or_default();
-                        began.retain(|at| now_us.saturating_sub(*at) < HOUR_US);
-                        began.push_back(now_us);
-                        self.group_ran.insert(skill.name.clone(), now_us);
-                        self.unsaid_from.insert(skill.name.clone(), now_us);
-                        if let Some(waits) = self.budget_waits.get_mut(group) {
-                            waits.remove(&skill.name);
-                            waits.retain(|_, (_, last)| {
-                                now_us.saturating_sub(*last) < BUDGET_WAIT_LIVE_US
-                            });
-                        }
-                    } else if nudge && stop_group(skill).is_some() {
-                        // A `[stop] group`'s function (#7401) still stops
-                        // the one that came last, and a run never heard is
-                        // not that one ([`Engine::unsaid`]).
-                        self.group_ran.insert(skill.name.clone(), now_us);
-                        self.unsaid_from.insert(skill.name.clone(), now_us);
-                    }
-                    // Its `apart` group's mark, by `[stop] apart` or by
-                    // `[apart]` (#9053).
-                    if nudge
-                        && counted
-                        && skill.budget.is_none()
-                        && let Some((group, _)) = &skill.apart
-                    {
-                        self.apart_ran
-                            .insert(group.clone(), (skill.name.clone(), now_us));
-                        // A new line: held by this mark, unless never heard.
-                        self.unheard_own.remove(&skill.name);
-                        if apart_per_day_of(&self.skills, group).is_some() {
-                            let count = self
-                                .group_day
-                                .entry(apart_day_key(group))
-                                .or_insert((day, 0));
-                            if count.0 != day {
-                                *count = (day, 0);
-                            }
-                            count.1 += 1;
-                            self.apart_day_from
-                                .insert(skill.name.clone(), (group.clone(), now_us));
-                        }
-                        if let Some(waits) = self.apart_waits.get_mut(group) {
-                            waits.remove(&skill.name);
-                            waits.retain(|_, (_, last)| {
-                                now_us.saturating_sub(*last) < BUDGET_WAIT_LIVE_US
-                            });
-                        }
-                    }
-                    // Asked of the Policy, a run is watched for once it is
-                    // made ([`Engine::made`]): a no shows nothing to ignore.
-                    if nudge && !(self.ask_policy || asks_anyway(skill, self.skip_ask)) {
-                        if let Some(spent) = self.unwritten.get_mut(&skill.name) {
-                            spent.nudge = Some(self.nudges.get(&skill.name).copied());
-                        }
-                        nudged(&mut self.nudges, seen!(self, skill), skill, now_us);
-                    }
-                    // Its end is told even if the Policy says no: with no
-                    // run holding anything, the program lets it pass.
-                    watch.open = skill.holds_until_ends();
+                } else if nudge && stop_group(skill).is_some() {
+                    // A `[stop] group`'s function (#7401) still stops
+                    // the one that came last, and a run never heard is
+                    // not that one ([`Engine::unsaid`]).
+                    self.group_ran.insert(skill.name.clone(), now_us);
+                    self.unsaid_from.insert(skill.name.clone(), now_us);
                 }
+                // Its `apart` group's mark, by `[stop] apart` or by
+                // `[apart]` (#9053).
+                if nudge
+                    && counted
+                    && skill.budget.is_none()
+                    && let Some((group, _)) = &skill.apart
+                {
+                    self.apart_ran
+                        .insert(group.clone(), (skill.name.clone(), now_us));
+                    // A new line: held by this mark, unless never heard.
+                    self.unheard_own.remove(&skill.name);
+                    if apart_per_day_of(&self.skills, group).is_some() {
+                        let count = self
+                            .group_day
+                            .entry(apart_day_key(group))
+                            .or_insert((day, 0));
+                        if count.0 != day {
+                            *count = (day, 0);
+                        }
+                        count.1 += 1;
+                        self.apart_day_from
+                            .insert(skill.name.clone(), (group.clone(), now_us));
+                    }
+                    if let Some(waits) = self.apart_waits.get_mut(group) {
+                        waits.remove(&skill.name);
+                        waits.retain(|_, (_, last)| {
+                            now_us.saturating_sub(*last) < BUDGET_WAIT_LIVE_US
+                        });
+                    }
+                }
+                // A nudge is counted once its run is made ([`Engine::made`]), after
+                // the choice lets it through: one it drops shows nothing to ignore.
+                // Its end is told even if the Policy says no: with no
+                // run holding anything, the program lets it pass.
+                watch.open = skill.holds_until_ends();
                 let run = decide(
                     skill,
                     skill
                         .scheduled_run(Some(trigger))
                         .then_some(&self.generation),
                     held,
-                    (self.skip_ask, self.ask_policy),
                     question,
                     || {
                         calls_with(
@@ -12388,6 +12499,13 @@ impl Engine {
     /// in words the lamp can say. Nothing is marked: once the run is made,
     /// [`Engine::ran_now`].
     pub fn run_now(&mut self, name: &str, now_us: u64) -> Result<Run, String> {
+        self.run_now_on(name, None, now_us)
+    }
+
+    /// [`Engine::run_now`], with `on` naming which of its steps (a trigger's name, as a
+    /// step's `on` calls it) for a skill with several: the stream's `skills/run` `args.on`
+    /// (contract 0.36). None: its one trigger's steps, or those that name none.
+    pub fn run_now_on(&mut self, name: &str, on: Option<&str>, now_us: u64) -> Result<Run, String> {
         let skill = self
             .skills
             .iter()
@@ -12396,10 +12514,27 @@ impl Engine {
         if self.stopped(name, now_us) {
             return Err("it is turned off or snoozed".into());
         }
-        let trigger = match skill.triggers.as_slice() {
-            [one] => Some(one),
-            _ => None,
+        let index = match (on, skill.triggers.as_slice()) {
+            (Some(on), triggers) => Some(
+                triggers
+                    .iter()
+                    .position(|trigger| trigger.name.as_deref() == Some(on))
+                    .ok_or("it has no step by that name")?,
+            ),
+            (None, [_]) => Some(0),
+            (None, _) => None,
         };
+        let trigger = index.and_then(|index| skill.triggers.get(index));
+        // Its moment holds now (its trigger's watch is open, as the trigger still notices it,
+        // starting nothing): a light held until it ends, asked, ends with it, as the watch's
+        // close sends its end.
+        let holds_now = (0..skill.triggers.len())
+            .filter(|at| index.is_none_or(|index| index == *at))
+            .any(|at| {
+                self.watches
+                    .get(&(skill.name.clone(), at))
+                    .is_some_and(|watch| watch.open)
+            });
         let calls = calls_with(
             seen!(self, skill),
             &self.picked,
@@ -12413,7 +12548,7 @@ impl Engine {
         if calls.is_empty() {
             return Err("it has nothing to do but at its own moment".into());
         }
-        if calls.iter().any(Call::held_until_ends) {
+        if calls.iter().any(Call::held_until_ends) && !holds_now {
             return Err("it lasts only while its moment holds, so it runs only then".into());
         }
         // Its own words answer the person who asked: said after a second
@@ -12546,28 +12681,39 @@ fn question(skill: &Skill) -> Value {
     json!({ "skill": skill.name, "act": act })
 }
 
-/// Whether a skill is asked of the Policy with `PAI_SKILLS_ASK=skip`: one
-/// whose `[ask]` is the Policy's `hello` (Welcome back), so that its hard
-/// rules, among them one hello an hour to the same person, hold on every
-/// lamp (the first builder, 30 Oct, on the launch testers' findings). Every
-/// other skill acts at once under skip, as before.
-pub fn asks_anyway(skill: &Skill, skip_ask: bool) -> bool {
-    skip_ask && skill.policy == HELLO
+/// A skill's one say, when it is a note of one line within the brief's
+/// bytes (`SkillsBriefReply::check`): what the mind is told of how to word
+/// its impulse. None for no say, two, or one the skill says in its own words.
+fn note_brief(steps: &[(Option<Only>, Step)]) -> Option<String> {
+    let mut notes = steps.iter().filter_map(|(_, step)| match step {
+        Step::Call(Call::Say(note)) => Some(note),
+        Step::Call(Call::Words(words)) if !words.exact => Some(&words.words),
+        _ => None,
+    });
+    let note = notes.next()?;
+    if notes.next().is_some() {
+        return None;
+    }
+    pai_msgs::SkillsBriefReply {
+        brief: Some(note.clone()),
+        skills: Vec::new(),
+    }
+    .check()
+    .ok()
+    .map(|()| note.clone())
 }
 
-/// The Policy's question asked even with `PAI_SKILLS_ASK=skip`
-/// ([`asks_anyway`]).
+/// The question of the hello (Welcome back): the one that stays a `moment`
+/// on `skills/impulses`, once an hour to each person.
 pub const HELLO: &str = "hello";
 
-/// A trigger held: with `(skip_ask, ask_policy)`, the Policy is asked
-/// `question` and the calls wait for its answer, or the ask is skipped and
-/// they are made, or neither, and nothing is done. The calls are made only
-/// when the run may go ahead.
+/// A trigger held: the run is made with `question`, and the program raises
+/// it as an impulse for the choice, which lets it through or not (Brain v3,
+/// contract 0.7). An add-on and the lamp's own sleep are asked of nobody.
 fn decide(
     skill: &Skill,
     generation: Option<&Arc<()>>,
     held: String,
-    (skip_ask, ask_policy): (bool, bool),
     question: Value,
     made: impl FnOnce() -> Vec<Call>,
 ) -> Run {
@@ -12595,7 +12741,7 @@ fn decide(
             from: None,
         };
     }
-    let mut events = vec![
+    let events = vec![
         event(&skill.name, SkillStage::Triggered, held, None),
         event(
             &skill.name,
@@ -12614,28 +12760,7 @@ fn decide(
         queue: false,
         from: None,
     };
-    if ask_policy || asks_anyway(skill, skip_ask) {
-        return run(events, made(), Some(question));
-    }
-    if !skip_ask {
-        events.push(event(
-            &skill.name,
-            SkillStage::Answered,
-            "PAI_SKILLS_ASK is not set: nothing the lamp starts itself is done \
-             (PAI_SKILLS_ASK=policy asks the Policy's gate, skip acts without asking)"
-                .into(),
-            Some(false),
-        ));
-        return run(events, Vec::new(), None);
-    }
-    events.push(event(
-        &skill.name,
-        SkillStage::Answered,
-        "the ask is skipped (PAI_SKILLS_ASK=skip): PAI_SKILLS_ASK=policy asks the Policy's gate"
-            .into(),
-        Some(true),
-    ));
-    run(events, made(), None)
+    run(events, made(), Some(question))
 }
 
 /// Whether `args` are what the skill's tool takes: its choice, one of its
@@ -12924,6 +13049,9 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// [`tools_file`] with requested audio said by the caller, for
 /// deterministic tests. Package validation uses the loader and does not
 /// grant execution or advertisement.
+/// `skills` gives, by tool, the skill it runs, for the talker (`pai-mind`),
+/// which asks for it by that name on `skills/run`; a `[stop]` function and
+/// `stay_plugged_in` run no skill and aren't in it.
 /// Body and core metadata follow the same enabled/media filters and first
 /// emitted name as the tools; an omitted definition cannot add a body grant
 /// or core priority.
@@ -12941,6 +13069,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     let mut moving: Vec<&str> = Vec::new();
     let mut core: Vec<&str> = Vec::new();
     let mut searches = serde_json::Map::new();
+    let mut runs = BTreeMap::new();
     for skill in skills.iter().filter(|skill| skill.enabled) {
         if skill.requested_audio().is_some() && !enabled {
             continue;
@@ -12948,6 +13077,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
         if let Some(name) = &skill.tool
             && !tools.iter().any(|tool| tool["name"] == *name)
         {
+            runs.insert(name.as_str(), skill.name.as_str());
             if skill.permissions.body {
                 moving.push(name);
             }
@@ -13213,6 +13343,10 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     if !searches.is_empty() {
         file["searches"] = Value::Object(searches);
     }
+    // For the talker, which runs a skill by its name on `skills/run`.
+    if !runs.is_empty() {
+        file["skills"] = json!(runs);
+    }
     if !whens.is_empty() {
         // By name, as the tools are.
         file["when"] = json!(whens.into_iter().collect::<BTreeMap<_, _>>());
@@ -13272,13 +13406,10 @@ struct Line {
     payload_b64: Option<String>,
 }
 
-/// Whether a file or folder is hidden: its name begins with a dot. A folder
-/// copied from a Mac carries `._NAME` AppleDouble files beside each file,
-/// binary and named like it (lamp-4ace, 2026-10-16); they are not the
-/// skill's.
+/// Whether a file or folder is hidden ([`pai_msgs::hidden`]: its name
+/// begins with a dot), the one rule `skills/folder`'s fingerprint keeps too.
 pub fn hidden(path: &Path) -> bool {
-    path.file_name()
-        .is_some_and(|name| name.to_string_lossy().starts_with('.'))
+    pai_msgs::hidden(path)
 }
 
 /// Every message in the `.jsonl` files of `dir`, in the order of their
@@ -13417,7 +13548,7 @@ fn replay_skill(
     // reaches the skill only with the live grant kept in `SEEN_MORE_FILE`
     // (#7529, [`Engine::reread_seen_more`]).
     let name = skill.name.clone();
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     engine.seen_more.insert(name);
     engine.set_energy(energy);
     let messages = read_recordings(recording)?;
@@ -13802,6 +13933,26 @@ pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A path that holds a field that stays reads it too (Reviewer 4's P3
+    /// on #11811): `self.mood` or `self` on `world/state` reads
+    /// `self.mood.felt`, as `felt.kind` inside `mood/state`'s `felt` does.
+    /// A field beside it, or a name that only starts the same, does not.
+    #[test]
+    fn a_path_that_holds_what_stays_reads_it() {
+        let reads = |topic: &str, path: &str| reads_what_stays(topic, std::iter::once(path));
+        for path in ["self", "self.mood", "self.mood.felt", "self.mood.felt.kind"] {
+            assert!(reads("world/state", path), "{path}");
+        }
+        for path in ["felt", "felt.kind"] {
+            assert!(reads("mood/state", path), "{path}");
+        }
+        for path in ["self.mood.energy", "self.moods", "sel", "people", "here"] {
+            assert!(!reads("world/state", path), "{path}");
+        }
+        assert!(!reads("mood/state", "energy"));
+        assert!(!reads("voice/state", "self.mood"));
+    }
 
     /// A names file is read as a regular file within its bound: no file is
     /// none, and a link, a FIFO (at once) and one over the bound are each an
@@ -14527,7 +14678,7 @@ not a name!
         )
         .unwrap();
         let skill = load(&folder).unwrap();
-        let mut engine = Engine::new(vec![skill], false);
+        let mut engine = Engine::new(vec![skill]);
         let run = engine.run_now(name, 1_000_000).unwrap();
         assert_eq!(run.skill, name);
         assert!(run.ask.is_none());
@@ -14650,7 +14801,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 51);
+        assert_eq!(all.len(), 53);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14697,7 +14848,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 51);
+        assert_eq!(skills.len(), 53);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
@@ -14942,7 +15093,7 @@ not a name!
              [[do]]\nsay = { text = \"The moon is up.\" }\n",
         );
         let skill = load(&moon).unwrap();
-        let mut engine = Engine::new(vec![skill], false);
+        let mut engine = Engine::new(vec![skill]);
         let run = engine.run_now("moon-time", 1_000_000).unwrap();
         let said: Vec<&Words> = run
             .calls
@@ -14974,7 +15125,7 @@ not a name!
              [[do]]\nsay = { text = \"The moon is up.\" }\n",
         );
         pai_voice::made_skill::set_asks_here(Some(false));
-        let mut engine = Engine::new(vec![load(&plain).unwrap()], false);
+        let mut engine = Engine::new(vec![load(&plain).unwrap()]);
         let run = engine.run_now("moon-glow", 1_000_000).unwrap();
         assert!(
             matches!(run.calls.as_slice(), [Call::Words(words)] if words.priority == SAY_PRIORITY),
@@ -15026,7 +15177,7 @@ not a name!
             json!({"desk-glow": ["desk glow on"], "test-note": ["send my test note"]})
         );
         assert!(file["tools"].as_array().unwrap().is_empty(), "{file}");
-        let mut engine = Engine::new(vec![skill, glow], false);
+        let mut engine = Engine::new(vec![skill, glow]);
         let run = engine.run_now("test-note", 1_000_000).unwrap();
         assert!(
             matches!(run.calls.as_slice(), [Call::ServiceWrite(_)]),
@@ -15047,7 +15198,7 @@ not a name!
         );
         std::fs::create_dir_all(task.join("scripts")).unwrap();
         std::fs::write(task.join("scripts/main.py"), "print('photo')\n").unwrap();
-        let mut engine = Engine::new(vec![load(&task).unwrap()], false);
+        let mut engine = Engine::new(vec![load(&task).unwrap()]);
         let run = engine.run_now("mail-photo", 1_000_000).unwrap();
         assert!(
             matches!(run.calls.as_slice(), [Call::Task(_)]),
@@ -15327,6 +15478,39 @@ not a name!
     /// are given back: it comes again the next time its trigger holds, and
     /// an approved skill of its group is not held back by it. Asked of the
     /// Policy or not.
+    /// A skill with no `brief` whose one say is a note: the note is its
+    /// brief for the mind (Brain v3: a nudge the mind words at an opening).
+    /// Its exact words, or none, give no brief.
+    #[test]
+    fn a_skills_one_note_is_its_brief_when_it_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = |say: &str| {
+            format!(
+                "version = \"1.0.0\"\n[trigger]\ntopic = \"room/presence\"\nfield = \"someone\"\n\
+                 equals = true\n[ask]\npolicy = \"nudge\"\n[permissions]\nspeak = true\n\
+                 topics = [\"room/presence\"]\n[[do]]\nsay = {say}\n"
+            )
+        };
+        let note = load(&write_skill(
+            dir.path(),
+            "sit-back-ish",
+            &manifest("\"Ask them to sit back a little.\""),
+        ))
+        .unwrap();
+        let exact = load(&write_skill(
+            dir.path(),
+            "pat-ish",
+            &manifest("{ text = \"Mm, that's nice.\" }"),
+        ))
+        .unwrap();
+        let engine = Engine::new(vec![note, exact]);
+        assert_eq!(
+            engine.brief("sit-back-ish"),
+            Some("Ask them to sit back a little.")
+        );
+        assert_eq!(engine.brief("pat-ish"), None);
+    }
+
     #[test]
     fn a_write_waiting_for_the_owners_yes_spends_nothing() {
         let dir = tempfile::tempdir().unwrap();
@@ -15350,11 +15534,11 @@ not a name!
         ))
         .unwrap();
         service_write::set_on_here(None);
-        for policy in [false, true] {
-            let mut engine = Engine::new(vec![waiting.clone(), approved.clone()], !policy);
-            if policy {
-                engine = engine.asking_the_policy();
-            }
+        // Every run a trigger makes is raised with its question now, so the
+        // made run is counted once the choice lets it through.
+        {
+            let policy = true;
+            let mut engine = Engine::new(vec![waiting.clone(), approved.clone()]);
             let ran = |engine: &mut Engine, second: u64, presence: &str| -> Vec<String> {
                 let now = second * 1_000_000;
                 let runs = engine.observe("room/presence", now, presence.as_bytes(), None);
@@ -15433,16 +15617,22 @@ not a name!
         assert_eq!(ask(&may).unwrap()["may_end_unsaid"], true);
         assert!(ask(&plain).unwrap().get("may_end_unsaid").is_none());
         for (skill, gives_back) in [(may, true), (plain, false)] {
-            let mut engine = Engine::new(vec![skill.clone()], true);
+            let mut engine = Engine::new(vec![skill.clone()]);
+            // Each run is raised for the choice, and made once it lets it
+            // through ([`Engine::made`]).
             let ran = |engine: &mut Engine, second: u64, present: bool| -> Vec<String> {
                 let now = second * 1_000_000;
                 let message = format!(r#"{{"present":{present}}}"#);
-                engine
+                let runs: Vec<String> = engine
                     .observe("room/presence", now, message.as_bytes(), None)
                     .into_iter()
                     .filter(|run| !run.calls.is_empty() || run.ask.is_some())
                     .map(|run| run.skill)
-                    .collect()
+                    .collect();
+                for skill in &runs {
+                    engine.made(skill, now);
+                }
+                runs
             };
             assert_eq!(ran(&mut engine, 0, true), std::slice::from_ref(&skill.name));
             // The voice let its note go: "say: unsaid (someone started
@@ -15490,7 +15680,7 @@ not a name!
              [[do]]\nsay = { note = \"Ask if they want a sip of water.\", may_end_unsaid = true }\n",
         ))
         .unwrap();
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         let ran = engine
             .observe("room/presence", 0, br#"{"present":true}"#, None)
             .into_iter()
@@ -15518,7 +15708,7 @@ not a name!
              [[do]]\nsay = { text = \"Hello there.\" }\n",
         );
         let ran = |intent: ControlIntent, gesture: &str, source: &str| {
-            let mut engine = Engine::new(vec![load(&folder).unwrap()], true);
+            let mut engine = Engine::new(vec![load(&folder).unwrap()]);
             let message = serde_json::json!({
                 "source": source,
                 "gesture": gesture,
@@ -16554,7 +16744,7 @@ not a name!
     #[test]
     fn a_turn_away_ends_no_spell_of_who_was_here() {
         const S: u64 = 1_000_000;
-        let mut engine = Engine::new(Vec::new(), true);
+        let mut engine = Engine::new(Vec::new());
         let say = |engine: &mut Engine, second: u64, someone: bool, nobody_s: u64| {
             let message = format!(
                 r#"{{"someone":{someone},"someone_now":{someone},"nobody_s":{nobody_s},"by":"face"}}"#

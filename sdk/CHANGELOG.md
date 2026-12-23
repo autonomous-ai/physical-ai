@@ -34,6 +34,17 @@ The Store sign-in and the simulator's background mode are set by `PAI_STORE_TOKE
 
 - `pai sim` can tell its own runner from a program. Started with a token (`PAI_SIM_TRUST`, or `PAI_SIM_TRUST_FILE`: a file it reads once and removes), it trusts only the clients that open with it (`pai` sends it from `PAI_SIM_TRUST`, or `pai.client.connect(..., trust=)`; no deployed program is given it). Any other client can't publish what the simulated robot says (`light/state`, `light/drawn`, `light/mark_drawn`, `voice/said`, `sim/...`). While a moment that a trusted client started plays, it also can't publish what the room says (people, their words, the camera, the senses, the moment's own events), nor change the scene or the moment. Its publish is dropped with one error status, before the room, the moment's goals or a recorder hear it. A program's own commands (`light/command`, `photo/take`, `home/scene`...) go as before. Without a token, every client may do everything, as before.
 
+- Retired: no lamp sends these, so `pai.api`, the JS api, both catalogs, `pai mcp`, the topics page and `pai.testing` no longer name them.
+  - `robot/did` (and its older name `lamp/did`): no program publishes it any more, and it never left the lamp.
+  - `apps/remember` and `apps/remembered`: never served, since pai-control always refused them. A future app-memory path will be a call to pai-memory as a named caller.
+  - `voice/remarked`: no lamp program publishes it.
+  - `voice/turn_accounting`: off in every unit.
+  - `expression/light`: no lamp sends it since #12043. What the ring shows is `light/drawn`.
+  - `attention/addressed`: the voice stopped publishing it when `pai-policy`, its one reader, was removed (#11999). The simulator's rooms no longer say it either.
+  - `goals/set` and `goals/state`: `pai-policy` kept the goals and was removed (#11999). A set is no longer read.
+  - `addon/proposal`, `addon/decision`, `addon/ask` and `mood/nudge`: `pai-addons` was removed and add-ons don't run (#11935); `pai-mood` no longer reads a nudge (#11957).
+  - `voice/arrival`: no lamp program publishes it, and its last readers went with #12013.
+
 - `pai hello` on a robot with no body (an Intern) says it connected and cannot nod, `"moved": false`, instead of failing with "body/mood failed: no such socket". On a lamp, or a robot that doesn't say its kind, that answer means its body program isn't answering, and `pai hello` still fails and says so.
 
 ## 0.1.113rc8 · release candidate 8

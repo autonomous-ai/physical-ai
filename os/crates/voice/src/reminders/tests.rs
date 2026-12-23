@@ -871,7 +871,7 @@ fn someone_is_here_for_two_minutes_after_speech_and_the_wait_is_said_once() {
 }
 
 /// 29e7, 2 Nov: a late one waits for a pause in the talk, three minutes at
-/// most; one on time does not wait, but its repeat after a cut does.
+/// most; its repeat after a cut waits the same way, on time or not.
 #[test]
 fn a_late_one_waits_for_a_pause_in_the_talk_and_no_longer_than_its_bound() {
     use super::{TALK_PAUSE_US, TALK_PAUSE_WAIT_US, TalkPause};
@@ -882,25 +882,22 @@ fn a_late_one_waits_for_a_pause_in_the_talk_and_no_longer_than_its_bound() {
     let mut pause = TalkPause::default();
     let now = 1_000_000_000;
     // Nobody spoke: said now.
-    assert!(pause.may_begin(&late, None, now));
+    assert!(pause.may_begin(&late, None, None, now));
     // Someone spoke 5 s ago: it waits.
-    assert!(!pause.may_begin(&late, Some(now - 5_000_000), now));
+    assert!(!pause.may_begin(&late, Some(now - 5_000_000), None, now));
     // A pause: said.
     assert!(pause.may_begin(
         &late,
         Some(now - 5_000_000),
+        None,
         now - 5_000_000 + TALK_PAUSE_US
     ));
     // Talk that never pauses: said once the bound has passed.
     let mut pause = TalkPause::default();
-    assert!(!pause.may_begin(&late, Some(now), now));
+    assert!(!pause.may_begin(&late, Some(now), None, now));
     let later = now + TALK_PAUSE_WAIT_US - 1;
-    assert!(!pause.may_begin(&late, Some(later - 1_000_000), later));
-    assert!(pause.may_begin(&late, Some(later), later + 1));
-    // On time, or a few minutes late: no wait.
-    let mut on_time = offer();
-    on_time.late_by_ms = Some(0);
-    assert!(pause.may_begin(&on_time, Some(now), now));
+    assert!(!pause.may_begin(&late, Some(later - 1_000_000), None, later));
+    assert!(pause.may_begin(&late, Some(later), None, later + 1));
     // The repeat of one on time, cut by a line after some of its audio: it
     // waits for a pause too, and no longer than the bound (#9784).
     let mut repeat = offer();
@@ -908,13 +905,14 @@ fn a_late_one_waits_for_a_pause_in_the_talk_and_no_longer_than_its_bound() {
     repeat.again = true;
     assert!(!repeat.late_line());
     let mut pause = TalkPause::default();
-    assert!(pause.may_begin(&repeat, None, now));
-    assert!(!pause.may_begin(&repeat, Some(now - 5_000_000), now));
-    assert!(pause.may_begin(&repeat, Some(now - TALK_PAUSE_US), now));
-    assert!(!pause.may_begin(&repeat, Some(now), now));
+    assert!(pause.may_begin(&repeat, None, None, now));
+    assert!(!pause.may_begin(&repeat, Some(now - 5_000_000), None, now));
+    assert!(pause.may_begin(&repeat, Some(now - TALK_PAUSE_US), None, now));
+    assert!(!pause.may_begin(&repeat, Some(now), None, now));
     assert!(pause.may_begin(
         &repeat,
         Some(now + TALK_PAUSE_WAIT_US),
+        None,
         now + TALK_PAUSE_WAIT_US
     ));
     let mut few = offer();
@@ -925,6 +923,52 @@ fn a_late_one_waits_for_a_pause_in_the_talk_and_no_longer_than_its_bound() {
     let mut unknown = offer();
     unknown.late_by_ms = None;
     assert!(unknown.late_line());
+}
+
+/// The PM, #11876, 23 Dec 04:04: a reminder due on time over someone
+/// talking waits for the talk's first pause (no line and no speech for
+/// [`super::ON_TIME_PAUSE_US`]), and is said then, or once it has waited
+/// [`super::TALK_PAUSE_WAIT_US`]. A timer on time rings at once.
+#[test]
+fn an_on_time_one_waits_for_the_first_pause_and_is_said_then() {
+    use super::{ON_TIME_PAUSE_US, TALK_PAUSE_US, TALK_PAUSE_WAIT_US, TalkPause};
+    let mut on_time = offer();
+    on_time.late_by_ms = Some(0);
+    assert!(!on_time.late_line() && !on_time.again && !on_time.timer);
+    let now = 1_000_000_000;
+    let mut pause = TalkPause::default();
+    // Nobody talking: said now.
+    assert!(pause.may_begin(&on_time, None, None, now));
+    assert!(pause.may_begin(&on_time, Some(now - ON_TIME_PAUSE_US), None, now));
+    // A line just said: it waits.
+    assert!(!pause.may_begin(&on_time, Some(now - 1_000_000), None, now));
+    // Speech heard mid-sentence, the last line older: it still waits.
+    assert!(!pause.may_begin(&on_time, Some(now - 30_000_000), Some(now - 500_000), now));
+    // The first pause, far short of a late one's: said.
+    let paused = now - 500_000 + ON_TIME_PAUSE_US;
+    // A late one's pause would still be far off.
+    assert!(paused - (now - 500_000) < TALK_PAUSE_US);
+    assert!(pause.may_begin(
+        &on_time,
+        Some(now - 30_000_000),
+        Some(now - 500_000),
+        paused
+    ));
+    // Talk that never pauses: said once the bound has passed.
+    let mut pause = TalkPause::default();
+    assert!(!pause.may_begin(&on_time, Some(now), Some(now), now));
+    let later = now + TALK_PAUSE_WAIT_US - 1;
+    assert!(!pause.may_begin(&on_time, Some(later), Some(later), later));
+    assert!(pause.may_begin(&on_time, Some(later + 1), Some(later + 1), later + 1));
+    // A timer on time is a bell set for that moment: no wait.
+    let mut timer = offer();
+    timer.late_by_ms = Some(0);
+    timer.timer = true;
+    let mut pause = TalkPause::default();
+    assert!(pause.may_begin(&timer, Some(now), Some(now), now));
+    // Its repeat after a cut still waits (#9784).
+    timer.again = true;
+    assert!(!pause.may_begin(&timer, Some(now), Some(now), now));
 }
 
 /// #8894: with Schedule speech off the consumer never starts, so the

@@ -565,11 +565,11 @@ On lamp-4ace since 03:16 on 2026-10-14, as `pai-health.service` under
 the lamp's ordinary user, with the command also at
 `/usr/local/bin/pai-health`:
 
-    pai-health serve --bus-root /run/pai-bus --expect board --expect body --expect policy --judge-zone cpu --judge-zone skin
+    pai-health serve --bus-root /run/pai-bus --expect board --expect body --judge-zone cpu --judge-zone skin
 
-Three parts report: the board (this program), the body
-([body.md](body.md), "On the bus") and the policy
-([policy.md](policy.md)). The voice, the eyes, the memory and the actions
+Two parts report: the board (this program) and the body
+([body.md](body.md), "On the bus"); the policy did too until `pai-policy`
+was removed (20 Dec 2026, [policy.md](policy.md)). The voice, the eyes, the memory and the actions
 program do not report yet and are not expected, so their silence is not
 in the lamp's health.
 

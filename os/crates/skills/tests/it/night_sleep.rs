@@ -1,22 +1,21 @@
-//! Night sleep's two routes, one night (#940, the first builder's condition
-//! 2 on #2602): the same fixture night through Expression's built-in sleep,
-//! and through the `night-sleep` skill's trigger in pai-skills' engine and
-//! its rest leased to an Expression that has the skill's claim. Both settle
-//! within one look of the eyes (600 ms) of each other, and the same reflexes
-//! wake both at the same tick. No bus, lamp or wall-clock wait: both
-//! planners and the skills engine are driven by one injected clock.
+//! The `night-sleep` skill's trigger in pai-skills' engine, and the
+//! Expression that no longer takes its rest: when the lamp sleeps is Mood's
+//! (`mood/state`'s `asleep`, the one sleep rule), so the skill's clock asks
+//! and is refused. And how that sleep holds and wakes with
+//! `PAI_REST_THROUGH_SOUNDS=on` (#1672). No bus, lamp or wall-clock wait:
+//! both engines are driven by one injected clock.
 use pai_expression::{Catalogue, Engine as Expression, Input, Output};
 use pai_msgs::{
     ClockStamp, ControlGesture, ControlIntent, ControlSource, ExpressionRestOp as Op,
-    ExpressionRestPhase as Phase, ExpressionRestRequest as Request, ExpressionSleepClaim, Face,
-    Faces, Gesture, JointState, Light, NameHeard, PersonActivity, Room, RoomState, ScheduleDue,
-    ScheduleNotice, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
+    ExpressionRestPhase as Phase, ExpressionRestRequest as Request, Face, Faces, Gesture,
+    JointState, Light, NameHeard, PersonActivity, Room, RoomState, ScheduleDue, ScheduleNotice,
+    Voice, VoiceEvent, VoiceProgress, VoiceTiming,
 };
 use pai_skills::{Call, Engine as Skills, daily::Window, load};
 use std::path::Path;
 
 const CLOCK: &str = "night-sleep-boot";
-const SKILL_ROUTE: &str = "expression-skill-route";
+const EXPRESSION: &str = "expression-skill-route";
 const TICK: u64 = 100_000;
 const SECOND: u64 = 1_000_000;
 const MINUTE: u64 = 60 * SECOND;
@@ -34,13 +33,6 @@ fn catalogue() -> Catalogue {
         "../../../../deploy/product/settings/expression.json"
     ))
     .unwrap()
-}
-
-fn claim(on: bool) -> ExpressionSleepClaim {
-    ExpressionSleepClaim {
-        skill: "night-sleep".into(),
-        on,
-    }
 }
 
 /// When each route fell asleep, began to settle, began to wake, and
@@ -97,20 +89,14 @@ impl Seen {
     }
 }
 
-/// How long Expression holds the night's sleep after its lease lapses
-/// (`rest::SLEEP_HOLD_US`).
-const HOLD: u64 = 10 * SECOND;
-
 struct Night {
     now: u64,
     sequence: u64,
     voice: Voice,
     turn: u64,
     faces: Vec<Face>,
-    built_in: Expression,
-    skill_route: Expression,
-    /// None: pai-skills is not running (the fallback's case).
-    skills: Option<Skills>,
+    expression: Expression,
+    skills: Skills,
     episode: u64,
     /// pai-skills' publisher session: a new one each time it starts.
     session: &'static str,
@@ -121,8 +107,7 @@ struct Night {
     /// How late each rest reaches Expression: at its freshness bound, every
     /// one is refused as stale.
     lag: u64,
-    built_in_seen: Seen,
-    skill_seen: Seen,
+    seen: Seen,
     /// When the skills engine asked for the night's rest.
     rests: Vec<u64>,
     /// The skills engine hears nothing of `voice/state` (a gap in its
@@ -131,31 +116,28 @@ struct Night {
 }
 
 impl Night {
-    fn new(claimed: Option<ExpressionSleepClaim>, skills: bool) -> Self {
-        let built_in = Expression::new(catalogue(), true, CLOCK).unwrap();
-        let mut skill_route = Expression::new(catalogue(), true, CLOCK)
+    fn new() -> Self {
+        let expression = Expression::new(catalogue(), true, CLOCK)
             .unwrap()
-            .with_session_id(SKILL_ROUTE)
+            .with_session_id(EXPRESSION)
             .unwrap()
             .with_rest_requests();
-        skill_route.set_sleep_claim(START, claimed.as_ref());
-        let skills = skills.then(|| {
+        let skills = {
             let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
             let skill = load(&path).unwrap();
             assert!(skill.enabled);
-            // Not skipping the ask: night sleep asks nobody.
-            let mut engine = Skills::new(vec![skill], false);
+            // Night sleep is weighed by nobody: never raised to the choice.
+            let mut engine = Skills::new(vec![skill]);
             engine.clock(0, START, MIDNIGHT_MS + START_MINUTE * 60_000);
             engine
-        });
+        };
         let mut night = Self {
             now: START,
             sequence: 0,
             voice: Voice::Resting,
             turn: 1,
             faces: Vec::new(),
-            built_in,
-            skill_route,
+            expression,
             skills,
             episode: 0,
             session: "skills-one",
@@ -163,8 +145,7 @@ impl Night {
             during: None,
             request_sequence: 0,
             lag: 0,
-            built_in_seen: Seen::default(),
-            skill_seen: Seen::default(),
+            seen: Seen::default(),
             rests: Vec::new(),
             voice_unheard: false,
         };
@@ -173,7 +154,6 @@ impl Night {
             stamp,
             value: Light::new(true, "warm", 1).unwrap(),
         });
-        night.daytime();
         night.parts();
         night
     }
@@ -181,9 +161,8 @@ impl Night {
     /// The skills engine and both Expressions with
     /// `PAI_REST_THROUGH_SOUNDS=on` (#1672).
     fn through_sounds(mut self) -> Self {
-        self.skills = self.skills.take().map(Skills::resting_through_sounds);
-        self.built_in = self.built_in.with_rest_through_sounds();
-        self.skill_route = self.skill_route.with_rest_through_sounds();
+        self.skills = self.skills.resting_through_sounds();
+        self.expression = self.expression.with_rest_through_sounds();
         self
     }
 
@@ -196,20 +175,12 @@ impl Night {
         }
     }
 
-    /// The same input to both planners.
     fn send(&mut self, input: Input) {
-        self.built_in.ingest(self.now, input.clone()).unwrap();
-        self.skill_route.ingest(self.now, input).unwrap();
+        self.expression.ingest(self.now, input).unwrap();
     }
 
     fn minute(&self) -> u64 {
         (START_MINUTE + (self.now - START) / MINUTE) % 1_440
-    }
-
-    fn daytime(&mut self) {
-        let stamp = self.stamp();
-        let minute = self.minute() as u16;
-        self.send(Input::DayTime { stamp, minute });
     }
 
     fn say_voice(&mut self) {
@@ -227,6 +198,7 @@ impl Night {
             timing,
             audio_generation: 1,
             held: false,
+            ring: pai_msgs::RingTurn::default(),
         }));
     }
 
@@ -264,10 +236,7 @@ impl Night {
     }
 
     fn observe(&mut self, topic: &str, value: &serde_json::Value, expires_ms: Option<u64>) {
-        let Some(skills) = &mut self.skills else {
-            return;
-        };
-        let runs = skills.observe(
+        let runs = self.skills.observe(
             topic,
             self.now,
             &serde_json::to_vec(value).unwrap(),
@@ -308,21 +277,18 @@ impl Night {
             },
             skill: "night-sleep".into(),
             skill_session_id: self.session.into(),
-            expression_session_id: SKILL_ROUTE.into(),
+            expression_session_id: EXPRESSION.into(),
             episode: self.episode,
             op: Op::Rest,
             valid_until_us: self.now - self.lag + left_us.unwrap_or(0).min(3 * SECOND),
         };
-        self.resting = self.skill_route.ingest_rest(self.now, request).is_ok();
+        self.resting = self.expression.ingest_rest(self.now, request).is_ok();
     }
 
     fn step(&mut self) {
         self.now += TICK;
         let since = self.now - START;
         self.parts();
-        if since.is_multiple_of(MINUTE) {
-            self.daytime();
-        }
         if since.is_multiple_of(LOOK) {
             let faces = Faces {
                 faces: self.faces.clone(),
@@ -340,7 +306,7 @@ impl Night {
                 self.observe("voice/state", &serde_json::json!({ "state": voice }), None);
             }
             if self.resting {
-                let receipt = self.skill_route.rest_state(self.now).unwrap();
+                let receipt = self.expression.rest_state(self.now).unwrap();
                 if receipt.phase == Phase::Resting {
                     self.rest(false);
                 } else {
@@ -348,12 +314,10 @@ impl Night {
                 }
             }
         }
-        let built_in = self.built_in.tick(self.now);
-        let skill_route = self.skill_route.tick(self.now);
-        self.built_in_seen.note(self.now, &built_in);
-        self.skill_seen.note(self.now, &skill_route);
+        let expression = self.expression.tick(self.now);
+        self.seen.note(self.now, &expression);
         if since.is_multiple_of(2 * TICK) {
-            let state = serde_json::to_value(&skill_route.state).unwrap();
+            let state = serde_json::to_value(&expression.state).unwrap();
             self.observe("expression/state", &state, Some(500));
         }
     }
@@ -466,167 +430,17 @@ fn clock(now: u64) -> String {
     )
 }
 
+/// Nobody seen since 22:30: at 23:00 the skill still asks, and asks again,
+/// and the head stays up, because Mood has not said the lamp sleeps.
 #[test]
-fn the_skill_route_settles_with_the_built_in_sleep_and_wakes_on_the_same_reflexes() {
-    let mut night = Night::new(Some(claim(true)), true);
-    // Gone from the desk at 22:30: asleep at 23:00 by both.
+fn the_skills_clock_asks_and_the_head_stays_up() {
+    let mut night = Night::new();
     night.until(23, 10);
-    // A sound the voice only listens to wakes neither.
-    night.set_voice(Voice::Listening);
-    night.run(3 * SECOND);
-    night.set_voice(Voice::Resting);
-    night.until(23, 20);
-    night.touch();
-    night.until(23, 40);
-    night.due(7);
-    night.until(0, 0);
-    // A conversation.
-    night.set_voice(Voice::Thinking);
-    night.run(2 * SECOND);
-    night.set_voice(Voice::Speaking);
-    night.run(2 * SECOND);
-    night.set_voice(Voice::Resting);
-    night.until(0, 30);
-    night.name();
-    night.run(2 * SECOND);
-    night.set_voice(Voice::Resting);
-    // The first face after 06:00.
-    night.until(6, 1);
-    night.faces = vec![face()];
-    night.until(6, 5);
-    let (built_in, skill) = (&night.built_in_seen, &night.skill_seen);
-    let said = |seen: &Seen| {
-        (
-            seen.asleep.iter().map(|at| clock(*at)).collect::<Vec<_>>(),
-            seen.waking.iter().map(|at| clock(*at)).collect::<Vec<_>>(),
-        )
-    };
-    eprintln!("built-in {:?}\nskill    {:?}", said(built_in), said(skill));
-    // Asleep at 23:00, and again after each of the four night wakes.
-    assert_eq!(built_in.asleep.len(), 5, "{:?}", said(built_in));
-    assert_eq!(
-        skill.asleep.len(),
-        built_in.asleep.len(),
-        "{:?}",
-        said(skill)
-    );
-    for (skill, built_in) in skill.asleep.iter().zip(&built_in.asleep) {
-        assert!(
-            skill.abs_diff(*built_in) <= LOOK,
-            "settled at {} by the skill, {} built in",
-            clock(*skill),
-            clock(*built_in)
-        );
-    }
-    // A touch, a reminder, a conversation, its name, the morning face.
-    assert_eq!(built_in.waking.len(), 5, "{:?}", said(built_in));
-    assert_eq!(skill.waking, built_in.waking, "{:?}", said(skill));
-    assert_eq!(clock(built_in.asleep[0]), "23:00:00.0");
-}
-
-/// FALLBACK (#940, for one release): no claim, or one gone stale (the
-/// runtime's `sleep_claim_in`), and pai-skills is not there: Expression
-/// sleeps by its own schedule, at the built-in's own moment.
-#[test]
-fn with_no_claim_the_fallback_sleeps_as_the_built_in_one() {
-    let mut night = Night::new(None, false);
-    night.until(23, 30);
-    assert_eq!(night.skill_seen.asleep, night.built_in_seen.asleep);
-    assert_eq!(night.skill_seen.asleep.len(), 1);
-}
-
-/// A claim that comes back while the fallback sleeps leaves that sleep, and
-/// the first face of the morning still wakes it.
-#[test]
-fn a_claim_back_mid_sleep_keeps_the_fallbacks_sleep_to_the_morning() {
-    let mut night = Night::new(None, false);
-    night.until(23, 30);
-    night
-        .skill_route
-        .set_sleep_claim(night.now, Some(&claim(true)));
-    night.until(6, 1);
-    night.faces = vec![face()];
-    night.until(6, 3);
-    assert_eq!(night.skill_seen.asleep.len(), 1);
-    assert_eq!(night.skill_seen.waking, night.built_in_seen.waking);
-    assert_eq!(night.skill_seen.waking.len(), 1);
-}
-
-/// Turned off by a person, night sleep still claims the night (`on` false):
-/// Expression does not sleep by itself, and nothing sleeps.
-#[test]
-fn night_sleep_turned_off_claims_the_night_and_nothing_sleeps() {
-    let mut night = Night::new(Some(claim(false)), false);
-    night.until(1, 0);
-    assert_eq!(night.built_in_seen.asleep.len(), 1);
-    assert!(night.skill_seen.asleep.is_empty());
-}
-
-/// The shipped night-sleep folder copied into `dir`: its `skill.toml`.
-fn shipped_night_sleep(dir: &Path) -> String {
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
-    let folder = dir.join(pai_skills::routine::NIGHT_SLEEP);
-    std::fs::create_dir(&folder).unwrap();
-    std::fs::copy(from.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
-    let text = std::fs::read_to_string(from.join("skill.toml")).unwrap();
-    std::fs::write(folder.join("skill.toml"), &text).unwrap();
-    text
-}
-
-/// What pai-skills claims: the shipped folder on, off when a person turned
-/// it off or the folder is disabled, and nothing with no folder. Nothing
-/// either while it cannot rest, unless a person turned it off (#2744).
-#[test]
-fn the_claim_names_night_sleep_on_or_off_and_nothing_without_it() {
-    use pai_skills::routine::{NIGHT_SLEEP, NOT_CONNECTED, sleep_claim};
-    let dir = tempfile::tempdir().unwrap();
-    assert_eq!(sleep_claim(dir.path(), false, None), None);
-    let text = shipped_night_sleep(dir.path());
-    let folder = dir.path().join(NIGHT_SLEEP);
-    assert_eq!(sleep_claim(dir.path(), false, None), Some(claim(true)));
-    assert_eq!(sleep_claim(dir.path(), true, None), Some(claim(false)));
-    assert_eq!(sleep_claim(dir.path(), false, Some(NOT_CONNECTED)), None);
-    assert_eq!(
-        sleep_claim(dir.path(), true, Some(NOT_CONNECTED)),
-        Some(claim(false))
-    );
-    std::fs::write(
-        folder.join("skill.toml"),
-        text.replace("enabled = true", "enabled = false"),
-    )
-    .unwrap();
-    assert_eq!(sleep_claim(dir.path(), false, None), Some(claim(false)));
-}
-
-/// The first builder's P2 on #2744: night sleep's rest is always refused,
-/// here each ask reaching Expression stale (its clock and pai-skills' far
-/// apart, a refusal that repeats). The lamp does not sleep while the claim
-/// stands; the claim is then not said, and once the last one goes stale
-/// Expression's own sleep takes the night. A claim from the file alone
-/// would keep the lamp awake all night.
-#[test]
-fn a_rest_always_refused_gives_the_night_to_the_fallback() {
-    use pai_skills::routine::{refusal_repeats, sleep_claim};
-    let dir = tempfile::tempdir().unwrap();
-    shipped_night_sleep(dir.path());
-    let mut night = Night::new(sleep_claim(dir.path(), false, None), true);
-    night.lag = pai_msgs::EXPRESSION_REST_FRESH_US;
-    night.until(23, 5);
-    let state = night.skill_route.rest_state(night.now).unwrap();
+    assert!(night.rests.len() > 1, "{:?}", night.rests);
+    let state = night.expression.rest_state(night.now).unwrap();
     assert_eq!(state.phase, Phase::Refused);
-    let why = state.reason.unwrap();
-    assert!(refusal_repeats(&why), "{why}");
-    assert!(night.skill_seen.asleep.is_empty(), "{:?}", night.skill_seen);
-    let claimed = sleep_claim(dir.path(), false, Some(&why));
-    assert_eq!(claimed, None);
-    // The last claim said goes stale (180 s): Expression reads none.
-    night.run(3 * MINUTE);
-    night
-        .skill_route
-        .set_sleep_claim(night.now, claimed.as_ref());
-    night.until(23, 45);
-    assert_eq!(night.skill_seen.asleep.len(), 1, "{:?}", night.skill_seen);
-    assert!(night.skill_seen.was_asleep);
+    assert!(state.reason.unwrap().contains("the sleep rule's"));
+    assert!(night.seen.asleep.is_empty(), "{:?}", night.seen);
 }
 
 /// The sleep grant is a core skill's, asks nobody, and allows only rest.
@@ -635,7 +449,7 @@ fn the_sleep_grant_is_core_rest_alone_and_asks_nobody() {
     let dir = tempfile::tempdir().unwrap();
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
     let text = std::fs::read_to_string(from.join("skill.toml")).unwrap();
-    let folder = dir.path().join(pai_skills::routine::NIGHT_SLEEP);
+    let folder = dir.path().join("night-sleep");
     std::fs::create_dir(&folder).unwrap();
     std::fs::copy(from.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
     for (wrong, why) in [
@@ -658,133 +472,6 @@ fn the_sleep_grant_is_core_rest_alone_and_asks_nobody() {
     }
 }
 
-/// Row 7 on lamp-06c1, finding 2 (#1672), and the first builder's P2 on
-/// #2710: pai-skills restarts mid-night, as an update round does. The dead
-/// session's lease lapses after 3 s, and Expression holds the sleep down
-/// for its hold; the new session's first rest takes it over there. The head
-/// never moves: no release, no wake and no second settle.
-#[test]
-fn a_skills_restart_mid_night_hands_the_sleep_over_with_the_head_down() {
-    let mut night = Night::new(Some(claim(true)), true);
-    night.until(23, 10);
-    assert!(night.resting && night.skill_seen.was_asleep);
-    // Renewed at this whole second, then pai-skills stops. Its claim,
-    // said every 60 s, is still fresh.
-    night.resting = false;
-    night.skills = None;
-    night.run(5 * SECOND);
-    let state = night.skill_route.rest_state(night.now).unwrap();
-    assert_eq!(state.phase, Phase::Resting, "held past its lease");
-    night.skill_seen.still_down();
-    // The new session's first rest, inside the hold: taken over.
-    night.session = "skills-two";
-    night.request_sequence = 0;
-    night.rest(true);
-    assert!(
-        night.resting,
-        "{:?}",
-        night.skill_route.rest_state(night.now)
-    );
-    night.run(HOLD + 30 * SECOND);
-    assert!(night.resting);
-    let state = night.skill_route.rest_state(night.now).unwrap();
-    assert_eq!(state.request.unwrap().skill_session_id, "skills-two");
-    night.skill_seen.still_down();
-}
-
-/// The window's edge (#940, the Reviewer-lead's point on #2710): a newer
-/// episode of the same session takes the night's sleep over as it is, with
-/// no release in between.
-#[test]
-fn a_newer_episode_takes_the_night_over_with_no_lift() {
-    let mut night = Night::new(Some(claim(true)), true);
-    night.until(23, 10);
-    assert!(night.resting && night.skill_seen.was_asleep);
-    let episode = night.episode;
-    night.rest(true);
-    assert!(night.resting);
-    night.run(30 * SECOND);
-    let state = night.skill_route.rest_state(night.now).unwrap();
-    assert_eq!(state.phase, Phase::Resting);
-    assert_eq!(state.request.unwrap().episode, episode + 1);
-    night.skill_seen.still_down();
-}
-
-/// A dead claimer, and no new session: past the hold Expression lets the
-/// skill's rest go, and the built-in sleep keeps the night as it is (inside
-/// the night, nobody seen), with no lift. The claim going stale changes
-/// nothing, and the first face of the morning wakes it.
-#[test]
-fn a_dead_claimer_passes_the_night_to_the_fallback_with_no_lift() {
-    let mut night = Night::new(Some(claim(true)), true);
-    night.until(23, 10);
-    assert!(night.resting && night.skill_seen.was_asleep);
-    night.resting = false;
-    night.skills = None;
-    night.run(3 * SECOND + HOLD + SECOND);
-    let state = night.skill_route.rest_state(night.now).unwrap();
-    assert_eq!(state.phase, Phase::Cancelled);
-    night.skill_seen.still_down();
-    // Its claim goes stale (180 s): the fallback's own schedule.
-    night.run(3 * MINUTE);
-    night.skill_route.set_sleep_claim(night.now, None);
-    night.until(6, 1);
-    night.skill_seen.still_down();
-    night.faces = vec![face()];
-    night.until(6, 3);
-    assert_eq!(night.skill_seen.waking, night.built_in_seen.waking);
-    assert_eq!(night.skill_seen.waking.len(), 1);
-    assert!(night.skill_seen.releasing.is_empty());
-}
-
-/// Nobody seen for a day (#940, the Reviewer-lead's point on #2710): the
-/// rest's window, 23:00 to 22:59, ends with the lamp still asleep. Its rest
-/// is carried into the next night, so the head stays down through 22:59 and
-/// 23:00 and does not rise to settle again 15 minutes later.
-#[test]
-fn a_lamp_nobody_saw_all_day_keeps_its_head_down_into_the_next_night() {
-    let mut night = Night::new(Some(claim(true)), true);
-    night.until(23, 10);
-    assert!(night.resting && night.skill_seen.was_asleep);
-    // To 23:05 the next night.
-    night.run(23 * 60 * MINUTE + 55 * MINUTE);
-    assert_eq!(clock(night.now), "23:05:00.0");
-    night.skill_seen.still_down();
-    assert!(night.resting);
-}
-
-/// The night's hours are written twice (the Reviewer-lead's P3 on #2710):
-/// the skill's `[active]` window and the product catalogue's
-/// `alive.sleep.night`, which still wakes the morning face. They match, as
-/// does the skill's nobody-for with the catalogue's `nobody_us`.
-#[test]
-fn the_skill_and_the_product_catalogue_name_the_same_night() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep/skill.toml");
-    let skill: toml::Value = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let minutes = |at: &toml::Value| {
-        let (hour, minute) = at.as_str().unwrap().split_once(':').unwrap();
-        hour.parse::<u64>().unwrap() * 60 + minute.parse::<u64>().unwrap()
-    };
-    let window = [
-        minutes(&skill["active"]["from"]),
-        minutes(&skill["active"]["to"]),
-    ];
-    let catalogue: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../deploy/product/settings/expression.json"
-    ))
-    .unwrap();
-    let sleep = &catalogue["alive"]["sleep"];
-    let night: Vec<u64> = sleep["night"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|minute| minute.as_u64().unwrap())
-        .collect();
-    assert_eq!(night, window);
-    assert_eq!(skill["trigger"][0]["for"].as_str(), Some("15m"));
-    assert_eq!(sleep["nobody_us"].as_u64(), Some(15 * MINUTE));
-}
-
 /// #1672 on a real lamp, 23:26 to 23:41: small room sounds the voice heard
 /// as no words, each listening a second or two. Someone at the desk until
 /// 23:20, then nobody; the 15 minutes are up at 23:35.
@@ -793,7 +480,7 @@ const SOUNDS: [(u64, u64); 6] = [(23, 22), (23, 24), (23, 25), (23, 28), (23, 30
 /// A night with someone at the desk until 23:20, and the time the 15
 /// minutes of nobody after it are up.
 fn gone_at_twenty_past(through: bool) -> Night {
-    let mut night = Night::new(Some(claim(true)), true);
+    let mut night = Night::new();
     if through {
         night = night.through_sounds();
     }
@@ -1089,16 +776,16 @@ fn with_the_switch_a_push_let_go_and_pushed_again_begins_it_again() {
     );
 }
 
-/// Asleep since 23:00 by both routes, at 23:10 (#1672's wakes, night row of
+/// Asleep by the one sleep rule, at 23:10 (#1672's wakes, night row of
 /// 28 to 29 Oct on lamp-06c1).
 fn asleep_at_ten_past(through: bool) -> Night {
-    let mut night = Night::new(Some(claim(true)), true);
+    let mut night = Night::new();
     if through {
         night = night.through_sounds();
     }
+    night.expression.set_rule_asleep(Some(true));
     night.until(23, 10);
-    assert_eq!(night.skill_seen.asleep.len(), 1, "{:?}", night.skill_seen);
-    assert_eq!(night.built_in_seen.asleep.len(), 1);
+    assert_eq!(night.seen.asleep.len(), 1, "{:?}", night.seen);
     night
 }
 
@@ -1121,22 +808,19 @@ fn line_with_no_answer(night: &mut Night, words: Option<&str>) {
 }
 
 /// (a) A sound heard as no words, its line ending in thinking (00:43:38 and
-/// 01:51:37 on lamp-06c1): with the switch, both routes sleep on, the head
-/// never lifting. Without it, both wake, as before.
+/// 01:51:37 on lamp-06c1): with the switch it sleeps on, the head
+/// never lifting. Without it, it wakes, as before.
 #[test]
 fn with_the_switch_a_sound_of_no_words_ending_in_thinking_does_not_wake_the_lamp() {
     let mut night = asleep_at_ten_past(true);
     line_with_no_answer(&mut night, None);
     night.until(23, 20);
-    night.skill_seen.still_down();
-    night.built_in_seen.still_down();
-    assert!(night.resting, "the skill's rest was ended");
+    night.seen.still_down();
 
     let mut night = asleep_at_ten_past(false);
     line_with_no_answer(&mut night, None);
     night.until(23, 20);
-    assert_eq!(night.skill_seen.waking.len(), 1, "{:?}", night.skill_seen);
-    assert_eq!(night.built_in_seen.waking, night.skill_seen.waking);
+    assert_eq!(night.seen.waking.len(), 1, "{:?}", night.seen);
 }
 
 /// (b) A line with words not said to the lamp, its answer held back
@@ -1147,12 +831,10 @@ fn with_the_switch_a_line_not_said_to_the_lamp_does_not_wake_it() {
     let mut night = asleep_at_ten_past(true);
     line_with_no_answer(&mut night, Some("put it there"));
     night.until(23, 20);
-    night.skill_seen.still_down();
-    night.built_in_seen.still_down();
+    night.seen.still_down();
 }
 
-/// (c) The lamp's own answer wakes it, as it begins to speak, by both
-/// routes at the same tick.
+/// (c) The lamp's own answer wakes it, as it begins to speak.
 #[test]
 fn with_the_switch_its_own_answer_wakes_it() {
     let mut night = asleep_at_ten_past(true);
@@ -1160,28 +842,26 @@ fn with_the_switch_its_own_answer_wakes_it() {
     night.run(2 * SECOND);
     night.set_voice(Voice::Thinking);
     night.run(SECOND);
-    night.skill_seen.still_down();
+    night.seen.still_down();
     let speaks = night.now;
     night.set_voice(Voice::Speaking);
     night.run(2 * SECOND);
     night.set_voice(Voice::Resting);
     night.run(5 * SECOND);
-    let waking = &night.skill_seen.waking;
-    assert_eq!(waking.len(), 1, "{:?}", night.skill_seen);
+    let waking = &night.seen.waking;
+    assert_eq!(waking.len(), 1, "{:?}", night.seen);
     assert!(
         (speaks..=speaks + 2 * TICK).contains(&waking[0]),
         "woke at {}",
         clock(waking[0])
     );
-    assert_eq!(night.built_in_seen.waking, night.skill_seen.waking);
 }
 
 /// (e) The first builder on #4285 (03:5x): "stir at the name, wake on the
-/// answer". Its name, counted (heard with the person's speech), stirs both
-/// routes within half a second and wakes neither; with no answer they
-/// settle back and the night's sleep is unbroken: no wake, the skill's
-/// rest still held. Its answer within the 5 s wakes both at the same tick.
-/// Without the switch, the name wakes both, as before.
+/// answer". Its name, counted (heard with the person's speech), stirs it
+/// within half a second and does not wake it; with no answer it settles
+/// back and the sleep is unbroken. Its answer within the 5 s wakes it.
+/// Without the switch, the name wakes it, as before.
 #[test]
 fn with_the_switch_its_name_stirs_it_and_only_the_answer_wakes_it() {
     let mut night = asleep_at_ten_past(true);
@@ -1192,7 +872,8 @@ fn with_the_switch_its_name_stirs_it_and_only_the_answer_wakes_it() {
     night.run(SECOND);
     night.set_voice(Voice::Resting);
     night.until(23, 20);
-    for seen in [&night.skill_seen, &night.built_in_seen] {
+    {
+        let seen = &night.seen;
         assert_eq!(seen.stirring.len(), 1, "{seen:?}");
         assert!(
             seen.stirring[0] - named <= 5 * TICK,
@@ -1202,7 +883,6 @@ fn with_the_switch_its_name_stirs_it_and_only_the_answer_wakes_it() {
         assert!(!seen.was_stirring, "still stirred: {seen:?}");
         seen.still_down();
     }
-    assert!(night.resting, "the skill's rest was ended");
 
     let mut night = asleep_at_ten_past(true);
     night.name();
@@ -1212,24 +892,18 @@ fn with_the_switch_its_name_stirs_it_and_only_the_answer_wakes_it() {
     night.run(2 * SECOND);
     night.set_voice(Voice::Resting);
     night.run(5 * SECOND);
-    assert_eq!(night.skill_seen.stirring.len(), 1, "{:?}", night.skill_seen);
-    let waking = &night.skill_seen.waking;
-    assert_eq!(waking.len(), 1, "{:?}", night.skill_seen);
+    assert_eq!(night.seen.stirring.len(), 1, "{:?}", night.seen);
+    let waking = &night.seen.waking;
+    assert_eq!(waking.len(), 1, "{:?}", night.seen);
     assert!((speaks..=speaks + 2 * TICK).contains(&waking[0]));
-    assert_eq!(night.built_in_seen.waking, night.skill_seen.waking);
 
     let mut night = asleep_at_ten_past(false);
     night.name();
     night.run(2 * SECOND);
     night.set_voice(Voice::Resting);
     night.run(5 * SECOND);
-    assert!(
-        night.skill_seen.stirring.is_empty(),
-        "{:?}",
-        night.skill_seen
-    );
-    assert_eq!(night.skill_seen.waking.len(), 1, "{:?}", night.skill_seen);
-    assert_eq!(night.built_in_seen.waking, night.skill_seen.waking);
+    assert!(night.seen.stirring.is_empty(), "{:?}", night.seen);
+    assert_eq!(night.seen.waking.len(), 1, "{:?}", night.seen);
 }
 
 /// (d) A tap wakes it, and a reminder newly due, as before.
@@ -1238,12 +912,10 @@ fn with_the_switch_a_tap_or_a_reminder_wakes_it() {
     let mut night = asleep_at_ten_past(true);
     night.touch();
     night.run(5 * SECOND);
-    assert_eq!(night.skill_seen.waking.len(), 1, "{:?}", night.skill_seen);
-    assert_eq!(night.built_in_seen.waking, night.skill_seen.waking);
+    assert_eq!(night.seen.waking.len(), 1, "{:?}", night.seen);
 
     let mut night = asleep_at_ten_past(true);
     night.due(7);
     night.run(5 * SECOND);
-    assert_eq!(night.skill_seen.waking.len(), 1, "{:?}", night.skill_seen);
-    assert_eq!(night.built_in_seen.waking, night.skill_seen.waking);
+    assert_eq!(night.seen.waking.len(), 1, "{:?}", night.seen);
 }

@@ -196,6 +196,11 @@ reason first:
   reading it is `ok` "(reading the privacy switch)", so a wait never opens
   on a fault that is not there (the reviewer and Jarvis on #1376);
 - `ok` "(asleep: a hand held on the head)", then "(muted)";
+- on the Controls route, the voice's own reading open and `gate/senses` not
+  (shut, unheard, older than 3 s, or not `pai-gate.service`'s): `warn` "the
+  microphones are off (until pai-gate says the senses may open)"
+  (`bus_out::Waiting::Gate`; [brain-v3-contract.md](brain-v3-contract.md),
+  0.29);
 - the switch read open and nothing holding it: an empty `ok`, `link`
   `connecting`, said once more as the wait ends, until the session's own
   report.
@@ -601,8 +606,9 @@ every yes. A no reaches them within a second (the change said at once, a
 reader's loop asking within 100 ms), a yes within two, and a stopped voice
 is no to every yes within 3 s of its last message. pai-cloud still reads
 the folder to answer the app's `consent.get` with its revisions (the
-compare-and-set), and its skills list, which is why it stays `root:pai`
-0750; no reader of a yes does, and the four readers' units hide it
+compare-and-set) and `desk_noticing.get`, which is why it stays `root:pai`
+0750; its skills list takes the desk-noticing yes on the topic
+(`cloud_consent`, #10709); no reader of a yes does, and the four readers' units hide it
 (`InaccessiblePaths=-/var/lib/pai/consent`). A voice restart (4 s) outlasts a
 message (3 s), so every gate closes for that moment and opens again with
 the new voice's first message ([onboarding.md](onboarding.md), "The yeses on
@@ -653,8 +659,8 @@ reads either, in a trigger or a `[[while]]`, either's `sooner` included
 less on the topics the bridge serves too (#1671). On `skills/events` it
 never names a trigger, what held one back or why a watch was reset, and a
 run one of its triggers held says only `made: what it did stays on the
-lamp` when it is done; the run's whole line goes to the journal and
-`robot/did`, which stay on the lamp. That run's moves reach the body, and so
+lamp` when it is done; the run's whole line goes to the journal, which
+stays on the lamp. That run's moves reach the body, and so
 `body/gesture`, as `unnamed`, and its light is asked on `light/request`, and
 said on `light/reached`, as `skill:unnamed`. Still told to a client: the
 skill's name on `skills/events` and its counts on `skills/holds`, and on

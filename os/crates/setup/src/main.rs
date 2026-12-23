@@ -36,6 +36,10 @@ usage: pai-setup COMMAND [OPTIONS]
       softvol \"Speaker\" at 70%, stored, once per setup.
   check --plan FILE
       Check a reset plan and print it. Touches nothing.
+  language --config FILE [--bus-root PATH] [--enable]
+      The owner's language on the bus (setup/language, kept): the code the
+      configuration's language file names, or none. Run at each start of the
+      lamp (pai-setup-language.service). Without --enable, only printed.
   watch-reset --plan FILE [--bus-root PATH] [--clock-id ID] [--seconds N] [--enable]
       Watch controls/touch for the reset button held 5 s and released (and,
       with PAI_RESET_OPENS_SETUP=on, pressed 1 to 4 s: recover is asked for
@@ -256,6 +260,9 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
     }
     if command == "change" {
         return change(given);
+    }
+    if command == "language" {
+        return publish_language(given);
     }
     if command == "wifi" {
         return wifi_change(given);
@@ -849,6 +856,26 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
             &mut change::Clock::default(),
         ),
     };
+    // A language set (#10709's A41): published on the bus, kept, before the
+    // reply, so a reader asked right after `success` (cloud's `host.language`,
+    // control's next hello) already has it, and before any restart waits for
+    // the lamp's rest or an update's lock. A failure is only said:
+    // the boot's publish (`pai-setup-language.service`) puts it right at the
+    // lamp's next start, and until then a reader keeps the last one.
+    if done.as_ref().is_some_and(|done| done.publish_language) {
+        let published = match &bus_root {
+            Some(root) => Bus::new(root),
+            None => Bus::from_environment(),
+        }
+        .and_then(|bus| pai_setup::language_topic::publish(&bus, &config.language));
+        match published {
+            Ok(language) => eprintln!(
+                "pai-setup: change: the language published on the bus: {}",
+                language.language.as_deref().unwrap_or("none")
+            ),
+            Err(error) => eprintln!("pai-setup: change: the language not published: {error}"),
+        }
+    }
     // A caller gone before the reply (it timed out, or its link dropped)
     // never stops what follows: a change written still gets its restart.
     if !change::reply_sent(&mut io::stdout().lock(), &reply) {
@@ -1105,6 +1132,41 @@ fn wifi_change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std:
         let said = wifi_change::say_after(&mut host, &mut mouth, changed, broker, hotspot);
         eprintln!("pai-setup: wifi: {said} line(s) asked of the voice");
     }
+    Ok(true)
+}
+
+/// `language`: the owner's language on the bus, kept (`setup/language`,
+/// #10709's A41), from the language file the configuration names. Run at
+/// each start of the lamp by `pai-setup-language.service`, since the bus
+/// folder starts empty at boot; the change helper publishes it itself after
+/// a new language. Without `--enable`, only what would be published.
+fn publish_language(
+    given: impl Iterator<Item = String>,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let (mut options, enabled) = options(given)?;
+    let config_path = PathBuf::from(options.remove("--config").ok_or("--config is required")?);
+    let bus_root = options.remove("--bus-root");
+    if !options.is_empty() {
+        return Err("language takes --config, --bus-root and --enable".into());
+    }
+    let config = serve_config(&config_path)?;
+    if !enabled {
+        let language = pai_setup::language_topic::read(&config.language);
+        println!(
+            "{}",
+            serde_json::json!({"enabled": false, "language": language.language})
+        );
+        return Ok(true);
+    }
+    let bus = match bus_root {
+        Some(root) => Bus::new(root)?,
+        None => Bus::from_environment()?,
+    };
+    let language = pai_setup::language_topic::publish(&bus, &config.language)?;
+    println!(
+        "{}",
+        serde_json::json!({"enabled": true, "language": language.language})
+    );
     Ok(true)
 }
 

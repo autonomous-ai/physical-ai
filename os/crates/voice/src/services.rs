@@ -541,7 +541,7 @@ const READS_KEPT: usize = 16;
 
 /// Whether a services read answered in `request`: any call after it in the
 /// same request but another read is refused ([`AFTER_READ`],
-/// `tools::run_call_with_scope`), so a mail's or a page's words never
+/// `tools::run_call_routed`), so a mail's or a page's words never
 /// become a keep, a reminder, an action, a skill or a write.
 pub fn after_read(request: u64) -> bool {
     kept::read_in(|reads| reads.contains(&request))
@@ -696,7 +696,7 @@ pub fn in_place_in(pending: &mut Option<Pending>, request: u64) {
 /// Whether `call` in `request` is the send of the write waiting now, with
 /// its own `send_id`, prepared in an earlier request, in a line that is a
 /// plain yes (`yes`, [`said_plain_yes`]): a read in that same request does
-/// not stop it (`tools::run_call_with_scope`, [`after_read`]). The person's
+/// not stop it (`tools::run_call_routed`, [`after_read`]). The person's
 /// own words agreed, not the model's reading of them, so nothing the read
 /// gave can make it send (App Only's P1 on #6367: an invite's words asking
 /// for the send after "What's on my calendar tomorrow?"), and what it sends
@@ -2480,7 +2480,7 @@ fn refusal(told: &Value) -> Option<&'static str> {
     .find_map(|(said, why)| (said == error).then_some(why))
 }
 
-/// [`crate::tools::ask`] with a services answer's bound.
+/// The executive's ask (`crate::tools::exchange_up_to`), with a services answer's bound.
 fn ask(folder: &Path, call: &ToolCall, deadline: Duration) -> (Value, bool) {
     let line = json!({"op":"call","name":call.name,"args":call.args});
     let socket: PathBuf = folder.join(crate::tools::CALL_SOCKET);

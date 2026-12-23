@@ -35,7 +35,6 @@ pub(crate) struct RobotName {
     pub(crate) heard: String,
     pub(crate) heard_as: String,
     pub(crate) called_note: String,
-    pub(crate) second_look: String,
 }
 
 // Treat a compound or possessive as a single word. Match against the original
@@ -60,7 +59,6 @@ impl RobotName {
             heard: note(crate::called::NOTE),
             heard_as: note(crate::called::NOTE_HEARD_AS),
             called_note: note(crate::provider_worker::CALLED_NOTE),
-            second_look: note(crate::second_look::NOTE),
         }
     }
 
@@ -195,7 +193,6 @@ name = "Autonomous Lamp"
         for note in [
             crate::called::note(false),
             crate::called::note(true),
-            crate::second_look::note(),
             crate::provider_worker::called_note(),
         ] {
             assert!(note.contains("Reachy Mini"));

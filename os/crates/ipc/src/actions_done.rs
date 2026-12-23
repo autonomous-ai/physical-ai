@@ -154,8 +154,6 @@ impl Reporter {
             Some("pai-eyes.service") => ActionCaller::Eyes,
             Some("pai-cloud.service") => ActionCaller::Cloud,
             Some("pai-actions.service") => ActionCaller::Actions,
-            Some("pai-addons.service") => ActionCaller::Addons,
-            Some("pai-policy.service") => ActionCaller::Policy,
             Some("pai-setup.service") => ActionCaller::Setup,
             Some("pai-body.service") => ActionCaller::Body,
             None if caller.uid == 0 => ActionCaller::RootHelper,

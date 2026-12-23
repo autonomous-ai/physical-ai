@@ -1,0 +1,221 @@
+//! What changed in the picture (`world/events`): the facts of one view set
+//! beside the ones already told, and one event for each that is new. It
+//! weighs nothing: a fact that differs is a change, whatever it means.
+//!
+//! Only facts with a few plain values are compared. A number that drifts
+//! (the mood, the CO2, a time) is no change, and neither is what the lamp
+//! itself is doing: its acts are told as they end, as outcomes. A camera's
+//! reading flickers, so a face's facts are told once they have held a
+//! moment ([`HELD_US`]).
+use crate::contract::{WorldEventKind, WorldView};
+use pai_msgs::{AirFeel, Room, SlideState};
+use std::collections::BTreeMap;
+
+/// A face's new reading is told once it has held this long: about one bad
+/// frame or a blink is not a change.
+pub const HELD_US: u64 = 500_000;
+/// A face out of view this long has gone: a head turned away is lost for a
+/// second and found again.
+pub const GONE_US: u64 = 2_000_000;
+/// The only face told, while someone is still here
+/// ([`crate::view::STAY_US`]), is not gone for being out of view: it is told
+/// when they leave, or after this long.
+pub const LONE_GONE_US: u64 = crate::view::STAY_US;
+/// The air's word and the lamp's health sit near a bar for a while when
+/// they cross it: told once they have held this long.
+pub const SLOW_US: u64 = 5_000_000;
+
+/// One thing the picture says that has a few plain values. In the order
+/// changes seen in one look are told: a face comes before what it does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Fact {
+    Face,
+    Known,
+    Facing,
+    Near,
+    Talking,
+    Conversation,
+    Room,
+    Air,
+    Tasks,
+    Muted,
+    Slide,
+    QuietHours,
+    Health,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Value {
+    Is(bool),
+    Many(u16),
+    Room(Room),
+    Air(AirFeel),
+    Code(String),
+}
+
+/// A fact, and the face it is of, if of one.
+type Key = (Fact, Option<String>);
+
+/// The facts told so far, and the ones that differ and are not told yet.
+#[derive(Debug, Default)]
+pub(crate) struct Changes {
+    begun: bool,
+    told: BTreeMap<Key, Value>,
+    /// The new value, and since when it has held.
+    waiting: BTreeMap<Key, (Value, u64)>,
+}
+
+impl Changes {
+    /// What is new in `view`, as of `now_us`. The first view is what there
+    /// is, not a change; a fact not known is not a change either way.
+    /// `person_in` is whether a person has a part in the talk now: they
+    /// called, or a line of theirs is open. The lamp's own words open the
+    /// window too, and that alone is its doing, no conversation yet.
+    pub(crate) fn take(
+        &mut self,
+        view: &WorldView,
+        person_in: bool,
+        now_us: u64,
+    ) -> Vec<(WorldEventKind, Option<String>)> {
+        let mut now = facts(view);
+        let conversation = (Fact::Conversation, None);
+        let going = self.told.get(&conversation) == Some(&Value::Is(true));
+        now.insert(
+            conversation,
+            Value::Is(view.state.conversation_open && (going || person_in)),
+        );
+        if !std::mem::replace(&mut self.begun, true) {
+            self.told = now;
+            return Vec::new();
+        }
+        for (key, _) in self.told.range((Fact::Face, None)..(Fact::Known, None)) {
+            now.entry(key.clone()).or_insert(Value::Is(false));
+        }
+        // Someone just arrived: the held presence vouches for the face, and
+        // told later it would cut the thought their arrival began.
+        let arriving = view
+            .here
+            .is_some_and(|here| here.someone && now_us.saturating_sub(here.since_us) < HELD_US);
+        let lone = view.here.is_some_and(|here| here.someone)
+            && self
+                .told
+                .range((Fact::Face, None)..(Fact::Known, None))
+                .count()
+                == 1;
+        // A reading that went before it was told was never a change.
+        self.waiting.retain(|key, _| now.contains_key(key));
+        let mut events = Vec::new();
+        for (key, value) in now {
+            let new_face = key.1.is_some() && !self.told.contains_key(&key);
+            let was = match self.told.get(&key) {
+                Some(was) => was.clone(),
+                // A face not seen before: nothing was true of it.
+                None if key.1.is_some() => Value::Is(false),
+                None => {
+                    self.told.insert(key, value);
+                    continue;
+                }
+            };
+            if was == value {
+                self.waiting.remove(&key);
+                continue;
+            }
+            let since = match self.waiting.get(&key) {
+                Some((waiting, since)) if *waiting == value => *since,
+                _ => {
+                    self.waiting.insert(key.clone(), (value.clone(), now_us));
+                    now_us
+                }
+            };
+            let vouched = arriving && new_face;
+            let hold = match (key.0, &value) {
+                (Fact::Face, Value::Is(false)) if lone && view.people.is_empty() => LONE_GONE_US,
+                (fact, value) => holds(fact, value),
+            };
+            if !vouched && now_us.saturating_sub(since) < hold {
+                continue;
+            }
+            self.waiting.remove(&key);
+            if let Some(kind) = kind(key.0, &was, &value) {
+                events.push((kind, key.1.clone()));
+            }
+            if key.0 == Fact::Face && value == Value::Is(false) {
+                self.told.retain(|(_, track), _| *track != key.1);
+            } else {
+                self.told.insert(key, value);
+            }
+        }
+        events
+    }
+}
+
+/// The facts `view` holds alone. One it does not know is left out.
+fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
+    let state = &view.state;
+    let mut facts = BTreeMap::from([
+        ((Fact::Talking, None), Value::Is(state.someone_talking)),
+        ((Fact::Tasks, None), Value::Many(state.tasks_running)),
+        ((Fact::Muted, None), Value::Is(state.muted)),
+        ((Fact::QuietHours, None), Value::Is(state.quiet_hours)),
+    ]);
+    for person in &view.people {
+        let track = Some(person.track.clone());
+        facts.insert((Fact::Face, track.clone()), Value::Is(true));
+        facts.insert((Fact::Known, track.clone()), Value::Is(person.known));
+        facts.insert((Fact::Facing, track.clone()), Value::Is(person.facing));
+        facts.insert((Fact::Near, track), Value::Is(person.near));
+    }
+    if state.room != Room::Unknown {
+        facts.insert((Fact::Room, None), Value::Room(state.room));
+    }
+    if state.privacy != SlideState::Unknown {
+        let shut = state.privacy == SlideState::Closed;
+        facts.insert((Fact::Slide, None), Value::Is(shut));
+    }
+    if let Some(air) = &view.air {
+        facts.insert((Fact::Air, None), Value::Air(air.feel));
+    }
+    if let Some(health) = view.lamp.as_ref().and_then(|lamp| lamp.health.clone()) {
+        facts.insert((Fact::Health, None), Value::Code(health));
+    }
+    facts
+}
+
+/// How long a fact's new value holds before it is told.
+fn holds(fact: Fact, value: &Value) -> u64 {
+    match fact {
+        Fact::Face if *value == Value::Is(false) => GONE_US,
+        Fact::Face | Fact::Known | Fact::Facing | Fact::Near => HELD_US,
+        Fact::Air | Fact::Health => SLOW_US,
+        _ => 0,
+    }
+}
+
+/// The event that says `fact` went from `was` to `now`.
+fn kind(fact: Fact, was: &Value, now: &Value) -> Option<WorldEventKind> {
+    use WorldEventKind as Kind;
+    let yes = *now == Value::Is(true);
+    let either = |on, off| Some(if yes { on } else { off });
+    match fact {
+        Fact::Face => either(Kind::FaceCame, Kind::FaceGone),
+        // Who it is being lost is the eyes' doubt, not news of the person.
+        Fact::Known => yes.then_some(Kind::Known),
+        Fact::Facing => either(Kind::Facing, Kind::FacingAway),
+        Fact::Near => either(Kind::Near, Kind::MovedBack),
+        Fact::Talking => either(Kind::Talking, Kind::TalkingOver),
+        Fact::Conversation => either(Kind::Conversation, Kind::ConversationOver),
+        Fact::Muted => either(Kind::Muted, Kind::Unmuted),
+        Fact::Slide => either(Kind::SlideShut, Kind::SlideOpen),
+        Fact::QuietHours => either(Kind::QuietHours, Kind::QuietHoursOver),
+        Fact::Room => match now {
+            Value::Room(Room::Busy) => Some(Kind::RoomBusy),
+            _ => Some(Kind::RoomQuiet),
+        },
+        Fact::Tasks => match (was, now) {
+            (Value::Many(was), Value::Many(now)) if now > was => Some(Kind::TaskBegan),
+            _ => Some(Kind::TaskEnded),
+        },
+        Fact::Air => Some(Kind::Air),
+        Fact::Health => Some(Kind::Health),
+    }
+}

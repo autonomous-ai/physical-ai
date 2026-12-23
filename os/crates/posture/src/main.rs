@@ -19,7 +19,8 @@ const USAGE: &str = "usage: pai-posture [--bus-root ABSOLUTE_DIR] [--clock-file 
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted\n\
                 desk does (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): its\n\
                 stamps, its judging of others' and its own time are the file's\n\
-                (\"MONOTONIC_US WALL_MS\"), read at each use, under that boot id";
+                (\"MONOTONIC_US WALL_MS\"), read at each use, under that boot id; it\n\
+                then reads only body topics stamped as that clock's";
 /// Nothing waiting on either topic: rest this long before looking again.
 /// The joints come 10 to 25 times a second.
 const REST: Duration = Duration::from_millis(20);
@@ -34,13 +35,26 @@ struct Counts {
     received: u64,
     unreadable: u64,
     failing: u64,
+    /// On another clock: messages not stamped as that clock's, passed over.
+    elsewhere: u64,
+}
+
+/// Whether `message` is one to read: any, on the host's clock; on another
+/// clock (`only`, its boot id), only one stamped as that clock's. On the
+/// virtual lamp's scene clock the scene says the body (`lamp stands`,
+/// `lamp folds`) and the real pai-body, stamped with no clock, says its own
+/// servos as well; at the scene's speed 1 the bus can't tell them apart by
+/// age, so without this the real body's pose came in between the scene's.
+fn ours(message: &Message, only: Option<&str>) -> bool {
+    only.is_none_or(|boot| message.header.clock.as_deref() == Some(boot))
 }
 
 /// Takes what is waiting on `subscriber`, without waiting, and gives each
-/// message to `feed`. True if anything was read.
+/// message that is [`ours`] to `feed`. True if anything was read.
 fn take(
     subscriber: &mut Subscriber,
     counts: &mut Counts,
+    only: Option<&str>,
     mut feed: impl FnMut(&Message) -> bool,
 ) -> bool {
     let mut any = false;
@@ -48,7 +62,9 @@ fn take(
         match subscriber.recv(Duration::ZERO) {
             Ok(Some(message)) => {
                 any = true;
-                if feed(&message) {
+                if !ours(&message, only) {
+                    counts.elsewhere += 1;
+                } else if feed(&message) {
                     counts.received += 1;
                 } else {
                     counts.unreadable += 1;
@@ -150,7 +166,9 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let mut counts = Counts::default();
     // The body says its limits every 10 s: the kept one, so a posture is
     // said from the first reading of the joints.
+    let only = clock.as_ref().map(|clock| clock.boot.as_str());
     if let Ok(Some(message)) = bus.latest(BodyLimits::TOPIC)
+        && ours(&message, only)
         && let Some(kept) = limits_of(&message)
     {
         posture.limits(&kept);
@@ -160,7 +178,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let mut silent_said: Option<Silent> = None;
     eprintln!("pai-posture: started, body/posture said on change and once a second");
     while !stop.load(Ordering::Relaxed) {
-        let mut any = take(&mut limits, &mut counts, |message| {
+        let mut any = take(&mut limits, &mut counts, only, |message| {
             match limits_of(message) {
                 Some(newest) => {
                     posture.limits(&newest);
@@ -174,7 +192,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         // stamp may be on another clock (the virtual lamp's), and a reading
         // arrives within milliseconds of being said.
         let mut newest = None;
-        any |= take(&mut joints, &mut counts, |message| {
+        any |= take(&mut joints, &mut counts, only, |message| {
             match message.parse::<JointState>() {
                 Ok(state) if state.check().is_ok() => {
                     newest = Some(state);
@@ -213,7 +231,8 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             }
             .with("received", counts.received)
             .with("unreadable", counts.unreadable)
-            .with("failing", counts.failing);
+            .with("failing", counts.failing)
+            .with("elsewhere", counts.elsewhere);
             trouble_said = trouble;
             let _ = diagnostics.publish_json(now, &diagnostic);
             said_at = Some(now);

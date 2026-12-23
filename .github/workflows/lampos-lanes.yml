@@ -1,0 +1,49 @@
+name: lampOS lanes
+
+# Brain v3, the owners page's rule 3 (os/docs/brain-v3-owners.md): each team
+# builds its own programs. On a pull request into first/brain-v3 the check
+# lists the teams whose programs the change touches. It fails when a team
+# other than the PM's builders is not named in the pull request's title or in
+# the first line of its description, because that team reads the draft before
+# the PM merges it. It runs again when the description is edited. Python only:
+# nothing is built.
+
+on:
+  pull_request:
+    branches: ['first/brain-v3']
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: lampos-lanes-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: lanes (a draft names each other team whose programs it changes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: the check's own tests
+        run: python3 -B -I os/tools/lanes/lanes-test.py
+      - name: the change's teams against its first line
+        env:
+          BASE: ${{ github.base_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          git diff --name-only "origin/$BASE...HEAD" > "$RUNNER_TEMP/changed.txt"
+          git diff -U0 "origin/$BASE...HEAD" > "$RUNNER_TEMP/change.diff"
+          first=$(printf '%s\n' "$BODY" | tr -d '\r' | grep -m1 -v '^[[:space:]]*$' || true)
+          python3 -B os/tools/lanes/lanes.py --files "$RUNNER_TEMP/changed.txt" --diff "$RUNNER_TEMP/change.diff" \
+            --first-line "$TITLE $first" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -485,10 +485,7 @@ impl Looking {
         // From where the head looked when the picture was taken (not the last
         // look's aim: the lamp's own life or gaze may have moved it before
         // the lease), the picture's offset of the face in counts.
-        let counts = [
-            face.head[0] + turn[0] * face.x.clamp(-1.0, 1.0),
-            face.head[1] + turn[1] * face.y.clamp(-1.0, 1.0),
-        ];
+        let counts = crate::gaze::face_target(face.head, turn, face.x, face.y);
         let angles = serde_json::json!({
             "yaw": counts[0] / COUNTS_PER_DEGREE,
             "pitch": -counts[1] / COUNTS_PER_DEGREE,

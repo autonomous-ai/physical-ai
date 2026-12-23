@@ -106,6 +106,29 @@ const FADES: &str = "n.kind IN ('episode','feeling','pattern') AND e.active=1 AN
 /// ("thanks": `heard` set) meets the same hand-off and forget test: words
 /// heard never let a forgotten ask back in.
 const NIGHT_READS: &str = "((trim(heard)!='' AND category IS NOT 'agent_task') OR (category='agent_task' AND person LIKE 'p-%' AND rid IN (SELECT rid FROM agent_asks) AND rid NOT IN (SELECT a.rid FROM agent_asks a WHERE NOT EXISTS (SELECT 1 FROM entries h WHERE h.rid=a.handoff AND h.active=1 AND NOT EXISTS (SELECT 1 FROM nightly_forgets f WHERE f.person=h.person AND f.day=h.day AND h.at_unix_ms<=f.at_unix_ms+60000)))))";
+/// Whether the `entries` row aliased `row` is the person's own agent task
+/// (#10672, the owner's ruling of 20 Dec), as a condition for a query: the
+/// news of a task they handed to their agent (`pai_msgs::known::AGENT_TASK`,
+/// with its `agent_asks`) or the exchange they handed it over in
+/// (`agent_asks.handoff`), in a known person's own scope, no `speakers` row
+/// naming anyone else; a news the person answered with health or money
+/// words ("Thanks. I owe Lan 200 dollars.") is not one, the reply being
+/// plain talk. An episode resting only on such rows (and kept things) may
+/// name health or money ([`Apply::episode`]); every other item keeps the
+/// kept-only rule ([`private`]). Three columns for a query over the row,
+/// read back by [`own_task`].
+pub(crate) fn task_columns(row: &str) -> String {
+    format!(
+        "({row}.person LIKE 'p-%' AND EXISTS (SELECT 1 FROM agent_asks a WHERE a.rid={row}.rid OR a.handoff={row}.rid) AND NOT EXISTS (SELECT 1 FROM speakers k WHERE k.rid={row}.rid AND k.speaker!={row}.person)),EXISTS (SELECT 1 FROM agent_asks t WHERE t.rid={row}.rid),{row}.heard"
+    )
+}
+
+/// The [`task_columns`] at `at` of `r`: whether the row is the person's
+/// own agent task, a news with a private reply not.
+pub(crate) fn own_task(r: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<bool> {
+    let (task, news, heard): (bool, bool, String) = (r.get(at)?, r.get(at + 1)?, r.get(at + 2)?);
+    Ok(task && !(news && private(&heard)))
+}
 pub const PROFILE_KINDS: [&str; 7] = [
     "identity",
     "relationship",
@@ -315,6 +338,9 @@ struct Source {
     /// Said or kept as the person: no `speakers` row names anyone else (a
     /// guest's line filed in their record is not theirs).
     own: bool,
+    /// The person's own agent task ([`own_task`]): clears health or
+    /// money in an episode only.
+    task: bool,
     /// An existing item's nightly kind and fields.
     item: Option<(String, Value)>,
 }
@@ -499,6 +525,19 @@ impl Apply<'_> {
         Ok(())
     }
 
+    /// An episode's topic and gist may name health or money when every
+    /// record it spans is a kept thing or the person's own agent task
+    /// (#10672: "Keep it only in an episode"); its feeling and every other
+    /// item stay kept-only ([`Self::privacy`]).
+    fn task_episode(&self, ids: &[u64]) -> bool {
+        !ids.is_empty()
+            && ids.iter().all(|id| {
+                self.sources
+                    .get(id)
+                    .is_some_and(|source| source.explicit || source.task)
+            })
+    }
+
     fn privacy(&self, texts: &[&str], ids: &[u64]) -> std::result::Result<(), Reason> {
         if !self.explicit(ids) && texts.iter().any(|text| private(text)) {
             return Err("private_kind");
@@ -587,11 +626,12 @@ impl Apply<'_> {
             {
                 return Err("range");
             }
-            let mut texts = vec![topic.as_str(), gist.as_str()];
-            if let Some(feeling) = &feeling {
-                texts.push(feeling);
+            if !self.task_episode(&range) {
+                self.privacy(&[&topic, &gist], &range)?;
             }
-            self.privacy(&texts, &range)?;
+            if let Some(feeling) = &feeling {
+                self.privacy(&[feeling], &range)?;
+            }
             let mut detail =
                 json!({"first":first,"last":last,"topic":topic,"importance":importance});
             if self.feelings
@@ -1341,35 +1381,36 @@ impl Days {
             .map_err(|_| bad("stored nightly job is invalid"))?;
         // What the job gave, as it is now: a forget since leaves it out.
         let mut sources = BTreeMap::new();
+        let query = format!(
+            "SELECT e.rid,e.kind,e.at_unix_ms,e.day,e.heard,e.said,e.text,n.kind,n.detail,(e.kind='kept' OR EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND p.kind='kept')),NOT EXISTS (SELECT 1 FROM speakers p WHERE p.rid=e.rid AND p.speaker!=?1),{} FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1",
+            task_columns("e")
+        );
         for id in batch_ids.iter().chain(&existing_ids) {
             let found = tx
-                .query_row(
-                    "SELECT e.rid,e.kind,e.at_unix_ms,e.day,e.heard,e.said,e.text,n.kind,n.detail,(e.kind='kept' OR EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND p.kind='kept')),NOT EXISTS (SELECT 1 FROM speakers p WHERE p.rid=e.rid AND p.speaker!=?1) FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1",
-                    params![person.as_str(), id],
-                    |r| {
-                        let kind: Option<String> = r.get(7)?;
-                        let detail: Option<String> = r.get(8)?;
-                        Ok(Source {
-                            rid: r.get(0)?,
-                            kind: r.get(1)?,
-                            at: r.get(2)?,
-                            day: r.get(3)?,
-                            heard: r.get(4)?,
-                            said: r.get(5)?,
-                            text: r.get(6)?,
-                            explicit: r.get(9)?,
-                            own: r.get(10)?,
-                            item: kind.map(|kind| {
-                                (
-                                    kind,
-                                    detail
-                                        .and_then(|d| serde_json::from_str(&d).ok())
-                                        .unwrap_or(Value::Null),
-                                )
-                            }),
-                        })
-                    },
-                )
+                .query_row(&query, params![person.as_str(), id], |r| {
+                    let kind: Option<String> = r.get(7)?;
+                    let detail: Option<String> = r.get(8)?;
+                    Ok(Source {
+                        rid: r.get(0)?,
+                        kind: r.get(1)?,
+                        at: r.get(2)?,
+                        day: r.get(3)?,
+                        heard: r.get(4)?,
+                        said: r.get(5)?,
+                        text: r.get(6)?,
+                        explicit: r.get(9)?,
+                        own: r.get(10)?,
+                        task: own_task(r, 11)?,
+                        item: kind.map(|kind| {
+                            (
+                                kind,
+                                detail
+                                    .and_then(|d| serde_json::from_str(&d).ok())
+                                    .unwrap_or(Value::Null),
+                            )
+                        }),
+                    })
+                })
                 .optional()?;
             // A record given as a record must still be one of the person's
             // own eligible kinds; an existing item, still a nightly item. An
@@ -4638,6 +4679,145 @@ mod tests {
             )
             .unwrap();
         assert_eq!(kept, gist);
+    }
+
+    /// Mai hands `aloud` to her agent at `at`, and its news (`asked`,
+    /// finished) comes a moment later with her answer `thanks` (#10672):
+    /// the hand-off's id and the news's.
+    fn handed_task(s: &mut Scratch, at: u64, aloud: &str, asked: &str, thanks: &str) -> (u64, u64) {
+        let handoff = s.say(at, aloud, "Handing it to Claude Code.");
+        let news = s.ask(
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":at + 1,"heard":thanks,
+                "said":"Claude Code finished.","source_ids":[],
+                "category":pai_msgs::known::AGENT_TASK,
+                "asks":[{"asked":asked,"handoff_id":handoff,"state":"idle"}]}),
+            at + 1,
+        )["id"]
+            .as_u64()
+            .unwrap();
+        (handoff, news)
+    }
+
+    /// #10672, the owner's ruling of 20 Dec: a task the person handed to
+    /// their agent is theirs to keep in an episode even when it names money
+    /// ("tax", "pay"), as a kept thing is ([`own_task`]). The same word in
+    /// a plain exchange of theirs is still dropped (`private_kind`).
+    #[test]
+    fn an_agent_task_episode_with_a_money_word_survives_the_night_and_a_plain_line_does_not() {
+        let mut s = Scratch::new("agent-task-private-word");
+        let day = NOW - DAY_MS;
+        let (tax_from, tax_news) = handed_task(
+            &mut s,
+            day,
+            "Ask Claude Code to sort my tax receipts.",
+            "Claude Code: sort my tax receipts",
+            // A plain answer to the news keeps it the person's task.
+            "Thanks.",
+        );
+        let (_, fine_news) = handed_task(
+            &mut s,
+            day + 10,
+            "Ask Claude Code to pay my library fine.",
+            "Claude Code: pay my library fine",
+            "",
+        );
+        let plain = s.say(day + 20, "I still have to pay my tax.", "Okay.");
+        let input = s.prepare(day, NOW);
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({"episodes":[
+                {"first":tax_from,"last":tax_news,"topic":"tax receipts",
+                    "gist":"Asked Claude Code to sort the tax receipts; it finished.","importance":0.5},
+                {"first":fine_news,"last":fine_news,"topic":"library fine",
+                    "gist":"Claude Code paid the library fine.","importance":0.5},
+                {"first":plain,"last":plain,"topic":"tax",
+                    "gist":"Mai still has to pay her tax.","importance":0.5}
+            ]}),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(applied["accepted"]["episode"], 2, "{applied}");
+        assert_eq!(applied["reasons"], json!({"private_kind":1}), "{applied}");
+    }
+
+    /// #10672: an agent task clears health or money for an episode only.
+    /// A fact citing only the news (its money word in Mai's answer), a
+    /// feeling citing only the hand-off (a health word beside the ask), an
+    /// episode's own feeling, and an episode over a news Mai answered with
+    /// a money word (the answer is plain talk, not the task) stay kept-only
+    /// (`private_kind`).
+    #[test]
+    fn an_agent_task_clears_private_words_for_an_episode_only() {
+        let mut s = Scratch::new("agent-task-episode-only");
+        let day = NOW - DAY_MS;
+        let (dentist_from, dentist_news) = handed_task(
+            &mut s,
+            day,
+            "Ask Claude Code to find a dentist, my diabetes is back.",
+            "Claude Code: find a dentist",
+            "Thanks. I owe Lan 200 dollars.",
+        );
+        let (checkup_from, checkup_news) = handed_task(
+            &mut s,
+            day + 10,
+            "Ask Claude Code to book a checkup.",
+            "Claude Code: book a checkup",
+            "",
+        );
+        let input = s.prepare(day, NOW);
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({
+                "facts":[{"kind":"other","claim":"Owes Lan 200 dollars.","cites":[dentist_news]}],
+                "feelings":[{"text":"Worried the diabetes is back.","cites":[dentist_from]}],
+                "episodes":[
+                    {"first":dentist_from,"last":dentist_news,"topic":"dentist",
+                        "gist":"Asked Claude Code to find a dentist; owes Lan 200 dollars.",
+                        "importance":0.5},
+                    {"first":checkup_from,"last":checkup_news,"topic":"checkup",
+                        "gist":"Asked Claude Code to book a checkup; it finished.",
+                        "feeling":"worried about diabetes","importance":0.5}
+                ]
+            }),
+            true,
+            NOW + 10,
+        );
+        assert_eq!(applied["accepted"]["fact"], 0, "{applied}");
+        assert_eq!(applied["accepted"]["feeling"], 0, "{applied}");
+        assert_eq!(applied["accepted"]["episode"], 0, "{applied}");
+        assert_eq!(applied["reasons"], json!({"private_kind":4}), "{applied}");
+    }
+
+    /// #10672: a hand-off with a `speakers` row naming someone else (a
+    /// guest's line filed in Mai's record) is no agent task of hers: the
+    /// episode naming tax over it is dropped (`private_kind`).
+    #[test]
+    fn a_hand_off_someone_else_spoke_does_not_clear_a_private_word() {
+        let mut s = Scratch::new("agent-task-other-speaker");
+        let day = NOW - DAY_MS;
+        let (handoff, news) = handed_task(
+            &mut s,
+            day,
+            "Ask Claude Code to sort my tax receipts.",
+            "Claude Code: sort my tax receipts",
+            "",
+        );
+        s.1.db
+            .execute(
+                "INSERT INTO speakers(rid,speaker) SELECT rid,'guest' FROM entries WHERE person=? AND id=?",
+                params![MAI, handoff],
+            )
+            .unwrap();
+        let input = s.prepare(day, NOW);
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({"episodes":[{"first":handoff,"last":news,"topic":"tax receipts",
+                "gist":"Asked Claude Code to sort the tax receipts; it finished.","importance":0.5}]}),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(applied["accepted"]["episode"], 0, "{applied}");
+        assert_eq!(applied["reasons"], json!({"private_kind":1}), "{applied}");
     }
 
     /// #10672, the PM's ruling of 16 Dec: a marked news whose line carries

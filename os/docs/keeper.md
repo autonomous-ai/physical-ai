@@ -247,7 +247,7 @@ still speaking after an end sent early goes on with the same request.
 `voice/state` then says resting as for any finished turn, which is what
 `stop lamp` waits for. A change is a line in the journal and `keeper_pause`
 in the session record. Expression, paused, publishes nothing on
-`expression/body` or `expression/light`; what it sent runs out with its
+`expression/body`; what it sent runs out with its
 200 ms lease, and the next request after resume is the planner's own.
 With nothing said on `robot/pause` both do exactly what they did before.
 

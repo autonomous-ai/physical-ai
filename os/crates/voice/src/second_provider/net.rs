@@ -20,7 +20,6 @@ mod tts;
 mod watch;
 pub mod weather;
 
-pub(crate) use chat::AgentChat;
 pub use chat::{
     Chat, ChatEvent, ChatStream, Declare, Force, Forced, GEMINI_REASONING, MOST_CALLS, Message,
     Narrow, ToolCall, cache_counts,
@@ -311,15 +310,6 @@ pub(crate) async fn post_chat(
             );
         }
     }
-    // The share of the lamp's day used, on every answer, with
-    // `PAI_VOICE_DAY_SHED` (#7664): absent on a 2xx answer, not limited.
-    crate::day_shed::heard(
-        response
-            .headers()
-            .get(crate::day_shed::HEADER)
-            .and_then(|value| value.to_str().ok()),
-        response.status().is_success(),
-    );
     if !response.status().is_success() {
         let status = response.status().as_u16();
         // Why it refused, as the service's codes alone (#1712: Gemini's chat

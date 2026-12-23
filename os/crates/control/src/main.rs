@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! pai-control serve [--state-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
-//!                    [--mood-socket PATH] [--say-socket PATH] [--actions-socket PATH]
+//!                    [--mood-socket PATH] [--say-socket PATH]
 //!                    [--bus-root DIR] [--boot-id ID]
 //!                    [--camera-image-folder PATH|off] [--remote on|off]
 //!                    [--camera-opens-on-demand]
@@ -20,9 +20,8 @@
 //! `--state-dir` (`/var/lib/pai-control`), listens on `--listen`
 //! (`0.0.0.0:7731`) and answers the owner's side on `--admin-socket`
 //! (`/run/pai-control/admin.sock`, 0600). Actions go to the body's
-//! `--mood-socket`, the voice's `--say-socket`, the speaker's volume to
-//! pai-actions' `--actions-socket` (`/run/pai-actions/call.sock`) and the
-//! ring's light requests
+//! `--mood-socket`, the voice's `--say-socket`, and the speaker's volume
+//! (pai-actions' `actions/call`) and the ring's light requests
 //! on the bus at `--bus-root` (docs/control.md, "Routing"); a part not given
 //! is refused with a why. The `camera` grant's pictures are the frames the
 //! eyes say on the bus's `camera/image` (#10152), read from their folder for
@@ -151,6 +150,10 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         .unwrap_or(false),
         _ => pai_msgs::kit::on(),
     };
+    // `--kit-flag` with a state directory of its own is a simulator's run,
+    // as above: no service runs its voice.
+    let simulator = option(arguments, "--kit-flag").is_some()
+        && option(arguments, "--state-dir").is_some_and(|state| state != STATE_DIR);
     let state =
         PathBuf::from(option(arguments, "--state-dir").unwrap_or_else(|| STATE_DIR.to_owned()));
     let listen = option(arguments, "--listen").unwrap_or_else(|| LISTEN.to_owned());
@@ -215,10 +218,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         Some(clients_path),
     )
     .with_quiet_hours(session::Quiet::new(local_time))
-    .with_language_file(
-        pai_env::var_os("PAI_LANGUAGE_FILE")
-            .map_or_else(|| PathBuf::from(pai_control::language::PATH), PathBuf::from),
-    )
     .with_build(lamp_build);
     // Skill push: on with the manage helper's socket, the packages kept in
     // the state folder for it.
@@ -269,11 +268,27 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             pai_msgs::NpuApp::NAME
         );
     }
-    let actions = option(arguments, "--actions-socket").map(PathBuf::from);
+    // The speaker's volume, asked of pai-actions on the bus's
+    // `actions/call`; a unit from before it still passes `--actions-socket`,
+    // taken and ignored.
+    if option(arguments, "--actions-socket").is_some() {
+        eprintln!(
+            "pai-control: --actions-socket is no longer used: the volume is asked on the bus's {}",
+            pai_control::parts::ACTIONS_SERVICE
+        );
+    }
     let bus = match option(arguments, "--bus-root") {
         Some(root) => Some(pai_bus::Bus::new(root).map_err(|e| format!("bus: {e}"))?),
         None => None,
     };
+    // The owner's language for the welcome's and the hello's `lamp`, from
+    // setup's kept `setup/language` (#10709's A41); with no bus, English.
+    if let Some(bus) = &bus {
+        door = door.with_language_bus(bus.clone());
+        // A skill push kept for the manage helper, said on
+        // `skills/push_kept` (#10709).
+        door = door.with_push_bus(bus.clone());
+    }
     let watch = Arc::new(Mutex::new(pai_control::watch::Watch::new()));
     let light: Option<Box<dyn parts::LightOut>> = match &bus {
         Some(bus) => {
@@ -352,27 +367,12 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             })
         })
     };
-    // The ring's word that it drew each computer's mark
-    // (`light/mark_drawn`): no word, no picture and no sound (Thirteen's P2
-    // on #4521).
-    let drawn = match &bus {
-        Some(bus) if ring_mark.is_some() => match drawn_on(bus, clock_id.clone()) {
-            Ok(drawn) => Some(drawn),
-            Err(error) => {
-                eprintln!(
-                    "pai-control: no camera or microphone, since the ring's word on its mark can't be read: {error}"
-                );
-                None
-            }
-        },
-        _ => None,
-    };
-    let camera = camera.zip(marked(pai_msgs::MarkKind::Camera).zip(drawn.clone()));
+    let camera = camera.zip(marked(pai_msgs::MarkKind::Camera));
     // The microphone: the ears' `mic1/audio`, subscribed only while a
     // stream is on; shared only where they publish it (`PAI_BUS_AUDIO=on`).
     let hearing = bus
         .clone()
-        .zip(marked(pai_msgs::MarkKind::Microphone).zip(drawn.clone()))
+        .zip(marked(pai_msgs::MarkKind::Microphone))
         .map(|(bus, marking)| (pai_control::microphone::on_bus(bus), marking));
     // The fast stream's frames go out once the server below has a way to
     // send them.
@@ -458,7 +458,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             "the speaker stream is off (--speaker)"
         }
     );
-    let speaker = match (&bus, &say, marked(pai_msgs::MarkKind::Speaker).zip(drawn)) {
+    let speaker = match (&bus, &say, marked(pai_msgs::MarkKind::Speaker)) {
         (Some(bus), Some(say), Some(marking)) => match pai_control::speaker::on_bus(bus) {
             Ok(publish) => {
                 let (private, muted) = pai_control::speaker::gates(Some(watching.clone()));
@@ -468,7 +468,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
                             Arc::new(pai_control::speaker::SayVoice { path: say.clone() }),
                             publish,
                         )
-                        .marking(marking.0, marking.1)
+                        .marking(marking)
                         .switched(speaker_switch),
                 ))
             }
@@ -514,6 +514,10 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     };
     // `pose`, asked of pai-npu on the bus's npu/app, only with a bus.
     let npu = bus.as_ref().map(pai_control::npu::Npu::new);
+    // The `volume` op, asked of pai-actions on the bus's actions/call, only with a bus.
+    let volume = bus.as_ref().map(pai_control::parts::actions_calls);
+    // agent.task's `status` and `targets` asked on the bus, with one (#10152).
+    let tasks_bus = bus.clone();
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {
         let lamp = parts::Lamp::new(body, light, say, clock_id, events)
             .watching(watching)
@@ -529,8 +533,11 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             lamp = lamp.telling_motions(gestures);
         }
         lamp = lamp.telling_tasks(tasks_dir, task_news);
-        if let Some(actions) = actions {
-            lamp = lamp.volume_through(actions);
+        if let Some(bus) = &tasks_bus {
+            lamp = lamp.tasks_read_on_bus(bus);
+        }
+        if let Some(volume) = volume {
+            lamp = lamp.volume_through(volume);
         }
         if let Some(npu) = npu {
             eprintln!(
@@ -708,11 +715,14 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             // The running apps' tools for Lamp's model (#8386).
             pai_control::app_tools::start(bus, shared.clone());
             pai_control::app_calls::start(bus, shared.clone());
-            shared.set_private(pai_control::speaker::gates(Some(watch.clone())).0);
+            let reads = watch.clone();
+            shared.set_private(Arc::new(move || {
+                reads.lock().map_or(true, |watch| watch.private())
+            }));
             pai_control::app_context::start(bus, shared.clone());
         }
         if let Some(bus) = &bus {
-            server::watch_bus(bus, watch, shared.clone())
+            server::watch_bus(bus, watch, shared.clone(), simulator)
                 .map_err(|e| format!("bus topics: {e}"))?;
         }
         // The body's own lease, so the lamp's own life stands back while a
@@ -788,43 +798,6 @@ fn start_agent(
         .map_err(|e| format!("its record could not be kept: {e}"))?;
     let listener = agent::bind(path, gid).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok((listener, uid, client))
-}
-
-/// When the ring last drew each computer's mark, as it says on
-/// `light/mark_drawn` (`pai_msgs::RingMarkDrawn`, its asker's `control:`
-/// source), read on a thread of its own: the camera's word that a picture
-/// may go (`pai_control::camera::Drawn`). Another boot's is none.
-fn drawn_on(bus: &pai_bus::Bus, clock_id: String) -> std::io::Result<pai_control::camera::Drawn> {
-    use pai_msgs::RingMarkDrawn;
-    let mut said = bus.subscribe_typed(RingMarkDrawn::TOPIC, "control", RingMarkDrawn::TYPE)?;
-    let seen: Arc<Mutex<std::collections::HashMap<String, std::time::Instant>>> = Arc::default();
-    let into = seen.clone();
-    std::thread::spawn(move || {
-        loop {
-            match said.recv(std::time::Duration::from_millis(200)) {
-                Ok(Some(message)) => {
-                    // The ring's word only (Thirteen's P3 on #4521).
-                    if message.header.source == RingMarkDrawn::SOURCE
-                        && let Ok(drawn) = message.parse::<RingMarkDrawn>()
-                        && drawn.clock_id == clock_id
-                        && let Ok(mut seen) = into.lock()
-                    {
-                        seen.insert(drawn.source, std::time::Instant::now());
-                    }
-                }
-                Ok(None) => {}
-                Err(error) => {
-                    eprintln!("pai-control: the ring's word on its mark is lost: {error}");
-                    return;
-                }
-            }
-        }
-    });
-    Ok(Arc::new(move |client: &str| {
-        seen.lock()
-            .ok()
-            .and_then(|seen| seen.get(&format!("control:{client}")).copied())
-    }))
 }
 
 #[cfg(test)]

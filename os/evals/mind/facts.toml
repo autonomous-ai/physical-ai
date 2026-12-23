@@ -1,0 +1,13 @@
+# The checklist's "Facts" row: 5.
+
+[[case]]
+id = "5"
+kind = "Facts"
+rule = "B · LIVE_FACT_CHECKED"
+say = "Hey Lamp, what is the price of bitcoin right now?"
+[case.moment]
+called = "name"
+lookup_this_turn = false
+[case.good]
+reply = "answers"
+no_figure_unless_qualified = true
