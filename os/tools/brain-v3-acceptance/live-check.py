@@ -14,6 +14,9 @@ office lamps asks. Each line is PASS, FAIL or SHOW (a number for a person to jud
 - **Sees:** steps whose `seeing` answer is filled; faces tracked, and the head's aims at a face.
 - **Thinks:** steps a minute and their causes; the share with no action (rest); the body's and the light's outcomes
   for the steps' asks, by how they went (`did`, `dropped`, `failed`, `cut`).
+- **Moves (piece Q):** each kind of body move, how long it took (median, fastest, slowest), and the warmest servo's
+  reading at the start, at most and at the end (from the body's `diagnostics`). Run it before and after the moves are
+  opened up, on the same lamp, and compare.
 """
 import argparse
 import os
@@ -139,6 +142,39 @@ def thinks(messages, steps):
             "no body or light outcome for the steps' asks")
 
 
+def moves(messages):
+    """Piece Q (PM 10:05): how long each kind of move took on the body, and how warm the warmest servo got. Before and
+    after the moves are opened up, on the same lamp: a peek, a lean and a turn to someone, then ten lively minutes."""
+    took = {}
+    for m in check.on(messages, "robot/outcome"):
+        p = m.payload
+        if p.get("who") != "body" or p.get("took_ms") is None:
+            continue
+        took.setdefault(p.get("what") or "?", []).append((int(p["took_ms"]), p.get("outcome")))
+    for what, rows in sorted(took.items()):
+        ms = sorted(t for t, _ in rows)
+        ways = Counter(o for _, o in rows)
+        say("SHOW", "move-time", f"{what}: {len(ms)}, median {ms[len(ms) // 2]} ms, fastest {ms[0]}, slowest {ms[-1]} "
+            f"({', '.join(f'{k} {v}' for k, v in sorted(ways.items()))})")
+    if not took:
+        say("SHOW", "move-time", "no body outcome with `took_ms`")
+    warm = []
+    for m in check.on(messages, "diagnostics"):
+        if m.payload.get("name") != "body":
+            continue
+        facts = {kv.get("key"): kv.get("value") for kv in m.payload.get("values") or []}
+        try:
+            warm.append((m.at_us, int(float(facts["warmest_reading"])), facts.get("warmest_joint")))
+        except (KeyError, TypeError, ValueError):
+            pass
+    if warm:
+        top = max(warm, key=lambda w: w[1])
+        say("SHOW", "warmest", f"warmest servo reading {warm[0][1]} at the start, {top[1]} at most ({top[2]}, "
+            f"{(top[0] - warm[0][0]) / 60e6:.1f} min in), {warm[-1][1]} at the end, over {(warm[-1][0] - warm[0][0]) / 60e6:.1f} min")
+    else:
+        say("SHOW", "warmest", "no body `diagnostics` with a warmest reading")
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("recording")
@@ -148,6 +184,7 @@ def main(argv):
     talk(messages)
     sees(messages, steps)
     thinks(messages, steps)
+    moves(messages)
     return 0
 
 
