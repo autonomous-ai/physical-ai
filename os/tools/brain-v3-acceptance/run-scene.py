@@ -24,6 +24,7 @@ are written to `pids` in the run's folder, and only those are ever stopped.
 Nothing here is the product's: no setting, no program, only the steps of the doc in one place."""
 
 import argparse
+import datetime
 import os
 import socket
 import subprocess
@@ -45,10 +46,24 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
             "pai-mind", "pai-mood", "pai-choice", "pai-learn", "pai-memory", "pai-bus", "pai-update")
+# The stream (the Dec 22 design): built once its crate is on the branch, so the scenes before it still build.
+if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
+    PACKAGES += ("pai-thought",)
 MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
+THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
+THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
+THOUGHT_BUSY = os.path.join(SCENE_FILES, "thought-busy.thought.json")
+# The same scripted stream for both: its listening says the line is for the lamp, so only the facing differs.
+FIRST_FACED = os.path.join(SCENE_FILES, "first-faced.thought.json")
+THOUGHT_TALK = os.path.join(SCENE_FILES, "thought-talk.thought.json")
+THOUGHT_NOTE = os.path.join(SCENE_FILES, "thought-note.thought.json")
+# The page the run puts in memory's folder for yesterday (the note scene), which the stream's opening must carry;
+# check.py's YESTERDAY_LINE is the same line.
+YESTERDAY_LINE = "- 18:30 the window was left open all evening"
+FIRST_STOP = os.path.join(SCENE_FILES, "first-stop.model.json")
 SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 
 # Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour, the lamp asleep for
@@ -69,7 +84,35 @@ SCENES = {
     "hello-slide-closed": dict(file="hello-slide-closed.scene", at="10:00", speed=10, run=LOOP),
     "task": dict(file="task.scene", at="10:00", speed=1,
                  run=("--brain", "--tasks", "--mind-script", TASK_MODEL)),
+    # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
+    "thought-step": dict(file="thought-step.scene", at="10:00", speed=1,
+                         run=("--brain", "--thought-script", THOUGHT_STEP)),
+    "thought-hey": dict(file="thought-hey.scene", at="10:00", speed=1, run=("--brain",)),
+    "thought-cancel": dict(file="thought-cancel.scene", at="10:00", speed=1,
+                           run=("--brain", "--thought-script", THOUGHT_CANCEL)),
+    "thought-busy": dict(file="thought-busy.scene", at="10:00", speed=1,
+                         run=("--brain", "--thought-script", THOUGHT_BUSY)),
+    # Speed 5, not 10: at 10 a loaded 4-core runner misses `aim-each-look` (runs 3 and 5), not the stream.
+    "thought-summary": dict(file="thought-summary.scene", at="10:00", speed=5, run=("--brain",)),
+    "thought-talk": dict(file="thought-talk.scene", at="10:00", speed=1,
+                         run=("--brain", "--thought-script", THOUGHT_TALK)),
+    # A laugh in the room reaches the stream (the Dec 22 build, piece 16).
+    "thought-laugh": dict(file="thought-laugh.scene", at="10:00", speed=1, run=("--brain",)),
+    # A note's whole path (piece 13): memory beside the lamp (`--full`), yesterday's page put in its folder first.
+    "thought-note": dict(file="thought-note.scene", at="10:00", speed=1,
+                         run=LOOP + ("--thought-script", THOUGHT_NOTE), pages=True),
+    # The first minute (the product owner's bar, 23 Dec), on the stream's virtual lamp.
+    "first-arrival": dict(file="first-arrival.scene", at="10:00", speed=1, run=("--brain",)),
+    "first-arrival-awake": dict(file="first-arrival-awake.scene", at="10:00", speed=1, run=("--brain",)),
+    "first-look": dict(file="first-look.scene", at="10:00", speed=1, run=("--brain",)),
+    "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
+    "first-stop": dict(file="first-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
+    "first-unnamed": dict(file="first-unnamed.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
+    "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
+    "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
 }
+# The scenes of the stream: their checks read its scripted model's requests too.
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-")))
 # A Unix socket's name holds 103 bytes, and the lamp adds up to 57 to the folder's (the bus's
 # `/bus/humans/faces/tracked/subs/attention.PID.N.sock`: 104 bytes at a 49-byte folder, 8x5090, 21 Dec).
 LONGEST_FOLDER = 44
@@ -237,6 +280,21 @@ def build(release_dir):
         raise Failed("the built-in skills could not be made (lamp-update product-skills)")
 
 
+def seed_yesterday(folder):
+    """Yesterday's page in memory's folder (`memory/Pages/days/`), on the host's own day, as pai-memory (`--zone
+    system`) counts it: private directories and file, as memory makes them. Its path."""
+    days = os.path.join(folder, "memory", "Pages", "days")
+    for path in (os.path.join(folder, "memory"), os.path.join(folder, "memory", "Pages"), days):
+        os.makedirs(path, mode=0o700, exist_ok=True)
+        os.chmod(path, 0o700)
+    yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+    page = os.path.join(days, f"{yesterday}.md")
+    descriptor = os.open(page, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w") as out:
+        out.write(f"# {yesterday}\n\n{YESTERDAY_LINE}\n")
+    return page
+
+
 def run(arguments):
     scene = arguments.scene
     spec = SCENES[scene]
@@ -255,6 +313,8 @@ def run(arguments):
     if not os.path.isfile(scene_file):
         raise Failed(f"{scene_file} is missing")
     folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
+    if spec.get("pages"):
+        say(f"{scene}: yesterday's page at {seed_yesterday(folder)}")
     environment = child_environment(release_dir)
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
@@ -299,9 +359,17 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
         raise Failed("the recorder wrote no file")
     command = (arguments.check_with.split() if arguments.check_with else [sys.executable, "-I", CHECK]) \
         + [scene, recording, "--speed", f"{speed:g}"]
-    asked = os.path.join(folder, "model.asked.jsonl")
+    # The mind's scripted model writes its requests in the lamp's `brain` folder (sim brain.rs `model`).
+    asked = next((path for path in (os.path.join(folder, "brain", "model.asked.jsonl"),
+                                    os.path.join(folder, "model.asked.jsonl")) if os.path.isfile(path)),
+                 os.path.join(folder, "model.asked.jsonl"))
     if os.path.isfile(asked):
         command += ["--asked", asked]
+    thought_asked = os.path.join(folder, "brain", "thought.asked.jsonl")
+    if scene in STREAM_SCENES:
+        command += ["--thought-asked", thought_asked]
+    if SCENES[scene].get("pages"):
+        command += ["--pages", os.path.join(folder, "memory", "Pages")]
     done = subprocess.run(command, capture_output=True, text=True)
     report = done.stdout + done.stderr
     with open(os.path.join(folder, "check.log"), "w") as out:

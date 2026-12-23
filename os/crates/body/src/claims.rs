@@ -199,6 +199,7 @@ fn admitted(
             .find(|clip| clip.name == ask.r#move)
             .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
+            .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
             .or_else(|| clips::named(&ask.r#move))
             .or_else(|| moves.named(&ask.r#move))
             .ok_or(REFUSED)?,

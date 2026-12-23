@@ -1815,6 +1815,15 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   `"lively": true` on the mood socket (`Asked::lively`): the body drops it while pai-control holds it
   (`dropped: pai-control holds it`). Every other gesture is taken under the lease as before, so level 1
   is today exactly.
+- **A head held by a paired computer.** While pai-control's holder holds the head with a look or a
+  pose (`held` with an `aim`: `look`, `follow`, a computer's `joints`; or a `pose` of the roll and the
+  arm), the move service's asks up to the conversation's are dropped the same way (`dropped:
+  pai-control holds it`, told `held`): what `pai-act` sends through `body/move` waits for the holder,
+  as the PM's rank has it (10:05 and 10:23 on #12464: 2 the SDK, above 3 turning to you, 4 speaking, 5
+  the brain's moves, 6 breathing; the laptop team's c7976934787). A person's own ask and safety's
+  still play; so do the holder's own, through the mood socket; and with no look held, a skill's move
+  plays as before. The voice's own nods on the mood socket are as before until the voice asks through
+  `pai-act` (test `a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks`).
 
 ### Kept still for someone (`{"quiet":true}`, #7689)
 
@@ -1943,8 +1952,12 @@ taken or dropped by the same rules, and a look alone never stands a folded
 lamp up. A face across the room is not a reason to get up; being spoken to,
 somebody sitting in front of it for a second, or a gesture asked is. When
 whether a face in view is looked at changes, the journal says so once, with
-why (paused, asleep, folded or folding, neither listening nor speaking), and the
-face line every five seconds says it too:
+why (paused, asleep, folded or folding, held by pai-control, neither listening
+nor speaking), and the face line every five seconds says it too. Held by
+pai-control's lease, the head is the holder's even before it asks a look, or
+when it asks only a pose: the gaze doesn't turn it, and it stays where it was.
+The SDK ranks above turning to someone, and only a stop goes through (the PM's
+10:46 and 11:04 on #12464):
 
 ```text
 pai-body: step N a face is not looked at: folded or folding
@@ -2004,6 +2017,21 @@ between them:
   same, while the gaze's own turn to the person owes nothing. The turn a
   restarted moment makes owes no other. An arrival still raises nothing by itself (test
   `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
+- **The base turns toward them as it rises** (the PM's 09:40 on #12464, piece
+  H: turning while rising). A folded lamp rises after six sights of a face,
+  about 1.5 s in, and the rise takes up to 6 s, so a turn made only once it
+  stood came 6 to 7 s after the person did. Now, for an arrival within 3 s of
+  the rise (`gaze::RISE_TURN_US`), the first awake step turns the base by
+  `SHARE` of where the last three sights taken folded and still put the face
+  across the picture (their middle one), if no older than 1.5 s. It holds that
+  turn through the rise, instead of letting go as after talk. Only the yaw: the rise moves
+  the head's pitch, so a sight's height taken folded says nothing of where
+  the face will be. Once the lamp stands still, the owed moment makes the
+  rest of the turn as before, now a small correction. The same test, with a
+  face 200 counts to one side: one base turn of 130 to 150 counts in the
+  rise's first 0.1 s, pitch untouched, held until it stands, then the
+  correction 0.3 to 1.2 s after. Not yet run on a lamp: the folded camera's
+  picture across is taken to turn with the base as the standing one does.
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. Not yet run on a lamp.
@@ -3561,7 +3589,7 @@ four rows, "Without it" is what `off` leaves.
 | Option | Meaning | Without it | Cap |
 | --- | --- | --- | --- |
 | `--reach UP,DOWN,ROLL,YAW` | farthest a goal may be from home, in counts | 45,15,30,40 | 180,25,100,250 |
-| `--speed N` | fastest the commanded pose moves, counts a second | 50 | 300 |
+| `--speed N` | fastest the commanded pose moves, counts a second; the head's roll never past `ROLL_SPEED` (300) whatever this is | 50 | 800 (energy level 5's pace, piece Q; 300 before) |
 | `--servo-speed N` | goal speed written to the three servos | 150 | 1,000 |
 | `--servo-acceleration N` | acceleration written to them; each joint runs at the lower of this and its servo's own EEPROM cap (register 85, #7946), or of this and 50 when the cap can't be read, said once a start | 50 | 150 |
 | `--stand P,R,Y,S,E` with `--folded-arm S,E` | the pose it stands in and the arm's folded one, in counts | never stands | shoulder and elbow each at most 1,400 from folded; a pitch under 1,670 must be inside the head pitch servo's own limits less 20 |
@@ -4874,8 +4902,8 @@ validation is claimed yet.
 
 When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
 alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
-The eight contract names are `nod`, `headshake`, `look_left`, `look_right`,
-`look_up`, `look_down`, `look_at_face` and `lean` (contract 0.39). `lean` is a
+The contract names are `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face`, `lean` (contract 0.39) and the curious moves below. `lean` is a
 small lean toward the person: the shoulder and the elbow take the posture the
 lamp leans into while it speaks (`body::LEAN`, -45 and -60 counts), eased in
 over 0.8 s, held a second and eased back over one, with the head and the base
@@ -4885,7 +4913,23 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **It hands over 60 % in** (`clips::LEAN_HANDS_OVER`, 4 of its 29 frames), the one built-in clip with a hand-over point (`blend::hand_over_at`), at the same share at any pace it's played. A newer move from there is laid over its way back, so the arm eases back while the head turns, the way a person leaning in turns their head as they lean.
 - **The same asker's next claim takes it over there.** A claimed move of the same rank and the same claim source (`pai-choice`'s look after its own lean) takes over a claimed move past its hand-over point. Another asker's stays `busy`, as before, and so does one asked before that point.
 - **A call ends a lean rather than pausing it**, as it does every gesture with a hand-over point.
-- Tests: `a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back`, `a_lean_is_said_done_once_in_and_its_end_is_not_said_again`. A claimed look takes precedence over a
+- Tests: `a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back`, `a_lean_is_said_done_once_in_and_its_end_is_not_said_again`.
+
+**The curious moves** (contract 0.64, piece Q, the PM's 10:10 on #12464): `peek`, `tilt`, `perk_up` and `bob` are contract names too, a curious kid's body language the stream asks for, each at the `level` it chooses (`crate::curious`). There's no timer: only an ask plays one.
+
+| move | at level 1 | |
+|---|---|---|
+| `peek` | the base 70 counts (about 6°) toward a side and the head 25 up, out over 0.3 s, held 0.2 s, back over 0.35 s | one side, then the other |
+| `tilt` | the head's roll 60 counts and 15 up, in over 0.4 s, held a second, back over 0.5 s | sides in turn; on a unit whose roll reach is 1 count (the product's) only the lift shows |
+| `perk_up` | the head 90 counts up, out over 0.4 s, held 0.6 s, back over 0.5 s | |
+| `bob` | two dips of the head, 35 counts, 0.3 s each | |
+
+- **The head and the base only.** The arm isn't asked to move, so a curious move never leans the lamp. Each is eased (smoothstep) at both ends.
+- **`level`, 1 to 5, sizes and paces it** the way the energy level does a built-in clip (`energy::TABLE`'s `clip_size` and `clip_pace`, #8153): level 5 is 1.6 times its size and 1.5 times as quick. No `level` means level 1. A `level` outside 1 to 5 is refused by the request's check.
+- **Bounds.** Every level stays inside the generator's bounds for the fastest a joint may be asked and the farthest from the pose. The body still holds each to its reach, speeds and V1's anti-tip rule as it plays.
+- Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (now 12 names).
+
+A claimed look takes precedence over a
 recording of the same name. A directional look turns the base up to 60 counts or pitches
 the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
 at nominal pace. The claimed `look_up` is separate from the idle shift.
@@ -4895,7 +4939,7 @@ A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
 send one. It is held to what the mood socket holds one to: this lamp's reach,
 the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
-name the body plays itself, the eight above included, is refused. A drawn move
+name the body plays itself, the twelve contract names included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
 other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
@@ -4904,7 +4948,10 @@ own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
 
 For `look_at_face`, Body uses the face already selected by the gaze feed,
 with the same camera calibration and six-second sight limit as the lease.
-An explicit empty sight clears it immediately. A sight taken while the head
+An explicit empty sight doesn't clear it: `pai-attention` says one after any
+look that misses its focused face, and that wiped a face seen a quarter of a
+second before (17 of 25 looks dropped on the main test lamp, 23 Dec). The face
+lapses at the sight limit instead. A sight taken while the head
 moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
 the aim taken while still either: that aim is where the face is, so a look
 asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or

@@ -1237,7 +1237,7 @@ fn a_wider_reach_and_speed_can_be_chosen_only_inside_their_caps() {
             ..tuning
         },
         Tuning {
-            speed: 301,
+            speed: Tuning::SPEED_CAP + 1,
             ..tuning
         },
         Tuning {
@@ -4251,6 +4251,85 @@ fn with_eyes_the_head_turns_to_the_face_while_it_listens_and_not_beyond_its_reac
     // And it came home when asked to stop.
     assert_eq!(lamp.servos[YAW].goal, 2_015);
     assert_eq!(lamp.servos[PITCH].goal, 2_000);
+}
+
+/// Held by pai-control's lease with no look asked (or only a pose), the
+/// head is the holder's: the gaze doesn't turn it to the face while the
+/// lamp listens, and says why; once the hold ends, it turns. The SDK ranks
+/// above turning to someone (the PM's 10:46 and 11:04 on #12464, eighth's
+/// read of #12557).
+#[test]
+fn held_with_no_look_asked_the_head_does_not_turn_to_the_face() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+    let looking = Looking::new([342, 200], [250, 120]).unwrap();
+    let limits = Limits::folded_with(Tuning {
+        reach: [100, 15, 30, 150],
+        speed: 120,
+        servo_speed: 300,
+        servo_acceleration: 60,
+    })
+    .unwrap();
+    let seen_from = Rc::new(Cell::new((f32::from(HOME[2]), f32::from(HOME[0]))));
+    let mut eyes = face_at(seen_from.clone(), &clock.time, (120.0, -60.0));
+    let time = clock.time.clone();
+    let news = {
+        let time = time.clone();
+        move || {
+            Some(if time.get() < Duration::from_secs(12) {
+                (Mood::Listening, 100)
+            } else {
+                (Mood::Resting, 0)
+            })
+        }
+    };
+    let held_until = Duration::from_secs(7);
+    let asked = move || {
+        // As the lease door asks it: held and still, and here no look.
+        let held = time.get() < held_until;
+        Asked {
+            seen: eyes(),
+            held,
+            still: held,
+            ..Asked::default()
+        }
+    };
+    let watched = clock.time.clone();
+    let mut steps: Vec<(Duration, f32, Option<&'static str>)> = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        None,
+        None,
+        Some(looking),
+        news,
+        asked,
+        |glimpse| {
+            seen_from.set((
+                f32::from(glimpse.positions[2]),
+                f32::from(glimpse.positions[0]),
+            ));
+            steps.push((watched.get(), glimpse.look[0], glimpse.looks_dropped));
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    type Step = (Duration, f32, Option<&'static str>);
+    let (held, let_go): (Vec<&Step>, Vec<&Step>) = steps
+        .iter()
+        .filter(|step| step.0 < Duration::from_secs(12))
+        .partition(|step| step.0 < held_until);
+    assert!(
+        held.iter().all(|step| step.1 == 0.0),
+        "the gaze turned a held head: {:?}",
+        held.iter().find(|step| step.1 != 0.0)
+    );
+    assert!(
+        held.iter()
+            .any(|step| step.2 == Some("held by pai-control")),
+        "{held:?}"
+    );
+    let turned = let_go.iter().map(|step| step.1).fold(f32::MIN, f32::max);
+    assert!((turned - 120.0).abs() < 342.0 * 0.15, "{turned}");
 }
 
 /// The eyes may send the face the lamp answers (#1810), but a hand on the
@@ -11394,6 +11473,60 @@ fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
             .is_none_or(|second| *second >= Duration::from_secs(14)),
         "{began:?}"
     );
+}
+
+/// Asked to look at someone a moment after their face was last named, with
+/// an empty sight between: the face is still in view, and the lamp turns to
+/// it. `pai-attention` says an empty sight after any look that misses its
+/// focused face, and that dropped the stream's `look_at_face` as "no face in
+/// view" 17 times in 25 on the main test lamp (23 Dec 11:30, Pipeline's read
+/// on #12464).
+#[test]
+fn asked_to_look_just_after_an_empty_sight_it_turns_to_the_face() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let mut asked = false;
+    let (mut fates, mut played) = (Vec::new(), false);
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 3_600)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Thinking, 0)),
+        move || {
+            let now = time.get();
+            // A face to the right, named in every other quarter second, and
+            // an empty sight in the quarters between, as pai-attention says.
+            let face = (now.as_millis() / 250 % 2 == 0).then_some(crate::gaze::Sight {
+                x: 0.4,
+                y: 0.0,
+                size: 0.3,
+                turned: 0.0,
+            });
+            // The look is asked in a quarter that names no face.
+            let look = !asked && now >= Duration::from_millis(8_300);
+            asked |= look;
+            Asked {
+                seen: Some(Seen { face }),
+                gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                ..Default::default()
+            }
+        },
+        |glimpse| {
+            fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate));
+            played |= glimpse.gesture == Some("look_at_face");
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(
+        !fates.contains(&("look_at_face", "dropped: no face in view")),
+        "{fates:?}"
+    );
+    assert!(played, "{fates:?}");
 }
 
 /// Called with somebody in view: no glance; the gaze has them. Called
@@ -22355,7 +22488,9 @@ fn a_held_arm_that_heats_is_let_down_slowly() {
     );
 }
 
-/// The product unit's limits (`deploy/product/pai-body.service`).
+/// A unit at `--speed 300 --servo-acceleration 60` (lamp-4ace's, and the
+/// product unit's until piece Q): the base the energy levels were measured
+/// from. The product unit now runs at level 5's pace ([`product_unit_limits`]).
 fn unit_limits() -> Limits {
     Limits::folded_with(Tuning {
         reach: [150, 15, 1, 250],
@@ -22412,11 +22547,48 @@ fn energy_level_one_is_the_unit_exactly() {
     assert!(Limits::folded_with(tuning).is_ok());
     assert!(
         Limits::folded_with(Tuning {
-            speed: 800,
+            speed: Tuning::SPEED_CAP + 1,
             ..tuning
         })
         .is_err()
     );
+}
+
+/// The product unit's limits (`deploy/product/pai-body.service`, piece Q).
+fn product_unit_limits() -> Limits {
+    Limits::folded_with(Tuning {
+        reach: [150, 15, 1, 250],
+        speed: 800,
+        servo_speed: 1_000,
+        servo_acceleration: 150,
+    })
+    .unwrap()
+}
+
+/// Piece Q: `--speed` may be given level 5's pace and no more, the servo's
+/// acceleration its cap; the product unit runs both from level 1, so no
+/// level moves its pose faster or slower, and its roll keeps `ROLL_SPEED`.
+#[test]
+fn the_product_unit_moves_at_level_fives_pace_from_level_one() {
+    const { assert!(Tuning::SPEED_CAP == Tuning::ENERGY_SPEED_CAP) };
+    const { assert!(Tuning::SPEED_CAP <= Tuning::SERVO_SPEED_CAP) };
+    let unit = product_unit_limits();
+    assert_eq!((unit.speed, unit.acceleration), (800.0, 4_800.0));
+    assert_eq!(unit.servo_acceleration, Tuning::SERVO_ACCELERATION_CAP);
+    for level in 1..=5 {
+        let at = unit.at(level);
+        assert_eq!(
+            (at.speed, at.acceleration),
+            (unit.speed, unit.acceleration),
+            "level {level}"
+        );
+        let roll = at.for_roll(unit);
+        assert_eq!(
+            (roll.speed, roll.acceleration),
+            (ROLL_SPEED, ROLL_SPEED * 6.0),
+            "level {level}"
+        );
+    }
 }
 
 /// A held look 480 counts round from 1 s, asked at `level` from the start,
@@ -22786,10 +22958,10 @@ fn at_level_five_the_heads_roll_swaps_sides_no_faster_than_level_one() {
     }
     assert!(fastest > ROLL_SPEED * 0.8, "{fastest}");
     assert_eq!(roll_swapped_at(1), roll_swapped_at(0));
-    // Level 1, for any unit's speed, is its own limits; above it only the
-    // roll is held back, and never under the unit's own speed (`--speed`
-    // goes no higher than `Tuning::SPEED_CAP`, 300).
-    for speed in [120, Tuning::SPEED_CAP] {
+    // Level 1, for a unit's speed up to `ROLL_SPEED`, is its own limits;
+    // above it the roll is held at `ROLL_SPEED` (piece Q's 800, `SPEED_CAP`,
+    // at any level).
+    for speed in [120, 300, Tuning::SPEED_CAP] {
         let base = Limits::folded_with(Tuning {
             reach: [150, 15, 1, 250],
             speed,
@@ -22798,12 +22970,16 @@ fn at_level_five_the_heads_roll_swaps_sides_no_faster_than_level_one() {
         })
         .unwrap();
         let same = base.for_roll(base);
-        assert_eq!(
-            [same.speed, same.acceleration],
-            [base.speed, base.acceleration]
-        );
+        let own = f32::from(speed).min(ROLL_SPEED);
+        assert_eq!([same.speed, same.acceleration], [own, own * 6.0]);
+        if f32::from(speed) <= ROLL_SPEED {
+            assert_eq!(
+                [same.speed, same.acceleration],
+                [base.speed, base.acceleration]
+            );
+        }
         let five = base.at(5).for_roll(base);
-        assert_eq!(five.speed, f32::from(speed).max(ROLL_SPEED));
+        assert_eq!(five.speed, ROLL_SPEED);
         assert_eq!(base.at(5).speed, 800.0);
     }
 }
@@ -23364,6 +23540,99 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
             assert_eq!(report.gestures, 1, "{report:?} {fates:?}");
         }
     }
+}
+
+/// A paired computer holding the head with a look or a pose (`held` with
+/// `aim` or `pose`, the laptop team's c7976934787 on #12464) keeps it from
+/// the move service's asks up to the conversation's, as the PM's rank has
+/// it (10:05 and 10:23: 2 the SDK, above 3 turning to you, 4 speaking, 5
+/// the brain's moves, 6 breathing): what `pai-act` sends through
+/// `body/move` is dropped while the holder holds. A person's own ask still
+/// plays; so does the holder's own, through the mood socket; and with no
+/// look held, a skill's move plays as before.
+#[test]
+fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
+    let ms = Duration::from_millis;
+    let run = |by: Priority, aim: Option<[f32; 2]>, pose: Option<[f32; 3]>, service: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(16));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let mut asked = false;
+        let mut fates = Vec::new();
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            // Spoken to, it stands; the lease never stands it up itself.
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let held = Asked {
+                    held: true,
+                    aim: aim.filter(|_| now >= ms(6_000)),
+                    pose: pose.filter(|_| now >= ms(6_000)),
+                    ..Asked::default()
+                };
+                let due = !asked && now >= ms(9_000);
+                asked |= due;
+                if !due {
+                    return (held, Priority::Conversation, None);
+                }
+                let source = if service {
+                    Source::new("pai-act").map(|mut source| {
+                        source.claim = Some(crate::moves::MoveTag {
+                            ticket: 1,
+                            until_us: u64::MAX,
+                        });
+                        source
+                    })
+                } else {
+                    Source::new("pai-control")
+                };
+                (
+                    Asked {
+                        gesture: Some(&crate::clips::LOOKS[1]),
+                        ..held
+                    },
+                    by,
+                    source,
+                )
+            },
+            |glimpse| fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate)),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        (report.gestures, fates)
+    };
+    let look = Some([60.0, 0.0]);
+    let posed = Some([0.0, 5.0, 5.0]);
+    for (by, aim, pose) in [
+        (Priority::Idle, look, None),
+        (Priority::Conversation, look, None),
+        (Priority::Skill, look, None),
+        (Priority::Skill, None, posed),
+    ] {
+        let (gestures, fates) = run(by, aim, pose, true);
+        assert_eq!(gestures, 0, "{by:?}: {fates:?}");
+        assert_eq!(
+            fates,
+            [("look_right", "dropped: pai-control holds it")],
+            "{by:?}"
+        );
+    }
+    let (gestures, fates) = run(Priority::Person, look, None, true);
+    assert_eq!(gestures, 1, "{fates:?}");
+    let (gestures, fates) = run(Priority::Skill, look, None, false);
+    assert_eq!(gestures, 1, "{fates:?}");
+    let (gestures, fates) = run(Priority::Skill, None, None, true);
+    assert_eq!(gestures, 1, "{fates:?}");
 }
 
 /// What renews the window around a strain fold in [`strain_rest`].

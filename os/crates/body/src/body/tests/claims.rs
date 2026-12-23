@@ -314,6 +314,33 @@ fn every_named_move_plays_and_reports_once() {
     );
 }
 
+/// A curious move (piece Q) plays at the level its asker chose: the body
+/// takes that level's clip of it (`crate::curious`), and no level is level 1.
+#[test]
+fn a_curious_move_plays_at_the_level_asked() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    for (id, level) in [
+        ("perk-1", None),
+        ("perk-5", Some(5_u8)),
+        ("perk-2", Some(2)),
+    ] {
+        let mut body = serde_json::json!({"id":id,"cause":"step-1","move":"perk_up",
+        "claim":{"source":"mind","priority":"conversation","clock_id":boot,
+            "until_us":pai_bus::monotonic_us() + 10_000_000}});
+        if let Some(level) = level {
+            body["level"] = level.into();
+        }
+        let reply: BodyMoveReply =
+            serde_json::from_value(f.client.call(id, &body, Duration::from_secs(2)).unwrap())
+                .unwrap();
+        assert!(reply.accepted, "{id}: {reply:?}");
+        let (clip, ..) = f.door.borrow().take().unwrap();
+        let wanted = crate::curious::played("perk_up", level.unwrap_or(1)).unwrap();
+        assert!(std::ptr::eq(clip, wanted), "{id}");
+    }
+}
+
 /// The moves the shipped skills drew, by file name.
 fn shipped() -> Vec<(String, Value)> {
     let skills = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
@@ -455,7 +482,7 @@ fn a_drawn_move_is_held_to_the_bodys_own_checks_and_to_who_may_draw() {
 }
 
 #[test]
-fn a_face_turn_uses_the_measured_camera_and_forgets_missing_or_old_faces() {
+fn a_face_turn_uses_the_measured_camera_and_forgets_old_faces() {
     let lens = Looking::new([342, 200], [250, 120]).unwrap();
     let mut target = crate::gaze::FaceTarget::default();
     let seen = Some(Seen {
@@ -483,7 +510,12 @@ fn a_face_turn_uses_the_measured_camera_and_forgets_missing_or_old_faces() {
             )
             .is_none()
     );
+    // An empty sight keeps it until its sight limit (pai-attention says one
+    // after any look that misses its focused face); a lamp with no lens
+    // keeps none.
     target.observe(now, Some(Seen { face: None }), Some(lens), [20., 0.]);
+    assert_eq!(target.turn(now, lens, [0.; 2]), Some([-151., 100.]));
+    target.observe(now, Some(Seen { face: None }), None, [20., 0.]);
     assert!(target.turn(now, lens, [0.; 2]).is_none());
 }
 
