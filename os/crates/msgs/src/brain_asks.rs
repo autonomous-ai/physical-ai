@@ -280,6 +280,9 @@ impl MindTalk {
     pub const MOVES: &str = "moves";
     /// The light that would, as a light action's `what`.
     pub const LIGHT: &str = "light";
+    /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
+    /// as [`Self::task`], and never in `args`.
+    pub const TASK: &str = "task";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("talk", &self.id)?;

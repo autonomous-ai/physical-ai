@@ -128,7 +128,9 @@ light and a paired computer's moves go as before.
     order, so one asked just after still goes. With nothing more said of its
     speech for 60 s it is `no_speech`, and past 64 waiting it is `too_many`.
 - **A talk's `args`** go to the talker as they came, in `mind/moment`'s
-  `talk.args`: the package the stream hands over with what to say.
+  `talk.args`: the package the stream hands over with what to say. Its step's
+  work for the agent (`args.task`) goes as `talk.task` (0.108): the talker asks
+  first, and nothing starts without a person's yes.
   When the talk is passed over, the talker never sees them, so `pai-act` asks
   its `moves` and its `light` (at `level`) itself, as the step's own acts:
   `<talk>-m1`, `-m2`, … and `<talk>-light`. Each has its own turn and its own
@@ -150,8 +152,8 @@ light and a paired computer's moves go as before.
   already lapsed), so none stays up for its 10 s; a person's own light, the
   app's, a computer's and the mood's are other askers' claims, and a stop
   leaves them.
-- **Not carried yet:** `task`, `note` and `timer` are let go until their
-  parts' asks are agreed. An `intention` stays in the stream (`not_ours`).
+- **Not carried yet:** `note` and `timer` are let go until their parts' asks
+  are agreed. A step's `task` comes in its talk; one sent alone is let go. An `intention` stays in the stream (`not_ours`).
 
 ## What holds
 

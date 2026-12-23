@@ -853,10 +853,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> (bool, String) {
         } => {
             // The talker words it (`mind/moment`'s `talk`): its reply takes
             // the talk's id, and says whether it spoke.
-            let mut talk = json!({"id": id, "what": what, "answers": answers});
-            if !args.is_empty() {
-                talk["args"] = Value::Object(args);
-            }
+            let talk = talk_of(&id, &what, answers.as_deref(), args);
             let asked = json!({"impulses": [], "opening": "settled",
                 "deadline_ms": TALK_WITHIN_MS, "talk": talk});
             let limit = Duration::from_millis(TALK_WITHIN_MS + TALK_ANSWER_GRACE_MS);
@@ -876,6 +873,25 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> (bool, String) {
         // The light is sent at once, and the rest isn't carried yet.
         Ask::Light { .. } | Ask::Other { .. } => (false, "not_here".into()),
     }
+}
+
+/// A talk as `mind/moment` takes it. The work its step had for the agent (`args.task`) goes as the
+/// talk's own `task` (contract 0.108): the talker offers it, and starts nothing without a yes.
+fn talk_of(
+    id: &str,
+    what: &str,
+    answers: Option<&str>,
+    mut args: serde_json::Map<String, Value>,
+) -> Value {
+    let work = args.remove(pai_msgs::MindTalk::TASK);
+    let mut talk = json!({"id": id, "what": what, "answers": answers});
+    if !args.is_empty() {
+        talk["args"] = Value::Object(args);
+    }
+    if let Some(work) = work {
+        talk["task"] = work;
+    }
+    talk
 }
 
 /// The ids a talker's answer says it took.
@@ -1006,6 +1022,28 @@ mod tests {
             );
         }
         assert!(decision(&ask("s3-0", "body", "nod"), "renewed", None, Opening::Away).is_none());
+    }
+
+    /// A step's work for the agent reaches the talker as the talk's own `task`, beside the package.
+    #[test]
+    fn a_talk_takes_its_steps_work_to_the_talker() {
+        let args = json!({"light": "warm", "task": "find a pancake recipe"});
+        let Value::Object(args) = args else {
+            unreachable!()
+        };
+        let talk = talk_of("s1-0", "tell him you can", Some("l-1"), args);
+        assert_eq!(
+            talk,
+            json!({"id": "s1-0", "what": "tell him you can", "answers": "l-1",
+                   "args": {"light": "warm"}, "task": "find a pancake recipe"})
+        );
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        talk.check().unwrap();
+        let plain = talk_of("s1-0", "greet him", None, Default::default());
+        assert_eq!(
+            plain,
+            json!({"id": "s1-0", "what": "greet him", "answers": null})
+        );
     }
 
     /// A talk is not lost to a pause that turns out to be the lamp's name

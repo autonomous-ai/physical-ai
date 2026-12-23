@@ -249,14 +249,26 @@ pub fn empty(text: &str) -> bool {
 /// has the last say. What the talker has no mark for, a light's `level` too, stays the step's own
 /// act, so it still plays. A step with no talk keeps its acts, and so does one whose package the
 /// contract would refuse: the talk always goes. `left` is the side a `glance` takes.
+///
+/// Its task goes there too (`task`, contract 0.108): the talker asks before any work starts, and
+/// the person's yes comes to the talker. A step with a task and no talk asks it with one.
 pub fn packaged(record: Record, left: bool) -> Record {
-    let Some(at) = record.actions.iter().position(|act| act.kind == Kind::Talk) else {
+    let place = |kind| record.actions.iter().position(|act| act.kind == kind);
+    let (talks, task) = (place(Kind::Talk), place(Kind::Task));
+    let Some(at) = talks.or(task) else {
         return record;
     };
     let mut packed = record.clone();
+    let work = task.map(|task| packed.actions[task].what.clone());
+    if talks.is_none() {
+        packed.actions[at].kind = Kind::Talk;
+        packed.actions[at].what = OFFER_TASK.to_owned();
+    }
     let mut talk = packed.actions.remove(at);
     let mut moves = Vec::new();
     let mut light = None;
+    // One already made the talk above is not among the acts any more.
+    let mut offered = talks.is_none();
     packed.actions.retain(|act| match act.kind {
         Kind::Body if moves.len() < MOVES_MOST => match body_name(&act.what, left) {
             Some(name) => {
@@ -265,6 +277,10 @@ pub fn packaged(record: Record, left: bool) -> Record {
             }
             None => true,
         },
+        Kind::Task if !offered => {
+            offered = true;
+            false
+        }
         Kind::Light
             if light.is_none()
                 && LIGHTS_MARKED.contains(&act.what.as_str())
@@ -288,6 +304,10 @@ pub fn packaged(record: Record, left: bool) -> Record {
         talk.args
             .insert(MindTalk::LIGHT.to_owned(), Value::from(what));
     }
+    if let Some(work) = work {
+        talk.args
+            .insert(MindTalk::TASK.to_owned(), Value::from(work));
+    }
     if talk.check().is_err() {
         return record;
     }
@@ -299,6 +319,9 @@ pub fn packaged(record: Record, left: bool) -> Record {
     packed.actions.insert(before, talk);
     packed
 }
+
+/// What a step's task with no talk of its own asks the talker to say.
+const OFFER_TASK: &str = "offer to hand this to your agent";
 
 /// The most moves one talk's package names.
 pub const MOVES_MOST: usize = 3;
