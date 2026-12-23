@@ -790,7 +790,8 @@ const KEPT: Duration = Duration::from_secs(10);
 /// What an answer's task tells the door.
 enum News {
     Piece(String),
-    Ended(AnswerEnd),
+    /// And, on the model's usage limit, when that ends if it said.
+    Ended(AnswerEnd, Option<Option<i64>>),
 }
 
 /// `mind/words` held until there are words, or until `until`.
@@ -810,6 +811,8 @@ struct Open {
     /// Where its marked phrases begin, each put here before the words it stands before.
     marks: crate::WordMarks,
     ended: Option<(AnswerEnd, Instant)>,
+    /// It failed on the model's usage limit, which ends then, if that is known.
+    limit: Option<Option<i64>>,
     held: Option<Held>,
     /// When the caller last had a reply about this line: its taking, then each `mind/words`.
     replied: Instant,
@@ -851,10 +854,13 @@ impl Open {
             .lock()
             .map(|marks| marks.iter().filter(here).cloned().collect())
             .unwrap_or_default();
+        let limit = self.limit.filter(|_| ended.is_some());
         Some(MindWordsReply {
             words,
             marks,
             ended,
+            why: limit.map(|_| MindWordsReply::USAGE_LIMIT.to_owned()),
+            back_at: limit.flatten(),
         })
     }
 
@@ -943,7 +949,10 @@ pub fn serve_on(
             if let Some(open) = answers.iter_mut().find(|open| open.serial == of) {
                 match news {
                     News::Piece(piece) => open.pieces.push(piece),
-                    News::Ended(end) => open.ended = Some((end, Instant::now())),
+                    News::Ended(end, limit) => {
+                        open.ended = Some((end, Instant::now()));
+                        open.limit = limit;
+                    }
                 }
             }
         }
@@ -955,6 +964,8 @@ pub fn serve_on(
                     words: Vec::new(),
                     marks: Vec::new(),
                     ended: None,
+                    why: None,
+                    back_at: None,
                 })
             });
             if let Some(told) = told
@@ -1001,6 +1012,7 @@ pub fn serve_on(
                 pieces: Vec::new(),
                 marks: marks.clone(),
                 ended: None,
+                limit: None,
                 held: None,
                 replied: Instant::now(),
                 _stop: stop_tx,
@@ -1049,11 +1061,14 @@ async fn answer(
         let Some(piece) = piece else { break };
         let _ = news.send((serial, News::Piece(piece)));
     }
-    let end = match handler.await {
-        Ok(heard) => end_of(heard.ended),
-        Err(_) => AnswerEnd::Failed,
+    let (end, limit) = match handler.await {
+        Ok(heard) => (
+            end_of(heard.ended),
+            (heard.ended == crate::quiet::USAGE_LIMIT).then_some(heard.back_at),
+        ),
+        Err(_) => (AnswerEnd::Failed, None),
     };
-    let _ = news.send((serial, News::Ended(end)));
+    let _ = news.send((serial, News::Ended(end, limit)));
 }
 
 /// One `mind/words`: held for the words, a stop, or refused. Held even when there are words: the
@@ -1073,6 +1088,8 @@ fn take_words(server: &mut Server, request: Request, answers: &mut Vec<Open>) {
             words: Vec::new(),
             marks: Vec::new(),
             ended: Some(stopped.ended.map_or(AnswerEnd::Cut, |(end, _)| end)),
+            why: None,
+            back_at: None,
         };
         return reply(server, name, request, said(&told));
     }

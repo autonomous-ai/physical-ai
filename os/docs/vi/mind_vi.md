@@ -108,7 +108,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
    động tác không bị nói đến hai lần. Một lần đọc, một lần tìm hay việc chuẩn bị một tác vụ không có kết quả
    như vậy, nên luôn được diễn đạt.
 7. Nếu hành động sau những lời đầu tiên, quyết định được phát lại, đầy đủ, cùng id. Câu không nói gì
-   được quyết định ở cuối, với `quiet` cho biết lý do (`no_words`, `model_failed`, `model_empty`,
+   được quyết định ở cuối, với `quiet` cho biết lý do (`no_words`, `model_failed`, `usage_limit`, `model_empty`,
    `cut`, `superseded`, `acted`).
 
 ## Khoảnh khắc

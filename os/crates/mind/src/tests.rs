@@ -1035,7 +1035,7 @@ async fn the_minds_chat_client_reads_a_streamed_answer() {
             Piece::Text(piece) => text.push_str(&piece),
             Piece::Done => break,
             Piece::Failed(why) => panic!("{why}"),
-            Piece::Calls(calls) => panic!("{calls:?}"),
+            other => panic!("{other:?}"),
         }
     }
     assert_eq!(text, "Hello, I am the lamp, glad to help.");
@@ -1584,6 +1584,28 @@ fn on_the_bus_a_stop_close_behind_its_line_is_not_refused() {
     assert_eq!(handed.unwrap(), json!({"accepted": true}));
     let stopped: pai_msgs::MindWordsReply = serde_json::from_value(stopped.unwrap()).unwrap();
     assert_eq!(stopped.ended, Some(AnswerEnd::Cut));
+}
+
+/// Contract 0.93: the voice is told that the model's limit is reached and when that ends, with the
+/// end and not before, so it can say so.
+#[test]
+fn on_the_bus_the_models_usage_limit_is_told_with_when_it_ends() {
+    let reached = Turn::says(&[]).ending(End::UsageLimit(1_794_873_600));
+    let mut lamp = OnTheBus::new(vec![reached, Turn::says(&[]).ending(End::Failed)]);
+    let told = |lamp: &mut OnTheBus, line: &str| {
+        lamp.hand(line, "hello").unwrap();
+        loop {
+            let reply = lamp.ask(json!({"line": line, "from": 0})).unwrap();
+            if reply.ended.is_some() {
+                assert_eq!(reply.ended, Some(pai_msgs::AnswerEnd::Failed));
+                break (reply.why, reply.back_at);
+            }
+            assert_eq!((reply.why, reply.back_at), (None, None));
+        }
+    };
+    let limit = (Some("usage_limit".to_owned()), Some(1_794_873_600));
+    assert_eq!(told(&mut lamp, "l-1"), limit);
+    assert_eq!(told(&mut lamp, "l-2"), (None, None));
 }
 
 #[test]
@@ -2960,6 +2982,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         over: false,
         before: None,
         text: String::new(),
+        back_at: None,
         marks: marks::Marks::default(),
         waiting: Vec::new(),
         marked: 0,
