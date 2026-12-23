@@ -550,6 +550,13 @@ impl Call {
         }
     }
 
+    /// Whether the stop or pause a model heard in `line` stands: false once its
+    /// words, or the name, took it back. None if no model heard one in it.
+    pub fn stop_stands(&self, line: &str) -> Option<bool> {
+        let line = self.lines.iter().find(|known| known.id == line)?;
+        line.stop_at_us.map(|_| line.asked.is_some())
+    }
+
     /// Lines begun and not judged yet.
     pub fn waiting(&self) -> usize {
         self.lines.iter().filter(|line| !line.judged).count()

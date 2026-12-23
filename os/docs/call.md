@@ -133,7 +133,9 @@ by a model, with the words as backup, and `pai-call` decides.
   8 calls on a test lamp on 24 December), so a stop word heard up
   to 0.5 s before the name's start is the name itself: the pause is taken back
   as soon as the name is heard, before the words. One heard after that start is
-  a stop, as in a quick "Hey Lamp, stop".
+  a stop, as in a quick "Hey Lamp, stop". As a line with a stop word heard
+  in it ends, the journal says how many words it came with and whether the
+  pause stands, never the words.
 - **By the words** (`src/asked.rs`): only when the whole line asks nothing
   else. "Lamp, stop." and "that is enough" stop; "wait" and "hold on a
   second" pause; "stop the timer" and "wait, is that it" are requests.
