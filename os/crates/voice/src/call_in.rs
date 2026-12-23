@@ -3,10 +3,11 @@
 //! `pai-call` runs, the conversation's window and what a call carries are its
 //! to say, and the voice's own count of them answers nothing it didn't call.
 //!
-//! Two things stay the voice's: "Hey Lamp" in the line's words, as `pai-call`
-//! is handed the words only after the voice has judged the line
-//! ([`crate::hearing`]); and every line `pai-call` can't tell of (it is not
-//! running, or a computer or the lamp itself opened the turn).
+//! Two things stay the voice's: "Hey Lamp" in the line's words, or a greeting
+//! there and the name nearly heard ([`NEAR_SCORE`]), as `pai-call` is handed
+//! the words only after the voice has judged the line ([`crate::hearing`]);
+//! and every line `pai-call` can't tell of (it is not running, or a computer
+//! or the lamp itself opened the turn).
 use crate::{
     attention::Verdict,
     second_provider::{
@@ -35,6 +36,11 @@ const JUDGED_WITHIN_US: u64 = 300_000;
 /// A stop or a pause heard before its line had a name is about a line begun
 /// this close to it.
 const ASKED_WITHIN_US: u64 = 3_000_000;
+/// A hearing of the name this high, under the bar, calls a line whose words
+/// open with a greeting: `pai-call`'s own rule and number
+/// (`pai_call::NEAR_SCORE`), here because it is told a line's words only after
+/// the voice has judged it. It goes with "Hey Lamp" in the words.
+pub const NEAR_SCORE: f32 = 0.8;
 /// Lines and verdicts kept.
 const KEPT: usize = 32;
 /// How often the bus is looked at.

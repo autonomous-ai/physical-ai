@@ -1148,6 +1148,28 @@ fn simple_call_the_words_shadow_never_mends_the_words() {
     );
 }
 
+/// The name nearly heard calls a line whose words open with a greeting, so it
+/// is answered as fast as one heard at the bar; neither calls it alone.
+#[test]
+fn simple_call_a_near_hearing_and_a_greeting_call_together() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for (near, heard, verdict) in [
+        (Some(0.85), "Hey, Lap, what time is it?", None),
+        (Some(0.8), "Hey, what time is it?", None),
+        (Some(0.79), "Hey, Lap, what time is it?", held),
+        (Some(0.89), "What time is it?", held),
+        (None, "Hey, Lap, what time is it?", held),
+    ] {
+        let mut heeding = heeding(true, None);
+        heeding.name_words_near = near;
+        let signs = signs(None, Room::Unknown, Vec::new());
+        let judged = judged(&mut heeding, 9, monotonic_us(), heard, signs);
+        assert_eq!(judged, verdict, "{near:?} {heard}");
+    }
+}
+
 /// A line judged with the words rule (`PAI_NAME_WORDS`): pai-name's steps
 /// in its window (each `(us into the line, score)`), the hearing pai-name
 /// itself said, if any, the line's own words, and its wake segment's second

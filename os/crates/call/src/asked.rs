@@ -59,15 +59,26 @@ pub fn stop_or_pause(text: &str) -> Option<CallKind> {
     kind
 }
 
-/// The line opens with "Hey Lamp", "Hi Lamp" or "Hello Lamp".
-pub fn names_the_lamp(text: &str) -> bool {
+/// How a line's words open, for its call.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Opening {
+    /// With "hey", "hi" or "hello".
+    pub greets: bool,
+    /// With "Hey Lamp", "Hi Lamp" or "Hello Lamp".
+    pub names: bool,
+}
+
+pub fn opening(text: &str) -> Opening {
     let words = plain(text);
     let mut words = words
         .iter()
         .map(String::as_str)
         .skip_while(|word| SOUNDS.contains(word));
-    words.next().is_some_and(|word| GREETINGS.contains(&word))
-        && words.next().is_some_and(|word| NAMES.contains(&word))
+    let greets = words.next().is_some_and(|word| GREETINGS.contains(&word));
+    Opening {
+        greets,
+        names: greets && words.next().is_some_and(|word| NAMES.contains(&word)),
+    }
 }
 
 #[cfg(test)]
@@ -106,10 +117,21 @@ mod tests {
     #[test]
     fn the_name_counts_only_after_a_greeting_at_the_lines_start() {
         for text in ["Hey Lamp, what time is it?", "Hi, lamb.", "Um, hello Lamp"] {
-            assert!(names_the_lamp(text), "{text}");
+            let both = Opening {
+                greets: true,
+                names: true,
+            };
+            assert_eq!(opening(text), both, "{text}");
         }
-        for text in ["The lamp is on.", "Hey, turn on the lamp.", "Lamp.", "Hey"] {
-            assert!(!names_the_lamp(text), "{text}");
+        for (text, greets) in [
+            ("The lamp is on.", false),
+            ("Lamp.", false),
+            ("Hey, turn on the lamp.", true),
+            ("Um, hey, Lynn.", true),
+            ("Hey", true),
+        ] {
+            let names = false;
+            assert_eq!(opening(text), Opening { greets, names }, "{text}");
         }
     }
 }

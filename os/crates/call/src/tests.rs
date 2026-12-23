@@ -397,6 +397,38 @@ fn a_call_by_the_name_is_a_start_by_the_model_or_by_the_words() {
     assert_eq!(said(&mut call, 302 * S), []);
 }
 
+/// A name nearly heard and a greeting in the words are a call together, and
+/// neither is one alone.
+#[test]
+fn a_near_hearing_calls_a_line_that_opens_with_a_greeting() {
+    let start = Some(CallKind::Start);
+    for (score, text, called) in [
+        (0.85, "Hey, Lap, what time is it?", true),
+        (0.8, "Hey.", true),
+        (0.79, "Hey, Lap, what time is it?", false),
+        (0.89, "What time is it?", false),
+        (0.89, "I said hey to Lynn.", false),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(score, 100 * S + 300 * MS);
+        assert_eq!(said(&mut call, 101 * S), [], "{text}");
+        words(&mut call, "l-1", text, 102 * S);
+        let due = if called {
+            vec![("l-1".to_owned(), true, start)]
+        } else {
+            vec![]
+        };
+        assert_eq!(said(&mut call, 102 * S), due, "{score} {text}");
+    }
+    // Nearly heard past the line's opening: not its greeting's name.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.85, 100 * S + NAME_AT_THE_START_US + 1);
+    words(&mut call, "l-1", "Hey, what time is it?", 104 * S);
+    assert_eq!(said(&mut call, 104 * S), []);
+}
+
 #[test]
 fn a_stop_or_a_pause_over_its_words_is_said_at_once_and_never_answered() {
     for kind in [CallKind::Stop, CallKind::Pause] {

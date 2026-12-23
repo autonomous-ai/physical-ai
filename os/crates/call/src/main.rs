@@ -6,7 +6,7 @@
 //! on `call/verdict`, whether it was called and why (`docs/call.md`). It
 //! runs until SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_call::{Call, PUBLISHER, SUBSCRIBER};
+use pai_call::{Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
     Actor, CallKind, CallVerdict, Diagnostic, HearingLine, HearingTurn, Level, NameHeard,
     RobotOutcome, StopHeard, ThoughtListening, TouchEvent, TouchGesture, TouchSource, VoiceState,
@@ -167,6 +167,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
+    let mut nears = bus.subscribe_typed(NameHeard::NEAR_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
@@ -216,6 +217,19 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 Ok(heard) if heard.check().is_ok() => {
                     let ago_us = u64::from(heard.ago_ms) * 1_000;
                     call.heard(heard.score, clock_now().saturating_sub(ago_us));
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut nears, &mut counts, |message| {
+            match message.parse::<NameHeard>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    // One at the bar is on `name/heard` too, with its own start.
+                    if heard.score < LEAST_SCORE {
+                        let ago_us = u64::from(heard.ago_ms) * 1_000;
+                        call.heard(heard.score, clock_now().saturating_sub(ago_us));
+                    }
                     true
                 }
                 _ => false,
