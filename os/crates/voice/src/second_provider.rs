@@ -11430,19 +11430,30 @@ pub const REREAD_WITHIN: Duration = Duration::from_millis(2_500);
 /// to be answered, so was called, read again whole by Nova from its kept `sound` (which starts
 /// with the line's pre-roll). Its words, or none, and then the line's own words answer: Nova
 /// down, late or hearing nothing never holds the answer up past [`REREAD_WITHIN`].
-async fn reread(shared: &Shared, request: u64, sound: &[i16]) -> Option<String> {
+async fn reread(
+    shared: &Shared,
+    request: u64,
+    sound: &[i16],
+    from_us: Option<u64>,
+) -> Option<String> {
     use crate::second_config::SttModel;
     if sound.is_empty() {
         return None;
     }
     let started = Instant::now();
     let read = async {
+        // Told on `voice/stt` from here to its end, a wait run out included.
+        let mut open = crate::hearing::SttOpen::reread(request, from_us);
         let listener = shared.services.listen_as(SttModel::Nova).await.ok()?;
         // 20 ms frames, at once: the sound is already heard.
         for frame in sound.chunks(320) {
             listener.send(frame).ok()?;
         }
-        listener.finish(request).await.ok()
+        let words = listener.finish(request).await.ok()?;
+        if !words.trim().is_empty() {
+            open.used();
+        }
+        Some(words)
     };
     let words = tokio::time::timeout(REREAD_WITHIN, read)
         .await
@@ -11551,6 +11562,8 @@ async fn spoken(
     };
     // A Parakeet line's sound, kept for its re-read, at most `REREAD_MOST_SAMPLES`.
     let mut kept_sound: Vec<i16> = Vec::new();
+    // When it began, on the microphone's clock.
+    let mut kept_from_us: Option<u64> = None;
     let keep_sound = heard_by == Some(crate::second_config::SttModel::Parakeet);
     let mut listener = match connected {
         Ok(listener) => listener,
@@ -11567,9 +11580,12 @@ async fn spoken(
         }
     };
     // Which model hears it, on its final `hearing/line` (`sound.heard_by`).
-    if let Some(model) = heard_by {
-        crate::hearing::heard_by(request, heard_by_of(model));
-    }
+    // And on `voice/stt`, while it is open.
+    let stt_open = heard_by.map(|model| {
+        let model = heard_by_of(model);
+        crate::hearing::heard_by(request, model);
+        crate::hearing::SttOpen::line(request, model)
+    });
     // How long the line's sound waited for it, in its 10 ms blocks.
     eprintln!(
         "pai-voice second: request {request}: speech to text {from} in {} ms, {} ms of the line's sound waiting",
@@ -11693,6 +11709,11 @@ async fn spoken(
                         return shared.fail(request, FailedStage::InputOpen, &error).await;
                     }
                     if keep_sound {
+                        if kept_sound.is_empty() && read_completed_at_us != 0 {
+                            let length_us = samples.len() as u64 * 1_000_000
+                                / u64::from(pai_audio::CAPTURE_RATE);
+                            kept_from_us = read_completed_at_us.checked_sub(length_us);
+                        }
                         let room = REREAD_MOST_SAMPLES.saturating_sub(kept_sound.len());
                         kept_sound.extend_from_slice(&samples[..samples.len().min(room)]);
                     }
@@ -11741,7 +11762,11 @@ async fn spoken(
                 None => ends.face_at_end(finishing),
             })
         });
-    let finish = listener.finish(request);
+    let finish = async move {
+        let finished = listener.finish(request).await;
+        drop(stt_open);
+        finished
+    };
     tokio::pin!(finish);
     let finished = loop {
         tokio::select! {
@@ -13582,27 +13607,7 @@ async fn spoken(
         || quiet_run_stop
     {
         drop(prepared.take());
-        // Still a turn for the forget hold (Reviewer-three's P1 on #4004): a
-        // held forget is let go and this line asked nothing, as `answer()`
-        // does for any line that is not a yes, so a later "Yes." runs nothing.
-        let asker = forget_asker(scope.as_ref());
-        let _ = asked_just_before(
-            &shared,
-            request,
-            true,
-            forgets_asked(&text),
-            asker.as_ref(),
-            (shared.clock)(),
-        );
-        let _ = take_held_forget(
-            &shared,
-            request,
-            true,
-            &text,
-            (asker.as_ref(), keep_asker(scope.as_ref()).as_ref()),
-            YesLine::of(scope.as_ref()),
-            (shared.clock)(),
-        );
+        a_turn_for_the_forget_hold(&shared, request, &text, scope.as_ref());
         // A stop whose words decline the make under way ends it too, by
         // the model's no's path, and says so (#7912, First on #7570); a
         // bare stop ends the speech only.
@@ -14222,7 +14227,9 @@ async fn spoken(
     if let Some(words) = agent_words {
         // A Parakeet line answered was called: Nova reads it again, whole, before it is.
         let words = match keep_sound {
-            true => reread(&shared, request, &kept_sound).await.unwrap_or(words),
+            true => reread(&shared, request, &kept_sound, kept_from_us)
+                .await
+                .unwrap_or(words),
             false => words,
         };
         // Care and the exclusion from memory apply to every mind.
@@ -14946,7 +14953,9 @@ async fn spoken(
     let kept_times = kept_cut.as_ref().map(|_| times.clone());
     // A Parakeet line answered was called: Nova reads it again, whole, before it is.
     let text = match keep_sound {
-        true => reread(&shared, request, &kept_sound).await.unwrap_or(text),
+        true => reread(&shared, request, &kept_sound, kept_from_us)
+            .await
+            .unwrap_or(text),
         false => text,
     };
     answer(
@@ -20453,6 +20462,36 @@ fn asked_just_before(
     }
 }
 
+/// `request`'s spoken line, `said`, ended with no model asked, is still a turn
+/// for the forget hold (Reviewer-three's P1 on #4004): a held forget is let
+/// go and the line is the one just before the next, as `answer()` does for any
+/// line that is not a yes, so a later "Yes." runs nothing.
+fn a_turn_for_the_forget_hold(
+    shared: &Shared,
+    request: u64,
+    said: &str,
+    scope: Option<&crate::memory_scope::ScopeLease>,
+) {
+    let asker = forget_asker(scope);
+    let _ = asked_just_before(
+        shared,
+        request,
+        true,
+        forgets_asked(said),
+        asker.as_ref(),
+        (shared.clock)(),
+    );
+    let _ = take_held_forget(
+        shared,
+        request,
+        true,
+        said,
+        (asker.as_ref(), keep_asker(scope).as_ref()),
+        YesLine::of(scope),
+        (shared.clock)(),
+    );
+}
+
 /// One call run by the route's runner: the admitted request's scoped one
 /// when there is one.
 async fn run_tool(
@@ -21279,9 +21318,12 @@ async fn answer(
     memory_write_owner: Option<WriteOwner>,
 ) {
     // An app's own trigger, said word for word, is the app's: no model is
-    // asked, on either route.
-    if asked == Asker::Spoken && app_took_the_line(shared, context.0, &said).await {
-        let request = context.0;
+    // asked, on either route. Never on a line whose lease was taken back
+    // since: both routes drop such a line, so it starts nothing either.
+    let may_act = context.1.as_ref().is_none_or(|lease| lease.is_current());
+    if asked == Asker::Spoken && may_act && app_took_the_line(shared, context.0, &said).await {
+        let (request, scope) = context;
+        a_turn_for_the_forget_hold(shared, request, &said, scope.as_ref());
         if shared.stages(request, &times).await {
             shared
                 .emit(ProviderOutput::TurnComplete {

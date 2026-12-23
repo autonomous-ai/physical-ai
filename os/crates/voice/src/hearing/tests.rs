@@ -376,10 +376,22 @@ fn the_voices_thread_says_the_turn_and_the_line_under_its_own_name() {
     let mut verdicts = bus
         .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
         .unwrap();
+    let mut heard_stt = bus.subscribe(pai_msgs::SttUse::TOPIC, "test_stt").unwrap();
+    let uses = SttUses::default();
+    let reread = pai_msgs::SttUse {
+        model: HeardBy::Nova,
+        open: false,
+        why: pai_msgs::SttWhy::Reread,
+        request: 4,
+        from_us: Some(9),
+        took_ms: Some(480),
+        used: Some(true),
+    };
+    uses.tell(reread);
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || super::run(&bus, false, &Told::default(), &stop))
+        std::thread::spawn(move || super::run(&bus, false, &Told::default(), &uses, &stop))
     };
     // The thread subscribes as it starts.
     let up_by = Instant::now() + Duration::from_secs(5);
@@ -427,6 +439,12 @@ fn the_voices_thread_says_the_turn_and_the_line_under_its_own_name() {
     listen(1_000, None, &mut turns, &mut lines);
     stop.store(true, Ordering::Relaxed);
     thread.join().unwrap().unwrap();
+    let stt = heard_stt
+        .recv(Duration::ZERO)
+        .unwrap()
+        .expect("voice/stt is said");
+    assert_eq!(stt.header.source, crate::bus_out::SOURCE);
+    assert_eq!(stt.parse::<pai_msgs::SttUse>().unwrap(), reread);
     let mut said: Vec<TurnState> = turns.iter().map(|turn| turn.state).collect();
     said.dedup();
     assert_eq!(
@@ -632,7 +650,9 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
             let (bus, stop) = (bus.clone(), stop.clone());
-            std::thread::spawn(move || super::run(&bus, false, &Told::default(), &stop))
+            std::thread::spawn(move || {
+                super::run(&bus, false, &Told::default(), &SttUses::default(), &stop)
+            })
         };
         let up_by = Instant::now() + Duration::from_secs(5);
         while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
@@ -1084,7 +1104,9 @@ fn a_mute_and_a_line_back_to_back_never_let_its_words_out() {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || super::run(&bus, false, &Told::default(), &stop))
+        std::thread::spawn(move || {
+            super::run(&bus, false, &Told::default(), &SttUses::default(), &stop)
+        })
     };
     let up_by = Instant::now() + Duration::from_secs(5);
     while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
@@ -1160,7 +1182,9 @@ fn the_voices_thread_says_every_line_and_none_while_muted() {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (bus, stop) = (bus.clone(), stop.clone());
-        std::thread::spawn(move || super::run(&bus, false, &Told::default(), &stop))
+        std::thread::spawn(move || {
+            super::run(&bus, false, &Told::default(), &SttUses::default(), &stop)
+        })
     };
     let up_by = Instant::now() + Duration::from_secs(5);
     while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
