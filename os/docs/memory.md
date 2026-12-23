@@ -47,8 +47,9 @@ notifications. Callers that still use sockets need no changes.
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
 | `memory/remember` | same | pai-mind.service as root (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Nothing else |
-| `memory/recall` | same | pai-mind.service as root (Brain v3) | The same; never forget |
+| `memory/recall` | same | pai-mind.service as root (Brain v3) | The same |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
+| `memory/forget` | same | pai-mind.service as root (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]]}`: the room's talk, kept things and page lines with all of a subject's words ([0.105](contract/0.105.md)) |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |

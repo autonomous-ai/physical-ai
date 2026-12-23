@@ -126,6 +126,9 @@ pub struct Server {
     /// The plain pages (`crate::pages`, piece 13), with `--bus-root`:
     /// written from the stream's notes, read by `memory/page`.
     pages: Option<Arc<crate::pages::Pages>>,
+    /// The subjects a person had forgotten lately, and when: RAM alone
+    /// (contract 0.105).
+    forgotten: Vec<(std::time::Instant, Vec<Vec<String>>)>,
 }
 
 /// Ends a running server from another thread.
@@ -265,6 +268,7 @@ impl Server {
             ahead: None,
             owner_file: None,
             pages: None,
+            forgotten: Vec::new(),
         })
     }
 

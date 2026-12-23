@@ -652,6 +652,7 @@ impl Mind {
             over: line.cut.is_some(),
             before: None,
             text: String::new(),
+            forgot: false,
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
@@ -691,7 +692,10 @@ impl Mind {
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
         };
-        self.journal(&line, &answer.text);
+        // The line that had something forgotten names it, so it isn't kept either.
+        if !answer.forgot {
+            self.journal(&line, &answer.text);
+        }
         let decision = Decision {
             id,
             cause: "line".to_owned(),
@@ -1150,6 +1154,7 @@ impl Mind {
                         };
                         awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
                     }
+                    answer.forgot |= calls[at].name == acts::FORGET && result["ok"] == true;
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -1501,6 +1506,8 @@ struct Answer {
     over: bool,
     /// The answer that was held as this one began ([`held::Held::now`]).
     before: Option<held::Telling>,
+    /// Something was forgotten at this line's ask ([`acts::FORGET`]).
+    forgot: bool,
 }
 
 /// Why a line that asks for quiet is answered with nothing.

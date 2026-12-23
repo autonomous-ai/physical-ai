@@ -367,22 +367,44 @@ impl Pages {
         for entry in &entries {
             page.push_str(&format!("- {entry}\n"));
         }
-        let new = self.root.join(format!(".{LEARNED_FILE}.new"));
-        match fs::remove_file(&new) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
-        let mut out = OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .mode(0o600)
-            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-            .open(&new)?;
-        out.write_all(page.as_bytes())?;
-        out.sync_data()?;
-        fs::rename(&new, &file)?;
+        replace(&file, &page)?;
         Ok(entries.len())
+    }
+
+    /// Remove every line about any of `subjects` (key words, every one of a
+    /// subject in the line) from every page: a forget about a thing
+    /// (contract 0.105). Headings stay. Each page is replaced whole. How many
+    /// lines went.
+    pub fn forget_about(&self, subjects: &[Vec<String>]) -> io::Result<usize> {
+        let mut files = vec![
+            self.root.join("place.md"),
+            self.root.join("self.md"),
+            self.root.join(LEARNED_FILE),
+        ];
+        for dir in ["days", "people"] {
+            for entry in fs::read_dir(self.root.join(dir))? {
+                let file = entry?.path();
+                if file.extension().is_some_and(|kind| kind == "md") {
+                    files.push(file);
+                }
+            }
+        }
+        let mut gone = 0;
+        for file in files {
+            let page = read_page(&file)?;
+            let kept: Vec<&str> = page
+                .lines()
+                .filter(|line| {
+                    !line.starts_with("- ") || !crate::service_records::about_any(subjects, line)
+                })
+                .collect();
+            let went = page.lines().count() - kept.len();
+            if went > 0 {
+                replace(&file, &format!("{}\n", kept.join("\n")))?;
+                gone += went;
+            }
+        }
+        Ok(gone)
     }
 
     /// Remove every page: a forget of everything the lamp remembers.
@@ -452,6 +474,25 @@ pub fn without(text: &str, name: &str) -> String {
 }
 
 /// Every regular file in `dir`.
+fn replace(file: &Path, page: &str) -> io::Result<()> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let new = file.with_file_name(format!(".{name}.new"));
+    match fs::remove_file(&new) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    let mut out = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(&new)?;
+    out.write_all(page.as_bytes())?;
+    out.sync_data()?;
+    fs::rename(&new, file)
+}
+
 fn remove_files(dir: &Path) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
