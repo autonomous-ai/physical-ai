@@ -679,6 +679,8 @@ pub struct Stream {
     pictures_off_until_us: Option<u64>,
     /// How many steps the route refused for their picture, since the start.
     images_refused: u64,
+    /// Steps begun, and how many of them carried a picture, since the counts were last taken.
+    seen_counts: (u64, u64),
     /// How many were let go past [`MOST_KEPT`] since the last whole step.
     let_go: usize,
     /// The newest change's id since the last whole step.
@@ -738,6 +740,7 @@ impl Stream {
             picture_wanted: false,
             pictures_off_until_us: None,
             images_refused: 0,
+            seen_counts: (0, 0),
             let_go: 0,
             cause_id: None,
         }
@@ -846,6 +849,13 @@ impl Stream {
         let running = self.running.take()?;
         self.pending = true;
         Some(Out::Cut(running.id))
+    }
+
+    /// Steps begun, and how many carried a picture, since the last time these were taken: the
+    /// journal's once-a-minute count, so a lamp's read can tell pictures go (Pipeline on #12464,
+    /// c7989143620). Counts only, never a picture.
+    pub fn take_seen_counts(&mut self) -> (u64, u64) {
+        std::mem::take(&mut self.seen_counts)
     }
 
     pub fn stepping(&self) -> bool {
@@ -1000,6 +1010,8 @@ impl Stream {
             .conversation
             .ask_seeing(&self.moment(cause, view, now_us), &images);
         let seeing = !images.is_empty() || self.conversation.sees();
+        self.seen_counts.0 += 1;
+        self.seen_counts.1 += u64::from(seeing);
         let id = self.next_id;
         self.next_id += 1;
         let cause_id = match cause {

@@ -160,7 +160,9 @@ is shut until the first yes). While it is shut no glimpse is asked and none give
 the moment it shuts every picture goes and a step whose ask carries one is let go at once
 (`Stream::eyes_closed`), its words and events kept for the next step: a mute stops pictures
 leaving the lamp at once, not one ask later (blue's privacy read on #12668). A step with a
-picture that fails is journaled by its status, `type` and `code` alone (`without_words`). The
+picture that fails is journaled by its status, `type` and `code` alone (`without_words`). Once a
+minute the journal says how many steps began and how many carried a picture
+(`Stream::take_seen_counts`), counts only, so a lamp's read can tell that pictures go. The
 journal says once a minute how many were asked and given, never a picture. **If the route
 refuses a step that carried a picture** (a 4xx), the step goes again at once without it, its
 moment kept, the journal says `images refused (N so far)`, and pictures rest for

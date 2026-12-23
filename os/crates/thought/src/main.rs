@@ -452,6 +452,7 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", pai_msgs::CameraPermit::TOPIC))?;
     let mut permit = pai_thought::glimpse::Permit::default();
     let mut eyes_were_open = false;
+    let mut seen_said = std::time::Instant::now();
     // Memory is asked again in the background: until it answers (it may start after this does),
     // then each hour, so the opening gets its pages late rather than never, and yesterday's page
     // follows the day's turn (`day::Refresh`).
@@ -721,6 +722,18 @@ fn run(args: Args) -> Result<(), String> {
                          without, and pictures rest 10 min"
                     ),
                 }
+            }
+            if seen_said.elapsed() >= Duration::from_secs(60) {
+                let (steps, seeing) = stream.take_seen_counts();
+                eprintln!(
+                    "pai-thought: {seeing} of {steps} steps carried a picture in the last minute{}",
+                    if eyes_open {
+                        ""
+                    } else {
+                        " (the camera is shut)"
+                    }
+                );
+                seen_said = std::time::Instant::now();
             }
             if saw_now && eyes_open && stream.wants_picture(now) {
                 glimpses.ask();

@@ -1677,6 +1677,9 @@ async fn the_newest_picture_streams_in_and_each_takes_the_place_of_the_last() {
     // Step 5, 16 s on with nothing newer: no picture anywhere.
     assert_eq!(pictured(4), []);
     assert!(!stream.conversation().sees());
+    // The journal's counts: six steps begun, the first four with a picture (shown or kept).
+    assert_eq!(stream.take_seen_counts(), (6, 4));
+    assert_eq!(stream.take_seen_counts(), (0, 0));
     // The lines still say a picture was there.
     let history = serde_json::to_string(&asked[4].messages).unwrap();
     assert!(history.contains("a picture"), "{history}");
