@@ -7969,6 +7969,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         by: None,
                     },
                 );
+                // Asked to look with nobody in view: one glance toward the
+                // voice, as for a call (`clips::CALLED`), and let go. A
+                // person asked "look at me" in the dark turns toward the
+                // voice once (the morning check's look, 23 Dec 06:47: the
+                // line came inside a conversation, so no call glanced).
+                if limits.look_at_name
+                    && leaving.is_none()
+                    && playing.is_none_or(|(clip, _)| idle::is_move(clip))
+                    && pending.is_none()
+                {
+                    let rising = standing.map_or(0.0, |up| up.seconds);
+                    pending = Some((varier.called().0, now + Duration::from_secs_f32(rising)));
+                }
             }
         }
         test_misses = test_misses.max(asked_now.missed_by_test);

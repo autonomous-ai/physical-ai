@@ -11192,6 +11192,68 @@ fn a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance() {
     assert_eq!(report.calls, 0);
 }
 
+/// Asked to look at someone (`look_at_face`) with nobody in view, under
+/// `Limits::look_at_name`: the look is dropped as no face in view, and the
+/// lamp glances once toward the voice, as for a call, then lets it go. A
+/// person asked "look at me" in the dark turns toward the voice once.
+/// Without the switch, it is only dropped.
+#[test]
+fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
+    let run = |look_at_name: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            look_at_name,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        let mut asked = false;
+        let (mut fates, mut glanced) = (Vec::new(), Vec::new());
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 3_600)),
+            Some(Looking::new([342, 200], [250, 120]).unwrap()),
+            || Some((Mood::Thinking, 0)),
+            move || {
+                let look = !asked && time.get() >= Duration::from_secs(10);
+                asked |= look;
+                Asked {
+                    seen: Some(Seen { face: None }),
+                    gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                    ..Default::default()
+                }
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate));
+                if glimpse.gesture == Some("called") {
+                    glanced.push(seen_at.get());
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        (fates, glanced)
+    };
+    let (fates, glanced) = run(true);
+    assert!(
+        fates.contains(&("look_at_face", "dropped: no face in view")),
+        "{fates:?}"
+    );
+    assert!(
+        glanced
+            .first()
+            .is_some_and(|at| *at >= Duration::from_secs(10)),
+        "{glanced:?}"
+    );
+    let (fates, glanced) = run(false);
+    assert!(fates.contains(&("look_at_face", "dropped: no face in view")));
+    assert!(glanced.is_empty(), "{glanced:?}");
+}
+
 /// Called with somebody in view: no glance; the gaze has them. Called
 /// while it speaks: nothing.
 #[test]
