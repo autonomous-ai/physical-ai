@@ -35,7 +35,8 @@ class Stream:
     def __init__(self):
         self.steps = collections.OrderedDict()          # step id -> its facts
         self.loose = collections.OrderedDict()          # an action or outcome whose step is not known yet
-        self.state = {"asleep": None, "needs": None, "at": None}   # from mood/state
+        self.state = {"asleep": None, "needs": None, "at": None}   # from mood/state, while pai-mood runs
+        self.thought_state = (None, None, None)                     # (asleep, since_us, at) from thought/state
         self.world_needs = (None, None)                             # (needs, at) from world/state
         self.feeling = None                             # (mood, at) from the newest step that named one
         self.last_step_at = None
@@ -122,6 +123,10 @@ class Stream:
                           "needs": {k: v for k, v in (needs or {}).items()
                                     if k in ("company", "rest", "curiosity") and isinstance(v, (int, float))} or None,
                           "at": at}
+        elif topic == "thought/state" and isinstance(f.get("asleep"), bool):
+            # pai-thought's own sleep (the one rule: 15 minutes with nobody), which replaces mood/state's.
+            since = f.get("since_us") if isinstance(f.get("since_us"), int) else None
+            self.thought_state = (f["asleep"], since, at)
         elif topic == "world/state":
             # While mood/state isn't read, the needs the stream itself is shown (world/state's self.needs).
             needs = (f.get("self") or {}).get("needs") if isinstance(f.get("self"), dict) else None
@@ -154,6 +159,8 @@ class Stream:
             asleep, needs = self.state["asleep"], self.state["needs"]
         elif fresh(self.world_needs[1], STATE_STALE_MS):
             needs = self.world_needs[0]
+        if fresh(self.thought_state[2], STATE_STALE_MS):
+            asleep = self.thought_state[0]          # the stream's own, once pai-thought says it
         feeling = self.feeling if self.feeling and fresh(self.feeling[1], FEELING_MS) and asleep is not True else None
         return {"asleep": asleep, "needs": needs, "at": self.state["at"],
                 "feeling": feeling[0] if feeling else None, "feeling_at": feeling[1] if feeling else None}
