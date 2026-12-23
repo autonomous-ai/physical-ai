@@ -1845,6 +1845,12 @@ pub enum Did {
     /// samples): the words it was told as `Said` were never heard, so they
     /// move the conversation's window nothing (#9697, 494 on gd, 12 Dec).
     Unheard(u64),
+    /// With `PAI_SIMPLE_CALL`, a line of the lamp's own that the coordinator
+    /// played itself (`voice/say`'s, [`ProviderInput::LampSaid`]) was last
+    /// heard at this time: a conversation goes on from its end, as from an
+    /// answer's (the product owner, 27 Nov 2026: "any conversation has a 20s
+    /// window so reminder, proactive, chatting, etc.").
+    OwnLine(u64),
 }
 /// Where the engine says what the lamp did.
 pub type LampDid = Arc<dyn Fn(Did) + Send + Sync>;
@@ -1914,6 +1920,10 @@ struct Shared {
     answered_at: Mutex<Option<Instant>>,
     /// When the words sent so far will have been played ([`Did::Said`]).
     said_until_us: AtomicU64,
+    /// [`Self::said_until_us`] as a spoken stop left it, silent since: a stop
+    /// said again before the lamp says anything more is no new line
+    /// ([`crate::spoken_stop::said_again`]). 0 for none.
+    stopped_until_us: AtomicU64,
     /// The newest request whose answer is the rest of an answer a line with
     /// no words cut ([`say_rest_of_cut`]): a line with no words that cuts it
     /// in turn leaves it cut, so it is said again at most once (#11514).
@@ -5291,6 +5301,7 @@ impl Engine {
                 clock,
                 answered_at: Mutex::new(None),
                 said_until_us: AtomicU64::new(0),
+                stopped_until_us: AtomicU64::new(0),
                 rest_said_by: AtomicU64::new(0),
                 words_whole: AtomicU64::new(0),
                 unstarted: Mutex::new((0, std::collections::VecDeque::new())),
@@ -9409,6 +9420,18 @@ impl Engine {
             }
             // Begun in a computer's turn: the rule takes its line as a call,
             // as a tap's, whenever its words are judged.
+            // Said by the coordinator, so no answer's words told the rule:
+            // both ends of the lamp's words move on to it, never back.
+            ProviderInput::LampSaid { until_us, .. } => {
+                if self.shared.simple_call {
+                    self.shared
+                        .said_until_us
+                        .fetch_max(until_us, Ordering::Relaxed);
+                    if let Some(did) = &self.shared.did {
+                        did(Did::OwnLine(until_us));
+                    }
+                }
+            }
             ProviderInput::TurnOpened { request, .. } => {
                 if let Some(opened) = self.shared.opened.as_ref() {
                     opened(request);
@@ -13254,6 +13277,14 @@ async fn spoken(
             said.lock().map_or(0, |said| said.0),
             shared.said_until_us.load(Ordering::Relaxed),
         );
+    // Said again to a lamp already quiet from the last stop (the product
+    // owner's session, 23 Dec: 11 s after one, answered as a follow-up).
+    let stopped_again = !marks.over_the_lamps_voice
+        && crate::spoken_stop::said_again(
+            said.lock().map_or(0, |said| said.0),
+            shared.said_until_us.load(Ordering::Relaxed),
+            shared.stopped_until_us.load(Ordering::Relaxed),
+        );
     // A stop heard while the lamp is quiet, with a skill run the voice asked
     // under way (#8475): a stop only when said to the lamp
     // (`made_run::quiet_stop_said_to_lamp`: a short stop line on its own,
@@ -13303,7 +13334,7 @@ async fn spoken(
         && !went_on
         && (playback_stop
             || (heeded.is_none()
-                && (marks.over_the_lamps_voice || just_after)
+                && (marks.over_the_lamps_voice || just_after || stopped_again)
                 && crate::spoken_stop::is_stop_request(&text)))
         // A take-back with more in it over the make's own answer ("Never
         // mind, make it blue.") is a change: the model is asked, its round
@@ -13347,17 +13378,28 @@ async fn spoken(
         } else {
             crate::spoken_stop::LINE
         };
+        // A stop that ends the lamp's own speech says nothing: the quiet is
+        // its answer (the product owner's session, 23 Dec). A run stopped
+        // while the lamp is quiet is still told, as nothing else shows it,
+        // and so is a make let go.
+        let silent = !quiet_run_stop && line == crate::spoken_stop::LINE;
         // In the owner's language, as its other fixed lines (#4473).
         eprintln!(
-            "pai-voice second: request {request}: a stop said {}: answered \"{}\", the model not asked ({})",
+            "pai-voice second: request {request}: a stop said {}: {}, the model not asked ({})",
             if quiet_run_stop {
                 "to the lamp while a run is under way"
             } else if just_after {
                 "just after the lamp's answer"
+            } else if stopped_again {
+                "again, the lamp quiet since the last"
             } else {
                 "over the lamp's answer"
             },
-            shared.fixed(line),
+            if silent {
+                "nothing said".to_owned()
+            } else {
+                format!("answered \"{}\"", shared.fixed(line))
+            },
             if quiet_run_stop {
                 "#8475"
             } else {
@@ -13383,6 +13425,21 @@ async fn spoken(
         // `PAI_SIMPLE_CALL`: the rule hears of the stop as of a hand's, at
         // the stop, and the stop's own line counts from it.
         shared.stop_said();
+        if silent {
+            shared.stopped_until_us.store(
+                shared.said_until_us.load(Ordering::Relaxed),
+                Ordering::Relaxed,
+            );
+            if shared.stages(request, &times).await {
+                shared
+                    .emit(ProviderOutput::TurnComplete {
+                        request,
+                        idle: true,
+                    })
+                    .await;
+            }
+            return;
+        }
         say_fixed(
             &shared,
             request,
