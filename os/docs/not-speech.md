@@ -674,8 +674,8 @@ one is chosen) and kept in the thread as the lamp's:
   within 20 s of its asking, and the agent is never asked again (it already
   did what its answer says: a timer it set is not set twice). A held line
   that says stop or never mind lets it go. An answer being
-  said in a line's place that a newer line cuts before any of its sound was
-  sent is kept again for that newer line, under the same rules (22 Dec
+  said in a line's place that a newer line cuts before a word of it was
+  heard is kept again for that newer line, under the same rules (22 Dec
   08:29: request 1005's answer, said in 1006's place, was cut by 1007 of no
   words before a sound, and nothing more was said; `kept_round::SaidInPlace`).
   A line the voice answers lets it go too, and is answered as before, and the journal says so ("request N's
@@ -687,7 +687,15 @@ one is chosen) and kept in the thread as the lamp's:
   who says it again gets one timer, not two. So does a stop, a forget, or
   any of the answer having been heard: then the agent hears its answer cut
   at the newer line's start, as before; nothing saves an answer partly
-  played. A turn that stopped reading its answer before any cut (held back
+  played. Heard is what was played, not what was sent: the newer line's
+  Start says how much of the answer it cut had been handed to the speaker,
+  and with no whole word of it played the answer is kept (the main test
+  lamp, 23 Dec 11:32: a story still being written was cut three times in
+  10 s by lines of no words, "0 of its answer's 4 words were played" each
+  time, and never said; `kept_round::answer_counted`; the journal: "request
+  N's answer from the agent was cut before a word of it was heard: kept for
+  this line"). A turn that ends with sound sent and no line begun within
+  1 s lets its answer go then. A turn that stopped reading its answer before any cut (held back
   after a camera revoke, or its speech failed) leaves nothing to be said
   later: the answer is marked stopped and its reading ends. One that sends
   nothing for 20 s while said in a line's place ends there

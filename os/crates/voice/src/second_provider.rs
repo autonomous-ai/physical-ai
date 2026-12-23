@@ -8655,6 +8655,7 @@ impl Engine {
                 if !self.begin(request, session) {
                     return;
                 }
+                kept_round::answer_counted(&self.shared, request, heard_of_cut);
                 // The first line after a stop: what was stopped is never
                 // asked again, in its place or joined to it.
                 if after_stop {
