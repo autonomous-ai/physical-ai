@@ -122,9 +122,12 @@ design has it (the PM's 14:50 on #12464, 23 Dec): `pai-attention` sends
 `act/request` (`from: "attention"`, which `pai-act` ranks 3, before the
 talker, the stream and the reflexes) with the action `{"kind": "body",
 "what": "look", "args": {"why", "lasts_ms"}}`, the shape `pai-act` takes
-(#12651): `why` is the focus's reason (`called`, `arrived` or `speaking`, also
-the request's `cause`), and `lasts_ms` how long the turn holds, 2,000 (the
-gaze's own turn):
+(#12651): `why` is the focus's reason (`called`, `arrived` or `speaking`), and
+`lasts_ms` how long the turn holds, 2,000 (the gaze's own turn). The `cause` is
+always `attention`: to `pai-act` every turn to someone is then one plan, so a
+turn to a second person (B starts speaking while A's arrival holds the head)
+follows the first's, where a different cause at the same rank would be passed
+over as `busy` and B left with no claim against the stream's moves:
 
 - **When:** once, each time the focus moves to another person who called,
   came or speaks, or the person it holds calls the lamp.

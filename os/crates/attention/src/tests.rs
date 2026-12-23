@@ -680,10 +680,10 @@ fn asked(attention: &mut Attention, at: u64) -> Option<(String, String)> {
         request.check().unwrap();
         assert_eq!(request.from, ActFrom::Attention);
         assert_eq!(request.action.kind, ActionKind::Body);
-        // The shape `pai-act` takes (#12651): the why in `args`, as the
-        // cause, and the turn's length.
+        // The shape `pai-act` takes (#12651): the why in `args`, the turn's
+        // length, and the one cause, so a second person's turn follows.
         let why = request.action.args["why"].as_str().unwrap().to_owned();
-        assert_eq!(request.cause.as_deref(), Some(why.as_str()));
+        assert_eq!(request.cause.as_deref(), Some(TURN_CAUSE));
         assert_eq!(request.action.args["lasts_ms"], json!(TURN_MS));
         (why, request.action.what)
     })

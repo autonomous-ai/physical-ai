@@ -77,6 +77,11 @@ const FORGET_US: u64 = 10 * GONE_US;
 /// the room: the head is not turned to them. The eyes' own aim drew the line
 /// here (`pai_eyes::sight::LEAST_SIZE`).
 pub const NEAR: f32 = 0.15;
+/// Every turn's cause: one, so that to `pai-act` a turn to a second person
+/// is the same plan as the first's and follows it, where another cause at the
+/// same rank would be passed over as `busy` (Reviewer 4's note 2 on #12671).
+/// The reason is in `args.why`.
+pub const TURN_CAUSE: &str = "attention";
 /// How long a turn to someone holds the head, as `pai-act` takes it
 /// (`args.lasts_ms`): the gaze's own turn, 2 s (Quiet 2's 14:48 on #12464).
 pub const TURN_MS: u64 = 2_000;
@@ -568,7 +573,7 @@ impl Attention {
         Some(ActRequest {
             id: format!("attention-{boot}-{}", self.asks),
             at_us: now_us,
-            cause: Some(held.why.code().to_owned()),
+            cause: Some(TURN_CAUSE.to_owned()),
             from: ActFrom::Attention,
             action: StepAction {
                 kind: ActionKind::Body,
