@@ -66,7 +66,10 @@ A line is called, in this order:
    - **The eyes saw it said to the lamp:** from 1 s before the line to 0.5 s
      after it (the mouth is judged over about the last second), one face's
      mouth moved and nobody else's, and that face was turned to the lamp in
-     at least 2 of those looks and at least half of them. A mouth judged
+     at least 2 of those looks and at least half of them. One of them must be
+     this line's alone: not before it began, nor within 1 s of the end of
+     the line before. Else a short line from someone out of view would be
+     taken for the words of whoever spoke just before. A mouth judged
      only from the sound (`speaking.from: heard`) doesn't count: any voice
      in the room reads the same.
 

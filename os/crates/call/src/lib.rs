@@ -237,10 +237,23 @@ impl Call {
 
     /// Whether a line begun at `start_us` and ended at `ended_us` (none: not
     /// yet) was said to the lamp's face: one person's mouth moved in it and
-    /// nobody else's, and they were turned to the lamp ([`FACED_LOOKS`]).
+    /// nobody else's, and they were turned to the lamp ([`FACED_LOOKS`]), in
+    /// one look at least that is this line's alone: in it or after it, and
+    /// past what the mouth still shows of the line before
+    /// ([`LOOKS_BEFORE_US`]). Else whoever said that one would be taken for
+    /// the speaker of a short line by someone out of view.
     fn faced(&self, start_us: u64, ended_us: Option<u64>) -> bool {
         let from_us = start_us.saturating_sub(LOOKS_BEFORE_US);
         let until_us = ended_us.map_or(u64::MAX, |at_us| at_us.saturating_add(LOOKS_AFTER_US));
+        let before_us = self
+            .lines
+            .iter()
+            .filter(|line| line.start_us < start_us)
+            .filter_map(|line| line.ended_us)
+            .max();
+        let own_us = before_us.map_or(start_us, |at_us| {
+            start_us.max(at_us.saturating_add(LOOKS_BEFORE_US))
+        });
         let mut in_it = self
             .speakers
             .iter()
@@ -249,15 +262,16 @@ impl Call {
         let Some(who) = in_it.peek().map(|look| look.id.as_str()) else {
             return false;
         };
-        let (mut looks, mut facing) = (0, 0);
+        let (mut looks, mut facing, mut own) = (0, 0, false);
         for look in in_it {
             if look.id != who {
                 return false;
             }
             looks += 1;
             facing += usize::from(look.facing);
+            own |= look.facing && look.at_us >= own_us;
         }
-        facing >= FACED_LOOKS && 2 * facing >= looks
+        own && facing >= FACED_LOOKS && 2 * facing >= looks
     }
 
     /// The lamp's name heard (`name/heard`), begun at `began_us`.

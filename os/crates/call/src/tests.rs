@@ -408,3 +408,39 @@ fn the_name_still_calls_a_line_said_to_its_face_at_once() {
     call.heard(0.95, 100 * S + 200 * MS);
     assert_eq!(why(&mut call, 100 * S + 900 * MS), Some(CalledWhy::Name));
 }
+
+/// Line A, 2 s, said to the lamp's face, then a short line B from
+/// `gap_ms` after it; `looks` are when the same face is still seen speaking,
+/// after B's start. The stream's step answers B: why B was called.
+fn right_after(gap_ms: u64, looks_ms: &[u64]) -> Option<CalledWhy> {
+    let to_it: &[(&str, bool, &str, &str)] = &[("f1", true, "yes", "mesh")];
+    let mut call = Call::new();
+    begun(&mut call, "a", 100 * S);
+    for nth in 1..=8 {
+        look(&mut call, 100 * S + 250 * MS * nth, to_it);
+    }
+    call.turn("a", TurnState::Ended, 102 * S);
+    let b_us = 102 * S + gap_ms * MS;
+    begun(&mut call, "b", b_us);
+    for at_ms in looks_ms {
+        look(&mut call, b_us + at_ms * MS, to_it);
+    }
+    call.turn("b", TurnState::Ended, b_us + 700 * MS);
+    call.thought(&step("for me: he asks the time", "b"));
+    let verdicts = take(&mut call, b_us + 20 * S);
+    let b = verdicts.iter().find(|verdict| verdict.line == "b");
+    b.expect("a verdict on b").called.why
+}
+
+#[test]
+fn a_short_line_is_not_taken_for_the_words_of_whoever_spoke_before_it() {
+    // Someone out of view says B: every look is from before it.
+    assert_eq!(right_after(300, &[]), None);
+    // Or in it, while the mouth still shows A's last second.
+    assert_eq!(right_after(300, &[100, 350, 600]), None);
+    // The same person goes on: seen speaking past A's last second.
+    assert_eq!(
+        right_after(300, &[100, 350, 600, 850]),
+        Some(CalledWhy::Faced)
+    );
+}
