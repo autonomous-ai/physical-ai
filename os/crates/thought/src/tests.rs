@@ -279,6 +279,17 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     assert!(told.get("seq").is_none() && told.get("room").is_none());
 }
 
+#[test]
+fn the_picture_keeps_a_laugh_heard_in_the_last_minute() {
+    let world = json!({"people_in_view": 1, "heard": {"laughed_ms_ago": 2000}});
+    let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
+    assert_eq!(told["heard"]["laughed_ms_ago"], 2000);
+    // No laugh in the last minute: `world/state` leaves `heard` out, and so does the picture.
+    let quiet: serde_json::Value =
+        serde_json::from_str(&picture(&json!({"people_in_view": 1}))).unwrap();
+    assert!(quiet.get("heard").is_none());
+}
+
 fn awake() -> View {
     View {
         awake: true,

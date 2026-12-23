@@ -8,7 +8,7 @@
 
 1. `character.md`: who it is. `pai-mind` is built with this file too, and speaks from it, so nothing about the stream's own form belongs in it.
 2. `steps.md`: its days in short steps, which only the stream has.
-3. `manners.md`: rest is the default; ask with the body, speak when met; write only what the moment says; when they look back, say what you were keeping.
+3. `manners.md`: notice and show it with the body; speak when there is something worth saying; read the room and never speak over anyone; ask one thing and keep the answer; write only what the moment says; when they look back, say what you were keeping.
 4. The day's own parts, which `pai-thought` adds once pieces 12 and 13 give them: the person's file, yesterday's page and the skills list (from `skills/brief`).
 5. `record.md`: the record it answers with. Last, so the form is the nearest instruction to the moments that follow.
 
@@ -16,7 +16,7 @@ Join the parts with one blank line, but `character.md` and `steps.md` with none:
 
 ## The record
 
-Nine lines, each `label: text`, in this order: `seeing`, `listening`, `the people`, `the mood`, `awareness`, `thought`, `habits`, `action selection`, `learning`. `the mood` is one word, `glad`, `lively`, `low` or `calm`: contract 0.41's closed answer, which `pai-mood` matches whole. Then `actions: none`, or `actions:` followed by one `- kind: what` line per action.
+Nine lines, each `label: text`, in this order: `seeing`, `listening`, `the people`, `the mood`, `awareness`, `thought`, `habits`, `action selection`, `learning`. `the mood` is one word, `glad`, `lively`, `low` or `calm`: contract 0.41's closed answer, which `pai-thought`'s `rest.rs` matches whole. Then `actions: none`, or `actions:` followed by one `- kind: what` line per action.
 
 The kinds are contract 0.33's seven: `body`, `light`, `skill`, `talk`, `task`, `note`, `intention`. The stream never words a line: a `talk` action says what to say ("greet them", "tell them the package came"), and `pai-mind` words it through `mind/moment`, so the lamp has one voice. A `talk` that answers a person's line goes only when `pai-call` says the line was for the lamp.
 
@@ -27,3 +27,5 @@ The body and light words are ones the lamp can carry out. Body `nod`, `glance`, 
 ## Where they come from
 
 Desk trial 3's opening (the probe3 `OPENING` on #11876), with Reviewer 1's six changes ([c7957277225](https://github.com/autonomous-ai/physical-ai/issues/11876#issuecomment-7957277225)) and the two rules the PM added after the trial ([c7958665737](https://github.com/autonomous-ai/physical-ai/issues/11876#issuecomment-7958665737)). The person's details and yesterday moved out to the day's own parts, and the actions list replaced "You can".
+
+**The curious persona (23 Dec):** the product owner set the lamp's first persona, "a super curious creature on the desk... like a curious pet, a new dog, a new cat, a new baby, a new friend in the office... curious about the world, asks questions, wants to know things, so it learns" (the PM's 09:59 on #12464), and the brain decides when to move or speak, with no rates, caps or timers in the opening or in code (the PM's 09:54). Its model, from the product owner, is the curious monkey of the children's stories, as an inspiration only (the PM's 10:03): endlessly curious, playful and good-hearted, eager to try things and learn from what happens, a little mischievous and never harmful, with its person as the friend who explains the world, and its curiosity shown first in what it does. No name, catchphrase or story from the books is in the opening, and the lamp keeps its own name and voice. So `character.md` is that creature, and `manners.md` dropped "rest is the default" and "ask with the body, speak when met" for noticing, showing it with the body, real questions, and reading the room. After tests-9674's forty on it (c7977580027), three lines came from where curiosity went wrong: answer what you were asked before asking your own (A02), don't say aloud how someone seems (B10), and be shyer with a guest (B08). Kept as they were: never speaking over anyone, what is owed, words for someone else, a person's own wishes from their page, and writing only what the moment gave.
