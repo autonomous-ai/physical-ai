@@ -525,6 +525,10 @@ def note_test():
     with tempfile.TemporaryDirectory() as folder:
         expect("thought-note: passes", run(note_scene(), note_pages(folder)), 0, "PASS opening-yesterday")
     with tempfile.TemporaryDirectory() as folder:
+        start = {"scene_us": int(0.4 * S), "body": {"messages": check.START_CHAT}}
+        expect("thought-note: the start's one-line chat before the first step is not the step's opening",
+               run(note_scene(), note_pages(folder), asked=(start, opening)), 0, "PASS opening-yesterday")
+    with tempfile.TemporaryDirectory() as folder:
         expect("thought-note: a note of the day missing from today's page fails",
                run(note_scene(), note_pages(folder, day_lines=())), 1, "FAIL note-on-todays-page")
     with tempfile.TemporaryDirectory() as folder:

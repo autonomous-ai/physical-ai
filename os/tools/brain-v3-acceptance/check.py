@@ -1180,9 +1180,9 @@ def scene_thought_note(messages, report, args, requests):
                      if not strayed else f"today's page also holds {strayed}")
     if args.thought_requests is None:
         report.say("WARN", "opening-yesterday", "no --thought-asked: the stream's requests were not given")
-    elif report.check(bool(args.thought_requests), "stream-asked",
-                      f"the stream's model was asked {len(args.thought_requests)} time(s)"):
-        first = request_text(args.thought_requests[0])
+    elif report.check(bool(stepped(args.thought_requests)), "stream-asked",
+                      f"the stream's model was asked for {len(stepped(args.thought_requests))} step(s)"):
+        first = request_text(stepped(args.thought_requests)[0])
         carried = YESTERDAY_IN_OPENING in first and YESTERDAY_LINE.lower() in first
         report.check(carried, "opening-yesterday", "the stream's first request carries yesterday's page from memory"
                      if carried else "the stream's first request has no yesterday's page "
@@ -1239,6 +1239,15 @@ def scene_thought_laugh(messages, report, args, requests):
 def newest_text(request):
     """The words of the request's newest message only: what this ask is about, without the prompt or the history."""
     return json.dumps((request.get("body", request).get("messages") or [""])[-1], ensure_ascii=False).lower()
+
+
+# The one-line chat pai-thought asks once at start (`thought/src/route.rs`, `first_ask()`): not a step, so no opening.
+START_CHAT = [{"role": "system", "content": "Answer with one word."}, {"role": "user", "content": "Say ok."}]
+
+
+def stepped(requests):
+    """The stream's asks for its steps: the start's one-line chat left out."""
+    return [r for r in requests or [] if r.get("body", r).get("messages") != START_CHAT]
 
 
 def from_the_arrival(requests):
