@@ -175,6 +175,20 @@ the first grid cannot suppress the other seven. They score each 80 ms
 step without waiting for a threshold crossing. The standalone default
 remains one grid (80 ms).
 
+**Two threads.** The grids run on two threads, every other one on each
+(`Hearer::hear`): a 20 ms block ends a step of two neighbours, one for each
+fast core. The scores are the same. On one thread the main test lamp fell
+behind on 23 Dec: a step took 73 to 83 ms of its 80 in most quiet minutes and
+94 to 111 in busy ones, where 112 to 250 pieces of sound a minute were lost,
+and each loss starts the models afresh. On a Mac the same 25 files took 7.3 ms
+a step against 12.4. Not yet measured on a lamp.
+
+**Behind, it dates a hearing by its sound.** Sound waits in the socket's queue
+when a step takes too long. A hearing's `ago_ms` counts that wait too, from the
+block's own time (`message.header.at_us`), so the name belongs to the line it was
+said in, not to the one going on when its turn came. The minute line ends with
+`behind_ms`, the longest wait of the minute.
+
 **Woken grids (historical comparison, #694).** Offline `pai-name check`
 and the replay example still accept `--wake` to reproduce older scores.
 The live process does not accept it. The measurements below predate
