@@ -45,10 +45,13 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # one build is simpler and no less correct).
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
-            "pai-mind", "pai-choice", "pai-call", "pai-learn", "pai-memory", "pai-bus", "pai-update")
+            "pai-mind", "pai-call", "pai-learn", "pai-memory", "pai-bus", "pai-update")
 # The stream (the Dec 22 design): built once its crate is on the branch, so the scenes before it still build.
 if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
     PACKAGES += ("pai-thought",)
+# The shared action layer (the Curious Lamp): built once its crate is on the branch.
+if os.path.isfile(os.path.join(OS, "crates", "act", "Cargo.toml")):
+    PACKAGES += ("pai-act",)
 MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
@@ -61,6 +64,13 @@ ACT_RANK = os.path.join(SCENE_FILES, "act-rank.thought.json")
 FIRST_PAUSE = os.path.join(SCENE_FILES, "first-pause.model.json")
 THOUGHT_MOOD = os.path.join(SCENE_FILES, "thought-mood.thought.json")
 FIRST_UNNAMED = os.path.join(SCENE_FILES, "first-unnamed.thought.json")
+THOUGHT_SAID = os.path.join(SCENE_FILES, "thought-said.model.json")
+THOUGHT_CURIOUS = os.path.join(SCENE_FILES, "thought-curious.thought.json")
+THOUGHT_V1_MOVES = os.path.join(SCENE_FILES, "thought-v1-moves.thought.json")
+THOUGHT_SAW = os.path.join(SCENE_FILES, "thought-saw.thought.json")
+THOUGHT_FEELINGS = os.path.join(SCENE_FILES, "thought-feelings.thought.json")
+THOUGHT_REPLY = os.path.join(SCENE_FILES, "thought-reply.model.json")
+THOUGHT_REPLY_OVER = os.path.join(SCENE_FILES, "thought-reply-over.model.json")
 # The same scripted stream for both: its listening says the line is for the lamp, so only the facing differs.
 FIRST_FACED = os.path.join(SCENE_FILES, "first-faced.thought.json")
 THOUGHT_TALK = os.path.join(SCENE_FILES, "thought-talk.thought.json")
@@ -122,8 +132,19 @@ SCENES = {
     "sleep-muted": dict(file="sleep-muted.scene", at="14:00", speed=10, run=("--brain",)),
     "act-rank": dict(file="act-rank.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_RANK)),
     "first-pause": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
+    # The hold scenes (first-hold-silent, -wait, -stop) come back with #12618's `stop sound`: their files and these
+    # entries go in together, and their checks stay in check.py meanwhile.
     "thought-mood": dict(file="thought-mood.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_MOOD)),
     "first-stop-word": dict(file="first-stop-word.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
+    "thought-said": dict(file="thought-said.scene", at="10:00", speed=1, run=("--brain", "--mind-script", THOUGHT_SAID)),
+    "thought-curious": dict(file="thought-curious.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_CURIOUS)),
+    "thought-v1-moves": dict(file="thought-v1-moves.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_V1_MOVES)),
+    "thought-saw": dict(file="thought-saw.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_SAW)),
+    "thought-feelings": dict(file="thought-feelings.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_FEELINGS)),
+    "thought-reply": dict(file="thought-reply.scene", at="10:00", speed=1,
+                          run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY)),
+    "thought-reply-over": dict(file="thought-reply-over.scene", at="10:00", speed=1,
+                               run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
 STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-")))

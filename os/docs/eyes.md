@@ -4,10 +4,11 @@
 
 `pai-eyes` (crate `pai-eyes`: `src/picture.rs`, `src/faces.rs`,
 `src/sight.rs`, `src/kept.rs`, `src/camera_image.rs`, `src/main.rs`) owns the camera in the lamp's
-head, finds a face in what it sees and tells the body where in the picture
-that face is. The body (`pai-body`, [body.md](body.md), "Looking at a face")
-turns the head toward it while the lamp listens or speaks. With the bus on
-it also says each frame the camera makes on `camera/image`, and that topic
+head, finds the faces in what it sees and says on the bus where in the
+picture each is (`humans/faces/tracked`). It sends the body nothing: which
+face the head turns to is `pai-attention`'s, on `body/gaze_command`
+([attention-focus.md](attention-focus.md), "Aiming the head"). It
+also says each frame the camera makes on `camera/image`, and that topic
 is the one way any other program on the lamp takes a picture (#10152): take
 a look's picture, which lets the lamp say what it sees, is one of its
 frames. The eyes keep no sight file since #10152 ("What the model sees").
@@ -78,23 +79,13 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   barely changed. A small stationary face remains eligible. The old
   change detector and glance recorder are no longer command-line options.
   Offline tools can still read previously recorded scores.
-- It sends one datagram per look to the body's gaze socket and nothing else
-  anywhere. Three kinds of look send none: a frame that cannot be read, a
-  look while the face being answered is out of view (with `PAI_BUS` and
-  `PAI_EYES_SPEAKING`, while the voice answers; #1810), and a look passed
-  over in the dark ("A dark picture"). The body keeps its last aim for
-  each:
-
-  ```json
-  {"face":{"x":0.05,"y":-0.43,"size":0.41,"turned":0.04}}
-  {"face":null}
-  ```
-
-  `x` and `y` are the face's centre from the middle of the picture, -1 at the
-  left or top edge to 1 at the right or bottom. `size` is its height as a
-  share of the picture's. `turned` is how far its nose is from the point
-  between its eyes, in eye distances: about 0 for a face turned to the
-  camera.
+- It sends the body nothing. Until 23 Dec 2026 each look was also one
+  datagram to the body's gaze socket, the largest near face or the one being
+  answered (#1810). The head's aim is now `pai-attention`'s alone, made from
+  `humans/faces/tracked` and said on `body/gaze_command`
+  ([attention-focus.md](attention-focus.md), "Aiming the head").
+  `--body-socket`, which units from before it pass, is taken once and
+  ignored.
 - No frame is written anywhere other than the camera stream's file ("The
   camera stream" below), kept between looks or sent anywhere, but for one:
   with `PAI_EYES_NPU=shadow` or `on`, each
@@ -471,9 +462,9 @@ once the head has settled. The rule was first written for the eyes' still
 (#842, #1251); the voice's look from `camera/image` waits by it now, and the
 eyes wait for nothing.
 
-1. The head is the body's. It already turns to the face the eyes see
-   (`--gaze-socket`) and to a call (`--look-at-name on`); nothing new is
-   asked of it. A look waits only while the head moves, as
+1. The head is the body's. It already turns to the face `pai-attention`
+   aims it at (`body/gaze_command`) and to a call (`--look-at-name on`);
+   nothing new is asked of it. A look waits only while the head moves, as
    `body/joint_states` on the bus says:
    `base_yaw`, `head_pitch` or `head_roll` turning faster than 25 counts a
    second (two counts in the 80 ms over which the body works out a joint's
@@ -1309,7 +1300,7 @@ second row and column. In office light the camera holds it near 120.
   the looks go on lifting; one that finds none hands back to the plain
   picture.
   - A face found in the lifted picture is the look's, in the same picture's
-    places: the body's aim, `eyes/near` and the hold take it as any face.
+    places: the head's aim, `eyes/near` and the hold take it as any face.
     No mouth mesh is made from it (`mesh::face_to_mesh`): the mouth's crop is
     cut from the plain picture, near black there, so its `opens` stays none,
     as for a face too small to mesh, and no speaking is read from its mouth.
@@ -1340,7 +1331,7 @@ second row and column. In office light the camera holds it near 120.
     runs on it.
   - A plain try that misses while the lift was following a face is passed
     over, as a frame not read (`dark::Looked::PassedOver`, which carries no
-    faces). Nothing is told for it: no "no face" for the body's gaze, no
+    faces). Nothing is told for it: no "no face" for the head's aim, no
     miss for the hold, no sitter lost. The next look is lifted again.
   - After a missed try the next waits 1 s, and a plain look that finds
     the face starts again from half a second. In a room where only the lift
@@ -3824,8 +3815,8 @@ desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
   how sure. Nothing while none is wanted. While one is wanted the eyes look
   four times a second, face or none (pai-control lets a hand go after a
   second unheard).
-- **After the body is told.** The hands run at the end of the look, after
-  the face's place is sent to the body, so a face to follow is never late
+- **After the faces are said.** The hands run at the end of the look, after
+  its faces are on the bus, so a face to follow is never late
   for them; the look's next frame waits for them instead (a few
   milliseconds of CPU and up to four asks of the NPU, two palm squares and
   two hands, all within one 150 ms deadline: an ask with no time left is
@@ -5167,8 +5158,7 @@ and `,gaze` (the product's) and the bus; without them nothing of it runs
 and it is never said.
 
 - **Beside the look, never in it** (`crates/eyes/src/gaze_worker.rs`).
-  After a look has said its faces on the bus and sent the body its
-  datagram, it offers its largest face and the frame at its own size (the
+  After a look has said its faces on the bus, it offers its largest face and the frame at its own size (the
   look's own decode, libjpeg-turbo's whole frame, "The look's decode";
   shared, never copied) to the gaze's thread, and goes
   on. Only the newest offer is kept; one taken more than 180 ms after its
@@ -6686,41 +6676,22 @@ and capture-to-decision latency remain unmeasured.
 mesh is done: up to 85 ms on a big core and 290 ms on a small one under
 tract, 33 and 154 under ONNX Runtime.
 
-### Turning to the one it answers (#1810)
+### Turning to the one it answers (moved)
 
-With the bus and speaking judge available, [the eyes](../crates/eyes/src/answered.rs)
-select a gaze target from the speaking faces when `voice/state` announces
-an answer. Without these inputs the body gets the usual largest near face.
+The eyes picked the face seen asking as an answer began, and sent it to the
+body until the answer ended (#1810). That code is gone with the eyes' datagram,
+which the body had passed over since `pai-attention` aims the head: while that
+runs, nothing on a lamp changed. `pai-attention` turns the head to who called,
+else to who speaks, and stays with its focus while the lamp speaks
+([attention-focus.md](attention-focus.md), "It holds"). It is not the same rule:
 
-- **Who:** each look, the passing ids whose `speaking` read `yes` are kept
-  for 10 s, in memory only, and none while an answer is under way; each
-  pick starts the count again, so neither the last asker nor someone who
-  talked over the last answer counts for the next. As the voice begins an answer (`voice/state`
-  turns `speaking` on the bus, read at each look, and no older than 3 s),
-  the one face that read `yes` in at least 3 of those looks is the one
-  answered, and the journal says `pai-eyes: the answer turns to f3, the
-  face seen asking`. Two faces that did, or none, and nothing changes: the
-  lamp turns to nobody rather than to the wrong one.
-- **Once:** it is picked as the answer begins and kept until the answer
-  ends. Someone else talking over the answer does not take it. While that
-  face is in view and near (`sight::LEAST_SIZE`), it is the face sent on
-  `--body-socket`. While its passing id is not in view (it is out of view,
-  or came back under a new id after 1.5 s unseen), nothing is sent, so the
-  body keeps its last aim: the largest near face is not taken. An asker
-  back under a new id is not turned to again in this answer. A pause inside the turn (`thinking`, as between a filler and the
-  answer) keeps it, and the second `speaking` picks nothing again. When the
-  voice listens or rests, or says nothing for 3 s, the choice is let go.
-- **How it moves:** nothing new in the body. Its gaze ([body.md](body.md))
-  takes the face in small corrections with stillness between them, and while
-  the lamp speaks it leaves a face within 0.35 across and 0.40 down alone,
-  so a head already near the person barely moves. It never searches.
-- **Never over a hand:** the body never moves a joint that met resistance
-  for a gaze; it is left where it is for the whole ease
-  (`a_base_turning_to_a_face_that_meets_a_hand_is_left_where_it_is`).
-
-**What a lamp still has to show:** two people at the lamp, one asking. The
-`speaking` it rests on holds only for a near face (above), so the asker sits
-within about half a metre. Tested on the host only.
+- With no call, it stays with whoever was the focus as the lamp began to
+  speak, not the one face seen speaking in the 10 s before.
+- It stays only while the lamp speaks, not through a pause inside the answer.
+- An asker out of view for 1 s gives the focus to another face in view, where
+  the eyes sent nothing.
+- It takes a `speaking` guessed from the voice alone (`from: heard`) as
+  speaking; the eyes' pick didn't.
 
 ## The camera's frame link for pai-seen (removed)
 
@@ -6856,7 +6827,7 @@ hold as before, so the eyes decide exactly as they did.
 ## Running it
 
 ```text
-pai-eyes --lock-directory /home/WORKER/private-camera-locks --usb 01da:5875@3-1.1.4 --model /opt/pai/eyes/face_detection_yunet_2023mar.onnx --body-socket /run/pai-body/gaze.sock
+pai-eyes --lock-directory /home/WORKER/private-camera-locks --usb 01da:5875@3-1.1.4 --model /opt/pai/eyes/face_detection_yunet_2023mar.onnx
 ```
 
 Optional inputs here include `--full-look 1280x960` (up to `3264x2448`) and `--mouth-model ABSOLUTE_PATH` (`--sight-file` and `--sight-from-look`, from units before #10152, are taken once and ignored, "What the model sees" above). `--mouth-diagnostics on` observes the enabled speaking judge.
@@ -6921,7 +6892,7 @@ to fit; what is not a frame or not a JPEG is refused; a detection becomes a
 box where its cell is, and weak, duplicate and senseless detections are
 dropped; outputs of another shape are refused; a file that is not the pinned
 model is refused; the largest near face is chosen and a small one alone is
-not; the datagram's exact text; the command line and the permission message.
+not; the command line and the permission message.
 
 By hand, with the real model on a Mac (`look`): a 1920 by 1080 photo of a
 person a metre from the camera gave one face, `x` 0.05, `y` -0.43, `size`

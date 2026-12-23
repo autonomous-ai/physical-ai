@@ -1187,7 +1187,7 @@ pub struct Asked {
     /// socket, the voice's care hold, `PAI_CARE_LINE`, #7689): no shift at
     /// rest, and every gesture but a plain nod is dropped, said `held`, a
     /// paired computer's or an app's too. pai-control's lease is suspended
-    /// as in a conversation. Never why: the word is only "quiet".
+    /// (said `conversation`, the word it knows). Never why: the word is only "quiet".
     pub quiet: bool,
     /// A person's stop came this step (`gate/stop`, contract 0.57,
     /// `crate::stop_in`): whatever plays ends now, eased out, said
@@ -1329,9 +1329,24 @@ pub fn held_while_answering(
 pub const EXPRESSION_REACH: [f32; 3] = [60.0, 45.0, 70.0];
 
 /// The same for a lamp at rest under [`Limits::rest_glance`]: a smaller
-/// glance of the head (about four and two degrees), and the base never
-/// turns.
+/// glance of the head (about four and two degrees). The base turns only on
+/// a lamp that stands ([`rest_reach`]).
 pub const REST_GLANCE_REACH: [f32; 3] = [50.0, 25.0, 0.0];
+
+/// What a lamp at rest, `stand` of the way up, takes of
+/// [`Asked::expression`]. Stood, its base turns as far as in any other mood:
+/// a feeling shows there (joy's wiggle, a sway), since a stood head is
+/// already near the top of its reach, and a lamp rests most of the day.
+/// Folded or on its way, the base stays where it is.
+fn rest_reach(stand: f32) -> [f32; 3] {
+    let [pitch, roll, folded] = REST_GLANCE_REACH;
+    let yaw = if stand >= 1.0 {
+        EXPRESSION_REACH[2]
+    } else {
+        folded
+    };
+    [pitch, roll, yaw]
+}
 /// A head lifted from rest by a glance has its goal this far ahead of where
 /// it is asked to go, inside the same bounds: from below, lamp-52e6's head
 /// did not start for a goal 30 counts ahead, and lifted for one 40 to 80
@@ -8110,8 +8125,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut relaxed = false;
     // Under `--rest-glance`: where the head and the base rested when a
     // glance took the head out of rest. The glance is laid on that, and
-    // the head goes back to it; the base is left as it is.
+    // the head goes back to it; the base is left as it is, but for a turn
+    // Expression asks of a lamp that stands: laid on where the base was as
+    // that turn began, which it goes back to.
     let mut glance_from: Option<[f32; 3]> = None;
+    let mut turn_from: Option<f32> = None;
     // The reach-map shadow's memory (a reach map that only says): it speaks on a change.
     let mut reach_shadow = crate::reach_map::Shadow::default();
     // a holding reach map: the map held the pose on the last step, or its hold is still being let go (`reach_release`).
@@ -9515,6 +9533,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if let Some(clip) = asked_now.gesture {
             // Why it is dropped, if it is, and who holds the body then: a
             // skill or the conversation that named itself, or nobody.
+            // The lease's holder's own ask: a `replace` is pai-control's
+            // alone by now (above, `moves::from_control`), and its
+            // `control:` name only pai-control may give (the intake).
+            let from_holder = asked_now.replace;
             let dropped = if deadlines.expired(asked_source) {
                 Some(("dropped: claim expired", None))
             } else if asked_now.paused {
@@ -9549,24 +9571,28 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some((QUIET_HELD, None))
             } else if asked_now.lively && asked_now.held {
                 Some(("dropped: pai-control holds it", None))
-            } else if asked_now.held
-                && (asked_now.aim.is_some() || asked_now.pose.is_some())
-                && asked_by <= Priority::Conversation
-                && asked_source.is_some_and(|source| source.claim.is_some())
-            {
-                // A paired computer holding the head with a look or a pose
-                // keeps it from the move service's asks up to the
-                // conversation's (the laptop team's c7976934787 on #12464;
-                // the PM's rank of 10:05 and 10:23: 2 the SDK, above 3
-                // turning to you, 4 speaking, 5 the brain's moves, 6
-                // breathing): `pai-act`'s moves wait for the holder. A
-                // person's own ask and safety's still play.
+            } else if asked_now.held && !from_holder && asked_by <= Priority::Conversation {
+                // A paired computer holding the body keeps it from every ask
+                // up to the conversation's but its own (the laptop team's
+                // c7976934787 on #12464; the PM's rank of 10:05 and 10:23:
+                // 2 the SDK, above 3 turning to you, 4 speaking, 5 the
+                // brain's moves, 6 breathing; and of 12:04: no rank below 2
+                // takes a held device, and speaking takes only the voice):
+                // `pai-act`'s moves and the voice's own nods wait for the
+                // holder, with or without a look or a pose. A person's own
+                // ask and safety's still play.
                 Some(("dropped: pai-control holds it", None))
-            } else if asked_now.replace && (talking || paused.is_some()) {
-                // The person always first: a paired computer's motion never
-                // starts while someone is talking with the lamp (listening,
-                // thinking or speaking), nor over a gesture paused for that
-                // talk, whatever is playing (the Reviewer-lead's P2 on #4618).
+            } else if asked_now.replace
+                && !(asked_now.held && from_holder)
+                && (talking || paused.is_some())
+            {
+                // Without the lease, the person always first: a paired
+                // computer's motion never starts while someone is talking
+                // with the lamp (listening, thinking or speaking), nor over a
+                // gesture paused for that talk, whatever is playing (the
+                // Reviewer-lead's P2 on #4618). Holding the body, its own
+                // motion goes on through a talk (the PM's 12:04 on #12464:
+                // the SDK ranks above speaking).
                 Some((crate::moves::PERSON_USING, None))
             } else if standing.is_none() {
                 Some(("dropped: it does not stand this run", None))
@@ -10874,7 +10900,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // starts and ends where the rest offsets have the head, with no dip
         // to plain rest, and half the breath goes on under it.
         let reach = if glance {
-            REST_GLANCE_REACH
+            rest_reach(if standing.is_some() { stand } else { 0.0 })
         } else {
             EXPRESSION_REACH
         };
@@ -11067,18 +11093,37 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 _ => (low[index], high[index]),
             };
             let glancing = glance_from.filter(|_| !(index == 2 && gesturing));
+            // Only while the glance goes on. Stopped partway (kept still for
+            // someone, someone arrives, just after an asked move), the base
+            // goes back to where the turn began, whatever is still asked.
+            let turn = if glance { extra[2] } else { 0.0 };
+            if index == 2 {
+                let back = turn == 0.0
+                    && velocity[2].abs() < 3.0
+                    && turn_from.is_none_or(|from| (commanded[2] - from).abs() < 1.0);
+                if glancing.is_none() || back {
+                    turn_from = None;
+                } else {
+                    turn_from.get_or_insert(commanded[2]);
+                }
+            }
             // A glance does not take the wander, nor the unplugged body.
             wander_awake[index] &= glancing.is_none() && !unplug_latched;
             let wanted = match glancing {
-                // The base is not turned for a glance.
-                Some(_) if index == 2 => continue,
+                // The base is not turned for a glance, only for a turn asked
+                // of it (`rest_reach`).
+                Some(_) if index == 2 && turn_from.is_none() => continue,
                 // From where it rested, by no more than the joint's own reach
                 // (a head that does not tilt folded does not tilt for it),
                 // and never farther out than its bounds or where it was.
                 Some(from) => {
                     let reach = if index == 1 { roll_reach } else { f32::MAX };
-                    (from[index] + extra[index].clamp(-reach, reach))
-                        .clamp(low[index].min(from[index]), high[index].max(from[index]))
+                    let (from, asked) = match turn_from {
+                        Some(base) if index == 2 => (base, turn),
+                        _ => (from[index], extra[index]),
+                    };
+                    (from + asked.clamp(-reach, reach))
+                        .clamp(low[index].min(from), high[index].max(from))
                 }
                 None => {
                     commanded[index] += carried[index];

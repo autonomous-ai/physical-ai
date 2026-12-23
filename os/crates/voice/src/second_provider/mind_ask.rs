@@ -308,6 +308,12 @@ impl Clients {
                 heard = Instant::now();
             }
             from += u32::try_from(reply.words.len()).unwrap_or(u32::MAX);
+            // Before the words they stand in, so that none of these plays
+            // untold.
+            for mark in reply.marks {
+                out.send(Ok(ChatEvent::Mark(request.line.clone(), mark)))
+                    .map_err(|_| Stopped::Cut)?;
+            }
             for piece in reply.words {
                 out.send(Ok(ChatEvent::Text(piece)))
                     .map_err(|_| Stopped::Cut)?;

@@ -97,6 +97,8 @@ mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
+mod brain_act;
+pub use brain_act::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -219,6 +221,8 @@ mod onboarding;
 pub use onboarding::*;
 mod online;
 pub use online::*;
+mod phrase;
+pub use phrase::*;
 mod arrival;
 pub use arrival::*;
 mod attachments;
@@ -301,6 +305,8 @@ pub mod known;
 pub mod memory_page;
 /// `memory/person`: a person's name, memory's private service (#10709's A42).
 pub mod memory_person;
+/// A person's routines in their page's one form (the Dec 22 build, "Routines").
+pub mod routines;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
 pub mod required_face;
@@ -2121,8 +2127,8 @@ impl Pause {
     }
 }
 
-/// The stand a person asked for by voice (`body/stand_asked`, #4135): a
-/// share of the lamp's own factory stand in percent, 1 to 100 (the stand as
+/// The stand last asked for (`body/stand_asked`, #4135), by voice or an app:
+/// a share of the lamp's own factory stand in percent, 1 to 100 (the stand as
 /// made), as pai-body's `--stand-share`. Never 0: a lamp that folds is
 /// resting, not standing low. Kept until the next one, or until the bus is made
 /// again at power-up, as [`Pause`]; pai-body takes it in place of its

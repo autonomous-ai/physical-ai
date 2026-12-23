@@ -153,6 +153,10 @@ pub struct View {
     pub picture: String,
     /// How long things have been as they are, from the same `world/state`.
     pub now: Now,
+    /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
+    pub time: String,
+    /// The routines on the person's page due now (`day::due`), told after the time.
+    pub due: Vec<String>,
 }
 
 /// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
@@ -295,6 +299,46 @@ pub fn for_how_long(us: u64) -> String {
     }
 }
 
+/// The first moment the lamp's clock can be trusted: 2025-01-01 UTC. Before it, the clock was
+/// never set (a lamp up before the network), and a time told would be wrong.
+const CLOCK_SET_MS: u64 = 1_735_689_600_000;
+
+const WEEKDAYS: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
+
+/// The lamp's local time at `unix_ms` in `zone`, as each moment tells it: "09:32 on Tuesday".
+/// Empty before the clock was set ([`CLOCK_SET_MS`]). The stream is never told the time
+/// otherwise, and a routine "around 9:30 on weekdays" needs both.
+pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
+    let Some((minute, weekday)) = clock(unix_ms, zone) else {
+        return String::new();
+    };
+    format!(
+        "{:02}:{:02} on {}",
+        minute / 60,
+        minute % 60,
+        WEEKDAYS[weekday]
+    )
+}
+
+/// The local minute of the day and the weekday (0 is Monday) at `unix_ms`; none before the clock
+/// was set ([`CLOCK_SET_MS`]).
+pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usize)> {
+    if unix_ms < CLOCK_SET_MS {
+        return None;
+    }
+    // 1970-01-01 was a Thursday.
+    let weekday = (zone.day(unix_ms) + 3).rem_euclid(7) as usize;
+    Some((zone.minute_of_day(unix_ms), weekday))
+}
+
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
 /// `robot/online` word (`online`) and the one sleep rule ([`crate::rest`], `asleep`):
 /// awake by the rule, and online. With no fresh world it doesn't step.
@@ -313,6 +357,8 @@ pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
         now: Now::of(state),
+        time: String::new(),
+        due: Vec::new(),
     }
 }
 
@@ -1063,11 +1109,14 @@ impl Stream {
 
     /// The whole moment the model is told.
     fn moment(&self, cause: Cause, view: &View, now_us: u64) -> String {
-        let mut text = format!(
-            "A new moment ({}).\nThe picture: {}\n",
-            cause_name(cause),
-            view.picture
-        );
+        let mut text = format!("A new moment ({}).\n", cause_name(cause));
+        if !view.time.is_empty() {
+            text.push_str(&format!("It is {}.\n", view.time));
+        }
+        for routine in &view.due {
+            text.push_str(&format!("A routine due now, from their page: {routine}\n"));
+        }
+        text.push_str(&format!("The picture: {}\n", view.picture));
         text.push_str(&view.now.words(now_us));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
@@ -1662,6 +1711,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
             cause: Some(step.id.clone()),
             from: pai_msgs::ActFrom::Thought,
             action: action.clone(),
+            when: None,
         })
         .collect()
 }
@@ -1714,7 +1764,12 @@ pub const FOR_ME: &str = "for me:";
 /// What `step` says of each line a `talk` of its answers (`thought/listening`): whether it was for
 /// the lamp. Of an answered line alone, once each: nothing waits on the others.
 pub fn listening(step: &ThoughtStep, at_us: u64) -> Vec<ThoughtListening> {
-    let heard = step.answers.listening.trim_start();
+    // Less a quote mark the model puts before it: 21 of 30 questions said to the lamp read as not
+    // for it that way (tests-9674 on #12464, c8002692424).
+    let heard = step
+        .answers
+        .listening
+        .trim_start_matches(|c: char| c.is_whitespace() || "\"'`\u{201c}\u{2018}".contains(c));
     let for_me = heard
         .get(..FOR_ME.len())
         .is_some_and(|start| start.eq_ignore_ascii_case(FOR_ME));
@@ -1755,7 +1810,10 @@ pub fn picture(world: &Value) -> String {
         "air",
         // A laugh in the room in the last minute (`heard{laughed_ms_ago}`, the Dec 22 build's
         // piece 16): the step it started is told `laughed`, the steps after it see it here.
+        // With it, how long since anyone spoke (`spoke_ms_ago`, contract 0.90).
         "heard",
+        // What changed lately, in one line of `pai-world`'s.
+        "news",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()

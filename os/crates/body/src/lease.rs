@@ -11,8 +11,9 @@
 //! same way, unasked:
 //! - `{"lease":"held","tags":true}` (`tags`: a look or pose line may carry
 //!   `"tag":N`, said back in every answer to it);
-//! - `{"lease":"suspended","why":"conversation"}`, while someone talks to
-//!   the lamp, and `held` again after;
+//! - `{"lease":"suspended","why":"conversation"}`, while the lamp keeps
+//!   still for someone (the care hold), and `held` again after; a talk
+//!   alone doesn't suspend it, as the SDK ranks above speaking;
 //! - `{"lease":"lost","why":"hand|slumped|private|paused|asleep|lapsed"}`: a hand on
 //!   the head, the person's privacy, a pause or a sleep ends it, and so does
 //!   a hold not renewed within its `for_ms`, so a holder that dies gives
@@ -52,6 +53,7 @@
 //! hand): `{"limp":true}` turns base yaw's torque off while held, and any
 //! end of the hold, or `{"limp":false}`, takes it back where it lies.
 
+use pai_msgs::{BodyLease, LeaseState};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
@@ -71,7 +73,10 @@ pub const LOST_WHYS: [&str; 6] = ["hand", "slumped", "private", "paused", "aslee
 /// What the lamp is doing besides, as the body sees it this step.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Around {
-    /// Someone is talking to the lamp: a mood other than resting.
+    /// The lamp keeps still for someone (the voice's care hold, #7689): the
+    /// hold waits, said `suspended` with why `conversation`, the word
+    /// `pai-control` knows. A talk alone no longer suspends it: the SDK ranks
+    /// above speaking (the PM's 10:46 on #12464).
     pub conversation: bool,
     /// A hand holds a joint (`body/hand`).
     pub hand: bool,
@@ -188,6 +193,9 @@ struct Asked {
 pub struct Lease {
     until: Option<Instant>,
     suspended: bool,
+    /// Why the last hold ended, until the next is taken or given back: what
+    /// `body/lease` says while the body is free after it.
+    lost: Option<&'static str>,
 }
 
 impl Lease {
@@ -199,13 +207,16 @@ impl Lease {
         match (asked.hold, asked.let_go) {
             (None, Some(true)) => {
                 self.end();
+                self.lost = None;
                 Said::FREE
             }
             (Some(Hold { for_ms }), None) if (1..=MOST_MS).contains(&for_ms) => {
                 if let Some(why) = around.ends() {
                     self.end();
+                    self.lost = Some(why);
                     return Said::lost(why);
                 }
+                self.lost = None;
                 self.until = Some(now + Duration::from_millis(for_ms));
                 self.suspended = around.conversation;
                 if self.suspended {
@@ -224,10 +235,12 @@ impl Lease {
         let until = self.until?;
         if now >= until {
             self.end();
+            self.lost = Some("lapsed");
             return Some(Said::lost("lapsed"));
         }
         if let Some(why) = around.ends() {
             self.end();
+            self.lost = Some(why);
             return Some(Said::lost(why));
         }
         if around.conversation != self.suspended {
@@ -256,6 +269,64 @@ impl Lease {
     pub fn end(&mut self) {
         self.until = None;
         self.suspended = false;
+    }
+
+    /// Its holder went while it held the body: ended, said `gone`.
+    pub fn gone(&mut self) {
+        if self.taken() {
+            self.lost = Some(GONE);
+        }
+        self.end();
+    }
+
+    /// What `body/lease` says of it at `now`: held, suspended, or free with
+    /// why the last hold ended. A hold past its time is free, `lapsed`, even
+    /// before a step ends it.
+    pub fn state(&self, now: Instant) -> (LeaseState, Option<&'static str>) {
+        match self.until {
+            Some(until) if now < until && self.suspended => (LeaseState::Suspended, None),
+            Some(until) if now < until => (LeaseState::Held, None),
+            Some(_) => (LeaseState::Free, Some("lapsed")),
+            None => (LeaseState::Free, self.lost),
+        }
+    }
+}
+
+/// `body/lease`'s why when a holder went while it held the body.
+pub const GONE: &str = "gone";
+
+/// When `body/lease` is said: at once on a change, and again each
+/// [`BodyLease::EVERY`], with the time the state began.
+#[derive(Debug, Default)]
+pub struct Report {
+    said: Option<(LeaseState, Option<&'static str>, u64, u64)>,
+}
+
+impl Report {
+    /// The lease as it is at `now_us`: what to say now, if anything.
+    pub fn due(
+        &mut self,
+        state: (LeaseState, Option<&'static str>),
+        now_us: u64,
+    ) -> Option<BodyLease> {
+        let every = BodyLease::EVERY.as_micros() as u64;
+        let since = match self.said {
+            Some((was, why, since, _)) if (was, why) == state => since,
+            _ => now_us.max(1),
+        };
+        let due = match self.said {
+            None => true,
+            Some((was, why, _, at)) => (was, why) != state || now_us.saturating_sub(at) >= every,
+        };
+        if !due {
+            return None;
+        }
+        self.said = Some((state.0, state.1, since, now_us));
+        Some(BodyLease {
+            state: state.0,
+            why: state.1.map(str::to_owned),
+            since_us: since,
+        })
     }
 }
 
@@ -1026,6 +1097,80 @@ fn refused(why: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    /// The lease report (`body/lease`): held, suspended while someone
+    /// talks, and free with why the hold ended, each said at once on a
+    /// change and again each second, with the time its state began.
+    #[test]
+    fn body_lease_says_who_holds_the_body_and_why_it_ended() {
+        let t0 = Instant::now();
+        let ms = Duration::from_millis;
+        let mut lease = Lease::default();
+        let mut report = Report::default();
+        let quiet = Around::default();
+        let talking = Around {
+            conversation: true,
+            ..Around::default()
+        };
+        let said = |report: &mut Report, lease: &Lease, at: Duration| {
+            report
+                .due(lease.state(t0 + at), at.as_micros() as u64 + 1)
+                .map(|lease| (lease.state, lease.why, lease.since_us))
+        };
+        assert_eq!(
+            said(&mut report, &lease, ms(0)),
+            Some((LeaseState::Free, None, 1))
+        );
+        // Nothing changed within the second: nothing said.
+        assert_eq!(said(&mut report, &lease, ms(500)), None);
+        lease.ask(br#"{"hold":{"for_ms":5000}}"#, quiet, t0 + ms(600));
+        assert_eq!(
+            said(&mut report, &lease, ms(600)),
+            Some((LeaseState::Held, None, 600_001))
+        );
+        // Said again a second on, since the same time.
+        assert_eq!(
+            said(&mut report, &lease, ms(1_600)),
+            Some((LeaseState::Held, None, 600_001))
+        );
+        lease.step(talking, t0 + ms(2_000));
+        assert_eq!(
+            said(&mut report, &lease, ms(2_000)).map(|(state, ..)| state),
+            Some(LeaseState::Suspended)
+        );
+        lease.step(quiet, t0 + ms(2_500));
+        // Past its time, it is free: lapsed, even before a step ends it.
+        assert_eq!(
+            lease.state(t0 + ms(5_600)),
+            (LeaseState::Free, Some("lapsed"))
+        );
+        lease.step(quiet, t0 + ms(5_600));
+        assert_eq!(
+            lease.state(t0 + ms(6_000)),
+            (LeaseState::Free, Some("lapsed"))
+        );
+        // A hand ends the next one; its holder going ends a third.
+        lease.ask(br#"{"hold":{"for_ms":5000}}"#, quiet, t0 + ms(7_000));
+        let hand = Around {
+            hand: true,
+            ..Around::default()
+        };
+        lease.step(hand, t0 + ms(7_500));
+        assert_eq!(
+            lease.state(t0 + ms(7_500)),
+            (LeaseState::Free, Some("hand"))
+        );
+        lease.ask(br#"{"hold":{"for_ms":5000}}"#, quiet, t0 + ms(8_000));
+        assert_eq!(lease.state(t0 + ms(8_000)), (LeaseState::Held, None));
+        lease.gone();
+        assert_eq!(lease.state(t0 + ms(8_100)), (LeaseState::Free, Some(GONE)));
+        // Given back: free, with no why.
+        lease.ask(br#"{"hold":{"for_ms":5000}}"#, quiet, t0 + ms(9_000));
+        lease.ask(br#"{"let_go":true}"#, quiet, t0 + ms(9_500));
+        assert_eq!(lease.state(t0 + ms(9_500)), (LeaseState::Free, None));
+        let told = report.due(lease.state(t0 + ms(9_500)), 9_500_001).unwrap();
+        assert!(told.check().is_ok(), "{told:?}");
+    }
 
     /// A look from home is not cut to the reach here, in the home frame: a
     /// standing lamp's pitch pose is about 228 counts up from home, past

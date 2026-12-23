@@ -327,6 +327,19 @@ pub struct ActRequest {
     pub from: ActFrom,
     /// The act, as a step's record gives it. Never an `intention`, which stays in the stream.
     pub action: StepAction,
+    /// When it goes: as the voice begins this phrase (`voice/phrase`), for a move or a light the
+    /// talker marks in its words. None, at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<ActWhen>,
+}
+
+/// The phrase an act goes with ([`ActRequest::when`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActWhen {
+    /// The speech: the line it answers, or the lamp's own say's ask id.
+    pub of: String,
+    /// The talker's own name for the phrase in it.
+    pub mark: String,
 }
 
 impl ActRequest {
@@ -334,7 +347,11 @@ impl ActRequest {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/request";
     /// The units a reader takes it from. Each sender adds its own line as it begins sending.
-    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-thought.service", "root")];
+    pub const WRITERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-thought.service", "root"),
+        // The talker: the moves and lights it marks in its words.
+        pai_bus::Writer::new("pai-mind.service", "root"),
+    ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -347,6 +364,13 @@ impl ActRequest {
         }
         if let Some(cause) = &self.cause {
             check_id("cause", cause)?;
+        }
+        if let Some(when) = &self.when {
+            check_id("when.of", &when.of)?;
+            check_id("when.mark", &when.mark)?;
+            if !matches!(self.action.kind, ActionKind::Body | ActionKind::Light) {
+                return invalid("only a move or a light goes with a phrase".into());
+            }
         }
         if self.action.kind == ActionKind::Intention {
             return invalid("an intention stays in the stream".into());

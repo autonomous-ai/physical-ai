@@ -2,7 +2,7 @@
 use crate::record::{self, Kind, Refused};
 use crate::stream::{
     Cause, Conversation, Did, FRAME_MOST_BYTES, Frame, Fresh, KEEP_EXCHANGES, MOST_KEPT, Out,
-    Stream, View, awake as awake_for, base64, picture,
+    Stream, View, awake as awake_for, base64, picture, time_told,
 };
 use crate::{door, route};
 use pai_mind::model::{End, Scripted, Settings, Turn};
@@ -54,8 +54,8 @@ fn small_slips_are_taken() {
 }
 
 /// The record's own examples in the robot's opening (`record.md`), each from its line
-/// "Example of a whole record" to the next such line or the end: a step with actions, then a
-/// step where nothing is new.
+/// "Example of a whole record" to the next such line or the end: a happy step with
+/// actions, a sad one, then a step where nothing is new.
 fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
     let mut examples = Vec::new();
@@ -358,7 +358,11 @@ fn the_picture_keeps_a_laugh_heard_in_the_last_minute() {
     let world = json!({"people_in_view": 1, "heard": {"laughed_ms_ago": 2000}});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(told["heard"]["laughed_ms_ago"], 2000);
-    // No laugh in the last minute: `world/state` leaves `heard` out, and so does the picture.
+    // How long since anyone spoke, and what is new, are in the moment too (contract 0.90).
+    let spoke = json!({"heard": {"spoke_ms_ago": 90_000}, "news": "someone laughed just now"});
+    let told: serde_json::Value = serde_json::from_str(&picture(&spoke)).unwrap();
+    assert_eq!(told, spoke);
+    // Nothing heard: `world/state` leaves `heard` out, and so does the picture.
     let quiet: serde_json::Value =
         serde_json::from_str(&picture(&json!({"people_in_view": 1}))).unwrap();
     assert!(quiet.get("heard").is_none());
@@ -371,6 +375,8 @@ fn awake() -> View {
         conversation_open: false,
         picture: "{\"people_in_view\":1}".into(),
         now: Default::default(),
+        time: "09:32 on Tuesday".into(),
+        due: vec!["- 09:30 mon-fri: coffee".into()],
     }
 }
 
@@ -431,7 +437,7 @@ async fn a_step_is_published_and_kept_as_one_line() {
     assert!(
         asked[0]
             .words
-            .contains("The picture: {\"people_in_view\":1}")
+            .contains("It is 09:32 on Tuesday.\nA routine due now, from their page: - 09:30 mon-fri: coffee\nThe picture: {\"people_in_view\":1}")
     );
     // The history holds the moment as a line, without the picture.
     let next = stream.conversation().ask("now");
@@ -1370,6 +1376,10 @@ fn a_step_says_of_each_line_it_answers_whether_it_was_for_the_lamp() {
     let talk = json!([{"kind": "talk", "what": "tell him", "answers": "l-1"}]);
     for (heard, for_me) in [
         ("for me: he asks the time", true),
+        // In quote marks, as the model wrote it when the opening showed it so.
+        ("\"for me: he asks the time\"", true),
+        ("\u{201c}For me: he asks the time\u{201d}", true),
+        ("\"not for me: he reads aloud\"", false),
         (" For me: he asks the time", true),
         ("he asks the time", false),
         ("not for me: he is on a call", false),
@@ -1393,6 +1403,43 @@ fn a_step_says_of_each_line_it_answers_whether_it_was_for_the_lamp() {
     );
     let own = json!([{"kind": "talk", "what": "greet him"}]);
     assert!(crate::stream::listening(&step("for me: x", own), 7).is_empty());
+}
+
+#[test]
+fn a_moment_tells_the_lamps_local_time_and_weekday_once_the_clock_is_set() {
+    use pai_local_time::LocalTime;
+    // 2026-12-22 02:32 UTC, a Tuesday: 09:32 at seven hours east.
+    let at = 1_797_906_720_000;
+    assert_eq!(
+        time_told(at, &LocalTime::Offset(7 * 60)),
+        "09:32 on Tuesday"
+    );
+    // Across midnight the weekday follows the local day.
+    assert_eq!(
+        time_told(at, &LocalTime::Offset(-3 * 60)),
+        "23:32 on Monday"
+    );
+    // A clock never set says nothing rather than a wrong time.
+    assert_eq!(time_told(60_000, &LocalTime::Offset(0)), "");
+}
+
+#[test]
+fn a_routine_on_the_page_is_due_within_five_minutes_on_its_days() {
+    use crate::day::{due, routines};
+    let page = "He likes tea.\n\n## Routines\n- 09:30 mon-fri: coffee\n- 17:15 sat: a walk\n- 11:00 daily: stretches\n- coffee around 9:30 on weekdays\n\n## Notes\n- 10:00 daily: not a routine here";
+    let all = routines(page);
+    // Only lines in the form, and only from the section: the prose line is no routine.
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert!(routines("He likes tea.\n- 09:30 daily: coffee").is_empty());
+    let tuesday = 1;
+    let at = |h: u16, m: u16, day: usize| due(&all, h * 60 + m, day);
+    assert_eq!(at(9, 31, tuesday), ["- 09:30 mon-fri: coffee"]);
+    assert_eq!(at(9, 25, tuesday), ["- 09:30 mon-fri: coffee"]);
+    assert!(at(9, 36, tuesday).is_empty() && at(14, 0, tuesday).is_empty());
+    // Not on a Saturday; the walk is, in the afternoon.
+    assert!(at(9, 31, 5).is_empty());
+    assert_eq!(at(17, 12, 5), ["- 17:15 sat: a walk"]);
+    assert_eq!(at(10, 58, 6), ["- 11:00 daily: stretches"]);
 }
 
 #[test]

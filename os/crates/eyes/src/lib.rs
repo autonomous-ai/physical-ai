@@ -1,9 +1,10 @@
 //! The lamp's eyes: where a face is in what its camera sees.
 //!
 //! [`picture`] turns a camera frame into what the detector takes, [`faces`]
-//! runs the detector and makes its outputs into boxes, and [`sight`] picks
-//! the one face the lamp should look at and says where it is. `pai-eyes`
-//! (`src/main.rs`) owns the camera and sends that to the body. The one file
+//! runs the detector and makes its outputs into boxes, and [`sight`] says
+//! which one is somebody at the lamp, the largest near one, and where it is.
+//! `pai-eyes` (`src/main.rs`) owns the camera. Where the head looks is
+//! `pai-attention`'s, from the faces [`bus_out`] says. The one file
 //! it keeps a frame in for other programs is `camera/image`'s (below, with
 //! [`kept`]); the sight file it kept for the voice is gone (#10152). With
 //! `PAI_BUS=on`, [`bus_out`] publishes
@@ -17,8 +18,7 @@
 //! whether the camera may be open. With
 //! `PAI_PRESENCE=on`, [`away`] says whether anyone is at the lamp, from the
 //! faces and the voice's lines, on `room/presence` (#1677).
-//! [`answered`] picks the face seen asking as an
-//! answer begins, for the body to turn to while it lasts (#1810). With the
+//! With the
 //! bus on (always, no switch of its own), [`camera_image`] keeps the camera's newest
 //! frame in a file the `lampos` group may read and says it on
 //! `camera/image`, where subscribers can find it (#9416). [`visits`] says
@@ -39,7 +39,6 @@
 //! [`gestures`] judges a raised hand from them, said on `humans/gestures`;
 //! never a picture.
 pub mod activity;
-pub mod answered;
 pub mod asd;
 pub mod away;
 pub mod blendshapes;
