@@ -28894,7 +28894,7 @@ fn moves_at_a_stop(
     let mut asks = VecDeque::from(asks);
     let seen_at = clock.time.clone();
     let mut seen = Vec::new();
-    let report = run_alive(
+    let report = run_told(
         &mut lamp,
         &mut clock,
         limits,
@@ -28906,11 +28906,20 @@ fn moves_at_a_stop(
             let due = asks.front().is_some_and(|(at, _)| asked_at.get() >= *at);
             let due = if due { asks.pop_front() } else { None }
                 .map(|(_, name)| crate::curious::played(name, 1).unwrap());
-            Asked {
+            // Under the lease only the holder's own move plays (the PM's 12:04
+            // on #12464), so the one that holds the body is the one that asks.
+            let (by, source) = if held && due.is_some() {
+                (Priority::Skill, Source::new("control:c_1"))
+            } else {
+                (Priority::Conversation, None)
+            };
+            let asked = Asked {
                 held,
+                replace: source.is_some(),
                 gesture: due,
                 ..Asked::default()
-            }
+            };
+            (asked, by, source)
         },
         |glimpse| {
             seen.push((
