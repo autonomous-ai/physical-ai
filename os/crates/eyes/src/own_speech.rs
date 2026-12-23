@@ -1106,9 +1106,13 @@ impl<P: Probability> Feed<P> {
     }
 }
 
+/// A `voice/state` older than this says nothing: the voice says it once a
+/// second.
+pub const VOICE_FRESH_US: u64 = 3_000_000;
+
 /// Whether the lamp itself is speaking, or stopped less than
 /// [`OWN_VOICE_TAIL_US`] ago, by `voice/state` (fresh within
-/// `answered::VOICE_FRESH_US`), read at most every 100 ms.
+/// [`VOICE_FRESH_US`]), read at most every 100 ms.
 struct OwnVoice {
     bus: Option<pai_bus::Bus>,
     read_at_us: u64,
@@ -1123,9 +1127,7 @@ impl OwnVoice {
                 .bus
                 .as_ref()
                 .and_then(|bus| bus.latest(pai_msgs::VoiceState::TOPIC).ok().flatten())
-                .filter(|message| {
-                    now_us.saturating_sub(message.header.at_us) < crate::answered::VOICE_FRESH_US
-                })
+                .filter(|message| now_us.saturating_sub(message.header.at_us) < VOICE_FRESH_US)
                 .and_then(|message| message.parse::<pai_msgs::VoiceState>().ok())
                 .is_some_and(|state| state.state == pai_msgs::Voice::Speaking);
             self.heard(speaking, now_us);

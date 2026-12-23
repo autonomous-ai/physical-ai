@@ -1462,8 +1462,7 @@ impl Door {
                 return match self.leases.take(&client, wanted, *for_ms, now_us) {
                     Ok(held) => ok(re, json!({"lease": held.lease, "for_ms": for_ms})),
                     Err(Refusal::Busy { part, holder }) if holder == client => {
-                        let suspended = self.leases.has_suspended(&client, part, now_us);
-                        reply_refused(Some(re), own_busy(part, suspended))
+                        reply_refused(Some(re), own_busy(part))
                     }
                     Err(refusal) => refused_by_lease(re, refusal),
                 };
@@ -1769,13 +1768,6 @@ impl Door {
         } else if op.needs_lease() == Some(Part::Body)
             && !self.leases.holds(&client, Part::Body, now_us)
         {
-            // A lease a conversation suspended is still this client's: say
-            // so, so a program waits for the `held` event instead of taking
-            // a second lease (the lead's 4-lamp show, 10 Nov: `no_lease` on
-            // about 1 turn in 6 while `Lease.state` still read held).
-            if self.leases.has_suspended(&client, Part::Body, now_us) {
-                return reply_refused(Some(re), own_busy(Part::Body, true));
-            }
             return refuse(
                 ErrorCode::NoLease,
                 "take a lease on the body first".to_owned(),
@@ -2280,21 +2272,14 @@ fn reply_refused(re: Option<u64>, error: Error) -> Outcome {
     }
 }
 
-/// A take refused because this computer holds the part itself: by a lease
-/// a conversation suspended (it comes back when they stop), or by one it
-/// still has, not "another computer" (the lead's lamp run, 10 Nov).
-fn own_busy(part: Part, suspended: bool) -> Error {
+/// A take refused because this computer holds the part itself, not
+/// "another computer" (the lead's lamp run, 10 Nov).
+fn own_busy(part: Part) -> Error {
     let part = json!(part);
     let part = part.as_str().unwrap_or_default();
     Error::new(
         ErrorCode::Busy,
-        if suspended {
-            format!(
-                "your lease on the {part} is suspended while someone talks to the lamp: it is yours again when they stop"
-            )
-        } else {
-            format!("you already hold the {part}: use the lease you have")
-        },
+        format!("you already hold the {part}: use the lease you have"),
     )
 }
 
@@ -2312,9 +2297,6 @@ fn refused_by_lease(re: u64, refusal: Refusal) -> Outcome {
             ErrorCode::LeaseLost,
             json!(why).as_str().unwrap_or_default(),
         ),
-        Refusal::Suspended => {
-            Error::new(ErrorCode::Busy, "suspended while someone talks to the lamp")
-        }
         Refusal::BadHold => Error::new(
             ErrorCode::BadRequest,
             format!("for_ms: from 1 to {}", protocol::LEASE_MAX_MS),
@@ -2349,11 +2331,7 @@ mod tests {
     #[test]
     fn a_take_refused_by_its_own_lease_does_not_blame_another_computer() {
         assert_eq!(
-            own_busy(Part::Body, true).why,
-            "your lease on the body is suspended while someone talks to the lamp: it is yours again when they stop"
-        );
-        assert_eq!(
-            own_busy(Part::Body, false).why,
+            own_busy(Part::Body).why,
             "you already hold the body: use the lease you have"
         );
     }
@@ -3855,17 +3833,7 @@ mod tests {
             1,
         );
         assert_eq!(reply(&joints)["ok"], true);
-        // A conversation suspends it; a hand loses it, and says how.
-        door.leases()
-            .suspend(Some(Part::Body), LeaseWhy::Conversation, 6 * S);
-        let joints = door.handle(
-            &mut session,
-            r#"{"id":9,"op":"joints","lease":"l_1","targets":{"pitch":3},"within_ms":200}"#,
-            &mut fake,
-            6 * S,
-            1,
-        );
-        assert_eq!(code_of(&joints), Some("busy"));
+        // A hand loses it, and says how.
         door.leases().lose(Some(Part::Body), LeaseWhy::Hand, 7 * S);
         let joints = door.handle(
             &mut session,

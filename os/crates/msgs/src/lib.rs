@@ -223,6 +223,8 @@ mod onboarding;
 pub use onboarding::*;
 mod online;
 pub use online::*;
+mod phrase;
+pub use phrase::*;
 mod arrival;
 pub use arrival::*;
 mod attachments;

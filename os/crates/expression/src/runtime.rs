@@ -787,8 +787,8 @@ impl Service {
     }
 
     /// Read the local time of day, from the wall clock this many minutes east
-    /// of UTC, at once and every minute: the ring glows with a feeling only by
-    /// day (`glow::by_day`). Sleep is Mood's and has no hour.
+    /// of UTC, at once and every minute. Nothing the lamp feels asks for it:
+    /// joy shows at any hour (`glow.rs`), and sleep has none.
     pub fn with_local_time(self, utc_offset_minutes: i32) -> Self {
         self.with_local(crate::local_time::LocalTime::Offset(utc_offset_minutes))
     }
@@ -874,7 +874,7 @@ impl Service {
                     if set {
                         "the clock is set: the time of day is known again"
                     } else {
-                        "the clock is not set: no time of day, so the ring does not glow"
+                        "the clock is not set: no time of day"
                     }
                 );
             }
@@ -1032,7 +1032,7 @@ impl Service {
         // the head: paused, or ready to unplug (`glow.rs`).
         let light_on_host = self.light_on_host;
         if let Some((asks, glow)) = &mut self.glow {
-            let may = if output.body.is_none() || !crate::glow::by_day(self.minute) {
+            let may = if output.body.is_none() {
                 crate::glow::May::default()
             } else {
                 self.engine.may_glow()
@@ -1554,7 +1554,7 @@ mod unplug_tests {
                     familiar: None,
                     breath: None,
                     felt: Some(Felt {
-                        kind: FeltKind::Glad,
+                        kind: FeltKind::Happy,
                         until_us: 60_000_000,
                     }),
                 },

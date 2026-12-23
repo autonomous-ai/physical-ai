@@ -2,8 +2,8 @@
 # the world view and memory read, one fast-model call, the answer streamed back clause by clause, its
 # decision said on the bus as mind/decision (names only, no words). The voice hands it lines by the
 # bus ask mind/hear (PAI_SECOND_CHAT=agent, PAI_SECOND_AGENT_URL=bus:mind/hear), its only way: the
-# loopback chat door below is no longer the voice's, and stays for the eval and the virtual lamp. Built beside the voice on first/brain-v3: kept here, not in deploy/product, until the
-# mind joins the product build (the updater installs every unit in deploy/product).
+# loopback chat door below is no longer the voice's, and stays for the eval and the virtual lamp. A
+# product unit since ruling 1 of 23 Dec 2026 (the updater installs every unit in deploy/product).
 [Unit]
 Description=lampOS mind (pai-mind)
 PartOf=pai.target
