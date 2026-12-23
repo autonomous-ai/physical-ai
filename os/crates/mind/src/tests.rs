@@ -617,6 +617,40 @@ fn recalled_entries_become_lines_for_the_model() {
     assert!(bus_door::recalled_lines(&json!({"ok": false}), None).is_empty());
 }
 
+/// A recalled line says whose it is when memory knows, so a name is taken from the person's own
+/// lines; an unknown or missing speaker, or a word that is neither, says nothing.
+#[test]
+fn a_recalled_line_says_whose_it_is_when_memory_knows() {
+    let entry = |speaker: Value| {
+        let reply = json!({"entries": [
+            {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "I'm Sam", "said": "Hi.",
+                "speaker": speaker},
+            {"kind": "kept", "id": 2, "at_unix_ms": 2, "text": "has a cat", "speaker": speaker},
+        ]});
+        bus_door::recalled_lines(&reply, None)
+    };
+    assert_eq!(
+        entry(json!("this")),
+        [
+            "earlier, from the person here now, heard: I'm Sam; said: Hi.",
+            "kept, from the person here now: has a cat"
+        ]
+    );
+    assert_eq!(
+        entry(json!("other")),
+        [
+            "earlier, from somebody else, heard: I'm Sam; said: Hi.",
+            "kept, from somebody else: has a cat"
+        ]
+    );
+    for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
+        assert_eq!(
+            entry(unknown),
+            ["earlier, heard: I'm Sam; said: Hi.", "kept: has a cat"]
+        );
+    }
+}
+
 /// With the lamp's zone and clock, a recalled exchange says the day it was said and the day
 /// before it, so "yesterday" in it reads from that day; a kept thing as before.
 #[test]
@@ -1859,6 +1893,7 @@ impl Senses for Aware {
     fn own_lines(&self) -> Vec<Own> {
         vec![Own {
             ago: Duration::from_secs(5),
+            theirs: false,
             text: "What kind?".to_owned(),
             cut: false,
         }]
@@ -1877,7 +1912,10 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
         );
         hear(&mind, line("l-26", "morning")).await;
         let system = &model.asked()[0].system;
-        assert!(system.contains("\n- 5 s ago: \"What kind?\""), "{system}");
+        assert!(
+            system.contains("\n- 5 s ago, you said: \"What kind?\""),
+            "{system}"
+        );
         match aware {
             Some(aware) => {
                 let told =
@@ -1912,8 +1950,8 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let told = own_lines_note(&senses.own_lines());
     assert_eq!(
         told,
-        "\n\nWhat you said in the last 10 minutes, oldest first:\n\
-         - 2 min ago: \"What 'kind'?\"\n- 0 s ago: \"Oh, a long one\" (cut short)"
+        "\n\nWhat was said in the last 10 minutes, oldest first:\n\
+         - 2 min ago, you said: \"What 'kind'?\"\n- 0 s ago, you said: \"Oh, a long one\" (cut short)"
     );
     for n in 0..20 {
         say(&format!("line {n}"), false, 0);
@@ -1929,7 +1967,67 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
             .publish_json(crate::clock::now_us(), &json!({}))
             .unwrap();
         assert_eq!(senses.own_lines(), []);
+        assert!(senses.forgot_us() > 0);
     }
+}
+
+/// A lamp that asked "What kind?" 5 s before each line is answered, and what memory last forgot.
+struct AskedWhatKind(std::sync::atomic::AtomicU64);
+impl Senses for AskedWhatKind {
+    fn world(&self) -> Option<Value> {
+        None
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        Aware(None).own_lines()
+    }
+    fn forgot_us(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+/// "A big one" is an answer only beside what it answers: the lines said to the lamp before this
+/// one are told with the lamp's own, in order, this one only as the person's words, and a forget
+/// lets them go.
+#[tokio::test]
+async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Nice."]),
+        Turn::says(&["Wow."]),
+        Turn::says(&["Hello."]),
+    ]);
+    let senses = Arc::new(AskedWhatKind(0.into()));
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    hear(&mind, line("l-60", "I got a new plant")).await;
+    hear(&mind, line("l-61", "a big one")).await;
+    senses.0.store(crate::clock::now_us(), Ordering::SeqCst);
+    hear(&mind, line("l-62", "hi")).await;
+    let asked = model.asked();
+    assert!(
+        !asked[0].system.contains("they said"),
+        "{}",
+        asked[0].system
+    );
+    assert!(
+        asked[1].system.contains(
+            "\n- 5 s ago, you said: \"What kind?\"\n- 0 s ago, they said: \"I got a new plant\""
+        ),
+        "{}",
+        asked[1].system
+    );
+    assert!(!asked[1].system.contains("a big one"));
+    assert!(
+        !asked[2].system.contains("they said"),
+        "{}",
+        asked[2].system
+    );
 }
 
 /// A step as the contract has it (0.33), with this awareness.

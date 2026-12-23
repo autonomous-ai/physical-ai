@@ -182,6 +182,10 @@ jobs:
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-rest --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "the hello on a return: the stream picks welcome-back, and it is said once"
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-welcome --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       # Sleep is parked while Brain v3 is in development (the PM's ruling 4 on #12464, 23 Dec): the lamp stays
       # awake, so sleep-afternoon, sleep-night and sleep-wakes have nothing to show. The scenes and their checks
       # stay in run-scene.py and check.py; their steps come back here with sleep.
