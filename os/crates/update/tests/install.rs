@@ -1475,13 +1475,14 @@ fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     lines
 }
 
-const HARDWARE_UNITS: [(&str, &str); 14] = [
+const HARDWARE_UNITS: [(&str, &str); 15] = [
     ("pai-voice.service", "voice"),
     ("pai-name.service", "voice"),
     ("pai-phonon.service", "voice"),
     ("pai-ears.service", "ears"),
     ("pai-eyes.service", "eyes"),
     ("pai-eyes-camera-helper.service", "eyes"),
+    ("pai-eyes-saw.service", "eyes"),
     ("pai-seen.service", "eyes"),
     ("pai-body.service", "body"),
     ("pai-body-port.service", "body"),
@@ -1668,8 +1669,9 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     }
     // 38 since pai-addons and pai-policy, two of them, were retired (Brain v3,
     // 20 Dec 2026), with pai-choice added; 40 with pai-light and the owner's language
-    // published at boot (pai-setup-language, #10709's A41).
-    assert_eq!(gated.len(), 40, "{gated:?}");
+    // published at boot (pai-setup-language, #10709's A41); 41 with the eyes'
+    // words for a look (pai-eyes-saw, #12612).
+    assert_eq!(gated.len(), 41, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }

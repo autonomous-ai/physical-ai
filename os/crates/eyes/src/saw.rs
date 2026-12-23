@@ -2,8 +2,10 @@
 //!
 //! The stream (`pai-thought`) asks the body to look: down at a page, up at the ceiling, around
 //! the room. It never sees a frame (`pai-thought.service` keeps `camera/image`'s folder out of
-//! its reach), and the eyes' own reads give it face boxes alone. So here, in the part that
-//! already reads the camera:
+//! its reach), and the eyes' own reads give it face boxes alone. So here, in `pai-eyes saw`, run
+//! by its own unit (`pai-eyes-saw.service`), never in the process that holds the camera: it has
+//! the relay's key, and the camera's process does not (Reviewer 1 on #12612). It has no camera,
+//! no device and no video group; it reads the eyes' frame file and the bus:
 //!
 //! 1. A look the body reports done (`robot/outcome`, the body's, `did`, for one of
 //!    [`is_look`]'s moves) is waited on as a full look waits: until the head settles
@@ -22,8 +24,9 @@
 //! look whose frame comes while another is being described is let go.
 //!
 //! It runs when the unit gives it the second route's settings and key as credentials
-//! (`LoadCredential=second:` and `credential:`, [`SETTINGS`] and [`KEY`]); without them it says
-//! so once and does nothing.
+//! (`LoadCredential=second:` and `credential:`, [`SETTINGS`] and [`KEY`]); without them, or with
+//! the blank fallbacks a lamp with no account gets, it says so once and ends, with success, so its
+//! unit doesn't restart it.
 use pai_msgs::head_settle::{self, Head, Wanted};
 use pai_msgs::{Actor, EyesSaw, ImageRef, JointState, RobotOutcome, Went};
 use std::path::{Path, PathBuf};
@@ -142,34 +145,43 @@ pub fn model_in(dir: &Path) -> std::io::Result<pai_mind::model::ChatModel> {
     pai_mind::model::ChatModel::new(route, &settings.key()?)
 }
 
-/// Starts the part on a thread of its own, when the unit gives it its credentials.
-pub fn start() {
+/// The command's name: `pai-eyes saw`, run by `pai-eyes-saw.service`.
+pub const COMMAND: &str = "saw";
+
+/// `pai-eyes saw`: runs until it fails, when the unit gives it its credentials; without them
+/// it says so once and ends with success (nothing to describe with, so nothing to restart).
+pub fn command() -> std::process::ExitCode {
     let Some(dir) = std::env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from) else {
-        eprintln!("pai-eyes: no credentials: a look's frame is never described (eyes/saw)");
-        return;
+        eprintln!("pai-eyes saw: no credentials: a look's frame is never described (eyes/saw)");
+        return std::process::ExitCode::SUCCESS;
     };
     if !dir.join(SETTINGS).exists() {
         eprintln!(
-            "pai-eyes: no {SETTINGS} credential: a look's frame is never described (eyes/saw)"
+            "pai-eyes saw: no {SETTINGS} credential: a look's frame is never described (eyes/saw)"
         );
-        return;
+        return std::process::ExitCode::SUCCESS;
     }
     let model = match model_in(&dir) {
         Ok(model) => model,
         Err(error) => {
-            eprintln!("pai-eyes: eyes/saw's model can't be had: {}", error.kind());
-            return;
+            eprintln!(
+                "pai-eyes saw: no model to describe with ({}): a look's frame is never described",
+                error.kind()
+            );
+            return std::process::ExitCode::SUCCESS;
         }
     };
     eprintln!(
-        "pai-eyes: a look's frame is described on eyes/saw by {}",
+        "pai-eyes saw: a look's frame is described on eyes/saw by {}",
         model.told()
     );
-    std::thread::spawn(move || {
-        if let Err(error) = run(model) {
-            eprintln!("pai-eyes: eyes/saw stopped: {error}");
+    match run(model) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("pai-eyes saw: stopped: {error}");
+            std::process::ExitCode::FAILURE
         }
-    });
+    }
 }
 
 /// The head now, as the voice's look reads it: absent with no reading or an expired one,

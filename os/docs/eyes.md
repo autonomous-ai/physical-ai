@@ -6696,7 +6696,12 @@ within about half a metre. Tested on the host only.
 The stream (`pai-thought`) asks the body to look: down at a page, up at the ceiling, around the
 room. It never sees a frame (`pai-thought.service` keeps `camera/image`'s folder out of its
 reach, #10152), and the eyes' own reads give it face boxes alone. So the eyes, which read the
-camera, say what a look saw in words (the PM's 13:07 on #12464, contract 0.66):
+camera, say what a look saw in words (the PM's 13:07 on #12464, contract 0.66). It is `pai-eyes
+saw`, run by its own unit, `pai-eyes-saw.service`, never a thread of the process that holds the
+camera: it has the relay's key, and the camera's process does not (Reviewer 1 on #12612). It runs
+as `pai` with no camera, no device (`PrivateDevices=yes`) and no video group, reads the eyes'
+frame file (`pai`'s, 0640) and the bus, writes only the bus, and opens only `AF_UNIX`, `AF_INET`
+and `AF_INET6` sockets:
 
 1. A look the body reports done is waited on: a body `robot/outcome` that went `did` for
    `move.look*`, `move.glance*`, `move.peek` or `move.scanning` (`saw::is_look`).
@@ -6707,9 +6712,9 @@ camera, say what a look saw in words (the PM's 13:07 on #12464, contract 0.66):
    there, and any words on a page, a screen or a sign, copied out (`saw::ASKED`). Its route is
    the second route's settings as `pai_mind::model::Settings::route` reaches it (DeepSeek
    through the relay on a lamp), with the settings and the relay's key handed in as the unit's
-   credentials `second` and `credential` (the eyes run as `pai`; `/etc/pai/voice` is root's).
+   credentials `second` and `credential` (it runs as `pai`; `/etc/pai/voice` is root's).
 4. The words go on `eyes/saw` (`pai_msgs::EyesSaw`: `ask`, `what`, `at_unix_ms`, `text` of at
-   most 2,048 bytes), which `pai-thought` reads from `pai-eyes.service` alone and tells in its
+   most 2,048 bytes), which `pai-thought` reads from `pai-eyes-saw.service` alone and tells in its
    next moment as `What you saw when you last looked`.
 
 The camera's own permission is the only consent: the eyes have a frame only while the slide is
@@ -6718,7 +6723,8 @@ someone's writing, so `eyes/saw` is in `STAYS_ON_THE_LAMP` and pai-skills' `NEVE
 journal says only `a look described: N bytes in M ms` or why it wasn't (a code, never the
 model's words). One look is described at a time: a look whose frame comes while another is being described is
 let go. With blank
-credentials (a lamp with no account) it says so once at start and describes nothing.
+credentials (a lamp with no account) it says so once at start and ends with success, so its unit
+doesn't restart it, and nothing is described.
 
 ## The camera's frame link for pai-seen (removed)
 

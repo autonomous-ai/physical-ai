@@ -137,6 +137,10 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // socket and the template it started are gone), enabled as a part of
     // the target. pai-eyes asks it after a camera stops opening.
     embedded!("pai-eyes-camera-helper.service"),
+    // What a look saw, in words (eyes/saw, #12612): pai-eyes' `saw`, run by
+    // its own unit with the relay's key and no camera (Reviewer 1), enabled
+    // as a part of the target.
+    embedded!("pai-eyes-saw.service"),
     embedded!("pai-records.service"),
     embedded!("pai-records.timer"),
     embedded!("lamp-update.service"),
@@ -220,6 +224,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-ears.service",
     "pai-expression.service",
     "pai-eyes-camera-helper.service",
+    "pai-eyes-saw.service",
     "pai-eyes.service",
     "pai-gate.service",
     "pai-health.service",

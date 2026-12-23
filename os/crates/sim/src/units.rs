@@ -108,6 +108,12 @@ const PARTS: &[(&str, &str)] = &[
         "pai-learn",
         include_str!("../../../deploy/product/pai-learn.service"),
     ),
+    // The eyes' words for a look (`eyes/saw`, #12612): its own unit, which
+    // `pai-thought` takes them from alone.
+    (
+        "pai-eyes-saw",
+        include_str!("../../../deploy/product/pai-eyes-saw.service"),
+    ),
     // The choice asks `skills/run` and `mind/moment` privately: named, or
     // refused (#11999, as `pai-policy` was before it).
     (

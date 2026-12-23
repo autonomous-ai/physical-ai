@@ -207,25 +207,6 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # root:pai and pai-skills reads it. With CAP_DAC_OVERRIDE it reads nothing more than before.\n\
          SupplementaryGroups=pai\n",
     ),
-    // #12612: pai-eyes says what a look saw on eyes/saw (contract 0.66), its
-    // model's settings and key handed in as credentials with blank fallbacks,
-    // and its sockets limited to the bus's, the journal's and IP.
-    (
-        "product/pai-eyes.service",
-        "# Looking is never worth a late word.\n",
-        "# What a look saw, in words, on eyes/saw (`saw`, contract 0.66; the PM's 13:07 on #12464): the second route's\n\
-         # settings and the relay's key, as the voice's look reaches its model, handed in as credentials (the eyes run as\n\
-         # pai, and /etc/pai/voice is root's). Each has a blank fallback first, so a lamp with no account still starts this\n\
-         # unit (systemd 252 fails a unit whose LoadCredential= file is missing, pai-cloud.service's note): a blank one is\n\
-         # said once and nothing is described.\n\
-         SetCredential=second:\\n\n\
-         LoadCredential=second:/etc/pai/voice/second.json\n\
-         SetCredential=credential:\\n\n\
-         LoadCredential=credential:/etc/pai/voice/credential\n\
-         # Its sockets: the bus's and the journal's, and the model's route over IP; no other family.\n\
-         RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\n\
-         # Looking is never worth a late word.\n",
-    ),
 ];
 
 // Replay the reviewed name map on the historical inputs only. The updater
@@ -305,6 +286,11 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // now and no update removes).
         "product/pai-eyes-camera-helper.service" => {
             Some("9bf57fb9d6859d4081587df246d17aaca1417948006de035477daa18f8307523")
+        }
+        // #12612: the eyes' words for a look (`pai-eyes saw`, eyes/saw), its
+        // own unit with the relay's key and no camera (Reviewer 1).
+        "product/pai-eyes-saw.service" => {
+            Some("13417a1b3f394895c81434d64c25593397f3d5f63fef187673e5ab492fe61b1a")
         }
         // Brain v3's new parts, on `first/brain-v3` only: added units no
         // lamp has (`migration::catalog::ADDED`), pinned as read.
@@ -1293,7 +1279,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Brain v3's six new parts on `first/brain-v3` (`added_digest`), and
     // `pai-addons.service` and `pai-policy.service` gone (#11935, #11999).
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
-    assert_eq!(install::PRODUCT.len(), 71);
+    // #12612: `pai-eyes-saw.service` (`added_digest`).
+    assert_eq!(install::PRODUCT.len(), 72);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1329,8 +1316,9 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // With Brain v3's six new parts on `first/brain-v3` (`added_digest`),
     // and `pai-addons.service` and `pai-policy.service` gone (#11935, #11999),
     // the product's and lamp-4ace's record's; and the owner's language one-shot
-    // (`pai-setup-language.service`, #10709's A41).
-    assert_eq!(build.units.len(), 86);
+    // (`pai-setup-language.service`, #10709's A41); the eyes' words for a
+    // look (`pai-eyes-saw.service`, #12612).
+    assert_eq!(build.units.len(), 87);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

@@ -357,9 +357,10 @@ impl EyesSaw {
     pub const TOPIC: &str = "eyes/saw";
     /// The most bytes of `text`.
     pub const TEXT_MOST: usize = 2_048;
-    /// The one unit a reader takes it from: `pai-eyes.service`, as `pai`
-    /// (`pai_bus::Bus::subscribe_from`; bus.md, "Writers checked").
-    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-eyes.service", "pai")];
+    /// The one unit a reader takes it from: `pai-eyes-saw.service` (`pai-eyes saw`, which holds
+    /// the relay's key and no camera), as `pai` (`pai_bus::Bus::subscribe_from`; bus.md,
+    /// "Writers checked").
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-eyes-saw.service", "pai")];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

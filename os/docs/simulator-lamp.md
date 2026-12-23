@@ -208,8 +208,8 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   passes it with `--camera`. Each picture still goes to a computer only while the ring shows the
   camera's mark.
 - **What a look saw (`eyes/saw`, contract 0.66).** With `--brain`, pai-sim also starts `pai-sim eyes-saw BUS [CLOCK]`
-  (`eyes.rs` `run_saw`), a process of its own that goes in the parts' table as pai-eyes, since `pai-thought` takes `eyes/saw`
-  from pai-eyes alone and pai-sim's own pid is its pai-tasks stand-in. After each look the body reports done (a body
+  (`eyes.rs` `run_saw`), a process of its own that goes in the parts' table as pai-eyes-saw, since `pai-thought` takes `eyes/saw`
+  from `pai-eyes-saw.service` alone and pai-sim's own pid is its pai-tasks stand-in. After each look the body reports done (a body
   `robot/outcome` `did` for `move.look*`, `move.glance*`, `move.peek` or `move.scanning`), it says fixed words for that look's
   ask, "A desk with an open notebook and a mug beside it." (`SAW_WORDS`): the virtual lamp asks no vision model. On a lamp,
   `pai-eyes` says a model's words for the frame after the head settled (eyes.md, "What a look saw, in words").

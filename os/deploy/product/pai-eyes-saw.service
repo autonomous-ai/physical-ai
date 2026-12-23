@@ -1,0 +1,55 @@
+# lampOS eyes' words for a look (lampOS/docs/eyes.md, "What a look saw, in words"; eyes/saw, contract 0.66;
+# the PM's 13:07 on #12464): when the body says a look is done and the head has settled, the camera's next
+# frame, from pai-eyes' own file, is described by the vision model the voice's look uses, and the words
+# are said on eyes/saw for pai-thought alone. Its own unit, not pai-eyes' thread (Reviewer 1 on #12612):
+# the relay's key is never in the process that holds the camera, and this one has no camera, no video
+# group and no device at all. It reads the frame file only (pai's, 0640) and the bus.
+# The second route's settings and the relay's key, as the voice's look reaches its model, handed in as
+# credentials (it runs as pai, and /etc/pai/voice is root's). Each has a blank fallback first, so a lamp
+# with no account still starts it (systemd 252 fails a unit whose LoadCredential= file is missing,
+# pai-cloud.service's note): a blank one is said once, and it ends with nothing described.
+[Unit]
+Description=lampOS eyes' words for a look (pai-eyes saw)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/pai/robot.toml
+ConditionPathExists=|/etc/pai/parts/eyes
+PartOf=pai.target
+# Not before setup has finished (#806), as the eyes whose frames it reads.
+ConditionPathExists=/var/lib/pai-setup/done
+After=pai-eyes.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+# Looking is never worth a late word.
+Nice=10
+ExecStart=/opt/pai/eyes/current/pai-eyes saw
+Environment=PAI_BUS=on
+SetCredential=second:\n
+LoadCredential=second:/etc/pai/voice/second.json
+SetCredential=credential:\n
+LoadCredential=credential:/etc/pai/voice/credential
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-eyes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# Its own and other parts' folders it has no use for: the eyes' kept prints and state, the consent folder.
+InaccessiblePaths=-/run/pai-eyes -/var/lib/pai-eyes -/var/lib/pai-control -/run/pai-apps -/var/lib/pai/consent
+# Its sockets: the bus's and the journal's, and the model's route over IP; no other family.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=pai.target

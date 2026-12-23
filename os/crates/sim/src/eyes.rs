@@ -439,7 +439,7 @@ pub const SAW: &str = "eyes-saw";
 /// What the stand-in says every look saw: the virtual lamp asks no model.
 pub const SAW_WORDS: &str = "A desk with an open notebook and a mug beside it.";
 
-/// What the eyes say for `outcome` (`eyes/saw`, contract 0.66): [`SAW_WORDS`] for each look the body did, as `pai-eyes` says a model's
+/// What the eyes say for `outcome` (`eyes/saw`, contract 0.66): [`SAW_WORDS`] for each look the body did, as `pai-eyes saw` says a model's
 /// words for one (`pai_eyes::saw`); nothing for anything else.
 pub fn saw_for(outcome: &pai_msgs::RobotOutcome, now: SystemTime) -> Option<pai_msgs::EyesSaw> {
     pai_eyes::saw::Waiting::of(outcome, 0)?;
@@ -452,10 +452,10 @@ pub fn saw_for(outcome: &pai_msgs::RobotOutcome, now: SystemTime) -> Option<pai_
 }
 
 /// The eyes' words for a look, as a process of its own on the lamp's bus at `bus_root`, and on a scene's clock when it is given
-/// one: `pai-thought` takes `eyes/saw` only from pai-eyes, so it goes in the parts' table as that part (units.rs) first. pai-sim's
+/// one: `pai-thought` takes `eyes/saw` only from `pai-eyes-saw.service`, so it goes in the parts' table as that part (units.rs) first. pai-sim's
 /// own process can't: it has one name there, its pai-tasks stand-in's. Runs until pai-sim ends it.
 pub fn run_saw(bus_root: &Path, scene_clock: Option<&Path>) -> io::Result<()> {
-    crate::units::started_outside(bus_root, std::process::id(), "pai-eyes")?;
+    crate::units::started_outside(bus_root, std::process::id(), "pai-eyes-saw")?;
     let bus = match scene_clock {
         Some(clock) => crate::scene::Clock::attach(clock)?.bus(bus_root)?,
         None => Bus::new(bus_root)?,

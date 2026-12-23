@@ -150,6 +150,7 @@ const PARTS: &[&str] = &[
     "pai-expression",
     "pai-eyes",
     "pai-eyes-camera-helper",
+    "pai-eyes-saw",
     "pai-gate",
     "pai-health",
     "pai-keeper-restart",

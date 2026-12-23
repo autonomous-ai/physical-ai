@@ -63,3 +63,4 @@ lamp-learn.service pai-learn.service
 lamp-choice.service pai-choice.service
 lamp-light.service pai-light.service
 lamp-setup-language.service pai-setup-language.service
+lamp-eyes-saw.service pai-eyes-saw.service

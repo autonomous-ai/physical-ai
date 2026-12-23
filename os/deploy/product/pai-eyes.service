@@ -36,17 +36,6 @@ InaccessiblePaths=-/var/lib/pai-control
 InaccessiblePaths=-/run/pai-apps
 # The consent folder is the voice's and root's helper's own: this part takes its yes on consent/state (#11414).
 InaccessiblePaths=-/var/lib/pai/consent
-# What a look saw, in words, on eyes/saw (`saw`, contract 0.66; the PM's 13:07 on #12464): the second route's
-# settings and the relay's key, as the voice's look reaches its model, handed in as credentials (the eyes run as
-# pai, and /etc/pai/voice is root's). Each has a blank fallback first, so a lamp with no account still starts this
-# unit (systemd 252 fails a unit whose LoadCredential= file is missing, pai-cloud.service's note): a blank one is
-# said once and nothing is described.
-SetCredential=second:\n
-LoadCredential=second:/etc/pai/voice/second.json
-SetCredential=credential:\n
-LoadCredential=credential:/etc/pai/voice/credential
-# Its sockets: the bus's and the journal's, and the model's route over IP; no other family.
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 # Looking is never worth a late word.
 Nice=10
 Environment=PAI_BUS=on
