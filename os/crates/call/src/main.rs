@@ -80,7 +80,7 @@ fn a_tap(touch: &TouchEvent) -> bool {
 }
 
 /// Which word the stop model heard, read beside the checked [`StopHeard`]:
-/// a hearing that doesn't say is a stop.
+/// a hearing that doesn't say is a pause, unsure until the line's words tell.
 #[derive(serde::Deserialize)]
 struct Word {
     #[serde(default)]
@@ -224,7 +224,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         any |= take(&mut stops, &mut counts, |message| {
             match (message.parse::<StopHeard>(), message.parse::<Word>()) {
                 (Ok(heard), Ok(word)) if heard.check().is_ok() => {
-                    call.stop_heard(word.word.unwrap_or(CallKind::Stop), clock_now());
+                    call.stop_heard(word.word, clock_now());
                     true
                 }
                 _ => false,

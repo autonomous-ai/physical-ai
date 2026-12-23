@@ -4658,6 +4658,7 @@ fn judged_as(line: &str, open: bool, kind: Option<pai_msgs::CallKind>) -> pai_ms
         waited_ms: 200,
         at_us: 1,
         kind,
+        unsure: false,
     }
 }
 
@@ -4770,6 +4771,7 @@ fn a_pause_on_the_bus_reaches_the_mind() {
         waited_ms: 0,
         at_us: 1,
         kind: Some(pai_msgs::CallKind::Pause),
+        unsure: false,
     };
     call.publish_json(pai_bus::monotonic_us(), &verdict)
         .unwrap();

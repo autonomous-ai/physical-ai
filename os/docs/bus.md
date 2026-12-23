@@ -1152,7 +1152,7 @@ that owns it:
 | `light/show` | `pai-light` ([light.md](light.md)) | the voice's ring worker, from `pai-light.service` alone |
 | `light/outranked` | `pai-light` ([light.md](light.md)) | `pai-skills`, a run's own subscription: the run says what was over its light in its journal and at its give-back ([skills.md](skills.md)) |
 | `eyes/light` | the eyes, with `PAI_BUS=on` ([eyes.md](eyes.md), "A dark picture") | nothing yet: the room's light for the body or a skill to read |
-| `diagnostics` | every part that says how it is: the voice, the eyes, the body, the policy, and the board through the health program | the health program |
+| `diagnostics` | every part that says how it is: the voice, the eyes, the body, the policy, and the board through the health program | the health program; `pai-voice`, to know whether `pai-call` runs |
 | `robot/health`, `board/state` | the health program ([health.md](health.md)) | `pai-health`, the command; `pai-skills` (Not feeling well reads `robot/health`'s `level` and `quiet_ms`, [skills.md](skills.md)) |
 
 The policy also reads `voice/heard`, `voice/said`, `voice/state` and
