@@ -31,6 +31,14 @@
 # are recorded (SERVO_STRESS_CPU); they never fail the test.
 # SERVO_STRESS_CPU=0 runs the arm alone; --cpu-only SECONDS runs the CPU load
 # alone (no servo moves), to check it.
+# The head ring is lit at the same time (kyle-aus, 23 Dec: "rgb light 7 color
+# while it stress test"): red, orange, yellow, green, cyan, blue, purple, 5 s
+# each, for the whole run, at lampOS's brightest (each channel at most 120 of
+# 255), in lampOS's own frame (os/crates/ring: 32 GRB pixels on /dev/spidev3.0,
+# mode 0, 6.4 MHz, 0xC0/0xFC bits, under its advisory lock), then off. It runs
+# after the inputs are read: a lit ring makes the touch chips blink. Recorded
+# (SERVO_STRESS_RING), never a failure. SERVO_STRESS_RING=0 leaves it dark;
+# --ring-only SECONDS lights it alone, to check it.
 # Lamp body v2 (kyle-aus, 14 Dec, posed by hand on lamp-f76a): BODY_V2=yes cycles
 # rest -> lower stand -> high stand -> rest: at each stand a 4 s hold, then base
 # yaw +-250 and wrist roll +-300 (kyle-aus: servos 1 and 4 move too), in place
@@ -52,8 +60,9 @@
 # lamp-body stopped (it owns the servo port otherwise).
 import atexit, glob, os, re, select, signal, subprocess, sys, termios, threading, time
 
-MINUTES = float(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] != "--cpu-only" else 25
+MINUTES = float(sys.argv[1]) if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else 25
 CPU_ON = os.environ.get("SERVO_STRESS_CPU", "1") != "0"
+RING_ON = os.environ.get("SERVO_STRESS_RING", "1") != "0"
 # Supply is recorded, not a stop (kyle-aus, 3 Dec): lamp-ac2d ran 25 min clean at
 # 10.4 V, and several arms on one bench pull it there together.
 TEMP_MAX, LOAD_MAX, LOAD_SECS, MOVE_TIMEOUT, VOLT_MIN = 60, 500, 1.0, 12.0, 0.0
@@ -167,6 +176,85 @@ class CpuSoak:
                 f"(1 s average; single reads to {f(self.raw_peak)} C), "
                 f"loaded {load:.0f} % of {ran / 60:.0f} min (held {CPU_RESUME_C}-{CPU_PAUSE_C} C)"
                 + (f", load stopped at {CPU_ABORT_C} C" if self.state == "stopped" else ""))
+
+
+RING_DEV, RING_LEVEL, RING_STEP_S, RING_PIXELS = "/dev/spidev3.0", 120, 5.0, 32
+RING_COLOURS = [("red", (255, 0, 0)), ("orange", (255, 80, 0)), ("yellow", (255, 200, 0)),
+                ("green", (0, 255, 0)), ("cyan", (0, 255, 255)), ("blue", (0, 0, 255)),
+                ("purple", (160, 0, 255))]
+
+
+class RingCycle:
+    """The head ring through seven colours at lampOS's brightest, for the whole run."""
+
+    def __init__(self, log=print):
+        self.log, self.fd, self.running, self.why = log, None, False, None
+        self.frames = self.errors = self.shown = 0; self.t_on = self.t_off = None
+
+    @staticmethod
+    def frame(rgb):
+        """lampOS's frame: 10 low bytes, 32 GRB pixels MSB first (1 = 0xFC, 0 = 0xC0), 250 low."""
+        bits = lambda v: bytes(0xFC if v & (0x80 >> i) else 0xC0 for i in range(8))
+        r, g, b = (round(c * RING_LEVEL / 255) for c in rgb)
+        return bytes(10) + (bits(g) + bits(r) + bits(b)) * RING_PIXELS + bytes(250)
+
+    def start(self):
+        import fcntl, struct
+        try:
+            fd = os.open(RING_DEV, os.O_RDWR)
+        except OSError as e:
+            self.why = f"not lit: {RING_DEV}: {e.strerror}"; return
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)     # lampOS's ring writers take it too
+        except OSError:
+            os.close(fd); self.why = "not lit: another writer holds the ring"; return
+        try:
+            fcntl.ioctl(fd, 0x40016b01, struct.pack("B", 0))          # SPI_IOC_WR_MODE: mode 0
+            fcntl.ioctl(fd, 0x40016b03, struct.pack("B", 8))          # SPI_IOC_WR_BITS_PER_WORD
+            fcntl.ioctl(fd, 0x40046b04, struct.pack("I", 6_400_000))  # SPI_IOC_WR_MAX_SPEED_HZ
+        except OSError as e:
+            os.close(fd); self.why = f"not lit: SPI setup: {e.strerror}"; return
+        self.fd, self.running, self.t_on = fd, True, time.time()
+        self.log(f"ring: {len(RING_COLOURS)} colours, {RING_STEP_S:g} s each, at {RING_LEVEL}/255")
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def _show(self, rgb):
+        try:
+            os.write(self.fd, self.frame(rgb)); self.frames += 1
+        except OSError:
+            self.errors += 1
+
+    def _loop(self):
+        while self.running:
+            name, rgb = RING_COLOURS[self.shown % len(RING_COLOURS)]
+            end = time.time() + RING_STEP_S
+            while self.running and time.time() < end:
+                self._show(rgb); time.sleep(0.5)                 # written again twice a second
+            self.shown += 1
+
+    def stop(self):
+        if self.fd is None:
+            return
+        self.running = False
+        time.sleep(0.6)                                          # the loop's last write done
+        self._show((0, 0, 0))
+        os.close(self.fd); self.fd = None; self.t_off = time.time()
+
+    def summary(self):
+        if self.why:
+            return self.why
+        mins = ((self.t_off or time.time()) - self.t_on) / 60
+        return (f"{len(RING_COLOURS)} colours, {RING_STEP_S:g} s each, at {RING_LEVEL}/255 for {mins:.0f} min: "
+                f"{self.shown} colours shown, {self.frames} frames, {self.errors} write errors; off at the end")
+
+
+if len(sys.argv) > 2 and sys.argv[1] == "--ring-only":
+    ring = RingCycle(); ring.start(); atexit.register(ring.stop)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    end = time.time() + float(sys.argv[2])
+    while ring.running and time.time() < end:
+        time.sleep(5)
+    ring.stop(); record(RING=ring.summary()); sys.exit(0)
 
 
 if len(sys.argv) > 2 and sys.argv[1] == "--cpu-only":
@@ -460,6 +548,9 @@ except OSError:
 soak = CpuSoak(say)
 if CPU_ON:
     soak.start(); atexit.register(soak.stop)
+ring = RingCycle(say)
+if RING_ON:
+    ring.start(); atexit.register(ring.stop)
 
 
 def swing(at):
@@ -573,4 +664,6 @@ summary = (f"{cycles} cycles in {mins} min" + (f" ({MOVE_MIN:g} min cycling, the
 say(f"RESULT: {'FAIL ' + reason if reason else 'PASS'}; {summary}")
 record(**{"": f"{'FAIL ' + reason if reason else 'PASS'}; {summary} (asked {MINUTES:g} min)"})
 record(CPU=soak.summary() if CPU_ON else "off (SERVO_STRESS_CPU=0)")
+ring.stop()
+record(RING=ring.summary() if RING_ON else "off (SERVO_STRESS_RING=0)")
 sys.exit(1 if reason else 0)

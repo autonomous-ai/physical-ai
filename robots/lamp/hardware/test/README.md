@@ -151,7 +151,7 @@ tools/factory-lamp.sh collect 3e83 29e7 75c9   # one table: factory-records.csv
 4. **Every input in one window** (`input-check.py`, below).
 5. **Step 3, the key.**
 6. **4d:** `--gaze`.
-7. **4h:** the arm stress test.
+7. **4h:** the arm stress test. Every core is loaded at the same time (`SERVO_STRESS_CPU`, held at 78-83 C), and the head ring cycles red, orange, yellow, green, cyan, blue and purple, 5 s each, at lampOS's brightest (120 of 255; `SERVO_STRESS_RING`, the hardware lead, 23 Dec), then goes dark. The ring is lit only after the inputs are read, since a lit ring makes the touch chips blink. Neither fails the test; `SERVO_STRESS_CPU=0` and `SERVO_STRESS_RING=0` turn them off, and `servo-stress.py --ring-only SECONDS` lights the ring alone.
 
 **Lamp body v2** (14 Dec, posed by hand on lamp-f76a): it has two new stands for mass production, because many elbow servos (servo 3) overheat at the old stand.
 - **Lower stand:** the elbow stays folded and does almost no work. Shoulder +431, elbow +1, head pitch −994 from the lamp's rest. On f76a: 2473/2050/1018.
