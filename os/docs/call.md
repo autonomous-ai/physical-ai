@@ -15,16 +15,15 @@ no tap and no conversation going on waits for the stream, which has read the wor
 judges it afterwards, partly on "Hey Lamp" in the words (the PM, 08:10:
 cost, privacy and time).
 
-**On a lamp, it holds a step's answer to a line, and nothing else.** Its
+**On a lamp, it says which lines are answered:** the voice follows it (below),
+and it holds a step's answer to a line. Its
 unit is `crates/call/pai-call.service`, user `pai`: `pai-choice` takes
 `call/verdict` from that unit alone (`CallVerdict::WRITERS`), and lets a
 step's `talk` that answers a line go only if this verdict called it (the
 PM, #11876, 23 Dec 05:05). Its rules are the voice's base ones, the name, a
 tap or the window, which are faster than a thought. **For any other line the
 brain decides, not a rule** (the product owner, the PM on #12464, 23 Dec
-09:08 and 09:12). The voice doesn't read it: the voice keeps its own check until a real-person session has shown
-this one hears the lines it should, because it decides which lines are
-heard. Until the detector alone is enough, the voice also keeps sending
+09:08 and 09:12). Until the detector alone is enough, the voice keeps sending
 every line to be transcribed, so "Hey Lamp" in the words still calls a line
 the detector missed: the bridge.
 
@@ -83,8 +82,17 @@ The numbers of the first three are the voice's own. A turn a paired computer ope
 lamp opened itself, have no topic `pai-call` reads yet, so the voice calls
 those lines itself.
 
-The voice keeps its own check for "Hey Lamp" in the transcribed words, and
-its own stop by words, until this one is shown on a lamp.
+**The voice follows it** (the PM's 13:35 on #12464, 23 Dec; `pai-voice`'s
+`call_in.rs`). While `pai-call` runs, a line it called by a tap, the name or
+the window is answered, and one it hasn't called is not, whatever the voice's
+own count of the window says. A line called `for_me` is answered by the
+stream's own talk, not by the voice. Three things stay the voice's: "Hey Lamp"
+in the transcribed words, because `pai-call` is handed a line's words only
+after the voice has judged it; a line a stop or a pause was heard in, which its
+words settle; and every line while `pai-call` is not running (nothing from it
+on `diagnostics` for 3 s) or can't tell of it.
+
+The voice also keeps its own stop by words until this one is shown on a lamp.
 
 ## Stop and pause
 
