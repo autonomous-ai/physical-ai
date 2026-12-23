@@ -7,6 +7,7 @@ use pai_bus::{
     Bus,
     service::{self, Writer},
 };
+use pai_msgs::memory_moment::Moment;
 use serde_json::Value;
 use std::{io, path::Path, time::Duration};
 
@@ -17,14 +18,16 @@ const CONTROL: Writer = Writer::new("pai-control.service", "pai");
 /// what was recalled ahead of the turn (`crate::ahead`), keeps what a person
 /// asks it to keep (`remember`) and journals each line it answers (`append`,
 /// on `memory/remember`: the talk has no other writer in Brain v3, the PM's
-/// 21:18 item 3 on #12464). It never forgets.
+/// 21:18 item 3 on #12464), and has one thing of the room's forgotten when a
+/// person asks (`forget_about`, contract 0.105). No other forget.
 const MIND: Writer = Writer::new("pai-mind.service", "root");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
 /// for a skill's read gate.
 const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// The stream (the Dec 22 build, contract 0.33), root's as `pai-mind` is:
 /// `memory/page`'s one caller (piece 13), and, for its opening, a caller of
-/// `memory/recall` too. It reads and never writes.
+/// `memory/recall` too. Its one write is a moment kept for good with its
+/// picture (`memory/remember`'s `moment`, contract 0.103).
 const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
 /// The tasks' runner, the night's tidy among its runs: a person's routines (`memory/routines`).
 const TASKS: Writer = Writer::new("pai-tasks.service", "pai");
@@ -59,14 +62,18 @@ impl Operation {
             Self::Remember => (
                 "memory/remember",
                 "pai_msgs/Remember",
-                &[VOICE, MIND, LEARN],
+                &[VOICE, MIND, LEARN, THOUGHT],
             ),
             Self::Recall => (
                 "memory/recall",
                 "pai_msgs/Recall",
                 &[VOICE, MIND, THOUGHT, LEARN],
             ),
-            Self::Forget => ("memory/forget", "pai_msgs/Forget", &[VOICE, CLOUD, CONTROL]),
+            Self::Forget => (
+                "memory/forget",
+                "pai_msgs/Forget",
+                &[VOICE, CLOUD, CONTROL, MIND],
+            ),
             Self::Person => (
                 pai_msgs::memory_person::SERVICE,
                 pai_msgs::memory_person::TYPE,
@@ -128,6 +135,12 @@ impl Operation {
             Self::Recall
                 if unit == Some(LEARN.unit)
                     && matches!(op, Some("exchanges_after" | "history_issued")) => {}
+            // One thing of the room's, by its key words, and no other forget.
+            Self::Forget if unit == Some(MIND.unit) => {
+                if op != Some("forget_about") || forgotten_subjects(object).is_none() {
+                    return Err(denied());
+                }
+            }
             Self::Forget if unit == Some(VOICE.unit) => {
                 if !matches!(
                     op,
@@ -166,6 +179,23 @@ impl Operation {
         }
         Ok(value)
     }
+}
+
+/// The folded key words of a `forget_about`, `{"op", "about": [[word]]}`
+/// exactly: at most 4 subjects of at most 6 words of at most 64 bytes, and at
+/// least one of each. None for any other shape.
+fn forgotten_subjects(ask: &serde_json::Map<String, Value>) -> Option<Vec<Vec<String>>> {
+    if ask.len() != 2 || ask.get("op")?.as_str()? != "forget_about" {
+        return None;
+    }
+    let about: Vec<Vec<String>> = serde_json::from_value(ask.get("about")?.clone()).ok()?;
+    let subjects = crate::service_records::subjects_of(&about);
+    let fits = (1..=4).contains(&about.len())
+        && subjects.len() == about.len()
+        && about
+            .iter()
+            .all(|words| words.len() <= 6 && words.iter().all(|word| word.len() <= 64));
+    fits.then_some(subjects)
 }
 
 /// `pai-learn`'s `learned` ask.
@@ -322,6 +352,25 @@ impl Server {
             }
             return;
         }
+        // A moment kept for good (contract 0.103), from the stream alone and
+        // nothing else of its: the page and its picture, never the store.
+        if op == Operation::Remember && request.caller.unit.as_deref() == Some(THOUGHT.unit) {
+            let moment = serde_json::from_value::<Moment>(request.body.take());
+            let picture = request.attachment(pai_msgs::memory_moment::MOST_BYTES);
+            let result = match (moment, picture, self.pages.as_ref()) {
+                (Ok(moment), Ok(Some(jpeg)), Some(pages)) if moment.check().is_ok() => pages
+                    .moment(&moment, &jpeg)
+                    .map(|()| serde_json::json!({"ok": true}))
+                    .map_err(str::to_owned),
+                (Ok(_), Ok(None), _) => Err("no_picture".to_owned()),
+                (_, _, None) => Err("none".to_owned()),
+                _ => Err("not allowed".to_owned()),
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
         // A page (piece 13): to the stream, and to `pai-mind` and
         // `pai-learn` (contract 0.100), from the pages, never the store. No
         // page is an empty text, not an error.
@@ -429,8 +478,14 @@ impl Server {
         } else {
             None
         };
+        // What the mind asks forgotten goes from the pages too, once the store
+        // has forgotten it.
+        let subjects = (op == Operation::Forget
+            && request.caller.unit.as_deref() == Some(MIND.unit))
+        .then(|| request.body.as_object().and_then(forgotten_subjects))
+        .flatten();
         let mut forgot = None;
-        let result = op
+        let mut result = op
             .line(request.caller.unit.as_deref(), request.body.take())
             .and_then(|line| {
                 let answer = self.answer(&line, store, clock, health);
@@ -450,6 +505,23 @@ impl Server {
                 }
                 value
             });
+        if let (Some(subjects), Ok(value)) = (subjects, result.as_mut()) {
+            match self
+                .pages
+                .as_ref()
+                .map(|pages| pages.forget_about(&subjects))
+            {
+                Some(Ok(lines)) => {
+                    let removed = value["removed"].as_u64().unwrap_or(0) + lines as u64;
+                    value["removed"] = removed.into();
+                }
+                Some(Err(_)) => {
+                    log("a forget could not reach the pages");
+                    result = Err("failed".to_owned());
+                }
+                None => {}
+            }
+        }
         if self.services[index].1.reply(request, result).is_err() {
             log("memory service reply failed");
         }

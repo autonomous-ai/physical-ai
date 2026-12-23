@@ -302,6 +302,8 @@ pub use world::*;
 pub mod camera_glimpse;
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// A moment kept for good with its picture: the stream's `memory/remember` ask.
+pub mod memory_moment;
 /// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
 pub mod memory_note;
 /// `memory/page`: the lamp's plain pages, memory's private service for the

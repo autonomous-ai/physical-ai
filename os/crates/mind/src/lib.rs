@@ -712,6 +712,7 @@ impl Mind {
             marked: 0,
             sent_chars: 0,
             marks_out: marks,
+            forgot: false,
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
@@ -756,7 +757,10 @@ impl Mind {
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
         };
-        self.journal(&line, &answer.text);
+        // The line that had something forgotten names it, so it isn't kept either.
+        if !answer.forgot {
+            self.journal(&line, &answer.text);
+        }
         let decision = Decision {
             id,
             cause: "line".to_owned(),
@@ -1299,6 +1303,7 @@ impl Mind {
                         };
                         awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
                     }
+                    answer.forgot |= calls[at].name == acts::FORGET && result["ok"] == true;
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -1696,6 +1701,8 @@ struct Answer {
     sent_chars: u32,
     /// Where the marked phrases go, for a caller that says when each begins.
     marks_out: Option<WordMarks>,
+    /// Something was forgotten at this line's ask ([`acts::FORGET`]).
+    forgot: bool,
 }
 
 /// Where an answer's marked phrases begin, for the door that gives the voice its words.

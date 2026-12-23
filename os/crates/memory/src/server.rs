@@ -771,7 +771,8 @@ fn forgot_something(line: &[u8], answer: &str) -> bool {
         return false;
     };
     let op = asked["op"].as_str().unwrap_or_default();
-    (op == "forget_person" || pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op))
+    (matches!(op, "forget_person" | "forget_about")
+        || pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op))
         && serde_json::from_str::<serde_json::Value>(answer)
             .is_ok_and(|answer| answer["ok"] == true && answer["removed"] != 0)
 }

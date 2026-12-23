@@ -32,6 +32,13 @@ pub const TALK_GAP_MS: u64 = 300_000;
 /// against 19 to 20 with one conversation each (core-loop-m2 on #12464, 24 Dec, 01:0x).
 pub const MOST_BATCH: usize = 40;
 
+/// After this many rounds that got no further, a conversation with no list is passed over, so one
+/// the model never answers doesn't hold up all the talk after it.
+pub const STUCK_ROUNDS: u32 = 2;
+/// The most conversations passed over in one round: with the model out of reach none is answered,
+/// and each costs its whole wait.
+pub const MOST_PASSED: usize = 3;
+
 /// Whether to make the list now: quiet for [`QUIET_US`] since the last line heard (or none heard
 /// since the start), and [`EVERY_US`] since the last try (or none yet).
 pub fn due(now_us: u64, last_line_us: Option<u64>, last_try_us: Option<u64>) -> bool {
@@ -201,6 +208,8 @@ pub struct Made {
 pub struct Learner {
     seen: Seen,
     mark: Option<u64>,
+    /// Rounds in a row that failed before any new conversation was learned.
+    stuck: u32,
 }
 
 impl Learner {
@@ -211,7 +220,22 @@ impl Learner {
     /// Memory's mark of the list is taken first. Another than the last means something was
     /// forgotten, and the list with it (or that memory started again): the talk that's left is
     /// read as at a start. Memory refuses a list whose mark no longer stands.
+    ///
+    /// A conversation with no list is asked again the next round. After [`STUCK_ROUNDS`] it's
+    /// passed over, but only once a later one is answered: while the model is out of reach
+    /// nothing is lost.
     pub fn round(&mut self, world: &mut impl World) -> Result<Option<Made>, String> {
+        let before = self.seen.after;
+        let made = self.learn(world);
+        self.stuck = if made.is_err() && self.seen.after == before {
+            self.stuck.saturating_add(1)
+        } else {
+            0
+        };
+        made
+    }
+
+    fn learn(&mut self, world: &mut impl World) -> Result<Option<Made>, String> {
         let begun = world.remember(json!({"op": "learned", "begin": true}))?;
         let mark = begun["from"].as_u64().ok_or("memory gave no mark")?;
         if self.mark != Some(mark) {
@@ -239,7 +263,7 @@ impl Learner {
         let day = today["day"].as_str().unwrap_or_default().to_owned();
         let notes = noted(&day, today["text"].as_str().unwrap_or_default());
         let count = notes.len();
-        let mut new_notes = self.seen.new_notes(&day, notes);
+        let new_notes = self.seen.new_notes(&day, notes);
         if talk.lines.is_empty() && new_notes.is_empty() {
             return Ok(None);
         }
@@ -256,6 +280,7 @@ impl Learner {
             batches.push(Vec::new());
         }
         let last = batches.len() - 1;
+        let (mut passed, mut why) = (0, None);
         for (n, batch) in batches.iter().enumerate() {
             let input = input(
                 world.told(None),
@@ -263,21 +288,36 @@ impl Learner {
                 batch,
                 |at| world.told(Some(at)),
                 if n == last {
-                    std::mem::take(&mut new_notes)
+                    new_notes.clone()
                 } else {
                     Vec::new()
                 },
             );
-            let new = world.engine(&input)?;
-            if !taken(&list, &new) {
-                return Err("the model gave an empty list: the list as it was is kept".into());
-            }
+            let new = match world.engine(&input) {
+                Ok(new) if taken(&list, &new) => new,
+                no => {
+                    let no = no.err().unwrap_or_else(|| {
+                        "the model gave an empty list: the list as it was is kept".into()
+                    });
+                    passed += 1;
+                    if self.stuck < STUCK_ROUNDS || passed > MOST_PASSED {
+                        return Err(no);
+                    }
+                    why = Some(no);
+                    continue;
+                }
+            };
+            why = None;
             world.remember(json!({"op": "learned", "from": mark, "list": new}))?;
             list = new;
             made.entries = list.len();
             if let Some(id) = batch.last().and_then(|line| line["id"].as_u64()) {
                 self.seen.after = id;
             }
+        }
+        // The last one had no list: it, and the notes with it, are asked again.
+        if let Some(why) = why {
+            return Err(why);
         }
         self.seen.day = Some(day);
         self.seen.notes = count;
@@ -298,6 +338,7 @@ mod tests {
         asked: usize,
         read: Vec<u64>,
         fails_on: Option<&'static str>,
+        out: bool,
         forgets_on: Option<&'static str>,
     }
 
@@ -347,6 +388,9 @@ mod tests {
         }
         fn engine(&mut self, input: &Value) -> Result<Vec<String>, String> {
             self.asked += 1;
+            if self.out {
+                return Err("out of reach".into());
+            }
             let mut list: Vec<String> = serde_json::from_value(input["list"].clone()).unwrap();
             for line in input["talk"].as_array().unwrap() {
                 let heard = line["heard"].as_str().unwrap();
@@ -405,6 +449,30 @@ mod tests {
         learner.round(&mut desk).unwrap().unwrap();
         assert_eq!(desk.list, ["dog", "job", "party"]);
         assert_eq!(desk.asked, 1, "only the one that failed is asked again");
+    }
+
+    #[test]
+    fn a_conversation_never_answered_is_passed_over_but_not_while_none_is() {
+        let (mut desk, mut learner) = (desk(), Learner::default());
+        desk.fails_on = Some("job");
+        for _ in 0..STUCK_ROUNDS {
+            assert!(learner.round(&mut desk).is_err());
+            assert_eq!(desk.list, ["dog"]);
+        }
+        // The round that learned "dog" got further, so it isn't counted.
+        assert!(learner.round(&mut desk).is_err());
+        assert!(learner.round(&mut desk).unwrap().is_some());
+        assert_eq!(desk.list, ["dog", "party"]);
+        assert_eq!(learner.round(&mut desk), Ok(None));
+        // The model out of reach for an hour: nothing is passed over.
+        desk.talk.extend([(4, "cat"), (5, "tea")]);
+        desk.out = true;
+        for _ in 0..12 {
+            assert!(learner.round(&mut desk).is_err());
+        }
+        desk.out = false;
+        learner.round(&mut desk).unwrap().unwrap();
+        assert_eq!(desk.list, ["dog", "party", "cat", "tea"]);
     }
 
     #[test]

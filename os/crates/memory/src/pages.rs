@@ -24,6 +24,7 @@
 //! or of everyone walks only those.
 use pai_bus::{Bus, Subscriber};
 use pai_local_time::{LocalTime, civil};
+use pai_msgs::memory_moment::{self, Moment};
 use pai_msgs::memory_page::{self, Answer, Page};
 use pai_msgs::routines;
 use pai_msgs::{ActionKind, ThoughtStep};
@@ -59,6 +60,12 @@ pub const MOST_LEARNED_ENTRY_CHARS: usize = 200;
 const NAME: &str = "memory";
 /// How long the watcher waits for a step before it looks at its stop.
 const WAIT: Duration = Duration::from_millis(500);
+/// The moments kept for good (contract 0.103), in a directory of their own:
+/// each a picture, `<unix ms>.jpg`, and its page, `<unix ms>.md`.
+pub const MOMENTS: &str = "moments";
+/// The most bytes all moments take: at that, one more is refused `full`, and
+/// none kept is dropped for it.
+pub const MOST_MOMENTS_BYTES: u64 = 512 * 1024 * 1024;
 /// Before this time (2025-01-01) the lamp's clock isn't set: no note is
 /// written on a day of 1970.
 pub const CLOCK_SET_UNIX_MS: u64 = 1_735_689_600_000;
@@ -93,7 +100,12 @@ impl Pages {
     /// private by the store.
     pub fn open(memory_dir: &Path, local: LocalTime, keep_days: u32) -> io::Result<Self> {
         let root = memory_dir.join(DIR);
-        for dir in [root.clone(), root.join("days"), root.join("people")] {
+        for dir in [
+            root.clone(),
+            root.join("days"),
+            root.join("people"),
+            root.join(MOMENTS),
+        ] {
             match fs::DirBuilder::new().mode(0o700).create(&dir) {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -366,6 +378,13 @@ impl Pages {
             Page::Place => (None, Some(self.root.join("place.md"))),
             Page::Myself => (None, Some(self.root.join("self.md"))),
             Page::Learned => (None, Some(self.root.join(LEARNED_FILE))),
+            Page::Moments => {
+                return Ok(Answer {
+                    page: page.name().to_owned(),
+                    day: None,
+                    text: memory_page::newest(&self.moments()?),
+                });
+            }
             Page::Person(who) => {
                 if !memory_page::person_id(who) {
                     return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person"));
@@ -471,9 +490,9 @@ impl Pages {
     }
 
     /// A forget of everything kept under one person: their page, every
-    /// day's page and the `learned` list, since neither a day's page nor the
-    /// list can yet be told apart by person (no tidy strips one person's
-    /// lines).
+    /// day's page, the `learned` list and every moment kept, since none of
+    /// these can yet be told apart by person (no tidy strips one person's
+    /// lines, and a picture may show them).
     pub fn forget_person(&self, who: &str) -> io::Result<()> {
         let mut people = self
             .people
@@ -488,6 +507,7 @@ impl Pages {
                 Err(error) => return Err(error),
             }
         }
+        remove_files(&self.root.join(MOMENTS))?;
         self.forget_list()?;
         remove_files(&self.root.join("days"))
     }
@@ -539,22 +559,148 @@ impl Pages {
         for entry in &entries {
             page.push_str(&format!("- {entry}\n"));
         }
-        let new = self.root.join(format!(".{LEARNED_FILE}.new"));
-        match fs::remove_file(&new) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
-        let mut out = OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .mode(0o600)
-            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-            .open(&new)?;
-        out.write_all(page.as_bytes())?;
-        out.sync_data()?;
-        fs::rename(&new, &file)?;
+        replace(&file, page.as_bytes())?;
         Ok(entries.len())
+    }
+
+    fn moment_files(&self, at_unix_ms: u64) -> (PathBuf, PathBuf) {
+        let dir = self.root.join(MOMENTS);
+        (
+            dir.join(format!("{at_unix_ms}.jpg")),
+            dir.join(format!("{at_unix_ms}.md")),
+        )
+    }
+
+    /// When each moment kept was, oldest first: those with a page. A picture
+    /// whose page was never written is none.
+    fn moment_times(&self) -> io::Result<Vec<u64>> {
+        let mut times = Vec::new();
+        for entry in fs::read_dir(self.root.join(MOMENTS))? {
+            let name = entry?.file_name();
+            times.extend(
+                name.to_str()
+                    .and_then(|name| name.strip_suffix(".md"))
+                    .and_then(|at| at.parse::<u64>().ok()),
+            );
+        }
+        times.sort_unstable();
+        Ok(times)
+    }
+
+    /// Keep a moment for good (contract 0.103): its picture, then its page,
+    /// `# YYYY-MM-DD HH:MM`, what the lamp felt, and the words, with the
+    /// owner's name as "the person". The days' expiry never reaches it. The
+    /// same moment again replaces itself. A short code when it isn't kept.
+    pub fn moment(&self, moment: &Moment, jpeg: &[u8]) -> Result<(), &'static str> {
+        if moment.check().is_err() || moment.at_unix_ms < CLOCK_SET_UNIX_MS {
+            return Err("bad_moment");
+        }
+        if jpeg.len() > memory_moment::MOST_BYTES || !jpeg.starts_with(&[0xff, 0xd8, 0xff]) {
+            return Err("bad_picture");
+        }
+        let failed = |_| "failed";
+        let mut held = 0;
+        for entry in fs::read_dir(self.root.join(MOMENTS)).map_err(failed)? {
+            held += entry
+                .and_then(|entry| entry.metadata())
+                .map_err(failed)?
+                .len();
+        }
+        if held + (jpeg.len() + moment.text.len()) as u64 > MOST_MOMENTS_BYTES {
+            return Err("full");
+        }
+        let at = moment.at_unix_ms;
+        let minute = self.local.minute_of_day(at);
+        let mut page = format!(
+            "# {} {:02}:{:02}\n\n",
+            self.day_name(at),
+            minute / 60,
+            minute % 60
+        );
+        if let Some(felt) = moment
+            .feeling
+            .and_then(|felt| serde_json::to_value(felt).ok())
+        {
+            page.push_str(&format!("Felt: {}\n\n", felt.as_str().unwrap_or_default()));
+        }
+        for line in moment.text.lines() {
+            page.push_str(&one_line_whole(&self.without_name(line)));
+            page.push('\n');
+        }
+        let (picture, words) = self.moment_files(at);
+        replace(&picture, jpeg).map_err(failed)?;
+        replace(&words, page.as_bytes()).map_err(failed)
+    }
+
+    /// The moments kept, a line each, oldest first.
+    fn moments(&self) -> io::Result<String> {
+        let mut text = String::new();
+        for at in self.moment_times()? {
+            let page = read_page(&self.moment_files(at).1)?;
+            let mut lines = page.lines().filter(|line| !line.is_empty());
+            let when = lines.next().unwrap_or_default().trim_start_matches("# ");
+            let mut what = lines.next().unwrap_or_default();
+            let mut felt = String::new();
+            if let Some(feeling) = what.strip_prefix("Felt: ") {
+                felt = format!(" (felt {feeling})");
+                what = lines.next().unwrap_or_default();
+            }
+            text.push_str(&format!("- {when} {what}{felt}\n"));
+        }
+        Ok(text)
+    }
+
+    /// Remove every line about any of `subjects` (key words, every one of a
+    /// subject in the line) from every page: a forget about a thing
+    /// (contract 0.105). Headings stay. Each page is replaced whole. The
+    /// `learned` list goes whole when anything did ([`Self::forget_list`]). How
+    /// many lines went.
+    pub fn forget_about(&self, subjects: &[Vec<String>]) -> io::Result<usize> {
+        let mut files = vec![self.root.join("place.md"), self.root.join("self.md")];
+        for dir in ["days", "people"] {
+            for entry in fs::read_dir(self.root.join(dir))? {
+                let file = entry?.path();
+                if file.extension().is_some_and(|kind| kind == "md") {
+                    files.push(file);
+                }
+            }
+        }
+        let mut gone = 0;
+        // A moment about it goes whole, its picture first: a page is never
+        // left without what it tells of.
+        for at in self.moment_times()? {
+            let (picture, page) = self.moment_files(at);
+            if crate::service_records::about_any(subjects, &read_page(&page)?) {
+                remove_if_there(&picture)?;
+                remove_if_there(&page)?;
+                gone += 1;
+            }
+        }
+        for file in files {
+            let page = read_page(&file)?;
+            let kept: Vec<&str> = page
+                .lines()
+                .filter(|line| {
+                    !line.starts_with("- ") || !crate::service_records::about_any(subjects, line)
+                })
+                .collect();
+            let went = page.lines().count() - kept.len();
+            if went > 0 {
+                replace(&file, format!("{}\n", kept.join("\n")).as_bytes())?;
+                gone += went;
+            }
+        }
+        let list = read_page(&self.root.join(LEARNED_FILE))?;
+        gone += list
+            .lines()
+            .filter(|line| {
+                line.starts_with("- ") && crate::service_records::about_any(subjects, line)
+            })
+            .count();
+        if gone > 0 {
+            self.forget_list()?;
+        }
+        Ok(gone)
     }
 
     /// Remove every page: a forget of everything the lamp remembers.
@@ -569,6 +715,7 @@ impl Pages {
         self.forget_list()?;
         remove_files(&self.root.join("days"))?;
         remove_files(&self.root.join("people"))?;
+        remove_files(&self.root.join(MOMENTS))?;
         for file in ["place.md", "self.md"] {
             match fs::remove_file(self.root.join(file)) {
                 Ok(()) => {}
@@ -632,6 +779,41 @@ pub fn without(text: &str, name: &str) -> String {
 }
 
 /// Every regular file in `dir`.
+fn remove_if_there(file: &Path) -> io::Result<()> {
+    match fs::remove_file(file) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// `text` with its control and direction characters gone, whole.
+fn one_line_whole(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control() && !turns(*c))
+        .collect()
+}
+
+/// `bytes` as the whole of `file`: written beside it, then renamed over it,
+/// so a reader sees the old or the new whole.
+fn replace(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let new = file.with_file_name(format!(".{name}.new"));
+    match fs::remove_file(&new) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    let mut out = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(&new)?;
+    out.write_all(bytes)?;
+    out.sync_data()?;
+    fs::rename(&new, file)
+}
+
 fn remove_files(dir: &Path) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;

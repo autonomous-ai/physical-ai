@@ -270,9 +270,10 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
 }
 
 /// The mind recalls, keeps what it is asked to keep and journals the lines it
-/// answers (Brain v3: the talk has no other writer), and never forgets.
+/// answers (Brain v3: the talk has no other writer), and has only one thing
+/// of the room's forgotten (contract 0.105).
 #[test]
-fn the_mind_recalls_keeps_and_journals_and_never_forgets() {
+fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
     assert!(
         Operation::Recall
             .line(Some(MIND.unit), json!({"query":"tea"}))
@@ -294,17 +295,22 @@ fn the_mind_recalls_keeps_and_journals_and_never_forgets() {
     ] {
         assert!(Operation::Remember.line(Some(MIND.unit), body).is_err());
     }
+    let about = json!({"op":"forget_about","about":[["tea"]]});
     assert!(
         Operation::Forget
-            .line(Some(MIND.unit), json!({"op":"forget_all"}))
-            .is_err()
+            .line(Some(MIND.unit), about.clone())
+            .is_ok()
     );
-    for op in [Operation::Recall, Operation::Remember] {
+    for unit in [VOICE.unit, CLOUD.unit, CONTROL.unit, LEARN.unit] {
+        assert!(Operation::Forget.line(Some(unit), about.clone()).is_err());
+    }
+    for body in [json!({"op":"forget_all"}), json!({"op":"forget","id":1})] {
+        assert!(Operation::Forget.line(Some(MIND.unit), body).is_err());
+    }
+    for op in [Operation::Recall, Operation::Remember, Operation::Forget] {
         let (_, _, callers) = op.descriptor();
         assert!(callers.contains(&MIND));
     }
-    let (_, _, callers) = Operation::Forget.descriptor();
-    assert!(!callers.contains(&MIND));
 }
 
 /// What the mind journals is recalled by its words, each entry said as the
@@ -1152,4 +1158,141 @@ fn the_tidys_routines_are_the_persons_section_and_only_tasks_may_write_them() {
         (pai_msgs::routines::SERVICE, pai_msgs::routines::TYPE)
     );
     assert_eq!(callers, &[TASKS]);
+}
+
+/// "Forget about the party" (contract 0.105): from the mind alone, what the room kept and said
+/// with all of the words goes, and the pages' lines about it; the rest stays, a known person's
+/// own things too; and `pai-learn` can't bring it back with a list it was already making.
+#[test]
+fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmf{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let path = scratch.0.join("m");
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let mut server = Server::bind(&path).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let unit = if op == Operation::Remember {
+                LEARN
+            } else {
+                MIND
+            };
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(unit.unit.into()),
+            };
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+        })
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    // Today's page is read on the real clock.
+    let today = crate::pages::now_unix_ms();
+    for note in [
+        "They talked of the recheck party.",
+        "They sat with a coffee.",
+    ] {
+        assert!(pages.note(today, note).unwrap());
+    }
+    let steps = Bus::new(scratch.0.join("b"))
+        .unwrap()
+        .subscribe_typed(
+            pai_msgs::ThoughtStep::TOPIC,
+            "memory",
+            pai_msgs::ThoughtStep::TYPE,
+        )
+        .unwrap();
+    server.keeping_pages_on(steps, pages, |_| {}).unwrap();
+    let stop = server.stopper();
+    let options = Options {
+        dir: store_dir,
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    for (n, line) in [
+        json!({"op":"append","heard":"The recheck party is on Friday","said":"Fun!"}),
+        json!({"op":"append","heard":"I'm at a party tonight","said":"Enjoy it."}),
+        json!({"op":"append","person":PERSON,"heard":"My recheck party plan","said":"Ok."}),
+        json!({"op":"remember","text":"The recheck parties need a cake."}),
+        json!({"op":"remember","text":"The dog is called Biscuit."}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut line = line;
+        line["at_unix_ms"] = (NOW - 60_000 + n as u64).into();
+        assert_eq!(socket(&path, line)["ok"], true);
+    }
+    let mut forget = client(&bus, Operation::Forget);
+    // Nothing but the one ask, in its one shape.
+    for (n, body) in [
+        json!({"op":"forget_all"}),
+        json!({"op":"forget","id":1}),
+        json!({"op":"forget_person","person":PERSON}),
+        json!({"op":"forget_about","about":[]}),
+        json!({"op":"forget_about","about":[[]]}),
+        json!({"op":"forget_about","about":[[" "]]}),
+        json!({"op":"forget_about","about":[["party"]],"person":PERSON}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(forget.call(&format!("n{n}"), body, WAIT).is_err(), "{body}");
+    }
+    let mut remember = client(&bus, Operation::Remember);
+    let begin = json!({"op":"learned","begin":true});
+    let from = remember.call("b1", &begin, WAIT).unwrap()["from"].clone();
+    let ask = json!({"op":"forget_about","about":[["Recheck","party"]]});
+    // The line, the kept thing and the day's note.
+    assert_eq!(
+        forget.call("f1", &ask, WAIT).unwrap(),
+        json!({"ok":true,"removed":3})
+    );
+    assert_eq!(forget.call("f2", &ask, WAIT).unwrap()["removed"], 0);
+    let mut recall = client(&bus, Operation::Recall);
+    let found = recall
+        .call("r1", &json!({"query":"recheck party"}), WAIT)
+        .unwrap()
+        .to_string();
+    assert!(!found.contains("echeck"), "{found}");
+    assert!(found.contains("a party tonight"), "{found}");
+    let theirs = socket(
+        &path,
+        json!({"op":"recall","person":PERSON,"query":"recheck party"}),
+    );
+    assert!(
+        theirs.to_string().contains("My recheck party plan"),
+        "{theirs}"
+    );
+    let mut page = client(&bus, Operation::Page);
+    let today = page.call("p1", &json!({"page":"today"}), WAIT).unwrap()["text"].to_string();
+    assert!(
+        today.contains("coffee") && !today.contains("recheck"),
+        "{today}"
+    );
+    // A list begun before it was forgotten is refused.
+    let list = json!({"op":"learned","from":from,"list":["Plans a recheck party."]});
+    let late = remember.call("l1", &list, WAIT).unwrap_err();
+    assert!(late.to_string().contains("forgotten"), "{late}");
+    stop.stop();
+    worker.join().unwrap();
 }
