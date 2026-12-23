@@ -215,6 +215,7 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
         words,
         who: None,
         start_us: crate::clock::now_us(),
+        cut: None,
     };
     let (tx, mut rx) = mpsc::channel(16);
     let handler = tokio::spawn(async move { mind.hear(line, tx).await });
@@ -230,7 +231,15 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
             // It acted and had nothing to say, or chose to say nothing, or the line had no words
             // to answer (a sound, a touch): a whole answer with no words, which is staying quiet,
             // not a failure the voice would say its failure line for.
-            Ok(heard) if heard.ended == crate::ended::WHOLE || heard.ended == quiet::NO_WORDS => {
+            Ok(heard)
+                if [
+                    crate::ended::WHOLE,
+                    quiet::NO_WORDS,
+                    quiet::PAUSED,
+                    quiet::STOPPED,
+                ]
+                .contains(&heard.ended) =>
+            {
                 let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\nconnection: close\r\n\r\n";
                 let _ = stream.write_all(head.as_bytes()).await;
                 let _ = stream.write_all(&finish(&id)).await;

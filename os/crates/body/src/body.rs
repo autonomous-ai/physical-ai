@@ -1139,6 +1139,13 @@ pub struct Asked {
     /// paired computer's or an app's too. pai-control's lease is suspended
     /// as in a conversation. Never why: the word is only "quiet".
     pub quiet: bool,
+    /// A person's stop came this step (`gate/stop`, contract 0.57,
+    /// `crate::stop_in`): whatever plays ends now, eased out, said
+    /// [`STOPPED`], whoever asked it, the body's own moves and a person's
+    /// asks too, and one still waiting goes, said [`STOP_DROPPED`]. Only
+    /// safety's play on. The head eases back to its pose, where the lamp
+    /// stays alive: it breathes, and its eyes still follow.
+    pub stopped: bool,
 }
 
 /// A holder's aim counted from the found `home` (pitch, roll, yaw counts),
@@ -1185,6 +1192,7 @@ impl Asked {
         someone: None,
         quiet: false,
         heard: false,
+        stopped: false,
     };
 
     /// What a lamp a hand put to sleep is asked (#1362): as paused, it sees
@@ -1220,12 +1228,21 @@ impl Asked {
         someone: None,
         quiet: false,
         heard: false,
+        stopped: false,
     };
 }
 
 /// What a gesture dropped while the lamp keeps still ([`Asked::quiet`]) is
 /// said: nothing of why.
 pub const QUIET_HELD: &str = "held";
+
+/// What a gesture ended by a person's stop ([`Asked::stopped`]) is said:
+/// `robot/outcome` `cut`, why `stop`, by `person`.
+pub const STOPPED: &str = "ended: a person's stop";
+
+/// What a gesture still waiting, or asked, as a person's stop comes is
+/// said: `robot/outcome` `dropped`, why `stop`, by `person`.
+pub const STOP_DROPPED: &str = "dropped: a person's stop";
 
 /// What a fill of the lamp's own dropped while it answers is said
 /// ([`held_while_answering`]).
@@ -2126,6 +2143,25 @@ pub struct Tipping {
     /// Gestures played that came within 85% of that, and the last one.
     pub close: u32,
     pub last_close: Option<(&'static str, u16, f32)>,
+    /// Mood's sums (#12611), counted and refusing nothing until the measured masses reach
+    /// `cog.rs` (Mood on #12464, c7985094515): gestures whose own movement, at the pace they
+    /// play, would begin to tip the lamp by `cog::worst_moving` (its margin under 0 mm), the
+    /// least margin seen and its gesture, name and frame.
+    pub moving_tips: u32,
+    pub least_margin: Option<(&'static str, u16, f32)>,
+    /// The most each joint's motor gave over the gestures played, by servo ID 1..5, N·m.
+    pub most_load_nm: [f32; 5],
+    /// Gestures with a frame past a joint's stop (`cog::past_stops`), and the last: its name,
+    /// the frame, the joint's servo ID and how far past, degrees.
+    pub past_stops: u32,
+    pub last_past_stop: Option<(&'static str, u16, u8, f32)>,
+    /// The sweep's collision grid (`crate::collide`, #12648), counted and refusing nothing:
+    /// gestures with a frame whose pose may meet the lamp or the desk, and the last (its name and
+    /// the frame); gestures with a frame past what the sweep covers, and the last.
+    pub collides: u32,
+    pub last_collide: Option<(&'static str, u16)>,
+    pub outside_sweep: u32,
+    pub last_outside_sweep: Option<(&'static str, u16)>,
 }
 
 /// Why the run ended. Only `Cancelled` is an ordinary end. Every other end
@@ -6007,6 +6043,7 @@ pub(crate) fn run_looking(
         someone: None,
         quiet: false,
         heard: false,
+        stopped: false,
     };
     run_alive(
         io, runtime, limits, home, standing, looking, news, asked, watch,
@@ -8537,8 +8574,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // idle life's gesture under way ends, eased out, said `held`.
         let quiet_began = asked_now.quiet && !was_quiet;
         was_quiet = asked_now.quiet;
+        // A person's stop (`gate/stop`): everything but safety's ends.
+        let stopped = asked_now.stopped;
         let ends = if in_hand_now {
             Some(crate::moves::ENDED_BY_HAND)
+        } else if stopped {
+            Some(STOPPED)
         } else if quiet_began {
             Some(QUIET_HELD)
         } else if let Some((at, ..)) = paused {
@@ -8609,7 +8650,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             paused = None;
             resumed = None;
             if let Some((old, _)) = playing.filter(|(old, _)| {
-                unprompted(old, playing_by.0) || (why == QUIET_HELD && stilled(old))
+                unprompted(old, playing_by.0)
+                    || (why == QUIET_HELD && stilled(old))
+                    || (why == STOPPED && playing_by.0 != Priority::Safety)
             }) {
                 gesture_fates.push_told(
                     (old.name, why),
@@ -8624,8 +8667,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             // One still waiting goes too, so it never begins after the ease
             // out only to end a step later under the same hand.
-            if let Some((old, _)) = pending.filter(|(old, _)| unprompted(old, pending_by.0)) {
-                let why = if !in_hand_now {
+            if let Some((old, _)) = pending.filter(|(old, _)| {
+                unprompted(old, pending_by.0) || (stopped && pending_by.0 != Priority::Safety)
+            }) {
+                let why = if stopped && !in_hand_now {
+                    STOP_DROPPED
+                } else if !in_hand_now {
                     crate::moves::busy(Priority::Conversation)
                 } else if limits.arbitration {
                     "dropped: held by a hand"
@@ -9385,6 +9432,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     },
                     None,
                 ))
+            } else if asked_now.stopped && asked_by != Priority::Safety {
+                // Asked in the very step a person said stop.
+                Some((STOP_DROPPED, None))
             } else if asked_now.quiet && (asked_now.lively || clip.name != "nod") {
                 // Kept still for someone (#7689): a plain nod only, whoever
                 // asks; the asker is told only `held`.
@@ -10031,6 +10081,74 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else if mm >= cog::CLIP_MM * cog::WARN_SHARE {
                 report.tipping.close += 1;
                 report.tipping.last_close = at;
+            }
+            // Mood's sums on the same pose: counted, refusing nothing (#12611).
+            let ceiling = limits.clip_ceiling().unwrap_or(f32::MAX);
+            if let Some(moving) = cog::worst_moving(pose, clip.frames, |frame| {
+                clip.step_within_us(frame, ceiling)
+            }) {
+                let tipping = &mut report.tipping;
+                if moving.margin_mm < 0.0 {
+                    tipping.moving_tips += 1;
+                }
+                let margin = moving.margin_mm as f32;
+                if tipping
+                    .least_margin
+                    .is_none_or(|(_, _, least)| margin < least)
+                {
+                    tipping.least_margin = Some((
+                        clip.name,
+                        moving.frame.try_into().unwrap_or(u16::MAX),
+                        margin,
+                    ));
+                }
+                for (most, load) in tipping.most_load_nm.iter_mut().zip(moving.load_nm) {
+                    *most = most.max(load as f32);
+                }
+            }
+            if let Some((frame, (joint, past))) =
+                clip.frames.iter().enumerate().find_map(|(index, offsets)| {
+                    let at = |slot: usize| f32::from(pose[slot]) + f32::from(offsets[slot]);
+                    cog::past_stops([at(2), at(3), at(4), at(1), at(0)]).map(|found| (index, found))
+                })
+            {
+                report.tipping.past_stops += 1;
+                report.tipping.last_past_stop = Some((
+                    clip.name,
+                    frame.try_into().unwrap_or(u16::MAX),
+                    // `pai_lean::Joint` counts from 0 in bus order: the servo ID is one more.
+                    joint.index() as u8 + 1,
+                    past as f32,
+                ));
+            }
+            // The sweep's collision grid on the same pose: counted, refusing nothing.
+            let judged = clip.frames.iter().enumerate().map(|(index, offsets)| {
+                let at = |slot: usize| f32::from(pose[slot]) + f32::from(offsets[slot]);
+                (
+                    index,
+                    crate::collide::judge([at(2), at(3), at(4), at(1), at(0)]),
+                )
+            });
+            let (mut collides, mut outside) = (None, None);
+            for (index, sweep) in judged {
+                match sweep {
+                    crate::collide::Sweep::Collides => {
+                        collides.get_or_insert(index);
+                    }
+                    crate::collide::Sweep::Outside => {
+                        outside.get_or_insert(index);
+                    }
+                    crate::collide::Sweep::Clear => {}
+                }
+            }
+            let named = |frame: usize| (clip.name, frame.try_into().unwrap_or(u16::MAX));
+            if let Some(frame) = collides {
+                report.tipping.collides += 1;
+                report.tipping.last_collide = Some(named(frame));
+            }
+            if let Some(frame) = outside {
+                report.tipping.outside_sweep += 1;
+                report.tipping.last_outside_sweep = Some(named(frame));
             }
         }
         // A blended one dropped in the step it would have begun (its reach,

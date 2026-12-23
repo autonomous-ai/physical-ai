@@ -189,9 +189,13 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `voice/level` is the nineteenth (contract 0.23): how loud the person is,
 /// drawn from their microphone, for the ring of light alone. `thought/step`
 /// is the twentieth (contract 0.33): the stream's steps, in words, for the
-/// readers its row names alone. `thought/mood` and `act/request` are the twenty-first and twenty-second: the feeling the stream names, and the acts the
-/// lamp's mind asks of `pai-act`, a talk's or a note's words among them.
-pub const NEVER_READ: [&str; 22] = [
+/// readers its row names alone. `hearing/line` is the twenty-first (contract
+/// 0.42): the words of every line heard in the room, said to the lamp or not,
+/// for the lamp's own thought. `thought/listening` and `call/verdict` are the
+/// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
+/// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
+/// asks of `pai-act`, a talk's or a note's words among them.
+pub const NEVER_READ: [&str; 24] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -212,8 +216,10 @@ pub const NEVER_READ: [&str; 22] = [
     pai_msgs::RobotOutcome::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
+    pai_msgs::HearingLine::TOPIC,
+    pai_msgs::ThoughtListening::TOPIC,
+    pai_msgs::CallVerdict::TOPIC,
     pai_msgs::ActRequest::TOPIC,
-    pai_msgs::ThoughtMood::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
