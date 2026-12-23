@@ -202,18 +202,23 @@ impl Call {
     }
 
     /// A stop or a pause heard by the model (`stop/heard`), read at `now_us`.
-    /// Only while the lamp speaks, or a stop while it is paused: at any other
-    /// time they are ordinary words.
+    /// Only while the lamp speaks, in a line begun over its words, or a stop
+    /// while it is paused: at any other time they are ordinary words. The
+    /// line's start counts, not only the voice's state now: the voice cuts
+    /// its words at the person's first sound, before the model hears the
+    /// whole word (the owner's first stop, 23 Dec 11:24, cut as he began).
     pub fn stop_heard(&mut self, kind: CallKind, now_us: u64) {
+        let open = self.lines.iter().rposition(|line| line.ended_us.is_none());
+        let over = self.speaking || open.is_some_and(|index| self.lines[index].over_words);
         let wanted = match kind {
-            CallKind::Stop => self.speaking || self.paused_us.is_some(),
-            CallKind::Pause => self.speaking && self.paused_us.is_none(),
+            CallKind::Stop => over || self.paused_us.is_some(),
+            CallKind::Pause => over && self.paused_us.is_none(),
             CallKind::Start => false,
         };
         if !wanted {
             return;
         }
-        match self.lines.iter().rposition(|line| line.ended_us.is_none()) {
+        match open {
             Some(index) => self.ask(index, kind, now_us),
             None => {
                 self.before_a_line = Some((kind, now_us));

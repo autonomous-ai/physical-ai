@@ -416,6 +416,35 @@ fn a_stop_or_a_pause_over_its_words_is_said_at_once_and_never_answered() {
     }
 }
 
+/// The voice cuts its words at the person's first sound, so the model hears
+/// the stop's whole word only after `voice/state` has left speaking (the
+/// owner's first stop, 23 Dec 11:24): the line begun over the words is
+/// still a stop, or a pause, by the model.
+#[test]
+fn a_stop_or_a_pause_heard_after_the_voice_cut_itself_still_stops() {
+    for kind in [CallKind::Stop, CallKind::Pause] {
+        let mut call = over_its_words();
+        call.voice(Voice::Listening, 100 * S + 100 * MS);
+        call.stop_heard(kind, 100 * S + 600 * MS);
+        let at_us = 100 * S + 600 * MS;
+        assert_eq!(said(&mut call, at_us), [("l-1".into(), false, Some(kind))]);
+        // Its words, written right, say it no second time.
+        let text = if kind == CallKind::Stop {
+            "Stop."
+        } else {
+            "Hold on."
+        };
+        words(&mut call, "l-1", text, 102 * S);
+        assert_eq!(said(&mut call, 102 * S), []);
+    }
+    // A line begun with the lamp silent is still ordinary words.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.voice(Voice::Listening, 100 * S + 100 * MS);
+    call.stop_heard(CallKind::Stop, 100 * S + 600 * MS);
+    assert_eq!(said(&mut call, 101 * S), []);
+}
+
 #[test]
 fn a_stop_the_model_missed_is_taken_from_the_words() {
     let mut call = over_its_words();
