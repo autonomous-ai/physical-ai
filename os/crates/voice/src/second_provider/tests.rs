@@ -18454,6 +18454,122 @@ async fn a_wordless_cut_of_the_minds_answer_says_the_rest_of_it() {
     assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
 }
 
+/// "Wait" over the mind's answer holds it with nothing said back, and "go on"
+/// says the rest from the sentence it was cut in, the mind asked once in all.
+/// The rest can be held and gone on with in its turn, a line of the room's in
+/// between loses nothing, and once something new is answered there is nothing
+/// left to go on with.
+#[tokio::test]
+async fn a_wait_holds_the_minds_answer_and_a_go_on_says_the_rest() {
+    let _thread = thread_held();
+    let said = |out: &[String]| -> Vec<String> {
+        out.iter()
+            .filter_map(|label| label.strip_prefix("said:"))
+            .map(|words| words.trim().to_owned())
+            .collect()
+    };
+    let story = "Once upon a time. The keeper lit the lamp. Then a ship came.";
+    let heard = [
+        "Tell me a story.",
+        "Wait.",
+        "Go on.",
+        "Hold on a second.",
+        "",
+        "Okay, continue.",
+        "What time is it?",
+        "Go on.",
+    ];
+    let answers = [story, "It is noon.", "With what?"];
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(heard.iter().map(|words| Ok((*words).to_owned())).collect()),
+        chats: Mutex::new(
+            answers
+                .iter()
+                .map(|words| vec![text(words), Ok(ChatEvent::Done)])
+                .collect(),
+        ),
+        ..Script::default()
+    });
+    let (built, _, _) = scripted(script.clone());
+    let mut engine = built.ending_spoken_stops(true);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    let out = turn(&mut engine).await;
+    assert_eq!(said(&out).len(), 3, "{out:?}");
+    let first = engine.shared.said.lock().unwrap().1[0].samples;
+    // Cut in the second sentence: nothing said back.
+    let out = wordless_cut_of(&mut engine, 2, 1, first + 1).await;
+    assert!(said(&out).is_empty(), "{out:?}");
+    assert_eq!(out.last().map(String::as_str), Some("complete"), "{out:?}");
+    // The rest, from that sentence's start.
+    engine.submit(start(3));
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    let out = turn(&mut engine).await;
+    assert_eq!(
+        said(&out),
+        ["The keeper lit the lamp.", "Then a ship came."],
+        "{out:?}"
+    );
+    let first = engine.shared.said.lock().unwrap().1[0].samples;
+    // Held again in the last sentence, then a sound with no words.
+    let out = wordless_cut_of(&mut engine, 4, 3, first + 1).await;
+    assert!(said(&out).is_empty(), "{out:?}");
+    for (request, words) in [
+        (5, vec![]),
+        (6, vec!["Then a ship came."]),
+        (7, vec!["It is noon."]),
+        // Nothing held any more: a line for the mind as any.
+        (8, vec!["With what?"]),
+    ] {
+        engine.submit(start(request));
+        engine.submit(audio(request, 1));
+        engine.submit(end(request));
+        let out = turn(&mut engine).await;
+        assert_eq!(said(&out), words, "request {request}: {out:?}");
+    }
+    assert_eq!(
+        script.asked.lock().unwrap().len(),
+        3,
+        "the story asked once"
+    );
+}
+
+/// What the mind had written and the voice not yet said is in the rest; a
+/// mute or the privacy slide leaves nothing to go on with.
+#[tokio::test]
+async fn the_rest_has_what_was_written_and_not_said_and_a_mute_drops_it() {
+    let (mut engine, _, _) = scripted(Arc::new(Script::default()));
+    engine.shared.said_piece(1, None);
+    engine.shared.said_samples(1, 500);
+    engine.shared.said_piece(1, Some("Once upon a time."));
+    engine.shared.said_samples(1, 1_000);
+    engine
+        .shared
+        .said_piece(1, Some(" The keeper lit the lamp."));
+    engine.shared.said_samples(1, 1_000);
+    *engine.shared.telling.lock().unwrap() = Some(kept_round::Telling::of(
+        1,
+        "Once upon a time. The keeper lit the lamp. Then a ship came. It was late.".into(),
+    ));
+    let cut = |request, samples| crate::said_as_heard::HeardOfCut { request, samples };
+    let rest = [
+        "The keeper lit the lamp.",
+        "Then a ship came.",
+        "It was late.",
+    ];
+    assert_eq!(engine.rest_after(cut(1, 1_600)).unwrap(), rest);
+    assert_eq!(engine.rest_after(cut(1, 2_500)).unwrap(), rest[1..]);
+    assert_eq!(engine.rest_after(cut(2, 1_600)), None, "another answer's");
+    engine.submit(start_cutting(2, 1, 1_600));
+    assert!(engine.shared.is_paused());
+    engine.privacy((true, 1, false, 2));
+    assert!(!engine.shared.is_paused());
+    assert!(engine.shared.telling.lock().unwrap().is_none());
+}
+
 /// #11514 (Kai, 18 Dec 09:26: a 70 ms sound in a pause of the answer cut
 /// it after 7 of its 20 words, came back with no words, and the lamp went
 /// quiet): a line with no words that cut the answer mid-play has the rest

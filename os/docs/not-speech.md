@@ -529,6 +529,35 @@ know where the answer stopped:
   `thread::tests::an_answer_cut_is_kept_as_what_was_heard_of_it` (marked cut,
   and read back so).
 
+## A wait holds the answer, and a go on says the rest (#12464)
+
+"Wait" over the lamp's answer is no stop: the person wants the rest, later
+(`crate::pause_words`, always on, the second route).
+
+- **Held two ways.** `pai-call` judges the line a pause (`call/verdict`'s
+  `kind: "pause"`, contract 0.56): the coordinator cuts the speech at once
+  (`hand_control_cancel`, reason `spoken_pause`), for a verdict under 1 s
+  old, once each, and only while the lamp speaks. As its backup, the words:
+  a line that is only "wait", "hold on", "hang on" or "pause", with the
+  words that go with a bare stop (`pause_words::only_a_pause`). Either way
+  nothing is said back, the model is not asked and the conversation stays
+  open. "Stop", "enough", "quiet", "hush" and "shush" stay a stop.
+- **What is kept** (`Paused`): the answer from the start of the sentence it
+  was cut in. Of the mind's answer that is all it had written by the cut,
+  said to the voice or not (`kept_round::Telling`). An answer cut while
+  still being written keeps what was written so far. Another answer's rest
+  is kept only once it was written whole, as for a wordless cut (#11514).
+- **"Go on", "continue", "carry on", "keep going" or "resume"**
+  (`pause_words::only_go_on`) says that rest in the route's voice, the model
+  not asked. It needs no name while something is held. The rest can be held
+  and gone on with again. After a stop, or any cut, "go on" does the same.
+- **Let go** when any other line is answered, after 10 minutes, and at once
+  by a mute or the privacy slide. Room sound and lines held as not for the
+  lamp leave it. It is kept in memory only.
+
+With nothing held, "wait" and "go on" are lines as any other: "Hold on."
+over a reminder's ring still ends it, below.
+
 ## A stop always gets one line, and a wordless cut-in a question (#4710)
 
 On the second route, two fixed lines answer a cut-in the model is never
@@ -540,8 +569,8 @@ one is chosen) and kept in the thread as the lamp's:
   enough."; never "Don't stop." or a longer line with "stop" in it) said
   over the lamp's answer, or begun within `spoken_stop::JUST_AFTER` (3 s) of
   its last sound, is answered "Okay, I'll stop there." When a caller hold would
-  suppress a stop over playback, a bare stop word or pair (`wait_words::only_a_stop`, including "Quiet."
-  and "Hold on.") also ends the reply. The coordinator cuts playback
+  suppress a stop over playback, a bare stop word or pair (`wait_words::only_a_stop`, including "Quiet.",
+  and "Hold on." where there is no rest to hold) also ends the reply. The coordinator cuts playback
   before the caller check. `StopAnswered` lets it retire a reminder
   ring cut by this request and cancel a voice-started run. The window is
   lamp-29e7's case (Sixth's item 6 on #4710): a stop said as the story's

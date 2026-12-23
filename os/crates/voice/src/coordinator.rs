@@ -5577,6 +5577,9 @@ thread_local! {
     /// place of the environment's (`body/hand`).
     pub(super) static TEST_HAND_IN: std::cell::RefCell<Option<crate::search_pushed::HandIn>> =
         const { std::cell::RefCell::new(None) };
+    /// The same for `pai-call`'s pauses (`call/verdict`).
+    pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_words::PauseIn>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// Whether onboarding's `how_you_sound` waits for a call now (#3504), from
@@ -6454,6 +6457,13 @@ fn conversation_with_gate_inner(
         .is_some()
         .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
         .flatten();
+    leases.keep(rig, owner, &mut stalls)?;
+    // A pause said over the lamp, as `pai-call` judged it.
+    let mut pauses = crate::pause_words::PauseIn::from_environment();
+    #[cfg(test)]
+    if let Some(given) = TEST_PAUSES.with(|slot| slot.borrow_mut().take()) {
+        pauses = Some(given);
+    }
     leases.keep(rig, owner, &mut stalls)?;
     // While an answer is awaited, the person it is for comes first
     // (`PAI_ASKER_FIRST=on`, #829); the lamp's name as it is said, by
@@ -7381,6 +7391,12 @@ fn conversation_with_gate_inner(
         // #1555).
         let stop_heard = playback_mask.take_stop_committed() && speaking;
         let spoken_stop = heard_over || stop_heard;
+        // Read on every pass, so one said while the lamp is quiet is never
+        // taken for its next words.
+        let spoken_pause = pauses
+            .as_mut()
+            .is_some_and(|pauses| pauses.asked(monotonic_us()))
+            && speaking;
         // A push on the body ends a skill's search for the voice too, as
         // pai-skills ends it for the body (#2904): its held look's picture
         // never goes to the model, and no note or walk step follows. The
@@ -7484,12 +7500,25 @@ fn conversation_with_gate_inner(
         }
         let control_ended = control_end.is_some();
         {
-            if stop || muted || gap_cut || head_stop || spoken_stop || body_pushed || control_ended
+            if stop
+                || muted
+                || gap_cut
+                || head_stop
+                || spoken_stop
+                || spoken_pause
+                || body_pushed
+                || control_ended
             {
                 // A gap alone keeps a make's thinking: it is the stall that
                 // cut the turn (#7418).
                 if make_held.cut(
-                    !(stop || muted || head_stop || spoken_stop || body_pushed || control_ended),
+                    !(stop
+                        || muted
+                        || head_stop
+                        || spoken_stop
+                        || spoken_pause
+                        || body_pushed
+                        || control_ended),
                 ) {
                     make_held_ended(trace, "stopped")?;
                 }
@@ -7569,6 +7598,7 @@ fn conversation_with_gate_inner(
                     && !stop
                     && !head_stop
                     && !spoken_stop
+                    && !spoken_pause
                     && !body_pushed
                     && !control_ended
                     && !muted
@@ -7620,7 +7650,7 @@ fn conversation_with_gate_inner(
                 busy_answer_since = None;
                 use crate::receipt_history::{
                     BODY_PUSHED, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP, HEAD_STOP,
-                    SOFTWARE_MUTED, SPOKEN_STOP,
+                    SOFTWARE_MUTED, SPOKEN_PAUSE, SPOKEN_STOP,
                 };
                 // Only a Stop that cut the lamp's speech: after an idle
                 // Stop, "Lamp?" or "Hi." is taken as always (Second on
@@ -7650,6 +7680,8 @@ fn conversation_with_gate_inner(
                     HEAD_STOP
                 } else if spoken_stop {
                     SPOKEN_STOP
+                } else if spoken_pause {
+                    SPOKEN_PAUSE
                 } else if body_pushed {
                     BODY_PUSHED
                 } else if control_ended {

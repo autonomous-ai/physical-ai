@@ -2464,6 +2464,10 @@ struct Shared {
     /// The kept answer being said in a later line's place
     /// ([`kept_round::SaidInPlace`]).
     kept_said: Mutex<Option<kept_round::SaidInPlace>>,
+    /// The words of the answer being said, or said last.
+    telling: Mutex<Option<kept_round::Telling>>,
+    /// The rest of the answer cut last, for a "go on" ([`Paused`]).
+    paused: Mutex<Option<Paused>>,
     /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
     send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
@@ -4210,6 +4214,26 @@ async fn say_reminder_fixed(shared: &Shared, request: u64, line: String) {
     }
 }
 
+/// The rest of an answer that was cut, kept until the person says to go on
+/// (`crate::pause_words`), another line is answered, or it is
+/// [`crate::pause_words::KEPT_FOR`] old.
+struct Paused {
+    /// The request whose answer it is.
+    cut: u64,
+    rest: Vec<String>,
+    at: Instant,
+}
+
+impl Shared {
+    fn is_paused(&self) -> bool {
+        self.paused.lock().is_ok_and(|paused| {
+            paused
+                .as_ref()
+                .is_some_and(|paused| paused.at.elapsed() < crate::pause_words::KEPT_FOR)
+        })
+    }
+}
+
 /// `request`, a line with no words that cut request `cut`'s answer mid-play,
 /// says the rest of it in its place (#11514), told in the journal, and
 /// marked so a line with no words that cuts the rest leaves it cut.
@@ -4230,6 +4254,10 @@ async fn say_rest_in_place(shared: &Shared, request: u64, cut: u64, rest: Vec<St
 /// line from the voice, no chat asked, and kept in the thread as the lamp's
 /// words, as a fixed line is: so a later cut keeps what was heard of it.
 async fn say_rest_of_cut(shared: &Shared, request: u64, rest: Vec<String>) {
+    // So that it can be paused in its turn.
+    if let Ok(mut telling) = shared.telling.lock() {
+        *telling = Some(kept_round::Telling::of(request, rest.join(" ")));
+    }
     let most = crate::say::tts_cache::MOST_FRAMES as usize;
     let heard_at = Instant::now();
     for (at, piece) in rest.iter().enumerate() {
@@ -5439,6 +5467,8 @@ impl Engine {
                 kept_round: Mutex::new(None),
                 kept_answer: Mutex::new(None),
                 kept_said: Mutex::new(None),
+                telling: Mutex::new(None),
+                paused: Mutex::new(None),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),
@@ -5539,6 +5569,13 @@ impl Engine {
         crate::app_context::set_private(!(now.0 && now.2));
         if !(now.0 && now.2) {
             crate::app_context::clear_all();
+            // Nor does a paused answer outlast it.
+            if let Ok(mut paused) = self.shared.paused.lock() {
+                *paused = None;
+            }
+            if let Ok(mut telling) = self.shared.telling.lock() {
+                *telling = None;
+            }
         }
         // A look asked and not begun is dropped by a privacy close or a
         // mute: its asking exchange is kept at once, as it stands (Twelve's
@@ -8920,6 +8957,18 @@ impl Engine {
                 if let Some(from) = carried.as_ref().or(calls_sound.as_ref()) {
                     kept_round::answer_goes_on(&self.shared, from.request, request);
                 }
+                // What this line, or a pause or a stop before it, cut: its
+                // rest is kept for a "go on" (`crate::pause_words`).
+                if let Some(cut) = heard_of_cut.filter(|cut| cut.samples > 0) {
+                    let rest = self.rest_after(cut);
+                    if let Ok(mut paused) = self.shared.paused.lock() {
+                        *paused = rest.map(|rest| Paused {
+                            cut: cut.request,
+                            rest,
+                            at: Instant::now(),
+                        });
+                    }
+                }
                 let (audio, heard) = mpsc::channel(AUDIO_QUEUE);
                 let sound = Arc::new(AtomicBool::new(false));
                 let checked = self.sounds_checked.then(|| sound.clone());
@@ -9945,6 +9994,29 @@ impl Engine {
             );
         }
         Some(rest).filter(|rest| !rest.is_empty())
+    }
+
+    /// The rest of `cut.request`'s answer from the start of the sentence it
+    /// was cut in: of the agent's, all it had written by the cut, said to
+    /// the voice or not yet; of any other, [`Self::unheard_of`].
+    fn rest_after(&self, cut: crate::said_as_heard::HeardOfCut) -> Option<Vec<String>> {
+        let heard = self
+            .shared
+            .said
+            .lock()
+            .ok()
+            .filter(|said| said.0 == cut.request)
+            .map(|said| crate::said_as_heard::heard_whole(&said.1, cut.samples))?;
+        let written = self.shared.telling.lock().ok().and_then(|telling| {
+            telling
+                .as_ref()
+                .filter(|telling| telling.request == cut.request)
+                .map(|telling| telling.after(heard))
+        });
+        match written {
+            Some(words) => Some(agent_reply::sentences(&words)).filter(|rest| !rest.is_empty()),
+            None => self.unheard_of(cut),
+        }
     }
 
     /// Requests up to `through` are over (spoken over, completed or
@@ -13142,6 +13214,58 @@ async fn spoken(
             );
         })
         .is_some();
+    // "Wait" over the lamp's answer holds it, and "go on" says its rest, each
+    // answered here with nothing asked of the model. While one is held, both
+    // are the lamp's without its name: the person is waiting on it.
+    if !echoed
+        && !held
+        && !went_on
+        && !empty
+        && !quiet_run_stop
+        && (heeded.is_none() || caller_hold)
+        && shared.is_paused()
+    {
+        if crate::pause_words::only_a_pause(&text) && !could_be_echo() {
+            drop(prepared.take());
+            eprintln!(
+                "pai-voice second: request {request}: told to wait: its answer is held for a \"go on\", nothing said"
+            );
+            if shared.stages(request, &times).await {
+                shared
+                    .emit(ProviderOutput::TurnComplete {
+                        request,
+                        idle: true,
+                    })
+                    .await;
+            }
+            return;
+        }
+        if crate::pause_words::only_go_on(&text)
+            && let Some(paused) = shared
+                .paused
+                .lock()
+                .ok()
+                .and_then(|mut paused| paused.take())
+        {
+            drop(prepared.take());
+            eprintln!(
+                "pai-voice second: request {request}: told to go on: the {} sentences left of request {}'s answer are said, the model not asked",
+                paused.rest.len(),
+                paused.cut
+            );
+            // An offer in the rest is answered after it, as this line's.
+            crate::seen_yes::answered_in_place(paused.cut, request);
+            say_rest_of_cut(&shared, request, paused.rest).await;
+            return;
+        }
+        // Something new: what was held is let go.
+        if heeded.is_none()
+            && !crate::spoken_stop::is_stop_request(&text)
+            && let Ok(mut paused) = shared.paused.lock()
+        {
+            *paused = None;
+        }
+    }
     // The request whose answer the line cut or followed (#7912).
     let over = shared.lamp_said.lock().map_or(0, |said| said.0);
     // A cut reply includes skill sounds and rings. Only a bare stop

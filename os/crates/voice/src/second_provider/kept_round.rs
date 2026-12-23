@@ -99,6 +99,51 @@ impl RoundLog {
     }
 }
 
+/// The words of the answer the lamp says to `request`, for the rest of it to
+/// be said after a cut ([`Shared::telling`]): the agent's as they came, or
+/// the rest of an earlier answer said for a "go on".
+pub(super) struct Telling {
+    pub(super) request: u64,
+    log: Arc<RoundLog>,
+}
+
+impl Telling {
+    pub(super) fn of(request: u64, words: String) -> Self {
+        let log = RoundLog::new();
+        log.events
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(Ok(ChatEvent::Text(words)));
+        log.end();
+        Self {
+            request,
+            log: Arc::new(log),
+        }
+    }
+
+    /// Its words past the first `heard` characters, spaces left out
+    /// ([`crate::said_as_heard::heard_whole`]).
+    pub(super) fn after(&self, heard: usize) -> String {
+        let events = self.log.events.lock().unwrap_or_else(|e| e.into_inner());
+        let mut left = heard;
+        events
+            .iter()
+            .filter_map(|event| match event {
+                Ok(ChatEvent::Text(text)) => Some(text.chars()),
+                _ => None,
+            })
+            .flatten()
+            .filter(|c| {
+                let past = left == 0;
+                if !past && !c.is_whitespace() {
+                    left -= 1;
+                }
+                past
+            })
+            .collect()
+    }
+}
+
 /// Round 1 of `request`, kept ([`Shared::kept_round`]).
 pub(super) struct KeptRound {
     request: u64,
@@ -438,6 +483,12 @@ pub(super) fn start_answer(
 ) -> BoxStream<'static, net::Result<ChatEvent>> {
     let log = Arc::new(RoundLog::new());
     let task = tokio::spawn(drain(chat, Arc::clone(&log)));
+    if let Ok(mut telling) = shared.telling.lock() {
+        *telling = Some(Telling {
+            request,
+            log: Arc::clone(&log),
+        });
+    }
     let abort = task.abort_handle();
     let cut = Arc::new(AtomicBool::new(false));
     let stopped = Arc::new(AtomicBool::new(false));

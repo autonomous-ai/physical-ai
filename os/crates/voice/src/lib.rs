@@ -155,6 +155,7 @@ pub mod owner_link;
 pub mod owner_place;
 pub mod owner_voice;
 pub mod pause_join;
+pub mod pause_words;
 pub mod person;
 pub mod photo_faces;
 pub mod remember_speaker;

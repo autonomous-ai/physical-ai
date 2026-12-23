@@ -315,6 +315,17 @@ async fn stream_reply(
     Ok(())
 }
 
+/// `text` in the pieces it is said in, a sentence each.
+pub(super) fn sentences(text: &str) -> Vec<String> {
+    let mut splitter = Pieces::default();
+    text.chars()
+        .map(Some)
+        .chain([None])
+        .filter_map(|next| splitter.push(next).ok().flatten())
+        .map(|piece| piece.trim().to_owned())
+        .collect()
+}
+
 /// Split for latency only. Keep list markers, brackets and whitespace.
 /// One pass even for an adapter that streams one character at a time.
 #[derive(Default)]
