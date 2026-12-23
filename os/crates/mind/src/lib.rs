@@ -69,6 +69,8 @@ pub struct Line {
     pub line: String,
     /// The person's words: only on this ask, never on a topic or in a log.
     pub words: String,
+    /// Why the line was taken as said to the lamp; none at the chat door.
+    pub why: Option<pai_msgs::CalledWhy>,
     /// The person's slot in the world view, when the voice knows it.
     pub who: Option<pai_msgs::PersonSlot>,
     pub start_us: u64,
@@ -81,12 +83,24 @@ impl From<pai_msgs::MindHearRequest> for Line {
         Self {
             line: asked.line,
             words: asked.words,
+            why: asked.called.why,
             who: asked.who,
             start_us: asked.start_us,
             cut: asked.cut,
         }
     }
 }
+
+impl Line {
+    /// Whether nobody said it: a note the lamp or one of its programs wrote (an app's `voice/say`
+    /// to be worded, a hello, a task's news), which the voice hands over as any line.
+    pub fn is_note(&self) -> bool {
+        self.why == Some(pai_msgs::CalledWhy::Computer)
+    }
+}
+
+/// What the model is told of a line that is a note ([`Line::is_note`]).
+pub const NOTE_LINE: &str = "(The message you answer now is a note from a program on this lamp, not something the person said. Do what the note asks: say it to the person in your own words, in the language you two are talking in.)";
 
 /// This process's start, as a tag every id it makes carries (contract 0.2): a bus server answers
 /// a repeated call id from what it kept, so an id made again after a restart would be answered
@@ -753,9 +767,18 @@ impl Mind {
         }
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
-        let cut = self.take_cut(line);
+        // A note leaves both for the person's next line.
+        let note = line.is_note();
+        if note {
+            system.push_str("\n\n");
+            system.push_str(NOTE_LINE);
+        }
+        let cut = !note && self.take_cut(line);
         answer.before = self.held.now();
-        if let Some(held) = self.held.for_the_next(self.senses.judged().as_ref()) {
+        let held = (!note)
+            .then(|| self.held.for_the_next(self.senses.judged().as_ref()))
+            .flatten();
+        if let Some(held) = held {
             system.push_str("\n\n");
             system.push_str(&held);
         } else if cut {
@@ -767,7 +790,10 @@ impl Mind {
         // through pai-cloud's search, and worded in the next round: never an agent's task.
         tools.push(search::tool());
         if let Some(tasks) = &self.tasks {
-            let waiting = if self.declined(line, answer) {
+            // Only a person's line says yes or no to the work waiting.
+            let waiting = if note {
+                false
+            } else if self.declined(line, answer) {
                 system.push_str("\n\n");
                 system.push_str(tasks::DECLINED_NOTE);
                 false

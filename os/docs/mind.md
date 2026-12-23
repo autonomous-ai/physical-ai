@@ -95,6 +95,9 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   written since, at once, or none after 500 ms, until a reply says how the answer ended (`whole`, `cut`,
   `failed`). A stop, or 3 s without an ask from the line's taking on, ends the answer as hanging up
   does on the chat door. The voice asks them with `PAI_SECOND_AGENT_URL=bus:mind/hear`.
+  A line whose `called.why` is `computer` is a note nobody said (an app's `voice/say` to be worded, a
+  hello, a task's news): the model is told so (`NOTE_LINE`) and words it, and it leaves a waiting yes
+  or no, and what was cut or held, for the person's next line.
 - **`mind/moment`** (private, `pai-choice.service` as `pai` and `pai-act.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{impulses, opening, deadline_ms, talk}` gives
   `{taken, said}`. See "Moments" and "The stream's talk".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's

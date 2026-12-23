@@ -77,7 +77,10 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   thêm, ngay khi có, hoặc không có gì sau 500 ms, cho đến khi một hồi đáp nói câu trả lời kết thúc thế
   nào (`whole`, `cut`, `failed`). Một `stop`, hoặc 3 giây không ai hỏi, tính từ lúc nhận câu, kết
   thúc câu trả lời như khi ngắt kết nối ở cửa chat. Giọng nói hỏi hai lời gọi này với
-  `PAI_SECOND_AGENT_URL=bus:mind/hear`.
+  `PAI_SECOND_AGENT_URL=bus:mind/hear`. Câu có `called.why` là `computer` là một ghi chú không ai nói
+  (`voice/say` của ứng dụng cần diễn đạt lại, lời chào, tin về một việc đã giao): mô hình được báo như
+  vậy (`NOTE_LINE`) và diễn đạt lại; ghi chú không dùng mất lời "có" hay "không" đang chờ, cũng như
+  phần bị cắt hoặc đang giữ, mà để cho câu tiếp theo của người.
 - **`mind/moment`** (riêng tư, `pai-choice.service` với user `pai`; ngoài Linux và trong container của đèn ảo thì nhận cả user của chính bộ óc): `{impulses, opening,
   deadline_ms, talk}` trả về `{taken, said}`. Xem "Khoảnh khắc" và "Lời của dòng suy nghĩ".
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
