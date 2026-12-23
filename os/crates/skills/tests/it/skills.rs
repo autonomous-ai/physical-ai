@@ -3475,8 +3475,8 @@ fn a_look_at_a_face_subscribes_to_the_faces_whatever_the_trigger() {
     assert_eq!(dims.topics(), ["air/state"]);
 }
 
-/// The lamp's own lean and look for company (Brain v3; `pai-mood` raises
-/// them, the choice asks `skills/run` by these names): nothing starts them
+/// The lamp's own lean and look for company (Brain v3; run
+/// by these names on `skills/run`): nothing starts them
 /// here, each does its one move when run, and a look with no face in view
 /// is nothing to do.
 #[test]
