@@ -2713,7 +2713,7 @@ fn every_move_the_opening_names_is_a_move() {
         .map(|name| name.trim().trim_start_matches("For big moments only: "))
         .filter(|name| !name.is_empty())
         .collect();
-    assert_eq!(moves.len(), 22, "{moves:?}");
+    assert_eq!(moves.len(), 21, "{moves:?}");
     // The examples' notes say what a note is for and never give a sample: the model copied one,
     // a puppy nobody had mentioned, into its own notes (tests-9674 on #12464, c8001226461).
     let notes: Vec<&str> = opening
