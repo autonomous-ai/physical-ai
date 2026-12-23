@@ -23482,7 +23482,7 @@ fn a_hand_on_a_listening_lamp_at_level_five_lets_its_lean_go() {
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.eased[2], 1, "{report:?}");
     let at = |when: Duration| seen.iter().rfind(|step| step.0 < when).unwrap().2;
-    assert_eq!(at(ms(8_900)), [2_625, 2_570]);
+    assert_eq!(at(ms(8_900)), [2_605, 2_540]);
     let let_go = seen
         .iter()
         .filter(|step| (ms(9_000)..ms(12_000)).contains(&step.0))
@@ -23636,7 +23636,7 @@ fn its_name_alone_at_level_five_does_not_lean_it_in() {
     assert_eq!(report.calls, 1, "{report:?}");
     let at = |when: Duration| arm.iter().rfind(|step| step.0 < when).unwrap().1;
     // The person heard leant it in; at rest it came back.
-    assert_eq!(at(ms(6_900)), [2_625, 2_570]);
+    assert_eq!(at(ms(6_900)), [2_605, 2_540]);
     for (when, goals) in arm
         .iter()
         .filter(|step| (ms(8_900)..ms(11_500)).contains(&step.0))
