@@ -7837,6 +7837,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // The lease holder's look as last taken, to wake the head only when it
     // changes (the Reviewer-lead's P2 on #4023).
     let mut aim_was: Option<[f32; 2]> = None;
+    // The holder's look as last applied, after what the bounds cut.
+    let mut aimed_was: Option<[f32; 2]> = None;
     // The holder's pose of the step before, to tell a new one.
     let mut pose_was: Option<[f32; 3]> = None;
     let mut still_steps = 0u32;
@@ -10873,8 +10875,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             asleep = [false; 3];
         }
         // The holder's look as it is applied: what each joint's own bounds
-        // cut of it comes off below.
-        let mut aimed = aim.map(|_| look);
+        // cut of it comes off below. A head at rest on it is not moved, so
+        // nothing below cuts it again: it is said as it was.
+        let mut aimed = aim.map(|_| aimed_was.filter(|_| relaxed).unwrap_or(look));
         // Each axis of a pose is a share of its reach, and where the eyes
         // have it look is added to that, inside the same reach; the head's
         // tilt inside `roll_reach`, above.
@@ -11639,6 +11642,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 arm_goals = [put_back[1], put_back[2]];
             }
         }
+        aimed_was = aimed;
         // The map's hold lets go eased, however it ends (the pose back inside, a safety move or a hand, the lamp no longer at
         // full height): the pitch, shoulder and elbow go from where they were last written toward their goals no faster than a
         // clip's own step (`GESTURE_STEP`), never the whole way at once (a sit-down during a hold snapped the head 114 counts in

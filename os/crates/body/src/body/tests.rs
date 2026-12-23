@@ -2111,6 +2111,7 @@ fn a_held_look_is_said_as_applied_after_the_joints_own_bounds() {
     let run = |aim: [f32; 2], held: bool| {
         let (mut lamp, mut clock) = folded(Duration::from_secs(5));
         let time = clock.time.clone();
+        let seen = clock.time.clone();
         let mut aimed = Vec::new();
         run_alive(
             &mut lamp,
@@ -2126,7 +2127,13 @@ fn a_held_look_is_said_as_applied_after_the_joints_own_bounds() {
                 aim_from_home: false,
                 ..Asked::default()
             },
-            |glimpse| aimed.push((glimpse.look_aimed, glimpse.goals)),
+            // While the head turns to it and rests there (from 2.4 s).
+            // Leaving (5 s), no look counts.
+            |glimpse| {
+                if seen.get() < Duration::from_secs(5) {
+                    aimed.push((glimpse.look_aimed, glimpse.goals));
+                }
+            },
         );
         aimed
     };
@@ -23125,7 +23132,12 @@ fn yaw_turned(level: u8, later: u8) -> Vec<(Duration, u16)> {
                 ..Asked::default()
             }
         },
-        |glimpse| yaw.push((seen.get(), glimpse.goals[2])),
+        // Until the lamp is asked to stop: leaving, its head goes home.
+        |glimpse| {
+            if seen.get() < Duration::from_secs(5) {
+                yaw.push((seen.get(), glimpse.goals[2]));
+            }
+        },
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     yaw
