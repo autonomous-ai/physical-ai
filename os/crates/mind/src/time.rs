@@ -98,6 +98,39 @@ fn told_when(synced: Option<bool>, zone: &LocalTime, unix_ms: u64) -> Option<Str
     Some(told(zone, unix_ms))
 }
 
+/// The lamp's zone and wall clock now, as [`told_now`] reads them: `None` when the kernel says
+/// the host's clock is not set and the mind runs on it, or the zone can't be read. Blocking: it
+/// reads the zone's files.
+pub fn zone_now() -> Option<(LocalTime, u64)> {
+    if !crate::clock::other() && pai_ipc::clock_synced() == Some(false) {
+        return None;
+    }
+    Some((LocalTime::zone("system").ok()?, crate::clock::wall_ms()?))
+}
+
+/// The day a line was said at `at_ms` and the day before it, by date arithmetic in `zone`:
+/// "Thursday 17 December (the day before was Wednesday 16 December)", each with its year when
+/// not this one. So a time said in the line ("yesterday") reads from the day it was said, never
+/// from today. A day after today (a clock set back) is today.
+pub fn said_day(zone: &LocalTime, now_ms: u64, at_ms: u64) -> String {
+    let today = zone.day(now_ms);
+    let day = zone.day(at_ms).min(today);
+    let named = |day: i64| {
+        let (year, month, date) = civil(day);
+        let named = format!(
+            "{} {date} {}",
+            DAYS[day.rem_euclid(7) as usize],
+            MONTHS[month - 1]
+        );
+        if year == civil(today).0 {
+            named
+        } else {
+            format!("{named} {year}")
+        }
+    };
+    format!("{} (the day before was {})", named(day), named(day - 1))
+}
+
 /// A 12-hour time as it is said: "seven thirty-two", "ten past three", "twelve o'clock".
 fn aloud(hour: i64, minute: i64) -> String {
     let next = hour % 12 + 1;
@@ -192,6 +225,34 @@ mod tests {
             plain.clone() + REMINDERS_FIRST
         );
         assert_eq!(for_a_line(TOLD_UNSET.to_owned(), true), TOLD_UNSET);
+    }
+
+    /// A said day names the day before it, across a month's and a year's end, in the lamp's
+    /// zone; a day after today is today.
+    #[test]
+    fn a_said_day_names_the_day_before_it() {
+        let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+        // Now: 2026-12-20 12:32 UTC, Sunday 20 December 2026 there.
+        const NOW: u64 = 1_797_769_920_000;
+        const DAY: u64 = 86_400_000;
+        assert_eq!(
+            said_day(&zone, NOW, NOW - 3 * DAY),
+            "Thursday 17 December (the day before was Wednesday 16 December)"
+        );
+        // 2026-11-30 17:30 UTC is 00:30 on Tuesday 1 December there.
+        assert_eq!(
+            said_day(&zone, NOW, 1_796_059_800_000),
+            "Tuesday 1 December (the day before was Monday 30 November)"
+        );
+        // 2026-01-01 03:00 UTC, Thursday 1 January there.
+        assert_eq!(
+            said_day(&zone, NOW, 1_767_236_400_000),
+            "Thursday 1 January (the day before was Wednesday 31 December 2025)"
+        );
+        assert_eq!(
+            said_day(&zone, NOW, NOW + 2 * DAY),
+            "Sunday 20 December (the day before was Saturday 19 December)"
+        );
     }
 
     fn told_at(zone: &LocalTime, unix_ms: u64) -> String {
