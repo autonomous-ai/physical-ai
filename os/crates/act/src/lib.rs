@@ -420,8 +420,8 @@ fn phrase(phrases: &mut phrases::Phrases, said: &Value) {
     let Some(of) = said["of"].as_str() else {
         return;
     };
-    if said["ended"].is_string() {
-        phrases.ends(of);
+    if let Some(how) = said["ended"].as_str() {
+        phrases.ends(of, how == "cut");
     } else if let (Some(mark), Some(at_us)) = (said["mark"].as_str(), said["at_us"].as_u64()) {
         phrases.begins(of, mark, at_us);
     }

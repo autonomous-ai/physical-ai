@@ -92,7 +92,9 @@ light and a paired computer's moves go as before.
     are weighed as the phrase sounds, at the talker's rank (4);
   - it never follows the phrase before: with that one's move still playing it
     is `busy`, since after it the words have moved on;
-  - once its speech is over, said or cut, it is `speech_over`. Asked more than
+  - once its speech is over with its phrase never begun, it is
+    `speech_over`. A phrase begun before the end keeps its move, so a mark at
+    the very end plays; a speech that is `cut` keeps none. Asked more than
     0.5 s after its phrase began, it is `phrase_passed`; the two topics keep no
     order, so one asked just after still goes. With nothing said of its speech
     for 60 s it is `no_speech`, and past 64 waiting it is `too_many`.

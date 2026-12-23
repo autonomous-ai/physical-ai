@@ -57,10 +57,14 @@ impl Phrases {
         remember(&mut self.begun, (of.to_owned(), mark.to_owned(), at_us));
     }
 
-    /// The speech `of` is over, said to its end or cut: nothing more of it
-    /// goes, a phrase announced and not yet sounded included.
-    pub fn ends(&mut self, of: &str) {
-        self.begun.retain(|(speech, _, _)| speech != of);
+    /// The speech `of` is over: no phrase of it comes any more. Said to its
+    /// end, a phrase already begun still has its move, the last one above all
+    /// ("Like this!", then the wiggle). `cut`, nothing more of it goes, a
+    /// phrase announced and not yet sounded included.
+    pub fn ends(&mut self, of: &str, cut: bool) {
+        if cut {
+            self.begun.retain(|(speech, _, _)| speech != of);
+        }
         self.over.retain(|speech| speech != of);
         remember(&mut self.over, of.to_owned());
     }
@@ -78,9 +82,7 @@ impl Phrases {
                 .iter()
                 .find(|(of, mark, _)| *of == when.of && *mark == when.mark)
                 .map(|(_, _, at_us)| *at_us);
-            if self.over.contains(&when.of) {
-                out.push(Out::Passed(request, "speech_over"));
-            } else if let Some(at_us) = begun {
+            if let Some(at_us) = begun {
                 if now_us < at_us {
                     self.waiting.push_back((request, since_us));
                 } else if now_us - at_us <= LATE_US {
@@ -88,6 +90,8 @@ impl Phrases {
                 } else {
                     out.push(Out::Passed(request, "phrase_passed"));
                 }
+            } else if self.over.contains(&when.of) {
+                out.push(Out::Passed(request, "speech_over"));
             } else if now_us.saturating_sub(since_us) >= SPEECH_WITHIN_US {
                 out.push(Out::Passed(request, "no_speech"));
             } else {
@@ -150,8 +154,23 @@ mod tests {
         assert_eq!(told(&phrases.poll(910_000)), [("a2", "goes")]);
     }
 
-    /// The end of the speech drops what still waits, a phrase announced and
-    /// not yet sounded included, and a move asked after the end.
+    /// A mark at the very end: its phrase and the speech's end come together,
+    /// and its move still goes, as does one asked a moment later.
+    #[test]
+    fn a_mark_at_the_very_end_still_has_its_move() {
+        let mut phrases = Phrases::default();
+        phrases.wait(&marked("a1", "l-7", "m1"), 0);
+        phrases.wait(&marked("a2", "l-7", "m2"), 0);
+        phrases.begins("l-7", "m2", 100);
+        phrases.ends("l-7", false);
+        assert_eq!(
+            told(&phrases.poll(100)),
+            [("a1", "speech_over"), ("a2", "goes")]
+        );
+    }
+
+    /// A speech cut drops what still waits, a phrase announced and not yet
+    /// sounded included, and a move asked after it.
     #[test]
     fn a_speech_that_is_over_takes_its_waiting_moves_with_it() {
         let mut phrases = Phrases::default();
@@ -159,7 +178,7 @@ mod tests {
         phrases.wait(&marked("a2", "l-7", "m2"), 0);
         phrases.wait(&marked("b1", "l-8", "m1"), 0);
         phrases.begins("l-7", "m1", 250_000);
-        phrases.ends("l-7");
+        phrases.ends("l-7", true);
         assert_eq!(
             told(&phrases.poll(250_000)),
             [("a1", "speech_over"), ("a2", "speech_over")]
