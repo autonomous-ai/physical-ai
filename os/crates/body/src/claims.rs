@@ -134,14 +134,30 @@ pub fn socket_rank(priority: Priority) -> Priority {
     priority.min(Priority::Skill)
 }
 
-/// Keep the existing arbitration untouched between two legacy asks.
+/// Keep the existing arbitration untouched between two legacy asks. Between two claimed asks the
+/// higher rank wins, and at the person's rank a newer ask from the same asker takes over its own
+/// older one (`by_the_person_again`).
 pub(crate) fn wins(new: Owner, old: Owner, external: bool) -> Option<bool> {
     match (tag(new.1), tag(old.1)) {
         (None, None) => None,
         (None, Some(_)) => Some(socket_rank(new.0) > old.0),
         (Some(_), None) if external => Some(new.0 > socket_rank(old.0)),
-        (Some(_), _) => Some(new.0 > old.0),
+        (Some(_), _) => Some(new.0 > old.0 || by_the_person_again(new, old)),
     }
+}
+
+/// A move the person asked for while another they asked for still plays (piece Q, the PM's 14:59
+/// on #12464: "do a curious move" said again was dropped "busy, person" three times in five): both
+/// at the person's rank, from the same asker (the talker's, `pai-mind`, which asks at that rank
+/// only under the line it answers). The person's newer ask is the one that plays; the older ends
+/// as cut. Any other asker's, and the brain's own moves at a lower rank, still give way.
+fn by_the_person_again(new: Owner, old: Owner) -> bool {
+    new.0 == Priority::Person
+        && old.0 == Priority::Person
+        && new
+            .1
+            .zip(old.1)
+            .is_some_and(|(new, old)| new.as_str() == old.as_str())
 }
 
 pub type Move = (&'static Clip, Priority, Source);
@@ -1037,5 +1053,47 @@ mod simulated_tests {
         assert_eq!(peer(&body, &body), None);
         assert!(!simulated_port("pai-sim", &body));
         std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod person_tests {
+    use super::*;
+    use crate::moves::MoveTag;
+
+    fn claimed(name: &str, ticket: u64) -> Option<Source> {
+        let mut source = Source::new(name)?;
+        source.claim = Some(MoveTag {
+            ticket,
+            until_us: 1,
+        });
+        Some(source)
+    }
+
+    /// The PM's 14:59: a move the person asked for while another they asked for still plays is
+    /// the one that plays; anyone else's at the person's rank, and every lower rank, still waits.
+    #[test]
+    fn the_persons_newer_ask_takes_over_their_own_and_nothing_else() {
+        let person = Priority::Person;
+        let mind = |ticket| (person, claimed("mind", ticket));
+        assert_eq!(wins(mind(2), mind(1), true), Some(true));
+        // Another asker at the person's rank: as before, the one playing keeps it.
+        assert_eq!(
+            wins(mind(2), (person, claimed("other", 1)), true),
+            Some(false)
+        );
+        // The brain's own, at the conversation's rank, still gives way to the person's.
+        assert_eq!(
+            wins((Priority::Conversation, claimed("mind", 2)), mind(1), true),
+            Some(false)
+        );
+        // And the conversation's own newer ask over its older one is as before.
+        let talk = |ticket| (Priority::Conversation, claimed("mind", ticket));
+        assert_eq!(wins(talk(2), talk(1), true), Some(false));
+        // A legacy socket ask is untouched.
+        assert_eq!(
+            wins((person, Source::new("mind")), mind(1), true),
+            Some(false)
+        );
     }
 }
