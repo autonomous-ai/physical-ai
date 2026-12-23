@@ -617,6 +617,10 @@ FIELDS = {
     # the lamp (pai_msgs::FIELDS_STAY_ON_THE_LAMP): only the fields named here leave it.
     "mood/state": {"asleep": _boolean,
                    "needs": _obj({"company": _number(0, 1), "rest": _number(0, 1), "curiosity": _number(0, 1)})},
+    # pai-thought's own sleep, which replaces mood/state's (the one rule: asleep after 15 minutes with nobody):
+    # asleep or awake, and since when. thought/mood's `felt` is not listed: a feeling stays on the lamp, as
+    # mood/state's does, until the contract says otherwise.
+    "thought/state": {"asleep": _boolean, "since_us": _us},
     "world/events": {"kind": _enum(*WORLD_EVENTS), "at_us": _us},
     "learn/notes": {"after": _id, "what": _enum("repeated", "corrected", "cut_in", "left", "thanked", "went_on"),
                     "within_ms": _number(0, 10 ** 8, True)},

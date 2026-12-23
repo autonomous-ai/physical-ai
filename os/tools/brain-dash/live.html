@@ -1636,23 +1636,26 @@ function turnMind(m){
 // The Stream view (the Dec 22 design, picture 07): boxes lit by their topics' messages, the stream's state,
 // and a live timeline of its steps from pai-thought's and pai-choice's journals (codes only) and robot/outcome.
 const SBOXES = [
-  {id:"senses", col:1, row:1, name:"Senses", what:"hearing, the name, the camera, touch", pre:["hearing/", "name/", "ears/", "camera/", "eyes/", "touch/", "faces/"]},
+  // The design's layout (brain-v3.md, rows 14 to 19): the senses into one picture, the stream thinking on it,
+  // and every wish to act (the stream's, the conversation's, the reflexes') through one action layer to the parts.
+  {id:"senses", col:1, row:1, name:"Senses", what:"hearing, the name, stop, the camera, touch", pre:["hearing/", "name/", "stop/", "ears/", "camera/", "eyes/", "touch/", "faces/"]},
   {id:"world", col:2, row:1, name:"pai-world", what:"the picture and its events", pre:["world/", "room/"]},
-  {id:"thought", col:3, row:1, name:"pai-thought", what:"the stream: one step at a time", pre:["thought/"], think:true},
-  {id:"choice", col:4, row:1, name:"pai-choice", what:"carries each step's actions out", pre:["call/"]},
+  {id:"thought", col:3, row:1, name:"pai-thought", what:"the stream: thinks, sleeps, feels", pre:["thought/", "mood/"], think:true},
+  {id:"act", col:4, row:1, name:"pai-act", what:"one turn a part, by rank", pre:["act/", "policy/"]},
+  {id:"call", col:2, row:2, name:"pai-call", what:"start, stop or pause", pre:["call/"]},
+  {id:"reflex", col:2, row:3, name:"Reflexes", what:"pai-attention, pai-expression", pre:["attention/", "expression/"]},
   {id:"body", col:5, row:1, name:"Body", what:"pai-body: moves, looks", pre:["body/"]},
   {id:"light", col:5, row:2, name:"Light", what:"pai-light and the ring", pre:["light/"]},
-  {id:"talker", col:5, row:3, name:"Talker", what:"pai-mind words every line", pre:["mind/"]},
+  {id:"talker", col:5, row:3, name:"Talker", what:"pai-talk words every line", pre:["mind/", "talk/"]},
   {id:"voice", col:4, row:3, name:"Voice", what:"pai-voice speaks", pre:["voice/", "say/"]},
   {id:"skills", col:5, row:4, name:"Skills", what:"pai-skills: each skill's how", pre:["skills/"]},
   {id:"tasks", col:4, row:4, name:"Tasks", what:"pai-tasks: agents' work", pre:["tasks/"]},
-  {id:"memory", col:3, row:4, name:"Memory", what:"pai-memory: pages, notes", pre:["memory/", "learn/"]},
-  {id:"mood", col:2, row:3, name:"Mood", what:"pai-mood: needs, feeling", pre:["mood/"]},
+  {id:"memory", col:3, row:4, name:"Memory", what:"pai-memory: pages, notes, timers", pre:["memory/", "learn/", "schedule/"]},
 ];
 const SARROWS = [
-  ["senses", "world"], ["world", "thought"], ["mood", "world"], ["thought", "choice"], ["choice", "body"], ["choice", "light"],
-  ["choice", "talker"], ["talker", "voice"], ["choice", "skills"], ["choice", "tasks"], ["thought", "memory"],
-  ["body", "world", "back"],
+  ["senses", "world"], ["world", "thought"], ["senses", "call"], ["thought", "act"], ["call", "act"], ["reflex", "act"],
+  ["act", "body"], ["act", "light"], ["act", "talker"], ["talker", "voice"], ["act", "skills"], ["act", "tasks"],
+  ["act", "memory"], ["body", "world", "back"],
 ];
 const SROBOT = "robot/outcome";
 const sLit = {};          // box id -> performance.now() until which it stays lit
@@ -1679,7 +1682,7 @@ function sPaint(){
   box.querySelectorAll(".sbox").forEach(e => e.classList.toggle("lit", lit(e.dataset.b)));
   box.querySelectorAll("svg.sarrows path").forEach(e => {
     const [from, to] = e.dataset.a.split(">");
-    e.classList.toggle("lit", e.dataset.back ? lit("outcome") : lit(to) && (lit(from) || from === "thought" || from === "choice"));
+    e.classList.toggle("lit", e.dataset.back ? lit("outcome") : lit(to) && (lit(from) || from === "thought" || from === "act"));
   });
 }
 setInterval(() => { if (view === "stream") sPaint(); }, 300);
