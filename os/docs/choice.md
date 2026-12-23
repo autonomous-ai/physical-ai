@@ -68,11 +68,24 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
   the lamp never carries on with its plan after being told to stop
   (`the move went cut, the 2 after it passed over` in the journal). A person's kept
   rules hold no move (they hold only what speaks on its own).
-  A newer step with moves of its own replaces what still waits; a move from
-  another step while the head moves is still passed over (`busy`).
+  A newer step with moves of its own replaces what still waits, unless its
+  moves rest (below); a move from another step while the head moves is
+  still passed over (`busy`).
   A lean is said `did` once it is in (0.7 s, `pai-body`), so the look after it
   goes a beat later, over the lean's way back, and not after its whole 2.9 s
   (`body.md`, "A lean and the look after it overlap").
+- **The head rests 20 s after a move the stream asked** (`steps::MOVE_REST_US`).
+  A step's own move within it is passed over (`resting`), while the step's
+  light, talk and skill go. Two kinds of move don't rest:
+  - a step answering a person moves at once: one with a talk whose `answers`
+    line `pai-call` said was for the lamp;
+  - a step's later moves still follow its first.
+
+  A move refused at the door or dropped never moved the head, so it starts
+  no rest. The body's own moves (the call's glance, rest glances) aren't the
+  choice's, so they don't count. The stream steps every few seconds, and with
+  one thought a second a move at each would read as a fidget (CLAUDE.md
+  rule 8). Test: `the_head_rests_after_the_streams_move`.
 - **Every hold kept, as the impulse path keeps them** (`decide`). Each act is
   the lamp's own (`ActFor::Own`):
   - a `gate/hold` of its output holds it, and a skill is held as a move
@@ -88,7 +101,7 @@ its actor, the step as the act's cause and `<step id>-<n>` as its id:
     step's typed `kind` and `answers`: no word list reads the stream's text.
 - A step the stream says again asks nothing twice, and at most six actions a
   step are taken. Each one passed over is a journal line with its short code
-  (`busy`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
+  (`busy`, `resting`, `held`, `shut`, `world_holds`, `kept_rule`, `not_for_lamp`,
   `not_ours`, `empty`, `too_long`, `too_many`). No words are logged.
 - Its claims are `skill`, the lamp's own, from `pai-choice`, on the host's
   clock.
