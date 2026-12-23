@@ -139,6 +139,7 @@ fn the_planner_takes_everything_the_voice_says_and_plans_what_it_was_written_for
             yielding: moment.yielding,
             person_speaking: moment.person_speaking,
             first_sound_us: moment.first_sound_ms.map(|ms| ms * MS),
+            ring: pai_msgs::RingTurn::default(),
         });
         if moment.playing {
             // The speaker took 10 ms; its queue then holds 40 ms.
@@ -281,6 +282,7 @@ fn run_as_on_the_lamp(foretell: bool) -> (usize, usize, Vec<String>) {
             yielding: moment.yielding,
             person_speaking: moment.person_speaking,
             first_sound_us: moment.first_sound_ms.map(|ms| ms * MS),
+            ring: pai_msgs::RingTurn::default(),
         });
         if moment.playing {
             let turn = moment.turn.unwrap();
@@ -386,6 +388,7 @@ fn the_held_turn_pair_is_taken_whole_by_the_rest_catalogue() {
             yielding: moment.yielding,
             person_speaking: moment.person_speaking,
             first_sound_us: moment.first_sound_ms.map(|ms| ms * MS),
+            ring: pai_msgs::RingTurn::default(),
         });
         if moment.playing {
             let turn = moment.turn.unwrap();

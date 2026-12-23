@@ -465,6 +465,10 @@ impl CallVerdict {
     pub const TYPE: &str = "pai_msgs/CallVerdict";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "call/verdict";
+    /// Its one writer, as the kernel names it: a reader that acts on a
+    /// verdict (`pai-choice`, a step's talk that answers a line) takes it
+    /// from `pai-call` alone, as the lamp's user `pai`.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-call.service", "pai")];
 
     /// Kept: the newest verdict stays, so a reader that is busy or starts
     /// late still finds the line's. One for each line, and none between.
@@ -995,6 +999,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     topics.extend(crate::brain_world_topics());
     topics.extend(crate::brain_ask_topics());
     topics.extend(crate::brain_vision_topics());
+    topics.extend(crate::brain_thought_topics());
     // A private channel moved onto the bus (#10709's A41).
     topics.extend(crate::setup_language_topics());
     topics

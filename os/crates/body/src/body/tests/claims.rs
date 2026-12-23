@@ -29,10 +29,12 @@ impl Fixture {
         ))
         .unwrap();
         // Mind runs as root. Exercise the actual allowlist for its requests.
-        // The development host lacks the product's pai account for Skills.
-        let skills_fixture = [Writer::new("pai-skills.service", "root")];
-        let allowed = if unit == "pai-skills.service" {
-            &skills_fixture[..]
+        // The development host lacks the product's pai account for Skills
+        // and Choice.
+        let pai_fixture = [Writer::new(unit, "root")];
+        let allowed = if matches!(unit, "pai-skills.service" | "pai-choice.service") {
+            assert!(crate::claims::CALLERS.contains(&Writer::new(unit, "pai")));
+            &pai_fixture[..]
         } else {
             crate::claims::CALLERS
         };
@@ -127,6 +129,101 @@ fn claimed_looks_ease_back_on_one_axis_and_leave_idle_alone() {
             assert_eq!(frame, &expected);
         }
     }
+}
+
+/// The named lean is the speaking lean's posture (`body::LEAN`) on the arm
+/// alone, eased in and back to nothing, and never one of the idle shifts.
+#[test]
+fn the_named_lean_is_the_speaking_lean_on_the_arm_alone() {
+    let lean = &clips::LEAN;
+    assert!(clips::named(lean.name).is_none());
+    assert!(!idle::is_move(lean));
+    assert_eq!(lean.frames[0], [0; 5]);
+    assert_eq!(lean.frames[lean.frames.len() - 1], [0; 5]);
+    let peak = [crate::body::LEAN[0] as i16, crate::body::LEAN[1] as i16];
+    assert!(lean.frames.iter().any(|f| [f[3], f[4]] == peak));
+    for frame in lean.frames {
+        assert_eq!(&frame[..3], &[0, 0, 0]);
+        assert!(frame[3] <= 0 && frame[3] >= peak[0] && frame[4] <= 0 && frame[4] >= peak[1]);
+    }
+    for pair in lean.frames.windows(2) {
+        let fastest =
+            u64::from((pair[1][4] - pair[0][4]).unsigned_abs()) * 1_000 / lean.step_ms as u64;
+        assert!(fastest <= 120, "{fastest} counts a second");
+    }
+    assert!((2_500_000..=3_000_000).contains(&lean.duration_us()));
+    // It hands over 60 % in, and is said done all the way in: past the
+    // hand-over point at a pace half as slow again, and before 0.8 s.
+    let over = crate::blend::hand_over_at(lean).unwrap();
+    assert_eq!(over, Duration::from_micros(lean.duration_us() * 4 / 29));
+    let done = crate::body::TICK * clips::LEAN_IN_STEPS as u32;
+    assert!(
+        done >= over.mul_f32(1.5) && done <= Duration::from_millis(800),
+        "{done:?}"
+    );
+    assert!(crate::blend::hand_over_at(&clips::LOOKS[0]).is_none());
+}
+
+/// A lean asked through `body/move` is said done once it is in
+/// (`clips::LEAN_IN_STEPS`), so `pai-choice`'s next move follows over its
+/// way back. Its own end, when the look takes over, is not said again.
+#[test]
+fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
+    let mut f = Fixture::new("pai-mind.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 10_000_000;
+    let at = |step, gesture, source| crate::body::Glimpse {
+        step,
+        gesture,
+        gesture_source: source,
+        ..Default::default()
+    };
+    assert!(f.ask("lean-1", "lean", Priority::Conversation, boot, until));
+    let (_, _, lean) = f.door.borrow().take().unwrap();
+    let began = 100;
+    for step in began..began + clips::LEAN_IN_STEPS {
+        f.door
+            .borrow_mut()
+            .step(&at(step, Some("lean"), Some(lean)), &[]);
+    }
+    assert!(
+        f.outcomes
+            .recv(Duration::from_millis(40))
+            .unwrap()
+            .is_none()
+    );
+    f.door.borrow_mut().step(
+        &at(began + clips::LEAN_IN_STEPS, Some("lean"), Some(lean)),
+        &[],
+    );
+    let done = f.next();
+    assert_eq!(
+        (done.ask.as_str(), done.what.as_str(), done.outcome),
+        ("lean-1", "move.lean", Went::Did)
+    );
+    // The look takes over the lean's way back, and plays to its end.
+    assert!(f.ask("look-1", "look_right", Priority::Conversation, boot, until));
+    let (_, _, look) = f.door.borrow().take().unwrap();
+    for step in 140..150 {
+        f.door
+            .borrow_mut()
+            .step(&at(step, Some("look_right"), Some(look)), &[]);
+    }
+    let mut over = at(150, None, None);
+    over.gesture_finished = true;
+    f.door.borrow_mut().step(&over, &[]);
+    let end = f.next();
+    assert_eq!(
+        (end.ask.as_str(), end.outcome),
+        ("look-1", Went::Did),
+        "{end:?}"
+    );
+    assert!(
+        f.outcomes
+            .recv(Duration::from_millis(40))
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -403,6 +500,27 @@ fn skills_cannot_claim_person_and_expired_or_unknown_moves_never_reach_a_servo()
     assert!(f.ask("skill", "nod", Priority::Skill, clock, until));
     assert!(f.door.borrow().take().is_some());
     assert!(f.door.borrow().take().is_none());
+}
+
+/// The stream's step actions come by pai-choice (contract 0.33): a move
+/// by name up to conversation, never person (a step's cause is no person's
+/// ask), never a drawn move, and each ends once as the body's outcome.
+#[test]
+fn the_stream_s_choice_asks_by_name_up_to_conversation() {
+    let mut f = Fixture::new("pai-choice.service");
+    let clock = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 20_000_000;
+    assert!(!f.ask("person", "nod", Priority::Person, clock, until));
+    assert!(!f.ask("safety", "nod", Priority::Safety, clock, until));
+    let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
+    assert_eq!(
+        f.draw("drawn", "wave", &still, json!({})).why.as_deref(),
+        Some("refused")
+    );
+    assert!(f.door.borrow().take().is_none(), "none reached the servos");
+    assert!(f.ask("step-1", "nod", Priority::Conversation, clock, until));
+    assert!(f.door.borrow().take().is_some());
+    assert!(f.ask("step-2", "nod", Priority::Skill, clock, until));
 }
 
 #[test]

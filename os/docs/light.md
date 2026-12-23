@@ -66,7 +66,15 @@ yet. One without is told nothing here.
 | `pai-light` stopped while it held | `cut`, or `dropped` if never shown | `stopped` | |
 
 - **Shown** is the voice's `light/reached`: 0.35 s of resting frames. A light
-  that held for less than that is `not_shown`.
+  that held for less than that is `not_shown`. A renewal under the same `id`
+  with another light is shown only once that light is.
+- **`light/reached` names a source and a light, not an ask.** So a
+  `light/reached` for an asker's earlier ask that comes in after it has
+  asked again, with a new `id` and the same light, counts for the new ask:
+  it can be told `did` (or `cut`) where `dropped`, `not_shown` was due. It
+  needs the new ask taken while the ring's word for the earlier one is still
+  on its way, about one look. This goes when `pai-light` draws the ring
+  itself and knows what it showed.
 - **Under another request, an ask is not over.** It shows again once that one
   lapses. Under the person's own light it is, at once: that claim never shows
   again.
@@ -109,7 +117,7 @@ nothing changes on the ring. Requests come back as their askers renew them.
 - `crates/light/src/requests.rs`: the order, and how each ask ends.
 - `crates/light/tests/program.rs`: the real program on a bus, killed and
   started again.
-- `crates/voice/src/ring_light.rs`: the ring with `pai-light`, without it, and
+- `crates/ring-loop/src/ring_light.rs`: the ring with `pai-light`, without it, and
   with one that dies while a request is shown.
 - `crates/cloud/tests/it/ring.rs`: the app's preview through both.
 

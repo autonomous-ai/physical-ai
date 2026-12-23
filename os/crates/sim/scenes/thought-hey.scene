@@ -1,0 +1,7 @@
+# The Dec 22 design, piece 5: "Hey Lamp" still goes to `pai-mind`, which answers it, and the stream hears the same line
+# (`hearing/line`, then its next request carries the words). Run it with `pai-sim run DIR --brain`: the stream's default
+# script rests at every moment, so only the talker speaks.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, what time is it?
+0:35 end

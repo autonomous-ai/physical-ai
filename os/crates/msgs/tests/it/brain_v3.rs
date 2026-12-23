@@ -554,7 +554,8 @@ fn view() -> Value {
     let more = json!({
         "people": [{"track": "f1", "known": true, "familiar": "regular", "near": true,
                     "facing": true, "speaking": false, "here_s": 600}],
-        "open": "settled",
+        "here": {"someone": true, "since_us": 2},
+        "turn": {"state": "pausing", "since_us": 4},
         "self": {"doing": [{"who": "body", "what": "breath", "since_us": 3}], "last": [{"ask": "say-3", "cause": "imp-1", "act": "say", "outcome": "did"}],
                  "mood": {"awake": 0.75, "energy": 0.5, "warmth": 0.625, "felt": "glad"},
                  "needs": {"company": 0.25, "rest": 0.125, "curiosity": 0.375},
@@ -575,7 +576,8 @@ fn view() -> Value {
 fn the_world_view_is_todays_state_with_the_additions_beside_it() {
     let read: WorldView = contract(view(), &["seq", "people_in_view"]);
     assert_eq!(read.check(), Ok(()));
-    assert_eq!(read.open, Some(Opening::Settled));
+    assert!(read.here.unwrap().someone);
+    assert_eq!(read.turn.unwrap().state, TurnState::Pausing);
     let lamp = read.lamp.as_ref().unwrap();
     assert_eq!(lamp.posture.unwrap().stand, Stand::Standing);
     assert_eq!(
@@ -650,9 +652,43 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
     );
     assert_eq!(event.check(), Ok(()));
     for kind in [
-        "arrived", "left", "paused", "touch", "outcome", "hand_on", "hand_off",
+        "arrived",
+        "left",
+        "paused",
+        "touch",
+        "outcome",
+        "hand_on",
+        "hand_off",
+        "face_came",
+        "face_gone",
+        "known",
+        "facing",
+        "facing_away",
+        "near",
+        "moved_back",
+        "talking",
+        "talking_over",
+        "conversation",
+        "conversation_over",
+        "room_quiet",
+        "room_busy",
+        "air",
+        "task_began",
+        "task_ended",
+        "muted",
+        "unmuted",
+        "slide_shut",
+        "slide_open",
+        "quiet_hours",
+        "quiet_hours_over",
+        "health",
+        "laughed",
     ] {
-        serde_json::from_value::<WorldEvent>(json!({"kind": kind, "at_us": 1})).unwrap();
+        let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
+        assert_eq!(
+            event.kind.is_the_lamps_own(),
+            kind == "outcome" || kind == "task_began"
+        );
     }
     assert!(WorldEvent { at_us: 0, ..event }.check().is_err());
     declared("world/events", WorldEvent::declaration());
@@ -1111,8 +1147,47 @@ fn ids_and_lists_are_bounded() {
         impulses: ids(MindMomentRequest::MOST),
         opening: Opening::Settled,
         deadline_ms: 1,
+        talk: None,
     };
     assert_eq!(moment.check(), Ok(()));
+    // The stream's talk (contract 0.33): no impulse needed, and its id is
+    // what the reply takes.
+    let talk = MindMomentRequest {
+        impulses: vec![],
+        talk: Some(MindTalk {
+            id: "s1-0".into(),
+            what: "greet him".into(),
+            answers: None,
+        }),
+        ..moment.clone()
+    };
+    assert_eq!(talk.check(), Ok(()));
+    let took = MindMomentReply {
+        taken: vec!["s1-0".into()],
+        said: true,
+    };
+    assert_eq!(took.check_answers(&talk), Ok(()));
+    assert!(took.check_answers(&moment).is_err());
+    for bad in [
+        MindTalk {
+            what: " ".into(),
+            ..talk.talk.clone().unwrap()
+        },
+        MindTalk {
+            what: "x".repeat(MindTalk::WHAT_MOST + 1),
+            ..talk.talk.clone().unwrap()
+        },
+        MindTalk {
+            id: "".into(),
+            ..talk.talk.clone().unwrap()
+        },
+    ] {
+        let asked = MindMomentRequest {
+            talk: Some(bad),
+            ..talk.clone()
+        };
+        assert!(asked.check().is_err(), "{asked:?}");
+    }
     let over = MindMomentRequest {
         impulses: ids(MindMomentRequest::MOST + 1),
         ..moment.clone()
@@ -1373,7 +1448,8 @@ fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
     assert_eq!(ask.check(), Ok(()));
     assert!(
         SkillsBriefRequest {
-            skill: "Reminders!".into()
+            skill: "Reminders!".into(),
+            all: false,
         }
         .check()
         .is_err()
@@ -1392,9 +1468,39 @@ fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
     );
     for bad in [" ".to_owned(), "x".repeat(301), "two\nlines".to_owned()] {
         assert!(
-            SkillsBriefReply { brief: Some(bad) }.check().is_err(),
+            SkillsBriefReply {
+                brief: Some(bad),
+                skills: Vec::new()
+            }
+            .check()
+            .is_err(),
             "a bad brief"
         );
+    }
+    // Contract 0.33: the stream's list for its opening, every skill with what it does and
+    // its steps by name; a list names no skill, and each line is the brief's size.
+    let all: SkillsBriefRequest = contract(json!({"skill": "", "all": true}), &["skill"]);
+    assert_eq!(all.check(), Ok(()));
+    let named: SkillsBriefRequest =
+        serde_json::from_value(json!({"skill": "dance", "all": true})).unwrap();
+    assert!(named.check().is_err());
+    let list: SkillsBriefReply = contract(
+        json!({"brief": null, "skills": [
+            {"skill": "posture", "does": "Says which part to ease.", "on": ["neck", "trunk"]},
+            {"skill": "dance", "does": "Dances to the music."}
+        ]}),
+        &[],
+    );
+    assert_eq!(list.check(), Ok(()));
+    for bad in [
+        json!({"skill": "Posture", "does": "x"}),
+        json!({"skill": "posture", "does": " "}),
+        json!({"skill": "posture", "does": "x".repeat(301)}),
+        json!({"skill": "posture", "does": "x", "on": [""]}),
+    ] {
+        let reply: SkillsBriefReply =
+            serde_json::from_value(json!({"brief": null, "skills": [bad]})).unwrap();
+        assert!(reply.check().is_err(), "{reply:?}");
     }
     assert_eq!(SkillsBriefRequest::SERVICE, "skills/brief");
     assert_eq!(
@@ -1808,4 +1914,145 @@ fn the_choice_gives_a_go_by_kind_and_opening_as_the_contract_tables_it() {
         ImpulseDecision::OWED_WAITS_AT_MOST,
         Duration::from_secs(120)
     );
+}
+
+fn step() -> Value {
+    json!({"id": "t-7f3a.12", "at_us": 41_000_000, "cause": "change", "cause_id": "line-9",
+    "answers": {"seeing": "Someone at the desk, turned to me.", "listening": "They said good morning.",
+        "people": "One person, near, awake.", "mood": "Glad.", "awareness": "Morning, standing.",
+        "thought": "They greeted me.", "habits": "", "selection": "Look up and greet them back.",
+        "learning": ""},
+    "actions": [
+        {"kind": "body", "what": "look_up"},
+        {"kind": "light", "what": "warm", "args": {"colour": "warm", "level": 3}},
+        {"kind": "talk", "what": "Greet them back.", "answers": "line-9"},
+        {"kind": "intention", "what": "Ask about the trip once they sit."}
+    ]})
+}
+
+#[test]
+fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
+    let read: ThoughtStep = contract(step(), &["id", "at_us", "cause", "answers"]);
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(read.cause, StepCause::Change);
+    assert_eq!(read.actions[2].kind, ActionKind::Talk);
+    assert_eq!(read.actions[1].args["level"], json!(3));
+    let answers = step()["answers"].as_object().unwrap().clone();
+    assert_eq!(answers.len(), 9);
+    for field in answers.keys() {
+        let mut less = step();
+        less["answers"].as_object_mut().unwrap().remove(field);
+        assert!(
+            serde_json::from_value::<ThoughtStep>(less).is_err(),
+            "read without {field}"
+        );
+    }
+    for kind in [
+        "body",
+        "light",
+        "skill",
+        "talk",
+        "task",
+        "note",
+        "intention",
+    ] {
+        let mut value = step();
+        value["actions"] = json!([{"kind": kind, "what": "x"}]);
+        let read: ThoughtStep = serde_json::from_value(value).unwrap();
+        assert_eq!(read.check(), Ok(()), "{kind}");
+    }
+    // A timer (0.51): a label and whole seconds from now, 1 to a year.
+    let timer = |args: Value| {
+        let mut value = step();
+        value["actions"] = json!([{"kind": "timer", "what": "tea", "args": args}]);
+        serde_json::from_value::<ThoughtStep>(value)
+            .unwrap()
+            .check()
+    };
+    assert_eq!(timer(json!({"seconds": 600})), Ok(()));
+    for bad in [
+        json!({}),
+        json!({"seconds": 0}),
+        json!({"seconds": 1.5}),
+        json!({"seconds": "600"}),
+        json!({"seconds": ThoughtStep::TIMER_SECONDS_MOST + 1}),
+    ] {
+        assert!(timer(bad.clone()).is_err(), "{bad}");
+    }
+    // The stream never words a line: there is no `voice` kind.
+    for kind in ["dance", "voice"] {
+        let mut unknown = step();
+        unknown["actions"] = json!([{"kind": kind, "what": "x"}]);
+        assert!(
+            serde_json::from_value::<ThoughtStep>(unknown).is_err(),
+            "{kind}"
+        );
+    }
+    // A step that only thought, started by the clock.
+    let mut clock = step();
+    clock["cause"] = json!("clock");
+    clock.as_object_mut().unwrap().remove("cause_id");
+    clock["actions"] = json!([]);
+    let read: ThoughtStep = contract(clock, &["id", "at_us", "cause", "answers"]);
+    assert_eq!(read.check(), Ok(()));
+}
+
+#[test]
+fn a_thought_step_is_an_event_from_one_writer_that_stays_on_the_lamp() {
+    let declaration = ThoughtStep::declaration();
+    assert_eq!(declaration.kind, Kind::Event);
+    declared("thought/step", declaration);
+    assert!(STAYS_ON_THE_LAMP.contains(&ThoughtStep::TOPIC));
+    assert_eq!(ThoughtStep::WRITERS.len(), 1);
+}
+
+#[test]
+fn a_thought_steps_text_and_actions_are_bounded() {
+    let read: ThoughtStep = serde_json::from_value(step()).unwrap();
+    let mut clock_with_cause = read.clone();
+    clock_with_cause.cause = StepCause::Clock;
+    assert!(clock_with_cause.check().is_err());
+    let mut no_id = read.clone();
+    no_id.id = "a step".into();
+    assert!(no_id.check().is_err());
+    let mut no_time = read.clone();
+    no_time.at_us = 0;
+    assert!(no_time.check().is_err());
+    let mut long = read.clone();
+    long.answers.thought = "x".repeat(ThoughtStep::TEXT_MOST + 1);
+    assert!(long.check().is_err());
+    let mut at_most = read.clone();
+    at_most.answers.thought = "x".repeat(ThoughtStep::TEXT_MOST);
+    assert_eq!(at_most.check(), Ok(()));
+    let mut two_lines = read.clone();
+    two_lines.answers.seeing = "one\ntwo".into();
+    assert!(two_lines.check().is_err());
+    // Only a talk names the line it answers, by its id.
+    assert_eq!(read.actions[2].answers.as_deref(), Some("line-9"));
+    let mut own_talk = read.clone();
+    own_talk.actions[2].answers = None;
+    assert_eq!(own_talk.check(), Ok(()));
+    let mut not_a_line = read.clone();
+    not_a_line.actions[2].answers = Some("the last line".into());
+    assert!(not_a_line.check().is_err());
+    let mut a_light_answering = read.clone();
+    a_light_answering.actions[1].answers = Some("line-9".into());
+    assert!(a_light_answering.check().is_err());
+    let mut empty_what = read.clone();
+    empty_what.actions[0].what = String::new();
+    assert!(empty_what.check().is_err());
+    let mut many = read.clone();
+    many.actions = vec![read.actions[0].clone(); ThoughtStep::ACTIONS_MOST + 1];
+    assert!(many.check().is_err());
+    let mut bad_arg = read.clone();
+    bad_arg.actions[1]
+        .args
+        .insert("Not A Code".into(), json!(1));
+    assert!(bad_arg.check().is_err());
+    let mut big_args = read.clone();
+    big_args.actions[1].args.insert(
+        "blob".into(),
+        json!("x".repeat(ThoughtStep::ARGS_BYTES_MOST)),
+    );
+    assert!(big_args.check().is_err());
 }

@@ -1555,8 +1555,9 @@ should ever remove one is a separate decision, not taken.
   again under the same name starts off, as it was left. A remove
   killed between the two steps leaves `.removed-NAME-PID`, which the running
   program passes over and the next install deletes.
-- **What the running lamp does.** Nothing is restarted. `pai-skills`
-  looks at its folder every 2 s, loads the rest again, gives back what the
+- **What the running lamp does.** Nothing is restarted. The helper says
+  the folder on the bus's `skills/folder` (#10709); `pai-skills`, which
+  looks at that every 2 s, loads the rest again, gives back what the
   removed skill held, stops its triggers and writes its tools for the voice
   again (`/run/pai-skills/tools.json`) without its function. The voice
   sees the catalog change within its next 2 s look and opens a new session

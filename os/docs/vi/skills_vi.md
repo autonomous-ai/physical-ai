@@ -5222,7 +5222,13 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   known faces và who is at the lamp. Skill không dùng gì ngoài giọng, đèn
   và thân thì không nêu: "Made it, and I tried it: <what it said>. Say
   'remove it' to undo.", hoặc "Made <name>, and I tried it. Say 'remove
-  it' to undo."; trong
+  it' to undo."; skill bắt đầu bằng lời của chính nó thì nói các lời
+  (asks) đã giữ trước câu hoàn tác (`made_skill::starts_said`, 23/12,
+  #10680): "… and I tried it: <what it said>. It starts when you say
+  “urgent time”. Say 'remove it' to undo.", hoặc "You can also start it
+  when you say …" khi có cả trigger, nên cụm một từ được giữ thành cụm
+  hai từ của đèn cũng được nói lại ở câu này (phán quyết của Leo, 10/12,
+  #10046); trong
   `make_no_asks::made_line`, câu xong-và-bật của lần tạo dài (`long_make`)
   và `make_skill_local::code_on_line`, và chỉ ghi nhật ký độ dài của câu,
   không bao giờ ghi lời của lượt thử, vì đó có thể là thư hay điều camera
@@ -6215,7 +6221,9 @@ bằng lời nói:
   `~/lamp-rows/skill-builder/kit-10046c-jade/out-10046-4ace-live-1221-170416`): `asks` liệt kê các cụm từ khởi động nó, nên kỹ năng có
   `asks` mà không có trigger làm đúng "when I say ..." và cụm từ phải đúng
   lời người dùng ("study time" cho "study hour" là không đúng yêu cầu); màu
-  của bước đèn phải đúng màu người dùng nêu, hoặc mã của nó, và không màu
+  của bước đèn phải đúng màu người dùng nêu ("the light" là chiếc đèn, không
+  bao giờ là một phần tên màu: ngày 22/12 trên Nova "flash the light blue"
+  bị đọc thành màu light blue và lần tạo bị từ chối hai lần), hoặc mã của nó, và không màu
   nào khác thay cho một màu trắng, và ghi chú `# written "..."` cạnh một
   màu là tên mà bên tạo đã viết; trigger `room/presence`
   hay `humans/faces/tracked` chạy khi có người ở bàn ("when I sit down");
@@ -7544,6 +7552,112 @@ khi chưa có gì được báo (một `pai-skills` cũ hơn topic này, trong m
 phát hành), đọc `tools.json` của chính thư mục đó. Danh sách công cụ của
 executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
 
+### Thư mục kỹ năng trên bus (`skills/folder`, #10709)
+
+Các bên ghi vào thư mục kỹ năng báo nó trên topic được giữ `skills/folder`
+của bus (`SkillFolder`, [msgs.md](../msgs.md)): đường dẫn và một dấu vân tay
+của những gì trong đó (`pai_msgs::folder_fingerprint`: SHA-256 của đường dẫn
+từng tệp trong thư mục, kích thước và lúc ghi; bỏ qua tệp ẩn và thư mục
+`tests/` của kỹ năng, như lần tải lại vẫn bỏ qua). Chỉ báo khi giá trị khác với
+giá trị bus đang giữ (`pai_update::product_skills::say_folder`). Bên ghi đọc
+lại thư mục sau khi báo và báo lại nếu nó đã đổi trong lúc đó (tối đa ba lần
+mỗi lần gọi), để bên ghi đã đọc trước khi bên kia ghi không để lại giá trị cũ.
+Helper ở trong nhóm của bus (`SupplementaryGroups=pai`): thiếu `CAP_FSETID`,
+thư mục topic do nó tạo sẽ mất bit set-group-ID của bus, giá trị được giữ
+thành `root:root` và `pai-skills` không đọc được.
+
+- **Bên ghi.** Manage helper sau mỗi `install`, `remove` và mỗi yêu cầu nó
+  trả lời (`pai-skills-manage@.service` được ghi `/run/pai-bus` cho việc
+  này), và lamp-update sau mỗi lượt cập nhật có thực hiện: các kỹ năng sản
+  phẩm nó đặt vào hoặc trả lại, và sau khi khởi động, thư mục như hiện có, vì
+  bus không giữ gì qua lần khởi động lại máy. Lệnh cài của lamp-update không
+  báo gì: nó ghi lên một thư mục gốc khi các dịch vụ đã dừng, thường là của
+  một ảnh đĩa, và `pai-skills` đọc cả thư mục khi khởi động. Helper chỉ báo
+  thư mục của sản phẩm (`/var/lib/pai/skills`) trên bus của đèn: một `--dir`
+  khác (của nhà phát triển, chạy tay) chỉ được báo trên bus do `PAI_BUS_ROOT`
+  chỉ định (của kiểm thử, của đèn trên máy tính).
+- **Ghi bởi bên khác** thì tự báo thư mục bằng
+  `pai-skills say-folder [--dir DIR]` (cùng hàm `say_folder`), với quyền
+  root: `deploy/sync-skills.sh --apply` chạy lệnh này sau khi chép tệp xong,
+  và một lần chép tay để thử chạy nó sau khi chép ([air.md](../air.md)). Kỹ
+  năng đi kèm của một ứng dụng, khi bản dựng có đặt chúng, cũng được báo như
+  vậy khi đặt xong.
+- **Bên đọc.** `pai-skills` đọc lại thư mục khi dấu vân tay được báo cho
+  `--dir` của nó thay đổi (`folder_now`), không tự nhìn vào thư mục. Giọng
+  nói (`skill_words::installed_folder`: lời của kỹ năng, âm thanh, các bước
+  làm quen, tên kỹ năng tự tạo hoặc thêm vào, và thư mục kỹ năng đẩy từ máy
+  tính bên cạnh) chỉ nhận thư mục được báo khi đó là `/var/lib/pai/skills`;
+  thư mục khác được báo, hoặc chưa có gì, cũng là `/var/lib/pai/skills`.
+  Không bao giờ đọc một đường dẫn được báo.
+- **Chưa được báo** (chưa có gì từ lúc đèn khởi động, hoặc bản dựng trước
+  topic này): `pai-skills` nhìn vào thư mục mỗi 2 giây và giọng nói đọc
+  `/var/lib/pai/skills`, như trước. Đường dự phòng này không được tính là
+  đi qua bus. Thư mục khác được báo không phải của `pai-skills`: nó nhìn vào
+  thư mục của chính nó.
+- **Không bắt được.** Một tệp bị sửa không qua bên ghi nào và không được báo
+  (không chạy `say-folder`), khi topic đã được báo, chỉ được tải ở lần báo
+  sau: lượt cập nhật tiếp theo của lamp-update, tối đa 15 phút, hoặc khi khởi
+  động lại. Một helper bị dừng giữa lúc ghi và lúc báo (`RuntimeMaxSec=60`,
+  mất điện) cũng vậy: tệp đã vào, lần báo đến với yêu cầu hoặc lượt cập nhật
+  sau.
+- **Không kiểm tra bên ghi.** Bus chỉ nêu bên ghi theo đúng tên unit
+  (`pai_bus::Writer`), còn helper chạy dưới tên
+  `pai-skills-manage@<instance>.service`, mỗi kết nối một tên, nên không thể
+  nêu tên nó nếu không sửa lõi bus; một subscriber có kiểm tra bên ghi cũng
+  không đọc giá trị được giữ mà bên ghi chạy một lần để lại. Vì vậy topic
+  được đọc như mọi giá trị được giữ khác, và mọi thành viên của nhóm bus đều
+  ghi được. Điều đó an toàn ở đây: giọng nói không bao giờ đọc một đường dẫn
+  được báo, và `pai-skills` chỉ dùng dấu vân tay báo cho `--dir` của chính nó
+  để quyết định khi nào đọc lại thư mục của chính nó. Một giá trị giả chỉ có
+  thể làm nó tải lại sớm (đọc thư mục của chính nó) hoặc muộn (đến lần báo
+  sau hoặc khi khởi động lại), không bao giờ tải một thư mục khác.
+- Kiểm thử: `crates/skills/tests/it/folder_topic.rs`,
+  `crates/update/src/product_skills.rs`
+  (`the_folder_is_said_when_it_changed_and_only_then`) và kiểm thử
+  `skill_words` của giọng nói. Bản đầy đủ ở [skills.md](../skills.md),
+  "The skills folder on the bus".
+
+### Lần đẩy skill trên bus (`skills/push_kept`, #10709)
+
+Khi `pai-control` đã giữ `push/package.tar` và `push/push.json` của một lần
+đẩy trong thư mục trạng thái của nó (control.md, "Skills pushed from a
+computer"), nó báo lần đẩy đó trên topic được giữ `skills/push_kept` của bus
+(`SkillPush`, [msgs.md](../msgs.md)): đường dẫn thư mục đẩy
+(`/var/lib/pai-control/push`) và SHA-256 của gói, rồi mới hỏi manage helper
+`{"install_pushed": SHA256}`. Các tệp vẫn nằm trên đĩa: gói có thể được ký
+và tới 1 MiB, còn `push.json` giữ các quyền của máy tính, chỉ `pai-control`
+(root) ghi.
+
+- **Bên ghi.** `pai-control` có `--bus-root` (`push::say_kept`), một lần cho
+  mỗi lần đẩy được giữ. Báo thất bại thì lần đẩy bị từ chối như khi giữ thất
+  bại ("the lamp could not keep the package"), các tệp bị xoá, nên helper
+  không bao giờ được hỏi khi bus còn báo một lần đẩy cũ.
+- **Bên đọc.** Manage helper đọc giá trị mới nhất của `skills/push_kept` cho
+  mỗi `install_pushed` (`package::push_said`, `PAI_BUS_ROOT` hoặc bus của
+  đèn). Nếu được báo cho đúng `--push-dir` của nó, lần đẩy có SHA-256 khác
+  bị từ chối trước khi đọc tệp nào ("the push said on skills/push_kept is not
+  that SHA-256"). Giá trị báo cho thư mục khác thì bị bỏ qua, không bao giờ
+  được đọc.
+- **Chưa báo** (`pai-control` từ trước khi có topic, hoặc không có
+  `--bus-root`): chỉ các tệp được giữ cho biết đó là lần đẩy nào, như trước.
+  Bus không đọc được, hoặc giá trị được giữ không phải `SkillPush`, cũng được
+  xử lý như vậy, và journal ghi `pai-skills: asked: skills/push_kept not
+  read, the kept files used: WHY`. Đường dự phòng này không được tính là đã
+  lên bus.
+- **Không kiểm tra bên ghi.** Subscriber có kiểm tra bên ghi không bao giờ
+  đọc giá trị được giữ, và helper chạy một lần cho mỗi yêu cầu, nên topic
+  được đọc như mọi giá trị được giữ khác. Đây là tín hiệu nhất quán, không
+  phải lợi ích bảo mật: nó chỉ có thể làm lần đẩy bị từ chối, và SHA-256 vẫn
+  được băm lại so với `package.tar`. Bất kỳ bên ghi nào trên bus cũng có thể
+  làm lần đẩy bị từ chối. Điều đó an toàn: quyền, máy tính
+  và thời điểm vẫn lấy từ `push.json`, byte của gói được băm lại so với
+  SHA-256 được hỏi, và đường dẫn được báo không bao giờ được đọc. Một giá trị
+  giả chỉ có thể làm helper từ chối một lần đẩy, không bao giờ cài một lần
+  đẩy khác.
+- Kiểm thử: `crates/skills/tests/it/pushed.rs`,
+  `crates/control/tests/door.rs` và `crates/msgs/tests/it/skills.rs`. Bản
+  đầy đủ ở [skills.md](../skills.md), "The skill push on the bus".
+
 ## Tác vụ của kỹ năng (`do.task`, #6305)
 
 Phần 2 của #6071 (theo các điều kiện của first builder ở đó): một kỹ năng
@@ -8716,6 +8830,18 @@ agent; nghiên cứu dài hoặc viết tài liệu vẫn là task. Không có q
 `[permissions] services`: câu hỏi cho Grok là lần đọc dạng tự do, mà bước
 đọc của kỹ năng không bao giờ làm. Bản tin mỗi sáng chưa được làm: kỹ năng
 hẹn giờ nói lời cố định, còn câu hỏi cho Grok cần mô hình.
+
+## Dòng suy nghĩ chọn lúc một kỹ năng chạy (thiết kế 22/12, contract 0.36)
+
+Phần này thay cho các xung lực bên dưới trong chương trình. Kỹ năng giữ **cách làm** của nó (các bước, ánh sáng, lời nói và hàm). **Lúc nào** nó chạy là việc của dòng suy nghĩ (`pai-thought`): một hành động loại `skill` đến `pai-skills` dưới dạng `skills/run {skill, impulse: null, args}`, qua `pai-choice`.
+
+- **Điều kiện kích hoạt không khởi động gì.** Engine vẫn nhận ra điều kiện đúng (watch, `while`, dòng sự kiện), nhưng trong chương trình lần chạy nó tạo ra không được thực hiện: nó được **đề nghị**, giữ lại, mỗi kỹ năng một lần mới nhất. Sự kiện dừng ở `triggered` và `asked` (journal: `pai-skills: skill:NAME: offered: the stream picks when a skill runs`); khi dòng suy nghĩ yêu cầu, `answered` (allowed) và `done` của nó theo sau, như một lần chạy được bộ chọn cho qua. Không có gì được nêu trên `skills/impulses`.
+- **Ba việc giữ đồng hồ riêng**, vì không khoảnh khắc của ai quyết định chúng (`impulses::keeps_own_clock`): Smoky air (cảnh báo, gate không bao giờ giữ lại), lời nhắc người dùng đặt (nói khi Schedule báo đến hạn, bằng lời của chính nó, `gate/hold` cân nhắc lúc bắt đầu, mỗi lần giao Schedule đưa ra chỉ một lần: `impulses::said_again`), và giấc ngủ đêm của đèn (không hỏi ai).
+- **`skills/run` chạy mọi kỹ năng theo tên**, trừ Reminders (từ chối `gone`). Khi khoảnh khắc của lần chạy được đề nghị còn đúng, `skills/run` chạy nó với chi tiết của khoảnh khắc đó (`Engine::still`) nếu `args.on` nêu đúng bước của nó hoặc không nêu gì. Ngoài ra `args.on` chọn bước nào cho kỹ năng có nhiều bước, theo tên điều kiện kích hoạt; tên không có thì bị từ chối `not_runnable`. Cooldown, giới hạn `[stop]` và `while` của kỹ năng không từ chối lần chạy được yêu cầu. Ánh sáng giữ tới khi khoảnh khắc kết thúc (Light out, Not feeling well) chạy khi được yêu cầu trong lúc khoảnh khắc đó còn đúng, và kết thúc cùng nó; yêu cầu vào lúc khác thì bị từ chối.
+- **`skills/brief {skill: "", all: true}`** trả danh sách cho phần mở đầu của dòng suy nghĩ: mỗi kỹ năng đang bật (bỏ Reminders), việc nó làm trong một dòng (mô tả, nếu không có thì brief, tối đa 300 byte) và, với kỹ năng nhiều bước, tên các bước (`pai_msgs::SkillListed`). `pai-thought.service` (root) được phép hỏi, như `pai-mind.service`.
+- Runner của test không có phần xung lực của chương trình thì chạy mọi lần chạy như trước.
+
+Test: `cargo test -p pai-skills --test it impulses::` và `--bin pai-skills a_direct_acts_own_trigger_starts_nothing_once_the_stream_picks_when`.
 
 ## Brain v3: xung lực (Reminders, Welcome back, Music sway và bốn phản ứng khi thấy)
 

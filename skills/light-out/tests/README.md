@@ -28,5 +28,5 @@ pai-skills`, which runs every skill's cases).
 | `comes-back-when-the-eyes-stop-looking` | From 10:00, nobody; the presence stops after 700 s (a mute); `voice/state` every 10 s from 700.5 s | Pass: out at 600 s; given back at 710.5 s, the first message after the last presence ran out at 703 s |
 
 The fade itself, the ring easing into the ember over 30 s and back in about
-half a second, is the ring's, tested in `crates/voice/src/ring_face.rs`;
+half a second, is the ring's, tested in `crates/ring-loop/src/ring_face.rs`;
 how it looks is for the lamp check ([presence.md](../../../os/docs/presence.md)).

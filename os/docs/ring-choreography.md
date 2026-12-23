@@ -26,7 +26,11 @@ qualification work.
 
 ### The face
 
-`crates/voice/src/ring_face.rs` holds what the ring shows and nothing else: a
+The ring's code is a library, `crates/ring-loop` (`pai-ring-loop`): `pai-voice`'s
+ring worker runs its loop for now and tells it the turn
+(`crates/voice/src/ring_link.rs`).
+
+`crates/ring-loop/src/ring_face.rs` holds what the ring shows and nothing else: a
 mood (resting, listening, thinking, speaking), a voice level and a time go in,
 32 colours come out, and no channel exceeds the configured ceiling. It has no
 I/O, no clock and no authority. The ring worker keeps one face and renders
@@ -57,7 +61,7 @@ work with. Nothing is dithered in time.
 
 Off unless set: `PAI_HEAD_TOUCH=on` in the voice's unit, which the voice
 passes to its all-day ring worker as `--head-touch`
-(`crates/voice/src/ring_head.rs`); it needs `PAI_BUS=on` and Controls run
+(`crates/ring-loop/src/ring_head.rs`); it needs `PAI_BUS=on` and Controls run
 with `--touch`. The ring worker reads the head's state (`controls/touch_state`,
 the head's `held_us`) every 50 ms. From one second of a hand kept on the
 head (Controls' stroke) to three (its sleep), the whole face dims to 15 % of
@@ -196,7 +200,7 @@ to Expression.
 ### The eye (task 34, #712)
 
 Off unless set: `PAI_RING_EYE=on` (or `strong`, below) in the voice's unit, which the voice
-passes to its all-day ring worker as `--eye` (`crates/voice/src/ring_sight.rs`).
+passes to its all-day ring worker as `--eye` (`crates/ring-loop/src/ring_sight.rs`).
 Without it every frame is what it was (a test renders every mood with and
 without the switch, with a face seen, and compares them pixel for pixel). With
 it the face is the lamp's eye in two ways:
@@ -243,7 +247,7 @@ always, and where Mood runs ([mood.md](mood.md)), at the
 phase Mood keeps in `mood/state`'s `breath`. There is no switch of the
 ring's own: without Mood, or with no fresh state, every frame is what it
 was. The ring worker reads `mood/state` four times a second
-(`crates/voice/src/ring_mood.rs`), Expression's service its own copy as
+(`crates/ring-loop/src/ring_mood.rs`), Expression's service its own copy as
 often, and both take the phase through the one function
 (`pai_msgs::MoodState::breath_in`): from `mood` only, checked, no older
 than its 2.5 s, moved on from its stamp to now at its pace. So the head and
@@ -836,7 +840,7 @@ that is left shows I am still listening." The privacy switch still makes
 the ring dark, whatever light is set.
 
 The ring worker is the only writer of the ring, so it is also the one
-that takes the light (`src/ring_light.rs`). Started with
+that takes the light (`crates/ring-loop/src/ring_light.rs`). Started with
 `--bus-root DIR` (the coordinator adds it when the voice's unit has
 `PAI_BUS=on`), it:
 
@@ -1060,8 +1064,8 @@ While a paired computer streams the lamp's camera or its microphone, and for a m
 - **Who asks for it:** `pai-control` asks on `light/mark` (`pai_msgs::RingMark`). A stream renews it every second, 2 s ahead (`camera::MARK_EVERY`, `MARK_HOLDS`), from before its first picture or block of sound leaves. A snapshot asks for a blink, the dot for 600 ms (`ring_mark::BLINK_US`).
 - **When it goes:** once every claim has lapsed, so an asker that stops can't leave it lit. A claim more than 3 s ahead, or on another boot's clock, is none.
 - **Always on:** the ring takes it whenever it has the bus, behind no switch. pai-control gives no camera and no microphone at all where it can't ask for the mark.
-- **It says it drew it:** after each frame shown with the mark, the ring tells `light/mark_drawn` (`pai_msgs::RingMarkDrawn`) for each asker, at most every 250 ms each (`RingMarkDrawn::EVERY_US`). The asker is the computer (`control:<client>`), not its stream: one word covers the camera and the microphone of that computer, as they share one dot. pai-control sends a picture or a block of sound only within 1 s of that word, so a mark the ring doesn't draw stops the pictures and the sound.
-- **Where it isn't drawn:** never over the shutdown's warning, which the ring then shows alone, and not while the ring's own authority has lapsed, its ceiling is 0 or its marks never started. In each case the ring says nothing on `light/mark_drawn`, and the camera and the microphone stop. On a dark ring it is drawn, dim. Privacy ends every stream at once anyway (control.md, "The camera").
+- **It says it drew it:** after each frame shown with the mark, the ring tells `light/mark_drawn` (`pai_msgs::RingMarkDrawn`) for each asker, at most every 250 ms each (`RingMarkDrawn::EVERY_US`). The asker is the computer (`control:<client>`), not its stream: one word covers the camera and the microphone of that computer, as they share one dot. The kit's bridge and `pai-seen` read that word; pai-control does not wait for it: its camera, microphone and speaker are gated by the privacy slide and the mute (control.md, "The camera").
+- **Where it isn't drawn:** never over the shutdown's warning, which the ring then shows alone, and not while the ring's own authority has lapsed, its ceiling is 0 or its marks never started. In each case the ring says nothing on `light/mark_drawn`; a paired computer's camera and microphone go on, gated by the slide and the mute. On a dark ring it is drawn, dim. Privacy ends every stream at once anyway (control.md, "The camera").
 
 ## Explicit qualification option
 

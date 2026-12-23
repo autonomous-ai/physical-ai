@@ -4291,7 +4291,7 @@ mod tests {
                 } else if name == crate::second_config::CREDENTIALS_ENV {
                     "/run/credentials/pai-voice.service"
                 } else if name == crate::second_config::AGENT_URL_ENV {
-                    "http://127.0.0.1:8765/v1"
+                    "bus:mind/hear"
                 } else if name == crate::second_config::SPEECH_BASE_URL_ENV
                     || name == crate::second_config::LISTENING_BASE_URL_ENV
                 {
@@ -4590,7 +4590,7 @@ mod tests {
                     "PAI_SAID_TO_ME_NAME_IN_LINE=on",
                     "PAI_SCHEDULE_ASKED=on",
                     "PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/delivery",
-                    "PAI_SECOND_AGENT_URL=http://127.0.0.1:8765/v1",
+                    "PAI_SECOND_AGENT_URL=bus:mind/hear",
                     "PAI_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "PAI_SECOND_MEMORY_HITS=on",
                     "PAI_SECOND_NAME_CARRIES=on",

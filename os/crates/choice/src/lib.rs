@@ -24,6 +24,7 @@
 pub mod clock;
 pub mod rules;
 pub mod run;
+pub mod steps;
 #[cfg(test)]
 mod tests;
 
@@ -206,25 +207,47 @@ impl Gate {
     }
 }
 
+/// Someone who came this recently has arrived; then they are settled.
+const ARRIVED_US: u64 = 10_000_000;
+
 impl Opening {
-    /// Read from `world/state` as JSON. `open` and `hold[]` are the grown
-    /// world view's; a world view from before them is read from the fields
-    /// it has (people in view, talking, the conversation, mute, slide).
+    /// Read from `world/state` as JSON. The world says facts only (contract
+    /// 0.35), so the opening is the choice's own reading of them: the
+    /// person's line (`turn`), the conversation, whether someone is here
+    /// (`here`, held through a face lost for a moment) and the talk. An
+    /// `open` from a world view before 0.35 is taken as it is.
     pub fn from_world(world: &Value) -> Opening {
         let open = world["open"]
             .as_str()
             .and_then(|name| serde_json::from_value(Value::from(name)).ok())
             .or_else(|| {
-                let in_view = world["people_in_view"].as_u64()?;
+                if world["turn"]["state"] == "pausing" {
+                    return Some(Open::Paused);
+                }
+                let here = &world["here"];
+                let someone = here["someone"].as_bool();
+                let in_view = world["people_in_view"].as_u64();
+                if someone.is_none() && in_view.is_none() {
+                    return None;
+                }
+                let came = someone == Some(true)
+                    && here["since_us"]
+                        .as_u64()
+                        .zip(world["at_ms"].as_u64())
+                        .is_some_and(|(since, at)| {
+                            at.saturating_mul(1_000).saturating_sub(since) <= ARRIVED_US
+                        });
                 let talking = world["someone_talking"].as_bool().unwrap_or(false);
                 let to_lamp = world["talking_to"] == "lamp"
                     || world["conversation_open"].as_bool().unwrap_or(false);
                 Some(if to_lamp {
                     Open::ToMe
-                } else if talking {
+                } else if talking || world["talking_to"] == "each_other" {
                     Open::Busy
-                } else if in_view == 0 {
+                } else if in_view.unwrap_or(0) == 0 && someone != Some(true) {
                     Open::Away
+                } else if came {
+                    Open::Arrived
                 } else {
                     Open::Settled
                 })

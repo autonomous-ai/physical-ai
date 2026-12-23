@@ -24,10 +24,11 @@ pub(super) const TOPIC_EACH_STEP: usize = 16;
 pub(super) struct Requests(pai_bus::Subscriber);
 
 impl Requests {
-    pub const TOPIC: &'static str = "body/request";
+    pub const TOPIC: &'static str = pai_msgs::body_command::REQUESTS_TOPIC;
 
     pub fn on(bus: &pai_bus::Bus) -> io::Result<Self> {
-        bus.subscribe_passing_callers(Self::TOPIC, "pai_body")
+        use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TYPE};
+        bus.subscribe_typed_passing_callers(Self::TOPIC, REQUESTS_READER, REQUESTS_TYPE)
             .map(Self)
     }
 

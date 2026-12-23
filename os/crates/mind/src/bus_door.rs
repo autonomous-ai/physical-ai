@@ -9,6 +9,7 @@ use crate::{DECISION_TOPIC, Decision, Decisions, HEAR_SERVICE, HEAR_TYPE, Line};
 use crate::{Mind, Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Request, Server, Writer};
 use pai_bus::{Bus, Publisher};
+use pai_local_time::LocalTime;
 use pai_msgs::{AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -78,7 +79,42 @@ pub struct BusSenses {
     briefs: Mutex<(Option<Client>, Briefs)>,
     /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
     verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
+    /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
+    /// step began.
+    steps: Mutex<(Option<pai_bus::Subscriber>, Option<Aware>)>,
 }
+
+/// The stream's newest awareness, with its step's `at_us` (the host's monotonic clock).
+type Aware = (u64, String);
+
+/// Whether a step that began at `at_us` is still current at `now_us`, both on the host's monotonic
+/// clock: younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
+pub fn fresh(at_us: u64, now_us: u64) -> bool {
+    u128::from(now_us.saturating_sub(at_us)) < AWARE_FRESH.as_micros()
+}
+
+/// `thought/step`, from its one writer (`pai-thought.service`), checked by the kernel on a lamp.
+#[cfg(target_os = "linux")]
+fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ThoughtStep;
+    bus.subscribe_from(
+        ThoughtStep::TOPIC,
+        "mind",
+        ThoughtStep::TYPE,
+        ThoughtStep::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a writer: typed only, as the mind's other topics there.
+#[cfg(not(target_os = "linux"))]
+fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ThoughtStep;
+    bus.subscribe_typed(ThoughtStep::TOPIC, "mind", ThoughtStep::TYPE)
+}
+
+/// How long the stream's newest awareness stays current: steps come every 5 to 15 s while the
+/// lamp is awake, and none while it sleeps, so an older one is no longer the moment.
+pub const AWARE_FRESH: Duration = Duration::from_secs(60);
 
 /// The voice's verdicts kept, newest last.
 const VERDICTS_KEPT: usize = 16;
@@ -90,6 +126,16 @@ impl BusSenses {
     /// Topics on `bus`, and asks on the same bus.
     pub fn new(bus: Bus) -> Self {
         Self::reading(bus.clone(), bus)
+    }
+
+    /// These senses reading the stream's steps from `steps`: the tests' seam, as a test names a
+    /// step's sender through `Bus::subscribe_from_naming` (no kernel names a test's process).
+    #[cfg(test)]
+    pub(crate) fn with_steps(self, steps: pai_bus::Subscriber) -> Self {
+        Self {
+            steps: Mutex::new((Some(steps), None)),
+            ..self
+        }
     }
 
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
@@ -104,6 +150,8 @@ impl BusSenses {
                 pai_msgs::VoiceTurn::TYPE,
             )
             .ok();
+        // Subscribed from the start too: a step is an event, which keeps no value to read later.
+        let steps = subscribe_steps(&bus).ok();
         Self {
             bus,
             asks,
@@ -112,6 +160,7 @@ impl BusSenses {
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, std::collections::HashMap::new())),
             verdicts: Mutex::new((verdicts, VecDeque::new())),
+            steps: Mutex::new((steps, None)),
         }
     }
 
@@ -162,9 +211,10 @@ impl BusSenses {
     }
 }
 
-/// A recall's entries as lines for the model, oldest first: an exchange's two sides, or a kept
-/// thing.
-pub fn recalled_lines(reply: &Value) -> Vec<String> {
+/// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
+/// they were said and the day before it ([`crate::time::said_day`]) when the lamp's zone and
+/// clock are known (`now`), or a kept thing.
+pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
     let Some(entries) = reply["entries"].as_array() else {
         return Vec::new();
     };
@@ -177,7 +227,13 @@ pub fn recalled_lines(reply: &Value) -> Vec<String> {
                 match (side("heard"), side("said")) {
                     (None, None) => None,
                     (heard, said) => Some(format!(
-                        "earlier, heard: {}; said: {}",
+                        "earlier{}, heard: {}; said: {}",
+                        now.zip(entry["at_unix_ms"].as_u64())
+                            .map(|((zone, now_ms), at)| format!(
+                                ", on {}",
+                                crate::time::said_day(zone, now_ms, at)
+                            ))
+                            .unwrap_or_default(),
                         heard.unwrap_or("-"),
                         said.unwrap_or("-")
                     )),
@@ -202,7 +258,7 @@ pub fn ahead_ask(line: &str) -> Value {
 /// What memory recalled ahead of the line (its `about_me` for the one
 /// known at the lamp) as lines for the model: who they are, then each kept,
 /// preference or profile line.
-pub fn ahead_lines(reply: &Value) -> Vec<String> {
+pub fn ahead_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
     let summary = reply["summary"]["text"]
         .as_str()
         .filter(|text| !text.is_empty())
@@ -215,7 +271,7 @@ pub fn ahead_lines(reply: &Value) -> Vec<String> {
         .filter_map(|entry| entry["text"].as_str().map(|text| format!("known: {text}")));
     summary
         .into_iter()
-        .chain(recalled_lines(reply))
+        .chain(recalled_lines(reply, now))
         .chain(facts)
         .collect()
 }
@@ -266,6 +322,30 @@ impl Senses for BusSenses {
             return None;
         }
         message.json().ok()
+    }
+
+    fn aware(&self) -> Option<String> {
+        let mut held = self.steps.lock().ok()?;
+        let (subscriber, newest) = &mut *held;
+        if let Some(subscriber) = subscriber {
+            while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
+                // Held to the contract's checks, as every step a reader takes.
+                if let Some(step) = message
+                    .parse::<pai_msgs::ThoughtStep>()
+                    .ok()
+                    .filter(|step| step.check().is_ok())
+                    && let Some(aware) = crate::awareness(&step)
+                {
+                    *newest = Some((step.at_us, aware));
+                }
+            }
+        }
+        // Aged by the step's own time, not by when it was read: steps are read only as a line is
+        // answered, so one from before a quiet spell is read late (Reviewer 4 on #12365).
+        newest
+            .as_ref()
+            .filter(|(at_us, _)| fresh(*at_us, pai_bus::monotonic_us()))
+            .map(|(_, aware)| aware.clone())
     }
 
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
@@ -347,6 +427,9 @@ impl Senses for BusSenses {
             return Vec::new();
         };
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
+        // Each recalled line says the day it was said, in the lamp's zone.
+        let zone_now = crate::time::zone_now();
+        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
         // What memory recalled when this line opened, taken at once: no search
         // on the answer's path, asked by the line's own id. Left out of the call
         // for now ([`AHEAD_IN_THE_CALL`]).
@@ -355,7 +438,7 @@ impl Senses for BusSenses {
             && self.ahead_ready()
             && let Ok(reply) = client.call(&crate::new_id("ahead"), &ahead_ask(line), RECALL_LIMIT)
         {
-            lines = ahead_lines(&reply);
+            lines = ahead_lines(&reply, now);
         }
         let id = crate::new_id("recall");
         let ask = json!({
@@ -368,7 +451,7 @@ impl Senses for BusSenses {
         lines.extend(
             client
                 .call(&id, &ask, RECALL_LIMIT)
-                .map(|reply| recalled_lines(&reply))
+                .map(|reply| recalled_lines(&reply, now))
                 .unwrap_or_default(),
         );
         lines

@@ -1493,7 +1493,7 @@ fn muted_wait_pulsing<
             // The slide closed: a hand's sleep's face gives the ring to the
             // slide's indication before the wait starts it (#1362, #795).
             if let Some(face) = sleep_face.borrow_mut().as_mut() {
-                face.slide(state);
+                face.slide(state == crate::privacy::PrivacyState::Muted);
             }
             unread_since.set(match state {
                 crate::privacy::PrivacyState::Unavailable => {
@@ -3048,9 +3048,7 @@ fn run_source(
                         tap_face,
                         sleep_face,
                         crate::bus_out::WaitHealth::from_environment(),
-                        crate::ring_light::while_muted_from_environment(
-                            options.ring_channel_ceiling.is_some(),
-                        ),
+                        crate::ring_link::light_while_muted(options.ring_channel_ceiling.is_some()),
                         |on_state, gate| {
                             crate::service_privacy_controls::wait_selected(
                                 &executable,
@@ -4632,7 +4630,8 @@ fn spawn_rig(
     let ring_eye = crate::ring_sight::arguments_from_environment();
     // And whether a hand kept on the head dims it, a countdown to sleep
     // (`PAI_HEAD_TOUCH=on`, #711), which reads Controls on that bus.
-    let ring_head = crate::ring_head::arguments_from_environment();
+    let ring_head =
+        crate::ring_head::arguments(crate::hand_controls::head_touch_from_environment());
     // And whether lights asked for that lapse are shown over the person's
     // (`PAI_LIGHT_REQUESTS=on`, #940), on that bus too.
     let ring_requests = crate::ring_light::arguments_from_environment();
@@ -6700,7 +6699,7 @@ fn conversation_with_gate_inner(
             "decide_after_still_blocks":Confirmation::EVALUATED.silence_blocks,
             "resume_deadline_blocks":Confirmation::EVALUATED.deadline_blocks,
             "plain_percent":Hearing::EVALUATED.plain_percent,
-            "onset_fade":null,
+            "onset_fade":json!({"floor":crate::turn_taking::ONSET_FADE_FLOOR,"rise_chunks":crate::turn_taking::ONSET_FADE_RISE_CHUNKS}),
             "keeps_listening":null,
             "decision_budget_us":hold.decision_budget_us,
             "first_words_kept_blocks":first_words.then_some(crate::activity::REACH_BACK_BLOCKS),
@@ -11382,6 +11381,10 @@ fn conversation_with_gate_inner(
                 person_speaking: clock.saturating_sub(last_speech_us)
                     < crate::expression_out::SPEECH_LASTS_US,
                 first_sound_us,
+                ring: choreography
+                    .as_ref()
+                    .map(|choreography| choreography.shown(snapshot, clock))
+                    .unwrap_or_default(),
             });
             for piece in taken.into_iter().filter(|_| !sound_now) {
                 out.played(
@@ -12065,14 +12068,20 @@ fn conversation_with_gate_inner(
                 reminder_now_us,
             );
         }
-        // A late one also waits for a pause in the talk, a few minutes at
-        // most: the person mid-conversation is not cut across by it.
+        // Every reminder also waits for a pause in the talk, a few minutes
+        // at most: the person mid-conversation is not cut across by it
+        // (one on time, the first pause; a late one or a repeat, a longer one).
         let overdue_may_begin = reminders
             .as_ref()
             .and_then(|reminders| reminders.offer(reminder_now_us))
             .is_none_or(|offer| {
                 overdue_wait.may_begin(&offer, someone_here)
-                    && talk_pause.may_begin(&offer, said_at_us, reminder_now_us)
+                    && talk_pause.may_begin(
+                        &offer,
+                        said_at_us,
+                        (last_speech_us > 0).then_some(last_speech_us),
+                        reminder_now_us,
+                    )
             });
         if !overdue_may_begin {
             reminder_held = None;
@@ -13485,12 +13494,7 @@ fn conversation_with_gate_inner(
         let (overdue_whole, overdue_short, overdue_pause, overdue_there, overdue_answered) =
             match task_news.as_mut().filter(|news| news.has_waiting()) {
                 Some(news) => {
-                    // A still-working beat: once the talk is over (10 s), so
-                    // it comes while the speakers still count as there
-                    // (lamp-ee17, 28 Nov).
-                    let quiet = if news.beat_first() {
-                        crate::task_news::talk_over(clock, last_turn_us, last_speech_us)
-                    } else {
+                    let quiet = {
                         crate::task_news::quiet_for_news(
                             news.sign_in_waits() || news_at_pause,
                             clock,
@@ -13599,14 +13603,7 @@ fn conversation_with_gate_inner(
                 // The sign-in's news put first before anything is asked of
                 // what is first.
                 let at_pause = news.sign_in_first() || news_at_pause || overdue_whole;
-                if news.beat_first() {
-                    // A still-working beat: never over anyone, never at a
-                    // pause, but once the talk is over (10 s, nobody heard
-                    // and no turn), so it comes while the speakers still
-                    // count as there (15 s); with no face in view, a 15 s
-                    // quiet never met them there (lamp-ee17, 28 Nov).
-                    crate::task_news::talk_over(clock, last_turn_us, last_speech_us)
-                } else {
+                {
                     crate::task_news::quiet_for_news(
                         at_pause,
                         clock,
@@ -14537,6 +14534,7 @@ fn tell_ring_of_turn(
     );
     choreography.set_listening(cue || origin == Some(SpeechOrigin::RequestedAudio) || listen_first);
     choreography.set_unshown(held || origin.is_some_and(SpeechOrigin::ring_unshown) && !cue);
+    choreography.set_uncalled(held);
 }
 
 /// The phase `voice/state` says of the turn that owns the lamp: the room
@@ -15146,8 +15144,7 @@ fn reminder_waits(held: &Option<(String, u64)>, offered: Option<&crate::reminder
         .is_some_and(|((key, _), offer)| *key == reminder_key(offer))
 }
 
-/// [`for_skill`] for the news first in line. Progress is the Policy's to
-/// time already, and is told as it was. News waits for its skill from when
+/// [`for_skill`] for the news first in line. News waits for its skill from when
 /// the voice had it ([`hold_from`]).
 fn news_for_skill(
     news: &mut crate::task_news::TaskNews,
@@ -15155,9 +15152,9 @@ fn news_for_skill(
     by_skill: bool,
     held: &mut Option<(String, u64)>,
 ) -> Option<Option<crate::say::Ticket>> {
-    let (key, progress, task) = news
+    let (key, task) = news
         .waiting()
-        .map(|front| (front.key.clone(), front.progress.is_some(), front.task()))?;
+        .map(|front| (front.key.clone(), front.task()))?;
     let now_us = monotonic_us();
     let found_us = news.found_at(&key).map(|found| {
         now_us.saturating_sub(u64::try_from(found.elapsed().as_micros()).unwrap_or(u64::MAX))
@@ -15166,7 +15163,7 @@ fn news_for_skill(
     for_skill(
         says,
         crate::say::Source::Tasks,
-        by_skill && !progress,
+        by_skill,
         &key,
         task,
         held,
@@ -17327,7 +17324,8 @@ fn dispatch_speaker_chunk(
         .checked_add(1)
         .ok_or_else(|| io::Error::other("speaker counter exhausted"))?;
     let dispatch_at = monotonic_us();
-    // Lowered while someone is heard over the reply (#5076, off unless set).
+    // Lowered while someone is heard over the reply (#5076; every duplex
+    // reply since the Dec 22 build).
     if origin == SpeechOrigin::Provider {
         playback_mask.fade(&mut samples);
     }

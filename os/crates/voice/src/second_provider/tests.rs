@@ -19015,6 +19015,34 @@ async fn an_agents_answer_cut_by_a_wordless_line_before_a_sound_is_said_in_its_p
     assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
 }
 
+/// tests-9674 on #11876 (the main test lamp, 22 Dec 02:06, request 611): a
+/// newer line whose final words came back empty, its words on the way
+/// thrown away (#6840), is not answered, and says the kept answer in its
+/// place; it used to let it go with no word in the journal.
+#[tokio::test]
+async fn an_agents_answer_cut_by_a_line_whose_words_were_thrown_away_is_said_in_its_place() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new([Ok("What time is it?".to_owned()), Ok(String::new())].into()),
+        said: Mutex::new([Vec::new(), vec!["Uh, the".to_owned()]].into()),
+        chats: Mutex::new([vec![text("It's ten."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(Duration::from_millis(300)),
+        ..Script::default()
+    });
+    let (built, _, _) = scripted(script.clone());
+    let mut engine = built.telling_unfinished_words(true);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    assert_eq!(said_by(&mut engine, 2).await.concat(), "It's ten.");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
 /// Scholes's P2-a on #12151 (pass 29's "look": 250 dropping 249): a newer
 /// line with words that is held back, as not said to the lamp, says the
 /// kept answer in its place once it is judged, the agent asked once; a held
@@ -19106,6 +19134,49 @@ async fn an_agents_answer_cut_by_a_line_that_went_on_into_the_next_is_said_by_th
         heard_of_cut: None,
         soft_lead_us: 0,
     });
+    engine.retire_through(2);
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    assert_eq!(said_by(&mut engine, 3).await.concat(), "Your timer is set.");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "never asked again");
+}
+
+/// tests-9674 on #11876 (the main test lamp, 22 Dec 08:29, request 1005):
+/// the kept answer, being said in a wordless line's place, was cut before
+/// any of its sound by another line of no words, and nothing more was said.
+/// That line says it in turn, the agent asked once.
+#[tokio::test]
+async fn a_kept_answer_cut_again_before_a_sound_is_said_by_the_next_wordless_line() {
+    let script = Arc::new(Script {
+        agent_route: true,
+        heard: Mutex::new(
+            [
+                Ok("Set a timer for five minutes.".to_owned()),
+                Ok(String::new()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new([vec![text("Your timer is set."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(Duration::from_millis(1_000)),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    until_the_agent_asked(&mut engine, &script, 1).await;
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    // Request 2 begins saying it in its place, none of it sent yet.
+    let until = std::time::Instant::now() + Duration::from_secs(2);
+    while engine.shared.kept_said.lock().unwrap().is_none() {
+        assert!(std::time::Instant::now() < until, "request 2 says it");
+        let _ = tokio::time::timeout(Duration::from_millis(10), engine.next()).await;
+    }
+    engine.submit(start(3));
     engine.retire_through(2);
     engine.submit(audio(3, 1));
     engine.submit(end(3));

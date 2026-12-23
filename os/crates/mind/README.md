@@ -10,8 +10,9 @@ One handler, `Mind::hear`, serves two doors:
 - **The voice's hand-over** ([second-voice.md](../../docs/second-voice.md), "Local agent as the
   mind"): a loopback chat-completions endpoint, `POST /v1/chat/completions` on `--listen`
   (default `127.0.0.1:18454`). The voice sends the final line as one user message with model
-  `lamp-mind`, streaming on, and speaks the answer as it streams back. Point the voice at it with
-  `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`. It takes a line from
+  `lamp-mind`, streaming on, and speaks the answer as it streams back. The voice itself no longer
+  uses it: it hands every line by `mind/hear` (`PAI_SECOND_AGENT_URL=bus:mind/hear`, its only way);
+  the eval (`pai-mind-eval`) and the virtual lamp's stand-in voice still do. It takes a line from
   the voice alone: on Linux a caller inside any other systemd service (an agent's task, an app) gets
   a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
   cgroup), because the mind acts at the person's priority. A caller in no service (a login
@@ -75,7 +76,7 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 
 | Function | Ask | Actor | In the decision |
 |---|---|---|---|
-| `move` (the contract's `BodyMoveRequest::NAMED`: `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`) | `body/move` | `pai-body` | `body` · `move` · the move |
+| `move` (the contract's `BodyMoveRequest::NAMED`: `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`) | `body/move` | `pai-body` | `body` · `move` · the move |
 | `run_skill` (a name; arguments numbers, yes or no and short names only) | `skills/run` | `pai-skills` | `skills` · `run` · the skill |
 | `set_pose` (`normal`, `lower` or `sit`: the Pose skill's function and heights, held to `skills/pose/skill.toml` by a test; the gate holds it as a move) | `skills/run`, `{skill: "pose", args: {pose}}` (contract 0.15) | `pai-skills` | `skills` · `run` · `pose` |
 | each of the lamp's own settings in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |
@@ -233,8 +234,8 @@ literal, for the scripted model on the same machine. Without `--second-config` i
 line fails at once, saying so. The settings and the key are read as the voice reads its private
 files: not a link, owned by this user or root, written by their owner alone, and small; a file that
 doesn't parse is named by where, never with its contents. An answer's body is read to its end after
-`[DONE]`, so its connection is kept for the next line, and as a talk begins (the world view's `open`
-turns to `arrived`, `to_me` or `paused`) a connection idle 20 s is opened again ahead of the line, as
+`[DONE]`, so its connection is kept for the next line, and as a talk begins (the world view
+shows someone just come, a conversation open or a line being said) a connection idle 20 s is opened again ahead of the line, as
 the voice warms its chat.
 
 ## Running it

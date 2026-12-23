@@ -20,6 +20,7 @@ import programs as progview  # noqa: E402
 import journal_filter  # noqa: E402
 import lamp_loop  # noqa: E402
 import serve  # noqa: E402
+import stream  # noqa: E402
 import turns  # noqa: E402
 
 T0 = 1_766_300_000_000        # a lamp time, in ms
@@ -169,6 +170,15 @@ class NoWords(unittest.TestCase):
         # hearing/line's `who` is a person's slot: never read. robot/outcome's `who` is the actor, a closed list.
         self.assertNotIn("who", lamp_loop.FIELDS["hearing/line"])
         self.assertIsNone(lamp_loop.FIELDS["robot/outcome"]["who"]("someone"))
+        # world/events' `ref` is a face's track for a face's change: the kind goes, the track stays.
+        came = lamp_loop.allowed(lamp_loop.FIELDS["world/events"], '{"kind": "face_came", "at_us": 5, "ref": "f1"}')
+        self.assertEqual(came, {"kind": "face_came", "at_us": 5})
+        # every kind pai-world says is one the page can show: a kind left out here is dropped without a word.
+        src = open(os.path.join(HERE, "../../crates/msgs/src/brain_world.rs"), encoding="utf-8").read()
+        kinds = re.search(r"pub enum WorldEventKind \{(.*?)\n\}", src, re.S).group(1)
+        kinds = {re.sub(r"(?<!^)([A-Z])", r"_\1", k).lower() for k in re.findall(r"^    ([A-Z]\w+),", kinds, re.M)}
+        self.assertIn("face_came", kinds)
+        self.assertEqual(kinds - set(lamp_loop.WORLD_EVENTS), set())
         self.assertNotIn("mind/thread", lamp_loop.FIELDS)
         for name in ("hearing/line", "name/heard", "mind/decision", "robot/outcome", "policy/decisions"):
             self.assertIn(name, lamp_loop.FIELDS)
@@ -183,6 +193,93 @@ class NoWords(unittest.TestCase):
         for ev in (v, r("1766300000.5 pai-name: heard its name: score=0.874")):
             for s in strings(ev):
                 self.assertRegex(s, SAFE)
+
+
+class StreamView(unittest.TestCase):
+    """The Stream view: the stream's steps from pai-thought's and pai-choice's journals, cut to codes on the
+    lamp, joined to robot/outcome by the action's id, and the stream's state from mood/state."""
+
+    LINES = ["1766300000.1 lamp pai-thought[9]: pai-thought: step e8-43: change, 2 actions, 573 ms",
+             "1766300000.2 lamp pai-choice[8]: pai-choice: thought/step e8-43: talk passed over (not_for_lamp)",
+             "1766300000.3 lamp pai-choice[8]: pai-choice: thought/step e8-43-1: refused (not_runnable)",
+             "1766300001.0 lamp pai-thought[9]: pai-thought: step e8-44: cut by a new moment",
+             "1766300002.0 lamp pai-thought[9]: pai-thought: step e8-45: failed: status 400: the relay's reason",
+             "1766300003.0 lamp pai-thought[9]: pai-thought: step e8-46: refused: the answer said she is in Paris"]
+
+    def a_stream(self):
+        s = stream.Stream()
+        for line in self.LINES:
+            s.journal(journal_filter.reduce(line))
+        s.field("robot/outcome", 1766300000400, {"ask": "e8-43-0", "who": "body", "what": "lean", "outcome": "did",
+                                                 "took_ms": 700})
+        s.field("mood/state", 1766300000500, {"asleep": False, "needs": {"company": 0.4, "rest": 0.2,
+                                                                          "curiosity": 0.7}})
+        return s
+
+    def test_each_step_ends_as_its_journal_says_and_each_action_has_its_outcome(self):
+        snap = self.a_stream().snapshot(1766300004000)
+        by = {r["id"]: r for r in snap["steps"]}
+        self.assertEqual([r["id"] for r in snap["steps"]], ["e8-46", "e8-45", "e8-44", "e8-43"])
+        self.assertEqual((by["e8-43"]["end"], by["e8-43"]["cause"], by["e8-43"]["ms"], by["e8-43"]["count"]),
+                         ("done", "change", 573, 2))
+        self.assertEqual((by["e8-44"]["end"], by["e8-44"]["why"]), ("cut", "new_moment"))
+        self.assertEqual((by["e8-45"]["end"], by["e8-45"]["why"]), ("failed", "status_400"))
+        acts = by["e8-43"]["acts"]
+        self.assertEqual((acts[0]["kind"], acts[0]["what"], acts[0]["outcome"]["outcome"]), ("body", "lean", "did"))
+        self.assertEqual(acts[1]["choice"], {"how": "refused", "code": "not_runnable"})
+        self.assertEqual(by["e8-43"]["said"]["talk"], {"how": "passed_over", "code": "not_for_lamp"})
+        self.assertEqual(snap["last_30_min"]["cut"], 1)
+        self.assertEqual(snap["state"]["asleep"], False)
+        self.assertEqual(snap["state"]["needs"]["curiosity"], 0.7)
+
+    def test_an_outcome_before_its_step_is_joined_once_the_step_comes(self):
+        s = stream.Stream()
+        s.field("robot/outcome", 1766300000400, {"ask": "e8-50-0", "who": "light", "what": "warm", "outcome": "dropped",
+                                                 "why": "outranked"})
+        s.journal(journal_filter.reduce("1766300000.5 lamp pai-thought[9]: pai-thought: step e8-50: clock, 1 actions, 800 ms"))
+        act = s.snapshot(1766300001000)["steps"][0]["acts"][0]
+        self.assertEqual((act["kind"], act["outcome"]["outcome"], act["outcome"]["why"]), ("light", "dropped", "outranked"))
+
+    def test_a_refused_steps_reason_never_leaves_the_lamp(self):
+        ev = journal_filter.reduce(self.LINES[-1])
+        self.assertEqual((ev["k"], ev["how"], ev["why"]), ("tend", "refused", "other"))
+        for line in self.LINES:
+            for s in strings(journal_filter.reduce(line)):
+                self.assertRegex(s, SAFE)
+        for s in strings(self.a_stream().snapshot(1766300004000)):
+            self.assertRegex(s, SAFE)
+
+    def test_thirty_minutes_of_steps_count_whole_and_the_page_gets_the_newest(self):
+        s = stream.Stream()
+        start = 1766300000000
+        for n in range(384):
+            at = start + n * 4680       # 384 steps over 30 minutes, this morning's rate
+            s.journal({"k": "tstep", "at": at, "id": "e8-%d" % n, "cause": "clock", "actions": 0, "ms": 800})
+        snap = s.snapshot(start + 383 * 4680)
+        self.assertEqual((snap["last_30_min"]["steps"], snap["last_30_min"]["done"]), (384, 384))
+        self.assertEqual(len(snap["steps"]), stream.ROWS)
+        self.assertEqual(snap["steps"][0]["id"], "e8-383")
+
+    def test_a_state_no_longer_said_is_not_known(self):
+        s = self.a_stream()
+        self.assertEqual(s.snapshot(1766300000500 + 5000)["state"]["asleep"], False)
+        late = s.snapshot(1766300000500 + 11000)["state"]
+        self.assertEqual((late["asleep"], late["needs"]), (None, None))
+
+    def test_the_streams_own_sleep_wins_and_leaves_the_lamp_with_only_its_two_fields(self):
+        s = self.a_stream()
+        s.field("thought/state", 1766300000600, {"asleep": True, "since_us": 123})
+        self.assertEqual(s.snapshot(1766300000600 + 5000)["state"]["asleep"], True)
+        self.assertEqual(s.snapshot(1766300000600 + 11000)["state"]["asleep"], None)
+        kept = lamp_loop.allowed(lamp_loop.FIELDS["thought/state"], '{"asleep": true, "since_us": 9, "felt": "low"}')
+        self.assertEqual(kept, {"asleep": True, "since_us": 9})
+        self.assertNotIn("thought/mood", lamp_loop.FIELDS)
+
+    def test_mood_state_leaves_the_lamp_without_its_feeling(self):
+        kept = lamp_loop.allowed(lamp_loop.FIELDS["mood/state"],
+                                 '{"asleep": false, "felt": "glad", "needs": {"rest": 0.5}}')
+        self.assertEqual(kept, {"asleep": False, "needs": {"rest": 0.5}})
+        self.assertNotIn("thought/step", lamp_loop.FIELDS)
 
 
 class MindJournal(unittest.TestCase):

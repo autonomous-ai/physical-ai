@@ -123,6 +123,9 @@ pub struct Server {
     /// The owner's name file, memory's own systemd credential (`--owner-file`,
     /// `%d/owner`): read at each `memory/person` ask (#10709's A42).
     owner_file: Option<PathBuf>,
+    /// The plain pages (`crate::pages`, piece 13), with `--bus-root`:
+    /// written from the stream's notes, read by `memory/page`.
+    pages: Option<Arc<crate::pages::Pages>>,
 }
 
 /// Ends a running server from another thread.
@@ -261,6 +264,7 @@ impl Server {
             narrows: Vec::new(),
             ahead: None,
             owner_file: None,
+            pages: None,
         })
     }
 
@@ -285,6 +289,36 @@ impl Server {
             clock.clone(),
         )?;
         self.ahead = Some((kept, clock));
+        Ok(())
+    }
+
+    /// Keep the plain pages (`crate::pages`): a watcher on the bus at `root`
+    /// adds each `thought/step`'s notes to today's page, and `memory/page`
+    /// reads them. It ends with the server.
+    /// The steps are read on `clock` (`--clock-file`), as `memory/ahead`'s watcher reads its
+    /// topics: a scene's steps are stamped on the scene's clock.
+    pub fn keeping_pages(
+        &mut self,
+        root: &Path,
+        clock: &crate::ahead::Clock,
+        pages: crate::pages::Pages,
+        log: fn(&str),
+    ) -> io::Result<()> {
+        let steps = crate::pages::steps(&clock.bus(root)?)?;
+        self.keeping_pages_on(steps, pages, log)
+    }
+
+    /// [`Self::keeping_pages`] on a reader of `thought/step` already open:
+    /// a test names its senders.
+    pub fn keeping_pages_on(
+        &mut self,
+        steps: pai_bus::Subscriber,
+        pages: crate::pages::Pages,
+        log: fn(&str),
+    ) -> io::Result<()> {
+        let pages = Arc::new(pages);
+        crate::pages::watch_on(steps, Arc::clone(&pages), Arc::clone(&self.stop), log)?;
+        self.pages = Some(pages);
         Ok(())
     }
 
@@ -541,6 +575,17 @@ impl Server {
     }
 
     fn tell(&self, forgot: Option<protocol::Forgot>, log: &mut dyn FnMut(&str)) {
+        // The pages forget with the store: every page for everyone, a
+        // person's own page for one person.
+        if let (Some(forgot), Some(pages)) = (forgot.as_ref(), self.pages.as_ref()) {
+            let gone = match forgot {
+                protocol::Forgot::Every => pages.forget_all(),
+                protocol::Forgot::One(person) => pages.forget_person(person),
+            };
+            if gone.is_err() {
+                log("a forget could not reach the pages");
+            }
+        }
         if let (Some(forgot), Some(out)) = (forgot, self.forgot.as_ref()) {
             let told = out
                 .lock()

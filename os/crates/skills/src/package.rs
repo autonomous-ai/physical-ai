@@ -3,8 +3,9 @@
 //! `lamp-update install` writes it and nothing here removes or replaces it.
 //! An installable one is its owner's to put on and take off a running lamp,
 //! from a folder or from a package, the `.tar` the Skills Store will carry.
-//! Nothing else is restarted: the running `pai-skills` looks at its folder
-//! every two seconds and loads what changed.
+//! Nothing else is restarted: the folder is said on the bus's
+//! `skills/folder` once it changed (#10709), and the running `pai-skills`,
+//! which looks at what that says every two seconds, loads what changed.
 //!
 //! A package is a tar of one skill's folder and a manifest, `lamp-skill.json`,
 //! naming the format, the skill, its version and every file with its size
@@ -1525,11 +1526,18 @@ pub fn grants_asked(skill: &Skill) -> Vec<(&'static str, &'static str)> {
 /// within [`PUSH_WITHIN_MS`], its bytes read once and hashed, loaded with
 /// every check, held to the protocol's grants and to the computer's own,
 /// never in the place of a skill in `skills` or of another computer's.
+///
+/// `said` is the push `pai-control` said it kept on the bus's
+/// `skills/push_kept` (#10709, [`push_said`]): said for `push`, a push of
+/// another SHA-256 is refused before a file is read. A value said for
+/// another folder is passed over, never read; with none (a `pai-control`
+/// from before the topic) the kept files alone say it, as before.
 #[allow(clippy::too_many_arguments)]
 pub fn install_pushed_at(
     skills: &Path,
     dev: &Path,
     push: &Path,
+    said: Option<&pai_msgs::SkillPush>,
     store_key_file: &Path,
     sha256: &str,
     wait: Duration,
@@ -1541,6 +1549,12 @@ pub fn install_pushed_at(
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     {
         return Err("not installed: a push is asked for by its SHA-256, 64 lowercase hex".into());
+    }
+    if said.is_some_and(|said| Path::new(&said.folder) == push && said.sha256 != sha256) {
+        return Err(format!(
+            "not installed: the push said on {} is not that SHA-256",
+            pai_msgs::SkillPush::TOPIC
+        ));
     }
     let index = read_small(&push.join(PUSH_INDEX), ASKED_MOST)
         .map_err(|why| format!("not installed: no push is kept: {why}"))?;
@@ -2249,6 +2263,29 @@ fn pushed_by_client(dev: &Path, client: &str) -> Vec<(String, PushedFrom)> {
     found
 }
 
+/// The push `pai-control` said it kept, the latest on the bus's
+/// `skills/push_kept` (#10709; `PAI_BUS_ROOT`, the lamp's by default):
+/// none when nothing is said. A bus that can't be read, or a value that
+/// isn't a `SkillPush`, is none too, the kept files alone then saying
+/// which push it is, and the journal says so.
+pub fn push_said() -> Option<pai_msgs::SkillPush> {
+    let topic = pai_msgs::SkillPush::TOPIC;
+    let read = pai_bus::Bus::from_environment().and_then(|bus| bus.latest(topic));
+    match read {
+        Ok(None) => None,
+        Ok(Some(message)) => message
+            .parse::<pai_msgs::SkillPush>()
+            .map_err(|error| {
+                eprintln!("pai-skills: asked: {topic} not read, the kept files used: {error}");
+            })
+            .ok(),
+        Err(error) => {
+            eprintln!("pai-skills: asked: {topic} not read, the kept files used: {error}");
+            None
+        }
+    }
+}
+
 fn pushed_request(
     skills: &Path,
     state: &Path,
@@ -2273,6 +2310,7 @@ fn pushed_request(
                 skills,
                 pushes.dev,
                 pushes.push,
+                push_said().as_ref(),
                 pushes.key_file,
                 sha256,
                 wait,
@@ -3166,7 +3204,9 @@ fn moved_in(
         None => fs::rename(folder, &target).map_err(failed)?,
         Some(_) => {
             // The old out of the way, the new in its place, at once: the
-            // program looks every 2 s, and between the two it may see none.
+            // program reads the folder again when it is said changed (or
+            // every 2 s while nothing is said), and between the two it may
+            // see none.
             let old = hidden_place(skills, "removed", name);
             if old.exists() {
                 fs::remove_dir_all(&old).map_err(failed)?;

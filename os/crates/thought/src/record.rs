@@ -1,0 +1,263 @@
+//! The step's record, read from the model's text: the nine answers and the actions.
+//!
+//! The seam piece 9 builds on (#11876 c7959509266): [`parse`] alone is called by the stream.
+//! This first body takes the plain form the default opening asks for: nine `name: text` lines,
+//! then `actions:` and one `- kind: what {args}` line for each action. Small slips are taken:
+//! any case, a leading `-`, `*` or number, `action selection`, `action_selection` or `selection`,
+//! and an answer left out (empty). A kind not on the contract's list, or an action the contract
+//! refuses, refuses the whole record, so no act the contract doesn't know reaches an actor.
+//!
+//! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
+//! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
+use pai_msgs::ThoughtStep;
+pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
+use serde_json::{Map, Value};
+
+/// A step's record.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Record {
+    pub answers: Answers,
+    pub actions: Vec<Action>,
+    /// Body actions left out for naming no move of the body's: the rest of the record stands.
+    pub dropped: usize,
+}
+
+/// Why a record was refused: a short reason for the journal, never the model's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused(pub &'static str);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+/// The most actions one step carries, as the contract has it.
+pub const MOST_ACTIONS: usize = ThoughtStep::ACTIONS_MOST;
+
+/// The kinds by the names the model writes.
+pub fn kind(name: &str) -> Option<Kind> {
+    serde_json::from_value(Value::String(name.to_owned())).ok()
+}
+
+/// `text` trimmed and cut to the contract's bytes for one answer, on a character's edge.
+fn cut(text: &str) -> String {
+    let text = text.trim();
+    let mut end = text.len().min(ThoughtStep::TEXT_MOST);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].trim_end().to_owned()
+}
+
+/// A line's label and the rest, with a leading bullet or number taken off.
+fn labelled(line: &str) -> Option<(String, &str)> {
+    let line = line
+        .trim()
+        .trim_start_matches(|c: char| c == '-' || c == '*' || c == '#' || c.is_ascii_digit())
+        .trim_start_matches(['.', ')'])
+        .trim();
+    let (label, rest) = line.split_once(':')?;
+    let label = label
+        .trim()
+        .trim_matches('*')
+        .to_ascii_lowercase()
+        .replace(['_', '-'], " ");
+    Some((label, rest.trim()))
+}
+
+fn action(line: &str) -> Result<Option<Action>, Refused> {
+    let Some((label, rest)) = labelled(line) else {
+        return Ok(None);
+    };
+    let kind = kind(label.trim()).ok_or(Refused("an action of a kind not on the list"))?;
+    let (what, mut args): (&str, std::collections::BTreeMap<String, Value>) = match rest.find('{') {
+        Some(open) => {
+            let args = serde_json::from_str::<Map<String, Value>>(rest[open..].trim())
+                .map_err(|_| Refused("an action's args are not an object"))?;
+            (&rest[..open], args.into_iter().collect())
+        }
+        None => (rest, Default::default()),
+    };
+    let what = cut(what);
+    // A note about the person themselves goes out typed, so `pai-memory` puts it on their page by
+    // the field, never by matching words (the PM's 02:04 on #11876).
+    let what = match about_them(&what) {
+        Some(fact) if kind == Kind::Note => {
+            args.entry("about".to_owned())
+                .or_insert_with(|| Value::from("owner"));
+            cut(fact)
+        }
+        _ => what,
+    };
+    if what.is_empty() {
+        return Err(Refused("an action with nothing to do"));
+    }
+    // A body action is one of the opening's five moves, and where it aims goes in `at`, so the
+    // writer of `thought/step` carries the move's own name (the PM's 08:05 on #12464).
+    let what = match kind {
+        Kind::Body => {
+            let (step, at) = body_move(&what).ok_or(Refused(NOT_A_MOVE))?;
+            if !at.is_empty() {
+                args.entry("at".to_owned())
+                    .or_insert_with(|| Value::from(at));
+            }
+            step.to_owned()
+        }
+        _ => what,
+    };
+    let action = Action {
+        kind,
+        what,
+        args,
+        answers: None,
+    };
+    action.check().map_err(|_| match kind {
+        Kind::Timer => Refused(NOT_A_TIMER),
+        _ => Refused("an action the contract refuses"),
+    })?;
+    Ok(Some(action))
+}
+
+/// The body's moves, as the opening names them (`record.md`).
+pub const MOVES: [&str; 5] = ["nod", "glance", "lean", "look", "turn away"];
+
+/// Why a body action is left out: it names no move of the body's. Only that action goes; the
+/// record stands, so a step's talk or light isn't lost for one loose move.
+const NOT_A_MOVE: &str = "a body move not one of the five";
+
+/// Why a timer is left out: it has no whole `seconds` the contract takes. Only that action goes,
+/// as a loose move does; the record stands.
+const NOT_A_TIMER: &str = "a timer without its seconds";
+
+/// The move `text` names, and where it aims. One of the body's own names exactly
+/// (`pai_msgs::BodyMoveRequest::NAMED`, "look down" written for `look_down`) is taken as it is.
+/// Otherwise one of [`MOVES`] at the start, in any case, and the rest after it: `glance at the
+/// door` gives `("glance", "at the door")`. `look` turns the head to the face in view, so it takes
+/// no aim but "at …": "look away" would turn the head the opposite way, and is no move (#12524).
+/// `None` when it names no move, or runs one into a word (`nodding`). `turn_away` and `turn-away`
+/// are taken as `turn away`.
+fn body_move(text: &str) -> Option<(&'static str, &str)> {
+    let trimmed = text
+        .trim()
+        .trim_end_matches(|c: char| c.is_ascii_punctuation());
+    let named = trimmed.to_ascii_lowercase().replace(' ', "_");
+    if let Some(name) = pai_msgs::BodyMoveRequest::NAMED
+        .iter()
+        .find(|name| **name == named)
+    {
+        return Some((*name, ""));
+    }
+    let lower = text.to_ascii_lowercase();
+    let lower = lower
+        .replacen("turn_away", "turn away", 1)
+        .replacen("turn-away", "turn away", 1);
+    MOVES.iter().find_map(|&step| {
+        let rest = lower.strip_prefix(step)?;
+        let next = rest.chars().next();
+        if next.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            return None;
+        }
+        // The rest from the original text: the same length after the move (the lowering and the
+        // `turn away` spellings keep every byte where it was).
+        let at = text
+            .get(step.len()..)?
+            .trim_start_matches([' ', ',', '.', ':', ';'])
+            .trim();
+        let aimed_at = at
+            .get(..2)
+            .is_some_and(|head| head.eq_ignore_ascii_case("at"))
+            && at.get(2..).is_some_and(|rest| {
+                rest.chars()
+                    .next()
+                    .is_none_or(|c| !c.is_ascii_alphanumeric())
+            });
+        if step == "look" && !at.is_empty() && !aimed_at {
+            return None;
+        }
+        Some((step, at))
+    })
+}
+
+/// How the opening asks for a note about the person: `- note: about them: <one fact>`.
+pub const ABOUT_THEM: &str = "about them:";
+
+/// The fact after [`ABOUT_THEM`], in any case, or `None` when the text doesn't start with it.
+fn about_them(text: &str) -> Option<&str> {
+    let (head, fact) = text.split_at_checked(ABOUT_THEM.len())?;
+    head.eq_ignore_ascii_case(ABOUT_THEM).then_some(fact.trim())
+}
+
+fn push(record: &mut Record, action: Action) -> Result<(), Refused> {
+    if record.actions.len() == MOST_ACTIONS {
+        return Err(Refused("more actions than a step may carry"));
+    }
+    record.actions.push(action);
+    Ok(())
+}
+
+/// No action: empty, `none` or `nothing`, the word the nine lines use for "nothing to say".
+fn empty(text: &str) -> bool {
+    let text = text.trim().trim_end_matches('.');
+    text.is_empty() || text.eq_ignore_ascii_case("none") || text.eq_ignore_ascii_case("nothing")
+}
+
+/// Reads a step's record from the model's whole answer.
+pub fn parse(text: &str) -> Result<Record, Refused> {
+    let mut record = Record::default();
+    let mut any = false;
+    let mut in_actions = false;
+    for line in text.lines() {
+        if line.trim().is_empty() || line.trim_start().starts_with("```") {
+            continue;
+        }
+        if in_actions {
+            match action(line) {
+                Err(Refused(NOT_A_MOVE | NOT_A_TIMER)) => record.dropped += 1,
+                Err(why) => return Err(why),
+                Ok(Some(action)) => push(&mut record, action)?,
+                Ok(None) if empty(line) => {}
+                Ok(None) => return Err(Refused("a line under actions that is no action")),
+            }
+            continue;
+        }
+        let Some((label, rest)) = labelled(line) else {
+            continue;
+        };
+        let answer = match label.as_str() {
+            "seeing" => &mut record.answers.seeing,
+            "listening" => &mut record.answers.listening,
+            "people" | "the people" => &mut record.answers.people,
+            "mood" | "the mood" => &mut record.answers.mood,
+            "awareness" => &mut record.answers.awareness,
+            "thought" => &mut record.answers.thought,
+            "habits" => &mut record.answers.habits,
+            "action selection" | "selection" => &mut record.answers.selection,
+            "learning" => &mut record.answers.learning,
+            "actions" => {
+                in_actions = true;
+                any = true;
+                // `actions: none` (or `nothing`), or one action, on the same line.
+                if !empty(rest) {
+                    match action(rest) {
+                        Err(Refused(NOT_A_MOVE | NOT_A_TIMER)) => record.dropped += 1,
+                        Err(why) => return Err(why),
+                        Ok(Some(action)) => push(&mut record, action)?,
+                        Ok(None) => return Err(Refused("a line under actions that is no action")),
+                    }
+                }
+                continue;
+            }
+            _ => continue,
+        };
+        *answer = cut(rest);
+        any = true;
+    }
+    if !any {
+        return Err(Refused("no record in the answer"));
+    }
+    if record.answers.check().is_err() {
+        return Err(Refused("an answer the contract refuses"));
+    }
+    Ok(record)
+}

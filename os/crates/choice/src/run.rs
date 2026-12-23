@@ -3,6 +3,10 @@
 //! `skills/run`, each on a thread of its own so that a slow answer never
 //! holds the next decision. It runs in pai-policy's process for as long as
 //! the process does; with no impulse raised it only listens.
+//!
+//! It also carries out the stream's steps (`thought/step`, contract 0.33):
+//! [`crate::steps`] decides each action, and the actors are asked here,
+//! the light on `light/request`, the rest on a thread of their own.
 
 use super::{
     Act, Choice, ChoiceDecision, MIND_BEGINS_WITHIN_MS, Opening, RobotOutcome, SkillImpulses,
@@ -34,6 +38,14 @@ const STALE_US: u64 = 3_000_000;
 const TICK: Duration = Duration::from_millis(20);
 /// How long the skills may take to answer.
 const SKILL_WAIT: Duration = Duration::from_secs(2);
+/// The newest verdicts kept, by line, for a talk that answers a line.
+const VERDICTS_KEPT: usize = 32;
+/// A step's talk is worded and begun within this or not at all: words for
+/// a moment that has passed read as a machine's (decision 7's "never past
+/// 3").
+pub const TALK_WITHIN_MS: u64 = 3_000;
+/// How long an actor has to take or refuse a step's act.
+const ACT_WAIT: Duration = Duration::from_millis(1_500);
 
 /// What a call's thread sends back.
 enum Answer {
@@ -43,6 +55,12 @@ enum Answer {
     },
     Skill {
         impulse: String,
+        accepted: bool,
+        why: String,
+    },
+    /// A step's act, taken or refused by its actor.
+    Act {
+        id: String,
         accepted: bool,
         why: String,
     },
@@ -153,9 +171,27 @@ pub fn run_on(
     // The mind's decisions on a moment name the impulse they word, so the
     // voice's outcome of those words (caused by the decision) is matched.
     let mut minds = bus.subscribe("mind/decision", "policy_choice")?;
+    // The stream's steps, and whether each line was for the lamp.
+    // Each from its one writer, as the kernel names it: a step or a verdict
+    // from any other unit is never carried out.
+    let mut thought = steps_reader(bus)?;
+    let mut verdicts = one_writer(
+        bus,
+        pai_msgs::CallVerdict::TOPIC,
+        pai_msgs::CallVerdict::TYPE,
+        pai_msgs::CallVerdict::WRITERS,
+    )?;
+    let mut lines = std::collections::VecDeque::<(String, bool)>::new();
     let mut decisions = bus.publisher_declared(
         ChoiceDecision::TOPIC,
         &pai_msgs::Decision::declaration(),
+        SOURCE,
+    )?;
+    // On the host's clock, as its claim is: `pai-light` judges it by its
+    // own, the host's, on a scene too.
+    let mut lights = asks.publisher_declared(
+        pai_msgs::LightRequest::TOPIC,
+        &pai_msgs::LightRequest::declaration(),
         SOURCE,
     )?;
     let (answers_in, answers) = mpsc::channel();
@@ -163,7 +199,9 @@ pub fn run_on(
         decisions.stamp_monotonic_clock();
     }
     let mind = caller(asks.clone(), answers_in.clone());
-    let skills = caller(asks.clone(), answers_in);
+    let skills = caller(asks.clone(), answers_in.clone());
+    let actors = actor(asks.clone(), answers_in);
+    let mut steps = crate::steps::Steps::new();
     let mut choice = Choice::new();
     let mut world_at = None::<u64>;
     while !stop() {
@@ -182,10 +220,16 @@ pub fn run_on(
             }
         }
         if changed {
+            // Only what is owed to a person goes this way (a reminder, a
+            // timer, a task's news). The lamp's own ideas and the hello are
+            // the stream's to start now (the Dec 22 design: it decides
+            // when, and its steps are carried out in `crate::steps`), so
+            // they are read and never let through.
             let all = SkillImpulses {
                 impulses: sources
                     .iter()
                     .flat_map(|(_, held)| held.iter().flat_map(|(_, set)| set.impulses.clone()))
+                    .filter(|impulse| impulse.kind == super::Kind::Owed)
                     .collect(),
             };
             choice.impulses(now, &all);
@@ -244,6 +288,21 @@ pub fn run_on(
         }
         while let Ok(Some(message)) = outcomes.recv(Duration::ZERO) {
             if let Ok(outcome) = serde_json::from_slice::<RobotOutcome>(&message.payload) {
+                // The contract's four (`pai_msgs::Went`); one not known is
+                // taken as done, as before it was read.
+                let went = match outcome.outcome.as_str() {
+                    "dropped" => pai_msgs::Went::Dropped,
+                    "failed" => pai_msgs::Went::Failed,
+                    "cut" => pai_msgs::Went::Cut,
+                    _ => pai_msgs::Went::Did,
+                };
+                let passed = steps.outcome(&outcome.ask, &went);
+                if passed > 0 {
+                    note(format!(
+                        "thought/step {}: the move went {}, the {passed} after it passed over",
+                        outcome.ask, outcome.outcome
+                    ));
+                }
                 choice.outcome(now, &outcome);
             }
         }
@@ -280,7 +339,111 @@ pub fn run_on(
                         choice.skill_refused(now, &impulse);
                     }
                 }
+                Answer::Act { id, accepted, why } => {
+                    if !accepted {
+                        note(format!("thought/step {id}: refused ({why})"));
+                        steps.outcome(&id, &pai_msgs::Went::Dropped);
+                    }
+                }
             }
+        }
+        while let Ok(Some(message)) = verdicts.recv(Duration::ZERO) {
+            if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
+                lines.retain(|(id, _)| *id != verdict.line);
+                lines.push_back((verdict.line, verdict.called.open));
+                while lines.len() > VERDICTS_KEPT {
+                    lines.pop_front();
+                }
+            }
+        }
+        // What holds the stream's acts now: the gate, the world view's holds
+        // and the people's kept rules, as the impulse path reads them
+        // (`decide`).
+        let step_gate = crate::steps::Gate {
+            senses_open: senses_at
+                .as_ref()
+                .filter(|(at, _)| now.saturating_sub(*at) <= STALE_US)
+                .map(|(_, open)| *open),
+            hold: hold_at
+                .as_ref()
+                .filter(|(at, _)| now.saturating_sub(*at) <= STALE_US)
+                .map(|(_, scopes)| pai_msgs::GateHold {
+                    scopes: scopes.clone(),
+                    why: None,
+                }),
+            world_holds: (choice.opening().holds.iter())
+                .map(|(scope, _)| scope.clone())
+                .collect(),
+            rule_holds_own: choice.opening().rule_holds_own,
+        };
+        while let Ok(Some(message)) = thought.recv(Duration::ZERO) {
+            let step = match message.parse::<pai_msgs::ThoughtStep>() {
+                Ok(step) if step.check().is_ok() => step,
+                Ok(_) => {
+                    note("thought/step: a step out of its bounds, passed over".into());
+                    continue;
+                }
+                Err(error) => {
+                    note(format!("thought/step not read: {error}"));
+                    continue;
+                }
+            };
+            let gate = step_gate.clone();
+            let for_lamp = |line: &str| lines.iter().any(|(id, open)| id == line && *open);
+            for taken in steps.step(&step, &gate, &for_lamp, now) {
+                let ask = match taken {
+                    crate::steps::Taken::Passed { kind, why } => {
+                        note(format!(
+                            "thought/step {}: {kind} passed over ({why})",
+                            step.id
+                        ));
+                        continue;
+                    }
+                    crate::steps::Taken::Follows { kind } => {
+                        note(format!(
+                            "thought/step {}: {kind} follows the step's move before it",
+                            step.id
+                        ));
+                        continue;
+                    }
+                    crate::steps::Taken::Asked(ask) => ask,
+                };
+                match ask {
+                    crate::steps::Ask::Light {
+                        id,
+                        cause,
+                        light,
+                        back,
+                    } => {
+                        // An event the ring arbitrates: the newest light
+                        // stands, so the light is free once it is sent.
+                        steps.outcome(&id, &pai_msgs::Went::Did);
+                        if let Err(error) =
+                            light_request(&id, &cause, light, back).and_then(|request| {
+                                lights.publish_json(pai_ipc::monotonic_us(), &request)
+                            })
+                        {
+                            note(format!("thought/step {id}: light not sent: {error}"));
+                        }
+                    }
+                    crate::steps::Ask::Task { id, .. } => {
+                        // Not yet carried here: a task is prepared and
+                        // confirmed with `pai-tasks` first, agreed on #11876.
+                        steps.outcome(&id, &pai_msgs::Went::Did);
+                        note(format!("thought/step {id}: a task, not carried yet"));
+                    }
+                    ask => {
+                        let opening = choice.opening().open.map_or("settled", |open| open.name());
+                        let _ = actors.send((ask, opening));
+                    }
+                }
+            }
+        }
+        // The moving step's next move, a beat after the one before ended.
+        if let Some(ask) = steps.due(&step_gate, now) {
+            note(format!("thought/step {}: the next move goes", ask.id()));
+            let opening = choice.opening().open.map_or("settled", |open| open.name());
+            let _ = actors.send((ask, opening));
         }
         acts.extend(choice.step(now));
         for act in acts {
@@ -341,6 +504,181 @@ fn newest<T: serde::de::DeserializeOwned>(
         }
     }
     newest
+}
+
+/// The stream's steps, from `pai-thought` alone (`ThoughtStep::WRITERS`).
+fn steps_reader(bus: &Bus) -> io::Result<Subscriber> {
+    use pai_msgs::ThoughtStep;
+    one_writer(
+        bus,
+        ThoughtStep::TOPIC,
+        ThoughtStep::TYPE,
+        ThoughtStep::WRITERS,
+    )
+}
+
+/// A topic read from its one writer, as the kernel names it (Linux, every
+/// lamp). Off Linux no kernel names a sender, so the check can't be made:
+/// there it is read by its type alone, as every one-writer reader reads it
+/// on a Mac.
+#[cfg(target_os = "linux")]
+fn one_writer(
+    bus: &Bus,
+    topic: &str,
+    type_name: &str,
+    writers: &'static [pai_bus::Writer],
+) -> io::Result<Subscriber> {
+    bus.subscribe_from(topic, "policy_choice", type_name, writers)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn one_writer(
+    bus: &Bus,
+    topic: &str,
+    type_name: &str,
+    _writers: &'static [pai_bus::Writer],
+) -> io::Result<Subscriber> {
+    bus.subscribe_typed(topic, "policy_choice", type_name)
+}
+
+/// A step's claim: the lamp's own act, at `skill`, on the host's clock as
+/// every actor judges a claim, for as long as [`crate::steps::HOLDS_US`].
+fn own_claim() -> pai_msgs::Claim {
+    pai_msgs::Claim {
+        source: "pai-choice".into(),
+        priority: pai_msgs::Priority::Skill,
+        clock_id: pai_bus::kernel_boot_id().unwrap_or("host").to_owned(),
+        until_us: pai_ipc::monotonic_us() + crate::steps::HOLDS_US,
+    }
+}
+
+/// A step's light as `light/request`, checked as the ring checks it. One
+/// given `back` is asked again with its time already passed, which gives
+/// the ring back to what it shows by itself.
+fn light_request(
+    id: &str,
+    cause: &str,
+    light: serde_json::Map<String, Value>,
+    back: bool,
+) -> io::Result<pai_msgs::LightRequest> {
+    let bad = |error: String| io::Error::new(io::ErrorKind::InvalidData, error);
+    let mut claim = own_claim();
+    let asked = if back {
+        // Given back with no id of its own (`pai-light`: "a light given back
+        // without one ends the ask it gives back"): the light it ends says
+        // how it went, and the give-back is no ask of its own, so it is
+        // never told as a dropped light.
+        claim.until_us = pai_ipc::monotonic_us();
+        json!({"claim": claim, "light": light})
+    } else {
+        json!({"claim": claim, "light": light, "id": id, "cause": cause})
+    };
+    let request: pai_msgs::LightRequest =
+        serde_json::from_value(asked).map_err(|error| bad(error.to_string()))?;
+    request.check().map_err(|error| bad(error.0))?;
+    Ok(request)
+}
+
+/// A thread that asks each step's acts of their actors in turn: the head
+/// (`body/move`), the talker (`mind/moment`) and the skills (`skills/run`).
+/// What became of each goes back as an [`Answer::Act`]; how it went comes on
+/// `robot/outcome`.
+fn actor(bus: Bus, answers: Sender<Answer>) -> Sender<(crate::steps::Ask, &'static str)> {
+    let (asks_in, asks) = mpsc::channel::<(crate::steps::Ask, &'static str)>();
+    let _ = thread::Builder::new()
+        .name("choice-acts".into())
+        .spawn(move || {
+            let mut body = None::<Client>;
+            let mut skills = None::<Client>;
+            let mut mind = None::<Client>;
+            for (ask, opening) in asks {
+                let id = ask.id().to_owned();
+                let clients = Clients {
+                    body: &mut body,
+                    skills: &mut skills,
+                    mind: &mut mind,
+                };
+                let (accepted, why) = act(&bus, clients, ask, opening);
+                if answers.send(Answer::Act { id, accepted, why }).is_err() {
+                    return;
+                }
+            }
+        });
+    asks_in
+}
+
+/// The actors' clients, each made when first needed and dropped when a
+/// call fails.
+struct Clients<'a> {
+    body: &'a mut Option<Client>,
+    skills: &'a mut Option<Client>,
+    mind: &'a mut Option<Client>,
+}
+
+/// What an actor's reply says: taken, or refused with its short code. A
+/// failed call leaves the client in doubt: a new one next time.
+fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> (bool, String) {
+    match reply {
+        Ok(reply) if reply["accepted"] == true || reply["ok"] == true => (true, String::new()),
+        Ok(reply) => (false, reply["why"].as_str().unwrap_or("refused").to_owned()),
+        Err(error) => {
+            *slot = None;
+            (false, error.to_string())
+        }
+    }
+}
+
+/// One act asked of its actor at `opening`: taken, or refused with a short
+/// code.
+fn act(bus: &Bus, clients: Clients<'_>, ask: crate::steps::Ask, opening: &str) -> (bool, String) {
+    use crate::steps::Ask;
+    match ask {
+        Ask::Move { id, cause, name } => {
+            let asked = json!({"id": id, "cause": cause, "claim": own_claim(), "move": name});
+            let reply = held(clients.body, || {
+                Client::new(bus, "body/move", "pai_msgs/BodyMove", SOURCE)
+            })
+            .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.body)
+        }
+        Ask::Skill {
+            id,
+            cause,
+            skill,
+            args,
+        } => {
+            let asked = json!({"id": id, "cause": cause, "claim": own_claim(),
+                "skill": skill, "impulse": null, "args": args});
+            let reply = held(clients.skills, || skills_client(bus))
+                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.skills)
+        }
+        Ask::Talk {
+            id, what, answers, ..
+        } => {
+            // The talker words it (`mind/moment`'s `talk`, contract 0.33):
+            // its reply takes the talk's id, and says whether it spoke.
+            let talk = json!({"id": id, "what": what, "answers": answers});
+            let asked = json!({"impulses": [], "opening": opening,
+                "deadline_ms": TALK_WITHIN_MS, "talk": talk});
+            let limit = Duration::from_millis(TALK_WITHIN_MS + super::MIND_ANSWER_GRACE_MS);
+            match held(clients.mind, || mind_client(bus))
+                .and_then(|client| client.call(&id, &asked, limit))
+            {
+                Ok(reply) if taken_of(&reply).contains(&id) && reply["said"] == true => {
+                    (true, String::new())
+                }
+                Ok(_) => (false, "not_said".into()),
+                Err(error) => {
+                    *clients.mind = None;
+                    (false, error.to_string())
+                }
+            }
+        }
+        // The light is sent on the loop's own thread, and tasks aren't
+        // carried here yet.
+        Ask::Light { .. } | Ask::Task { .. } => (false, "not_here".into()),
+    }
 }
 
 /// A thread that makes one service's calls in turn.
@@ -552,6 +890,128 @@ pub fn call_id() -> String {
     static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     format!("choice-{}-{n}", start_tag())
+}
+
+#[cfg(test)]
+mod step_lights {
+    use super::*;
+
+    fn warm() -> serde_json::Map<String, Value> {
+        json!({"on": true, "colour": "warm", "level": 3})
+            .as_object()
+            .unwrap()
+            .clone()
+    }
+
+    /// A step's light is an ask of its own, with its id and its step as the
+    /// cause, so the ring tells how it went. A `settle` gives the light back
+    /// with no id and its claim already lapsed: it ends the light it gives
+    /// back, and is never told itself as a light the ring dropped.
+    #[test]
+    fn a_settle_gives_the_light_back_with_no_id_of_its_own() {
+        let asked = light_request("s1-0", "s1", warm(), false).unwrap();
+        assert_eq!(asked.id.as_deref(), Some("s1-0"));
+        assert_eq!(asked.cause.as_deref(), Some("s1"));
+        assert!(asked.claim.until_us > pai_ipc::monotonic_us());
+        let back = light_request("s2-0", "s2", warm(), true).unwrap();
+        assert_eq!(back.id, None);
+        assert_eq!(back.cause, None);
+        assert!(back.claim.until_us <= pai_ipc::monotonic_us());
+        assert_eq!(back.claim.source, "pai-choice");
+    }
+}
+
+#[cfg(test)]
+mod step_writers {
+    use super::*;
+    use pai_msgs::ThoughtStep;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    /// The choice takes a step from `pai-thought` alone and a verdict from
+    /// `pai-call` alone, by the kernel's names: a step another unit writes on
+    /// `thought/step` is never read, so none of its actions is carried out.
+    #[test]
+    fn a_step_from_another_unit_is_never_carried_out() {
+        assert_eq!(
+            ThoughtStep::WRITERS,
+            &[pai_bus::Writer::new("pai-thought.service", "root")]
+        );
+        assert_eq!(
+            pai_msgs::CallVerdict::WRITERS,
+            &[pai_bus::Writer::new("pai-call.service", "pai")]
+        );
+        let root = std::path::PathBuf::from(format!("/tmp/lpw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root)
+            .unwrap()
+            .rescan_every(Duration::from_millis(5));
+        let as_thought = Arc::new(AtomicBool::new(false));
+        let naming = Arc::clone(&as_thought);
+        // The reader `run_on` opens, its senders named as a test may name them.
+        let mut reader = bus
+            .subscribe_from_naming(
+                ThoughtStep::TOPIC,
+                "policy_choice",
+                ThoughtStep::TYPE,
+                ThoughtStep::WRITERS,
+                Box::new(move |_| {
+                    let unit = if naming.load(Ordering::Acquire) {
+                        "pai-thought.service"
+                    } else {
+                        "pai-skills.service"
+                    };
+                    Some(pai_bus::caller::Caller {
+                        pid: std::process::id(),
+                        uid: 0,
+                        unit: Some(unit.to_owned()),
+                    })
+                }),
+            )
+            .unwrap();
+        let mut writer = bus
+            .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), "thought")
+            .unwrap();
+        let step = |id: &str| ThoughtStep {
+            id: id.into(),
+            at_us: 1,
+            cause: pai_msgs::StepCause::Change,
+            cause_id: None,
+            answers: pai_msgs::StepAnswers::default(),
+            actions: serde_json::from_value(json!([{"kind": "body", "what": "nod"}])).unwrap(),
+        };
+        writer
+            .publish_json(pai_ipc::monotonic_us(), &step("forged"))
+            .unwrap();
+        assert!(
+            reader.recv(Duration::from_millis(500)).unwrap().is_none(),
+            "a step from pai-skills was read"
+        );
+        as_thought.store(true, Ordering::Release);
+        writer
+            .publish_json(pai_ipc::monotonic_us(), &step("real"))
+            .unwrap();
+        let read = reader
+            .recv(Duration::from_millis(500))
+            .unwrap()
+            .expect("pai-thought's step");
+        let read = read.parse::<ThoughtStep>().unwrap();
+        assert_eq!(read.id, "real");
+        let mut steps = crate::steps::Steps::new();
+        let gate = crate::steps::Gate {
+            senses_open: Some(true),
+            hold: Some(pai_msgs::GateHold {
+                scopes: vec![],
+                why: None,
+            }),
+            ..crate::steps::Gate::default()
+        };
+        assert_eq!(steps.step(&read, &gate, &|_| false, 0).len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
 
 #[cfg(test)]

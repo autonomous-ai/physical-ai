@@ -983,6 +983,25 @@ impl Engine {
         self.light.as_ref()
     }
 
+    /// The newest faces, with when they were read, for the light's first
+    /// answer to a person (`notice.rs`).
+    pub fn faces_seen(&self) -> Option<(u64, &Faces)> {
+        self.faces
+            .as_ref()
+            .map(|(stamp, faces)| (stamp.at_us, faces))
+    }
+
+    /// The least a detection must be to be a face here.
+    pub fn face_confidence(&self) -> f32 {
+        self.catalogue.gaze.minimum_confidence
+    }
+
+    /// Whether this planner asks the body and the light, or only plans
+    /// beside them (shadow).
+    pub fn asks(&self) -> bool {
+        self.enabled
+    }
+
     /// What the gate holds of the lamp's own acts, by output
     /// (`GateHold::holds(ActFor::Own, ..)`, contract 0.9): its moves, and its
     /// light. What a person does (a tap, a hand, a turn) is answered under

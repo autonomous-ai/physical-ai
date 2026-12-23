@@ -1762,6 +1762,8 @@ fn the_manage_helper_deletes_what_an_unfinished_remove_left_as_it_starts() {
             .arg("--state-dir")
             .arg(dir.path().join("state"))
             .env(package::ANY_ASKER, "on")
+            // Its skills/folder on a bus of its own (#10709).
+            .env("PAI_BUS_ROOT", dir.path().join("bus"))
             .env_remove(package::STORE_SWITCH)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())

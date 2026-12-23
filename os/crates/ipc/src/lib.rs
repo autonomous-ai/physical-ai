@@ -37,6 +37,7 @@ pub mod receipts;
 pub mod robot_outcome;
 pub mod service_call;
 pub mod skills_call;
+pub mod stalls;
 mod wait;
 pub use clock::clock_synced;
 pub use wait::readable;

@@ -12,7 +12,7 @@ use crate::scene::{Clock, Slide};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
     Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine,
-    SpeakerVolume, Voice, VoiceEvent, VoiceProgress, VoiceState, VoiceTiming,
+    SpeakerVolume, Voice, VoiceEvent, VoiceMute, VoiceProgress, VoiceState, VoiceTiming,
 };
 use serde_json::{Value, json};
 use std::{
@@ -118,6 +118,8 @@ fn standing(
         bus,
     )));
     let mut lease = Lease::new(bus, scene)?;
+    // The voice's software mute, never on here: a computer's camera, microphone and speaker open only on its word.
+    let mut mute = bus.publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")?;
     // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
     // second): a voice at rest, ready to listen, in a quiet room. With them it grants a skill's rest, as on a lamp.
     let mut expression = if for_expression {
@@ -131,9 +133,16 @@ fn standing(
     let (session_id, clock_id) = (lease.publisher.boot().to_owned(), crate::boot_id());
     let told = Arc::clone(&state);
     thread::spawn(move || {
+        // When the mute was last said: by the clock, not by the loop, which a slow disk stretches.
+        let mut muted_said_us = 0;
         for sequence in 1_u64.. {
             lease.say();
             let at_us = pai_ipc::monotonic_us();
+            if mute_due(muted_said_us, at_us) {
+                muted_said_us = at_us;
+                // Paced by the host's clock, stamped on the bus's, as the lease is.
+                let _ = mute.publish_json(lease.now_us(), &json!({"muted": false}));
+            }
             if let Some((progress, room)) = expression.as_mut() {
                 if sequence % 10 == 1 {
                     let now = locked(&told).now;
@@ -278,6 +287,12 @@ impl Lease {
         };
         let _ = self.publisher.publish_json(at_us, &lease);
     }
+}
+
+/// Whether the stand-in says its mute again: a second after the last time, by
+/// the clock, however long a loop turn takes.
+fn mute_due(said_us: u64, at_us: u64) -> bool {
+    at_us.saturating_sub(said_us) >= 1_000_000
 }
 
 /// Serves the say socket at `path`, forever, telling each line on `bus`'s
@@ -637,6 +652,10 @@ fn say(
             cancelled.store(true, Ordering::SeqCst);
         });
     }
+    // A reminder due while someone talks waits for them to pause.
+    if asked["from"] == "schedule" {
+        wait_for_a_pause(bus, &cancelled);
+    }
     // A second line waits its turn (and is let go if it is cancelled waiting).
     let _turn = loop {
         match SPEAKING.try_lock() {
@@ -662,6 +681,14 @@ fn say(
     tell(lines, &asked, None, bus.now().monotonic_us);
     locked(state).say(Voice::Speaking);
     utter(&asked, &cancelled, phonon);
+    // A reminder said to its end is completed before the voice rests, as the real voice completes it: still pending, its skill
+    // would ask for it again at once.
+    if asked["from"] == "schedule"
+        && !cancelled.load(Ordering::SeqCst)
+        && let Err(error) = tell_reminder_said(bus.root())
+    {
+        eprintln!("pai-sim: the reminder said was not completed: {error}");
+    }
     locked(state).say(Voice::Resting);
     if cancelled.load(Ordering::SeqCst) {
         writeln!(
@@ -673,6 +700,99 @@ fn say(
         writeln!(stream, "{}", json!({"outcome": "spoken"}))?;
     }
     Ok(())
+}
+
+/// The longest a reminder waits for a pause, on the bus's clock: the real voice's own limit (`voice/src/reminders.rs`,
+/// `TALK_PAUSE_WAIT_US`).
+const PAUSE_WAIT_US: u64 = 3 * 60_000_000;
+
+/// Whether someone is talking, as `world/state` says now; no fresh view is nobody.
+fn someone_talks(bus: &Bus) -> bool {
+    bus.latest("world/state")
+        .ok()
+        .flatten()
+        .filter(|view| !view.expired)
+        .and_then(|view| view.parse::<Value>().ok())
+        .is_some_and(|view| view["someone_talking"] == true)
+}
+
+/// Waits until nobody talks, `cancelled`, or [`PAUSE_WAIT_US`] is over.
+fn wait_for_a_pause(bus: &Bus, cancelled: &AtomicBool) {
+    let began_us = bus.now().monotonic_us;
+    while someone_talks(bus)
+        && !cancelled.load(Ordering::SeqCst)
+        && bus.now().monotonic_us.saturating_sub(began_us) < PAUSE_WAIT_US
+    {
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The program that completes a said reminder, a pai-sim of its own: `pai-sim reminder-said BUS`. Its own process because
+/// `schedule/call` takes it only from pai-voice, by the parts' table's row for the process that asks.
+pub const REMINDER_SAID: &str = "reminder-said";
+
+/// Runs [`REMINDER_SAID`] for the lamp on the bus at `bus_root`, and waits for it.
+fn tell_reminder_said(bus_root: &Path) -> std::io::Result<()> {
+    let status = crate::keys::command(std::env::current_exe()?)
+        .arg(REMINDER_SAID)
+        .arg(bus_root)
+        .stdin(Stdio::null())
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(status.to_string()))
+    }
+}
+
+/// `pai-sim reminder-said BUS`: in the parts' table as pai-voice, completes the reminder just said.
+pub fn run_reminder_said(bus_root: &Path) -> std::io::Result<()> {
+    crate::units::started_outside(bus_root, std::process::id(), "pai-voice")?;
+    complete_said_reminder(bus_root)
+}
+
+/// Completes the oldest reminder due (`{"op":"ack"}` on `schedule/call`), the one the voice says when it is asked for the
+/// schedule's; none due is nothing to do. On the host's clock, as the schedule takes every ask.
+fn complete_said_reminder(bus_root: &Path) -> std::io::Result<()> {
+    let within = Duration::from_secs(3);
+    let mut schedule = pai_bus::service::Client::new_private(
+        &Bus::new(bus_root)?,
+        "schedule/call",
+        "pai_msgs/ScheduleCall",
+        "voice",
+    )?;
+    let id = format!("sim-said-{}", std::process::id());
+    let due = schedule.call(
+        &format!("{id}-list"),
+        &json!({"op": "list", "pending_only": true}),
+        within,
+    )?;
+    let said = due["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .min_by_key(|item| item["due_unix_ms"].as_u64());
+    let Some(said) = said else {
+        return Ok(());
+    };
+    let reply = schedule.call(
+        &id,
+        &json!({
+            "op": "ack",
+            "guard": {"store_id": due["store_id"], "revision": due["revision"], "request_id": id},
+            "id": said["id"],
+            "delivery": said["delivery"],
+        }),
+        within,
+    )?;
+    if reply["ok"] == true {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "the schedule refused it: {}",
+            reply["error"]
+        )))
+    }
 }
 
 /// Says `asked` now: its text, its clip, or the lamp's own hum, until done or `cancelled`.
@@ -953,6 +1073,21 @@ fn action(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_mute_is_said_by_the_clock_so_slow_turns_never_leave_it_stale() {
+        // Turns of 200 ms, as on a slow disk: said often enough for pai-control, which takes 3 s of silence as muted.
+        let (mut said_us, mut at_us, mut longest) = (0, 5_000_000, 0);
+        super::mute_due(said_us, at_us).then(|| said_us = at_us);
+        for _ in 0..100 {
+            at_us += 200_000;
+            if super::mute_due(said_us, at_us) {
+                longest = longest.max(at_us - said_us);
+                said_us = at_us;
+            }
+        }
+        assert!((1_000_000..=1_200_000).contains(&longest), "{longest}");
+    }
+
     use super::*;
     use pai_msgs::{MicrophonePrivacy, Voice, VoiceState};
     use std::process::Command;
@@ -1227,6 +1362,103 @@ mod tests {
         assert!(!state.due());
         clock.advance(Duration::from_millis(1)).unwrap();
         assert!(state.due(), "a second of the scene: said again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A reminder waits while the world view says someone talks: until they pause, it is cancelled, or three minutes of the
+    /// bus's clock are over. With no view it doesn't wait.
+    #[test]
+    fn a_reminder_waits_for_a_pause_and_no_longer_than_three_minutes() {
+        let dir = crate::test_root().join(format!("lsw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let now_us = Arc::new(std::sync::atomic::AtomicU64::new(1_000_000));
+        let clock = Arc::clone(&now_us);
+        let bus = Bus::new(dir.join("bus"))
+            .unwrap()
+            .clocks(|| 1_766_000_000_000, move || clock.load(Ordering::SeqCst));
+        let go = AtomicBool::new(false);
+        wait_for_a_pause(&bus, &go);
+        let mut world = bus
+            .publisher("world/state", pai_bus::Kind::Latest, "world")
+            .unwrap();
+        let mut talking = |talks: bool| {
+            world
+                .publish_json(
+                    now_us.load(Ordering::SeqCst),
+                    &json!({"someone_talking": talks}),
+                )
+                .unwrap();
+        };
+        talking(false);
+        wait_for_a_pause(&bus, &go);
+        talking(true);
+        let ends_after = |end: &mut dyn FnMut()| {
+            thread::scope(|scope| {
+                let waits = scope.spawn(|| wait_for_a_pause(&bus, &go));
+                thread::sleep(Duration::from_millis(100));
+                assert!(!waits.is_finished(), "it waits while they talk");
+                end();
+                waits.join().unwrap();
+            });
+        };
+        ends_after(&mut || talking(false));
+        talking(true);
+        ends_after(&mut || {
+            now_us.fetch_add(PAUSE_WAIT_US, Ordering::SeqCst);
+        });
+        ends_after(&mut || go.store(true, Ordering::SeqCst));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A reminder said is completed by its id and delivery under the store's guard, the oldest due of two.
+    #[test]
+    fn a_reminder_said_is_completed_in_the_schedule() {
+        use pai_bus::service::{Caller, Server, Writer};
+        let dir = crate::test_root().join(format!("lsr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("bus");
+        let mut schedule = Server::bind_private_for_test(
+            &Bus::new(&root).unwrap(),
+            "schedule/call",
+            "pai_msgs/ScheduleCall",
+            "schedule",
+            &[Writer::new("pai-voice.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-voice.service".into()),
+            },
+        )
+        .unwrap();
+        let store = "0123456789abcdef0123456789abcdef";
+        let asked = thread::scope(|scope| {
+            let server = scope.spawn(move || {
+                let list = schedule.recv(Duration::from_secs(10)).unwrap().unwrap();
+                let asked_list = list.body.clone();
+                let items = json!([{"id": 4, "delivery": 1, "due_unix_ms": 2_000},
+                                   {"id": 7, "delivery": 3, "due_unix_ms": 1_000}]);
+                schedule
+                    .reply(
+                        list,
+                        Ok(json!({"ok": true, "store_id": store, "revision": 9, "items": items})),
+                    )
+                    .unwrap();
+                let ack = schedule.recv(Duration::from_secs(10)).unwrap().unwrap();
+                let asked_ack = ack.body.clone();
+                schedule.reply(ack, Ok(json!({"ok": true}))).unwrap();
+                (asked_list, asked_ack)
+            });
+            complete_said_reminder(&root).unwrap();
+            server.join().unwrap()
+        });
+        assert_eq!(asked.0, json!({"op": "list", "pending_only": true}));
+        assert_eq!(asked.1["op"], "ack");
+        assert_eq!(
+            (&asked.1["id"], &asked.1["delivery"]),
+            (&json!(7), &json!(3))
+        );
+        assert_eq!(asked.1["guard"]["store_id"], store);
+        assert_eq!(asked.1["guard"]["revision"], 9);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

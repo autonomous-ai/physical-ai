@@ -5,8 +5,8 @@
 //! kept for a viewer. No SPI, no timing of a real WS2812 chain.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Light, LightPattern, LightRequest, LightShow, MarkKind, PatternKind, Priority, RingMark,
-    RingMarkDrawn,
+    Light, LightPattern, LightReached, LightRequest, LightShow, MarkKind, PatternKind, Priority,
+    RingMark, RingMarkDrawn,
 };
 use serde_json::{Value, json};
 use std::{io, time::Duration};
@@ -24,6 +24,16 @@ fn rest() -> Light {
         colour: "warm".to_owned(),
         level: 1,
     }
+}
+
+/// A request's light shown this long running is said shown, on `light/reached` (pai-voice `ring_light::REACHED_AFTER_US`).
+const REACHED_AFTER_US: u64 = 350_000;
+
+/// The request being shown, until and after its light is said shown.
+struct Reaching {
+    request: LightRequest,
+    since_us: u64,
+    said: bool,
 }
 
 /// At most this many askers are kept at once (pai-light `requests.rs` `MOST_SOURCES`).
@@ -70,6 +80,8 @@ pub struct Ring {
     drawn: Publisher,
     state: Publisher,
     mark_drawn: Publisher,
+    reached: Publisher,
+    reaching: Option<Reaching>,
     held: Vec<Held>,
     taken: u64,
     moving: Option<Moving>,
@@ -104,6 +116,12 @@ impl Ring {
                 &RingMarkDrawn::declaration(),
                 RingMarkDrawn::SOURCE,
             )?,
+            reached: bus.publisher_declared(
+                LightReached::TOPIC,
+                &LightReached::declaration(),
+                SOURCE,
+            )?,
+            reaching: None,
             held: Vec::new(),
             taken: 0,
             moving: None,
@@ -202,6 +220,38 @@ impl Ring {
                 .max_by_key(|held| (held.request.claim.priority, held.order))
                 .map(|held| &held.request),
         };
+        // As the real ring: said once the light has been shown long enough, and again after each renewal while it is.
+        self.reaching = shown.map(|request| match self.reaching.take() {
+            Some(was)
+                if was.request.claim.source == request.claim.source
+                    && was.request.light == request.light
+                    && was.request.id == request.id =>
+            {
+                Reaching {
+                    said: was.said && was.request.claim.until_us == request.claim.until_us,
+                    since_us: was.since_us,
+                    request: request.clone(),
+                }
+            }
+            _ => Reaching {
+                request: request.clone(),
+                since_us: now,
+                said: false,
+            },
+        });
+        if let Some(reaching) = self.reaching.as_mut()
+            && !reaching.said
+            && now.saturating_sub(reaching.since_us) >= REACHED_AFTER_US
+        {
+            reaching.said = true;
+            self.reached.publish_json(
+                now,
+                &LightReached {
+                    source: reaching.request.claim.source.clone(),
+                    light: reaching.request.light.clone(),
+                },
+            )?;
+        }
         let light = shown
             .map(|request| request.light.clone())
             .or_else(|| self.person.clone())
@@ -343,7 +393,7 @@ const PULSE_RISE: f32 = 1.35;
 
 /// The 32 pixels of a light moving in `pattern`, `age_us` after it was first
 /// drawn. The shapes, periods and bounds are pai-voice's own:
-/// `crates/voice/src/ring_face.rs` `moving` (the sine of a breath from `low`
+/// `crates/ring-loop/src/ring_face.rs` `moving` (the sine of a breath from `low`
 /// to the level, a candle's two waves of two and three lobes up to a fifth
 /// under the level, a pulse's arc a sixth of the ring wide, up to 1.35 times
 /// the level, once around over the period and then the steady light); the
@@ -891,6 +941,46 @@ mod tests {
         ring.showed.as_mut().unwrap().1 = 0;
         ring.step(&clock).unwrap();
         assert_eq!(colour_shown(&ring), "red");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A light asked for is said shown on `light/reached` once it has been for long enough, again after a renewal, and never for
+    /// one that lapsed first: `pai-light` tells its asker how it went from that word.
+    #[test]
+    fn a_light_shown_long_enough_is_said_reached_as_the_real_ring_does() {
+        let (mut ring, mut asks, clock, root) = asked("reached");
+        let mut heard = Bus::new(&root)
+            .unwrap()
+            .subscribe(LightReached::TOPIC, "test")
+            .unwrap();
+        let mut said = |ring: &mut Ring| -> Vec<String> {
+            ring.step(&clock).unwrap();
+            std::iter::from_fn(|| heard.recv(Duration::ZERO).unwrap())
+                .map(|message| {
+                    let reached = message.parse::<LightReached>().unwrap();
+                    format!("{} {}", reached.source, reached.light.colour)
+                })
+                .collect()
+        };
+        let shown_since = |ring: &mut Ring, ago_us: u64| {
+            ring.reaching.as_mut().unwrap().since_us = pai_ipc::monotonic_us() - ago_us;
+        };
+        assert!(said(&mut ring).is_empty(), "nobody asked");
+        asks.publish_json(1, &claim_of("skill:a", "red", 20_000, &clock))
+            .unwrap();
+        assert!(said(&mut ring).is_empty(), "just taken");
+        shown_since(&mut ring, REACHED_AFTER_US);
+        assert_eq!(said(&mut ring), ["skill:a red"]);
+        assert!(said(&mut ring).is_empty(), "once");
+        asks.publish_json(2, &claim_of("skill:a", "red", 25_000, &clock))
+            .unwrap();
+        assert_eq!(said(&mut ring), ["skill:a red"], "renewed");
+        asks.publish_json(3, &claim_of("skill:a", "blue", 100, &clock))
+            .unwrap();
+        assert!(said(&mut ring).is_empty(), "another light begins again");
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(said(&mut ring).is_empty(), "lapsed first");
+        assert!(ring.reaching.is_none());
         std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -113,6 +113,26 @@ impl GateHeld {
     }
 }
 
+/// A light ask made at `at_us` on the service's clock, as it goes: on a
+/// scene, its stamp and `until_us` taken over to the host's clock
+/// (`light_on_host`), the same time left; otherwise as it is.
+fn on_host(
+    light_on_host: Option<fn() -> u64>,
+    at_us: u64,
+    mut ask: pai_msgs::LightRequest,
+) -> (u64, pai_msgs::LightRequest) {
+    let Some(host_now) = light_on_host else {
+        return (at_us, ask);
+    };
+    let host = host_now();
+    ask.claim.until_us = host.saturating_add(ask.claim.until_us.saturating_sub(at_us));
+    (host, ask)
+}
+
+/// How often `room/presence` is read for the notice: it is said every
+/// second and at once on a change (`RoomPresence::EVERY`).
+const PRESENCE_READ_US: u64 = 250_000;
+
 /// The name pai-gate publishes under (`gate/src/main.rs`).
 pub const GATE_SOURCE: &str = "gate";
 
@@ -599,6 +619,17 @@ pub struct Service {
     gate: Option<(Bus, Option<u64>)>,
     /// The feeling in the ring, beside the head's (`glow.rs`).
     glow: Option<(Publisher, crate::glow::Glow)>,
+    /// The light's first answer to a person, on the glow's publisher
+    /// (`notice.rs`).
+    notice: crate::notice::Notice,
+    /// `room/presence` for the notice's arrivals: the bus, when it was last
+    /// read, and `someone` as then read (`None` not known).
+    presence: Option<(Bus, Option<u64>, Option<bool>)>,
+    /// On a virtual lamp's scene, the host's monotonic clock: the service
+    /// steps on the scene's time, but the light's claims stay on the host's
+    /// clock and boot (the contract's "On a scene's clock"), so each ask's
+    /// `until_us` and stamp are taken over to it as it goes.
+    light_on_host: Option<fn() -> u64>,
     /// The local minute of the day last told to the planner, while known.
     minute: Option<u16>,
     held: GateHeld,
@@ -675,6 +706,9 @@ impl Service {
             rest_refusal_said: None,
             gate: None,
             glow: None,
+            notice: crate::notice::Notice::default(),
+            presence: None,
+            light_on_host: None,
             minute: None,
             held: GateHeld::default(),
             unplug: unplug
@@ -739,8 +773,32 @@ impl Service {
             &pai_msgs::LightRequest::declaration(),
             crate::glow::SOURCE,
         ) {
-            Ok(asks) => self.glow = Some((asks, crate::glow::Glow::default())),
+            Ok(asks) => {
+                self.glow = Some((asks, crate::glow::Glow::default()));
+                self.presence = Some((bus.clone(), None, None));
+            }
             Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
+        }
+        self
+    }
+
+    /// On a scene (`--clock-file`, `--boot-id`): the light's asks go on
+    /// `host`'s bus, stamped and claimed on `host_now`'s clock, while all the
+    /// rest the service reads and says is on the scene's. `pai-light` reads
+    /// `light/request` on the host's clock and refuses a claim on another.
+    pub fn with_light_on_host(mut self, host: &Bus, host_now: fn() -> u64) -> Self {
+        if let Some((asks, _)) = self.glow.as_mut() {
+            match host.publisher_declared(
+                pai_msgs::LightRequest::TOPIC,
+                &pai_msgs::LightRequest::declaration(),
+                crate::glow::SOURCE,
+            ) {
+                Ok(on_host) => {
+                    *asks = on_host;
+                    self.light_on_host = Some(host_now);
+                }
+                Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
+            }
         }
         self
     }
@@ -941,8 +999,14 @@ impl Service {
                         // seldom: which input, and why, is how a fault
                         // in whoever publishes it is found on a lamp.
                         let refused = self.counts.refused;
+                        // The topic too: a count alone doesn't say whether a
+                        // face or the world view at an arrival was among them
+                        // (the laptop Lead on #12464, 06:20).
                         if refused <= 5 || refused.is_power_of_two() {
-                            eprintln!("pai-expression: refused an input ({refused} so far): {why}");
+                            eprintln!(
+                                "pai-expression: refused an input on {} ({refused} so far): {why}",
+                                message.header.topic
+                            );
                         }
                     }
                 }
@@ -1037,6 +1101,7 @@ impl Service {
         // sleep itself. What the lamp feels is asked of the ring, in the
         // tick that planned the head, and never while nothing is asked of
         // the head: paused, or ready to unplug (`glow.rs`).
+        let light_on_host = self.light_on_host;
         if let Some((asks, glow)) = &mut self.glow {
             let may = if output.body.is_none() || !crate::glow::by_day(self.minute) {
                 crate::glow::May::default()
@@ -1051,7 +1116,45 @@ impl Service {
                 may,
                 self.engine.person_light(),
             ) {
-                account(&mut self.counts, asks.publish_json(at_us, &ask));
+                let (stamp, ask) = on_host(light_on_host, at_us, ask);
+                account(&mut self.counts, asks.publish_json(stamp, &ask));
+            }
+            // Someone comes to the lamp, or looks at it: the ring lifts at
+            // once, before the head turns (the Dec 22 design, #11876 piece
+            // 11). Not paused, not while the gate holds the lamp's own light,
+            // not in shadow, not as the lamp is put down to unplug.
+            if let Some((bus, looked, someone)) = self.presence.as_mut()
+                && looked.is_none_or(|at| at_us.saturating_sub(at) >= PRESENCE_READ_US)
+            {
+                *looked = Some(at_us);
+                *someone = bus
+                    .latest(pai_msgs::RoomPresence::TOPIC)
+                    .ok()
+                    .flatten()
+                    .and_then(|message| crate::notice::someone_in(&message, at_us));
+            }
+            let someone = self.presence.as_ref().and_then(|(_, _, someone)| *someone);
+            let may =
+                !paused && !self.held.own_light && self.engine.asks() && unplug_request.is_none();
+            if let Some((why, ask)) = self.notice.step(
+                at_us,
+                &self.clock,
+                someone,
+                self.engine.faces_seen(),
+                self.engine.face_confidence(),
+                may,
+                self.engine.person_light(),
+            ) {
+                eprintln!(
+                    "pai-expression: the light lifts for {} at {at_us} us, level {}",
+                    match why {
+                        crate::notice::Why::Arrival => "an arrival",
+                        crate::notice::Why::Look => "a look",
+                    },
+                    ask.light.level
+                );
+                let (stamp, ask) = on_host(light_on_host, at_us, ask);
+                account(&mut self.counts, asks.publish_json(stamp, &ask));
             }
         }
         if let (Some(unplug), Some(request)) = (&mut self.unplug, unplug_request) {

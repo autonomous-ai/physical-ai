@@ -3981,6 +3981,192 @@ fn the_eyes_take_the_head_further_round_than_any_pose_does() {
     assert!((250.0..=330.0).contains(&round), "{round}");
 }
 
+/// Piece 11 of the Dec 22 build: someone arriving at a lamp at rest
+/// (`room/presence`'s `someone` from a fresh false to true, read as
+/// `Asked::someone`) turns its head to them within a second, from its own
+/// sights. Not under the voice's care hold (`quiet`), nor while Expression
+/// keeps it still for someone working (`still`), and never for a face
+/// alone with no arrival said.
+#[test]
+fn an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still() {
+    let run = |quiet: bool, still: bool, arrives: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(9));
+        let looking = Looking::new([342, 200], [250, 120]).unwrap();
+        let limits = Limits::folded_with(Tuning {
+            reach: [100, 15, 30, 150],
+            speed: 120,
+            servo_speed: 300,
+            servo_acceleration: 60,
+        })
+        .unwrap();
+        let time = clock.time.clone();
+        let watched = clock.time.clone();
+        let mut last = Duration::ZERO;
+        let mut looks: Vec<(Duration, f32)> = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            None,
+            None,
+            Some(looking),
+            || Some((Mood::Resting, 0)),
+            move || {
+                let now = time.get();
+                // Someone comes into view at 5 s, to one side; the eyes look
+                // every 150 ms, and presence says them at once.
+                let there = now >= Duration::from_secs(5);
+                let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                    last = now;
+                    Seen {
+                        face: there.then_some(crate::gaze::Sight {
+                            x: 0.4,
+                            y: 0.0,
+                            size: 0.2,
+                            turned: 0.0,
+                        }),
+                    }
+                });
+                Asked {
+                    seen,
+                    someone: Some(there && arrives),
+                    quiet,
+                    still,
+                    ..Asked::default()
+                }
+            },
+            |glimpse| looks.push((watched.get(), glimpse.look[0])),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        looks
+            .iter()
+            .find(|(_, yaw)| *yaw != 0.0)
+            .map(|(at, _)| at.as_secs_f32() - 5.0)
+    };
+    let started = run(false, false, true).expect("the head never turned to the arrival");
+    eprintln!("the turn began {started:.2} s after the arrival");
+    assert!((0.2..=0.8).contains(&started), "{started}");
+    assert_eq!(run(true, false, true), None, "turned under the care hold");
+    assert_eq!(run(false, true, true), None, "turned while kept still");
+    assert_eq!(run(false, false, false), None, "turned for a face alone");
+}
+
+/// World on #12464 (c7970951405), the virtual lamp's `first-arrival-awake`:
+/// someone came back while a shift at rest was moving the head, and the turn
+/// began 1.2 to 1.4 s after, past the 10:00 bar of a second. The gaze takes
+/// no sight while the head moves (`gaze::STILL_US`), so an arrival ends a
+/// shift under way, as a conversation beginning does, and the head turns
+/// within the second. Here the lamp, spoken to and left standing, begins its
+/// first shift on its own; someone arrives 0.3 s into it.
+#[test]
+fn an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second() {
+    // The first shift's start, and how long after the arrival the head
+    // began to turn, if anyone arrives and it does.
+    let run = |arrives: Option<Duration>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(200));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let looking = Looking::new([342, 200], [250, 120]).unwrap();
+        let limits = Limits::folded_with(Tuning {
+            reach: [100, 15, 30, 150],
+            speed: 120,
+            servo_speed: 300,
+            servo_acceleration: 60,
+        })
+        .unwrap();
+        let news_at = clock.time.clone();
+        let time = clock.time.clone();
+        let watched = clock.time.clone();
+        let mut last = Duration::ZERO;
+        let mut shift_began: Option<Duration> = None;
+        let mut turned: Option<Duration> = None;
+        // The most the head's pitch goal moved in one step after the arrival.
+        let mut jump = 0i32;
+        let mut pitch_was: Option<u16> = None;
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 3_600).idling(true).seeded(5)),
+            Some(looking),
+            move || {
+                Some(if news_at.get() < Duration::from_secs(2) {
+                    (Mood::Listening, 100)
+                } else {
+                    (Mood::Resting, 0)
+                })
+            },
+            move || {
+                let now = time.get();
+                let there = arrives.is_some_and(|at| now >= at);
+                // The eyes look every 150 ms, and presence says them at once.
+                let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                    last = now;
+                    Seen {
+                        face: there.then_some(crate::gaze::Sight {
+                            x: 0.4,
+                            y: 0.0,
+                            size: 0.2,
+                            turned: 0.0,
+                        }),
+                    }
+                });
+                Asked {
+                    seen,
+                    someone: Some(there),
+                    ..Asked::default()
+                }
+            },
+            |glimpse| {
+                let at = watched.get();
+                if shift_began.is_none()
+                    && glimpse
+                        .gesture
+                        .is_some_and(|name| idle::MOVES.iter().any(|shift| shift.name == name))
+                {
+                    shift_began = Some(at);
+                }
+                if arrives.is_some_and(|arrived| at >= arrived)
+                    && let Some(was) = pitch_was
+                {
+                    jump = jump.max((i32::from(glimpse.goals[0]) - i32::from(was)).abs());
+                }
+                pitch_was = Some(glimpse.goals[0]);
+                if let Some(arrived) = arrives
+                    && turned.is_none()
+                    && at >= arrived
+                    && glimpse.look[0] != 0.0
+                {
+                    turned = Some(at - arrived);
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        (shift_began, turned, jump)
+    };
+    let (began, ..) = run(None);
+    let began = began.expect("no shift at rest began on its own");
+    let arrives = began + Duration::from_millis(300);
+    let (again, turned, jump) = run(Some(arrives));
+    assert_eq!(
+        again,
+        Some(began),
+        "the shift began elsewhere with someone due"
+    );
+    let turned = turned
+        .expect("the head never turned to the arrival")
+        .as_secs_f32();
+    eprintln!(
+        "a shift began at {began:?}; someone came 0.3 s into it, the turn {turned:.2} s after"
+    );
+    assert!(turned <= 1.0, "{turned}");
+    // Stopped over `ARRIVAL_EASE`, not cut: cut, the head's pitch jumped 8
+    // counts in one step (ten on #12472).
+    eprintln!("the most the pitch moved in a step after the arrival: {jump}");
+    assert!(jump <= 3, "{jump}");
+}
+
 #[test]
 fn with_eyes_the_head_turns_to_the_face_while_it_listens_and_not_beyond_its_reach() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(14));
@@ -4458,7 +4644,9 @@ fn gesture_run_full(
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
+                heard: false,
             }
         },
         |glimpse| {
@@ -4593,7 +4781,9 @@ fn expression_run_with(
             lively: false,
             energy: 0,
             present: false,
+            someone: None,
             quiet: false,
+            heard: false,
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals)),
     );
@@ -4769,7 +4959,9 @@ fn speaking_run_with(
             lively: false,
             energy: 0,
             present: false,
+            someone: None,
             quiet: false,
+            heard: false,
         },
         |glimpse| seen.push((seen_at.get(), *glimpse)),
     );
@@ -5488,7 +5680,9 @@ fn rest_glances_watched(
             lively: false,
             energy: 0,
             present: false,
+            someone: None,
             quiet: false,
+            heard: false,
         },
         |glimpse| {
             let at = seen_at.get();
@@ -5497,6 +5691,123 @@ fn rest_glances_watched(
         },
     );
     (report, seen)
+}
+
+/// With eyes that look and nobody in view, a line opened from rest is a
+/// call at most every two minutes (`OPENED_ALONE_EVERY`): of lines opened at
+/// 3, 40 and 130 s in an empty office, the one at 40 s gets no glance. Its
+/// name at 150 s still gets one.
+#[test]
+fn alone_a_line_opened_from_rest_is_a_call_at_most_every_two_minutes() {
+    let opened = [3, 40, 130];
+    let moods = move |at: Duration| {
+        if opened
+            .iter()
+            .any(|from| (*from..*from + 3).contains(&at.as_secs()))
+        {
+            Mood::Listening
+        } else {
+            Mood::Resting
+        }
+    };
+    let heard = move |at: Duration| {
+        opened
+            .iter()
+            .any(|from| (from.saturating_sub(1)..*from + 3).contains(&at.as_secs()))
+    };
+    let (_, _, seen) = called_run_by(true, true, moods, heard, &[150], None);
+    // When each glance for a call began.
+    let began: Vec<u64> = seen
+        .windows(2)
+        .filter(|pair| pair[1].1 == Some("called") && pair[0].1 != Some("called"))
+        .map(|pair| pair[1].0.as_secs())
+        .collect();
+    let at = |from: u64, to: u64| {
+        began
+            .iter()
+            .filter(|secs| (from..to).contains(*secs))
+            .count()
+    };
+    assert_eq!(
+        (at(3, 15), at(40, 52), at(130, 142), at(150, 165)),
+        (1, 0, 1, 1),
+        "{began:?}"
+    );
+}
+
+/// After a look it was asked for (here `look_right` at 3 s), Expression's
+/// rest glance at 10 s is held (`ASKED_MOVE_REST`): the lamp stays where
+/// it was asked to look. One asked at 19 s, 16 s after the look, plays.
+#[test]
+fn after_an_asked_look_it_holds_there_before_any_rest_glance() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    let limits = Limits::folded_with(Tuning {
+        reach: [150, 15, 1, 250],
+        speed: 120,
+        servo_speed: 1_000,
+        servo_acceleration: 60,
+    })
+    .map(|limits| Limits {
+        rest_glance: true,
+        ..limits
+    })
+    .unwrap();
+    let windows = [
+        (Duration::from_secs(10), Duration::from_secs(11)),
+        (Duration::from_secs(19), Duration::from_secs(20)),
+    ];
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut asked = false;
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        move || {
+            let now = time.get();
+            let look = !asked && now >= Duration::from_secs(3);
+            asked |= look;
+            Asked {
+                gesture: look.then_some(&crate::clips::LOOKS[1]),
+                expression: windows
+                    .iter()
+                    .any(|(from, until)| (*from..*until).contains(&now))
+                    .then_some([40.0, 0.0, 0.0]),
+                ..Default::default()
+            }
+        },
+        |glimpse| seen.push((seen_at.get(), glimpse.goals[0])),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let lift = |(from, until): (Duration, Duration)| {
+        // The largest change of the pitch's goal from where it was: this
+        // lamp's glance raises it.
+        let before = i32::from(seen.iter().rfind(|step| step.0 < from).unwrap().1);
+        seen.iter()
+            .filter(|step| step.0 >= from && step.0 < until)
+            .map(|step| (i32::from(step.1) - before).abs())
+            .max()
+            .unwrap()
+    };
+    let (held, played) = (lift(windows[0]), lift(windows[1]));
+    eprintln!("the glance 7 s after the look lifted {held}, 16 s after {played}");
+    assert!(held <= 2, "{held}");
+    assert!(played >= 30, "{played}");
 }
 
 /// A computer holds the body and asks a look `down` counts below home (a degree every 200 ms from 12 s, the last one held) while
@@ -5565,7 +5876,9 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
+                heard: false,
             }
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals[0], glimpse.positions[0])),
@@ -6898,7 +7211,9 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             lively: false,
             energy: 0,
             present: false,
+            someone: None,
             quiet: false,
+            heard: false,
         },
         |glimpse| steps.push((glimpse.goals, glimpse.arm_goals, glimpse.stand)),
     );
@@ -6975,7 +7290,9 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             lively: false,
             energy: 0,
             present: false,
+            someone: None,
             quiet: false,
+            heard: false,
         },
         |_| {},
     );
@@ -7070,7 +7387,9 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
+                heard: false,
             }
         },
         |glimpse| {
@@ -7392,6 +7711,7 @@ fn at_rest_with(
 fn someone_there(_: Duration) -> Asked {
     Asked {
         present: true,
+        someone: None,
         quiet: false,
         ..Asked::default()
     }
@@ -7558,6 +7878,7 @@ fn at_level_five_someone_there_sees_a_shift_every_ten_to_thirty_seconds() {
         8,
         |_| Asked {
             present: true,
+            someone: None,
             quiet: false,
             energy: 5,
             ..Asked::default()
@@ -7606,6 +7927,7 @@ fn held_by_a_lease_it_does_not_shift_only_with_presence_on() {
         |_| Asked {
             held: true,
             present: true,
+            someone: None,
             quiet: false,
             ..Asked::default()
         },
@@ -7841,7 +8163,9 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     lively: false,
                     energy: 0,
                     present: false,
+                    someone: None,
                     quiet: false,
+                    heard: false,
                 }
             },
             |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -7931,7 +8255,9 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
+                heard: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -8026,7 +8352,9 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
+                heard: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -10566,6 +10894,26 @@ fn called_run(
     calls: &'static [u64],
     face_from: Option<u64>,
 ) -> (BodyReport, Lamp, Vec<CalledStep>) {
+    called_run_by(
+        look_at_name,
+        idle,
+        move |_| mood,
+        |_| false,
+        calls,
+        face_from,
+    )
+}
+
+/// What `called_run` does, with the voice's mood, and whether a person's
+/// line is heard (`hearing/turn`), given by the time.
+fn called_run_by(
+    look_at_name: bool,
+    idle: bool,
+    moods: impl Fn(Duration) -> Mood + 'static,
+    heard_by: impl Fn(Duration) -> bool + 'static,
+    calls: &'static [u64],
+    face_from: Option<u64>,
+) -> (BodyReport, Lamp, Vec<CalledStep>) {
     let (run_for, awake) = match calls.last() {
         Some(last) if idle => (20 + last, 3_600),
         _ => (20, 30),
@@ -10584,6 +10932,7 @@ fn called_run(
         .unwrap()
     };
     let time = clock.time.clone();
+    let mood_time = clock.time.clone();
     let watched = clock.time.clone();
     let mut answered = 0;
     let mut last = Duration::ZERO;
@@ -10595,7 +10944,7 @@ fn called_run(
         Some(HOME),
         Some(standing(100, awake).idling(idle)),
         Some(Looking::new([342, 200], [250, 120]).unwrap()),
-        move || Some((mood, 0)),
+        move || Some((moods(mood_time.get()), 0)),
         move || {
             let now = time.get();
             let called = calls
@@ -10641,7 +10990,9 @@ fn called_run(
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
+                heard: heard_by(now),
             }
         },
         |glimpse| {
@@ -10749,7 +11100,9 @@ fn called_standing_run(
                 lively: false,
                 energy: 0,
                 present: false,
+                someone: None,
                 quiet: false,
+                heard: false,
             }
         },
         |glimpse| {
@@ -10835,6 +11188,212 @@ fn called_with_nobody_in_view_it_rises_and_glances_once() {
     );
     // Back where it looked from by the end of the run.
     assert_eq!(seen.last().unwrap().3, 2_015);
+}
+
+/// Called again with nobody in view (the Dec 22 design: the name's glance
+/// varies a little each time): the second glance is not the first one
+/// played again, in its size or its length (`vary::CALLS`).
+#[test]
+fn called_twice_with_nobody_in_view_it_glances_a_little_differently() {
+    let (report, _, seen) = called_run(true, false, Mood::Resting, &[1, 12], None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!((report.calls, report.gestures), (2, 2), "{report:?}");
+    let glance = |late: bool| {
+        let steps: Vec<_> = seen
+            .iter()
+            .filter(|step| step.1 == Some("called") && (step.0 >= Duration::from_secs(12)) == late)
+            .collect();
+        let yaw = steps
+            .iter()
+            .map(|step| (i32::from(step.3) - 2_015).abs())
+            .max()
+            .unwrap();
+        (yaw, steps[steps.len() - 1].0 - steps[0].0)
+    };
+    let (first, second) = (glance(false), glance(true));
+    eprintln!("the first glance {first:?}, the second {second:?}");
+    assert!(
+        first.0.abs_diff(second.0) >= 3 || first.1.abs_diff(second.1) >= Duration::from_millis(40),
+        "{first:?} {second:?}"
+    );
+}
+
+/// Spoken to from rest with nobody in view, when the name's hearing
+/// missed the name (`OPENED_AFTER`): a person's line is heard
+/// (`hearing/turn`) and the voice opens it, and the lamp glances once, as for
+/// a call. Not for the lamp's own written line (opened the same way, with no
+/// line heard), not for a follow-up within 20 s of its own words, not with a
+/// face in view, and not for a line already open when the body started.
+#[test]
+fn a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance() {
+    let glances = |seen: &[CalledStep]| seen.iter().filter(|step| step.1 == Some("called")).count();
+    let during = |mood: Mood, from: u64, to: u64| {
+        move |at: Duration| {
+            if (from..to).contains(&at.as_secs()) {
+                mood
+            } else {
+                Mood::Resting
+            }
+        }
+    };
+    let spoken = |at: Duration| (2..6).contains(&at.as_secs());
+    let (report, _, seen) = called_run_by(
+        true,
+        false,
+        during(Mood::Listening, 3, 6),
+        spoken,
+        &[],
+        None,
+    );
+    assert_eq!((report.calls, report.gestures), (1, 1), "{report:?}");
+    assert!(glances(&seen) > 0);
+    // A voice that goes from rest straight to thinking opens it too.
+    let (report, _, seen) =
+        called_run_by(true, false, during(Mood::Thinking, 3, 6), spoken, &[], None);
+    assert_eq!(report.calls, 1, "{report:?}");
+    assert!(glances(&seen) > 0);
+    // The lamp's own written line: opened the same way, nothing heard.
+    let (report, _, seen) = called_run_by(
+        true,
+        false,
+        during(Mood::Listening, 3, 6),
+        |_| false,
+        &[],
+        None,
+    );
+    assert_eq!((report.calls, glances(&seen)), (0, 0), "{report:?}");
+    // A follow-up: the lamp spoke until 4 s, the line opens at 8 s.
+    let follow_up = |at: Duration| match at.as_secs() {
+        1..4 => Mood::Speaking,
+        8..10 => Mood::Listening,
+        _ => Mood::Resting,
+    };
+    let (report, _, seen) = called_run_by(
+        true,
+        false,
+        follow_up,
+        |at| (7..10).contains(&at.as_secs()),
+        &[],
+        None,
+    );
+    assert_eq!((report.calls, glances(&seen)), (0, 0), "{report:?}");
+    // Started in the middle of someone's line: never read at rest before it.
+    let (report, _, seen) = called_run_by(
+        true,
+        false,
+        during(Mood::Listening, 0, 6),
+        |at| at.as_secs() < 6,
+        &[],
+        None,
+    );
+    assert_eq!((report.calls, glances(&seen)), (0, 0), "{report:?}");
+    // Someone in view: the gaze has them, no glance.
+    let (report, _, seen) = called_run_by(
+        true,
+        false,
+        during(Mood::Listening, 3, 6),
+        spoken,
+        &[],
+        Some(0),
+    );
+    assert_eq!((report.calls, glances(&seen)), (1, 0), "{report:?}");
+    // Off: nothing.
+    let (report, _, _) = called_run_by(
+        false,
+        false,
+        during(Mood::Listening, 3, 6),
+        spoken,
+        &[],
+        None,
+    );
+    assert_eq!(report.calls, 0);
+}
+
+/// Asked to look at someone (`look_at_face`) with nobody in view, under
+/// `Limits::look_at_name`: the look is dropped as no face in view, and the
+/// lamp glances once toward the voice, as for a call, then lets it go. A
+/// person asked "look at me" in the dark turns toward the voice once.
+/// Without the switch, it is only dropped. At the call's rate: a call just
+/// before it, or looks asked again and again, glance once.
+#[test]
+fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
+    let run = |look_at_name: bool, called: Option<u64>, looks: &'static [u64]| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            look_at_name,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        let mut asked = 0;
+        let mut was_called = false;
+        let (mut fates, mut glanced) = (Vec::new(), Vec::new());
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 3_600)),
+            Some(Looking::new([342, 200], [250, 120]).unwrap()),
+            || Some((Mood::Thinking, 0)),
+            move || {
+                let now = time.get();
+                let look = looks
+                    .get(asked)
+                    .is_some_and(|at| now >= Duration::from_secs(*at));
+                asked += usize::from(look);
+                let call = !was_called && called.is_some_and(|at| now >= Duration::from_secs(at));
+                was_called |= call;
+                Asked {
+                    seen: Some(Seen { face: None }),
+                    gesture: look.then(|| crate::clips::face_look([0.; 2])),
+                    called: call,
+                    ..Default::default()
+                }
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate));
+                glanced.push((seen_at.get(), glimpse.gesture == Some("called")));
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        // When each glance began.
+        let began: Vec<Duration> = glanced
+            .windows(2)
+            .filter(|pair| pair[1].1 && !pair[0].1)
+            .map(|pair| pair[1].0)
+            .collect();
+        (fates, began)
+    };
+    let (fates, began) = run(true, None, &[10]);
+    assert!(
+        fates.contains(&("look_at_face", "dropped: no face in view")),
+        "{fates:?}"
+    );
+    assert!(
+        began.len() == 1 && began[0] >= Duration::from_secs(10),
+        "{began:?}"
+    );
+    let (fates, began) = run(false, None, &[10]);
+    assert!(fates.contains(&("look_at_face", "dropped: no face in view")));
+    assert!(began.is_empty(), "{began:?}");
+    // "Hey Lamp" at 5 s, the look at 8 s: one glance, the call's.
+    let (_, began) = run(true, Some(5), &[8]);
+    assert_eq!(began.len(), 1, "{began:?}");
+    // The look asked every 2 s from 4 to 18 s: a glance at most every 10 s
+    // (`CALLED_EVERY`).
+    let (_, began) = run(true, None, &[4, 6, 8, 10, 12, 14, 16, 18]);
+    assert!((1..=2).contains(&began.len()), "{began:?}");
+    // Measured from the first ask, since `called_at` is set at the ask and
+    // the first glance waits for the folded lamp to stand.
+    assert!(
+        began
+            .get(1)
+            .is_none_or(|second| *second >= Duration::from_secs(14)),
+        "{began:?}"
+    );
 }
 
 /// Called with somebody in view: no glance; the gaze has them. Called
@@ -15117,6 +15676,119 @@ fn told_run(asks: Vec<NamedAsk>, seconds: u64) -> (Vec<ToldFate>, Vec<Step>) {
         },
     );
     (fates, seen)
+}
+
+/// `pai-choice`'s "lean, then look" (the PM's 05:58 item 1 on #12464): its
+/// look, asked by the lean's own asker once the lean is in, is taken over
+/// the lean's way back, so the head turns about a second after the lean
+/// begins and not after its 2.9 s. Another asker's look then is busy, as
+/// before, and so is one asked before the lean's hand-over point.
+#[test]
+fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
+    let ms = Duration::from_millis;
+    let run = |after: Duration, looker: &'static str| {
+        let claimed = |text: &str, ticket: u64| {
+            Source::new(text).map(|mut source| {
+                source.claim = Some(crate::moves::MoveTag {
+                    ticket,
+                    until_us: u64::MAX,
+                });
+                source
+            })
+        };
+        let (mut lamp, mut clock) = folded(Duration::from_secs(18));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        // When the lean began playing, as the body's glimpses show it.
+        let began = std::rc::Rc::new(std::cell::Cell::new(None::<Duration>));
+        let lean_began = began.clone();
+        let mut asked = 0;
+        let (mut fates, mut seen) = (Vec::new(), Vec::new());
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Resting, 0)),
+            move || {
+                let now = time.get();
+                let due = match asked {
+                    0 => now >= ms(8_000),
+                    1 => lean_began.get().is_some_and(|at| now >= at + after),
+                    _ => false,
+                };
+                if !due {
+                    return (Asked::default(), Priority::Conversation, None);
+                }
+                asked += 1;
+                let (clip, by) = if asked == 1 {
+                    (&crate::clips::LEAN, "pai-choice")
+                } else {
+                    (&crate::clips::LOOKS[1], looker)
+                };
+                (
+                    Asked {
+                        gesture: Some(clip),
+                        ..Asked::default()
+                    },
+                    Priority::Skill,
+                    claimed(by, asked),
+                )
+            },
+            |glimpse| {
+                if glimpse.gesture == Some("lean") && began.get().is_none() {
+                    began.set(Some(seen_at.get()));
+                }
+                fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate));
+                seen.push((seen_at.get(), glimpse.gesture));
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        let began = began.get().expect("the lean played");
+        let look = seen
+            .iter()
+            .find(|(_, gesture)| *gesture == Some("look_right"))
+            .map(|(at, _)| at.saturating_sub(began));
+        (fates, look)
+    };
+    // Its own asker, 0.9 s after the lean began: taken, turning before 2 s.
+    let (fates, look) = run(ms(900), "pai-choice");
+    assert!(
+        fates
+            .iter()
+            .any(|(name, why)| *name == "look_right" && why.starts_with("taken")),
+        "{fates:?}"
+    );
+    assert!(
+        !fates.iter().any(|(_, why)| why.starts_with("dropped")),
+        "{fates:?}"
+    );
+    let look = look.expect("the look played");
+    assert!(look < ms(2_000), "the look began {look:?} after the lean");
+    // Another asker at the same moment: busy, as before.
+    let (fates, _) = run(ms(900), "skill:dance");
+    assert!(
+        fates
+            .iter()
+            .any(|(name, why)| *name == "look_right" && why.starts_with("dropped")),
+        "{fates:?}"
+    );
+    // Its own asker before the hand-over point: busy too.
+    let (fates, _) = run(ms(200), "pai-choice");
+    assert!(
+        fates
+            .iter()
+            .any(|(name, why)| *name == "look_right" && why.starts_with("dropped")),
+        "{fates:?}"
+    );
 }
 
 /// #940, the fifth's conditions: a gesture dropped or ended says whose it
@@ -22694,6 +23366,99 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
     }
 }
 
+/// A paired computer holding the head with a look or a pose (`held` with
+/// `aim` or `pose`, the laptop team's c7976934787 on #12464) keeps it from
+/// the move service's asks up to the conversation's, as the PM's rank has
+/// it (10:05 and 10:23: 2 the SDK, above 3 turning to you, 4 speaking, 5
+/// the brain's moves, 6 breathing): what `pai-act` sends through
+/// `body/move` is dropped while the holder holds. A person's own ask still
+/// plays; so does the holder's own, through the mood socket; and with no
+/// look held, a skill's move plays as before.
+#[test]
+fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
+    let ms = Duration::from_millis;
+    let run = |by: Priority, aim: Option<[f32; 2]>, pose: Option<[f32; 3]>, service: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(16));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let mut asked = false;
+        let mut fates = Vec::new();
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            // Spoken to, it stands; the lease never stands it up itself.
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let held = Asked {
+                    held: true,
+                    aim: aim.filter(|_| now >= ms(6_000)),
+                    pose: pose.filter(|_| now >= ms(6_000)),
+                    ..Asked::default()
+                };
+                let due = !asked && now >= ms(9_000);
+                asked |= due;
+                if !due {
+                    return (held, Priority::Conversation, None);
+                }
+                let source = if service {
+                    Source::new("pai-act").map(|mut source| {
+                        source.claim = Some(crate::moves::MoveTag {
+                            ticket: 1,
+                            until_us: u64::MAX,
+                        });
+                        source
+                    })
+                } else {
+                    Source::new("pai-control")
+                };
+                (
+                    Asked {
+                        gesture: Some(&crate::clips::LOOKS[1]),
+                        ..held
+                    },
+                    by,
+                    source,
+                )
+            },
+            |glimpse| fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate)),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        (report.gestures, fates)
+    };
+    let look = Some([60.0, 0.0]);
+    let posed = Some([0.0, 5.0, 5.0]);
+    for (by, aim, pose) in [
+        (Priority::Idle, look, None),
+        (Priority::Conversation, look, None),
+        (Priority::Skill, look, None),
+        (Priority::Skill, None, posed),
+    ] {
+        let (gestures, fates) = run(by, aim, pose, true);
+        assert_eq!(gestures, 0, "{by:?}: {fates:?}");
+        assert_eq!(
+            fates,
+            [("look_right", "dropped: pai-control holds it")],
+            "{by:?}"
+        );
+    }
+    let (gestures, fates) = run(Priority::Person, look, None, true);
+    assert_eq!(gestures, 1, "{fates:?}");
+    let (gestures, fates) = run(Priority::Skill, look, None, false);
+    assert_eq!(gestures, 1, "{fates:?}");
+    let (gestures, fates) = run(Priority::Skill, None, None, true);
+    assert_eq!(gestures, 1, "{fates:?}");
+}
+
 /// What renews the window around a strain fold in [`strain_rest`].
 #[derive(Clone, Copy)]
 enum RestScene {
@@ -23030,6 +23795,7 @@ fn a_new_energy_level_ends_a_shift_at_rest_and_is_taken_within_five_seconds() {
         8,
         |at| Asked {
             present: true,
+            someone: None,
             quiet: false,
             energy: level_every_seven(at),
             ..Asked::default()
@@ -23172,7 +23938,7 @@ fn a_shift_eased_out_for_a_new_level_never_speeds_up() {
             loop {
                 steps += 1;
                 let before = at;
-                let done = ease_out_step(&mut at, steps, from, speed, cap);
+                let done = ease_out_step(&mut at, steps, from, speed, cap, EASE_OUT);
                 for index in 0..5 {
                     let moved = (at[index] - before[index]).abs();
                     assert!(

@@ -370,6 +370,16 @@ without it a lamp needs `--trust-clock`, which also trusts a clock never set
 boundary, not proof of NTP authenticity or clock accuracy. Removing that marker
 withdraws automatic trust on the next sample. The service never sets the clock.
 
+**On a scene's clock** (`--clock-file FILE --clock-boot-id ID`, the virtual
+lamp's `pai-sim scene-clock`; the contract's "On a scene's clock"): the
+schedule's topics, `schedule/due` and `diagnostics`, are stamped on the scene's
+clock and boot (`pai_schedule::scene`), since every reader of `schedule/due`
+runs on that clock there and passes over a value stamped hours from it. Before
+this, a reminder that fell due in a scene raised no owed impulse (World on
+#11876). The store, the due times and `schedule/call` stay on the host's
+clock, as every ask does; a scene that sets a reminder plays at real time, so
+the two keep step. The two go together, and a lamp is given neither.
+
 Other development hosts require `--boot-id`. A host-only example, using fresh
 test directories, is:
 
@@ -1621,8 +1631,14 @@ besides the lamp not answering and the room quiet as for any reminder, or
 repeat (`Offer::again`: a line cut an attempt after some of its audio) waits
 for that pause too, on time or not, so it does not come back into the talk
 that cut it (#9784: scene D's water timer on Jade, 12 Dec, cut and back at
-the next 1 s quiet, cut again). One said on time waits for neither the first
-time and joins nothing. A line heard after a
+the next 1 s quiet, cut again). A reminder said on time waits the first time
+for the talk's first pause, no line said and no speech heard for
+`ON_TIME_PAUSE_US` (5 s, the news's own `LONG_PAUSE_US`), the same
+`TALK_PAUSE_WAIT_US` at most (the PM, #11876, 23 Dec 04:04: what it owes
+you is always said, but not over you); a timer on time rings at once, a
+bell set for that moment. One on time joins nothing. Test:
+`an_on_time_one_waits_for_the_first_pause_and_is_said_then`
+(`reminders/tests.rs`). A line heard after a
 reminder was said is the person's answer: the voice tells the consumer
 (`ToWorker::Noticed`), which tells Schedule (`noticed`, above) once every
 completed one is acknowledged. Tests:

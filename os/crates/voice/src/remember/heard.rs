@@ -852,9 +852,10 @@ pub fn call_as_heard(
 /// heard line kept instead is sent without the model's `replaces` (#2510,
 /// reviewer-lead P2): it may lack the fact's subject ("They said: it's
 /// green now"), so the old fact stays and the heard line is kept beside it.
-/// Its `on` (#1693) stays: by now an `on` is left only when these same heard
-/// words name that day ([`super::on::call_as_heard`]), so the heard line is
-/// exactly what dates it (reviewer-lead P3 on #2680).
+/// Its `on` (#1693) stays: by now an `on` is left only when it is a real
+/// day from today to 60 days on, the model's date for this line
+/// ([`super::on::call_as_heard`], #9959), or one filled from these same
+/// heard words (reviewer-lead P3 on #2680).
 pub(crate) fn call_with(
     call: &ToolCall,
     heard: Option<&str>,
