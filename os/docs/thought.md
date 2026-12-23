@@ -113,6 +113,16 @@ first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`
 stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
 on #12464: 192 looks at one still face in 7 minutes). They start no step.
 
+**How long things have been so** is told in words under the picture (`stream::Now`, from the
+same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
+or `Nobody has been here for 12 min.` (`here`, which `pai-world` holds 20 s so a turn away is no
+leaving), `Their line to you: speaking, for 2 s.` (`turn`), and `What you are doing now:
+move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`, at most 12).
+The picture itself keeps `here` and `turn` without their `since_us` and leaves `doing` out: a
+monotonic time means nothing to the model. So it doesn't greet someone who has been there all
+along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
+product owner heard "you're back" after he had been there a while).
+
 **What the light shows now** is told too, with whose it is and since when: `Your light now: warm at
 level 3, the light you asked for, since 40 s ago.` (`stream::Lit`, `lit_of`). It comes from
 `light/show`, which `pai-light` says each second: the request shown over the person's light if
