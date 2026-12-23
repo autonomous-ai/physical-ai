@@ -60,8 +60,8 @@ impl FocusSeen {
     pub const LASTS_US: u64 = 3_000_000;
 }
 
-/// What pai-world reads of `hearing/line`: which line, whether it is over
-/// and when it began. What was said and how it sounded are for
+/// What pai-world reads of `hearing/line`: which line, whether it is over,
+/// when it began and that it had words. What was said and how it sounded are for
 /// `pai-thought` alone (contract 0.42): this shape has no field for them,
 /// so they are never kept here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +69,19 @@ pub struct LineSeen {
     pub line: String,
     pub r#final: bool,
     pub start_us: u64,
+    /// Words were heard in it: a line of the room's noise has none.
+    #[serde(
+        default,
+        rename = "words",
+        deserialize_with = "is_said",
+        skip_serializing
+    )]
+    pub worded: bool,
+}
+
+/// Whether a field says anything: what it says is let go here.
+fn is_said<'de, D: serde::Deserializer<'de>>(value: D) -> Result<bool, D::Error> {
+    Option::<serde::de::IgnoredAny>::deserialize(value).map(|said| said.is_some())
 }
 
 /// What pai-world reads of `mood/state`: the feeling's numbers. The rest is

@@ -367,7 +367,11 @@ fn the_picture_keeps_a_laugh_heard_in_the_last_minute() {
     let world = json!({"people_in_view": 1, "heard": {"laughed_ms_ago": 2000}});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(told["heard"]["laughed_ms_ago"], 2000);
-    // No laugh in the last minute: `world/state` leaves `heard` out, and so does the picture.
+    // How long since anyone spoke, and what is new, are in the moment too (contract 0.90).
+    let spoke = json!({"heard": {"spoke_ms_ago": 90_000}, "news": "someone laughed just now"});
+    let told: serde_json::Value = serde_json::from_str(&picture(&spoke)).unwrap();
+    assert_eq!(told, spoke);
+    // Nothing heard: `world/state` leaves `heard` out, and so does the picture.
     let quiet: serde_json::Value =
         serde_json::from_str(&picture(&json!({"people_in_view": 1}))).unwrap();
     assert!(quiet.get("heard").is_none());

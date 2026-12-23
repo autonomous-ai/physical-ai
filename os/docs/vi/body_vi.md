@@ -211,7 +211,6 @@ nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn k
 nhìn khi được gọi và nhường tay người dùng có mã cục bộ. Vòng điều khiển
 servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như cũ.
 
-
 ## Hơi thở của cánh tay lúc nghỉ
 
 Khi đứng thẳng và không có việc gì, cánh tay hạ xuống một chút theo đường gập của nó rồi lên lại, không bao giờ cao hơn mức được yêu cầu (`crate::breath`, quyết định 23:07 ngày 23/12 của PM trên #12464). Một hơi thở bằng 0,13 quãng đường gập (`SWING`), khoảng 60 đơn vị ở vai.
@@ -234,6 +233,26 @@ Khi đứng thẳng và không có việc gì, cánh tay hạ xuống một chú
 - **Dừng dần trong 2 s** khi có động tác của cánh tay, lúc ngồi xuống, ứng dụng giữ thân, hoặc khi đầu đang cúi quá thấp. Khi ứng dụng giữ thân, cảm xúc đổi không làm đèn chuyển động. Sau đó hơi thở trở lại.
 - **Đứng yên đúng chỗ** trong 3 s sau lệnh dừng của người, khi đèn được giữ yên cho ai đó, khi có tay trên cánh tay, và khi động tác của một ứng dụng đang chạy: động tác ấy giữ nguyên hình dạng, và cảm xúc đổi trong lúc đó không đổi chiều cao.
 - **Có người làm việc dưới đèn thì hơi thở vẫn tiếp tục.** Đèn được yêu cầu ngồi thấp, đèn đang gập, đèn không có bus và đèn chạy `--rest-glance off` thì không thở.
+
+## Ai đang giữ thân đèn (`body/lease`, hợp đồng 0.59)
+
+Khi `pai-control` giữ thân đèn qua lease (cho máy tính ghép đôi, chạy với
+`--lease-socket`), Body báo trạng thái lease trên bus mỗi khi đổi và mỗi giây một lần
+(`lease::Report`). Nhờ vậy lớp hành động không trao lượt cho các động tác của bộ não trong lúc đầu
+đèn đang bị giữ:
+
+- `{"state":"held"}` khi đang giữ, kể cả lúc có người nói chuyện với đèn: SDK xếp trên việc nói;
+- `{"state":"suspended"}` khi lần giữ đang chờ vì giọng nói giữ đèn đứng yên cho một người (care hold);
+- `{"state":"free","why":...}` trong các trường hợp còn lại. `why` là lý do lần giữ trước kết thúc
+  (lý do mất lease, `lapsed`, hoặc `gone` khi bên giữ đã đi), cho đến khi có lần giữ mới hoặc lease
+  được trả lại (`{"state":"free"}`).
+
+Khi đang `held`, Body bỏ mọi cử chỉ và chuyển động ở mức ưu tiên `conversation` trở xuống không phải của bên giữ (`replace` của `pai-control`), kể cả cái gật đầu của giọng nói và chuyển động `pai-act` gửi qua `body/move` (`dropped: pai-control holds it`). Cử chỉ của chính bên giữ vẫn chạy, cả lúc có người nói chuyện với đèn: SDK xếp trên việc nói (PM 12:04 trên #12464). Cử chỉ của bên giữ là `replace` mang tên `control:<client>`, và chỉ `pai-control` (hoặc chương trình của chính nhà phát triển trên đèn ảo) được dùng tên đó: phần nhận yêu cầu gỡ tên ấy khỏi yêu cầu của bên gửi khác, như skill hay bridge, nên `replace` của họ không bao giờ di chuyển thân đèn đang bị giữ. Yêu cầu của chính người dùng và của an toàn vẫn chạy.
+
+`since_us` là lúc trạng thái ấy bắt đầu. Lần giữ quá hạn được báo `free`, `lapsed` ngay trong bước
+hết hạn. Chủ đề này chỉ cho biết thân đèn có đang bị giữ hay không, không nói ai giữ. Chỉ
+`pai-control` lấy lease này: ứng dụng SDK qua `pai-bridge` điều khiển thân đèn bằng `body/mood` và
+`body/gaze` mà không lấy lease, nên lúc đó `body/lease` vẫn báo `free`. Không có bus thì không báo gì.
 
 ## Khi người bảo dừng (`gate/stop`, hợp đồng 0.57)
 

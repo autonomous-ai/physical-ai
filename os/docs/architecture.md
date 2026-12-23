@@ -840,7 +840,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `account/state` | cloud | — | kept value |
 | `air/state` | air | control, mood | kept value |
 | `apps/call` | — | control | events |
-| `apps/called` | — | voice | events |
+| `apps/called` | — | mind, voice | events |
 | `apps/context` | — | — | events |
 | `apps/help` | — | — | kept value |
 | `apps/installed` | — | — | kept value |

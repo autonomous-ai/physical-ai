@@ -202,6 +202,11 @@ impl MindWordsRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindWordsReply {
     pub words: Vec<String>,
+    /// The phrases something goes with, apart from the words: never in them,
+    /// so the voice can't say one. The voice tells when each plays
+    /// (`voice/phrase`, under the line's id).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<crate::WordsMark>,
     /// Given with the last of the words, and not before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<AnswerEnd>,
@@ -244,6 +249,10 @@ pub struct MindTalk {
     /// line was for the lamp; none for the lamp's own line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<String>,
+    /// What the stream thought would go with it (contract 0.97), as the step's action had it:
+    /// [`Self::FEELING`], [`Self::MOVES`], [`Self::LIGHT`]. The talker keeps, changes or drops it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub args: BTreeMap<String, serde_json::Value>,
 }
 
 impl MindTalk {
@@ -251,9 +260,21 @@ impl MindTalk {
     /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk a step may ask
     /// is one the mind takes.
     pub const WHAT_MOST: usize = crate::ThoughtStep::TEXT_MOST;
+    /// How the lamp feels saying it, in one word.
+    pub const FEELING: &str = "feeling";
+    /// The moves that would go with it, by name.
+    pub const MOVES: &str = "moves";
+    /// The light that would, as a light action's `what`.
+    pub const LIGHT: &str = "light";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("talk", &self.id)?;
+        let bytes = serde_json::to_vec(&self.args).map_or(usize::MAX, |args| args.len());
+        if self.args.len() > crate::ThoughtStep::ARGS_MOST
+            || bytes > crate::ThoughtStep::ARGS_BYTES_MOST
+        {
+            return invalid("talk: more args than a step's action has".into());
+        }
         if self.what.trim().is_empty() || self.what.len() > Self::WHAT_MOST {
             return invalid(format!("talk: what is 1 to {} bytes", Self::WHAT_MOST));
         }
