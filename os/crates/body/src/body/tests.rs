@@ -11266,13 +11266,15 @@ fn asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice() {
     let (_, began) = run(true, Some(5), &[8]);
     assert_eq!(began.len(), 1, "{began:?}");
     // The look asked every 2 s from 4 to 18 s: a glance at most every 10 s
-    // (`CALLED_EVERY`; 9 s leaves a tick's slack).
+    // (`CALLED_EVERY`).
     let (_, began) = run(true, None, &[4, 6, 8, 10, 12, 14, 16, 18]);
     assert!((1..=2).contains(&began.len()), "{began:?}");
+    // Measured from the first ask, since `called_at` is set at the ask and
+    // the first glance waits for the folded lamp to stand.
     assert!(
         began
-            .windows(2)
-            .all(|pair| pair[1] - pair[0] >= Duration::from_secs(9)),
+            .get(1)
+            .is_none_or(|second| *second >= Duration::from_secs(14)),
         "{began:?}"
     );
 }
