@@ -40,6 +40,9 @@ aside{position:sticky;top:60px;align-self:start;max-height:calc(100vh - 70px);ov
 .stage>h2{margin:0 0 8px;font:600 13px var(--sans)}
 .stage>h2 b{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:var(--sep2);margin-right:6px;font-size:11px}
 .stage h3{margin:10px 0 4px;font:600 10.5px var(--sans);letter-spacing:.05em;text-transform:uppercase;color:var(--grey)}
+.follow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:start}
+.follow canvas{width:100%;background:#000;border-radius:8px}
+.follow .key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 .think{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
 .arrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;margin:6px 0;color:var(--faint);font-size:11px}
 .arrow .down{font-size:14px;margin-right:4px}
@@ -107,7 +110,10 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
       <div class="media" id="media"><div class="q">Loading the camera and the microphone…</div></div>
     </section>
     <div class="arrow" data-a="senses"></div>
-    <section class="stage"><h2><b>2</b> What the senses make of it</h2><div id="senses" class="q">Nothing from the senses yet.</div></section>
+    <section class="stage"><h2><b>2</b> What the senses make of it</h2>
+      <h3>What it follows: the faces and the person it sees, and where the head is trying to look</h3>
+      <div class="follow"><canvas id="followc" width="640" height="480"></canvas><div id="followt" class="q">No face, person or aim yet.</div></div>
+      <h3>Each sense, newest</h3><div id="senses" class="q">Nothing from the senses yet.</div></section>
     <div class="arrow" data-a="world"></div>
     <section class="stage"><h2><b>3</b> The shared world, now</h2><div id="world" class="q">Nothing from pai-world yet.</div></section>
     <div class="arrow" data-a="think"></div>
@@ -146,12 +152,12 @@ const clock = ms => new Date(ms).toLocaleTimeString([], {hour:"2-digit", minute:
 // The arrows between the stages: the topics that carry each step of the lamp's flow. A pill flashes as a message
 // crosses; click it for the raw message. A stage lights while a topic into it carries one.
 const ARROWS = {
-  senses: {to: 1, label: "the senses' features", topics: ["humans/faces/tracked", "ears/classes", "ears/level", "hearing/line",
+  senses: {to: 1, label: "the senses' features", topics: ["humans/faces/tracked", "humans/bodies/tracked", "ears/classes", "ears/level", "hearing/line",
     "name/heard", "stop/heard", "controls/touch", "controls/state", "air/state", "body/posture", "eyes/saw"]},
   world: {to: 2, label: "into one picture of now", topics: ["world/state", "world/events"]},
   think: {to: 3, label: "what the stream, the reflexes and the conversation read and say",
     topics: ["thought/step", "mood/state", "gate/hold", "call/verdict"]},
-  act: {to: 4, label: "every wish to act, to the shared action", topics: ["act/request", "act/turns"]},
+  act: {to: 4, label: "every wish to act, to the shared action, and the head's aim", topics: ["act/request", "act/turns", "attention/focus", "body/gaze_command"]},
   back: {to: 4, label: "what each part did, back to the stream", topics: ["body/joint_states", "light/state", "robot/outcome", "learn/notes"]},
 };
 const PILLED = new Set(Object.values(ARROWS).flatMap(a => a.topics));
@@ -256,6 +262,92 @@ function renderSenses(t){
     rows.map(([topic, [at, b]]) => `<tr><td class="mono"><span class="pill${flashing(topic, t) ? " flash" : ""}" data-t="${esc(topic)}">${esc(topic)}</span></td>` +
       `<td class="mono q">${esc(clock(at))}</td><td class="mono">${brief(b)}</td></tr>`).join("") + `</tbody></table>`);
 }
+
+// -- 2: what it follows (the PM's 14:47: "is it seeing my face?" answers itself) ----------------------------------
+// The eyes' newest picture (/media/frame.jpg, with --debug), and on it, as the bus says at the time shown: each face
+// (humans/faces/tracked, 0 to 1 of the picture), the person's points and their box (humans/bodies/tracked), the face
+// pai-attention attends to (attention/focus), and where the head is told to look (body/gaze_command's face, -1 to 1
+// from the middle). The picture is always the newest: stepping back moves the marks, not the picture.
+const frame = new Image();
+let frameAt = 0, frameOk = false;
+frame.onload = () => { frameOk = true; render(); };
+frame.onerror = () => { frameOk = false; };
+function fetchFrame(){
+  if (cursor != null || document.hidden) return;          // paused: the picture stays as it was
+  frame.src = "/media/frame.jpg?t=" + Date.now();
+  frameAt = Date.now();
+}
+const FRESH_MS = 1500;          // a mark older than this at the time shown is not drawn (the person has gone)
+function renderFollow(t){
+  const cv = $("followc"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  if (frameOk && frame.naturalWidth) g.drawImage(frame, 0, 0, W, H);
+  else { g.fillStyle = "#555"; g.font = "13px sans-serif"; g.fillText("no picture (the camera pane needs --debug and the eyes' frame)", 14, 24); }
+  const fresh = topic => { const x = latest(topic, t); return x && t - x[0] <= FRESH_MS ? x : null; };
+  const faces = fresh("humans/faces/tracked"), bodies = fresh("humans/bodies/tracked");
+  const focus = fresh("attention/focus"), gaze = fresh("body/gaze_command");
+  const track = focus && focus[1].track;
+  const lines = [];
+  // the person: its points and a box around them, and the head's place (nose, eyes, ears) or the box's top
+  let headSeen = false, personSeen = false;
+  for (const b of (bodies && bodies[1].bodies) || []){
+    const pts = (b.keypoints || []).map((p, i) => [p, i]).filter(([p]) => p && p.score >= 0.2);
+    if (!pts.length) continue;
+    personSeen = true;
+    const xs = pts.map(([p]) => p.x), ys = pts.map(([p]) => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    g.strokeStyle = "#0a84ff"; g.setLineDash([6, 4]); g.lineWidth = 2;
+    g.strokeRect(x0 * W, y0 * H, (x1 - x0) * W, (y1 - y0) * H); g.setLineDash([]);
+    g.fillStyle = "#0a84ff";
+    for (const [p] of pts){ g.beginPath(); g.arc(p.x * W, p.y * H, 3, 0, 7); g.fill(); }
+    headSeen = pts.some(([, i]) => i <= 4);           // COCO: nose, eyes, ears
+    lines.push(`a person, ${pts.length} of 17 points, ${headSeen ? "the head's points in the picture" : "<b class=\"warn\">no head point: the head is above or out of the picture</b>"}`);
+  }
+  // the faces; the one attended to in green
+  const fs = (faces && faces[1].faces) || [];
+  for (const f of fs){
+    const on = f.id === track;
+    g.strokeStyle = on ? "#34c759" : "#8e8e93"; g.lineWidth = on ? 3 : 1.5;
+    g.strokeRect(f.xmin * W, f.ymin * H, (f.xmax - f.xmin) * W, (f.ymax - f.ymin) * H);
+    g.fillStyle = on ? "#34c759" : "#8e8e93"; g.font = "12px sans-serif";
+    g.fillText(`${f.id}${f.facing ? " facing" : ""}${on ? " · attended" : ""}`, f.xmin * W + 3, Math.max(12, f.ymin * H - 4));
+  }
+  // where pai-attention says the face is (the focus), and where the head is told to look (the aim)
+  if (focus && focus[1].aim){
+    const ax = focus[1].aim.x * W, ay = focus[1].aim.y * H;
+    g.strokeStyle = "#34c759"; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(ax - 10, ay); g.lineTo(ax + 10, ay); g.moveTo(ax, ay - 10); g.lineTo(ax, ay + 10); g.stroke();
+  }
+  // the aim: body/gaze_command's face today; any other target it carries (a person's head, Builder 4's aim) the same way
+  const aimKey = gaze ? (gaze[1].face ? "face" : Object.keys(gaze[1]).find(k => gaze[1][k] && typeof gaze[1][k].x === "number" && typeof gaze[1][k].y === "number")) : null;
+  const aim = aimKey ? gaze[1][aimKey] : null;
+  if (aim){
+    const gx = (aim.x + 1) / 2 * W, gy = (aim.y + 1) / 2 * H;
+    g.strokeStyle = "#ff9f0a"; g.lineWidth = 3;
+    g.beginPath(); g.arc(gx, gy, 14, 0, 7); g.stroke();
+    g.beginPath(); g.moveTo(W / 2, H / 2); g.lineTo(gx, gy); g.setLineDash([3, 4]); g.stroke(); g.setLineDash([]);
+  }
+  g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1;          // the picture's middle: where the head points now
+  g.beginPath(); g.moveTo(W / 2 - 6, H / 2); g.lineTo(W / 2 + 6, H / 2); g.moveTo(W / 2, H / 2 - 6); g.lineTo(W / 2, H / 2 + 6); g.stroke();
+  // the answer in words
+  const why = focus && focus[1].why;
+  let verdict;
+  if (aim) verdict = `<b class="ok">Following ${aimKey === "face" ? esc(track || "a face") : "the " + esc(aimKey)}</b>${why ? ` (${esc(why)})` : ""}: the head is told to look ${Math.abs(aim.x) < 0.1 && Math.abs(aim.y) < 0.1 ? "where it already points" : `${aim.x < -0.1 ? "left" : aim.x > 0.1 ? "right" : ""}${aim.y < -0.1 ? " up" : aim.y > 0.1 ? " down" : ""}`.trim()}.`;
+  else if (fs.length && !fs.some(f => f.ymax - f.ymin >= 0.15)) verdict = `<b class="warn">Not following:</b> ${fs.length} face${fs.length > 1 ? "s" : ""} in view, each too small (across the room): the head is turned only to a near face.`;
+  else if (fs.length) verdict = `<b class="warn">Not following:</b> a face is in view, but no aim was sent with it at this moment.`;
+  else if (personSeen) verdict = `<b class="warn">Not following: no face in the picture.</b> A person is in view${headSeen ? "" : ", their head above or out of the frame"}, and the head follows faces only, so it stays put.`;
+  else verdict = gaze ? `<span class="q">Nobody in view: the head has no aim.</span>` : `<span class="q">No aim from pai-attention at this time.</span>`;
+  const key = `<div class="key q" style="margin-top:8px"><i style="background:#34c759"></i>the face attended to, and its middle ` +
+    `<i style="background:#8e8e93;margin-left:8px"></i>other faces <i style="background:#0a84ff;margin-left:8px"></i>the person's points ` +
+    `<i style="background:#ff9f0a;margin-left:8px"></i>where the head is told to look · the white cross: where it points now</div>`;
+  const ages = [["faces", faces], ["person", bodies], ["focus", focus], ["aim", gaze]]
+    .map(([n, x]) => `${n} ${x ? Math.round((t - x[0]) / 100) / 10 + " s ago" : "—"}`).join(" · ");
+  setHtml("followt", `<div style="font-size:14px;margin-bottom:6px">${verdict}</div>` +
+    lines.map(l => `<div class="kv">${l}</div>`).join("") +
+    `<div class="kv q">${fs.length} face${fs.length === 1 ? "" : "s"} in view · ${ages}</div>` +
+    `<div class="kv q">the picture: ${frameOk ? "the newest, " + Math.round((Date.now() - frameAt) / 1000) + " s ago" + (cursor != null ? " (the marks are of the time shown)" : "") : "none"}</div>` + key);
+}
+setInterval(fetchFrame, 700);
 
 // -- 4, beside the stream: the reflexes and the conversation ----------------------------------------------------------
 function renderReflexes(t){
@@ -624,6 +716,7 @@ function render(){
   renderFlow(t);
   renderHold(t);
   renderBar(t);
+  renderFollow(t);
   renderSenses(t);
   renderReflexes(t);
   renderTalk(t);

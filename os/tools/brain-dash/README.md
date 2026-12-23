@@ -53,7 +53,11 @@ Top to bottom, in the lamp's own order:
 
 1. **What it sees and hears, raw:** the camera picture and the microphone, with the exact words heard
    (`media.py`'s two panes, `/media?pane=camera` and `?pane=audio`).
-2. **What the senses make of it:** each sense topic's newest message (faces, sounds, heard lines, the name and stop
+2. **What the senses make of it:** first, **what it follows**: the eyes' newest picture with each face
+   (`humans/faces/tracked`), the person's points and box (`humans/bodies/tracked`), the face `pai-attention` attends
+   to (`attention/focus`) and where the head is told to look (`body/gaze_command`), and in words why it follows or
+   doesn't (no face in the picture, a face too small, nobody). The picture is always the newest; stepping back moves
+   the marks. Then each sense topic's newest message (faces, sounds, heard lines, the name and stop
    scores, touch, air, posture, `eyes/saw`).
 3. **The shared world, now:** `world/state`'s people and the rest, and the last minute's `world/events`.
 4. **How it thinks:**
