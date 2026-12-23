@@ -94,6 +94,7 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
     <section class="pane"><h2>Camera and audio</h2>
       <div class="media" id="media"><div class="q">Loading the camera and audio panes…</div></div>
     </section>
+    <section class="pane"><h2>Body and voice: plain facts, the last minute and the last 10</h2><div id="body" class="q">No move or own line yet.</div></section>
     <section class="pane"><h2>The shared world: people, faces, events</h2><div id="world" class="q">Nothing from pai-world yet.</div></section>
     <section class="pane"><h2>Curious: what it noticed, asked and learned</h2><div id="curious" class="q">Nothing yet.</div></section>
     <section class="pane"><h2>Every other topic seen</h2><div id="others" class="pills"></div></section>
@@ -274,6 +275,75 @@ function renderCurious(t){
   if ($("curious").dataset.h !== html){ $("curious").dataset.h = html; $("curious").innerHTML = html; $("curious").classList.remove("q"); }
 }
 
+// -- body and voice: moves, looks in a row, joints' ranges, the warmest servo, the lamp's own lines ------------
+const DEG = 180 / Math.PI;
+const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9 ]+/g, "").replace(/\s+/g, " ").trim();
+function renderBody(t){
+  const from10 = t - WINDOW_MS, from1 = t - 60000;
+  const moves = (byTopic.get("robot/outcome") || []).filter(x => x[0] <= t && x[0] > from10 && x[1].who === "body");
+  const kinds = {};
+  for (const [at, b] of moves){
+    const k = kinds[b.what] = kinds[b.what] || {n10: 0, n1: 0, did: 0, ms: []};
+    k.n10++; if (at > from1) k.n1++;
+    if (b.outcome === "did") k.did++;
+    if (typeof b.took_ms === "number") k.ms.push(b.took_ms);
+  }
+  const med = a => a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : null;
+  const moveRows = Object.entries(kinds).sort((a, b) => b[1].n10 - a[1].n10).map(([w, k]) =>
+    `<tr><td>${esc(w)}</td><td class="mono">${k.n1}</td><td class="mono">${k.n10}</td><td class="mono">${k.did}</td><td class="mono q">${med(k.ms) != null ? med(k.ms) + " ms" : ""}</td></tr>`).join("");
+  const n1 = moves.filter(x => x[0] > from1).length;
+  // looks in a row: the stream's body actions, in order; the same move with the same settings again is a repeat
+  const asks = [];
+  for (const [at, b] of (byTopic.get("thought/step") || [])){
+    if (at > t || at <= from10) continue;
+    for (const a of b.actions || []) if (a.kind === "body") asks.push(a.what + " " + JSON.stringify(a.args || {}));
+  }
+  let run = 0, longest = 0, prev = null;
+  for (const k of asks){ run = k === prev ? run + 1 : 1; prev = k; longest = Math.max(longest, run); }
+  // each joint's range used, from body/joint_states (radians)
+  const ranges = {};
+  for (const [at, b] of (byTopic.get("body/joint_states") || [])){
+    if (at > t || at <= from10 || !Array.isArray(b.name)) continue;
+    b.name.forEach((n, i) => {
+      const v = Array.isArray(b.position) ? b.position[i] : null;
+      if (typeof v !== "number") return;
+      const r = ranges[n] = ranges[n] || [Infinity, -Infinity];
+      r[0] = Math.min(r[0], v * DEG); r[1] = Math.max(r[1], v * DEG);
+    });
+  }
+  const jointRows = Object.entries(ranges).map(([n, [lo, hi]]) =>
+    `<tr><td class="mono">${esc(n)}</td><td class="mono">${lo.toFixed(0)}°</td><td class="mono">${hi.toFixed(0)}°</td><td class="mono">${(hi - lo).toFixed(0)}°</td></tr>`).join("");
+  // the warmest servo, from the body's diagnostics (warmest_joint, warmest_reading)
+  // (each `diagnostics` message is one program's Diagnostic: the newest that carries warmest_joint is the body's)
+  let warm = null;
+  const diags = byTopic.get("diagnostics") || [];
+  for (let i = diags.length - 1; i >= 0 && !warm; i--){
+    if (diags[i][0] > t) continue;
+    const kv = Object.fromEntries(((diags[i][1] || {}).values || []).map(x => [x.key, x.value]));
+    if (kv.warmest_joint) warm = {joint: kv.warmest_joint, reading: kv.warmest_reading};
+  }
+  // the lamp's own lines: the stream's talks that answer no one; the same words again are marked
+  const own = [];
+  for (const [at, b] of (byTopic.get("thought/step") || [])){
+    if (at > t || at <= from10) continue;
+    for (const a of b.actions || []) if (a.kind === "talk" && !a.answers) own.push([at, a.what]);
+  }
+  const seen = {};
+  own.forEach(([, w]) => { seen[norm(w)] = (seen[norm(w)] || 0) + 1; });
+  const repeats = Object.values(seen).filter(n => n > 1).reduce((a, n) => a + n - 1, 0);
+  const ownRows = own.slice(-10).reverse().map(([at, w]) =>
+    `<div class="citem"><span class="mono q">${esc(clock(at))}</span> ${esc(w)}${seen[norm(w)] > 1 ? ` <span class="warn">said ${seen[norm(w)]}× in 10 min</span>` : ""}</div>`).join("");
+  if (!moves.length && !own.length && !jointRows) return;
+  const html =
+    `<div class="kv"><span>moves:</span> <b>${n1}</b> in the last minute, ${moves.length} in 10 · <span>same move again in a row:</span> <b>${longest > 1 ? longest + " at most" : "none"}</b>` +
+    (warm ? ` · <span>warmest servo:</span> <b>${esc(warm.joint || "?")}</b> ${esc(warm.reading || "")}` : "") + `</div>` +
+    `<table style="margin-top:6px"><thead><tr><th>Move</th><th>1 min</th><th>10 min</th><th>Did</th><th>Median</th></tr></thead><tbody>${moveRows || `<tr><td colspan="5" class="q">no move</td></tr>`}</tbody></table>` +
+    (jointRows ? `<table style="margin-top:8px"><thead><tr><th>Joint</th><th>Lowest</th><th>Highest</th><th>Range used, 10 min</th></tr></thead><tbody>${jointRows}</tbody></table>` : "") +
+    `<h4 style="margin:10px 0 4px;font:600 10.5px var(--sans);text-transform:uppercase;color:var(--grey)">Its own lines, 10 min: ${own.length}, ${repeats} repeated</h4>` +
+    (ownRows || `<div class="q">none</div>`);
+  if ($("body").dataset.h !== html){ $("body").dataset.h = html; $("body").innerHTML = html; $("body").classList.remove("q"); }
+}
+
 // -- each step as a card ----------------------------------------------------------------------------------------
 function stepJournal(id){
   const out = {};
@@ -348,6 +418,7 @@ function render(){
   if (cursor == null) $("scrub").value = 1000;
   else $("scrub").value = Math.max(0, Math.round((t - (newest - WINDOW_MS)) / WINDOW_MS * 1000));
   renderFlow(t);
+  renderBody(t);
   renderWorld(t);
   renderCurious(t);
   renderSteps(t);
