@@ -466,6 +466,21 @@ fn held(gate: &Gate, now_us: u64) -> (Vec<String>, Option<String>) {
     (hold.scopes, hold.why)
 }
 
+/// `pai-call`'s verdict on `line`, said at `at_us`, of kind `kind`.
+fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
+    CallVerdict {
+        line: line.into(),
+        called: pai_msgs::Called {
+            open: false,
+            why: None,
+        },
+        score: None,
+        waited_ms: 0,
+        at_us,
+        kind,
+    }
+}
+
 const HOLDS_US: u64 = GateStop::HOLDS.as_micros() as u64;
 const FRESH_US: u64 = GateStop::FRESH.as_micros() as u64;
 
