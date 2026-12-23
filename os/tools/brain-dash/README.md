@@ -196,30 +196,6 @@ the table of programs in [the design](../../docs/brain-v3.md), with every link f
 The page shows the contract version and the commit (top of "Design vs lamp"). After the docs change, pull and
 start the server again.
 
-## Camera and audio
-
-Two panes for the visual debugger (the PM's 11:52 on #12464), at `/media` (`media.html`; `?pane=camera` or
-`?pane=audio` shows one alone, for the debugger to place in a frame of its own). **Local only:** they are served
-on `127.0.0.1` alone, kept in the server's memory (the newest frame and the last 15 s), never written to a file or
-a log, and never posted.
-
-- **Camera:** the eyes' newest frame, as the camera made it (`camera/image`'s file, `/run/pai-eyes-image/camera.jpg`),
-  at most 4 a second, with `humans/faces/tracked` drawn on it: each face's box and id, green when it looks at the
-  lamp, amber when it faces it, grey when turned away, and thick while it speaks. While the camera is shut (a mute,
-  privacy, or the eyes off) the eyes keep no file, so nothing is sent and the pane says the camera is shut.
-- **Audio:** `ears/level` (the room's loudness in dBFS, with its floor, and the lamp's own voice in purple) over
-  the last 15 s, with the scores of `name/heard`, `name/rising` and `stop/heard` as bars on the same time line, and
-  a table of the last events: each score, and each `hearing/line` with its id, final or not, how it was called and
-  its `who` slot. **Never the words and never sound**: `hearing/line` is read for those fields alone, and no audio
-  stream is touched.
-- **How:** `media_loop.py`, sent on standard input as Brain's loop is, in an SSH session of its own
-  (`sudo -n /usr/bin/python3 -u -`: root, since the frame file is the `lampos` user's alone and the bus the `pai`
-  group's). It runs only while a pane asks (`/media/state.json` four times a second) and ends 20 s after the last
-  ask; while another holds the lamp under `lamp-lock.sh` it doesn't connect. It writes nothing on the lamp but one
-  subscriber socket, `dash-media`, on each of the four event topics some program already listens to, given the
-  topic folder's group, and removed as it ends. `media.py` is the server's side.
-- **Without a lamp:** `serve.py --replay FILE --media-replay MEDIA.jsonl` plays `media_loop.py`'s lines again.
-
 ## What leaves the lamp
 
 One SSH session; nothing is installed on the lamp, and nothing is written but the listener's sockets. It is a
@@ -277,6 +253,32 @@ loop about 1.7% of one core, the journal follower 0.02%, about 18 MB.
 - Nothing under `/etc`, and no key, token or credential file, is read.
 - The lamp's host, as ssh is given it, is never written to a page or a log.
 - The page makes no request except to the server it came from, and uses no CDN or external file.
+
+## Camera and audio
+
+Two panes for the visual debugger (the PM's 11:52 on #12464), at `/media` (`media.html`; `?pane=camera` or
+`?pane=audio` shows one alone, for the debugger to place in a frame of its own). **Only with `--debug`** (the
+debugger's switch) or `--media-replay`: without either, every `/media` path answers 404 and no session reaches the
+lamp, so the plain dashboard never shows the camera. **Local only:** they are served
+on `127.0.0.1` alone, kept in the server's memory (the newest frame and the last 15 s), never written to a file or
+a log, and never posted.
+
+- **Camera:** the eyes' newest frame, as the camera made it (`camera/image`'s file, `/run/pai-eyes-image/camera.jpg`),
+  at most 4 a second, with `humans/faces/tracked` drawn on it: each face's box and id, green when it looks at the
+  lamp, amber when it faces it, grey when turned away, and thick while it speaks. While the camera is shut (a mute,
+  privacy, or the eyes off) the eyes keep no file, so nothing is sent and the pane says the camera is shut.
+- **Audio:** `ears/level` (the room's loudness in dBFS, with its floor, and the lamp's own voice in purple) over
+  the last 15 s, with the scores of `name/heard`, `name/rising` and `stop/heard` as bars on the same time line, and
+  a table of the last events: each score, and each `hearing/line` with its id, final or not, how it was called and
+  its `who` slot. **Never the words and never sound**: `hearing/line` is read for those fields alone, and no audio
+  stream is touched.
+- **How:** `media_loop.py`, sent on standard input as Brain's loop is, in an SSH session of its own
+  (`sudo -n /usr/bin/python3 -u -`: root, since the frame file is the `lampos` user's alone and the bus the `pai`
+  group's). It runs only while a pane asks (`/media/state.json` four times a second) and ends 20 s after the last
+  ask; while another holds the lamp under `lamp-lock.sh` it doesn't connect. It writes nothing on the lamp but one
+  subscriber socket, `dash-media`, on each of the four event topics some program already listens to, given the
+  topic folder's group, and removed as it ends. `media.py` is the server's side.
+- **Without a lamp:** `serve.py --replay FILE --media-replay MEDIA.jsonl` plays `media_loop.py`'s lines again.
 
 ## Test
 

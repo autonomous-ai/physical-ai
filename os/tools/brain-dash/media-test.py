@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """media-test.py: the camera and audio panes' checks, with no lamp (media_loop.py's fields, media.py's state)."""
 import base64
+import http.client
+import subprocess
+import tempfile
 import importlib.util
 import json
 import os
@@ -77,6 +80,43 @@ m2 = media.Media()
 m2.line({"k": "st", "t": now - 9000, "cam": True, "subs": {}})
 m2.line({"k": "cam", "t": now - 9000, "w": 640, "h": 480, "b": base64.b64encode(jpg).decode()})
 check("a lamp clock 9 s behind still shows its frame", m2.frame_bytes() == jpg)
+
+
+
+# serve.py serves /media only with --debug or --media-replay: in the plain dashboard it is 404 and no session starts
+def media_status(extra, port):
+    with tempfile.TemporaryDirectory() as d:
+        empty = os.path.join(d, "empty.jsonl")
+        open(empty, "w").close()
+        args = [sys.executable, "-B", os.path.join(HERE, "serve.py"), "--replay", empty, "--port", str(port)]
+        if extra == "media-replay":
+            args += ["--media-replay", empty]
+        proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(100):
+                try:
+                    c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+                    out = {}
+                    for path in ("/media", "/media/state.json", "/media/frame.jpg"):
+                        c.request("GET", path, headers={"Host": "127.0.0.1:%d" % port})
+                        r = c.getresponse()
+                        r.read()
+                        out[path] = r.status
+                    return out
+                except OSError:
+                    time.sleep(0.1)
+            return None
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
+plain = media_status(None, 8791)
+check("the plain dashboard answers 404 on every /media path", plain == {"/media": 404, "/media/state.json": 404,
+                                                                         "/media/frame.jpg": 404})
+replayed = media_status("media-replay", 8792)
+check("with --media-replay /media is served", replayed is not None and replayed["/media"] == 200
+      and replayed["/media/state.json"] == 200)
 
 print("%d failed" % len(FAILS) if FAILS else "all passed")
 sys.exit(1 if FAILS else 0)

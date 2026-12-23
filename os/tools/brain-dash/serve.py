@@ -623,17 +623,17 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def main(argv=None):
-    global STATE, REPLAY, LAMP, SSH, HUB, MEDIA, collect, BESIDE_LOCK, PORT, STAYS
+    global STATE, REPLAY, LAMP, SSH, HUB, collect, BESIDE_LOCK, PORT, STAYS
     ap = argparse.ArgumentParser(description="Brain v3's live dashboard for one lamp (see the top of this file).")
     ap.add_argument("--lamp", help="the lamp, e.g. lamp-XXXX")
     ap.add_argument("--port", type=int, default=8770)
     ap.add_argument("--state", help="this lamp's kept files (default ~/.cache/brain-dash/<lamp>)")
     ap.add_argument("--ssh", help="the whole ssh command to the lamp, its last word the host "
                                   "(default: PAI_SSH, PAI_SSH_OPTS, PAI_USER and <lamp>.local, as lamp-lock.sh)")
+    ap.add_argument("--media-replay", help="play recorded media_loop.py lines again in the camera and audio panes")
     ap.add_argument("--beside-the-lock", action="store_true",
                     help="watch even while another holds the lamp under lamp-lock.sh (only where the PM said so)")
     ap.add_argument("--replay", help="play recorded lamp lines again (a test of the pages; no lamp, no files)")
-    ap.add_argument("--media-replay", help="play recorded media_loop.py lines again in the camera and audio panes")
     args = ap.parse_args(argv)
     if args.replay:
         REPLAY = os.path.abspath(args.replay)
@@ -658,9 +658,13 @@ def main(argv=None):
     hand_over()
     design_error = make_design(STATE)
     HUB = Hub()
-    MEDIA = importlib.import_module("media").Media(
-        ssh=SSH, lamp=LAMP, lock_state=lock_state, beside_lock=BESIDE_LOCK, log=log,
-        replay=os.path.abspath(args.media_replay) if args.media_replay else None)
+    global MEDIA
+    # The camera and audio panes are the visual debugger's: only with --debug (#12590's flag) or a media replay.
+    # Without either, /media answers 404 and no session reaches the lamp.
+    if vars(args).get("debug") or args.media_replay:
+        MEDIA = importlib.import_module("media").Media(
+            ssh=SSH, lamp=LAMP, lock_state=lock_state, beside_lock=BESIDE_LOCK, log=log,
+            replay=os.path.abspath(args.media_replay) if args.media_replay else None)
     if design_error:
         HUB.event("bad", "dashboard", "no design for the Brain v3 view: " + design_error)
     server = None
@@ -678,7 +682,8 @@ def main(argv=None):
     def stop(signum, frame):
         log("stopping (signal %d)" % signum)
         HUB.stop()
-        MEDIA.stop()
+        if MEDIA is not None:
+            MEDIA.stop()
         threading.Thread(target=server.shutdown, daemon=True).start()
 
     signal.signal(signal.SIGTERM, stop)
