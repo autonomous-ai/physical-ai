@@ -2,7 +2,7 @@ name: lampOS brain v3 scenes
 
 # The stream's flows on the virtual lamp (the Dec 22 build, piece 5; os/tools/brain-v3-acceptance): on a pull request into
 # first/brain-v3 that changes a program the flows run through, the virtual lamp is built (sim-paths, as run-scene.py
-# always builds it) and the stream's scenes (thought-*, first-*) are played and checked from their recordings. Each scene's check log and
+# always builds it) and the stream's scenes (thought-*, first-*, the hellos and the reminders) are played and checked from their recordings. Each scene's check log and
 # the lamp's log are kept as an artifact. No model, key or network beyond the build: the stream's model is the scripted
 # stand-in.
 
@@ -173,6 +173,30 @@ jobs:
       - name: "first minute: two minutes of silence and it rests"
         if: steps.stream.outputs.here == 'yes' && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-rest --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: reminder, from its own recording
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reminder --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: reminder-stalled, from its own recording
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reminder-stalled --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: hello, from its own recording
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py hello --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: hello-stalled, from its own recording
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py hello-stalled --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: hello-asleep, from its own recording
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py hello-asleep --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: hello-slide-closed, from its own recording
+        if: steps.stream.outputs.here == 'yes' && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py hello-slide-closed --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: which scenes failed (each scene's step says why; a scene waits on its PR until that lands)
         if: always() && steps.stream.outputs.here == 'yes'
