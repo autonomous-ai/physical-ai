@@ -3706,6 +3706,16 @@ The millimetres are V1's anti-tip rule on V1's estimated masses: the safety
 study (Brain Loop, 16:00) replaces them, and its corrected ranges are the
 cases to test against then.
 
+**Within the body's reach now** (`aim::aim_within(look, base)`): the same aim
+with the base's turn held to a span of counts, such as the body's own yaw
+reach either side of home while the lamp's reach map doesn't cover the turn
+(480 counts, 42°, #12607). A look inside the span is the same as with the
+whole stops. Past it, the base stops at the span's end and the arm and the
+head's roll do the rest: with ±480 from 2,048, 60° and 90° to the left are
+reached within 0.1° and 0.5°, a look down to the side within 0.1°, and 150°
+to the left within 0.1°, leaning back over the base. A span past the stops is
+cut to them. `aim` is `aim_within` with the base's whole stops.
+
 ## Running it
 
 ```text

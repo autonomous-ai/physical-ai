@@ -30,6 +30,11 @@ pub(crate) const CALLERS: &[Writer] = &[
     Writer::new("pai-skills.service", "pai"),
     // The stream's step actions (contract 0.33), carried out by pai-choice.
     Writer::new("pai-choice.service", "pai"),
+    // The lamp's own minds' moves (the stream, the reflexes, the talk),
+    // ranked by pai-act and sent by it alone, once pai-choice goes (the
+    // PM's 09:39 and 10:05 on #12464): as pai, as pai-choice, whose code
+    // its core is.
+    Writer::new("pai-act.service", "pai"),
 ];
 
 fn tag(source: Option<Source>) -> Option<MoveTag> {
@@ -185,7 +190,7 @@ fn admitted(
         // A step's action always has a cause (its step), so a cause can't
         // lift it to person as it does the mind's: a person's own ask still
         // comes by the mind.
-        Some("pai-choice.service") => c.priority <= Priority::Conversation,
+        Some("pai-choice.service" | "pai-act.service") => c.priority <= Priority::Conversation,
         _ => false,
     };
     if !permitted
@@ -505,6 +510,7 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
         ("pai-mind", "pai-mind.service"),
         ("pai-skills", "pai-skills.service"),
         ("pai-choice", "pai-choice.service"),
+        ("pai-act", "pai-act.service"),
     ]
     .into_iter()
     .find_map(|(name, unit)| {
@@ -1044,12 +1050,14 @@ mod simulated_tests {
         let mind = root.join("pai-mind");
         let skills = root.join("pai-skills");
         let choice = root.join("pai-choice");
-        for file in [&body, &mind, &skills, &choice] {
+        let act = root.join("pai-act");
+        for file in [&body, &mind, &skills, &choice, &act] {
             std::fs::write(file, b"fixture").unwrap();
         }
         assert_eq!(peer(&mind, &body), Some("pai-mind.service"));
         assert_eq!(peer(&skills, &body), Some("pai-skills.service"));
         assert_eq!(peer(&choice, &body), Some("pai-choice.service"));
+        assert_eq!(peer(&act, &body), Some("pai-act.service"));
         assert_eq!(peer(&body, &body), None);
         assert!(!simulated_port("pai-sim", &body));
         std::fs::remove_dir_all(root).unwrap();
