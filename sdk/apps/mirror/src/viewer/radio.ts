@@ -27,7 +27,9 @@ export function connectRadio({ link }: {
   link: { subscribe(topic: string, on: (message: unknown) => void): () => void };
 }) {
   let audio: HTMLAudioElement | undefined, now: Now | undefined;
-  let running = false, paused = false;
+  // Free practice (no run started: the person talks to the lamp, a program runs on its own) plays too. Once a run
+  // has started, the episode follows it and stops when it ends.
+  let running = true, paused = false, ran = false;
   const enabled = () => {
     try { return localStorage.getItem('pg-sound') !== 'off'; } catch { return true; }  // (private window)
   };
@@ -56,9 +58,11 @@ export function connectRadio({ link }: {
     link.subscribe('sim/stage', message => {
       const stage = message as Stage;
       if (typeof stage?.elapsed_s !== 'number') return;
-      running = !!stage.playing;
-      paused = !!stage.paused;
-      if (!running) now = undefined;
+      if (stage.playing) ran = true;
+      const ended = ran && !stage.playing;
+      running = !!stage.playing || !ran;
+      paused = !!stage.playing && !!stage.paused;
+      if (ended) { now = undefined; ran = false; running = true; }
       follow();
     }),
     link.subscribe('radio/now', message => {
