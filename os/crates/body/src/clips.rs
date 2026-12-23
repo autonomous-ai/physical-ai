@@ -471,6 +471,12 @@ pub fn named(name: &str) -> Option<&'static Clip> {
     ALL.into_iter().find(|clip| clip.name == name)
 }
 
+/// v1's clip of this name played only by its v1 name on `body/move` (`V1_ONLY`, `crate::v1_moves`),
+/// never a mood-socket gesture.
+pub fn v1_only(name: &str) -> Option<&'static Clip> {
+    V1_ONLY.into_iter().find(|clip| clip.name == name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -483,8 +489,8 @@ mod tests {
     #[test]
     fn every_clip_begins_and_ends_at_nothing_and_stays_inside_its_speed_and_size() {
         assert!(ALL.len() >= 4);
-        for clip in ALL {
-            assert_eq!(named(clip.name), Some(clip));
+        for clip in ALL.into_iter().chain(V1_ONLY) {
+            assert_eq!(named(clip.name).or_else(|| v1_only(clip.name)), Some(clip));
             assert!(
                 clip.frames.len() >= 2 && clip.step_ms >= 40,
                 "{}",

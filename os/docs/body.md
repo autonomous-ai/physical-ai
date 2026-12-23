@@ -4934,7 +4934,9 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **What plays:** each is the body's own clip cut from that recording (`fear` is `scared`, `happy_wiggle` `happy`, `sad` `caring`, `shock` `surprised`), at the asker's `level`. Without a level it plays as recorded: level 5, the whole recording at about v1's swing and pace (`energy::livelier`). So an excited move is quick and big, and a sleepy one slow.
 - **Its outcome** is reported under the name asked (`move.fear`).
 - **The guards:** the body holds each to the servo's speed, its reach and V1's anti-tip rule as it plays. From the tests' stood-up pose, `greeting` and `scanning` as recorded are refused whole by the anti-tip rule; a lower `level` plays them.
-- **Not here:** `idle`, the body's own shift at rest, which it plays between things by itself; `goodbye`, `playful` and `thinking_deep`, which the clip generator never took; and the dances, which are `skills/music-sway`'s.
+- **`goodbye` and `playful`** (contract 0.67) are cut from their recordings by the same generator but kept out of `clips::ALL` (`clips::V1_ONLY`), so the mood socket's gestures and the names an app's own move may not take stay rc12's. The energy levels size them as the others.
+- **`nod` and `headshake`** take a `level` by these names too; without one they play as the conversation's always have (level 1).
+- **Not here:** `idle`, the body's own shift at rest, which it plays between things by itself; `thinking_deep`, whose recording holds every joint still for its 15 s; and the dances, which are `skills/music-sway`'s.
 
 A claimed look takes precedence over a
 recording of the same name. A directional look turns the base up to 60 counts or pitches
